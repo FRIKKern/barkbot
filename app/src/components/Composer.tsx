@@ -118,7 +118,7 @@ export type ComposerStart = ComposerDraft & {line?: string; focus?: boolean; sen
  *  was sent and the reason is already said elsewhere (the conversation's line): the draft comes back alone.
  *  `at.id`: the message's id, which the page may set anew: the draft comes back under it. `at.here`: whether this box is
  *  still on the page, to take the draft back. */
-export type OnSend = (text: string, pictures: Picture[], files: WaitingFile[], at: {id: string; here: () => boolean}) => Promise<string | null | void> | void
+export type OnSend = (text: string, pictures: Picture[], files: WaitingFile[], at: {id: string; here: () => boolean; line?: string}) => Promise<string | null | void> | void
 
 /** What a page may do with the open box from outside it (`onBox`); each answers whether it was done. Put unsent words back
  *  in it, where their time (`at`, as a send's) puts them, as a send of its own that failed does. Empty it, if it holds just the message `id`, which went or is another
@@ -759,8 +759,8 @@ export function Composer({placeholder, onSend, disabled, waits, wordsOnly, start
     el.replaceChildren()
     setDraft(false)
     const sent = {pictures, files}
-    const at = {id: text === message.current?.words ? message.current.id : newId(), here: () => alive.current}
     const n = next(), before = saying.current
+    const at = {id: text === message.current?.words ? message.current.id : newId(), here: () => alive.current, line: before ?? undefined}
     addSent(historyKey, text)
     place.current = null
     setPictures([])

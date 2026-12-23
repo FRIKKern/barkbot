@@ -84,11 +84,11 @@ test('refused for sure, the next try has the next key, the same in every tab; wh
   assert.equal(m.went, undefined);
 });
 
-test('refused under a new key, as its own was used for other words: the next try goes under the new one, or the one after it, never the old', async () => {
+test('refused under a new key, as its own was used before: the next try goes under the new one, or the one after it, never the old; its line says to look first', async () => {
   for (const kept of [true, undefined]) {
     const s = setup(), m = message(), old = m.key, fresh = crypto.randomUUID();
     s.answer = () => ({failed: 'too many requests', kept, key: fresh});
-    await s.send('again', [], () => {}, m);
+    assert.equal(await s.send('again', [], () => {}, m), NO_ANSWER);
     s.answer = yes;
     await s.send('again', [], undefined, m);
     assert.equal(s.seen[0].key, old);

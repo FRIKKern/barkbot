@@ -51,6 +51,7 @@ async function open(t, {session = 's-1'} = {}) {
   const h = {
     posts, stores, see, transcript: () => v.part('Transcript'), box: () => box?.text ?? '', line: () => box?.line, stays: () => v.part('Composer').stays(),
     clear: () => { box = null; },
+    fill: (text, line) => { box = {id: `id-${++ids}`, text, pictures: [], files: [], line}; },
     up: async () => { main().readyState = 1; main().onopen(); return see(); },
     down: async () => { main().readyState = 0; main().onerror(); return see(); },
     pass: async (ms) => { for (let k = 0; k < ms; k += 250) { tick(250); await see(); } },
@@ -68,7 +69,7 @@ async function open(t, {session = 's-1'} = {}) {
       box = {id, text, pictures, files};
       if (h.stays()) return false;
       box = null;
-      const at = {id, here: () => true};
+      const at = {id, here: () => true, line: same?.line || undefined};
       void v.part('Composer').onSend(text, pictures, files, at).then((why) => { if (why === null) return; box = {id: at.id, text, pictures, files, line: why}; v.part('Composer').onHolds({id: at.id, text, pictures, files}); });
       await see();
       return true;
@@ -287,6 +288,16 @@ for (const [name, lose, says] of [['no sure answer', (p) => p.ok(unsure), /may h
     h.posts[2].ok({accepted: true}); await h.see();
   }
   assert.deepEqual([h.mine(), h.box()], [['one'], '']);
+});
+test('a draft whose line says that its words may have gone, and Barkpark refuses it again and again: the box says so each time', async (t) => {
+  for (const answer of [busy, failed]) for (const line of ['It may have been sent: look in the conversation before sending it again.', undefined]) await t.test(`${answer.failed} ${line ? 'in doubt' : 'not in doubt'}`, async (t) => {
+    const h = await open(t);
+    h.fill('one', line);
+    for (const n of [0, 1]) {
+      await h.enter('one'); h.posts[n].ok(answer); await h.see(); await h.pass(250);
+      assert.deepEqual([h.mine(), h.box(), h.transcript().error, /may have been sent: look/.test(h.line())], [[], 'one', answer.failed, !!line]);
+    }
+  });
 });
 test('the row of the first try comes while the second is at Barkpark, which then refuses it so: the row stands, and the box is empty', async (t) => {
   const h = await open(t);

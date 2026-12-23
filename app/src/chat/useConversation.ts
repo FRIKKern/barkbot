@@ -1188,9 +1188,9 @@ export function useConversation(sessionId: string | null, transport: Transport =
         const hadNone = () => (o.went = o.went.filter((x) => x !== its))
         type Sent = {refused?: string; failed?: string; kept?: true; unsure?: string; again?: 'safe' | 'look'; key?: string; accepted?: true; replay?: boolean} | undefined
         const sent = await within(ANSWER_MS, (signal) => transport.send(sessionId, content, e.refs.length ? e.refs : undefined, m.key, signal) as Promise<Sent>)
-        // A 422 idempotency_key_reused: the words went again under a new key, kept from here. An earlier try of it is not
-        // found out by that one.
-        if (typeof sent?.key === 'string' && sent.key !== m.key) (m.key = sent.key), before !== undefined && (m.look = true), save()
+        // A 422 idempotency_key_reused: the words went again under a new key, kept from here. The old one was used, so a
+        // try before this may have gone, and the new one does not find that out.
+        if (typeof sent?.key === 'string' && sent.key !== m.key) (m.key = sent.key), (m.look = true), save()
         if (typeof sent?.unsure === 'string') {
           m.how = sent.again === 'safe' ? 'safe' : 'look'
           if (sent.again !== 'safe') m.look = true
@@ -1201,9 +1201,10 @@ export function useConversation(sessionId: string | null, transport: Transport =
         if (sent?.kept) {
           hadNone()
           m.how = 'no'
-          if (before === undefined) unnote(m.id), (m.went = undefined)
+          const first = before === undefined && !m.look
+          if (first) unnote(m.id), (m.went = undefined)
           save()
-          return back(told(sent.failed ?? '') || (before === undefined ? '' : unsure()))
+          return back(told(sent.failed ?? '') || (first ? '' : unsure()))
         }
         // Answered for sure.
         if (sent?.refused || typeof sent?.failed === 'string') {

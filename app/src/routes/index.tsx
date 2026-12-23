@@ -678,9 +678,9 @@ function Home({opened, openBox, onReturn, chat, described, previews, previewTime
   // The message is kept for this bot from here (chat/outbox.ts) until Barkpark has taken it, so it is in no moment in no
   // place: unsent, its words go back to the box they came from (`at`; `apart`: the picture viewer's), or, when that is gone,
   // to their bot. Its bubble stands in the conversation meanwhile, and leaves it in the drawing in which the words are back.
-  const send = async (held: Held, at: {id: string; here: () => boolean}, apart = false): Promise<string | null> => {
+  const send = async (held: Held, at: {id: string; here: () => boolean; line?: string}, apart = false): Promise<string | null> => {
     if (!chat.host) return NO_COMPUTER
-    const out = outbox.enter(chat.botId, held, Math.max(0, ...convo.bubbles.map((b) => b.seq ?? 0)), apart)
+    const out = outbox.enter(chat.botId, held, Math.max(0, ...convo.bubbles.map((b) => b.seq ?? 0)), apart, at.line)
     if (out === 'taken') return null
     at.id = out.id
     if (out.items.length && !apart) draftKept.moving(chat.botId)
@@ -690,7 +690,7 @@ function Home({opened, openBox, onReturn, chat, described, previews, previewTime
     const shown: Shown = {key: key(), at: new Date().toISOString(), ...(pictures.length && {srcs: pictures.map((p) => p.src)})}
     const stand = () => setStanding((all) => [...all, {out, b: {...shown, role: 'user', text: held.text, sending: true, ...(pictures.length && {images: pictures.map((p, i) => p.ref ?? `unsent-${i}`), imageNames: pictures.map((p) => p.name)}), ...(files.length && {files: files.map((f) => ({name: f.name, size: f.size}))})}}])
     const gone = () => setStanding((all) => all.filter(({b}) => b.key !== shown.key))
-    const why = outbox.doubted(out, await sendIt(out, held, told, shown, stand), EARLIER)
+    const why = outbox.doubted(out, await sendIt(out, held, told, shown, stand), EARLIER, besideOthers)
     if (why === null) {
       gone()
       const only = outbox.unkept(chat.botId).some((m) => m.out === out) // its words are in the kept draft still

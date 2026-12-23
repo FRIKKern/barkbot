@@ -1297,6 +1297,18 @@ test('a key used for other words before: the message goes once more under a new 
     assert.equal(used.length, 3, `${code}: it does not meet the used key again`);
   }
 });
+test('the same for a bot in its own folder, whose computer cannot run it', async (t) => {
+  const used = [];
+  chatUpstream(t, (_path, {method, body, headers}) => {
+    if (method === 'PATCH') return Response.json({...session(), model_choice: JSON.parse(body).model_choice});
+    if (method !== 'POST') return Response.json({...session(), bot_folder: 'bot-own'});
+    used.push(new Headers(headers).get('idempotency-key'));
+    return used.length === 1 ? refuse(422, 'idempotency_key_reused') : refuse(422, 'chat_unsupported');
+  });
+  await knownSession();
+  assert.deepEqual(await sendMessage({data: {id: SESSION, content: 'keep these words', key: 'test-key'}}), {refused: 'chat_unsupported', key: used[1]});
+  assert.notEqual(used[1], 'test-key');
+});
 test('no answer of Barkpark\'s own to a send is never a refusal: a dropped connection, a gateway\'s page, with whatever header', async (t) => {
   let response;
   chatMutationUpstream(t, () => response());

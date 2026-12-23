@@ -124,13 +124,13 @@ export async function tab(session = 's', from, old = false) {
   t.type = async (text, files = []) => { t.box = {id: o.newId(), text, pictures: [], files}; await hold(); await tick(); return t }
   t.enter = async () => { const h = t.box; if (!h.text && !h.files.length) return 'empty'; t.pressed = {tab: n, old, id: h.id, line: h.line, end: t.end, unheard: () => t.inbox.length > 0};  t.box = {id: '', text: '', pictures: [], files: []}
     o.next?.()
-    const send = async () => { const out = o.enter('ada', h, 0); if (out === 'taken') return {why: null}; if (out === 'old') return {why: conv.besideOthers(LINES.maybe), id: h.id};
+    const send = async () => { const out = o.enter('ada', h, 0, false, h.line); if (out === 'taken') return {why: null}; if (out === 'old') return {why: conv.besideOthers(LINES.maybe), id: h.id};
       if (out.items.length) d.moving('ada')
       const told = {why: ''}; const c = conv.useConversation(t.session, transport(() => t.pressed, () => t.open), null)
       const f = (go) => c.send(out.text, h.files.map((x) => ({data: x.data, name: x.name, file: true})), (w) => ((told.why = w), false), out, () => o.save(out), go)
       if (o.aim) o.aim(out, t.session) // the version before
       const got = await (o.aim ? o.turn(out, f, OTHER) : o.turn(out, t.session, f, {other: OTHER, earlier: EARLIER, blind: BLIND}))
-      const why = o.doubted ? o.doubted(out, got, EARLIER) : got
+      const why = o.doubted ? o.doubted(out, got, EARLIER, conv.besideOthers) : got
       if (why === null) { o.drop(out); return {why} }
       const line = why || told.why; if (t.open) o.box(out, line); return {why: line, id: out.id, out} }
     const p = send(); void hold(); const r = await p; if (!t.open) return r

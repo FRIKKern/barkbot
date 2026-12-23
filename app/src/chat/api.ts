@@ -473,16 +473,17 @@ const refusedBeforeSending = (e: BarkparkError) =>
 // Barkpark counts requests, and asks who sends, before it looks at a message's key (router.ex:45 and 2923, before
 // chat_controller.ex:77, at 63c74711). So a refusal may say that this try did not go, and nothing of an earlier one under
 // that key. These come from after the key was looked at: from create_message itself (chat_controller.ex:366), and from no check
-// before it. A code that such a check gives too (not_found, forbidden, host_execution_not_permitted) is not among them.
+// before it. A code that such a check gives too (not_found, forbidden, host_execution_not_permitted) is not among them. Nor are
+// runtime_unavailable and host_cannot_receive_attachments (chat_send_failure.ex:69 and 77): sendMessage answers those by themselves.
 const AFTER_THE_KEY = new Set([
   'invalid_request', // 400: chat_controller.ex:391, bad_request
   'host_admin_required', // 403: host_execution_gate.ex:97, by chat_controller.ex:390
-  'chat_unsupported', 'host_cannot_receive_attachments', // 422: chat_send_failure.ex:73 and 77
-  'runtime_capacity', 'runtime_unavailable', // 503: chat_send_failure.ex:67 and 69
+  'chat_unsupported', // 422: chat_send_failure.ex:73
+  'runtime_capacity', // 503: chat_send_failure.ex:67
   'idempotency_key_reused', // 422: plugs/idempotency.ex, refuse
 ])
-/** Whether Barkpark surely looked at the message's key before this refusal: it says so itself (idempotency-checked, or that
- *  this is the first answer again), or gives a code of AFTER_THE_KEY. Anything else is not known, which is taken as no. */
+/** Whether Barkpark surely looked at the message's key before this refusal: it says so itself (idempotency-replay: this is
+ *  the first answer again; idempotency-checked is read too, if it comes), or gives a code of AFTER_THE_KEY. Anything else is not known, which is taken as no. */
 const keyChecked = (e: BarkparkError, res: Response | undefined) =>
   res?.headers.get('idempotency-checked') === 'true' || res?.headers.get('idempotency-replay') === 'true' || AFTER_THE_KEY.has(e.code)
 
