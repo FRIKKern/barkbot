@@ -17,7 +17,7 @@ const said1 = (b) => (b.answered ? `[${b.answered.detail ?? b.answered.label}]` 
 // ── One case at a time ──
 const page = async (t) => {
   t.mock.timers.enable({apis: ['setTimeout', 'Date'], now: Date.parse(AT)});
-  const h = await harness(t, {auto: false, send: async () => ({accepted: true}), answer: async () => ({}), choose: async () => ({})});
+  const h = await harness(t, {crosses: true, auto: false, send: async () => ({accepted: true}), answer: async () => ({}), choose: async () => ({})});
   const rows = [], main = () => h.streams.findLast((s) => s.onopen);
   let heard = 0;
   const feed = (s, r) => s.dispatchEvent(new MessageEvent('message', {data: JSON.stringify(r)}));
@@ -241,6 +241,16 @@ for (const [what, tool, input, give, role] of [
   assert.deepEqual(again(p), live);
 });
 
+test('an old ask that was stopped, read again while a new one waits: the new card keeps its own number', async (t) => {
+  const p = await page(t), ask = (id, status) => ({role: 'approval', source_markdown: 'Bash', inserted_at: AT, metadata: {request_id: id, tool_name: 'Bash', input: {command: id}, approval_status: status}});
+  p.keep('user', 'one'); p.rows.push({seq: 2, ...ask('old', 'pending')}); p.keep('user', 'two'); p.h.fleet('idle'); p.open(); p.replay(); p.pass(500);
+  await p.send('three'); p.begin(); p.say('approval_requested', {approval_id: 'new', native: {tool_name: 'Bash', input: {command: 'new'}}});
+  p.rows.push({seq: 5, ...ask('new', 'pending')}); p.h.fleet('blocked'); p.h.view();
+  for (const r of [p.rows[4], p.rows[1]]) p.h.streams.findLast((s) => s.onopen).dispatchEvent(new MessageEvent('message', {data: JSON.stringify(r)}));
+  await p.h.view().answer('allow'); p.h.view(); p.say('control_completed', {native: {operation: 'answer_approval'}}); p.h.view(); p.h.view();
+  assert.equal(p.h.view().bubbles.find((b) => b.answered)?.seq, 5);
+});
+
 test('two cards of one turn, the first answered elsewhere and the second here: they stand in the order they were asked', async (t) => {
   const p = await page(t); p.open(); await p.send('Tidy'); p.begin();
   p.say('approval_requested', {approval_id: 'c1', native: {tool_name: 'Bash', input: {command: 'ls'}}}); p.h.view(); p.say('control_completed', {native: {operation: 'answer_approval'}}); p.h.view(); p.card('c1', 'ls');
@@ -349,7 +359,7 @@ test('a day\'s messages with no row yet: 3,000 rows find them in a few seconds',
 // ── Many stories ──
 const RUNS = Number(process.env.STORIES ?? 300), ONE = process.env.SEED === undefined ? null : Number(process.env.SEED);
 const dice = (seed) => () => { seed = (seed + 0x6d2b79f5) | 0; let t = Math.imul(seed ^ (seed >>> 15), 1 | seed); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
-const tally = {stories: 0, 'cards answered': 0, 'with no turn of its own': 0, 'told before their own words (these may stand twice)': 0, 'left standing twice until a reload': 0, 'sent in mid-answer': 0, 'sent as the stream opened': 0, 'sent from another device': 0, 'failed in a drop': 0, 'missing until a reconnect (an answer whose failure alone was heard: the next change)': 0};
+const tally = {stories: 0, 'cards answered': 0, 'with no turn of its own': 0, 'told before their own words (these may stand twice)': 0, 'left standing twice until a reload': 0, 'sent in mid-answer': 0, 'sent as the stream opened': 0, 'sent from another device': 0, 'failed in a drop': 0};
 
 async function story(t, seed) {
   const roll = dice(seed * 7919), any = (n) => Math.floor(roll() * n), one = (l) => l[any(l.length)];
@@ -402,7 +412,7 @@ async function story(t, seed) {
     if (skips && turn && turn.asked.words !== words) { skipped.push({words, own}); const x = turn; return later(any(300), () => { if (turn === x) x.split(); }); }
     queue.push({words, own});
   };
-  const h = await harness(t, {auto: false, answer: async () => ({}), send: async (_, words) => (say(`the page sends ${words}`), ask(words, true), {accepted: true})});
+  const h = await harness(t, {crosses: true, auto: false, answer: async () => ({}), send: async (_, words) => (say(`the page sends ${words}`), ask(words, true), {accepted: true})});
   const pass = async (ms) => {
     for (const end = now + ms; now < end;) {
       now += 20; t.mock.timers.tick(20);
@@ -443,7 +453,7 @@ async function story(t, seed) {
     void v.send(words); await null; h.view();
   };
   // What stands on the page against what is stored. `rest`: before a last reconnect, a question asked elsewhere may not have
-  // come, and an answer may be missing whose turn's failure was all the page heard of its end.
+  // come.
   const check = (when, rest) => {
     const got = h.view().bubbles.flatMap((b, i) => (b.role === 'user' ? [{q: b.text, i}] : b.answered ? [{card: b.answered.detail, i}] : paragraphs(b.text).map((m) => ({m, i}))));
     const parts = got.filter((x) => x.m), want = rows.filter((r) => r.role === 'assistant').flatMap((r) => paragraphs(r.source_markdown).map((m) => ({m, x: of.get(r.seq)})));
@@ -454,17 +464,15 @@ async function story(t, seed) {
     }
     if (early.size) { // the row of an answer came before its own words: twice is better than lost
       const count = (l, m) => l.filter((x) => x.m === m).length;
-      for (const {m} of want) assert.ok(count(parts, m) >= (rest && turns.some((x) => x.failed) ? 0 : count(want, m)) && count(parts, m) <= 2 * count(want, m), `${when}: ${m} stands ${count(parts, m)} times for ${count(want, m)}`);
+      for (const {m} of want) assert.ok(count(parts, m) >= count(want, m) && count(parts, m) <= 2 * count(want, m), `${when}: ${m} stands ${count(parts, m)} times for ${count(want, m)}`);
       assert.ok(parts.every((x) => count(want, x.m)), `${when}: nothing that was never said`);
       if (!rest && want.some((x) => count(parts, x.m) > count(want, x.m))) tally['left standing twice until a reload']++;
       return;
     }
-    if (rest && turns.some((x) => x.failed) && list(parts) !== list(want)) {
-      for (const {m} of want) assert.ok(parts.filter((x) => x.m === m).length <= want.filter((x) => x.m === m).length, `${when}: ${m} is doubled: ${list(parts)} for ${list(want)}`);
-      tally['missing until a reconnect (an answer whose failure alone was heard: the next change)']++;
-      return;
-    }
     assert.equal(list(parts), list(want), `${when}: every part of every answer once, in order`);
+    const v = h.view();
+    assert.equal(v.working, null, `${when}: the line is gone`);
+    assert.equal(v.ask, null, `${when}: no ask is left`);
     const asked = got.filter((x) => x.q).map((x) => x.q);
     assert.deepEqual(asked, rows.filter((r) => r.role === 'user' && asked.includes(r.source_markdown)).map((r) => r.source_markdown), `${when}: the questions in order`);
     for (const [k, {x}] of want.entries()) {
@@ -503,5 +511,5 @@ for (const seed of ONE === null ? [...new Set([...Array.from({length: RUNS}, (_,
 test('the stories had all of it in them', (t) => {
   t.diagnostic(JSON.stringify(tally));
   if (ONE !== null || RUNS < 100) return t.skip('too few stories to say');
-  for (const [what, times] of Object.entries(tally)) if (!/^(missing|left)/.test(what)) assert.ok(times > 0, what);
+  for (const [what, times] of Object.entries(tally)) if (!/^left/.test(what)) assert.ok(times > 0, what);
 });

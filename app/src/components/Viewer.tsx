@@ -5,8 +5,9 @@
 // of all the message's pictures, and a panel with the bot's last words and a composer about this picture: Enter sends its words with this
 // picture, by id, as one message, and the viewer closes. Mark up draws on the picture (MarkUp.tsx);
 // its Done puts the marked copy in the conversation's composer and closes the viewer. A right-click on the
-// picture (or the keyboard's menu key on it) opens its menu: Download and Copy image.
-import {createContext, useContext, useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent, type ReactNode} from 'react'
+// picture (or the keyboard's menu key on it) opens its menu: Download and Copy image. A Mac has no such key, so Copy image
+// is also a button after the three, out of sight until the keyboard has it.
+import {createContext, useContext, useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent, type ReactNode} from 'react'
 import {besideOthers} from '../chat/useConversation'
 import {ATTACH_FILES_EVENT, Composer, Icon, type ComposerStart} from './Composer'
 import {MarkUp} from './MarkUp'
@@ -35,7 +36,7 @@ export const OpenViewer = createContext<((v: Viewing) => void) | null>(null)
 /** The account's composer settings, as Prompt gets them (Send with ⌘↵, Check spelling while typing,
  *  the bot's dictation language): the live page provides them round Shell, so the viewer's box
  *  follows them too. Outside it the box keeps the Composer's defaults. */
-export const ComposerSettings = createContext<{sendWithCmd?: boolean; spellCheck?: boolean; lang?: string; waits?: string}>({})
+export const ComposerSettings = createContext<{sendWithCmd?: boolean; spellCheck?: boolean; lang?: string; waits?: string; stays?: () => string | null}>({})
 
 /** A picture's name as the viewer shows it: the name it was sent with, else "image". */
 const nameOf = (v: Viewing, i: number) => v.names[i] || 'image'
@@ -263,12 +264,13 @@ export function Viewer({viewing, bot, onClose, onSend, onLeft}: {viewing: Viewin
         if (e.altKey || e.ctrlKey || e.metaKey) return
         const on = document.activeElement
         if (on instanceof HTMLElement && on.closest('.prompt') && (on.closest('.prompt') as HTMLElement).innerText.trim()) return
-        // The bot's whole message scrolls by its own keys.
-        if (on instanceof HTMLElement && on.closest('.viewer-all') && e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return
+        // The bot's whole message scrolls by its own keys, and a wide code block or table in it sideways too.
+        const inWhole = on?.closest('.viewer-all')
+        if (inWhole && ((e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') || on?.closest('pre, .table-box'))) return
         // A zoomed picture's stage cannot take the focus, so while zoomed the arrows pan it, 40 px
-        // a press, Shift for most of a screen; once fitted (0, or a press) Left and Right step again.
+        // a press, Shift for most of a screen; once fitted (0, or a press), and where all of it still shows, Left and Right step.
         const stage = stageRef.current
-        if (arrow && stage && (zoomedNow.current || scaleNow.current > 1)) {
+        if (arrow && stage && (zoomedNow.current || scaleNow.current > 1) && (stage.scrollWidth > stage.clientWidth || stage.scrollHeight > stage.clientHeight)) {
           e.preventDefault()
           const across = e.key === 'ArrowLeft' || e.key === 'ArrowRight'
           const by = (e.key === 'ArrowRight' || e.key === 'ArrowDown' ? 1 : -1) * (e.shiftKey ? 0.9 * (across ? stage.clientWidth : stage.clientHeight) : 40)
@@ -408,8 +410,9 @@ export function Viewer({viewing, bot, onClose, onSend, onLeft}: {viewing: Viewin
     flash(word, 2000)
     setSaid(word)
   }
-  const askMenu = (e: {preventDefault: () => void; clientX: number; clientY: number; currentTarget: HTMLElement}) => {
-    if (marking) return
+  const askMenu = (e: ReactMouseEvent<HTMLElement>) => {
+    // A long press on a touch screen keeps the browser's own menu, which saves and shares there.
+    if (marking || (e.nativeEvent as PointerEvent).pointerType === 'touch') return
     e.preventDefault()
     const r = e.currentTarget.getBoundingClientRect()
     // The keyboard's menu key gives no place of its own: then the menu opens on the picture's middle.
@@ -421,10 +424,12 @@ export function Viewer({viewing, bot, onClose, onSend, onLeft}: {viewing: Viewin
   const closeMenu = (back: boolean) => {
     setMenu(null)
     if (back) return before.current?.focus()
+    // The focus went with the menu: where no press gives it to something else, it goes back where it was, not to the page.
+    setTimeout(() => { if (open.current && document.activeElement === document.body) before.current?.focus() })
+    // Shut by a press, not by the window's change or a scroll: then no press is on its way.
+    if (window.event?.type !== 'pointerdown') return
     shutMenu.current = true
     window.addEventListener('pointerup', () => setTimeout(() => (shutMenu.current = false), 50), {once: true})
-    // The press landed on nothing that takes the focus: it goes back where it was, not to the page.
-    setTimeout(() => { if (open.current && document.activeElement === document.body) before.current?.focus() })
   }
   // Mark up starts on a loaded picture, fitted; Done hands the copy to the conversation's composer
   // (Composer.tsx), which takes it as a pick, with its refusals, and closes the viewer. A box already
@@ -455,7 +460,7 @@ export function Viewer({viewing, bot, onClose, onSend, onLeft}: {viewing: Viewin
         <span id="viewer-name">{name}</span>
         <div className="viewer-actions">
           <button className="viewer-button" aria-label="Mark up image" aria-pressed={!!marking} aria-disabled={broken || undefined} onClick={markUp}>
-            <Icon d="M10.9 1.8l3.3 3.3-8.8 8.8H2.1v-3.3zM8.6 4.1l3.3 3.3" />
+            <Icon d="M11.4 1L15 4.6 4.8 14.8H1.2v-3.6zM8.9 3.5l3.6 3.6" />
           </button>
           <button className="viewer-button" aria-label="Download media" onClick={download} disabled={broken}>
             <Icon d="M8 1.4v9.3M4 6.7l4 4 4-4M1.6 9.8v4.6h12.8V9.8" />
@@ -465,6 +470,11 @@ export function Viewer({viewing, bot, onClose, onSend, onLeft}: {viewing: Viewin
           </button>
         </div>
       </div>
+      {!marking && (
+        <button type="button" className="viewer-copy" aria-disabled={broken || undefined} onClick={() => void copy()}>
+          Copy image
+        </button>
+      )}
       <div className="viewer-media" role="group" aria-label={`Media ${at + 1} of ${total}`}>
         <div className={`viewer-stage${zoomed ? ' zoomed' : ''}${scaled ? ' scaled' : ''}`} ref={stageRef} onPointerDown={pan} onClickCapture={(e) => {
           if (!dragged.current && !shutMenu.current) return
@@ -496,6 +506,8 @@ export function Viewer({viewing, bot, onClose, onSend, onLeft}: {viewing: Viewin
               role="button"
               tabIndex={0}
               aria-label={zoomed || scaled ? 'Zoom out' : 'Zoom in'}
+              // The label says what a press does; which picture it is comes after it.
+              aria-description={name}
               onClick={(e) => zoom(e.detail ? {x: e.clientX, y: e.clientY} : undefined)}
               onKeyDown={(e) => {
                 if (e.key !== 'Enter' && e.key !== ' ') return
@@ -541,7 +553,7 @@ export function Viewer({viewing, bot, onClose, onSend, onLeft}: {viewing: Viewin
                 </button>
               </div>
             )}
-            <Composer placeholder={`Message about “${name}”`} onSend={send} disabled={!send} waits={settings.waits} wordsOnly about={viewing.ids[at]} beside={besideOthers} onDraft={(d) => onLeft?.(d, viewing.ids[at], name)} sendWithCmd={settings.sendWithCmd} spellCheck={settings.spellCheck} lang={settings.lang} />
+            <Composer placeholder={`Message about “${name}”`} onSend={send} disabled={!send} waits={settings.waits} stays={settings.stays} wordsOnly about={viewing.ids[at]} beside={besideOthers} onDraft={(d) => onLeft?.(d, viewing.ids[at], name)} sendWithCmd={settings.sendWithCmd} spellCheck={settings.spellCheck} lang={settings.lang} />
           </div>
         </div>
       )}

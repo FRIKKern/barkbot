@@ -6,6 +6,7 @@
 //   fits it back; Enter on it does both; Escape from the large one closes the viewer at once. Before, a picture that fits took no press.
 //   The arrow opens the bot's whole last message over its line and shuts it. (What the real one does was not recorded.)
 //   A right-click opens the picture's menu, Download and Copy image, over the viewer; a press outside only closes it.
+//   A long press on a touch screen keeps the browser's own menu, and once the window's change has shut ours the next press counts.
 //   Low windows: no line of words, and the picture keeps its room; at 390 everything stands inside the window.
 // Controls: the message box stands where it did, and + still steps by 25 %.
 // The page is the oracle scene (/gate/oracle-picture-viewer), its picture the second of five.
@@ -13,13 +14,14 @@ import { decode } from './pixels.mjs';
 import { viewerMenu } from './viewer-menu.mjs';
 
 export async function viewer1111({ check, precondition, ev, open, base, until, wait, key, click, windowFocus, page }) {
-  const size = (width, height) => page.send('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: false });
+  // At 2x, as this Chrome was started (behaviour.mjs): 1x inside it keeps edges of half a pixel but takes the styles for 1x, a mix no screen has.
+  const size = (width, height) => page.send('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 2, mobile: false });
   const look = () => ev(() => {
     const d = document.querySelector('[role=dialog].viewer'); if (!d) return null;
     const box = (s) => { const r = d.querySelector(s)?.getBoundingClientRect(); return r && r.width ? [r.left, r.top, r.right, r.bottom].map((v) => Math.round(v * 10) / 10) : null; };
     const img = d.querySelector('.viewer-stage > img'), all = d.querySelector('.viewer-all');
     return {
-      stage: box('.viewer-stage'), picture: box('.viewer-stage > img'), radius: img && parseFloat(getComputedStyle(img).borderTopLeftRadius), label: img?.getAttribute('aria-label'), kind: box('.viewer-kind'), name: box('#viewer-name'),
+      stage: box('.viewer-stage'), picture: box('.viewer-stage > img'), radius: img && parseFloat(getComputedStyle(img).borderTopLeftRadius), label: img?.getAttribute('aria-label'), about: img?.getAttribute('aria-description'), kind: box('.viewer-kind'), name: box('#viewer-name'),
       buttons: [...d.querySelectorAll('.viewer-actions button')].map((b) => { const r = b.getBoundingClientRect(), s = getComputedStyle(b); return { name: b.getAttribute('aria-label'), at: [r.x + r.width / 2, r.y + r.height / 2], bare: s.backgroundColor === 'rgba(0, 0, 0, 0)' && !parseFloat(s.borderTopWidth) }; }),
       caption: box('.viewer-caption'), thumbs: [...d.querySelectorAll('.viewer-thumb')].map((b) => { const r = b.getBoundingClientRect(); return [r.left, r.top, r.right, r.bottom]; }), ring: getComputedStyle(d.querySelector('.viewer-thumb.on')).borderTopWidth,
       panel: box('.viewer-compose'), face: box('.viewer-words .face-picture'), line: box('.viewer-line'), arrow: box('.viewer-more'), expanded: d.querySelector('.viewer-more')?.getAttribute('aria-expanded') ?? null, whole: all && { box: box('.viewer-all'), words: all.textContent.trim().length },
@@ -45,10 +47,11 @@ export async function viewer1111({ check, precondition, ev, open, base, until, w
     check('the panel goes from 285 to 845 and 660 to 752, the face, the words from 333 and the arrow\'s middle at 822 on one line in its top 43, and the message box stands where it did, 290 to 840 and 703 to 747, asking about the picture in quotation marks',
       near(v.panel, [285, 660, 845, 752]) && near(v.face, [301, 671, 323, 693]) && near(v.line, [333, null, null, null]) && Math.abs((v.arrow[0] + v.arrow[2]) / 2 - 822) <= 1 && [v.face, v.line, v.arrow].every((b) => Math.abs((b[1] + b[3]) / 2 - 682) <= 1) && near(v.field, [289.5, 703, 840.5, 747]) && v.says === 'Message about “green.png”', v);
 
-    const colours = async () => { const img = decode((await page.send('Page.captureScreenshot', { format: 'png' })).data); return (x, y) => [...img.at(x, y)].slice(0, 3); };
+    const colours = async () => { const img = decode((await page.send('Page.captureScreenshot', { format: 'png' })).data); return (x, y) => [...img.at(2 * x, 2 * y)].slice(0, 3); };
     const at = await colours(), is = (c, want, by = 2) => c.every((x) => Math.abs(x - want) <= by);
-    const tones = { ground: at(200, 300), over: at(700, 58), line: at(700, 60), under: at(700, 62), panel: at(500, 665), edge: at(565, 660), foot: at(565, 751) };
-    check("in dark the ground is the page's 18, the line at y 60 is 41, the panel is 31 and its edge 44", is(tones.ground, 18) && is(tones.over, 18) && is(tones.line, 41) && is(tones.under, 18) && is(tones.panel, 31) && is(tones.edge, 44) && is(tones.foot, 44), tones);
+    const tones = { ground: at(200, 300), over: at(700, 58), line: at(700, 60), under: at(700, 62), panel: at(500, 665), edge: at(565, 660), foot: at(565, 751.5), round: [at(436, 300), at(693, 300)], beside: at(434, 300) };
+    check("in dark the ground is the page's 18, the line at y 60 is 41, the panel is 31 and its edge 44, and a line of 1 at the picture's sides is 30", is(tones.ground, 18) && is(tones.over, 18) && is(tones.line, 41) && is(tones.under, 18) && is(tones.panel, 31) && is(tones.edge, 44) && is(tones.foot, 44) && tones.round.every((c) => is(c, 30)) && is(tones.beside, 18), tones);
+    check('a screen reader hears what a press on the picture does, and which picture it is', v.label === 'Zoom in' && v.about === 'green.png', v);
 
     // One press at a quarter from the picture's left and three quarters down.
     const x = v.picture[0] + 64, y = v.picture[1] + 208;
@@ -88,6 +91,14 @@ export async function viewer1111({ check, precondition, ev, open, base, until, w
     const escaped = { menu: await menu.rows(), open: !!(await look()) };
     await menu.ask(); await menu.pick('Download'); await wait(60);
     check('Escape with it open closes it alone, and Download there saves the picture under its name', !escaped.menu && escaped.open && JSON.stringify(await saved()) === JSON.stringify([['data:image/svg+xml', 'green.png']]), { escaped, saved: await saved() });
+
+    const touch = await ev(() => { const i = document.querySelector('.viewer-stage > img'), e = new PointerEvent('contextmenu', { pointerType: 'touch', bubbles: true, cancelable: true, clientX: 565, clientY: 322 }); i.dispatchEvent(e); return e.defaultPrevented; });
+    await wait(60);
+    check("a long press by touch is left to the browser: ours does not open", !touch && !(await menu.rows()), { touch });
+    await menu.ask(); await ev(() => window.dispatchEvent(new Event('resize'))); await wait(100);
+    const gone = !(await menu.rows()), focus = await ev(() => document.activeElement?.getAttribute('aria-label')); await click(x, y); await wait(100);
+    const next = await look();
+    check("the menu shut by the window's change, not by a press: the focus is back on the picture, and the next press on it draws it large", gone && focus === 'Zoom in' && next.label === 'Zoom out', { gone, focus, next });
 
     for (const [w, h] of [[390, 844], [1042, 420], [390, 400]]) {
       await size(w, h); await fresh();

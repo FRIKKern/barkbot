@@ -46,6 +46,7 @@ async function open(t, more = {}) {
   const draw = async () => { await p.soon(); v = box.draw(); await p.soon(); v = box.draw(); };
   await draw();
   return {
+    quiet: () => v.all.find((x) => x.props?.className === 'composer-quiet')?.props.children || null,
     line: () => v.all.find((x) => x.props?.role === 'alert')?.props.children ?? null,
     sent, held, returned, editor, draw, soon: p.soon, early: box.early, take: (id) => own.take(id),
     type: async (text) => { editor.innerText = text; prompt().onInput({currentTarget: editor, nativeEvent: {}}); await draw(); },
@@ -207,4 +208,29 @@ test('one answered before the emptied box is drawn is still that message: it lea
     assert.equal(h.editor.innerText, change ? 'one more' : '');
     await h.close();
   }
+});
+
+for (const [name, stays, press] of [
+  ['viewerClosed: Enter while the bot works', 'Ada is still answering. Send this after.', true],
+  ['cardAndViewer: Enter while a card waits for an answer', 'Ada is waiting for your answer in the conversation. Your message stays here.', true],
+  ['words typed and not sent', null, false],
+]) test(`${name}, in the picture viewer, and that is closed: the words go to the bot's own box with the picture`, async (t) => {
+  const h = await open(t, {about: 'p', wordsOnly: true, stays: () => stays});
+  await h.type('what is it');
+  if (press) await h.enter();
+  assert.deepEqual([h.sent.length, h.quiet()], [0, stays]);
+  const now = await h.close();
+  assert.deepEqual([now?.held.text, now?.held.pictures.map((p) => p.ref), now?.out.line], ['what is it', ['p'], '']);
+});
+test('the viewer closed with nothing in its box, and nothing sent from it: nothing for the bot\'s', async (t) => {
+  const h = await open(t, {about: 'p', wordsOnly: true});
+  assert.equal(await h.close(), null);
+});
+test('the bot is at work as the message is about to go: the words are in the box again, with the quiet line and no red one', async (t) => {
+  let stays = null;
+  const h = await open(t, {stays: () => stays});
+  await h.type('and this'); await h.enter();
+  stays = 'Ada is still answering. Send this after.';
+  h.sent[0].no(''); await h.draw();
+  assert.deepEqual([h.editor.innerText, h.line(), h.quiet()], ['and this', null, stays]);
 });

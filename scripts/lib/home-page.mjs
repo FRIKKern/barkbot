@@ -9,7 +9,7 @@ import {REACT} from './conversation-hook.mjs';
 const app = new URL('../../app/', import.meta.url);
 const vite = createRequire(new URL('package.json', app)).resolve('vite');
 const PAGES = {'routes/index.tsx': 'Home', 'components/Composer.tsx': 'Composer'};
-const REAL = /\/chat\/(outbox|sent-notes|waiting-kept|composer-refusal|cut|notOwn)(\.ts)?$/;
+const REAL = /\/chat\/(outbox|sent-notes|waiting-kept|composer-refusal|cut|notOwn|bot-busy)(\.ts)?$/;
 let turns = 0;
 const asData = (js) => 'data:text/javascript,' + encodeURIComponent(js);
 
@@ -28,7 +28,9 @@ export async function pages(t, given = {}) {
       if (name === 'react') return next(asData(REACT), context);
       if (name === 'react/jsx-runtime') return next(asData('export const jsx = (type, props, key) => ({type, props, key}); export const jsxs = jsx; export const Fragment = "fragment"'), context);
       if (!context.parentURL?.includes('/app/src/')) return next(name, context);
-      if (!names.has(context.parentURL) || (REAL.test(name) && !given.stood?.includes(name))) return next(name.startsWith('.') && !name.endsWith('.ts') ? name + '.ts' : name, context);
+      // Each page has an outbox of its own, with all that stands on it, as a page loaded has: `page`.
+      const page = names.has(context.parentURL) ? turn : /\/chat\/[\w-]+\.ts\?page=([\d.]+)/.exec(context.parentURL)?.[1];
+      if (!names.has(context.parentURL) || (REAL.test(name) && !given.stood?.includes(name))) return next(name.startsWith('.') && !name.endsWith('.ts') ? `${name}.ts${page ? `?page=${page}` : ''}` : name, context);
       const asked = names.get(context.parentURL)?.get(name) ?? [];
       return next(asData(asked.map((n) => `export const ${n} = globalThis.__pages('${n}')`).join('\n') + `\n// ${turn}`), context); // each test's own
     },
@@ -62,5 +64,5 @@ export async function pages(t, given = {}) {
   };
   /** Does leaving the page ask first? */
   const asks = () => { const e = new Event('beforeunload', {cancelable: true}); win.dispatchEvent(e); return e.defaultPrevented; };
-  return {mount, asks, soon: async () => { for (let i = 0; i < 30; i++) await null; }};
+  return {mount, asks, turn, soon: async () => { for (let i = 0; i < 30; i++) await null; }};
 }

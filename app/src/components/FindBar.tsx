@@ -13,7 +13,7 @@
 // searches that bot's conversation, the focus left where the pick put it.
 import {useEffect, useLayoutEffect, useRef, useState} from 'react'
 import {Icon} from './Composer'
-import {centerInTranscript} from './reveal'
+import {centerInTranscript, matchShown} from './reveal'
 import {goTo, standOn} from './oneMessage'
 import {takeEscape} from './takeEscape'
 
@@ -245,7 +245,9 @@ export function FindBar() {
     standOn(match.current)
     const box = cur.getBoundingClientRect()
     const view = transcript.getBoundingClientRect()
-    if (box.top < view.top + 60 || box.bottom > view.bottom - 80) cancelJump.current = centerInTranscript(transcript, cur)
+    const away = box.top < view.top + 60 || box.bottom > view.bottom - 80
+    if (away) cancelJump.current = centerInTranscript(transcript, cur)
+    matchShown(away)
   }, [open, query, at, turn])
 
   // Watch the transcript while the bar is open, and the box it sits in: a pick puts a new transcript

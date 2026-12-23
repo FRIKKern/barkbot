@@ -89,8 +89,8 @@ export async function frame1111({ check, precondition, ev, open, base, until, pa
     precondition('both scenes are up, at 1440 and at 1042, with messages from both sides and three pictures in a row', wide.every((r) => r.rows && r.tiles.length >= 3 && r.box && r.line && r.name), wide);
     check('the conversation and the message box go from 380 to 1148 at 1440 with the panel closed, 220 to 988 with it open, and 181 to 949 at 1042 with it closed (control: 104 to 706, all the room there is, with it open)',
       wide.every((r) => edges(r.column, r.want) && edges(r.box, r.want) && edges(r.rows, r.want)), wide);
-    check('there the widest bubble is 560 at most, a picture of three 182 (156 in the narrow one), the name stands 2 left of their middle, and a long line above the box ends 12 inside it',
-      wide.every((r) => r.widest <= 560.1 && r.tiles.every((t) => Math.abs(t - r.tile) <= 0.1) && Math.abs(r.name + 2 - (r.want[0] + r.want[1]) / 2) <= 0.6 && edges(r.line, [r.want[0] + 12, r.want[1] - 12])), wide);
+    check('there the widest bubble is 560 at most, a picture of three 182 (156 in the narrow one), the name stands 2 left of their middle, and a long line above the box is as wide as the box, or 12 inside it in the narrow one',
+      wide.every((r) => r.widest <= 560.1 && r.tiles.every((t) => Math.abs(t - r.tile) <= 0.1) && Math.abs(r.name + 2 - (r.want[0] + r.want[1]) / 2) <= 0.6 && edges(r.line, r.want[1] - r.want[0] === 768 ? r.want : [r.want[0] + 12, r.want[1] - 12])), wide);
   } finally {
     await page.send('Emulation.clearDeviceMetricsOverride');
   }

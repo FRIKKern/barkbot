@@ -10,7 +10,7 @@
 .composer-lines { --up: 6px; position: absolute; left: 28px; right: 28px; bottom: calc(100% + var(--up)); display: flex; flex-direction: column-reverse; align-items: center; overflow-wrap: anywhere; pointer-events: none; }
 /* Words too many for a low window stop under the header (60; 100% is the box with its room) and scroll, each line in itself, never less than one line of it. */
 .composer-lines { max-height: max(28px, calc(100dvh - 100% - var(--up) - 60px)); }
-.composer-lines > * { max-width: calc(var(--column) - 24px); /* 12 in from the box's ends, at any width */ min-height: 28px; overflow: hidden auto; scrollbar-width: thin; animation: takes-the-wheel linear both; animation-timeline: scroll(self); }
+.composer-lines > * { max-width: var(--column); /* as wide as the box at most (the longest of our own lines needs 751); 12 in from its ends where it is narrower */ min-height: 28px; overflow: hidden auto; scrollbar-width: thin; animation: takes-the-wheel linear both; animation-timeline: scroll(self); }
 /* Only words that scroll take the pointer: with nothing to scroll there is no timeline, and the wheel and a press go through
    to the conversation. */
 @keyframes takes-the-wheel { from, to { pointer-events: auto; } }
@@ -23,6 +23,10 @@
 /* Scrolled up, Jump to latest (32 round, 8 above the box: transcript.css) takes that spot: they sit 8 above it. */
 .jump-dock + .composer-wrap > .composer-lines { --up: 48px; }
 .composer-refused { display: flex; }
+/* Why Enter sent nothing while the bot works: no fault, so in the page's own quiet ink. On a ground of its own: what the bot
+   is doing is drawn just there. It always stands there, empty, and takes no room then. */
+.composer-quiet:not(:empty) { padding: 5px 10px; border-radius: 9px; background: var(--bg); --ground: var(--bg); font-size: 13px; line-height: 18px; text-align: center; color: var(--ink-66); }
+.composer-quiet:empty { min-height: 0; animation: none; /* nothing to scroll, and an animation of scroll() never ends */ }
 .composer-undo { flex-shrink: 0; margin: 0 -5px; padding: 5px; /* room for its button's ring */ font-size: 13px; line-height: 18px; color: var(--ink-66); }
 .composer-undo button { pointer-events: auto; font: inherit; color: var(--ink); background: none; border: 0; padding: 0 4px; text-decoration: underline; cursor: pointer; }
 /* A long draft grows the box with its words (one line keeps it 44: 8, the border counted, 28 and 8) up to

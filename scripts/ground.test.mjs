@@ -13,7 +13,7 @@ const NO_GROUND = {
     .tab[aria-selected='true'] | .library-kind[aria-checked='true'] | .mobile-pill | .mobile-pill.primary | .pill | .pill.primary:disabled | .pill.primary:enabled
     .rail-tile[aria-current='page'] | .rail-edge | .rail-edge-waiting | .set-tab[aria-current='page'] | .set-hit[aria-selected='true'] | .set-cta | .set-switch
     .set-switch[aria-checked='false'] | .set-device-hint button | .set-danger | .set-add | .set-sizes .pill[aria-checked='true'] | .bubble-text pre | .bubble-text .code-copy
-    .ask-deny | .ask-allow | .jump-latest | .quote-selection | .viewer-round | .viewer-button[aria-pressed='true'] | .viewer-retry | .ca-templates | .ca-cat | .ca-cat[aria-pressed='true'] | .ca-connect
+    .ask-deny | .ask-allow | .jump-latest | .quote-selection | .viewer-round | .viewer-button[aria-pressed='true'] | .viewer-copy | .viewer-retry | .ca-templates | .ca-cat | .ca-cat[aria-pressed='true'] | .ca-connect
     .avatar-tab[aria-selected='true'] | .switcher-row[aria-selected='true'] | .slider-thumb | .slider-thumb input
     .overlay[data-knob] .set-switch[aria-checked='true'] > span, .overlay[data-knob] .slider-thumb | .voice-card[aria-checked='true'] | .play | .play[aria-pressed='true']`,
   'a mark, a picture or a word inside something: it holds no control': `

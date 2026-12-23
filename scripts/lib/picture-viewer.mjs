@@ -342,6 +342,14 @@ export async function pictureZoom({ check, precondition, ev, open, base, until, 
   const smallBack = await seen();
   check('a 100x100 picture opens at its own 100, "Zoom in"; a press draws it 250 wide, not at its own size as the large one, "Zoom out", the stage not scrolling, and a second press fits it back to 100',
     small?.alt === 'small.png' && small.role === 'button' && small.label === 'Zoom in' && small.width === 100 && !small.scrolls && smallAfter?.width === 250 && !smallAfter.scrolls && smallAfter.label === 'Zoom out' && smallBack?.width === 100 && smallBack.label === 'Zoom in', { small, smallAfter, smallBack });
+  // Grown and still all in sight, there is nothing to pan: Left steps to the picture before it.
+  if (smallBack) await click(...smallBack.mid);
+  await new Promise((ok) => setTimeout(ok, 100));
+  const grown = await seen();
+  await key('ArrowLeft');
+  await settle('large.png');
+  const stepped = await seen();
+  check('the 100x100 picture drawn 250 wide, all of it in sight: Left shows the picture before it (it only panned a stage with nowhere to go before)', grown?.width === 250 && stepped?.alt === 'large.png', { grown, stepped });
   const t1 = await thumb(1);
   if (t1) await click(...t1);
   await settle('large.png');

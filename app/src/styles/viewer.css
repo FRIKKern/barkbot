@@ -3,7 +3,7 @@
    page's own ground. From the top: a bar of 60 over a line; the picture's stage from 60 to 585; a strip from 598; and from
    660, 8 over the window's foot, the panel with the message box. In light, where nothing is recorded, the same places in
    the theme's own tokens. --box: that panel's height, 39 less with no line of the bot's words. */
-.viewer { --ground: var(--bg); --box: 92px; --under: calc(var(--box) + 22px); position: fixed; z-index: 40; top: 0; bottom: 0; left: var(--rail); right: 0; background: var(--bg); color: var(--ink); }
+.viewer { --ground: var(--bg); --box: 92px; --row: 42px; --under: calc(var(--box) + 22px); position: fixed; z-index: 40; top: 0; bottom: 0; left: var(--rail); right: 0; background: var(--bg); color: var(--ink); }
 .viewer[data-bare] { --box: 53px; }
 /* The line lies over a picture grown past the stage's top. */
 .viewer-top { position: absolute; z-index: 2; inset: 0 0 auto; height: 61px; border-bottom: 1px solid var(--wash-10); padding: 0 12px 0 20px; display: flex; align-items: center; gap: 8px; }
@@ -16,6 +16,10 @@
 .viewer-button { width: 36px; height: 36px; display: grid; place-items: center; border-radius: 9999px; color: var(--ink-64); }
 .viewer-button:not(:disabled, [aria-disabled='true']):hover { background: var(--wash-06); color: var(--ink); }
 .viewer-button[aria-pressed='true'] { background: var(--wash-08); color: var(--ink); }
+/* Copy image for the keyboard: under the bar at the right, over the picture, and only while the keyboard has it. */
+.viewer-copy { position: absolute; z-index: 2; top: 73px; right: 16px; height: 32px; padding: 0 12px; border-radius: 9999px; background: var(--bg-raised); border: 1px solid var(--wash-10); color: var(--ink-90); font-size: 13px; font-weight: 500; }
+.viewer-copy:not(:focus-visible) { clip-path: inset(50%); pointer-events: none; }
+.viewer-copy[aria-disabled='true'] { color: var(--ink-54); cursor: default; }
 /* The text reader's own round buttons (components/TextFile.tsx). */
 .viewer-round { width: 36px; height: 36px; display: grid; place-items: center; border-radius: 9999px; background: var(--bg-raised); border: 1px solid var(--wash-06); color: var(--ink-90); }
 .viewer-media { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; padding: 60px 0 var(--under); }
@@ -29,7 +33,7 @@
    caps are the stage's own size (cqw, cqh): 100% of a row that follows the picture would cap nothing. */
 .viewer-stage { container-type: size; }
 .viewer-stage:not(.zoomed):not(.scaled):has(> img) { grid-template: minmax(0, 1fr) auto minmax(43px, 1fr) / minmax(auto, 1fr); }
-.viewer-stage:not(.zoomed):not(.scaled) > img { grid-area: 2 / 1; max-width: 100cqw; max-height: max(1px, calc(100cqh - 55px)); }
+.viewer-stage:not(.zoomed):not(.scaled) > img { grid-area: 2 / 1; max-width: 100cqw; max-height: max(1px, calc(100cqh - 55px)); box-shadow: 0 0 0 1px color-mix(in srgb, var(--ink) 5.5%, transparent); /* a faint line round it, 30 on 18, gone once it is grown */ }
 /* A picture that could not be loaded: one plain muted line in the stage's middle, no broken-image mark,
    and under it Try again when the failure may pass (Viewer.tsx, pictureFailure.ts). On the page's ground, in the theme's
    own ink (scripts/picture-failure.test.mjs holds how it reads in both). */
@@ -73,11 +77,12 @@
 .viewer-composer { position: absolute; z-index: 2; bottom: 8px; left: 50%; transform: translateX(-50%); width: 568px; max-width: 100%; padding: 0 4px; }
 .viewer-compose { --ground: var(--bg-raised); background: var(--bg-raised); border: 0.5px solid var(--wash-06); border-radius: 26px; padding: 0 4px 4px; }
 .viewer[data-bare] .viewer-compose { padding-top: 4px; }
-.viewer-words { height: 42px; padding: 0 4.5px 0 11.5px; display: flex; align-items: center; } /* under an edge of a whole pixel, and of half a one below: 92 in all */
-@media (min-resolution: 2dppx) { .viewer-words { height: 43px; } }
+.viewer-words { height: var(--row); padding: 0 4.5px 0 11.5px; display: flex; align-items: center; } /* under an edge of a whole pixel, and of half a one below: 92 in all */
+@media (min-resolution: 2dppx) { .viewer { --row: 43px; } }
 .viewer-words > .face-picture { flex: none; }
 .viewer-line { flex: 1; min-width: 0; margin: 0 8px 0 10px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13px; line-height: 18px; letter-spacing: 0.13px; color: var(--ink-66); }
-.viewer-more { flex: none; width: 28px; height: 28px; display: grid; place-items: center; border-radius: 9999px; color: var(--ink-54); }
+/* Over the box's own row (.composer-wrap), which lies on this one while a line stands: a press reaches the arrow. */
+.viewer-more { position: relative; z-index: 1; flex: none; width: 28px; height: 28px; display: grid; place-items: center; border-radius: 9999px; color: var(--ink-54); }
 .viewer-more:hover { background: var(--wash-06); color: var(--ink); }
 .viewer-more[aria-expanded='true'] .icon { transform: rotate(180deg); }
 .viewer-all { max-height: min(320px, calc(100dvh - 200px)); overflow-y: auto; overscroll-behavior: contain; margin: 0 -4px; padding: 14px 16px 6px; border-radius: 26px 26px 0 0; font-size: var(--text); letter-spacing: 0.15px; overflow-wrap: anywhere; }
@@ -87,7 +92,19 @@
   .viewer-words, .viewer-all { display: none; }
   .viewer-compose { padding-top: 4px; }
 }
-.viewer-compose .composer-wrap { padding: 0; }
+.viewer-compose .composer-wrap { padding: 0; flex-wrap: wrap; }
+/* The lines over the box (Composer.tsx: a red one, the quiet one, which is always there and mostly empty) stand in the panel
+   here, not over it: while one has something in it, it has the place of the bot's face and words, beside the arrow, which still
+   shuts the whole message; and the panel grows upwards for more. The arrow's row lies on the lines' first --row, 36 of them kept for it. */
+.viewer-compose .composer-lines { position: static; flex: 0 0 100%; max-height: max(64px, min(140px, calc(100dvh - 360px))); padding: 0 12px; }
+.viewer-compose .composer-quiet:not(:empty) { background: none; --ground: var(--bg-raised); }
+.viewer-compose:has(.composer-lines > :not(:empty)) .viewer-words { margin-bottom: calc(-1 * var(--row)); justify-content: flex-end; }
+.viewer-compose:has(.composer-lines > :not(:empty)) .viewer-words > :not(.viewer-more) { display: none; }
+.viewer-compose .composer-lines:has(> :not(:empty)) { padding-block: 4px; justify-content: center; }
+.viewer-compose:has(.composer-lines > :not(:empty)) .viewer-all { max-height: min(320px, calc(100dvh - 330px)); }
+@media (min-height: 500px) {
+  .viewer:not([data-bare]) .composer-lines:has(> :not(:empty)) { min-height: var(--row); padding-inline: 8px 36px; }
+}
 /* The conversation's own composer is not shown while the viewer is open (none in either capture);
    it keeps its room, so the conversation behind does not move. */
 .app[data-viewing] .convo > .composer-wrap { visibility: hidden; }

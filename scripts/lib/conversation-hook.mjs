@@ -26,12 +26,14 @@ export const REACT = `
   export function useMemo(f, deps) { const i = index++; if (!(i in slots) || !same(slots[i].deps, deps)) slots[i] = {value: f(), deps}; return slots[i].value }
   export function useSyncExternalStore(_, read) { return read() }
   export const createContext = (value) => ({value, Provider: 'provider'}), useContext = (c) => c?.value, memo = (f) => f
+  // Every effect once more, as StrictMode's trial run does: a test gives its refs only after the first drawing.
+  export function effectsAgain() { for (const s of slots) if (s?.run) { s.cleanup?.(); s.cleanup = s.run() } }
   export function useLayoutEffect(f, deps) { useEffect(f, deps) }
   export function useEffect(f, deps) {
     const i = index++
     const was = slots[i]
     if (was && deps && same(was.deps, deps)) return
-    slots[i] = {deps, cleanup: was?.cleanup}
+    slots[i] = {deps, cleanup: was?.cleanup, run: f}
     effects.push(() => { slots[i].cleanup?.(); slots[i].cleanup = f() })
   }
 `;
@@ -40,9 +42,11 @@ export const AT = '2026-12-21T10:00:00Z';
 /** `ms` of the page's time, and some for a busy machine, whose timers run late. */
 export const pause = (ms) => new Promise((ok) => setTimeout(ok, ms + 250));
 
-/** `send`, `answer`, `choose`: the transport's own, where a test sends or answers an ask. `auto` false: the test plays every stream itself. */
-export async function harness(t, {send = assert.fail, answer = assert.fail, choose = assert.fail, auto = true} = {}) {
+/** `send`, `answer`, `choose`: the transport's own, where a test sends or answers an ask. `auto` false: the test plays every stream itself.
+ *  `crosses`: every message goes at once, as one does that is on its way when a turn begins (bot-busy.ts holds no one). */
+export async function harness(t, {send = assert.fail, answer = async () => ({}), choose = assert.fail, auto = true, crosses = false} = {}) {
   const stubs = {react: REACT, './api': API};
+  if (crosses) stubs['./bot-busy'] = `export * from '${new URL('../../app/src/chat/bot-busy.ts', import.meta.url)}'; export const heldBy = () => null, rest = () => 0`;
   const hooks = registerHooks({
     resolve(name, context, next) {
       if (Object.hasOwn(stubs, name)) return next('data:text/javascript,' + encodeURIComponent(stubs[name]), context);
@@ -78,6 +82,7 @@ export async function harness(t, {send = assert.fail, answer = assert.fail, choo
   });
   const {render, reset} = await import('react');
   const {useConversation} = await import('../../app/src/chat/useConversation.ts');
+  (await import('../../app/src/chat/bot-busy.ts')).owed?.clear(); // a page of its own
   t.after(() => {
     reset();
     for (const k of ['window', 'document', 'requestAnimationFrame', 'cancelAnimationFrame', 'EventSource']) delete globalThis[k];
@@ -114,5 +119,5 @@ export async function harness(t, {send = assert.fail, answer = assert.fail, choo
   const line = (h) => (h.working && !h.working.ended && !h.working.leaving ? h.working.label : null);
   if (auto) reopen();
   if (auto) stored({seq: 1, role: 'user', source_markdown: 'Tidy the folder', inserted_at: AT, metadata: {}});
-  return {view, say, stored, keep, row, textEnds, drop, shut, reopen, pick, fleet, replies, line, streams, db, main: () => main};
+  return {transport, view, say, stored, keep, row, textEnds, drop, shut, reopen, pick, fleet, replies, line, streams, db, main: () => main};
 }
