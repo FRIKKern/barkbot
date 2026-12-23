@@ -49,7 +49,7 @@ const page = async (open = false) => {
   p.start = async (session = S, box) => { const found = await draft.load(ADA, session, box, LINES, () => true); draft.placed(ADA, LINES); await tick(); return (p.holds = found ?? outbox.EMPTY); };
   p.type = async (d) => { const h = { ...held(''), id: outbox.newId(), ...d }; const kept = draft.hold(ADA, h, LINES); outbox.changed(ADA, h.id, kept); await kept; await tick(); return h; };
   /** Enter: the message goes and the box is empty. */
-  p.send = async (h, went = true, session = S) => { const o = outbox.enter(ADA, h, 0); draft.moving(ADA); o.session = session; if (went) { o.parts ??= { refs: [], images: [], imageNames: [], files: [] }; o.sends = [...o.sends, tried(p, o, session)]; notes.note(o.id, session, o.text, o.parts.refs); outbox.save(o); } const kept = draft.hold(ADA, outbox.EMPTY, LINES); outbox.changed(ADA, '', kept); await kept; await tick(); return o; };
+  p.send = async (h, went = true, session = S) => { const o = outbox.enter(ADA, h, 0, false, h.line); draft.moving(ADA); o.session = session; if (went) { o.parts ??= { refs: [], images: [], imageNames: [], files: [] }; o.sends = [...o.sends, tried(p, o, session)]; notes.note(o.id, session, o.text, o.parts.refs); outbox.save(o); } const kept = draft.hold(ADA, outbox.EMPTY, LINES); outbox.changed(ADA, '', kept); await kept; await tick(); return o; };
   p.back = async (o, h, line) => { outbox.box(o, line); await draft.hold(ADA, { ...h, id: o.id, line }, LINES); await tick(); };
   return p;
 };
@@ -611,7 +611,7 @@ test('a message an earlier BarkBot had on its way when its page went: it is not 
     assert.equal(box.line, LOOK);
     const m = b.enter(ADA, box, 0);
     await go(b, m, S, async () => { m.parts = { refs: [] }; assert.equal(m.look, true); if (next === 'no answer') m.how = 'safe'; return 'Not sent.'; });
-    assert.equal(b.doubted(m, 'Not sent.', 'An earlier try may have been sent.'), 'Not sent. An earlier try may have been sent.', next);
+    assert.equal(b.doubted(m, 'Not sent.', 'An earlier try may have been sent.', LINES.beside), 'Not sent. An earlier try may have been sent.', next);
   }
 });
 test('a message that went, and this tab\'s storage has not heard: it does not come back when the page opens', async () => {
@@ -639,6 +639,21 @@ test('a box emptied: its words leave the storage before their id, so no tab read
   try { await a.send(h); } finally { Storage.prototype.removeItem = remove; }
   assert.deepEqual(gone.filter((k) => k.startsWith('barkbot.draft')), ['barkbot.draft.ada', 'barkbot.draftid.ada']);
 });
+test('words that stand under another draft\'s id: they are a message of their own, and say to look first when one with the same words may have gone', async () => {
+  for (const [how, text, says] of [['look', 'hello', LOOK], ['safe', 'hello', LOOK], ['no', 'hello', undefined], ['look', 'something else', undefined]]) {
+    fresh();
+    const a = await page(); await a.start();
+    const h = await a.type(held('hello')), o = await a.send(h, false);
+    await go(a, o, S, async () => { o.parts = { refs: [] }; if (how !== 'no') o.how = how; return how === 'no' ? 'Not sent.' : how === 'safe' ? SAFE : LOOK; });
+    await a.back(o, h, how === 'no' ? 'Not sent.' : how === 'safe' ? SAFE : LOOK);
+    // Another tab's write of the id came last, for a draft that had only a file.
+    localStorage.setItem('barkbot.draft.ada', text);
+    localStorage.setItem('barkbot.draftid.ada', JSON.stringify({ id: 'another', of: 'a file' }));
+    const box = await (await page(true)).start();
+    assert.deepEqual([box.text, box.line], [text, says], `${how}, ${text}`);
+    assert.ok(![o.id, 'another'].includes(box.id));
+  }
+});
 test('refused for sure, its files are stored anew for the next try; stopped early, they are as they were', async () => {
   for (const sure of [true, false]) {
     fresh();
@@ -649,7 +664,74 @@ test('refused for sure, its files are stored anew for the next try; stopped earl
     await go(a, m, S, async () => { assert.deepEqual(m.parts, sure ? undefined : { refs: ['F1'] }); return null; });
   }
 });
-const { union } = await import('../app/src/chat/tries.ts');
+const { union, unsafe } = await import('../app/src/chat/tries.ts');
+test('a draft whose line says that its words may have gone: that is said at every refusal and after a reload, also with its answer lost, till it is taken; and never that again is safe', async () => {
+  const E = 'An earlier try may have been sent: look first.';
+  for (const line of [LOOK, undefined]) {
+    fresh();
+    const a = await page(); await a.start();
+    const h = await a.type({ ...held('hello'), line });
+    const once = async (p, box, how, why) => { const o = p.enter(ADA, box, 0, false, box.line); await go(p, o, S, async () => { o.parts = { refs: [] }; if (how) o.how = how; return why; }); const says = p.doubted(o, why, E, LINES.beside); if (says !== null) await p.back(o, box, says); return [o, says]; };
+    const [, first] = await once(a, h, null, 'Not sent.');
+    assert.equal(first, line ? `Not sent. ${E}` : 'Not sent.');
+    const [o, second] = await once(a, { ...h, line: first }, 'no', 'Not sent.');
+    assert.equal(second, first, 'and once more');
+    const b = await page(), box = await b.start();
+    assert.deepEqual([box.id, box.line], [h.id, first]);
+    assert.equal((await once(b, box, 'safe', SAFE))[1], line ? LOOK : SAFE);
+  }
+});
+test('such a draft sent, and its page gone before it went: the line says so still', async () => {
+  for (const line of [LOOK, undefined]) {
+    fresh();
+    const a = await page(); await a.start();
+    await a.send(await a.type({ ...held('hello'), line }), false);
+    assert.equal((await (await page()).start()).line, line ?? 'This message was not sent: the page was closed before it went. Send it again.');
+  }
+});
+test('such a draft, sent on by an earlier BarkBot that says again is safe: read back here, it says to look first', async () => {
+  for (const line of [LOOK, undefined]) {
+    fresh();
+    const a = await page(); await a.start();
+    const h = await a.type({ ...held('hello'), line }), o = await a.send(h, false);
+    await go(a, o, S, async () => { o.parts = { refs: [] }; o.how = 'safe'; return SAFE; }); await a.back(o, h, LOOK);
+    const key = `barkbot.out.ada.${o.id}`;
+    localStorage.setItem(key, JSON.stringify({ ...JSON.parse(localStorage.getItem(key)), line: SAFE }));
+    assert.equal((await (await page()).start()).line, line ? LOOK : SAFE);
+  }
+});
+test('its key was used for another request in this conversation: that says nothing of a try in another', async () => {
+  fresh();
+  const a = await page(); await a.start();
+  const m = await a.send(await a.type(held('hello')), false);
+  await go(a, m, S, async () => {
+    const was = { key: m.key, at: Date.now() - 5, how: 'safe' };
+    m.sends = [{ ...was, id: 'here', to: a.hashOf(S) }, { ...was, id: 'there', to: a.hashOf('another') }, ...m.sends];
+    m.key = 'new'; a.save(m); return LOOK;
+  });
+  assert.deepEqual(['here', 'there'].map((id) => m.sends.find((t) => t.id === id).how), ['look', 'safe']);
+  assert.equal(m.doubt, true);
+});
+test('two tries under one key: sent again finds both out only when they are the same request, with the same stored files', () => {
+  const t = { key: 'k', to: 's', at: Date.now(), how: 'safe' }, f = (id, ref) => ({ ...t, id, files: true, ...(ref && { parts: { refs: [ref] } }) });
+  const left = (...tries) => unsafe(tries, 's').map((x) => x.id).join();
+  assert.equal(left({ ...t, id: '1' }, { ...t, id: '2' }), '');
+  assert.equal(left(f('1', 'A'), f('2', 'A')), '');
+  assert.equal(left(f('1', 'A'), f('2', 'B')), '1');
+  assert.equal(left(f('1', 'A'), f('2')), '2', 'not known here');
+});
+test('its key was used for another request and it went on under a new one: the next try goes under that, and the earlier one still may have gone', async () => {
+  fresh();
+  const a = await page(); await a.start();
+  const h = await a.type(held('hello')), o = await a.send(h, false);
+  await go(a, o, S, async () => { o.parts = { refs: [] }; o.how = 'safe'; return SAFE; }); await a.back(o, h, SAFE);
+  await new Promise((r) => setTimeout(r, 2)); // one try after the other
+  const m = a.enter(ADA, h, 0);
+  await go(a, m, S, async () => { m.key = 'new'; a.save(m); m.how = 'no'; return LOOK; }); await a.back(m, h, LOOK);
+  const again = a.enter(ADA, h, 0); let key;
+  assert.equal(await go(a, again, S, async () => { key = again.key; assert.equal(again.look, true); return null; }), null);
+  assert.equal(key, 'new');
+});
 test('what the places know of a try is put together the same in any order: the surest outcome, and its files', () => {
   const t = { id: '1', key: 'k', to: 's', at: 1 }, parts = { refs: ['P'] };
   const all = [[{ ...t, how: 'out', parts, files: true }], [{ ...t, how: 'safe', files: true }], [{ ...t, how: 'out', files: true }]];
@@ -733,7 +815,7 @@ test('a try that was not made is no doubt, when its note is kept late', async ()
   store.noKeep = null; store.tries.set(two.o.id, late);
   const now = t.two();
   assert.equal(await go(t.b, now.o, S, async () => 'Not sent.'), 'Not sent.');
-  assert.equal(t.b.doubted(now.o, 'Not sent.', 'An earlier try.'), 'Not sent.');
+  assert.equal(t.b.doubted(now.o, 'Not sent.', 'An earlier try.', LINES.beside), 'Not sent.');
 });
 test('a message of which only the note that it was sent is left: it says to look first, once', async () => {
   fresh();
@@ -772,12 +854,13 @@ test('no answer twice under one key, and again is safe; then refused under it: n
   fresh();
   const a = await page(); await a.start();
   const h = await a.type(held('hello')), keys = [];
-  const once = async (how, line) => { const m = a.enter(ADA, h, 0); const why = await go(a, m, S, async () => { keys.push(m.key); m.parts = { refs: [] }; if (how) m.how = how; else { m.how = 'no'; m.key = 'next'; } return line; }); if (why !== null) a.box(m, why); return [m, why]; };
+  let over; // the box: what it says of its own tries is no other doubt
+  const once = async (how, line) => { const m = a.enter(ADA, h, 0, false, over); over = line; assert.equal(m.doubt, undefined); const why = await go(a, m, S, async () => { keys.push(m.key); m.parts = { refs: [] }; if (how) m.how = how; else { m.how = 'no'; m.key = 'next'; } return line; }); if (why !== null) a.box(m, why); return [m, why]; };
   for (const _ of [1, 2]) assert.equal((await once('safe', SAFE))[1], SAFE);
   const [m, why] = await once(null, 'Not sent.');
   assert.equal(why, 'Not sent.', 'it went as pressed');
   assert.equal(new Set(keys).size, 1);
-  assert.equal(a.doubted(m, 'Not sent.', 'An earlier try.'), 'Not sent.');
+  assert.equal(a.doubted(m, 'Not sent.', 'An earlier try.', LINES.beside), 'Not sent.');
   await once('safe', SAFE);
   assert.equal(keys.at(-1), 'next');
 });
@@ -1015,11 +1098,11 @@ test('why it did not go this time is not all, when an earlier try of it may have
   const { doubted } = await page();
   const E = 'An earlier try may have been sent: look first.';
   const may = { sends: [{ id: 'x', how: 'safe' }] };
-  assert.equal(doubted(may, 'Not sent: it stopped listening.', E), `Not sent: it stopped listening. ${E}`);
-  assert.equal(doubted(may, '', E), E, 'also when why is said elsewhere');
-  assert.equal(doubted({ sends: [{ id: 'x', how: 'no' }] }, 'Not sent.', E), 'Not sent.');
-  assert.equal(doubted(may, LOOK, E), LOOK);
-  assert.equal(doubted(may, null, E), null);
+  assert.equal(doubted(may, 'Not sent: it stopped listening.', E, LINES.beside), `Not sent: it stopped listening. ${E}`);
+  assert.equal(doubted(may, '', E, LINES.beside), E, 'also when why is said elsewhere');
+  assert.equal(doubted({ sends: [{ id: 'x', how: 'no' }] }, 'Not sent.', E, LINES.beside), 'Not sent.');
+  assert.equal(doubted(may, LOOK, E, LINES.beside), LOOK);
+  assert.equal(doubted(may, null, E, LINES.beside), null);
 });
 
 test('a browser with no randomUUID (a page on plain http, not localhost): ids are still made, each its own and of the same kind', async () => {

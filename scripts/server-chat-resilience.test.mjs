@@ -1203,7 +1203,7 @@ test('chat mutation handlers distinguish malformed acknowledgments, proxy refusa
   assert.equal((await sendMessage(message)).again, 'safe');
   assert.ok('unsure' in await answerApproval(approval));
   response = () => refuse(422, 'rejected');
-  assert.deepEqual(await sendMessage(message), {failed: 'rejected'});
+  assert.deepEqual(await sendMessage(message), {failed: 'rejected', kept: true});
   await assert.rejects(answerApproval(approval), {message: 'rejected'});
   response = () => Response.json({accepted: true}, {status: 202, headers: {'idempotency-replay': 'true'}});
   assert.deepEqual(await sendMessage(message), {accepted: true, key: 'test-key', replay: true});
@@ -1237,6 +1237,88 @@ test('a send refused with 503 runtime_unavailable says it was not sent and to se
   response = () => refuse(503, 'storage_unavailable');
   assert.deepEqual(await sendMessage(message), {unsure: 'storage_unavailable', again: 'look', key: 'test-key'});
   assert.equal(posts, 3);
+});
+
+// Which refusals say that Barkpark had looked at the message's key. Where each is given: Barkpark at 63c74711, api/lib/barkpark_web.
+// That it is so there is read, not run here: this is what BarkBot makes of each.
+const REFUSALS = [
+  // After the key: controllers/chat_controller.ex:77 asks for it, and create_message (:366) runs after that.
+  ['the message itself is refused (chat_controller.ex:391)', 400, 'invalid_request', true],
+  ['the host is an admin\'s alone (host_execution_gate.ex:97, by chat_controller.ex:390)', 403, 'host_admin_required', true],
+  ['the runtime does not take it (chat_send_failure.ex:73)', 422, 'chat_unsupported', true],
+  ['the runtime is full (chat_send_failure.ex:67)', 503, 'runtime_capacity', true],
+  ['the runtime is away (chat_send_failure.ex:69)', 503, 'runtime_unavailable', true],
+  // Before it, or from there as well.
+  ['too many requests (router.ex:45, plugs/rate_limit.ex)', 429, 'rate_limited', false],
+  ['the token is not taken (plugs/require_token.ex)', 401, 'unauthorized', false],
+  ['the token may not chat (plugs/require_chat_access.ex)', 403, 'forbidden', false],
+  ['the instance is its operator\'s (plugs/require_chat_access.ex, and host_execution_gate.ex)', 403, 'host_execution_not_permitted', false],
+  ['not found (a route that is off, or chat_controller.ex:389)', 404, 'not_found', false],
+  ['a code nobody here knows', 418, 'something_new', false],
+];
+for (const [what, status, code, checked] of REFUSALS) test(`a send refused: ${what}: ${checked ? 'its key was looked at, and the next try has another' : 'not known to be of its key, which it keeps'}`, async (t) => {
+  let headers = {};
+  chatMutationUpstream(t, () => Response.json({error: {code, message: 'why'}}, {status, headers}));
+  await knownSession();
+  const send = () => sendMessage({data: {id: SESSION, content: 'keep these words', key: 'test-key'}});
+  const first = await send();
+  assert.equal(typeof first.failed, 'string');
+  assert.equal(first.kept, checked ? undefined : true);
+  // Barkpark says it itself, or gives its first answer to that key again: then it is known, whatever the code.
+  for (const name of ['idempotency-checked', 'idempotency-replay']) {
+    headers = {[name]: 'true'};
+    assert.deepEqual(await send(), {failed: first.failed}, name);
+    headers = {[name]: 'false'};
+    assert.deepEqual(await send(), first, name);
+  }
+});
+test('a key used for other words before: the message goes once more under a new key, and a refusal then names that one, whatever it is; so the next try goes under it', async (t) => {
+  const used = [];
+  let answer;
+  chatMutationUpstream(t, (_path, {headers}) => {
+    const key = new Headers(headers).get('idempotency-key');
+    used.push(key);
+    return key === 'test-key' ? refuse(422, 'idempotency_key_reused') : answer();
+  });
+  await knownSession();
+  const send = (key) => sendMessage({data: {id: SESSION, content: 'keep these words', key}});
+  for (const [status, code, more] of [[429, 'rate_limited', {kept: true}], [503, 'runtime_capacity', {}], [503, 'runtime_unavailable', {}], [422, 'host_cannot_receive_attachments', {}], [422, 'idempotency_key_reused', {}]]) {
+    used.length = 0;
+    answer = () => refuse(status, code);
+    const got = await send('test-key');
+    assert.equal(used.length, 2, code);
+    assert.notEqual(used[1], 'test-key');
+    const {failed, refused, ...rest} = got;
+    assert.ok(failed ?? refused, code);
+    assert.deepEqual(rest, {...more, key: used[1]}, code);
+    if (code === 'idempotency_key_reused') continue; // no key is good for this one: the page takes the next
+    answer = () => Response.json({accepted: true}, {status: 202});
+    assert.deepEqual(await send(got.key), {accepted: true, key: got.key});
+    assert.equal(used.length, 3, `${code}: it does not meet the used key again`);
+  }
+});
+test('the same for a bot in its own folder, whose computer cannot run it', async (t) => {
+  const used = [];
+  chatUpstream(t, (_path, {method, body, headers}) => {
+    if (method === 'PATCH') return Response.json({...session(), model_choice: JSON.parse(body).model_choice});
+    if (method !== 'POST') return Response.json({...session(), bot_folder: 'bot-own'});
+    used.push(new Headers(headers).get('idempotency-key'));
+    return used.length === 1 ? refuse(422, 'idempotency_key_reused') : refuse(422, 'chat_unsupported');
+  });
+  await knownSession();
+  assert.deepEqual(await sendMessage({data: {id: SESSION, content: 'keep these words', key: 'test-key'}}), {refused: 'chat_unsupported', key: used[1]});
+  assert.notEqual(used[1], 'test-key');
+});
+test('no answer of Barkpark\'s own to a send is never a refusal: a dropped connection, a gateway\'s page, with whatever header', async (t) => {
+  let response;
+  chatMutationUpstream(t, () => response());
+  await knownSession();
+  const headers = {'idempotency-checked': 'true'};
+  for (const [answer, again] of [[() => { throw new TypeError('fetch failed'); }, 'safe'], [() => new Response('Gateway page', {status: 429, headers}), 'safe'], [() => new Response('Gateway page', {status: 502, headers}), 'safe'], [() => refuse(500, 'internal_error'), 'look']]) {
+    response = answer;
+    const got = await sendMessage({data: {id: SESSION, content: 'keep these words', key: 'test-key'}});
+    assert.deepEqual([typeof got.unsure, got.again, got.failed], ['string', again, undefined]);
+  }
 });
 
 test('a conversation is made for Claude Opus, and every message goes only once Barkpark confirms that choice', async (t) => {

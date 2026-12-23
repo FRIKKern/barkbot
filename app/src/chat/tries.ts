@@ -36,10 +36,13 @@ const young = (t: Try) => Date.now() - t.at < KEY_MS
 const whole = (t: Try) => !t.files || !!t.parts // under one key it is the same files, by the same ids
 /** The try that can be made again and run once, in this conversation: the last with a key Barkpark knows. */
 export const again = (tries: Try[], to: string) => doubts(tries).filter((t) => t.how === 'safe' && t.to === to && young(t) && whole(t)).at(-1)
+// Two tabs may each have stored the files of one message: under its one key that is not the same request, and Barkpark says
+// so (idempotency_key_reused), not that it went. What is not known here (a full store) may be so.
+const asOne = (a: Try, b: Try) => (!a.files && !b.files) || (!!a.parts && !!b.parts && JSON.stringify(a.parts.refs) === JSON.stringify(b.parts.refs))
 /** Those that may have gone and would not be found out by sending `to` this conversation. */
 export const unsafe = (tries: Try[], to: string) => {
   const same = again(tries, to)
-  return doubts(tries).filter((t) => t !== same && !(same && t.key === same.key && t.to === to && t.how === 'safe'))
+  return doubts(tries).filter((t) => t !== same && !(same && t.key === same.key && t.to === to && t.how === 'safe' && asOne(t, same)))
 }
 /** The key and the files the next try goes with. `first`: the message's own key, for its first. */
 export function follow(tries: Try[], to: string, first: string, fresh: () => string): {key: string; parts?: Parts} {

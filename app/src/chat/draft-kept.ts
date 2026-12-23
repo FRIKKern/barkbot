@@ -41,7 +41,7 @@ function keepId(botId: string, d: Draft) {
   } catch {}
 }
 /** The draft as the browser keeps it, with its own id while it is just what that was written with. */
-async function stored(botId: string): Promise<Draft> {
+async function stored(botId: string, lines: Lines): Promise<Draft> {
   const w = await readWaiting(botId)
   const d: Draft = {id: '', text: readWords(botId) ?? '', pictures: w?.pictures ?? [], files: w?.files ?? []}
   const n = keptId(botId)
@@ -55,7 +55,9 @@ async function stored(botId: string): Promise<Draft> {
   // Its words are still here, and its files have just left with it from another tab: it is that message.
   const out = typeof n?.id === 'string' && n.id ? await readOut(n.id) : null
   if (out && n?.of === just({...d, ...out})) return had(botId, {...d, ...out}), ours.set(botId, n.id as string), {...d, ...out, id: n.id as string, line}
-  const fresh = {...d, id: outbox.newId(), line: outbox.mayHaveGone(line) ? line : undefined}
+  // Words, id and files are three writes, so another tab's may stand between them. A message that says just this and may have
+  // gone gives its doubt, never its id: two messages can say the same.
+  const fresh = {...d, id: outbox.newId(), line: outbox.mayHaveGone(line) ? line : outbox.inDoubt(botId, d.text) ? lines.beside(lines.maybe) : undefined}
   keepId(botId, fresh) // so the next tab reads the same one
   return fresh
 }
@@ -135,7 +137,7 @@ export const load = (botId: string, session: string | null, start: Draft | undef
   const me: Reading = {start: start?.id, back: outbox.cameBack(botId), open, found: Promise.resolve(null)}
   loading.set(botId, me)
   me.found = new Promise<Draft | null>((show, no) => outbox.alone(`draft.${botId}`, async () => {
-    let draft: Draft = known ? outbox.EMPTY : await stored(botId)
+    let draft: Draft = known ? outbox.EMPTY : await stored(botId, lines)
     const went = !!draft.id && taken(draft.id), said = draft.line
     if (went) draft = outbox.EMPTY
     // It may have gone, and what was known of it is lost (a full store), or an earlier BarkBot sent it.

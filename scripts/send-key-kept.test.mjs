@@ -84,6 +84,29 @@ test('refused for sure, the next try has the next key, the same in every tab; wh
   assert.equal(m.went, undefined);
 });
 
+test('refused under a new key, as its own was used before: the next try goes under the new one, or the one after it, never the old; its line says to look first', async () => {
+  for (const kept of [true, undefined]) {
+    const s = setup(), m = message(), old = m.key, fresh = crypto.randomUUID();
+    s.answer = () => ({failed: 'too many requests', kept, key: fresh});
+    assert.equal(await s.send('again', [], () => {}, m), NO_ANSWER);
+    s.answer = yes;
+    await s.send('again', [], undefined, m);
+    assert.equal(s.seen[0].key, old);
+    assert.equal(s.seen[1].key === fresh, !!kept);
+    assert.equal(s.seen[1].key.slice(0, -12), fresh.slice(0, -12));
+  }
+});
+
+test('an earlier try had no answer, and this one goes on under a new key: that key does not find the earlier one out, so no line says safe', async () => {
+  for (const answer of [{failed: 'too many requests', kept: true}, {failed: 'rejected'}, {unsure: 'no answer', again: 'safe'}]) {
+    const s = setup(), m = message();
+    s.answer = lost;
+    await s.send('again', [], undefined, m);
+    s.answer = () => ({...answer, key: crypto.randomUUID()});
+    assert.equal(await s.send('again', [], () => {}, m), NO_ANSWER);
+  }
+});
+
 test('it is kept as one that may have gone before it goes', async () => {
   const s = setup(), m = message(), order = [];
   s.answer = (key) => (order.push('goes'), yes(key));

@@ -9,7 +9,7 @@
 // is also a button after the three, out of sight until the keyboard has it.
 import {createContext, useContext, useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent, type ReactNode} from 'react'
 import {besideOthers} from '../chat/useConversation'
-import {ATTACH_FILES_EVENT, Composer, Icon, type ComposerStart} from './Composer'
+import {type Lost, ATTACH_FILES_EVENT, Composer, Icon, type ComposerStart} from './Composer'
 import {MarkUp} from './MarkUp'
 import {toBox} from './toFind'
 import {downloadIcon, copyIcon} from './menu-icons'
@@ -37,7 +37,7 @@ export const OpenViewer = createContext<((v: Viewing) => void) | null>(null)
 /** The account's composer settings, as Prompt gets them (Send with ⌘↵, Check spelling while typing,
  *  the bot's dictation language): the live page provides them round Shell, so the viewer's box
  *  follows them too. Outside it the box keeps the Composer's defaults. */
-export const ComposerSettings = createContext<{sendWithCmd?: boolean; spellCheck?: boolean; lang?: string; waits?: string; stays?: () => string | null}>({})
+export const ComposerSettings = createContext<{sendWithCmd?: boolean; spellCheck?: boolean; lang?: string; waits?: string; stays?: () => string | null; lost?: Lost}>({})
 
 /** A picture's name as the viewer shows it: the name it was sent with, else "image". */
 const nameOf = (v: Viewing, i: number) => v.names[i] || 'image'
@@ -561,7 +561,7 @@ export function Viewer({viewing, bot, onClose, onSend, onLeft}: {viewing: Viewin
                 </button>
               </div>
             )}
-            <Composer placeholder={`Message about “${name}”`} onSend={send} disabled={!send} waits={settings.waits} stays={settings.stays} wordsOnly about={viewing.ids[at]} beside={besideOthers} onDraft={(d) => onLeft?.(d, viewing.ids[at], name)} sendWithCmd={settings.sendWithCmd} spellCheck={settings.spellCheck} lang={settings.lang} />
+            <Composer placeholder={`Message about “${name}”`} onSend={send} disabled={!send} waits={settings.waits} stays={settings.stays} lost={settings.lost} wordsOnly about={viewing.ids[at]} beside={besideOthers} onDraft={(d) => onLeft?.(d, viewing.ids[at], name)} sendWithCmd={settings.sendWithCmd} spellCheck={settings.spellCheck} lang={settings.lang} />
           </div>
         </div>
       )}

@@ -11,7 +11,8 @@
 import type {Picture, WaitingFile} from '../components/Attachments'
 import type {Message} from './useConversation'
 import {newId} from './new-id'
-import {bodyOf, hashOf, noted, notedAt, others, taken} from './sent-notes'
+import {bodyOf, hashOf, noted, notedAt, others, taken, unsettled} from './sent-notes'
+import {sentList} from './sent-history'
 import {again, bare as plain, doubts, follow, forOld, fromOld, union, unsafe, went, type Try} from './tries'
 import {forgetOut, keepOut, keepTry, moveOut, readOut, readTry, readWaiting} from './waiting-kept'
 
@@ -22,9 +23,10 @@ export type Piece = {at?: number; text: string; items: string[]}
 /** `state`: going (from Enter to its answer), in the box of `page`, or back: not sent, and waiting for its bot to be opened.
  *  `apart`: that box is the picture viewer's. `since`: the newest stored row at Enter. `at`: when Enter was pressed.
  *  `sends`: its tries, in every tab (tries.ts). With Message: what the try on its way goes with, and for a BarkBot from
- *  before that list (tries.ts forOld). `beat`: when its page last said that it is on its way. */
+ *  before that list (tries.ts forOld). `beat`: when its page last said that it is on its way. `doubt`: its words may have gone in
+ *  a way its tries do not show (the line over the box it was sent from said so, or its key was used before): said till it is taken. */
 type Item = {id: string; name: string; ref?: string}
-export type Out = Message & {botId: string; text: string; items: Item[]; since: number; at: number; page: string; state: 'going' | 'box' | 'back'; apart?: boolean; session?: string; line?: string; sends?: Try[]; beat?: number; by?: string}
+export type Out = Message & {botId: string; text: string; items: Item[]; since: number; at: number; page: string; state: 'going' | 'box' | 'back'; apart?: boolean; session?: string; line?: string; sends?: Try[]; beat?: number; by?: string; doubt?: true}
 /** `whole`: it is still the same message, so the same id may stand for it. */
 export type Left = {out: Out; held: Held; line: string; whole: boolean}
 export type Lines = {maybe: string; beside: (line: string) => string}
@@ -49,6 +51,32 @@ const sameItems = (a: Item[], b: Item[]) => a.length === b.length && a.every((x,
 export const elsewhere = (pictures: Picture[], session: string | null) => pictures.filter((p) => p.ref && p.of && p.of !== session)
 const bare = (t: string) => t.replace(/\s+/g, '') // as a box and what it was filled with are compared
 export const mayHaveGone = (line?: string | null) => !!line?.includes('may have been sent')
+
+/** What a message or a draft had: its words, and of each picture and file its id and a hash of its bytes: picked again it has another id. */
+export type Had = {text: string; marks: string[]}
+const marks = new WeakMap<object, string[]>()
+const marksOf = (x: Picture | WaitingFile) => {
+  const its = marks.get(x) ?? [('ref' in x && x.ref) || x.id, x.data && hashOf(x.data)].filter((m) => !!m) as string[]
+  return marks.set(x, its), its
+}
+export const hadOf = (text: string, items: (Picture | WaitingFile)[]): Had => ({text, marks: items.flatMap(marksOf)})
+const unsure = new Map<string, Map<string, Had>>() // by bot and message: those a box or a line of this page said may have gone
+const mayBe = (o: Out, held: Held, line: string) => {
+  if (mayHaveGone(line)) unsure.set(o.botId, (unsure.get(o.botId) ?? new Map<string, Had>()).set(o.id, hadOf(o.text, [...held.pictures, ...held.files])))
+}
+const SHORT = 8 // letters: words shorter than this stand by chance in much else, so there only just the same words count
+export const holds = (now: Had, had: Had) => {
+  const words = bare(now.text), its = bare(had.text)
+  return (!!its && (its.length < SHORT ? words === its : words.includes(its))) || had.marks.some((m) => now.marks.includes(m))
+}
+/** Whether `now` is, or holds the words, a picture or a file of, a message of this bot that may have gone to `session`, or one
+ *  of `drafts`. Which may have gone the notes of what was sent say (sent-notes.ts); their words are in the list Up reads
+ *  ('sent': the next page finds it too), or only this page's ('here'). */
+export function lost(botId: string, session: string | null, now: Had, drafts: Had[]): 'sent' | 'here' | null {
+  const open = unsettled(session).filter(([id]) => here.get(id)?.out.state !== 'going'), said = new Set(open.map(([, h]) => h))
+  if (said.size && sentList(botId).some((text) => said.has(bodyOf(text, [])) && holds(now, {text, marks: []}))) return 'sent'
+  return [...drafts, ...open.flatMap(([id]) => unsure.get(botId)?.get(id) ?? [])].some((had) => holds(now, had)) ? 'here' : null
+}
 
 // This page, for as long as it is open: another tab's messages are its own while its lock is held.
 let page: string | null = null
@@ -145,6 +173,8 @@ function known(o: Pick<Out, 'botId' | 'id' | 'sends'>, note?: Try[]): Try[] {
   return at === undefined || doubts(all).length || went(all) || all.some(its) ? all : union(all, [{id: SENT, key: o.id, to: '', at, how: 'look', files: true}])
 }
 const SENT = 'sent'
+/** Whether a message of this bot with just these words may have gone, as far as the browser's storage says. */
+export const inDoubt = (botId: string, text: string) => !!bare(text) && stored(botId).some((o) => bare(o.text) === bare(text) && doubts(known(o)).length > 0)
 /** What this page's person has read of a try: that it may have gone, or also that again is safe. */
 const toldTo = (o: Out, t: Try) => here.get(o.id)?.told.get(t.id) ?? (t.at <= (toldAll.get(o.id) ?? 0) ? 'look' : undefined)
 /** The box says `line` of it, so its person has read that of the tries known here. */
@@ -165,8 +195,9 @@ function add(out: Out, held: Held, apart: boolean): Mine {
   return mine
 }
 /** A message leaves a box: kept before anything is sent, in the same moment the box is emptied. The one that came back
- *  to that box goes on as it was, with all that is known of its tries. 'taken': it went already, from another tab. */
-export function enter(botId: string, held: Held, since: number, apart = false): Out | 'taken' {
+ *  to that box goes on as it was, with all that is known of its tries. 'taken': it went already, from another tab.
+ *  `line`: what the box said of these words: one emptied and written anew says nothing of those before (Composer.tsx). */
+export function enter(botId: string, held: Held, since: number, apart = false, line?: string): Out | 'taken' {
   if (taken(held.id)) return 'taken'
   const mine = here.get(held.id), was = mine?.out ?? storedOne({botId, id: held.id})
   if (mine?.blind && was?.line === mine.blind) toldOf(held.id) // that line was of all another tab has done, till its person looked
@@ -176,6 +207,9 @@ export function enter(botId: string, held: Held, since: number, apart = false): 
   const id = same || !was ? held.id : newId()
   const sends = same || !was ? known({botId, id, sends: was?.sends}) : []
   const out: Out = {...(same ? was : {id, key: id, since}), sends, botId, text: held.text, items, at: next(), page: thisPage(), state: 'going', line: undefined, apart: undefined, beat: undefined}
+  // A try known here says it better, and may be found out by its key. One that another tab has settled since the line was
+  // written is said once too often: in doubt, it is said.
+  if (mayHaveGone(line) && !doubts(sends).length) out.doubt = true
   add(out, {...held, id}, apart)
   tell()
   return out
@@ -189,6 +223,9 @@ export const save = (o: Out) => {
 function learn(o: Out, t: Try) {
   if (o.parts) Object.assign(t, {parts: o.parts, files: o.parts.refs.length ? true : undefined})
   if (o.how) t.how = o.how
+  // Its key was used for another request, and it went on under this one: sent again under the old one, no earlier try is found out.
+  const old = o.how !== 'no' && t.key !== o.key && t.key
+  if (old) (o.doubt = true), (o.sends = (o.sends ?? []).map((x) => (x.how === 'safe' && x.key === old && x.to === t.to ? {...x, how: 'look'} : x)))
   if (o.how === 'no') t.next = o.key
   else t.key = o.key
   o.sends = union([t], o.sends)
@@ -264,14 +301,15 @@ export const turn = (o: Out, session: string, f: (go: () => Promise<string | nul
 
 const put = (o: Out, state: 'box' | 'back', line: string, apart?: boolean) => {
   const mine = here.get(o.id)
-  if (mine) says(mine, line) // before what other tabs have done since is known here too
+  if (mine) mayBe(o, mine.held, line), says(mine, line) // before what other tabs have done since is known here too
   Object.assign(o, {state, line, apart, page: thisPage(), beat: undefined})
   if (mine) mine.words = write(o)
   if (mine && state === 'box') mine.stood = Date.now()
   tell()
 }
-/** Why a message did not go this time, and that an earlier try of it may have (`earlier`), if so; also when why is said elsewhere (''). */
-export const doubted = (o: Out, why: string | null, earlier: string) => (why === null || mayHaveGone(why) || !doubts(o.sends ?? []).length ? why : `${why} ${earlier}`.trim())
+/** Why a message did not go this time, and that an earlier try of it may have (`earlier`), if so; also when why is said elsewhere ('').
+ *  Its own key finds out nothing of a `doubt`, so beside one no line says that again is safe. */
+export const doubted = (o: Out, why: string | null, earlier: string, beside: Lines['beside']) => (why === null || (!o.doubt && !doubts(o.sends ?? []).length) ? why : mayHaveGone(why) ? (o.doubt ? beside(why) : why) : `${why} ${earlier}`.trim())
 /** Not sent: it is in a box of this page again (`apart`: the picture viewer's), with this line. */
 export const box = (o: Out, line: string, apart = false) => put(o, 'box', line, apart || undefined)
 /** Not sent, and its box is gone: it waits for its bot to be opened. */
@@ -283,7 +321,7 @@ export function drop(o: Out) {
   tell()
 }
 /** The picture viewer closed with `left` in its box: words that stand there go to the bot's own box, sent or not. Its messages that were not sent are one for that box: the one
- *  that stands there untouched, or all that stands there now, once, with each picture it was about; else there is none. Its line: what is told of any of them (a
+ *  that stands there untouched, or all that stands there now, once, with each picture it was about; else there is none. Its line: what is told of any whose words stand there (a
  *  reason of Barkpark's own stands in the conversation's line, not in that box), doubt first. What stands in
  *  that box is what goes on, never one that was corrected or taken out there; with the id of one and other words it is a new one. */
 export function viewerLeft(botId: string, left: Draft | null, picture: Picture, beside: (line: string) => string): Mine | null {
@@ -293,7 +331,7 @@ export function viewerLeft(botId: string, left: Draft | null, picture: Picture, 
   if (!now && left?.text) {
     const before = all.length > 1 ? all.flatMap((m) => m.held.pictures) : []
     const held: Held = {id: left.id, text: left.text, pictures: [...before, picture].filter((p, i, ps) => ps.findIndex((x) => (x.ref ?? x.id) === (p.ref ?? p.id)) === i), files: []}
-    const lines = [left.line, ...all.map((m) => m.out.line)].filter((l) => !!l) as string[]
+    const stands = bare(left.text), lines = [left.line, ...all.filter((m) => stands.includes(bare(m.out.text))).map((m) => m.out.line)].filter((l) => !!l) as string[]
     now = add({id: held.id, key: held.id, since: 0, botId, text: held.text, items: itemsOf(held), at: next(), page: thisPage(), state: 'box', apart: true, line: beside(lines.find(mayHaveGone) ?? lines[0] ?? '')}, held, true)
   }
   for (const m of all) if (m !== now) drop(m.out)
@@ -376,13 +414,14 @@ export async function left(botId: string, session: string | null, lines: Lines, 
     const lost = missing(out.items.filter((i) => !has.some((x) => x.id === i.id)).map((i) => i.name))
     // Without them it is another message. In another conversation, or a day later, no key makes it safe to send again.
     const whole = !lost, sends = out.sends ?? [], risk = session ? unsafe(sends, hashOf(session)) : doubts(sends)
-    const said = out.line ?? (doubts(sends).length ? lines.maybe : CLOSED)
-    const line = doubts(sends).length && !mayHaveGone(said) ? `${said} ${lines.maybe}` : risk.length ? lines.beside(said) : said
+    const may = out.doubt || doubts(sends).length, said = out.line ?? (may ? lines.maybe : CLOSED)
+    const line = may && !mayHaveGone(said) ? `${said} ${lines.maybe}` : out.doubt || risk.length ? lines.beside(said) : said
     // A box in another open tab keeps what is its own.
     if (out.state !== 'box' || !open(out)) Object.assign(out, {page: thisPage()})
     const mine: Mine = here.get(out.id) ?? {out, held, words: true, files: true, told: new Map()}
     here.set(out.id, mine)
     mine.out.sends = sends
+    mayBe(mine.out, held, line)
     says(mine, line)
     return {out: mine.out, held, whole, line: (whole ? line : lines.beside(line)) + lost}
   }))

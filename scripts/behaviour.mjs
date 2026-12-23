@@ -863,6 +863,8 @@ await new Promise((ok) => httpServer((req, res) => {
       // answered: 409 idempotency_key_in_use. A 5xx, or no answer at all, is not remembered.
       const ikey = req.headers['idempotency-key'];
       stub.keyed.push({ key: ikey ?? null, content: m.content, to: req.url.split('/')[4] });
+      // `tooMany`: Barkpark refuses before it looks at the message's key (429, plugs/rate_limit.ex).
+      if (stub.tooMany) { stub.failedSends.push(m); return json(429, { error: { code: 'rate_limited', message: 'Too many requests' } }); }
       let idem = null;
       if (ikey) {
         const canon = (v) => (Array.isArray(v) ? v.map(canon) : v && typeof v === 'object' ? Object.fromEntries(Object.keys(v).sort().map((k) => [k, canon(v[k])])) : v);
@@ -1082,23 +1084,29 @@ check('rest: transparent, border-color and background-color transitions of 0.12 
 // The hover is a real mouse move (a page cannot hover itself), so the page is armed first: the
 // background-color transition the hover starts is caught by its own transitionrun, its timing is
 // read from it, and its fill at 60 ms is read by seeking it there, not by Node waiting 60 ms.
-await ev(() => {
-  const el = document.querySelector('.who-name'); window.__hover = null;
-  const seen = (e) => {
-    if (e.propertyName !== 'background-color') return;
-    el.removeEventListener('transitionrun', seen);
-    const a = el.getAnimations().find((x) => x.transitionProperty === 'background-color');
-    if (!a) return void (window.__hover = { found: false });
-    const { duration, easing } = a.effect.getComputedTiming(); const keyEasing = a.effect.getKeyframes()[0]?.easing;
-    a.pause(); a.currentTime = 60; const at60 = getComputedStyle(el).backgroundColor; a.play();
-    window.__hover = { found: true, duration, easing, keyEasing, at60 };
-  };
-  el.addEventListener('transitionrun', seen);
-});
-{ const [x, y, w, h] = field; await mouse('mouseMoved', x + w / 2, y + h / 2); }
-await until(() => ev(() => window.__hover !== null), 5000, 'the hover transition').catch(() => {});
+// A busy machine can tell of the transition when its 120 ms are over: nothing is left to read then, and the mouse goes off and on
+// again, three times at most. A fill with no transition tells of none, and is red at once.
+let hovers = 0;
+do {
+  if (hovers++) { await mouse('mouseMoved', 400, 740); await wait(300); }
+  await ev(() => {
+    const el = document.querySelector('.who-name'); window.__hover = null;
+    const seen = (e) => {
+      if (e.propertyName !== 'background-color') return;
+      el.removeEventListener('transitionrun', seen);
+      const a = el.getAnimations().find((x) => x.transitionProperty === 'background-color');
+      if (!a) return void (window.__hover = { found: false });
+      const { duration, easing } = a.effect.getComputedTiming(); const keyEasing = a.effect.getKeyframes()[0]?.easing;
+      a.pause(); a.currentTime = 60; const at60 = getComputedStyle(el).backgroundColor; a.play();
+      window.__hover = { found: true, duration, easing, keyEasing, at60 };
+    };
+    el.addEventListener('transitionrun', seen);
+  });
+  { const [x, y, w, h] = field; await mouse('mouseMoved', x + w / 2, y + h / 2); }
+  await until(() => ev(() => window.__hover !== null), 5000, 'the hover transition').catch(() => {});
+} while (hovers < 3 && (await ev(() => window.__hover?.found === false)));
 await wait(250); s = await name();
-const hover = { ...(await ev(() => window.__hover)), settled: s.bg };
+const hover = { ...(await ev(() => window.__hover)), settled: s.bg, hovers };
 // 'ease' at half its time is 0.8024 of the way: alpha 0.08 × 0.8024 = 0.0642.
 const alpha60 = Number(/rgba\(245, 245, 245, ([\d.]+)\)/.exec(hover.at60 ?? '')?.[1] ?? NaN);
 check('hover: fills to rgba(245,245,245,0.08) through a 120 ms ease transition (control: at 60 ms it is part way, alpha 0.0642)', s.bg === 'rgba(245, 245, 245, 0.08)' && hover.found && hover.duration === 120 && (hover.easing === 'ease' || hover.keyEasing === 'ease') && Math.abs(alpha60 - 0.0642) <= 0.004, hover);

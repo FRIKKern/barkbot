@@ -54,8 +54,8 @@ export async function harness(t, {react = REACT, send = assert.fail, answer = as
       return next(name, context);
     },
     load(url, context, next) {
-      if (!url.endsWith('/chat/useConversation.ts')) return next(url, context);
-      const source = readFileSync(new URL(url), 'utf8').replaceAll('import.meta.env.DEV', 'false');
+      if (!url.split('?')[0].endsWith('/chat/useConversation.ts')) return next(url, context);
+      const source = readFileSync(new URL(url.split('?')[0]), 'utf8').replaceAll('import.meta.env.DEV', 'false');
       return {format: 'module', shortCircuit: true, source: stripTypeScriptTypes(source)};
     },
   });
@@ -81,7 +81,7 @@ export async function harness(t, {react = REACT, send = assert.fail, answer = as
     },
   });
   const {render, reset} = await import('react');
-  const {useConversation} = await import('../../app/src/chat/useConversation.ts');
+  const {useConversation} = await import(`../../app/src/chat/useConversation.ts${crosses ? '?crosses' : ''}`); // the module is kept: one of each
   (await import('../../app/src/chat/bot-busy.ts')).owed?.clear(); // a page of its own
   t.after(() => {
     reset();

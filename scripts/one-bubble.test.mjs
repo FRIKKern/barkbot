@@ -49,8 +49,9 @@ async function open(t, {session = 's-1'} = {}) {
   v = page.draw(props);
   const main = () => streams.findLast((s) => s.onopen);
   const h = {
-    posts, stores, see, transcript: () => v.part('Transcript'), box: () => box?.text ?? '', stays: () => v.part('Composer').stays(),
+    posts, stores, see, transcript: () => v.part('Transcript'), box: () => box?.text ?? '', line: () => box?.line, stays: () => v.part('Composer').stays(),
     clear: () => { box = null; },
+    fill: (text, line) => { box = {id: `id-${++ids}`, text, pictures: [], files: [], line}; },
     up: async () => { main().readyState = 1; main().onopen(); return see(); },
     down: async () => { main().readyState = 0; main().onerror(); return see(); },
     pass: async (ms) => { for (let k = 0; k < ms; k += 250) { tick(250); await see(); } },
@@ -68,8 +69,8 @@ async function open(t, {session = 's-1'} = {}) {
       box = {id, text, pictures, files};
       if (h.stays()) return false;
       box = null;
-      const at = {id, here: () => true};
-      void v.part('Composer').onSend(text, pictures, files, at).then((why) => { if (why === null) return; box = {id: at.id, text, pictures, files}; v.part('Composer').onHolds({id: at.id, text, pictures, files}); });
+      const at = {id, here: () => true, line: same?.line || undefined};
+      void v.part('Composer').onSend(text, pictures, files, at).then((why) => { if (why === null) return; box = {id: at.id, text, pictures, files, line: why}; v.part('Composer').onHolds({id: at.id, text, pictures, files}); });
       await see();
       return true;
     },
@@ -263,9 +264,51 @@ for (const [name, answer] of [['is refused', failed], ['has no sure answer', uns
   assert.deepEqual([h.mine(), h.box()], [[], 'one']);
 });
 
+// Barkpark refuses it, and it is not known that it looked at the message's key.
+const busy = {failed: 'Too many requests.', kept: true};
+test('refused before its key was looked at, a first try: the words are in the box, the reason in the conversation, no bubble, and nothing says that it may have gone; the next goes under the same key', async (t) => {
+  const h = await open(t);
+  await h.enter('one'); h.posts[0].ok(busy); await h.see(); await h.pass(250);
+  assert.deepEqual([h.mine(), h.box(), h.line(), h.transcript().error], [[], 'one', '', busy.failed]);
+  await h.enter('one'); h.posts[1].ok({accepted: true}); await h.see();
+  assert.deepEqual([h.mine(), h.box(), h.posts[1].key === h.posts[0].key], [['one'], '', true]);
+});
+for (const [name, lose, says] of [['no sure answer', (p) => p.ok(unsure), /may have been sent, but sending it again is safe/], ['its answer lost', (p) => p.lost(), /may have been sent: look in the conversation/]]) for (const row of [true, false]) test(`the same after a try with ${name}: the words are back with both, no bubble; ${row ? 'its row then takes them out of the box' : 'sent again it is under the same key'}`, async (t) => {
+  const h = await open(t);
+  await h.enter('one'); lose(h.posts[0]); await h.see();
+  await h.enter('one');
+  assert.deepEqual([h.mine(), h.box()], [['one…'], '']);
+  h.posts[1].ok(busy); await h.see(); await h.pass(250);
+  assert.deepEqual([h.mine(), h.box(), h.transcript().error], [[], 'one', busy.failed]);
+  assert.match(h.line(), says);
+  if (row) await h.row('user', 'one'), await h.pass(250);
+  else {
+    await h.enter('one');
+    assert.equal(h.posts[2].key, h.posts[0].key);
+    h.posts[2].ok({accepted: true}); await h.see();
+  }
+  assert.deepEqual([h.mine(), h.box()], [['one'], '']);
+});
+test('a draft whose line says that its words may have gone, and Barkpark refuses it again and again: the box says so each time', async (t) => {
+  for (const answer of [busy, failed]) for (const line of ['It may have been sent: look in the conversation before sending it again.', undefined]) await t.test(`${answer.failed} ${line ? 'in doubt' : 'not in doubt'}`, async (t) => {
+    const h = await open(t);
+    h.fill('one', line);
+    for (const n of [0, 1]) {
+      await h.enter('one'); h.posts[n].ok(answer); await h.see(); await h.pass(250);
+      assert.deepEqual([h.mine(), h.box(), h.transcript().error, /may have been sent: look/.test(h.line())], [[], 'one', answer.failed, !!line]);
+    }
+  });
+});
+test('the row of the first try comes while the second is at Barkpark, which then refuses it so: the row stands, and the box is empty', async (t) => {
+  const h = await open(t);
+  await h.enter('one'); h.posts[0].lost(); await h.see(); await h.enter('one'); await h.row('user', 'one');
+  h.posts[1].ok(busy); await h.see(); await h.pass(250);
+  assert.deepEqual([h.mine(), h.box()], [['one'], '']);
+});
+
 const RUNS = Number(process.env.RUNS ?? 100), FROM = Number(process.env.FROM ?? 0);
 test(`${RUNS} orders of what can come: every message is in the conversation or in the box, one of the two and once, and marked till Barkpark has it`, async (t) => {
-  let sent = 0, rested = 0, back = 0, lost = 0, twice = 0;
+  let sent = 0, rested = 0, back = 0, lost = 0, kept = 0, twice = 0;
   for (let run = FROM; run < FROM + RUNS; run++) await t.test(`order ${run}`, async (t) => {
     let x = run * 7919 + 1;
     const roll = (n) => ((x = (x * 48271) % 2147483647), x % n);
@@ -290,10 +333,12 @@ test(`${RUNS} orders of what can come: every message is in the conversation or i
         else if (!all.includes(w)) h.clear(); // held: its person takes it out, so what comes back has the box alone
       } else if (what === 2 && stores().length) { const s = stores()[0]; s.done = true; log.push('stored'); if (roll(4)) s.ok(); else s.no(new Error('502')), back++; await h.see(); }
       else if (what === 3 && waits().length) {
-        const p = waits()[0], how = p.has || p.known() ? roll(2) : roll(4); p.done = true; log.push(['taken', 'lost', 'refused', 'taken'][how]);
+        // Its own row is there: it was taken, and is not refused.
+        const p = waits()[0], how = p.has ? roll(2) : p.known() ? [0, 1, 4][roll(3)] : roll(5); p.done = true; log.push(['taken', 'lost', 'refused', 'taken', 'refused before its key'][how]);
         if (how === 1) back++, lost++, (then = roll(2) ? [1, 4] : []), // sent again, and the row of the first try comes
           p.has = true, p.lost();
         else if (how === 2) back++, p.ok(failed);
+        else if (how === 4) back++, kept++, (then = p.known() && roll(2) ? [4] : []), p.ok(busy);
         else has.add(p.words), p.has = true, p.ok({accepted: true});
         await h.see();
       } else if (what === 4 && up && toStore()) {
@@ -309,5 +354,17 @@ test(`${RUNS} orders of what can come: every message is in the conversation or i
       look();
     }
   });
-  assert.ok(sent > RUNS && rested && back > RUNS / 20 && lost && twice, `control: the orders hold all of it: ${JSON.stringify({sent, rested, back, lost, twice})}`);
+  assert.ok(sent > RUNS && rested && back > RUNS / 20 && lost && kept && twice, `control: the orders hold all of it: ${JSON.stringify({sent, rested, back, lost, kept, twice})}`);
+});
+
+test('what the page tells its two boxes of words they hold: that they may have gone, only while that is not known, in this conversation, from its own notes of what it sent', async (t) => {
+  const h = await open(t);
+  const asked = (text) => [h.see().then((v) => v.part('Composer').lost), h.see().then((v) => v.all.find((x) => x.type === 'provider').props.value.lost)].map((f) => f.then((lost) => lost({text, marks: []}, [])?.line ?? null));
+  const says = async (text, line, when) => { for (const x of await Promise.all(asked(text))) line ? assert.match(x ?? '', /may have been sent: look in the conversation/, when) : assert.equal(x, null, when); };
+  await h.enter('the words'); await says('the words', false, 'on its way');
+  h.posts[0].lost(); await h.see(); await says('the words', true, 'no answer');
+  h.clear(); await h.pass(250); await says('so, the words', true, 'and others hold it');
+  await h.enter('the words'); h.posts[1].ok({accepted: true}); await h.see(); await says('the words', false, 'said again, and taken');
+  await justOver(h); await h.pass(3250);
+  await h.enter('never took'); h.posts[2].ok(failed); await h.see(); await says('never took', false, 'refused');
 });

@@ -14,7 +14,7 @@ import {finding, toFind} from './toFind'
 import {addSent, sentList} from '../chat/sent-history'
 import {dictated} from '../chat/dictation-words'
 import {hush} from '../chat/speak'
-import {mayHaveGone, newId, next, type Draft, type Held, type Piece} from '../chat/outbox'
+import {hadOf, holds, mayHaveGone, newId, next, type Draft, type Had, type Held, type Piece} from '../chat/outbox'
 
 export type {Picture, WaitingFile} from './Attachments'
 const PICTURE_TYPES = ['image/png', 'image/jpeg', 'image/gif', 'image/webp']
@@ -119,7 +119,7 @@ export type ComposerStart = ComposerDraft & {line?: string; focus?: boolean; sen
  *  was sent and the reason is already said elsewhere (the conversation's line): the draft comes back alone.
  *  `at.id`: the message's id, which the page may set anew: the draft comes back under it. `at.here`: whether this box is
  *  still on the page, to take the draft back. */
-export type OnSend = (text: string, pictures: Picture[], files: WaitingFile[], at: {id: string; here: () => boolean}) => Promise<string | null | void> | void
+export type OnSend = (text: string, pictures: Picture[], files: WaitingFile[], at: {id: string; here: () => boolean; line?: string}) => Promise<string | null | void> | void
 
 /** The quiet line once what held the message is over. */
 const SEND_NOW = 'You can send this now.'
@@ -154,6 +154,15 @@ function toEnd(el: HTMLElement) {
 }
 
 const bare = (t: string) => t.replace(/\s+/g, '') // words as a box and what it was filled with are compared
+/** Whether `now` is `was` with something taken out of it. */
+const rubbed = (was: string, now: string) => {
+  let same = 0
+  while (same < now.length && was[same] === now[same]) same++
+  return now.length <= was.length && was.endsWith(now.slice(same))
+}
+const pastedWords = new WeakMap<WaitingFile, string>() // the words of a long paste, which wait as a file
+/** Whether what the box holds may have gone before (outbox.ts lost), or holds one of `drafts`: the line then; `kept`: with the draft, as only this page knows it. */
+export type Lost = (now: Had, drafts: Had[]) => {line: string; kept: boolean} | null
 /** `beside`: the line a send's line becomes while the box holds anything but what that send was
  *  (its words, pictures and files, exactly): Enter would then send something else.
  *  `onDraft`: told what the box holds when it goes (another bot picked), or null if it is empty.
@@ -164,7 +173,7 @@ const bare = (t: string) => t.replace(/\s+/g, '') // words as a box and what it 
 // `waits`: why it sends nothing now (`disabled`), said when Enter is pressed and gone when that is over.
 // `stays`: asked at Enter: why what is in it stays there for now, if so (chat/bot-busy.ts); '' when nothing holds it and it would not go all the same.
 // `wordsOnly` (the picture viewer's box): it sends words alone, so it takes no picture or file.
-export function Composer({placeholder, onSend, disabled, waits, wordsOnly, start, restored, beside, about, onBox, onDraft, onHolds, stays, sendWithCmd, spellCheck, lang, onVoiceChat, voiceChat, historyKey = ''}: {placeholder: string; onSend?: OnSend; disabled?: boolean; waits?: string; wordsOnly?: boolean; start?: ComposerStart; restored?: ComposerDraft; beside?: (why: string) => string; about?: string; onBox?: (box: Box | null) => void; onDraft?: (draft: ComposerStart | null) => void; stays?: () => string | null; onHolds?: (held: Draft) => void; sendWithCmd?: boolean; spellCheck?: boolean; lang?: string; onVoiceChat?: () => void; voiceChat?: boolean; historyKey?: string}) {
+export function Composer({placeholder, onSend, disabled, waits, wordsOnly, lost, start, restored, beside, about, onBox, onDraft, onHolds, stays, sendWithCmd, spellCheck, lang, onVoiceChat, voiceChat, historyKey = ''}: {placeholder: string; onSend?: OnSend; disabled?: boolean; waits?: string; wordsOnly?: boolean; lost?: Lost; start?: ComposerStart; restored?: ComposerDraft; beside?: (why: string) => string; about?: string; onBox?: (box: Box | null) => void; onDraft?: (draft: ComposerStart | null) => void; stays?: () => string | null; onHolds?: (held: Draft) => void; sendWithCmd?: boolean; spellCheck?: boolean; lang?: string; onVoiceChat?: () => void; voiceChat?: boolean; historyKey?: string}) {
   const box = useRef<HTMLDivElement>(null)
   const chooser = useRef<HTMLInputElement>(null)
   const [draft, setDraft] = useState(!!start?.draft)
@@ -212,10 +221,14 @@ export function Composer({placeholder, onSend, disabled, waits, wordsOnly, start
     },
     [],
   )
-  const said = refused && lineOf && beside && lineOf !== id ? beside(refused) : refused
-  saying.current = lineOf && said
+  const own = refused && lineOf && beside && lineOf !== id ? beside(refused) : refused
+  saying.current = lineOf && own
+  // What is known of the words that stand there (`lost`), beside a send's line that does not say it.
+  const [found, setFound] = useState<ReturnType<Lost>>(null)
+  const withFound = (own: string | null) => [own, !mayHaveGone(own) && found?.line].filter(Boolean).join(' ') || null
+  const said = withFound(own)
   // A send's line goes with the words when the box goes, and is there again with them.
-  const line = lineOf && said && !empty ? said : undefined
+  const line = (!empty && (found?.kept ? said : saying.current)) || undefined
   holding.current.line = line
   // Each change of what it holds, all at once, never the start's own: a box that starts empty tells nothing.
   const toldOf = (id: string, line?: string) => `${id} ${line ?? ''}`
@@ -228,6 +241,22 @@ export function Composer({placeholder, onSend, disabled, waits, wordsOnly, start
     told.current = now
     tellHolds.current?.({id, text: words, pictures, files, line})
   }, [id, line])
+  // A send's line is of its message: emptied of all its words and files, the box says it no more. But as long as what stands there
+  // is a message that may have gone, or holds its words, a file or a picture of it, the box says to look first, however it
+  // got there: typed too, as those very words may have gone (outbox.ts lost). That is asked again at each change.
+  // `whole`: the draft a send's own such line was over, as it stood before any of it was rubbed out, and what was left of it last,
+  // if more than a word: put back, it says so too. Not if other words were pasted over the whole of it, or a
+  // message came back with such a line, before that: then those are the draft.
+  const whole = useRef<Had[]>([])
+  const stood = useRef<Had | null>(null)
+  useLayoutEffect(() => {
+    const was = stood.current, unsure = mayHaveGone(saying.current), long = files.flatMap((f) => pastedWords.get(f) ?? [])
+    const now = (stood.current = empty ? null : hadOf([words, ...long].join('\n'), [...pictures, ...files]))
+    const its = now && !unsure ? lost?.(now, whole.current) : null
+    setFound(its ? {...its, kept: its.kept || !!long.length} : null)
+    if (!now) return void (lineOf && say(null))
+    if (unsure) whole.current = [was && whole.current[0] && rubbed(was.text, now.text) ? whole.current[0] : now, ...(/\s/.test(words) ? [now] : [])]
+  }, [id])
   // Why the last pick was not all taken (a file refused, four at most). It is said beside a send's
   // line, never in its place: after a send with no answer that line is the only word that it may have
   // gone (task-e1fc137f265fbe22).
@@ -278,9 +307,9 @@ export function Composer({placeholder, onSend, disabled, waits, wordsOnly, start
   // A send that comes back unsent puts its pictures and files back beside any added meanwhile, so the
   // box can hold more than four (task-724aa2a5a9b5e5cf). None is dropped: the line says a message takes
   // four at most, still saying what it said before, and Enter sends nothing until some are taken out.
-  const over = pictures.length + files.length > MAX_ATTACHMENTS
+  const tooMany = pictures.length + files.length > MAX_ATTACHMENTS
   // Four at most (once, if the note does not say it already), then the pick's note, then the send's line.
-  const shown = [over && !note?.includes(FOUR_AT_MOST) ? FOUR_AT_MOST : null, voiceLine, note, said].filter(Boolean).join('. ') || null
+  const shown = [tooMany && !note?.includes(FOUR_AT_MOST) ? FOUR_AT_MOST : null, voiceLine, note, said].filter(Boolean).join('. ') || null
   // Each send's number is its time (outbox.ts). What comes back unsent goes after what came back from an earlier send and
   // before what came back from a later one, so two sends on their way at once read back in the order
   // they were sent, whichever answer comes first; what was typed or attached since stays after them.
@@ -344,6 +373,7 @@ export function Composer({placeholder, onSend, disabled, waits, wordsOnly, start
     el.replaceChildren(...all)
     if (document.activeElement === el || idle()) toEnd(el)
     const text = all.length > 1 ? read(el) : restored.draft.trim()
+    cameBack.current = text
     setDraft(!!text)
     setWords(text)
   }, [restored])
@@ -465,9 +495,10 @@ export function Composer({placeholder, onSend, disabled, waits, wordsOnly, start
       else {
         // A read that fails (the file went, or cannot be opened) is said by name, with the pick's other
         // refusals; the rest of the pick is still added (task-f50dffe109dfda73).
-        let data: string
+        let data: string, long = ''
         try {
           data = await base64(f)
+          if (pasted) long = await f.text()
         } catch {
           refuse('unread', f.name)
           continue
@@ -478,7 +509,11 @@ export function Composer({placeholder, onSend, disabled, waits, wordsOnly, start
         }
         held.current++ // counted now: another read landing before the box is drawn again sees it
         if (picture) setPictures((now) => [...now, {id: newId(), name: f.name, data, src: `data:${f.type};base64,${data}`}])
-        else setFiles((now) => [...now, {id: newId(), name: f.name, size: fileSize(f.size), data}])
+        else {
+          const file: WaitingFile = {id: newId(), name: f.name, size: fileSize(f.size), data}
+          if (long) pastedWords.set(file, long)
+          setFiles((now) => [...now, file])
+        }
         if (smaller) refuse('smaller', f.name)
         if (pasted) refuse('pasted', f.name)
       }
@@ -659,6 +694,7 @@ export function Composer({placeholder, onSend, disabled, waits, wordsOnly, start
     const was = [saying.current, before].find(mayHaveGone), still = was && !mayHaveGone(why) ? was : ''
     say([why, still].filter(Boolean).join(' ') || null, 'beside')
   }
+  const cameBack = useRef('') // what stood there as the last of them came back
   const putBack = ({id: was, text, pictures: pics, files: fs}: Held, n: number, why: string, before?: string | null): boolean => {
     const el = box.current
     if (!el) return false
@@ -680,12 +716,16 @@ export function Composer({placeholder, onSend, disabled, waits, wordsOnly, start
     // Its send's number is kept off the page (task-fad2c995507a70a3): a mark on the paragraph rides a
     // copy and paste, and a paragraph pasted back with it would move where a later restore lands.
     unsentFrom.current.set(p, n)
-    if (!el.innerText.trim()) el.replaceChildren(p)
+    const untouched = !read(el) || read(el) === cameBack.current
+    if (!read(el)) el.replaceChildren(p)
     else {
       const earlier = [...el.children].filter((c) => (unsentFrom.current.get(c) ?? Infinity) < n).at(-1)
       if (earlier) earlier.after(p)
       else el.prepend(p)
     }
+    cameBack.current = read(el)
+    // Its person is in the box still, and has written nothing there since: what they type next goes after all that came back.
+    if (untouched && document.activeElement === el) toEnd(el)
     setDraft(true)
     setWords(read(el))
     holds()
@@ -720,9 +760,7 @@ export function Composer({placeholder, onSend, disabled, waits, wordsOnly, start
   outside.current = {
     say: sayQuiet,
     put: (held, line, at) => {
-      const empty = !box.current?.innerText.trim()
       if (!putBack(held, at, line)) return false
-      if (empty && document.activeElement === box.current) toEnd(box.current!)
       // As a kept draft read back does: Enter sends what came back. Only with nothing done on the page since the bot was
       // opened: the answer can come long after, and a person may be in Find, on a message, reading by keyboard, or in another window. Not on
       // a phone, where the focus brings the keyboard up.
@@ -734,6 +772,7 @@ export function Composer({placeholder, onSend, disabled, waits, wordsOnly, start
       // More has come to the box since it was drawn: it is that message no more, and what stands there stays.
       if ((coming.current && coming.current.id !== which) || held.current !== pictures.length + files.length || bare(read(box.current)) !== bare(words)) return false
       told.current = toldOf('')
+      whole.current = []
       box.current.replaceChildren()
       setDraft(false)
       setPictures([])
@@ -771,8 +810,9 @@ export function Composer({placeholder, onSend, disabled, waits, wordsOnly, start
     el.replaceChildren()
     setDraft(false)
     const sent = {pictures, files}
-    const at = {id: text === message.current?.words ? message.current.id : newId(), here: () => alive.current}
-    const n = next(), before = saying.current
+    const n = next(), before = withFound(saying.current), now = stood.current
+    if (now && whole.current.some((d) => holds(now, d))) whole.current = [] // its doubt goes with it, and is back with it
+    const at = {id: text === message.current?.words ? message.current.id : newId(), here: () => alive.current, line: before ?? undefined}
     addSent(historyKey, text)
     place.current = null
     setPictures([])

@@ -195,9 +195,9 @@ test('the transcript keeps this nowhere else', () => {
   assert.match(src, /if \(end\.wheel\(e\.deltaY\)\) halt\(/);
   assert.match(src, /if \(end\.fingerMoved\(e\.targetTouches\[0\]\.clientY\)\) halt\(/);
   assert.match(src, /onTouchStart=\{\(e\) => \{\s+end\.touched\(\)\s+end\.fingerDown\(e\.targetTouches\[0\]\.clientY\)/);
-  assert.match(src, /if \(end\.jumping\) halt\(el\)\s+else if \(moved\) setAtEnd\(end\.settle\(el, below\)\)/); // Find
+  assert.match(src, /if \(jumping\) halt\(el\)\s+else if \(moved\) setAtEnd\(end\.settle\(el, below\)\)/); // Find
   assert.match(src, /\n    halt\(el\)\n    restore\.current = null\n    const row = rows\[to\]/); // Alt with an arrow
   assert.equal(src.match(/\bhalt\(/g).length, 5); // three hands, a step to a message and Find: so a finger that only comes down does not
   assert.match(src, /behavior: still \? 'auto' : 'smooth'\}\)\n    end\.arrive\(el, below, setAtEnd\)/);
-  assert.match(readFileSync(new URL('../app/src/components/FindBar.tsx', import.meta.url), 'utf8'), /if \(away\) cancelJump\.current = centerInTranscript\(transcript, cur\)\n    matchShown\(away\)/);
+  assert.match(readFileSync(new URL('../app/src/components/FindBar.tsx', import.meta.url), 'utf8'), /if \(away\) cancelJump\.current = centerInTranscript\(transcript, cur\)\n    const stopped = matchShown\(away\)/);
 });
