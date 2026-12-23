@@ -649,7 +649,9 @@ function Home({opened, openBox, onReturn, chat, described, previews, previewTime
   const card = useRef(convo.ask)
   card.current = convo.ask
   const held = (after: 'Send this' | 'Press Send again'): string | null => {
-    if (card.current && !card.current.answering) return `${name} is waiting for your answer in the conversation.${after === 'Press Send again' ? '' : ' Your message stays here.'}`
+    const its = heldBy({...convo.turn(), going: false})
+    // (Called unknown, its turn may be over for good, and nobody says so: then it holds as a bot at work does.)
+    if (card.current && !card.current.answering && (convo.botState !== 'unknown' || its)) return `${name} is waiting for your answer in the conversation.${after === 'Press Send again' ? '' : ' Your message stays here.'}`
     const by = heldBy({...convo.turn(), ...(outbox.going(chat.botId, outbox.mark()) > 0 && {going: true})})
     return by && `${by === 'bot' ? `${name} is still answering.` : 'Your last message is on its way.'} ${after} after.`
   }

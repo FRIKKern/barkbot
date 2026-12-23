@@ -353,6 +353,45 @@ test('the bot\'s state a little behind: a drop just as a turn starts does not en
   assert.equal(says(pass(300)), 'Ada replied');
 });
 
+// Behind by both words: the turn's start is heard before the idle that was so before it, and its own Working after that. That
+// Working was counted as one more turn, whose question never came, so "replied" was never said (until the next turn's end).
+for (const [when, before] of [
+  ['the page has just opened, its bot\'s state not told yet', () => {}],
+  ['the turn before has just ended', (h) => { h.fleet('working'); h.say('turn_started'); h.say('turn_completed'); h.stored(userRow(2, 'And now?')); }],
+]) for (const down of [false, true]) test(`${when}: idle and Working come ${down ? 'in the drop' : 'after the turn\'s start'}, and the answer is still said`, async (t) => {
+  const h = await harness(t);
+  const pass = clock(t, h);
+  before(h);
+  pass(20);
+  h.say('turn_started');
+  const late = () => { h.fleet('idle'); h.fleet('working'); };
+  if (!down) late();
+  h.view();
+  h.drop();
+  if (down) late();
+  h.fleet('idle');
+  assert.equal(says(pass(300)), 'Ada is working');
+  h.reopen();
+  answer(h, 3, 'Done: three files.');
+  assert.equal(says(pass(300)), 'Ada replied');
+});
+
+test('control: a turn the bot was said to work in, then another in the same drop: nobody says it replied before the second answer', async (t) => {
+  const h = await harness(t);
+  const pass = clock(t, h);
+  h.fleet('idle'); h.fleet('working');
+  h.say('turn_started');
+  h.view();
+  h.drop();
+  for (const s of ['idle', 'working', 'idle']) h.fleet(s), pass(100);
+  h.reopen();
+  answer(h, 2, 'The first.');
+  assert.notEqual(says(pass(300)), 'Ada replied', 'one more turn is on its way');
+  h.stored(userRow(3, 'And now?'));
+  answer(h, 4, 'The second.');
+  assert.equal(says(pass(300)), 'Ada replied');
+});
+
 test('a message on its way that fails for good does not hold back a turn that began meanwhile', async (t) => {
   let fail;
   const h = await harness(t, {send: () => new Promise((ok) => (fail = () => ok({failed: 'The computer is not there.'})))});

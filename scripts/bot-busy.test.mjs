@@ -144,6 +144,11 @@ test('a card on the page holds a message for as long as it stands there; one the
   quietFor(121_000);
   assert.equal(h.stays(), null, 'Barkpark may still have it, but nobody can answer it here');
 });
+test('a card waits and the bot is called unknown: it holds a message as a bot at work does, and nobody for good', async (t) => {
+  const h = await home(t);
+  await h.see({ask: {id: 'a', what: 'run ls', answering: null}, botState: 'unknown'});
+  for (const [ms, says] of [[0, WAITING], [119_000, WAITING], [121_000, null], [3_600_000, null]]) { Object.assign(h.T, {state: null, runs: true, heardAt: Date.now() - ms}); assert.equal(h.stays(), says, `${ms}`); }
+});
 test('Send again while a card waits says that, and sends nothing', async (t) => {
   const h = await home(t); let tries = 0;
   await h.see({error: 'busy', retry: async () => (tries++, null), ask: {id: 'a', what: 'run ls', answering: null}});
@@ -527,6 +532,50 @@ test('another page\'s message gets no turn: nothing is said of it here, and the 
   const v = l.h.view();
   assert.deepEqual([v.error, l.held()], [null, 'bot']);
   await l.done(); assert.equal(l.held(), null);
+});
+
+// ── A turn that ends, or seems to, while the stream is away (useConversation.ts unseen). ──
+/** The stream drops, the turn is over meanwhile as the bot's state then says, and 30 s pass with the stream back. */
+const lost = async (l, state) => { l.h.drop(); l.bot.running = false; l.h.fleet(state); await l.pass(500); l.h.reopen(); await l.pass(30_000); };
+const STOPPED = /may have stopped/;
+for (const state of ['idle', 'unknown']) test(`a turn is over in a drop (${state}): the next message is held while the page still waits for its answer, and no longer`, async (t) => {
+  const l = await live(t); await l.enter('one'); await l.pass(1000);
+  l.h.drop(); l.bot.running = false; l.h.fleet(state); await l.pass(500);
+  assert.equal(l.held(), state === 'idle' ? null : 'bot');
+  l.h.reopen(); await l.pass(30_000);
+  assert.equal(l.held(), null);
+  await l.enter('two'); await l.pass(1000);
+  assert.deepEqual([l.bot.given, l.bot.without, l.h.view().error], [['one', 'two'], [], null]);
+});
+test('a card heard live stays while the bot is called unknown and the connection blinks: it holds a message, for two silent minutes', async (t) => {
+  const l = await live(t); await l.enter('one'); await l.pass(1000);
+  l.h.say('approval_requested', {approval_id: 'ap', native: {tool_name: 'Bash', input: {command: 'ls'}}}); l.h.fleet('blocked');
+  l.h.fleet('unknown'); l.h.drop(); await l.pass(500); l.h.reopen(); await l.pass(30_000);
+  assert.deepEqual([l.h.view().ask?.id, l.held()], ['ap', 'bot']);
+  await l.pass(120_000);
+  assert.deepEqual([l.h.view().ask?.id, l.held()], ['ap', null]);
+});
+test('settles nothing: a turn that is found to have failed in a drop; one that ended well in it does', async (t) => {
+  for (const [state, line] of [['unknown', NOT_GOT], ['idle', null]]) {
+    const l = await live(t, {start: () => 10_000_000});
+    await l.enter('mine'); await l.pass(500); l.take('from the phone'); await l.pass(1000);
+    await lost(l, state); l.h.say('error', NONE); await l.pass(500);
+    assert.equal(l.h.view().error, line, state);
+    t.mock.timers.reset();
+  }
+});
+test('the page says that the bot may have stopped, and a message gets no turn of its own: the bot lives, and only that is said', async (t) => {
+  const l = await live(t); await l.enter('one'); await l.pass(1000); await lost(l, 'unknown');
+  assert.match(l.h.view().error, STOPPED);
+  l.h.say('error', NONE); await l.pass(30_000);
+  assert.equal(l.h.view().error, NOT_GOT);
+});
+test('a message may not have been got, and then the turn stops in a drop: the first line stands, with Send again', async (t) => {
+  const l = await live(t, {start: () => 10_000_000});
+  l.take('from the phone'); l.h.say('error', NONE); await l.pass(500);
+  assert.equal(l.h.view().error, NOT_GOT);
+  await lost(l, 'unknown');
+  assert.deepEqual([l.h.view().error, typeof l.h.view().retry], [NOT_GOT, 'function']);
 });
 
 const RUNS = Number(process.env.RUNS ?? 150);
