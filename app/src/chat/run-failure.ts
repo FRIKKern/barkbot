@@ -8,4 +8,7 @@ const words = (error: unknown): string | null => {
   return null
 }
 
+/** Said of a message that got no turn of its own: its person is told, and the turn that runs goes on. */
+export const NO_TURN = 'already has an active turn'
+export const gotNoTurn = (ev: Parameters<typeof runFailure>[0]) => runFailure(ev).includes(NO_TURN)
 export const runFailure = (ev: {error?: unknown; native?: {error?: unknown} | null}): string => words(ev.error) ?? words(ev.native?.error) ?? RUN_FAILED

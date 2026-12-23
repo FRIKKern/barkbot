@@ -220,6 +220,10 @@
 .ask-buttons button:disabled { opacity: 0.5; }
 /* The question card: styles/cards.css. */
 .chat-error { margin: 12px 0 0; font-size: 13px; line-height: 18px; color: rgb(255 140 120); }
+/* Send again and Dismiss: one piece, so neither goes to the next line alone, and with no indent there. */
+.chat-acts { display: inline-block; white-space: nowrap; }
+.chat-acts > .chat-retry:first-child { margin-left: 0; }
+.chat-acts > .chat-retry + .chat-retry { margin-left: 12px; }
 .chat-retry { margin-left: 8px; padding: 0; font-size: 13px; line-height: 18px; color: var(--ink); text-decoration: underline; }
 /* Its ring at full ink: 2 px, over 3:1 on the page in both themes. Listen again's try under way keeps its words at full contrast (the line says it is trying). */
 .chat-retry:focus-visible { outline: 2px solid var(--ink-90); outline-offset: 2px; }

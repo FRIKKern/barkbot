@@ -96,7 +96,7 @@ export async function keepWords(rule) {
     check('… and after a reload there, untouched, they are still in the box, with the line', again.prompt === 'words that must not be lost' && same(again.chips, BOTH) && /sent/.test(again.line ?? ''), again);
     await clear();
 
-    // … and two sent quickly after each other, both failing after the pick, the first one first.
+    // … and one more written behind it, Enter pressed: that one stays in the box; the first fails after the pick.
     await go(first);
     const h1c = stub.heldSends.length, s1c = stub.sent.length;
     stub.holdSend = true;
@@ -105,13 +105,13 @@ export async function keepWords(rule) {
     await onItsWay(h1c);
     await write('the second of two');
     await key('Enter');
-    await onItsWay(h1c + 1);
+    await wait(300); // it stays in the box, behind the first
     const there1c = await pick(second);
     stub.holdSend = false;
     for (const answer of stub.heldSends.splice(0)) { answer(false); await wait(400); }
     await settle((s) => s.drafts.includes(first.name));
     const back1c = await pick(first).then(() => settle((s) => /second/.test(s.prompt ?? '')));
-    check(`two messages sent quickly after each other, both failing after ${second.name} is picked: both are in ${first.name}'s box, in the order they were sent, with a line`, own(second, there1c) && (back1c.prompt ?? '').split('\n').filter((x) => x.trim()).join('|') === 'the first of two|the second of two' && !!back1c.line && stub.sent.length === s1c, { there1c, back1c });
+    check(`a message on its way and one more behind it, the first failing after ${second.name} is picked: both are in ${first.name}'s box, in the order they were sent, with a line`, own(second, there1c) && (back1c.prompt ?? '').split('\n').filter((x) => x.trim()).join('|') === 'the first of two|the second of two' && !!back1c.line && stub.sent.length === s1c, { there1c, back1c });
     await clear();
 
     // … and no answer ever comes: the message was taken, and the line to it is lost.

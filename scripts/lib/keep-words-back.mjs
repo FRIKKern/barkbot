@@ -31,7 +31,7 @@ export async function keepWordsBack(rule) {
 
     // a.
     const ALL = 'the first\n\nand more of it\nthe second';
-    for (const [what, last] of [['two unsent messages', async () => { await write('the second'); return enter(true); }], ['an unsent message and a typed draft', async () => { await write('the second'); await wait(400); return true; }]]) {
+    for (const [what, last] of [['a message on its way and one more behind it, Enter pressed', async () => { await write('the second'); await focus(); await key('Enter'); await wait(400); return true; }], ['an unsent message and a typed draft', async () => { await write('the second'); await wait(400); return true; }]]) {
       await write('the first'); await newLine(); await newLine(); await write('and more of it');
       const out = (await enter(true)) && (await last());
       await reloadNow(first);

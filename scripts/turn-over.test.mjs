@@ -1,0 +1,443 @@
+// A turn is over, and how (app/src/chat/useConversation.ts), as Barkpark tells it. A host's failed turn is said as `error`
+// (never turn_failed), its text stored first, and the bot's state goes from working or blocked to `unknown`, not `idle`. All
+// of it may be said while the page's stream is away. But a living turn can be called unknown too, so the page says only that
+// it may have stopped, after a silence, and takes that back at the next sign of life. Node only: no browser, no Barkpark, no model.
+import assert from 'node:assert/strict';
+import {test} from 'node:test';
+import {heldBy} from '../app/src/chat/bot-busy.ts';
+import {NO_TURN} from '../app/src/chat/run-failure.ts';
+import {statusLine} from '../app/src/chat/status-line.ts';
+import {AT, harness} from './lib/conversation-hook.mjs';
+
+const text = {native: {params: {item: {type: 'text'}}}};
+const ask = {approval_id: 'ap', native: {tool_name: 'Bash', input: {command: 'ls'}}};
+const LIMIT = {native: {kind: 'error', error: {message: 'usage limit'}}};
+const NONE = {native: {kind: 'terminal', terminal_state: 'error', error: {message: NO_TURN}}}; // a message got no turn of its own
+
+// `rows`: whether the page's own ask for the stored rows is answered, or refused as a 502 is.
+const page = async (t, {asked = 'Tidy', rows: given = () => true, send = async () => ({accepted: true}), answer = async () => ({})} = {}) => {
+  t.mock.timers.enable({apis: ['setTimeout', 'Date'], now: Date.parse(AT)});
+  const h = await harness(t, {auto: false, send, answer});
+  const {STOPPED_AWAY, NOT_READ, MAYBE_NOT_GOT} = await import('../app/src/chat/useConversation.ts');
+  const rows = [], main = () => h.streams.findLast((s) => s.onopen);
+  const feed = (s, r) => s.dispatchEvent(new MessageEvent('message', {data: JSON.stringify(r)}));
+  const say = (kind, more = {}) => main().dispatchEvent(new MessageEvent('runtime', {data: JSON.stringify({kind, ...more})}));
+  let heard = 0;
+  const p = {
+    h, say, STOPPED_AWAY, NOT_READ, MAYBE_NOT_GOT, extra: () => h.streams.filter((s) => !s.onopen).length,
+    /** The ask's stored row; `status` changes in place, as Barkpark's does. */
+    ask: (status) => { const was = rows.find((r) => r.role === 'approval'); if (was) was.metadata.approval_status = status; else rows.push({seq: rows.length + 1, role: 'approval', source_markdown: 'Bash', inserted_at: AT, metadata: {request_id: 'ap', tool_name: 'Bash', input: {command: 'ls'}, approval_status: status}}); },
+    keep: (role, words) => { rows.push({seq: rows.length + 1, role, source_markdown: words, inserted_at: AT, metadata: {}}); },
+    open: () => { const s = main(); s.readyState = 1; s.onopen(); for (const r of rows.slice(heard)) feed(s, r); heard = rows.length; h.view(); },
+    drop: () => { const s = main(); s.readyState = 0; s.onerror(); h.view(); },
+    begin: () => { h.fleet('working'); say('turn_started'); h.view(); },
+    part: (w) => { say('item_started', text); say('text_delta', {native: {delta: w}}); say('item_completed', text); h.view(); },
+    pass: (ms) => {
+      for (let k = 0; k < ms; k += 20) {
+        t.mock.timers.tick(20);
+        for (const s of h.streams) if (!s.onopen && s.readyState === 0) { if (given(p.extra())) { s.readyState = 1; for (const r of rows) feed(s, r); } else { s.readyState = 2; s.onerror?.(); } }
+        h.view();
+      }
+      return h.view();
+    },
+    said: (v) => v.bubbles.map((b) => (b.role === 'user' ? `> ${b.text}` : b.text)),
+    status: (v) => statusLine('Ada', {ask: v.ask, working: v.working, bubbles: v.bubbles, live: true, openedAt: 0, turned: true, awaited: v.awaited}),
+  };
+  if (asked) p.keep('user', asked);
+  return p;
+};
+
+test('a turn that fails while the stream is away: the line goes, what it had said is there once, and the page says it stopped', async (t) => {
+  const p = await page(t); p.open(); p.begin(); p.part('Let me look.'); p.drop();
+  p.keep('assistant', 'Let me look.\n\nHalf of it.'); p.h.fleet('unknown'); p.pass(3000); p.open();
+  const before = p.pass(5000);
+  assert.equal(before.working, null, 'the working line is gone');
+  assert.equal(before.error, null, 'nothing is said yet: it may live');
+  const v = p.pass(7000);
+  assert.deepEqual(p.said(v), ['> Tidy', 'Let me look.', 'Half of it.']);
+  assert.equal(v.error, p.STOPPED_AWAY);
+  assert.equal(v.retry, undefined, 'and no Send again: that is not sure');
+  p.begin();
+  assert.equal(p.h.view().error, null, 'the next turn takes the line away');
+});
+
+test('it fails before it has said anything: the same, after the wait for an answer that does not come', async (t) => {
+  const p = await page(t); p.open(); p.begin(); p.drop(); p.h.fleet('unknown'); p.pass(1000); p.open();
+  const v = p.pass(60_000);
+  assert.equal(v.working, null);
+  assert.equal(v.error, p.STOPPED_AWAY);
+});
+
+for (const sign of ['words', 'a tool', 'the state']) for (const late of [false, true]) test(`it was called unknown but lives, and ${sign} say${sign === 'words' ? '' : 's'} so ${late ? 'after' : 'before'} the page has: ${late ? 'the line goes' : 'nothing is said'}, and the answer comes whole`, async (t) => {
+  const p = await page(t); p.open(); p.begin(); p.part('Let me look.'); p.drop(); p.h.fleet('unknown'); p.pass(1000); p.open();
+  const v = p.pass(late ? 30_000 : 15_000);
+  assert.equal(v.error, late ? p.STOPPED_AWAY : null);
+  assert.equal(v.retry, undefined, 'no Send again while it may live: the question would go twice');
+  if (sign === 'words') p.say('text_delta', {native: {delta: 'All of'}});
+  else if (sign === 'a tool') p.say('item_started', {native: {params: {item: {type: 'tool_use', name: 'LS', input: {}}}}});
+  else p.h.fleet('working');
+  const on = p.pass(15_000);
+  assert.equal(on.error, null);
+  p.h.fleet('working'); p.say('text_delta', {native: {delta: ' it.'}}); p.keep('assistant', 'Let me look.\n\nAll of it.'); p.h.fleet('idle'); p.say('turn_completed');
+  const end = p.pass(20_000);
+  assert.deepEqual(p.said(end), ['> Tidy', 'Let me look.', 'All of it.']);
+  assert.equal(end.error, null);
+  assert.equal(end.working, null);
+});
+
+const waits = (p) => { p.open(); p.begin(); p.h.fleet('blocked'); p.say('approval_requested', ask); p.ask('pending'); assert.equal(p.h.view().ask?.id, 'ap'); };
+test('the bot\'s computer dies while it asks for leave, in a drop: its row is canceled, and the card goes', async (t) => {
+  const p = await page(t); waits(p); p.drop(); p.h.fleet('unknown'); p.ask('canceled'); p.pass(1000); p.open();
+  const v = p.pass(60_000);
+  assert.equal(v.ask, null);
+  assert.equal(v.working, null);
+  assert.equal(v.error, p.STOPPED_AWAY);
+});
+
+for (const later of ['nothing more', 'blocked again, in a second drop', 'blocked again, after it']) for (const answered of [true, false]) test(`the bot is called unknown while its card waits, and the connection blinks; then ${later}${answered ? '' : ', and the ask for the rows is refused'}: the card stays, nothing says the bot stopped, and it can be answered`, async (t) => {
+  const p = await page(t, {rows: () => answered}); waits(p); p.h.fleet('unknown'); p.h.view();
+  p.drop(); assert.equal(p.h.view().ask?.id, 'ap', 'not in the drop'); p.pass(1000); p.open();
+  if (later.includes('second')) p.pass(5000), p.drop(), p.h.fleet('blocked'), p.pass(1000), p.open();
+  if (later.includes('after')) p.pass(5000), p.h.fleet('blocked');
+  const v = p.pass(90_000);
+  assert.equal(v.ask?.id, 'ap');
+  assert.notEqual(v.error, p.STOPPED_AWAY);
+  await v.answer('allow'); p.h.view(); p.say('control_completed', {native: {operation: 'answer_approval'}});
+  assert.equal(p.h.view().ask, null);
+});
+
+test('an answer is stored in the middle of a turn whose card waits, and the bot is called unknown in a drop: the card stays while its row waits', async (t) => {
+  const p = await page(t); p.open(); p.begin(); p.part('Let me look.'); p.h.fleet('blocked'); p.say('approval_requested', ask); p.ask('pending'); p.h.view();
+  p.drop(); p.keep('assistant', 'Let me look.'); p.h.fleet('unknown'); p.pass(500); p.open();
+  assert.equal(p.pass(60_000).ask?.id, 'ap');
+  p.ask('canceled'); p.drop(); p.pass(500); p.open(); p.say('error', LIMIT);
+  assert.equal(p.pass(1000).ask, null);
+});
+
+test('a card read from its stored row is shown only while the bot is blocked: left alone until the bot is called unknown and the row is canceled, it goes', async (t) => {
+  const p = await page(t); p.ask('pending'); p.h.fleet('blocked'); p.open();
+  assert.equal(p.pass(1000).ask?.id, 'ap');
+  p.pass(60_000); p.ask('canceled'); p.h.fleet('unknown');
+  assert.equal(p.pass(60_000).ask, null);
+  p.h.fleet('blocked');
+  assert.equal(p.pass(1000).ask?.id, 'ap', 'blocked again, as far as the page knows: shown, as before');
+});
+for (const words of [['Tidied.'], []]) test(`a card is up, the turn ends well in a drop ${words.length ? 'with an answer' : 'and says nothing'}, and that the bot is idle is said only once the stream is back: the card goes`, async (t) => {
+  const p = await page(t, {rows: () => false}); waits(p); p.drop(); words.forEach((w) => p.keep('assistant', w)); p.pass(500); p.open();
+  assert.equal(p.pass(1000).ask?.id, 'ap', 'blocked still, as far as the page knows');
+  p.h.fleet('idle');
+  assert.equal(p.pass(15_000).ask, null);
+});
+for (const [when, again] of [['away'], ['back'], ['back', 'blocked']]) test(`half an answer is stored while a card waits, and the page takes it for the turn's end; the card is answered on the phone, and the turn ends well in a second drop, which is said with the stream ${when}${again ? ', after the bot was called blocked again' : ''}: the card goes, its answered form is there, and Enter is free`, async (t) => {
+  const p = await page(t); p.open(); p.begin(); p.part('Let me look.'); p.h.fleet('blocked'); p.say('approval_requested', ask); p.ask('pending'); p.h.view();
+  p.drop(); p.keep('user', 'From the phone'); p.keep('assistant', 'Let me look.'); p.h.fleet('unknown'); p.pass(500); p.open();
+  assert.equal(p.pass(20_000).ask?.id, 'ap', 'it may wait still');
+  if (again) p.h.fleet(again), p.pass(1000);
+  p.drop(); p.ask('allowed'); p.keep('assistant', 'All tidy.');
+  if (when === 'away') p.h.fleet('idle');
+  p.pass(500); p.open(); p.h.fleet('idle');
+  const v = p.pass(5000);
+  assert.equal(v.ask, null);
+  assert.equal(heldBy(v.turn()), null);
+  assert.deepEqual(p.said(v).filter(Boolean), ['> Tidy', '> From the phone', 'Let me look.', 'All tidy.']);
+  assert.deepEqual(v.bubbles.filter((b) => b.answered).map((b) => b.answered.decision), ['allow']);
+  assert.equal(v.error, null);
+});
+test('a long, silent tool, a blink, and then a message gets no turn of its own: the turn lives, so its line stays and holds Enter till it ends', async (t) => {
+  const p = await page(t); p.open(); p.begin(); p.part('Let me look.'); p.say('item_started', {native: {params: {item: {type: 'tool_use', name: 'LS', input: {}}}}}); p.h.view();
+  p.drop(); p.pass(500); p.open(); p.pass(1000);
+  p.say('error', NONE); p.h.fleet('unknown');
+  const v = p.pass(60_000);
+  assert.equal(p.h.line(v), 'Listing files');
+  assert.equal(heldBy(v.turn()), 'bot');
+  p.part('All tidy.'); p.keep('assistant', 'Let me look.\n\nAll tidy.'); p.h.fleet('idle'); p.say('turn_completed');
+  const end = p.pass(5000);
+  assert.deepEqual([end.working, p.said(end)], [null, ['> Tidy', 'Let me look.', 'All tidy.']]);
+});
+test('a turn ends well in a drop, and a message from the phone is stored after it; only once the stream is back is that message said to have got no turn of its own: the turn is over all the same, and its line goes', async (t) => {
+  const p = await page(t); p.open(); p.begin(); p.part('Let me look.'); p.drop(); p.pass(500);
+  p.keep('assistant', 'Let me look.\n\nAll of it.'); p.keep('user', 'From the phone'); p.h.fleet('idle'); p.pass(200); p.open(); p.pass(1000);
+  p.say('error', NONE);
+  const v = p.pass(60_000);
+  assert.equal(v.working, null);
+  assert.equal(heldBy(v.turn()), null);
+  assert.deepEqual(p.said(v), ['> Tidy', 'Let me look.', 'All of it.', '> From the phone']);
+});
+test('a page just opened reads a waiting card from its row, hears that the bot is idle, and then that it is blocked: the card is there, also when the ask for the rows is refused', async (t) => {
+  const p = await page(t, {rows: () => false}); p.ask('pending'); p.open(); p.pass(100);
+  p.h.fleet('idle'); p.pass(1000); p.h.fleet('blocked');
+  assert.equal(p.pass(1000).ask?.id, 'ap');
+});
+test('an answer could not be read, and then a message may not have been got: that is said, with Send again', async (t) => {
+  const p = await page(t, {rows: () => false}); openedInAnAnswer(p);
+  assert.equal(p.pass(60_000).error, p.NOT_READ);
+  p.begin(); p.say('error', NONE);
+  const v = p.pass(1000);
+  assert.deepEqual([v.error, typeof v.retry], [p.MAYBE_NOT_GOT, 'function']);
+});
+test('an answer could not be read, and then another page\'s message gets no turn of its own, of which nothing is said here: the line stays', async (t) => {
+  const p = await page(t, {rows: () => false}); openedInAnAnswer(p); p.pass(60_000);
+  p.begin(); p.pass(6000); p.say('error', NONE);
+  assert.equal(p.pass(1000).error, p.NOT_READ);
+});
+test('the page has said it may have stopped, and then only that the bot is idle is said, with no drop: it ended well, so the line goes, and the rest of its answer is there', async (t) => {
+  const p = await page(t); cut(p); assert.equal(p.pass(30_000).error, p.STOPPED_AWAY);
+  p.keep('assistant', 'All of it.'); p.h.fleet('idle');
+  const v = p.pass(30_000);
+  assert.deepEqual([p.said(v), v.error], [['> Tidy', 'Let me look.', 'Half of it.', 'All of it.'], null]);
+});
+test('the bot was called unknown before the drop, and its turn ends well in it with nothing said: nothing says it may have stopped', async (t) => {
+  const p = await page(t); p.open(); p.begin(); p.h.fleet('unknown'); p.h.view(); p.drop(); p.pass(5000); p.h.fleet('idle'); p.pass(500); p.open();
+  const v = p.pass(60_000);
+  assert.deepEqual([v.working, v.error], [null, null]);
+});
+test('the page has said it may have stopped, and the turn ends well while the stream is away once more: the line goes with its answer', async (t) => {
+  const p = await page(t); p.open(); p.begin(); p.part('Let me look.'); p.drop(); p.h.fleet('unknown'); p.pass(500); p.open();
+  assert.equal(p.pass(40_000).error, p.STOPPED_AWAY);
+  p.drop(); p.keep('assistant', 'Let me look.\n\nAll of it.'); p.h.fleet('idle'); p.pass(5000); p.open();
+  const v = p.pass(60_000);
+  assert.deepEqual(p.said(v), ['> Tidy', 'Let me look.', 'All of it.']);
+  assert.equal(v.error, null);
+});
+
+const openedInAnAnswer = (p) => { p.h.fleet('working'); p.open(); p.part('the end of it.'); p.keep('assistant', 'The start and the end of it.'); p.h.fleet('idle'); p.say('turn_completed'); };
+const LINE = 'Barkpark said no: the bot is full.';
+const cut = (p) => { p.open(); p.begin(); p.part('Let me look.'); p.drop(); p.keep('assistant', 'Let me look.\n\nHalf of it.'); p.h.fleet('unknown'); p.pass(500); p.open(); p.pass(3000); };
+test('the person sends before the page has said that the bot may have stopped, and is told why it did not go: that line stays', async (t) => {
+  const p = await page(t, {send: async () => ({failed: LINE})}); cut(p);
+  await p.h.view().send('And this'); assert.equal(p.h.view().error, LINE);
+  assert.equal(p.pass(60_000).error, LINE);
+});
+test('the person sends before the page has said it, and the bot is slow to begin: nothing is said of the turn before', async (t) => {
+  const p = await page(t); cut(p); await p.h.view().send('And this'); p.h.view();
+  assert.equal(p.pass(60_000).error, null);
+});
+test('the person sends before the page has said it, and the connection blinks: nothing is said of the turn before', async (t) => {
+  const p = await page(t); cut(p); await p.h.view().send('And this'); p.keep('user', 'And this'); p.h.view(); p.drop(); p.pass(500); p.open();
+  assert.equal(p.pass(60_000).error, null);
+});
+// The line goes when a message does, not at Enter (bot-busy.ts, outbox.ts: it can be held back in the last moment).
+for (const [when, away] of [['has said', 30_000], ['has not said yet', 0]]) test(`a message is held back in the moment before it goes, and the page ${when} that the bot may have stopped: that is said all the same`, async (t) => {
+  const p = await page(t); cut(p); p.pass(away);
+  assert.equal(await p.h.view().send('And this', [], undefined, undefined, undefined, async () => 'Not from this tab.'), 'Not from this tab.');
+  assert.equal(p.pass(30_000).error, p.STOPPED_AWAY);
+});
+test('the page says that the bot may have stopped while the picture of a message is on its way up: as the message goes, that goes', async (t) => {
+  let stored; const p = await page(t); p.h.transport.upload = () => new Promise((ok) => (stored = ok)); cut(p);
+  const sent = p.h.view().send('And this', [{data: 'eA==', name: 'a.png'}]);
+  assert.equal(p.pass(30_000).error, p.STOPPED_AWAY);
+  stored({id: 'f', media_type: 'image/png', byte_size: 1});
+  assert.equal(await sent, null);
+  assert.equal(p.pass(1000).error, null);
+});
+test('the line of an answer to a card that did not reach the bot is not written over', async (t) => {
+  const p = await page(t, {answer: async () => { throw new Error('no way'); }}); waits(p);
+  await p.h.view().answer('allow'); assert.match(p.h.view().error, /did not reach the bot/);
+  p.drop(); p.h.fleet('unknown'); p.ask('canceled'); p.pass(500); p.open();
+  const v = p.pass(60_000);
+  assert.equal(v.ask, null);
+  assert.match(v.error, /did not reach the bot/);
+});
+test('a line that came meanwhile, of anything else, is not written over', async (t) => {
+  const p = await page(t); cut(p);
+  p.say('chat'); p.h.streams.findLast((s) => s.onopen).dispatchEvent(new MessageEvent('chat', {data: JSON.stringify({type: 'result', is_error: true, result: LINE})}));
+  assert.equal(p.h.view().error, LINE);
+  assert.equal(p.pass(60_000).error, LINE);
+});
+test('the stream drops again before the page has said it: it says it is reconnecting for as long as it is, and the other once it is back', async (t) => {
+  const p = await page(t); cut(p); p.drop();
+  assert.match(p.pass(30_000).error, /^Reconnecting/);
+  p.open();
+  assert.equal(p.pass(5000).error, null);
+  assert.equal(p.pass(10_000).error, p.STOPPED_AWAY);
+});
+test('the page has said it, the stream drops again, and the bot works meanwhile: the line is not back with the stream', async (t) => {
+  const p = await page(t); cut(p); assert.equal(p.pass(30_000).error, p.STOPPED_AWAY);
+  p.drop(); p.pass(5000); p.h.fleet('working'); p.pass(500); p.open();
+  assert.equal(p.pass(1000).error, null);
+});
+for (const [when, away] of [['the page has said it', 30_000], ['the page has not said it yet', 0]]) test(`a turn fails in a drop, ${when}, the stream drops again, and a whole new turn is had from another device: the line does not stand under its answer`, async (t) => {
+  const p = await page(t); cut(p); if (away) assert.equal(p.pass(away).error, p.STOPPED_AWAY);
+  p.drop(); p.pass(5000); p.keep('user', 'From the phone'); p.keep('assistant', 'All of this.'); p.pass(500); p.open();
+  const v = p.pass(60_000);
+  assert.equal(p.said(v).at(-1), 'All of this.');
+  assert.equal(v.error, null);
+});
+test('the half answer of the turn that stopped comes after the page has said so: the line stays', async (t) => {
+  const p = await page(t); p.open(); p.begin(); p.part('Let me look.'); p.drop(); p.h.fleet('unknown'); p.pass(500); p.open();
+  assert.equal(p.pass(40_000).error, p.STOPPED_AWAY);
+  p.keep('assistant', 'Let me look.\n\nHalf of it.'); p.drop(); p.pass(500); p.open();
+  const v = p.pass(1000);
+  assert.deepEqual(p.said(v), ['> Tidy', 'Let me look.', 'Half of it.']);
+  assert.equal(v.error, p.STOPPED_AWAY);
+});
+test('it stopped, and the next turn, from another device, stops in the second drop as well: the page says so of that one too', async (t) => {
+  const p = await page(t); p.open(); p.begin(); p.part('Let me look.'); p.drop(); p.h.fleet('unknown'); p.pass(500); p.open();
+  assert.equal(p.pass(40_000).error, p.STOPPED_AWAY);
+  p.drop(); p.keep('user', 'From the phone'); p.h.fleet('working'); p.pass(1000); p.keep('assistant', 'Half of this.'); p.h.fleet('unknown'); p.pass(1000); p.open();
+  assert.equal(p.pass(3000).error, null, 'that word was of the turn before');
+  assert.equal(p.pass(30_000).error, p.STOPPED_AWAY);
+});
+test('an answer could not be read, and another line stands: that one is not written over', async (t) => {
+  const p = await page(t, {rows: () => false}); openedInAnAnswer(p); p.pass(1000);
+  p.h.streams.findLast((s) => s.onopen).dispatchEvent(new MessageEvent('chat', {data: JSON.stringify({type: 'result', is_error: true, result: LINE})}));
+  assert.equal(p.pass(120_000).error, LINE);
+});
+test('a sign of life takes away only the word that the bot may have stopped', async (t) => {
+  const p = await page(t, {answer: async () => { throw new Error('no way'); }}); waits(p);
+  await p.h.view().answer('allow'); assert.match(p.h.view().error, /did not reach the bot/);
+  p.h.fleet('working'); assert.match(p.pass(1000).error, /did not reach the bot/);
+});
+test('an answer could not be read, and the next turn is heard whole: the line goes', async (t) => {
+  const p = await page(t, {rows: () => false}); openedInAnAnswer(p);
+  assert.equal(p.pass(60_000).error, p.NOT_READ);
+  p.keep('user', 'And this'); p.begin(); p.part('Done.'); p.keep('assistant', 'Done.'); p.h.fleet('idle'); p.say('turn_completed');
+  assert.equal(p.pass(1000).error, null);
+});
+test('called unknown, its words are heard and it ends well, and nobody said it was at work: nothing says it may have stopped', async (t) => {
+  const p = await page(t); p.open(); p.begin(); p.part('Let me look.'); p.drop(); p.h.fleet('unknown'); p.pass(500); p.open(); p.pass(3000);
+  p.part('All of it.'); p.keep('assistant', 'Let me look.\n\nAll of it.'); p.h.fleet('idle'); p.say('turn_completed');
+  assert.equal(p.pass(60_000).error, null);
+});
+test('the answer has landed, and the page\'s own ask for the rows is refused: nothing says it could not be read', async (t) => {
+  const p = await page(t, {rows: () => false}); p.h.fleet('working'); p.open(); p.part('the end of it.'); p.drop();
+  p.keep('assistant', 'The start and the end of it.'); p.h.fleet('idle'); p.pass(500); p.open();
+  const v = p.pass(120_000);
+  assert.deepEqual(p.said(v), ['> Tidy', 'The start and the end of it.']);
+  assert.equal(v.error, null);
+});
+
+test('control: a turn that ends well in a drop says nothing of having stopped', async (t) => {
+  const p = await page(t); p.open(); p.begin(); p.part('Let me look.'); p.drop();
+  p.keep('assistant', 'Let me look.\n\nAll of it.'); p.h.fleet('idle'); p.pass(500); p.open();
+  const v = p.pass(20_000);
+  assert.equal(v.error, null);
+  assert.equal(p.status(v), 'Ada replied');
+});
+
+for (const [how, state] of [['failed', 'unknown'], ['ended well', 'idle']]) test(`the state a turn that ${how} left behind says nothing of the next one, which drops before its own is said`, async (t) => {
+  const p = await page(t); p.open(); p.begin(); p.keep('assistant', 'Hm.'); p.part('Hm.'); p.h.fleet(state); p.say(state === 'idle' ? 'turn_completed' : 'error', LIMIT); p.pass(1000);
+  p.keep('user', 'Again'); p.say('turn_started'); p.h.view(); p.drop(); p.open(); p.pass(100); p.h.fleet('working');
+  const v = p.pass(20_000);
+  assert.notEqual(v.working, null, 'it works');
+  assert.equal(v.error, null);
+});
+
+test('a turn whose bot was never said to work, both streams away at its start: its stored answer ends it', async (t) => {
+  const p = await page(t); p.h.fleet('idle'); p.open(); p.pass(100); p.say('turn_started'); p.h.view(); p.drop();
+  p.keep('assistant', 'All tidy.'); p.pass(1000); p.open();
+  const v = p.pass(20_000);
+  assert.equal(v.working, null);
+  assert.deepEqual(p.said(v), ['> Tidy', 'All tidy.']);
+});
+
+test('the page opens in a turn and the first thing it hears is the failure: what the bot had said is there, under it the failure', async (t) => {
+  const p = await page(t); p.h.fleet('working'); p.open(); p.pass(5000);
+  p.keep('assistant', 'I found three things.'); p.h.fleet('unknown'); p.say('error', LIMIT);
+  const v = p.pass(1000);
+  assert.deepEqual(p.said(v), ['> Tidy', 'I found three things.']);
+  assert.equal(v.error, 'usage limit');
+});
+
+test('the ask for the rows is refused: it is tried again, and the answer comes', async (t) => {
+  const p = await page(t, {rows: (n) => n > 2}); openedInAnAnswer(p);
+  const v = p.pass(10_000);
+  assert.deepEqual(p.said(v), ['> Tidy', 'The start and the end of it.']);
+  assert.equal(v.error, null);
+  assert.equal(p.extra(), 3);
+});
+
+test('refused every time: after five more tries the page says so, asks no more, and the line goes when the answer comes', async (t) => {
+  const p = await page(t, {rows: () => false}); openedInAnAnswer(p);
+  assert.equal(p.pass(20_000).error, null, 'still trying');
+  assert.equal(p.pass(40_000).error, p.NOT_READ);
+  assert.equal(p.extra(), 6);
+  p.pass(120_000);
+  assert.equal(p.extra(), 6);
+  p.drop(); p.open();
+  const v = p.pass(1000);
+  assert.deepEqual(p.said(v), ['> Tidy', 'The start and the end of it.']);
+  assert.equal(v.error, null);
+});
+
+test('its failure comes after the page has said it may have stopped: the failure\'s own line takes its place, with Send again', async (t) => {
+  const p = await page(t); p.open(); p.begin(); p.part('Let me look.'); p.drop(); p.h.fleet('unknown'); p.pass(1000); p.open();
+  assert.equal(p.pass(30_000).error, p.STOPPED_AWAY);
+  p.say('error', LIMIT);
+  const v = p.pass(1000);
+  assert.equal(v.error, 'usage limit');
+  assert.equal(typeof v.retry, 'function');
+});
+
+test('a page with no randomUUID (plain http, not localhost): a message goes, and a tool with no id is named', async (t) => {
+  const own = Object.getOwnPropertyDescriptor(crypto, 'randomUUID') ?? {value: crypto.randomUUID, configurable: true, writable: true};
+  Object.defineProperty(crypto, 'randomUUID', {value: undefined, configurable: true});
+  t.after(() => Object.defineProperty(crypto, 'randomUUID', own));
+  const p = await page(t); p.open();
+  assert.equal(await p.h.view().send('And this'), null);
+  p.begin(); p.say('item_started', {native: {params: {item: {type: 'tool_use', name: 'LS', input: {}}}}});
+  assert.equal(p.h.line(p.h.view()), 'Listing files');
+});
+
+test('its failure is heard before the page has said anything: that line stays', async (t) => {
+  const p = await page(t); p.open(); p.begin(); p.part('Let me look.'); p.drop(); p.h.fleet('unknown'); p.pass(1000); p.open(); p.pass(15_000);
+  p.say('error', LIMIT);
+  assert.equal(p.pass(30_000).error, 'usage limit');
+});
+
+test('its good end comes after the page has said it may have stopped: the line goes', async (t) => {
+  const p = await page(t); p.open(); p.begin(); p.part('Let me look.'); p.drop(); p.h.fleet('unknown'); p.pass(1000); p.open();
+  assert.equal(p.pass(30_000).error, p.STOPPED_AWAY);
+  p.keep('assistant', 'Let me look.\n\nAll of it.'); p.say('turn_completed');
+  const v = p.pass(1000);
+  assert.equal(v.error, null);
+  assert.deepEqual(p.said(v), ['> Tidy', 'Let me look.', 'All of it.']);
+});
+
+test('a turn fails in a drop and another begins and ends in it: nobody says it replied between the two answers', async (t) => {
+  const p = await page(t); p.open(); p.begin(); p.part('Let me look.'); p.drop();
+  p.keep('assistant', 'Let me look.'); p.h.fleet('unknown'); p.pass(500); p.h.fleet('working'); p.pass(500); p.h.fleet('idle'); p.pass(500);
+  p.open(); // the rows come one by one: the first answer, and nothing after it yet
+  assert.notEqual(p.status(p.pass(1000)), 'Ada replied', 'the second answer has not come');
+});
+
+test('a tail that ends well while the bot is still called unknown from before: nothing says it stopped', async (t) => {
+  const p = await page(t); p.h.fleet('unknown'); p.open(); p.part('the end of it.'); p.keep('assistant', 'The start and the end of it.'); p.say('turn_completed');
+  const v = p.pass(30_000);
+  assert.deepEqual(p.said(v), ['> Tidy', 'The start and the end of it.']);
+  assert.equal(v.error, null);
+});
+
+test('the rows come and there is no answer among them (the turn said nothing): they are not asked for again, and nothing is said', async (t) => {
+  const p = await page(t); p.h.fleet('working'); p.open(); p.say('status', {native: {label: 'Looking'}}); p.h.fleet('idle'); p.say('turn_completed');
+  const v = p.pass(90_000);
+  assert.equal(p.extra(), 1);
+  assert.equal(v.error, null);
+});
+
+test('the ask is refused, and the answer comes on the conversation\'s own stream: no more asks, and nothing is said', async (t) => {
+  const p = await page(t, {rows: () => false}); openedInAnAnswer(p); p.pass(2000); p.drop(); p.open();
+  const asked = p.extra(), v = p.pass(90_000);
+  assert.deepEqual(p.said(v), ['> Tidy', 'The start and the end of it.']);
+  assert.ok(p.extra() <= asked + 1);
+  assert.equal(v.error, null);
+});
+
+test('the conversation is left while the rows are being asked for: nothing more is asked, and nothing is said in the next', async (t) => {
+  const p = await page(t, {rows: () => false}); openedInAnAnswer(p); p.pass(500);
+  p.h.pick('another'); const asked = p.extra();
+  assert.equal(p.pass(90_000).error, null);
+  assert.equal(p.extra(), asked);
+});
+
+test('the conversation is left while a turn may have stopped: nothing is said of it in the next', async (t) => {
+  const p = await page(t); p.open(); p.begin(); p.part('Let me look.'); p.drop(); p.h.fleet('unknown'); p.pass(1000); p.open(); p.pass(15_000);
+  p.h.pick('another');
+  assert.equal(p.pass(30_000).error, null);
+});
+
+test('another conversation is opened in the middle of a message: no half of it lands there', async (t) => {
+  const p = await page(t); p.open(); p.begin(); p.say('text_delta', {native: {delta: 'Half a'}}); p.h.view();
+  p.h.pick('another'); p.open(); p.say('turn_started'); p.say('turn_completed');
+  assert.deepEqual(p.said(p.pass(1000)).filter((x) => x.startsWith('Half')), []);
+});
