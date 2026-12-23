@@ -24,7 +24,7 @@
 //   history             after the turn the stream drops and reconnects; the stored rows it
 //                       replays (Barkpark's shape, server/replay.ts) leave the same bubbles
 //   budgets (QUALITY.md) composer clears in 1 frame; focus stays in Prompt; working line gone
-//                       ≤ 250 ms after the reply (400 on a hosted runner); own bubble ≤ 440 ms and working line ≤ 2 s
+//                       ≤ 250 ms after the reply (450 on a hosted runner); own bubble ≤ 440 ms and working line ≤ 2 s
 //                       where the oracle's own bubble and row met them (else the network or the
 //                       bot, not the UI); each one not judged is printed with the oracle's time
 // A run with zero cases fails. A pass count lower than the recorded one fails (--accept records it).

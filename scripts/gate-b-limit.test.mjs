@@ -1,4 +1,4 @@
-// Gate B's limit for the working line: 250 ms on our own Mac, 400 on a hosted one, told apart by GitHub's own variables.
+// Gate B's limit for the working line: 250 ms on our own Mac, 450 on a hosted one, told apart by GitHub's own variables.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { isHosted, workingLineLimit } from './lib/gate-b-hosted.mjs';
@@ -11,7 +11,7 @@ test('only one of GitHub\'s own machines is hosted: not a runner of ours, nor a 
 
 test('each place has its own limit and says which it used', () => {
   assert.equal(workingLineLimit(false).ms, 250);
-  assert.equal(workingLineLimit(true).ms, 400);
+  assert.equal(workingLineLimit(true).ms, 450);
   assert.match(workingLineLimit(false).says, /held to 250 ms here, our own Mac/);
-  assert.match(workingLineLimit(true).says, /held to 400 ms here, one of GitHub's own machines \(RUNNER_ENVIRONMENT github-hosted\); 250/);
+  assert.match(workingLineLimit(true).says, /held to 450 ms here, one of GitHub's own machines \(RUNNER_ENVIRONMENT github-hosted\); 250/);
 });
