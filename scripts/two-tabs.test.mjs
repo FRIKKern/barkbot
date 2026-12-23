@@ -61,6 +61,7 @@ for (const free of [50, 300, 1000, 2000]) test(`a draft in two tabs, and room fo
   room(a, free); server.next = ['500']
   await a.enter(); await tick(); await b.enter(); await tick()
   assert.equal(server.ran.length, 1)
+  if (!b.box.text) { assert.equal(a.box.text.length, 2000); assert.match(a.box.line, LOOK); return } // told in time: they stand where they were sent
   assert.equal(b.box.text.length, 2000); assert.match(b.box.line, LOOK)
   await b.enter(); await tick()
   assert.equal(server.ran.length, 2, 'told, its person may send it')

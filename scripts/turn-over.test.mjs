@@ -43,7 +43,7 @@ const page = async (t, {asked = 'Tidy', rows: given = () => true, send = async (
       return h.view();
     },
     said: (v) => v.bubbles.map((b) => (b.role === 'user' ? `> ${b.text}` : b.text)),
-    status: (v) => statusLine('Ada', {ask: v.ask, working: v.working, bubbles: v.bubbles, live: true, openedAt: 0, turned: true, awaited: v.awaited}),
+    status: (v) => statusLine('Ada', {ask: v.ask, working: v.working, bubbles: v.bubbles, live: true, openedAt: 0, turned: true, awaited: v.awaited}).words,
   };
   if (asked) p.keep('user', asked);
   return p;
@@ -232,6 +232,16 @@ test('the page has said it may have stopped, and the turn ends well while the st
 const openedInAnAnswer = (p) => { p.h.fleet('working'); p.open(); p.part('the end of it.'); p.keep('assistant', 'The start and the end of it.'); p.h.fleet('idle'); p.say('turn_completed'); };
 const LINE = 'Barkpark said no: the bot is full.';
 const cut = (p) => { p.open(); p.begin(); p.part('Let me look.'); p.drop(); p.keep('assistant', 'Let me look.\n\nHalf of it.'); p.h.fleet('unknown'); p.pass(500); p.open(); p.pass(3000); };
+test('a turn that may have stopped, and the next one drops too: its end is heard, then idle, and nobody hears that the bot replied before its row is there', async (t) => {
+  let rows = false; const p = await page(t, {rows: () => rows}); cut(p);
+  assert.equal(p.status(p.h.view()), '', 'control: half an answer');
+  await p.h.view().send('And this'); p.keep('user', 'And this'); p.begin(); p.part('Second.'); p.drop(); p.pass(500); p.open();
+  p.say('turn_completed'); assert.equal(p.status(p.h.view()), '');
+  p.keep('assistant', 'Second.\n\nAll of it.'); p.h.fleet('idle');
+  assert.equal(p.status(p.pass(500)), '', 'idle, and its row still to come');
+  rows = true; assert.equal(p.status(p.pass(5000)), 'Ada replied');
+  assert.deepEqual(p.said(p.h.view()).slice(-3), ['> And this', 'Second.', 'All of it.']);
+});
 test('the person sends before the page has said that the bot may have stopped, and is told why it did not go: that line stays', async (t) => {
   const p = await page(t, {send: async () => ({failed: LINE})}); cut(p);
   await p.h.view().send('And this'); assert.equal(p.h.view().error, LINE);

@@ -50,14 +50,16 @@
 .rail-account { height: 62px; padding-top: 6px; width: 100%; display: grid; justify-items: center; align-items: start; }
 /* The account is 44 square on 1.11.1, a bot's tile 54: its marks keep their place on the same 36 face. */
 .rail-me { width: 44px; height: 44px; border-radius: 10px; color: #fff; }
-.rail-me > .unread { left: 30px; top: 30px; }
+.rail-me > .unread { left: 30px; top: 30px; box-shadow: 0 0 0 1.5px var(--bg-rail); } /* blue on the light blue face: ringed, as Waiting is */
 .rail-me > .rail-waiting { left: 30px; top: 6px; }
-.me { position: relative; overflow: hidden; width: 36px; height: 36px; border-radius: 9999px; background: rgb(52 56 72); box-shadow: inset 0 0 0 0.5px var(--wash-06); }
-/* An account with no photo: a plain person, a head over shoulders cut by the disc (the rail's foot, Settings). */
-.person { --person: rgb(140 148 172); }
+.me { position: relative; overflow: hidden; width: 36px; height: 36px; border-radius: 9999px; background: rgb(160 195 255); box-shadow: inset 0 0 0 0.5px var(--wash-06); }
+/* An account with no photo: a plain person, a head over shoulders cut by the disc (the rail's foot, Settings). Its two
+   blues, its head and its shoulders are 1.11.1's, the same in both themes. That one's person is rgb(67 116 224), 2.4:1
+   on its disc; ours is a little darker, 3.1:1 (WCAG 1.4.11). */
+.person { --person: rgb(50 98 205); }
 .person::before, .person::after { content: ''; position: absolute; border-radius: 50%; background: var(--person); }
-.person::before { left: 34%; top: 22%; width: 32%; height: 32%; }
-.person::after { left: 19%; top: 60%; width: 62%; height: 62%; }
+.person::before { left: 31.5%; top: 20.5%; width: 37%; height: 37%; }
+.person::after { left: 18.5%; top: 63%; width: 63%; height: 42%; border-radius: 50% 50% 0 0 / 38% 38% 0 0; } /* round above, straight below */
 
 /* Hover (oracle-hover-new-bot, -connect-apps, -open-account-menu). */
 .rail-icon:hover { background: var(--wash-04); color: var(--ink-90); }

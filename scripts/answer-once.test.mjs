@@ -5,7 +5,7 @@
 // Told too: what a screen reader hears of it. STORIES=<n> runs more, SEED=<n> one alone with its story.
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
-import {once, saidOf, statusLine} from '../app/src/chat/status-line.ts';
+import {once, statusLine} from '../app/src/chat/status-line.ts';
 import {NO_TURN} from '../app/src/chat/run-failure.ts';
 import {closed, withCards, withHeard, withRow} from '../app/src/chat/stored-row.ts';
 import {AT, harness} from './lib/conversation-hook.mjs';
@@ -163,6 +163,17 @@ test('a card of a cut turn, its row come when the next turn has words already: i
   p.card('c1', 'ls'); p.keep('assistant', 'Let me look.\n\nTidied.'); p.h.fleet('idle'); p.pass(500); p.open();
   await p.h.view().send('two'); p.h.view(); p.begin(); p.part('Second.'); p.replay(); p.keep('user', 'two'); p.end('Second.');
   const live = ['> one', 'Let me look.', '[ls]', 'Tidied.', '> two', 'Second.'];
+  assert.deepEqual(p.shown(), live);
+  assert.deepEqual(again(p), live);
+});
+
+test('an Allow given here just before its waiting row came, and the next one given elsewhere in a drop: the cards stand in the order they were asked', async (t) => {
+  const p = await page(t); p.open(); await p.send('Tidy'); p.begin(); p.drop(); p.pass(500); p.open(); p.replay();
+  p.say('approval_requested', {approval_id: 'c1', native: {tool_name: 'Bash', input: {command: 'ls'}}}); await p.h.view().answer('allow'); p.h.view();
+  p.rows.push(cardRow(2, 'c1', 'ls', 'pending')); p.replay(); p.rows[1] = cardRow(2, 'c1', 'ls');
+  p.say('control_completed', {native: {operation: 'answer_approval'}}); p.h.view(); p.h.view(); p.drop();
+  p.card('c2', 'pwd'); p.keep('assistant', 'Tidied.'); p.h.fleet('idle'); p.pass(500); p.open(); p.replay(); p.pass(3000);
+  const live = ['> Tidy', '[ls]', '[pwd]', 'Tidied.'];
   assert.deepEqual(p.shown(), live);
   assert.deepEqual(again(p), live);
 });
@@ -366,8 +377,8 @@ const tally = {stories: 0, 'cards answered': 0, 'with no turn of its own': 0, 't
 // half an answer is stored and read by a page that has not been told that the bot works; the last row of an answer comes over a
 // second after the rest; or a message that crossed and got no turn of its own stands last, under the answer.
 const HEARD_WRONG = {held: [139, 478, 594, 646, 732], crosses: [139, 293, 315, 453, 594, 608, 614, 646, 689, 720, 732, 734]};
-// And two where messages crossed: one stands above a message from another device that was stored before it, and a card above two older ones.
-const OTHER_ORDER = [42, 859];
+// And one where messages crossed: a message stands above two from another device that were stored before it.
+const OTHER_ORDER = [42];
 
 async function story(t, seed, crosses) {
   const roll = dice(seed * 7919), any = (n) => Math.floor(roll() * n), one = (l) => l[any(l.length)];
@@ -440,7 +451,7 @@ async function story(t, seed, crosses) {
     if (v.ask || works) mark.turned = true;
     if (going && going !== mark.going && !v.awaited && !works) mark.old = bubbles.filter((b) => !b.sending).at(-1)?.key;
     mark.going = going;
-    const s = once(mark, statusLine('Ada', {ask: v.ask, working: v.working, bubbles, live: true, openedAt: mark.at, turned: mark.turned, awaited: v.awaited, old: mark.old}), bubbles), its = saidOf(s, bubbles);
+    const {words: s, reply: its} = once(mark, statusLine('Ada', {ask: v.ask, working: v.working, bubbles, live: true, openedAt: mark.at, turned: mark.turned, awaited: v.awaited, old: mark.old}));
     if (s !== was) say(`                    status: ${s || '(nothing)'}`);
     const fresh = turns.filter((x) => !x.told && whole(x));
     if ((s !== was || its !== by) && s === 'Ada replied') {

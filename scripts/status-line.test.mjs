@@ -8,12 +8,12 @@ import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { path, readState } from './lib/data.mjs';
 import { pages } from './lib/home-page.mjs';
-import { newReply, statusLine } from '../app/src/chat/status-line.ts';
+import { newReply, once, statusLine } from '../app/src/chat/status-line.ts';
 
 const OPENED = Date.parse('2026-12-12T10:00:00Z');
 const before = '2026-12-12T09:59:00Z', after = '2026-12-12T10:00:05Z';
 const old = [{ key: 'seq-1', role: 'user', text: 'apples please', seq: 1 }, { key: 'seq-2', role: 'assistant', text: 'Here are the apples.', seq: 2, at: before }];
-const line = (bubbles, more = {}) => statusLine('Ada', { ask: null, working: null, bubbles, live: true, openedAt: OPENED, turned: false, ...more });
+const line = (bubbles, more = {}) => statusLine('Ada', { ask: null, working: null, bubbles, live: true, openedAt: OPENED, turned: false, ...more }).words;
 const working = { label: '', leaving: false, first: true, held: false, since: OPENED };
 
 // What a capture's out-of-sight status (the 1 x 1 role=status at -1,-1 under the page) says, and the role of its last message.
@@ -57,6 +57,17 @@ test('questions, asks and Working read as before; the person\'s own last message
   assert.equal(newReply(undefined, OPENED, true), false);
 });
 
+test('a question that ends in the word replied is asked aloud, also over a reply that was told of already, and so is an ask', () => {
+  const m = {}, bubbles = [...old, { key: 'k-9', role: 'assistant', text: 'Pears are soft.' }];
+  const hear = (more) => once(m, statusLine('Ada', { ask: null, working: null, bubbles, live: true, openedAt: OPENED, turned: true, ...more }));
+  const ask = (question) => ({ id: 'a', what: 'say that Bob replied', detail: null, answering: null, ...(question && { questions: [{ question, header: null, multi: false, options: [] }] }) });
+  assert.deepEqual(hear({}), { words: 'Ada replied', reply: 'k-9' });
+  assert.equal(hear({ working }).words, 'Ada is working');
+  assert.deepEqual(hear({ ask: ask('Say so once Bob has replied') }), { words: 'Ada asked: Say so once Bob has replied', reply: '' });
+  assert.deepEqual(hear({ ask: ask() }), { words: 'Ada asks to say that Bob replied', reply: '' });
+  assert.equal(hear({}).words, '', 'control: the same reply is told of once');
+});
+
 test('a gate scene (not live) keeps its captured words: a last reply reads replied', () => {
   assert.equal(line(old, { live: false }), 'Ada replied');
   assert.equal(line([old[0]], { live: false }), '');
@@ -65,8 +76,8 @@ test('a gate scene (not live) keeps its captured words: a last reply reads repli
 test('the transcript\'s status says statusLine, timed from when the conversation opened', () => {
   const src = readFileSync(path('app', 'src', 'components', 'Transcript.tsx'), 'utf8');
   const status = src.slice(src.indexOf('className="sr-status"'), src.indexOf('</div>', src.indexOf('className="sr-status"')));
-  assert.match(src, /const words = statusLine\(bot, \{ask, working, bubbles, live, openedAt: m\.at, turned: m\.turned, awaited, old: m\.old\}\)/);
-  assert.match(status, /<span key=\{saidOf\(spoken, bubbles\)\}>\{spoken\}<\/span>/);
+  assert.match(src, /const status = statusLine\(bot, \{ask, working, bubbles, live, openedAt: m\.at, turned: m\.turned, awaited, old: m\.old\}\)/);
+  assert.match(status, /<span key=\{spoken\.reply\}>\{spoken\.words\}<\/span>/);
   assert.match(src, /if \(ask \|\| \(working && !working\.leaving && !working\.ended\)\) m\.turned = true/);
 });
 

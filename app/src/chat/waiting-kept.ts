@@ -10,7 +10,9 @@ import type {Picture, WaitingFile} from '../components/Attachments'
 import {markWaiting} from './drafts'
 import {hashOf} from './sent-notes'
 
-export type Waiting = {pictures: Picture[]; files: WaitingFile[]}
+/** `loose`: its tab had no room to keep that it stands in its box (own-draft.ts). */
+type Loose = {loose?: true}
+export type Waiting = {pictures: (Picture & Loose)[]; files: (WaitingFile & Loose)[]}
 
 const DB = 'barkbot-waiting'
 const STORE = 'waiting'
@@ -79,7 +81,7 @@ async function get(key: string): Promise<Waiting | null> {
 }
 
 const put = (s: IDBObjectStore, key: string, {pictures, files}: Waiting) => {
-  if (some({pictures, files})) s.put({pictures: pictures.map(({id, name, data, src, ref, of}) => ({id, name, data, src, ref, of})), files: files.map(({id, name, size, data}) => ({id, name, size, data}))}, key)
+  if (some({pictures, files})) s.put({pictures: pictures.map(({id, name, data, src, ref, of, loose}) => ({id, name, data, src, ref, of, loose})), files: files.map(({id, name, size, data, loose}) => ({id, name, size, data, loose}))}, key)
   else s.delete(key)
 }
 /** One change of the store, whole or not at all; answers whether it was made. */
@@ -101,18 +103,30 @@ export const readWaiting = (botId: string): Promise<Waiting | null> => get(botId
 
 /** Keeps what waits in this bot's box now; an empty box forgets what was kept. `mine`: every one this page's box has had:
  *  one that is not among them is another tab's, and stays. Answers whether the store did. */
-export async function keepWaiting(botId: string, pictures: Picture[], files: WaitingFile[], mine: Set<string>): Promise<boolean> {
+export async function keepWaiting(botId: string, pictures: Picture[], files: WaitingFile[], mine: Set<string>, loose?: true): Promise<boolean> {
   const theirs = <T extends {id?: string}>(all: T[]) => all.filter((x) => !mine.has(x.id ?? ''))
   let any = false
   const ok = await change(async (s) => {
     const w = await read(s, botId)
-    const all = {pictures: [...pictures, ...theirs(w.pictures)], files: [...files, ...theirs(w.files)]}
+    const all = {pictures: [...pictures.map((x) => ({...x, loose})), ...theirs(w.pictures)], files: [...files.map((x) => ({...x, loose})), ...theirs(w.files)]}
     any = some(all)
     put(s, botId, all)
   })
   // The rail's Draft mark (drafts.ts useHasWords) reads this flag, not the store.
   if (ok) markWaiting(botId, any)
   return ok
+}
+
+/** These are in no tab's box any more (own-draft.ts settle). */
+export async function letGoOf(botId: string, ids: string[]) {
+  const not = <T extends {id?: string; loose?: true}>(all: T[]) => all.filter((x) => x.loose || !ids.includes(x.id ?? ''))
+  let any = false
+  const ok = await change(async (s) => {
+    const w = await read(s, botId), rest = {pictures: not(w.pictures), files: not(w.files)}
+    any = some(rest)
+    put(s, botId, rest)
+  })
+  if (ok) markWaiting(botId, any)
 }
 
 // The same for a message on its way (outbox.ts), by its own id, never a bot's.
@@ -149,9 +163,9 @@ export const pruneTries = (): Promise<boolean> =>
       c.continue()
     }
   }, TRIES)
-/** From the bot's box to its message, in one change: they are in one of the two whatever happens. */
-export async function moveOut(botId: string, id: string, pictures: Picture[], files: WaitingFile[]): Promise<boolean> {
-  const gone = new Set([...pictures, ...files].map((x) => x.id))
+/** From the bot's box to its message, in one change: they are in one of the two whatever happens. `stay`: in another tab's box too. */
+export async function moveOut(botId: string, id: string, pictures: Picture[], files: WaitingFile[], stay = new Set<string>()): Promise<boolean> {
+  const gone = new Set([...pictures, ...files].map((x) => x.id).filter((x) => !stay.has(x ?? '')))
   const not = <T extends {id?: string}>(all: T[]) => all.filter((x) => !gone.has(x.id))
   let any = false
   const ok = await change(async (s) => {

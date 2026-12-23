@@ -13,6 +13,7 @@ const put = (k, w) => { if (s.fails) return false; some(w) ? s.all.set(k, w) : s
 const none = {pictures: [], files: []}, not = (w, ids, keep) => ({pictures: w.pictures.filter((x) => ids.has(x.id) === keep), files: w.files.filter((x) => ids.has(x.id) === keep)})
 export const readWaiting = async (id) => { s.reads = (s.reads ?? 0) + 1; if (s.held) await new Promise((r) => s.held.push(r)); return s.all.get(id) ?? null }, readOut = async (id) => s.all.get('out:' + id) ?? null, forgetOut = async (id) => put('out:' + id, none)
 export const keepWaiting = async (id, pictures, files, mine) => { if (s.stuck) await new Promise(() => {}); const w = not(s.all.get(id) ?? none, mine, false); const all = {pictures: [...pictures, ...w.pictures], files: [...files, ...w.files]}; globalThis.__marks.set(id, !!some(all)); return put(id, all) }
+export const letGoOf = async (id, ids) => put(id, not(s.all.get(id) ?? none, new Set(ids), false))
 export const keepOut = async (id, pictures, files) => put('out:' + id, {pictures, files})
 export const readTry = async (id) => { if (s.silent) await new Promise(() => {}); return s.fails ? undefined : (s.tries.get(id) ?? null) }, pruneTries = async () => true, keepTry = async (id, t) => !s.fails && !s.noKeep?.(t) && !!s.tries.set(id, { ...structuredClone(t), at: 1 })
 export const moveOut = async (bot, id, pictures, files) => put('out:' + id, {pictures, files}) && put(bot, not(s.all.get(bot) ?? none, new Set([...pictures, ...files].map((x) => x.id)), false))`;
@@ -1103,6 +1104,13 @@ test('why it did not go this time is not all, when an earlier try of it may have
   assert.equal(doubted({ sends: [{ id: 'x', how: 'no' }] }, 'Not sent.', E, LINES.beside), 'Not sent.');
   assert.equal(doubted(may, LOOK, E, LINES.beside), LOOK);
   assert.equal(doubted(may, null, E, LINES.beside), null);
+});
+
+test('what a box holds is stripped once, however many messages it is held against', async () => {
+  const { holds } = await page();
+  let read = 0; const now = { get text() { read++; return 'some  long words, and more'; }, marks: [] };
+  assert.deepEqual(['long words', 'other words', 'words,\nand more'].map((text) => holds(now, { text, marks: [] })), [true, false, true]);
+  assert.equal(read, 1);
 });
 
 test('a browser with no randomUUID (a page on plain http, not localhost): ids are still made, each its own and of the same kind', async () => {

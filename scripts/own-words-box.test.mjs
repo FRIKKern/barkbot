@@ -1,0 +1,118 @@
+// The line over the box about words from another tab, and where those words come, in the real box (app/src/components/Composer.tsx) over what the
+// real modules answer (lib/tabs.mjs): rule r of lib/keep-words-same.mjs step by step, with no browser. The page between them is a few lines of
+// routes/index.tsx, whose `beside` is read there.
+import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
+import {test} from 'node:test';
+import {W, tab, close, sleep, tick, reset} from './lib/tabs.mjs';
+import {pages} from './lib/home-page.mjs';
+
+const OTHER = 'Some of this was written in another tab.', LATER = 'A later version of this was sent. Look in the conversation before sending it.';
+class Paragraph { constructor(...lines) { this.lines = lines; } append(...x) { this.lines.push(...x); } get text() { return this.lines.map((x) => (typeof x === 'string' ? x : '\n')).join(''); } }
+class Editor extends EventTarget {
+  children = [];
+  get innerText() { return this.children.map((p) => p.text).join('\n'); }
+  set innerText(t) { this.children = t ? [new Paragraph(t)] : []; }
+  replaceChildren(...x) { this.children = x; }
+  append(...x) { this.children.push(...x); }
+  prepend(...x) { this.children.unshift(...x); }
+  focus() {}
+}
+/** Tabs, each with the real box for one bot, of which one stands on the page at a time; `plain`: only what its box tells the modules. The
+ *  modules of all of them are read first: from then on the page's stand-ins are in the way. */
+async function tabs(t, n, plain) {
+  reset();
+  const all = [];
+  for (let i = 0; i < n; i++) all.push(await tab('s', {ls: W.disk}));
+  const source = readFileSync(new URL('../app/src/routes/index.tsx', import.meta.url), 'utf8');
+  assert.match(source, /^const beside = \(why: string\) => outbox\.asWritten\(besideOthers\(why\)\)$/m);
+  const p = await pages(t, {newId: () => all[0].o.newId(), sentList: () => [], idsOf: (a, b) => JSON.stringify([...a, ...b].map((y) => y.id ?? y.name))});
+  document.createElement = () => new Paragraph(); document.hasFocus = () => false; window.matchMedia = () => ({matches: false});
+  return all.map((x, i) => (i < plain ? told(x) : box(p, x)));
+}
+const linesOf = ({o, conv}) => ({maybe: 'This message may have been sent.', beside: (why) => o.asWritten(conv.besideOthers(why))});
+function told(x) {
+  const {o, d} = x, LINES = linesOf(x);
+  let holds = o.EMPTY;
+  return {
+    show: async () => { holds = (await d.load('ada', 's', undefined, LINES, () => true)) ?? o.EMPTY; d.placed('ada', LINES); await tick(); },
+    type: async (text, files = []) => { holds = {...o.EMPTY, id: o.newId(), text, files}; o.changed('ada', holds.id, d.hold('ada', holds, LINES)); await sleep(3); },
+    /** What it holds is sent and taken. */
+    sent: () => { const {id, text} = holds, out = o.enter('ada', holds, 0); x.notes.note(id, 's', text, []); x.notes.took(id); d.hold('ada', o.EMPTY, LINES); o.drop(out); },
+    close: () => close(x), get says() { return [holds.text, holds.line ?? null]; },
+  };
+}
+function box(p, x) {
+  const {o, d} = x, LINES = linesOf(x), {beside} = LINES;
+  let v, page, editor, props, drafts, ends = () => {};
+  const draw = async (more) => { for (let i = 0; i < 3; i++) { v = page.draw(more); more = undefined; await p.soon(); await tick(); } };
+  /** The bot is opened, as Home does it: the box at once, and what this browser keeps for it as it is read. */
+  const show = async (bot = 'ada') => {
+    ends();
+    let alive = true;
+    const start = bot === 'ada' ? drafts : undefined, {reset: leave} = await import('react');
+    ends = () => { alive = false; leave(); };
+    page = await p.mount('components/Composer.tsx'); editor = new Editor();
+    if (start?.draft) editor.innerText = start.draft;
+    props = {placeholder: '', historyKey: bot, start, beside, onBox() {}, onSend: async () => null, onDraft: (g) => { if (bot === 'ada') drafts = g ?? undefined; }, onHolds: (h) => void (x.open && o.changed(bot, h.id, d.hold(bot, h, LINES)))};
+    v = page.draw(props); v.all.find((y) => y.props?.className === 'prompt').props.ref.current = editor;
+    const found = await d.load(bot, 's', start && {id: start.id ?? '', text: start.draft?.trim() ?? '', pictures: start.pictures ?? [], files: start.files ?? [], line: start.line}, LINES, () => alive);
+    await draw(found ? {restored: {id: found.id, draft: found.text || undefined, pictures: found.pictures, files: found.files, line: found.line, pieces: found.pieces}} : undefined);
+    d.placed(bot, LINES); await tick();
+  };
+  return {
+    show, close: () => { close(x); ends(); },
+    type: async (words) => { editor.innerText = words; v.all.find((y) => y.props?.className === 'prompt').props.onInput({currentTarget: editor, nativeEvent: {}}); await draw(); await sleep(3); },
+    /** Every read of the store of files is held from here: what lets each go. */
+    hold: () => { const reads = [], {open} = x.idb; x.idb.open = (name) => { const r = open(name); let its; Object.defineProperty(r, 'result', {get: () => its, set: (db) => { its = {...db, transaction: (...of) => { const tx = db.transaction(...of), {objectStore} = tx; tx.objectStore = () => { const s = objectStore(), {get} = s; s.get = (k) => { const q = get(k), asked = {get result() { return q.result; }}; q.onsuccess = () => reads.push(() => asked.onsuccess()); return asked; }; return s; }; return tx; }}; }}); return r; }; return reads; },
+    get editor() { return editor; },
+    get files() { return v.all.find((y) => y.type?.part === 'Attachments')?.props.files.map((f) => f.name) ?? []; },
+    get says() { return [editor.innerText, v.all.find((y) => y.props?.role === 'alert')?.props.children ?? null]; },
+  };
+}
+
+test('rule r: words in two tabs, one loaded again, the other closed: they come beside what stands there, and the line says so till its person writes', async (t) => {
+  const [first, two, again, last] = await tabs(t, 4, 2);
+  await first.show(); await first.type('written in the first tab');
+  await two.show(); assert.deepEqual(two.says, ['written in the first tab', null], 'read in the second');
+  await two.type('written in the second tab');
+  assert.deepEqual(first.says, ['written in the first tab', null]);
+  await first.type('written in the first tab, and more');
+  first.close(); await again.show();
+  assert.deepEqual(again.says, ['written in the first tab, and more', null], 'loaded again');
+  assert.deepEqual(two.says, ['written in the second tab', null]);
+  two.close();
+  assert.deepEqual(again.says, ['written in the first tab, and more', null], 'not before the bot is opened');
+  await again.show('bo'); await again.show('ada');
+  const both = 'written in the second tab\nwritten in the first tab, and more';
+  assert.deepEqual(again.says, [both, OTHER], 'opened again');
+  again.close(); await last.show();
+  assert.deepEqual(last.says, [both, OTHER], 'loaded again');
+  await last.type(`${both}!`);
+  assert.deepEqual(last.says, [`${both}!`, null], 'its person writes');
+});
+test('in a box in use, what was written later comes after what stands there', async (t) => {
+  const [b, a] = await tabs(t, 2, 1);
+  await a.show(); await b.show(); await a.type('one'); await b.type('two'); b.close();
+  await a.show('bo'); await a.show('ada');
+  assert.deepEqual(a.says, ['one\ntwo', OTHER]);
+  await a.type('one\ntwo, more'); assert.deepEqual(a.says, ['one\ntwo, more', null]);
+});
+test('an older version of what was sent says so over the box, till its person writes', async (t) => {
+  const [a, b, c] = await tabs(t, 3, 2);
+  await a.show(); await a.type('can you'); await b.show(); await b.type('can you call Ada');
+  b.sent(); a.close(); await c.show();
+  assert.deepEqual(c.says, ['can you', LATER]);
+  await c.type('can you, please'); assert.deepEqual(c.says, ['can you, please', null]);
+});
+test('only a file waits, the page is loaded again and every read of the store is held: let go, the file is back, and the box is the same, empty, with the focus', async (t) => {
+  const [a, b] = await tabs(t, 2, 1);
+  await a.show(); await a.type('', [{id: 'f', name: 'note.txt', size: '3B', data: 'bm8='}]); await sleep(20); a.close();
+  const reads = b.hold(), shown = b.show();
+  await sleep(50); assert.ok(reads.length > 1, 'more than one at once'); assert.deepEqual(b.files, []);
+  const box = b.editor, moved = []; document.activeElement = box; box.focus = () => moved.push('focus');
+  reads.splice(0).forEach((answer) => answer()); reads.push = (answer) => answer();
+  await shown;
+  assert.deepEqual(b.files, ['note.txt']); assert.equal(b.editor, box); assert.equal(document.activeElement, box); assert.deepEqual(moved, []);
+  assert.deepEqual(b.says, ['', null]);
+});

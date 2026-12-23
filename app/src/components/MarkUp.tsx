@@ -8,11 +8,13 @@
 // Strokes and what Redo could put back are kept by picture src for the page's life, so leaving
 // mark-up (Escape, a second press on Mark up) and coming back to the same picture finds the drawing
 // still there; another picture opens blank. Done, which hands the marked copy on, lets them go; a
-// message already holding four turns the copy back (onDone false), and the drawing stays, with a line.
+// message already holding four turns the copy back (onDone false), and the drawing stays, with a line; so it does
+// where the browser cannot make the copy (a picture too large for it, or no memory for one).
 import {useEffect, useLayoutEffect, useRef, useState, type PointerEvent as ReactPointerEvent} from 'react'
 
 const PENS = [['Red', '#ff3b30'], ['Yellow', '#ffcc00'], ['Blue', '#0a84ff']] as const
 const FULL = 'The message holds four pictures and files already: remove one to add this copy'
+const NOT_MADE = 'The marked copy could not be made'
 type Stroke = {colour: string; width: number; points: [number, number][]}
 const kept = new Map<string, {strokes: Stroke[]; undone: Stroke[]}>()
 
@@ -31,7 +33,7 @@ export function MarkUp({img, src, name, onDone}: {img: HTMLImageElement; src: st
   const keep = () => void kept.set(src, {strokes: strokes.current, undone: undone.current})
   const [pen, setPen] = useState<string>(PENS[0][1])
   const [busy, setBusy] = useState(false)
-  const [full, setFull] = useState(false)
+  const [said, setSaid] = useState('') // why Done added nothing
   // Where the picture is drawn, in the viewer's media area (the canvas's positioned parent).
   const [box, setBox] = useState({left: 0, top: 0, width: 0, height: 0})
   const w = img.naturalWidth, h = img.naturalHeight
@@ -80,7 +82,7 @@ export function MarkUp({img, src, name, onDone}: {img: HTMLImageElement; src: st
     e.preventDefault()
     e.currentTarget.setPointerCapture?.(e.pointerId)
     drawing.current = true
-    setFull(false)
+    setSaid('')
     strokes.current = [...strokes.current, {colour: pen, width, points: [at(e)]}]
     undone.current = []
     keep()
@@ -134,18 +136,25 @@ export function MarkUp({img, src, name, onDone}: {img: HTMLImageElement; src: st
   const done = () => {
     if (busy || !strokes.current.length || !canvas.current) return
     setBusy(true)
+    setSaid('') // said anew if it is so again
+    const made = (blob: Blob | null) => {
+      setBusy(false)
+      if (!blob) return setSaid(NOT_MADE)
+      if (!onDone(new File([blob], markedName(name), {type: 'image/png'}))) return setSaid(FULL)
+      kept.delete(src)
+    }
     const out = document.createElement('canvas')
     out.width = w
     out.height = h
     const ctx = out.getContext('2d')
-    ctx?.drawImage(img, 0, 0, w, h)
-    ctx?.drawImage(canvas.current, 0, 0)
-    out.toBlob((blob) => {
-      setBusy(false)
-      if (!blob) return
-      if (!onDone(new File([blob], markedName(name), {type: 'image/png'}))) return setFull(true)
-      kept.delete(src)
-    }, 'image/png')
+    if (!ctx) return made(null) // an empty copy would go in its place
+    try {
+      ctx.drawImage(img, 0, 0, w, h)
+      ctx.drawImage(canvas.current, 0, 0)
+      out.toBlob(made, 'image/png')
+    } catch {
+      made(null)
+    }
   }
   return (
     <>
@@ -161,7 +170,7 @@ export function MarkUp({img, src, name, onDone}: {img: HTMLImageElement; src: st
         <button className="markup-word" onClick={redo} disabled={redoCount === 0}>Redo</button>
         <button className="markup-word" onClick={done} disabled={count === 0 || busy}>Done</button>
       </div>
-      <p className="markup-said" role="status">{full ? FULL : ''}</p>
+      <p className="markup-said" role="status">{said}</p>
     </>
   )
 }
