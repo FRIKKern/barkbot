@@ -225,7 +225,7 @@ export function Details({scene, name, between, onRename, onClose, covered, onGea
         {/* On both tabs: 1.11.1's Library was not recorded, so the gear stays put there and Search stands beside it. */}
         {onGear && (
           <button ref={gearRef} className="close bot-gear" aria-label="Bot settings" onClick={onGear}>
-            <Icon d="M8 6a2 2 0 1 1 0 4a2 2 0 1 1 0-4M6.32 3.61L6.91 1.8L9.09 1.8L9.68 3.61L10.96 4.35L12.83 3.95L13.92 5.85L12.64 7.26L12.64 8.74L13.92 10.15L12.83 12.05L10.96 11.65L9.68 12.39L9.09 14.2L6.91 14.2L6.32 12.39L5.04 11.65L3.17 12.05L2.08 10.15L3.36 8.74L3.36 7.26L2.08 5.85L3.17 3.95L5.04 4.35z" />
+            <Icon d="M8 5.8a2.2 2.2 0 1 1 0 4.4a2.2 2.2 0 1 1 0-4.4M6.19 2.81L6.86 1.12L9.14 1.12L9.81 2.81L11.59 3.84L13.39 3.57L14.53 5.55L13.40 6.97L13.40 9.03L14.53 10.45L13.39 12.43L11.59 12.16L9.81 13.19L9.14 14.88L6.86 14.88L6.19 13.19L4.41 12.16L2.61 12.43L1.47 10.45L2.60 9.03L2.60 6.97L1.47 5.55L2.61 3.57L4.41 3.84z" />
           </button>
         )}
         {/* Grok 1.3.0 (decision 0011, oracle-library): Library's header gains a Search button at its
@@ -393,7 +393,7 @@ export function Details({scene, name, between, onRename, onClose, covered, onGea
                   </button>
                 }
               >
-                <Row icon={<Icon d="M8 0.9a7.1 7.1 0 1 1 0 14.2 7.1 7.1 0 0 1 0-14.2zM8 4.2V8l2.6 1.6" />} label="Create a routine" onClick={() => setRoutineNoted(true)} note={routineNoted ? 'Create a routine is not in BarkBot yet' : undefined} />
+                <Row icon={<Icon d="M8 1.1a6.9 6.9 0 1 1 0 13.8 6.9 6.9 0 0 1 0-13.8zM8 4.6V8H4.6" />} label="Create a routine" onClick={() => setRoutineNoted(true)} note={routineNoted ? 'Create a routine is not in BarkBot yet' : undefined} />
               </Section>
             )}
             {scene.computer !== undefined && (
