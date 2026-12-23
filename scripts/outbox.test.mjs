@@ -91,6 +91,25 @@ test('one that never went says it was not sent; one taken is nowhere', async () 
   assert.deepEqual([...store.all.keys()], []);
 });
 
+test('the answer to a message about the picture in the viewer is lost, and another goes from the bot\'s own box meanwhile: sent again it goes under its own key, once', async () => {
+  fresh();
+  const a = await page(); await a.start();
+  const keys = [], sends = (o, how) => go(a, o, S, async () => { keys.push([o.text, o.key]); o.how = how; o.parts = { refs: [], images: [], imageNames: [], files: [] }; return how === 'ok' ? null : SAFE; });
+  const one = a.enter(ADA, { ...held('one'), id: a.newId() }, 0, true);
+  assert.equal(await sends(one, 'safe'), SAFE);
+  a.box(one, SAFE, true);
+  const two = a.enter(ADA, { ...held('two'), id: a.newId() }, 0);
+  assert.equal(await sends(two, 'ok'), null);
+  a.took(two.id); a.drop(two);
+  const left = a.viewerLeft(ADA, { ...held('one'), id: one.id, line: SAFE }, { id: 'p', name: 'image.png', data: '', ref: 'p' }, LINES.beside);
+  assert.deepEqual([left.out.id, left.held.text], [one.id, 'one']);
+  const again = a.enter(ADA, left.held, 0);
+  assert.equal(await sends(again, 'ok'), null);
+  assert.deepEqual(keys.map(([w]) => w), ['one', 'two', 'one']);
+  assert.equal(keys[2][1], keys[0][1], 'Barkpark answers it with the first one\'s answer, and runs nothing');
+  assert.notEqual(keys[1][1], keys[0][1]);
+});
+
 test('two pictures of one name are two: one on its way, the other in the box, and a reload brings both', async () => {
   fresh();
   const a = await page(); await a.start();

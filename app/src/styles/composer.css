@@ -23,6 +23,10 @@
 /* Scrolled up, Jump to latest (32 round, 8 above the box: transcript.css) takes that spot: they sit 8 above it. */
 .jump-dock + .composer-wrap > .composer-lines { --up: 48px; }
 .composer-refused { display: flex; }
+/* Why Enter sent nothing while the bot works: no fault, so in the page's own quiet ink. On a ground of its own: what the bot
+   is doing is drawn just there. It always stands there, empty, and takes no room then. */
+.composer-quiet:not(:empty) { padding: 5px 10px; border-radius: 9px; background: var(--bg); font-size: 13px; line-height: 18px; text-align: center; color: var(--ink-66); }
+.composer-quiet:empty { min-height: 0; }
 .composer-undo { flex-shrink: 0; margin: 0 -5px; padding: 5px; /* room for its button's ring */ font-size: 13px; line-height: 18px; color: var(--ink-66); }
 .composer-undo button { pointer-events: auto; font: inherit; color: var(--ink); background: none; border: 0; padding: 0 4px; text-decoration: underline; cursor: pointer; }
 /* A long draft grows the box with its words (one line keeps it 44: 8, the border counted, 28 and 8) up to
