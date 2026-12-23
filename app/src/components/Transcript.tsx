@@ -372,11 +372,12 @@ const timeOf = (iso: string): string | null => {
 export const opened = (url: string | null, name: string) => (url ? `${url}?name=${encodeURIComponent(name)}` : null)
 
 // The oracle draws your bubble when Barkpark takes the send (Gate B times it there, ±150 ms), so a
-// bubble still marked sending at the end of the conversation is held back. It keeps its place
+// bubble still marked sending at the end of the conversation is held back, but for one that waits out the end of the
+// bot's turn first (`rests`): its words would be nowhere for seconds. It keeps its place
 // (useConversation.ts), so a reply heard before the take shows it at once, above the reply.
 export function landed(all: Bubble[]): Bubble[] {
   let i = all.length
-  while (i > 0 && all[i - 1].sending) i--
+  while (i > 0 && all[i - 1].sending && !all[i - 1].rests) i--
   return i === all.length ? all : all.slice(0, i)
 }
 
@@ -400,7 +401,7 @@ const scrollsUpItself = (from: Element, box: Element) => {
   return false
 }
 
-export function Transcript({bot, startedAt, bubbles: all, working, awaited, error, advisory, picture, ask, onAnswer, onChoose, onRetry, onListen, listening = false, relistened = 0, lift = 0, of, place}: {bot: string; startedAt: string | null; bubbles: Bubble[]; working: Working; awaited?: boolean; error: ReactNode; advisory?: MinMacsAdvisory | null; picture?: (id: string) => string | null; ask?: Ask | null; onAnswer?: (decision: 'allow' | 'deny') => void; onChoose?: (answers: Answers) => void; onRetry?: () => void; onListen?: () => void; listening?: boolean; relistened?: number; lift?: number; of?: {botId: string; hostId: string}; place?: string}) {
+export function Transcript({bot, startedAt, bubbles: all, working, awaited, error, advisory, picture, ask, onAnswer, onChoose, onRetry, onDismiss, onListen, listening = false, relistened = 0, lift = 0, of, place}: {bot: string; startedAt: string | null; bubbles: Bubble[]; working: Working; awaited?: boolean; error: ReactNode; advisory?: MinMacsAdvisory | null; picture?: (id: string) => string | null; ask?: Ask | null; onAnswer?: (decision: 'allow' | 'deny') => void; onChoose?: (answers: Answers) => void; onRetry?: () => void; onDismiss?: () => void; onListen?: () => void; listening?: boolean; relistened?: number; lift?: number; of?: {botId: string; hostId: string}; place?: string}) {
   const bubbles = useMemo(() => landed(all), [all])
   const box = useRef<HTMLDivElement>(null)
   const below = Math.max(0, -lift)
@@ -760,18 +761,34 @@ export function Transcript({bot, startedAt, bubbles: all, working, awaited, erro
             {error}
             {/* A failed run's line: Send again sends the last message once more (useConversation's retry).
                 The send clears the line, so the button goes: the focus moves to Prompt first, not to the page. */}
-            {onRetry && (
-              <button
-                type="button"
-                className="chat-retry"
-                onClick={(e) => {
-                  e.currentTarget.closest('.convo')?.querySelector<HTMLElement>(':scope > .composer-wrap .prompt')?.focus()
-                  onRetry()
-                }}
-              >
-                Send again
-              </button>
-            )}
+            {onDismiss && '\u00a0 ' /* The room before them stays on the line of the words when they go down. */}
+            <span className={onDismiss && 'chat-acts'}>
+              {onRetry && (
+                <button
+                  type="button"
+                  className="chat-retry"
+                  onClick={(e) => {
+                    e.currentTarget.closest('.convo')?.querySelector<HTMLElement>(':scope > .composer-wrap .prompt')?.focus()
+                    onRetry()
+                  }}
+                >
+                  Send again
+                </button>
+              )}
+              {/* A line that may be wrong, and stays: its person can take it away. The focus goes as Send again's does. */}
+              {onDismiss && (
+                <button
+                  type="button"
+                  className="chat-retry chat-dismiss"
+                  onClick={(e) => {
+                    e.currentTarget.closest('.convo')?.querySelector<HTMLElement>(':scope > .composer-wrap .prompt')?.focus()
+                    onDismiss()
+                  }}
+                >
+                  Dismiss
+                </button>
+              )}
+            </span>
             {/* The stream gave up: Listen again tries it once more, no reload. Pressed, it stays where it is,
                 focused and marked busy, until the try is answered (the line says which). */}
             {onListen && (

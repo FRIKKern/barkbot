@@ -32,8 +32,8 @@ const PREFIX = 'barkbot.out.'
 const keyOf = (o: Pick<Out, 'botId' | 'id'>) => `${PREFIX}${o.botId}.${o.id}`
 /** `words`, `files`: whether this browser's storage has them, so the draft may let them go. `told`: which of its tries this
  *  page's person has read that they may have gone, and whether it said that again is safe. `blind`: they were told that this
- *  page cannot see other tabs'. `stood`: since when it stands in a box here. `now`: the try that is on its way from here. */
-type Mine = {out: Out; held: Held; words: boolean; files: boolean; told: Map<string, 'safe' | 'look'>; blind?: string; stood?: number; now?: Try; moving?: Promise<void>}
+ *  page cannot see other tabs'. `stood`: since when it stands in a box here. `now`: the try that is on its way from here. `sent`: it left a box of this page. */
+type Mine = {sent?: true; out: Out; held: Held; words: boolean; files: boolean; told: Map<string, 'safe' | 'look'>; blind?: string; stood?: number; now?: Try; moving?: Promise<void>}
 const here = new Map<string, Mine>()
 const told = new Set<() => void>()
 const tell = () => told.forEach((f) => f())
@@ -158,7 +158,7 @@ let last = 0 // messages stand in the order they were sent, also two within one 
 export const next = () => (last = Math.max(Date.now(), last + 1))
 /** `apart`: from the picture viewer, so what it is about is taken from no box. */
 function add(out: Out, held: Held, apart: boolean): Mine {
-  const mine: Mine = {out, held, words: false, files: !out.items.length, told: here.get(out.id)?.told ?? new Map(), blind: here.get(out.id)?.blind}
+  const mine: Mine = {sent: true, out, held, words: false, files: !out.items.length, told: here.get(out.id)?.told ?? new Map(), blind: here.get(out.id)?.blind}
   here.set(out.id, mine)
   mine.words = write(out)
   if (!mine.files) mine.moving = (apart ? keepOut(out.id, held.pictures, held.files) : moveOut(out.botId, out.id, held.pictures, held.files)).then((ok) => void ((mine.files = ok), (mine.moving = undefined)))
@@ -282,13 +282,12 @@ export function drop(o: Out) {
   erase(o)
   tell()
 }
-/** The picture viewer closed with `left` in its box. Its messages that were not sent are one for the bot's own box: the one
+/** The picture viewer closed with `left` in its box: words that stand there go to the bot's own box, sent or not. Its messages that were not sent are one for that box: the one
  *  that stands there untouched, or all that stands there now, once, with each picture it was about; else there is none. Its line: what is told of any of them (a
  *  reason of Barkpark's own stands in the conversation's line, not in that box), doubt first. What stands in
  *  that box is what goes on, never one that was corrected or taken out there; with the id of one and other words it is a new one. */
 export function viewerLeft(botId: string, left: Draft | null, picture: Picture, beside: (line: string) => string): Mine | null {
   const all = [...here.values()].filter(({out}) => out.botId === botId && out.apart && out.state === 'box')
-  if (!all.length) return null
   let now = all.find((m) => m.out.id === left?.id) ?? null
   if (now && left && bare(left.text) !== bare(now.out.text)) (left = {...left, id: newId()}), (now = null)
   if (!now && left?.text) {
@@ -336,7 +335,7 @@ export const goingIn = (e: Pick<StorageEvent, 'key' | 'newValue'>): string | nul
 export const unkept = (botId: string) => [...here.values()].filter(({out, words, files}) => out.botId === botId && out.state !== 'box' && !(words && files))
 export const moved = (botId: string): Promise<unknown> => Promise.all([...here.values()].filter(({out}) => out.botId === botId).map((m) => m.moving))
 /** How many messages of this bot, sent before `mark`, have no answer yet. */
-export const going = (botId: string, mark: number) => [...here.values()].filter(({out}) => out.botId === botId && out.state === 'going' && out.at <= mark).length
+export const going = (botId: string, mark: number) => [...here.values()].filter(({out, sent}) => sent && out.botId === botId && out.state === 'going' && out.at <= mark).length
 export const mark = () => last
 /** How many messages of this bot wait for it to be opened. */
 export const cameBack = (botId: string) => [...here.values()].filter(({out}) => out.botId === botId && out.state === 'back').length

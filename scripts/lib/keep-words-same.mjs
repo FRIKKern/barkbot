@@ -178,7 +178,7 @@ export async function keepWordsSame(rule) {
     await attach(A, 1); await write('with the first');
     const awayG = await send();
     await attach(B, 1); await write('with the second');
-    const awayG2 = await send();
+    await focus(); await key('Enter'); await wait(300); // it stays in the box, behind the first
     await pick(second);
     letGo(false);
     await settle((s) => s.drafts.includes(first.name));
@@ -186,7 +186,7 @@ export async function keepWordsSame(rule) {
     await wait(500);
     await reloadNow(first);
     const pairAfter = await settle((s) => s.srcs.length === 2);
-    check('two messages with an image.png each, both failing while another bot is open: both words and both pictures are back, in the order they were sent, with a line, also after a reload', awayG && awayG2 && (pair.prompt ?? '').split('\n').filter((x) => x.trim()).join('|') === 'with the first|with the second' && pair.srcs[0] === src(A) && pair.srcs[1] === src(B) && !!pair.line && pairAfter.prompt === pair.prompt && pairAfter.srcs.join() === pair.srcs.join(), { prompt: pair.prompt, n: pair.srcs.length, line: pair.line, after: pairAfter.prompt, nAfter: pairAfter.srcs.length });
+    check('a message with an image.png on its way and one more behind it, the first failing while another bot is open: both words and both pictures are back, in the order they were sent, with a line, also after a reload', awayG && (pair.prompt ?? '').split('\n').filter((x) => x.trim()).join('|') === 'with the first|with the second' && pair.srcs[0] === src(A) && pair.srcs[1] === src(B) && !!pair.line && pairAfter.prompt === pair.prompt && pairAfter.srcs.join() === pair.srcs.join(), { prompt: pair.prompt, n: pair.srcs.length, line: pair.line, after: pairAfter.prompt, nAfter: pairAfter.srcs.length });
     await clear();
 
     // h.
@@ -306,14 +306,15 @@ export async function keepWordsSame(rule) {
     const oneBack = await settle((s) => s.prompt !== '' && s.chips.length === 1);
     stub.holdSend = true;
     await openIt();
-    const m2 = await ask('and what more'), m3 = await ask('and who drew it');
+    const m2 = await ask('and what more');
+    await inViewer(''); await page.send('Input.insertText', { text: 'and who drew it' }); await key('Enter'); await wait(300); // it stays in that box, behind the other
     // The picture that stands in the bot's own box is still kept for it while the same picture is asked about.
     const keeps = await ev((bot) => new Promise((ok) => { const r = indexedDB.open('barkbot-waiting'); r.onsuccess = () => { const g = r.result.transaction('waiting').objectStore('waiting').get(bot); g.onsuccess = () => { r.result.close(); ok(g.result?.pictures?.length ?? 0); }; }; r.onerror = () => ok(-1); }), first.id);
     letGo(false); await wait(800);
     await shut();
     await settle((s) => /drew/.test(s.prompt ?? '')); await wait(500);
     const twoBack = await state();
-    check('messages about the picture in the viewer that failed there: the viewer closed, one stands in the bot\'s box with the picture; two more join it, each once, and the picture kept there stayed kept', m1 && m2 && m3 && oneBack.prompt === 'what is it' && oneBack.chips.length === 1 && !!oneBack.line && keeps === 1 && plainLines(twoBack.prompt).split('|').sort().join('|') === 'and what more|and who drew it|what is it' && twoBack.chips.every((c) => c === 'image.png') && twoBack.chips.length === 2 && !!twoBack.line, { m1, m2, m3, oneBack: [oneBack.prompt, oneBack.chips, oneBack.line], keeps, twoBack: [twoBack.prompt, twoBack.chips, twoBack.line] });
+    check('messages about the picture in the viewer that failed there: the viewer closed, one stands in the bot\'s box with the picture; two more join it, each once, and the picture kept there stayed kept', m1 && m2 && oneBack.prompt === 'what is it' && oneBack.chips.length === 1 && !!oneBack.line && keeps === 1 && plainLines(twoBack.prompt).split('|').sort().join('|') === 'and what more|and who drew it|what is it' && twoBack.chips.every((c) => c === 'image.png') && twoBack.chips.length === 2 && !!twoBack.line, { m1, m2, oneBack: [oneBack.prompt, oneBack.chips, oneBack.line], keeps, twoBack: [twoBack.prompt, twoBack.chips, twoBack.line] });
     await clear(); rows();
 
     // n.

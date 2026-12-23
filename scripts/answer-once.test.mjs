@@ -17,7 +17,7 @@ const said1 = (b) => (b.answered ? `[${b.answered.detail ?? b.answered.label}]` 
 // ── One case at a time ──
 const page = async (t) => {
   t.mock.timers.enable({apis: ['setTimeout', 'Date'], now: Date.parse(AT)});
-  const h = await harness(t, {auto: false, send: async () => ({accepted: true}), answer: async () => ({}), choose: async () => ({})});
+  const h = await harness(t, {crosses: true, auto: false, send: async () => ({accepted: true}), answer: async () => ({}), choose: async () => ({})});
   const rows = [], main = () => h.streams.findLast((s) => s.onopen);
   let heard = 0;
   const feed = (s, r) => s.dispatchEvent(new MessageEvent('message', {data: JSON.stringify(r)}));
@@ -402,7 +402,7 @@ async function story(t, seed) {
     if (skips && turn && turn.asked.words !== words) { skipped.push({words, own}); const x = turn; return later(any(300), () => { if (turn === x) x.split(); }); }
     queue.push({words, own});
   };
-  const h = await harness(t, {auto: false, answer: async () => ({}), send: async (_, words) => (say(`the page sends ${words}`), ask(words, true), {accepted: true})});
+  const h = await harness(t, {crosses: true, auto: false, answer: async () => ({}), send: async (_, words) => (say(`the page sends ${words}`), ask(words, true), {accepted: true})});
   const pass = async (ms) => {
     for (const end = now + ms; now < end;) {
       now += 20; t.mock.timers.tick(20);

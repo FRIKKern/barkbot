@@ -74,6 +74,8 @@ import { scrollTopReads } from './lib/scroll-top-reads.mjs';
 import { wordsReload } from './lib/words-reload.mjs';
 import { waitingReload } from './lib/waiting-reload.mjs';
 import { keepWords } from './lib/keep-words.mjs';
+import { NO_TURN } from '../app/src/chat/run-failure.ts';
+import { busyKeepsWords } from './lib/busy-keeps-words.mjs';
 import { keepWordsSame } from './lib/keep-words-same.mjs';
 import { keepWordsFocus } from './lib/keep-words-focus.mjs';
 import { keepWordsBack } from './lib/keep-words-back.mjs';
@@ -594,13 +596,28 @@ async function withPageDeadline(action, run) {
 // sessions, the per-account prefs that hold the bots) and keeps every write, so the rules can count them.
 // stub.sessions is every session Barkpark holds; its list answers fewer (below). stub.fail makes one
 // pref call fail: 'GET barkbot.bots' → 500; stub.failShow (session id, or '*' for every one → status) makes a session's own read fail. stub.to is the session each message or answer went to.
-const stub = { tokenId: 'tok-ours', failToken: 0, tokenReads: 0, failHosts: false, holdHosts: null, hostReads: 0, bodies: [], quiet: false, quietOpened: [], quietBytes: new Map(), noFolders: false, unsupported: false, prefs: new Map(), reads: 0, writes: [], opened: [], other: [], hosts: [], sessions: [], answers: [], choices: [], streams: [], rows: [], rowsBy: new Map(), fleet: null, stateBy: new Map(), fleets: [], fleetOpens: 0, refuseFleet: 0, fleetRefused: 0, jsonFleet: 0, fleetJsoned: 0, uploads: [], sent: [], pictures: new Map(), refused: [], noFiles: false, createDelay: 0, holdSend: false, heldSends: [], holdAnswer: false, heldAnswers: [], idem: new Map(), keyed: [], replays: 0, inUse: 0, reuseNext: false, holdTake: false, holdDrop: false, holdUpload: false, heldUploads: [], failUpload: 0, uploadFailures: 0, slowNew: false, slow: new Set(), readDelay: 0, failCreate: false, failSend: false, failedSends: [], dropAnswer: false, failApproval: 0, afterTake: null, deafNew: false, deaf: new Set(), refuseStreams: 0, streamRefusals: 0, holdHeaders: 0, headersHeld: 0, fail: new Map(), failShow: new Map(), hangPut: null, hung: [], readAs: new Map(), slowReads: 0, slowLists: 0, dropPatch: null, failAfterPatch: null, latePatch: null, holdShow: new Set(), heldShows: [], htmlShow: new Map(), shown: [], fullReads: [], rowReads: [], made: [], to: [], readKeys: [] };
+const stub = { turns: new Map(), tokenId: 'tok-ours', failToken: 0, tokenReads: 0, failHosts: false, holdHosts: null, hostReads: 0, bodies: [], quiet: false, quietOpened: [], quietBytes: new Map(), noFolders: false, unsupported: false, prefs: new Map(), reads: 0, writes: [], opened: [], other: [], hosts: [], sessions: [], answers: [], choices: [], streams: [], rows: [], rowsBy: new Map(), fleet: null, stateBy: new Map(), fleets: [], fleetOpens: 0, refuseFleet: 0, fleetRefused: 0, jsonFleet: 0, fleetJsoned: 0, uploads: [], sent: [], pictures: new Map(), refused: [], noFiles: false, createDelay: 0, holdSend: false, heldSends: [], holdAnswer: false, heldAnswers: [], idem: new Map(), keyed: [], replays: 0, inUse: 0, reuseNext: false, holdTake: false, holdDrop: false, holdUpload: false, heldUploads: [], failUpload: 0, uploadFailures: 0, slowNew: false, slow: new Set(), readDelay: 0, failCreate: false, failSend: false, failedSends: [], dropAnswer: false, failApproval: 0, afterTake: null, deafNew: false, deaf: new Set(), refuseStreams: 0, streamRefusals: 0, holdHeaders: 0, headersHeld: 0, fail: new Map(), failShow: new Map(), hangPut: null, hung: [], readAs: new Map(), slowReads: 0, slowLists: 0, dropPatch: null, failAfterPatch: null, latePatch: null, holdShow: new Set(), heldShows: [], htmlShow: new Map(), shown: [], fullReads: [], rowReads: [], made: [], to: [], readKeys: [] };
 // What Barkpark writes as created_by for a session this token makes (`madeBy` names another).
 const OURS = `api_token:${stub.tokenId}`;
 // The stand-in's side of a conversation's event stream: say an event to every open page.
 const say = (kind, more = {}) => stub.streams.forEach((res) => res.write(`event: runtime\ndata: ${JSON.stringify({ kind, ...more })}\n\n`));
 // The fleet stream's side: one session's state flips, said to every open fleet stream (Barkpark's `event: state`).
 const flip = (sid, state) => { stub.stateBy.set(sid, state); stub.fleets.forEach((res) => res.write(`event: state\ndata: ${JSON.stringify({ session_id: sid, agent_state: state })}\n\n`)); };
+// `stub.turns` (a session's id → {ran, without, busy}): a bot whose turns a rule plays itself. A message that comes while one runs
+// gets no turn of its own (`without`, said as run-failure.ts NO_TURN), and the turn that runs goes on. `ends(sid)` ends that.
+const takesTurn = (sid, words) => {
+  const one = stub.turns.get(sid);
+  if (!one) return;
+  setTimeout(() => {
+    if (one.busy) { one.without.push(words); say('error', { native: { kind: 'terminal', terminal_state: 'error', error: { message: NO_TURN } } }); return flip(sid, 'unknown'); }
+    one.busy = true; one.ran.push(words);
+    flip(sid, 'working'); say('turn_started');
+  }, 150);
+};
+const ends = (sid) => { say('turn_completed'); flip(sid, 'idle'); setTimeout(() => (stub.turns.get(sid).busy = false), 700); };
+// Any other bot answers in a moment, with no words: its turn is heard just before the 202, so no rule that acts on the message
+// is in the middle of it. Without it the page thinks for half a minute that the bot is about to begin, and Enter sends nothing.
+const quickTurn = (sid) => { if (!stub.turns.has(sid)) for (const kind of ['turn_started', 'turn_completed']) stub.streams.forEach((res) => res.sid === sid && res.write(`event: runtime\ndata: ${JSON.stringify({ kind })}\n\n`)); };
 // Per-account prefs, as Barkpark's (docs/contracts/user-prefs.md): GET, PUT, and PATCH add/remove on a list.
 const PREFS = '/w/default/p/default/v1/prefs/production/';
 // The bot store's writes, from stub.writes: a bot key's PUTs, the list's adds, and the legacy key.
@@ -774,12 +791,12 @@ await new Promise((ok) => httpServer((req, res) => {
       const go = () => {
         res.writeHead(200, { 'content-type': 'text/event-stream', 'cache-control': 'no-cache' });
         // `quiet`: as Barkpark on a conversation with no rows, a session's stream sends its headers and no
-        // body: no ': open', no rows. stub.quietBytes counts every body byte written to it after that.
+        // body: no ': open', no rows. stub.quietBytes counts every body byte written to it until its first message comes.
         const quiet = stub.quiet && req.url !== '/v1/chat/events';
         if (quiet) {
           const sid = req.url.split('/')[4], write = res.write.bind(res);
           res.flushHeaders(); stub.quietOpened.push(sid); stub.quietBytes.set(sid, 0);
-          res.write = (chunk, ...rest) => { stub.quietBytes.set(sid, stub.quietBytes.get(sid) + Buffer.byteLength(chunk)); return write(chunk, ...rest); };
+          res.write = (chunk, ...rest) => { if (!stub.to.includes(sid)) stub.quietBytes.set(sid, stub.quietBytes.get(sid) + Buffer.byteLength(chunk)); return write(chunk, ...rest); };
         } else res.write(': open\n\n');
         // As Barkpark: the stored rows first (a fresh page asks from 0), and the fleet's snapshot.
         if (req.url === '/v1/chat/events') {
@@ -787,7 +804,7 @@ await new Promise((ok) => httpServer((req, res) => {
           if (stub.fleet) res.write(`event: snapshot\ndata: ${JSON.stringify({ sessions: stub.sessions.map((x) => ({ session_id: x.id, agent_state: stub.stateBy.get(x.id) ?? stub.fleet, ts: null, title: x.title ?? null })) })}\n\n`);
         }
         else if (!quiet && req.headers['last-event-id'] !== undefined) (stub.rowsBy.get(req.url.split('/')[4]) ?? stub.rows).forEach((r) => res.write(`id: ${r.seq}\nevent: message\ndata: ${JSON.stringify(r)}\n\n`));
-        if (req.url !== '/v1/chat/events') { stub.opened.push(req.url.split('/')[4]); (stub.lastIds ??= []).push(req.headers['last-event-id'] ?? null); stub.streams.push(res); res.on('close', () => stub.streams.splice(stub.streams.indexOf(res), 1)); }
+        if (req.url !== '/v1/chat/events') { stub.opened.push(req.url.split('/')[4]); (stub.lastIds ??= []).push(req.headers['last-event-id'] ?? null); res.sid = req.url.split('/')[4]; stub.streams.push(res); res.on('close', () => stub.streams.splice(stub.streams.indexOf(res), 1)); }
       };
       const sid = req.url.split('/')[4];
       // `holdHeaders`: that many connects to a conversation's stream send their headers only 10 s late, counted in headersHeld.
@@ -849,12 +866,12 @@ await new Promise((ok) => httpServer((req, res) => {
       // Barkpark's own answer was 202 though the caller never got it (lost on the way, or a gateway's).
       const tookIt = () => idem && Object.assign(idem, { state: 'done', status: 202, body: '{"accepted":true}' });
       // `holdTake`: Barkpark takes the message (its turn goes) and answers 202 only when the rule lets it.
-      if (stub.holdTake) { stub.sent.push(m); stub.to.push(req.url.split('/')[4]); stub.heldSends.push(() => json(202, { accepted: true })); return; }
+      if (stub.holdTake) { stub.sent.push(m); stub.to.push(req.url.split('/')[4]); stub.heldSends.push(() => (quickTurn(req.url.split('/')[4]), json(202, { accepted: true }))); return; }
       // `holdDrop` (rev63's probe): Barkpark takes it (202, remembered), and the answer is lost when the rule lets go.
       if (stub.holdDrop) { stub.sent.push(m); stub.to.push(req.url.split('/')[4]); tookIt(); stub.heldSends.push(() => req.socket.destroy()); return; }
       // `holdSend`: Barkpark takes the message and does not answer until the rule lets it: 503 then,
       // or, when let go with `true`, it goes (202).
-      if (stub.holdSend) { stub.heldSends.push((ok) => (ok ? (stub.sent.push(m), stub.to.push(req.url.split('/')[4]), json(202, { accepted: true })) : json(503, { error: { code: 'unavailable', message: 'the stand-in gave up' } }))); return; }
+      if (stub.holdSend) { stub.heldSends.push((ok) => (ok ? (quickTurn(req.url.split('/')[4]), stub.sent.push(m), stub.to.push(req.url.split('/')[4]), json(202, { accepted: true })) : json(503, { error: { code: 'unavailable', message: 'the stand-in gave up' } }))); return; }
       // `dropAnswer`: Barkpark takes the message, then the answer is lost (the socket drops).
       if (stub.dropAnswer) { stub.sent.push(m); stub.to.push(req.url.split('/')[4]); tookIt(); return void req.socket.destroy(); }
       // `afterTake` {status, body}: Barkpark takes the message, then answers that (a 500 from storing the
@@ -871,7 +888,7 @@ await new Promise((ok) => httpServer((req, res) => {
         return json(422, { error: { code: 'chat_unsupported', message: "chat is not supported for this session's provider or operation" } });
       }
       if (stub.noFiles && (m.attachments ?? []).some((a) => typeof a === 'object')) { stub.refused.push({ message: m }); return json(422, { error: { code: 'host_cannot_receive_attachments', message: "this session's chat host cannot receive attachments of this type — update barkpark-chat-host, or send the text alone" } }); }
-      stub.sent.push(m); stub.to.push(req.url.split('/')[4]); return json(202, { accepted: true });
+      stub.sent.push(m); stub.to.push(req.url.split('/')[4]); quickTurn(req.url.split('/')[4]); takesTurn(req.url.split('/')[4], m.content); return json(202, { accepted: true });
     }
     if (/^\/v1\/chat\/sessions\/[^/]+\/answer$/.test(req.url) && req.method === 'POST') { stub.choices.push(JSON.parse(body)); stub.to.push(req.url.split('/')[4]); const done = () => { res.writeHead(204); res.end(); }; if (stub.holdAnswer) return void stub.heldAnswers.push(done); return done(); }
     // `failApproval`: the answer to an ask gets that status (502 a gateway's, with no Barkpark envelope).
@@ -2141,6 +2158,8 @@ else {
   if (want('waiting-reload')) await retry(() => waitingReload({ check, precondition, ev, open, reload: reloadPage, base, until, wait, key, stub, bot: { name: 'Ada', id: ADA } }));
   // Words, a picture and a file on their way when another bot is picked or the page is reloaded are sent once, or back in their own bot's box (keep-words.mjs).
   if (want('keep-words')) await retry(() => keepWords({ check, precondition, ev, open, reload: reloadPage, base, until, wait, key, page, stub, rec, hostId: HOST_ID, first: { name: 'Ada', id: ADA, session: SA }, second: { name: 'Bea', id: BEA, session: SB }, connect, chromeJson }));
+  // Enter while the bot works sends nothing and keeps the words, with a line; after it, the bot is given them once (busy-keeps-words.mjs).
+  if (want('busy-keeps-words')) await retry(() => busyKeepsWords({ check, precondition, ev, open, reload: reloadPage, base, until, wait, key, page, stub, rec, say, flip, ends, first: { name: 'Ada', id: ADA, session: SA } }));
   // Two messages that look the same are two: pictures all called image.png, short words twice, two tabs; and the browser's storage late or full (keep-words-same.mjs).
   if (want('keep-words-same')) await retry(() => keepWordsSame({ check, precondition, ev, open, reload: reloadPage, base, until, wait, key, page, stub, rec, hostId: HOST_ID, first: { name: 'Ada', id: ADA, session: SA }, second: { name: 'Bea', id: BEA, session: SB }, connect, chromeJson }));
   // Words that come back take the focus only from the page itself, with nothing done since, and never on a phone (keep-words-focus.mjs).
@@ -3102,6 +3121,8 @@ else {
   // Find bar open on oak over 300 replies: 20 working-line steps search nothing again; a reply with oak makes it 1 of 2 (find-quiet-working.mjs).
   if (want('find-quiet-working')) await retry(() => findQuietWorking({ check, precondition, ev, open, base, until, wait, stub, page, say }));
 
+  stub.fleet = null; // no bot works from here on: Enter sends nothing while one does (chat/bot-busy.ts)
+
   // Scroll while a reply lands (QUALITY.md's budget row): the oracle stays 0 pt from the bottom for
   // every frame of a long reply. Ours pins in Transcript.tsx's layout effect; a reader scrolled up stays put.
   if (want('inline:the-transcript-stays-pinned-to-its-end-while-a')) {
@@ -4006,27 +4027,6 @@ else {
     check('control: a send with no answer and nothing typed meanwhile: the box holds its words and the line says it may have been sent', JSON.stringify(lines(alone.prompt)) === JSON.stringify(['first words']) && /may have been sent/.test(alone.line ?? ''), alone);
     const both = await heldThenUnsure('first words', 'second');
     check('a send with no answer while more was typed: the box holds its words first, then what was typed meanwhile, and the line says it may have been sent', JSON.stringify(lines(both.prompt)) === JSON.stringify(['first words', 'second']) && /may have been sent/.test(both.line ?? ''), both);
-    // Two sends on their way at once, "three" typed after: both come back unsent, in send order or
-    // the other way round; the box reads them in the order they were sent, then what was typed since.
-    const SQ2 = SQ;
-    const twoHeld = async (order) => {
-      stub.hosts = host(true); stub.sessions = [session(SQ2)]; freshStore(); stub.opened = [];
-      await open(`${base}/`); await until(() => stub.opened.includes(SQ2), 15000, "the Main Bot's conversation to open").catch(() => {}); await wait(800);
-      await clearPrompt();
-      const h0 = stub.heldSends.length; stub.holdSend = true;
-      await typeSend('one'); await until(() => stub.heldSends.length > h0, 8000, 'the first message on its way').catch(() => {}); await wait(200);
-      await typeSend('two'); await until(() => stub.heldSends.length > h0 + 1, 8000, 'the second message on its way').catch(() => {}); await wait(200);
-      await ev(() => document.querySelector('.prompt').focus()); await page.send('Input.insertText', { text: 'three' }); await wait(200);
-      stub.holdSend = false; const held = stub.heldSends.splice(h0);
-      for (const n of order) { held[n](); await wait(700); }
-      await until(async () => !!(await refusedLine()), 8000, 'the line').catch(() => {}); await wait(500);
-      const out = { prompt: lines(await ev(() => document.querySelector('.prompt')?.innerText ?? '')), held: held.length };
-      await clearPrompt(); return out;
-    };
-    const inOrder = await twoHeld([0, 1]);
-    check('two sends on their way at once, "three" typed after, both unsent, answered in send order: the box reads one, two, three', inOrder.held === 2 && JSON.stringify(inOrder.prompt) === JSON.stringify(['one', 'two', 'three']), inOrder);
-    const reversed = await twoHeld([1, 0]);
-    check('two sends on their way at once, "three" typed after, both unsent, answered the other way round: the box still reads one, two, three', reversed.held === 2 && JSON.stringify(reversed.prompt) === JSON.stringify(['one', 'two', 'three']), reversed);
     // A send that goes while more was typed: only the typing stays in the box, with no line.
     {
       stub.hosts = host(true); stub.sessions = [session(SQ)]; freshStore(); stub.opened = [];
@@ -4287,22 +4287,6 @@ else {
     await until(async () => !!(await refusedLine()), 10000, 'the line').catch(() => {}); await wait(500);
     const typed = { prompt: lines(await ev(() => document.querySelector('.prompt')?.innerText ?? '')), line: await refusedLine() };
     check('a lost answer while more was typed: the box holds its words, then what was typed, and the line says to look before sending again, never that it is safe', JSON.stringify(typed.prompt) === '["first words","more"]' && !SAFE.test(typed.line ?? '') && /look in the conversation/.test(typed.line ?? ''), typed);
-    await clearPrompt();
-
-    // 10. (rev63's probe) Two on their way: the first is taken and its answer lost, the second goes. The
-    // first comes back saying sending again is safe, and Enter then gets the first answer again.
-    await openOn(SP); await clearPrompt();
-    k0 = stub.keyed.length; s0 = stub.sent.length; ph0 = stub.heldSends.length; const tr0 = stub.replays; stub.holdDrop = true;
-    await typeSend('one'); await until(() => stub.heldSends.length > ph0, 8000, 'one on its way').catch(() => {}); await wait(200);
-    stub.holdDrop = false;
-    await typeSend('two'); await until(() => stub.sent.length > s0 + 1, 8000, 'two to go').catch(() => {}); await wait(800);
-    stub.heldSends.splice(ph0).forEach((drop) => drop());
-    await until(async () => !!(await refusedLine()), 10000, 'the line').catch(() => {}); await wait(500);
-    const both = { prompt: lines(await ev(() => document.querySelector('.prompt')?.innerText ?? '')), line: await refusedLine() };
-    await enter();
-    await until(() => stub.replays > tr0, 8000, 'the replay').catch(() => {}); await wait(1500);
-    Object.assign(both, { turns: stub.sent.slice(s0).map((m) => m.content), replays: stub.replays - tr0, after: await promptText(), afterLine: await refusedLine() });
-    check('two on their way, the first taken with its answer lost: it comes back saying sending again is safe, and Enter gets its first answer again, with no second turn', JSON.stringify(both.prompt) === '["one"]' && SAFE.test(both.line ?? '') && JSON.stringify(both.turns) === '["one","two"]' && both.replays === 1 && both.after === '' && both.afterLine === null, both);
     await clearPrompt();
 
     // 11. The safe line, then the words are edited: Enter would send other words under another key, so
@@ -4634,29 +4618,6 @@ else {
     check('control: the pasted paragraph carries a data-unsent mark into the box', out.marked >= 1, out);
     check('a paragraph carrying data-unsent pasted while a send is on its way, the send comes back unsent: its words come back first, before the pasted words', JSON.stringify(out.prompt) === JSON.stringify(['first words', 'pasted words']) && /may have been sent/.test(out.line ?? ''), out);
     await clearPrompt();
-    // Two sends on their way at once; the first comes back and is changed by a person's own keys, a line put in; then the
-    // second comes back: it goes after all of the first. The caret goes there by the keyboard.
-    const shiftEnter = async () => { for (const type of ['keyDown', 'keyUp']) await page.send('Input.dispatchKeyEvent', { type, key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13, modifiers: 8, ...(type === 'keyDown' && { text: '\r' }) }); await wait(60); };
-    const into = async () => { await ev(() => document.querySelector('.prompt').focus()); await key('Home'); for (let i = 0; i < 3; i++) await key('ArrowRight'); };
-    for (const [what, put, first] of [
-      ['two lines pasted in its middle', async () => { await into(); await page.send('Input.insertText', { text: 'x\ny' }); }, ['onex', 'y two']],
-      ['Shift+Enter pressed in its middle', async () => { await into(); await page.send('Input.insertText', { text: 'x' }); await shiftEnter(); await page.send('Input.insertText', { text: 'y' }); }, ['onex', 'y two']],
-      ['two lines pasted at its end, where the caret was put', async () => { await ev(() => { const box = document.querySelector('.prompt'), sel = getSelection(); box.focus(); sel.selectAllChildren(box); sel.collapseToEnd(); }); await page.send('Input.insertText', { text: 'x\ny' }); }, ['one twox', 'y']],
-    ]) {
-      await open(`${base}/`); await until(() => stub.opened.includes(SM), 15000, 'the conversation to open').catch(() => {}); await wait(800); await clearPrompt();
-      const g0 = stub.heldSends.length; stub.holdSend = true;
-      await typeSend('one two'); await until(() => stub.heldSends.length > g0, 8000, 'the first message on its way').catch(() => {}); await wait(200);
-      await typeSend('three'); await until(() => stub.heldSends.length > g0 + 1, 8000, 'the second message on its way').catch(() => {}); await wait(200);
-      stub.holdSend = false; const held = stub.heldSends.splice(g0);
-      held[0](); await until(async () => (await promptText()) === 'one two', 8000, 'the first words back').catch(() => {}); await wait(300);
-      await put(); await wait(200);
-      const changed = lines(await promptText());
-      held[1](); await until(async () => lines(await promptText()).length === 3, 8000, 'the second words back').catch(() => {}); await wait(500);
-      const split = { changed, prompt: lines(await ev(() => document.querySelector('.prompt')?.innerText ?? '')) };
-      check(`control: the first send's words, back in the box, with ${what}: ${first.join(', ')}`, JSON.stringify(changed) === JSON.stringify(first), split);
-      check(`two sends on their way at once; the first comes back, ${what}; then the second comes back: the box reads ${first.join(', ')}, three`, JSON.stringify(split.prompt) === JSON.stringify([...first, 'three']), split);
-      await clearPrompt();
-    }
     stub.sessions = []; freshStore();
   }
 

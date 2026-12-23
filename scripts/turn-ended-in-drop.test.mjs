@@ -353,17 +353,17 @@ test('the bot\'s state a little behind: a drop just as a turn starts does not en
   assert.equal(says(pass(300)), 'Ada replied');
 });
 
-test('a second message that fails for good does not hold back the turn before it', async (t) => {
+test('a message on its way that fails for good does not hold back a turn that began meanwhile', async (t) => {
   let fail;
   const h = await harness(t, {send: () => new Promise((ok) => (fail = () => ok({failed: 'The computer is not there.'})))});
+  const sent = h.view().send('One more'); // before the page hears that the bot works: after, it would not go (bot-busy.ts)
+  await null; await null;
   h.fleet('working');
   h.say('turn_started');
   h.say('item_started', {native: {params: {item: {type: 'text'}}}});
   h.say('text_delta', {native: {delta: 'Let me look.'}});
   h.textEnds();
   h.view();
-  const sent = h.view().send('One more');
-  await null; await null;
   h.view();
   h.drop();
   h.fleet('idle');

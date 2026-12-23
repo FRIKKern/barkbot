@@ -100,9 +100,10 @@ const base64 = (f: File) =>
     r.readAsDataURL(f)
   })
 
-/** What the empty box says: while the bot waits on a question, that it can be answered here (oracle 1.0.3, the
- *  composer while oracle-ask-choice waits; a placeholder is drawn, not read by Gate A); else whom you write to. */
-export const placeholderFor = (bot: string, ask?: {questions?: unknown[]} | null) => (ask?.questions?.length ? 'Type your answer, or talk about something else' : bot ? `Message ${bot}` : 'Message')
+/** What the empty box says: while the bot waits on a question, where that is answered; else whom you write to. Not the oracle's
+ *  words, on purpose: "Type your answer, or talk about something else" (1.0.3) is not true here, as Barkpark takes only an offered
+ *  choice as the answer. */
+export const placeholderFor = (bot: string, ask?: {questions?: unknown[]} | null) => (ask?.questions?.length ? 'Choose an answer above' : bot ? `Message ${bot}` : 'Message')
 
 /** `id`: which message this is (chat/outbox.ts); left out, it gets one. */
 export type ComposerDraft = {id?: string; draft?: string; pictures?: Picture[]; files?: WaitingFile[]; line?: string; pieces?: Piece[]}
@@ -122,7 +123,9 @@ export type OnSend = (text: string, pictures: Picture[], files: WaitingFile[], a
 /** What a page may do with the open box from outside it (`onBox`); each answers whether it was done. Put unsent words back
  *  in it, where their time (`at`, as a send's) puts them, as a send of its own that failed does. Empty it, if it holds just the message `id`, which went or is another
  *  tab's now (the page keeps the browser's copy in step itself, so nothing is told). */
-export type Box = {put: (held: Held, line: string, at: number) => boolean; take: (id: string) => boolean}
+export type Box = {put: (held: Held, line: string, at: number) => boolean; take: (id: string) => boolean; say: Says}
+/** A quiet line above the box, for as long as it answers one. */
+export type Says = (line: () => string | null) => void
 
 const idsOf = (pictures: Picture[], files: WaitingFile[]) => JSON.stringify([...pictures, ...files].map((x) => x.id ?? x.name))
 
@@ -155,8 +158,9 @@ const bare = (t: string) => t.replace(/\s+/g, '') // words as a box and what it 
 // `sendWithCmd` (Settings > General, Send with ⌘↵): Enter adds a line and Command+Enter sends.
 // `spellCheck` false (Check spelling while typing off): Prompt is not spell checked.
 // `waits`: why it sends nothing now (`disabled`), said when Enter is pressed and gone when that is over.
+// `stays`: asked at Enter: why what is in it stays there for now, if so (chat/bot-busy.ts).
 // `wordsOnly` (the picture viewer's box): it sends words alone, so it takes no picture or file.
-export function Composer({placeholder, onSend, disabled, waits, wordsOnly, start, restored, beside, about, onBox, onDraft, onHolds, sendWithCmd, spellCheck, lang, onVoiceChat, voiceChat, historyKey = ''}: {placeholder: string; onSend?: OnSend; disabled?: boolean; waits?: string; wordsOnly?: boolean; start?: ComposerStart; restored?: ComposerDraft; beside?: (why: string) => string; about?: string; onBox?: (box: Box | null) => void; onDraft?: (draft: ComposerStart | null) => void; onHolds?: (held: Draft) => void; sendWithCmd?: boolean; spellCheck?: boolean; lang?: string; onVoiceChat?: () => void; voiceChat?: boolean; historyKey?: string}) {
+export function Composer({placeholder, onSend, disabled, waits, wordsOnly, start, restored, beside, about, onBox, onDraft, onHolds, stays, sendWithCmd, spellCheck, lang, onVoiceChat, voiceChat, historyKey = ''}: {placeholder: string; onSend?: OnSend; disabled?: boolean; waits?: string; wordsOnly?: boolean; start?: ComposerStart; restored?: ComposerDraft; beside?: (why: string) => string; about?: string; onBox?: (box: Box | null) => void; onDraft?: (draft: ComposerStart | null) => void; stays?: () => string | null; onHolds?: (held: Draft) => void; sendWithCmd?: boolean; spellCheck?: boolean; lang?: string; onVoiceChat?: () => void; voiceChat?: boolean; historyKey?: string}) {
   const box = useRef<HTMLDivElement>(null)
   const chooser = useRef<HTMLInputElement>(null)
   const [draft, setDraft] = useState(!!start?.draft)
@@ -692,9 +696,20 @@ export function Composer({placeholder, onSend, disabled, waits, wordsOnly, start
     }
   }, [])
   const idle = () => !busy.current && document.hasFocus() && document.activeElement === document.body && !window.matchMedia('(pointer: coarse)').matches
+  // Why Enter sent nothing, while it is so.
+  const [quiet, setQuiet] = useState<{line: string | null; now: () => string | null} | null>(null)
+  const sayQuiet: Says = (now) => setQuiet({line: now(), now})
+  const asked = useRef(stays)
+  asked.current = stays
+  useEffect(() => {
+    if (!quiet) return
+    const t = setInterval(() => setQuiet((q) => { const line = q && q.now(); return !q || line === q.line ? q : line ? {...q, line} : null }), 500)
+    return () => clearInterval(t)
+  }, [quiet])
   // The box as the page may reach it from outside (Box).
-  const outside = useRef<Box>({put: () => false, take: () => false})
+  const outside = useRef<Box>({put: () => false, take: () => false, say: () => {}})
   outside.current = {
+    say: sayQuiet,
     put: (held, line, at) => {
       const empty = !box.current?.innerText.trim()
       if (!putBack(held, at, line)) return false
@@ -723,21 +738,24 @@ export function Composer({placeholder, onSend, disabled, waits, wordsOnly, start
   const alive = useRef(true)
   useEffect(() => {
     alive.current = true
-    onBox?.({put: (h, l, at) => outside.current.put(h, l, at), take: (which) => outside.current.take(which)})
+    onBox?.({put: (h, l, at) => outside.current.put(h, l, at), take: (which) => outside.current.take(which), say: (line) => outside.current.say(line)})
     return () => {
       alive.current = false
       onBox?.(null)
     }
   }, [])
+  const sayStays = () => sayQuiet(() => (box.current && (read(box.current) || held.current) ? (asked.current?.() ?? null) : null))
   const submit = async () => {
-    stopVoice('abort')
     const el = box.current
+    if (el && onSend && !disabled && (read(el) || held.current) && stays?.()) return sayStays()
+    stopVoice('abort')
     if (disabled && waits && el && (read(el) || pictures.length || files.length)) setNote(waits)
     if (!el || !onSend || disabled) return
     if (reading.current) return setSendAfterReads(true)
     const text = read(el)
     if (!text && !pictures.length && !files.length) return
     if (pictures.length + files.length > MAX_ATTACHMENTS) return // the line already says why
+    setQuiet(null)
     el.replaceChildren()
     setDraft(false)
     const sent = {pictures, files}
@@ -758,6 +776,7 @@ export function Composer({placeholder, onSend, disabled, waits, wordsOnly, start
     // Nothing went (or it may have): the words and what waited with them come back, and the line says
     // why (if it is not said elsewhere). Words typed meanwhile stay, after them, as pictures and files do.
     putBack({id: at.id, text, pictures: sent.pictures, files: sent.files}, n, why, before)
+    if (!why && asked.current?.()) sayStays()
   }
   useEffect(() => () => setNote((n) => (n === waits ? null : n)), [waits])
   useEffect(() => {
@@ -780,7 +799,7 @@ export function Composer({placeholder, onSend, disabled, waits, wordsOnly, start
     <div className="composer-wrap" ref={wrap}>
       {/* Only a box that takes files says a drop on the conversation will be taken. */}
       {!disabled && !wordsOnly && onSend && <DropZone held={pictures.length + files.length} max={MAX_ATTACHMENTS} />}
-      {(shown || removed) && (
+      {(shown || removed || onSend) && (
         // Above the box, so the box itself never moves.
         <div className="composer-lines">
           {shown && (
@@ -789,6 +808,8 @@ export function Composer({placeholder, onSend, disabled, waits, wordsOnly, start
               <span className="picture-refused" role="alert">{shown}</span>
             </div>
           )}
+          {/* Always there, empty: a screen reader says words that come into it. */}
+          {onSend && <div className="composer-quiet" role="status">{quiet?.line}</div>}
           {removed && (
             // Its own place in the column, so the line above reads as it did.
             <div className="composer-undo">
