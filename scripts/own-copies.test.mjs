@@ -14,6 +14,8 @@ const box = (t) => [t.m.box.text, t.m.box.line || undefined];
 const HOW = { sent: async (t) => { await t.send('ok'); await sleep(20); }, emptied: async (t) => { t.write('', []); await sleep(5); } };
 /** A holds `a`, B reads it and makes it `b`. */
 const two = async (a, b, files) => { reset(); const A = await open(); await write(A, a, files); const B = await open(); if (b !== undefined) await write(B, b); return { A, B }; };
+/** Waits till the store of files has this one for the bot, or has let go of it: a tab closed before that leaves it as it was. */
+const stored = async (name, has = true) => { const is = () => !!W.dbs['barkbot-waiting']?.all.get('ada')?.files.some((f) => f.name === name); for (let i = 0; i < 1000 && is() !== has; i++) await sleep(5); assert.equal(is(), has, `${name} in the store`); };
 /** What stands there when A is loaded again, and when all were closed. */
 const after = async (A, B) => { await shut(A); const again = await open(), its = box(again); await shut(again, B); const last = await open(); assert.deepEqual(box(last), its, 'closed and opened once more'); return its; };
 
@@ -56,7 +58,7 @@ for (const [how, done] of Object.entries(HOW)) {
     const c = await open(); assert.deepEqual([c.m.box.text, c.m.box.files.map((f) => f.name), c.m.box.line || undefined], ['see this', ['one.txt', 'two.txt'], undefined]);
     const less = await two('see this', undefined, [FILE('one.txt')]); await write(less.B, 'see this', []); await done(less.B); await sleep(20); await shut(less.A, less.B);
     const l = await open(); assert.deepEqual([l.m.box.text, l.m.box.files.map((f) => f.name), l.m.box.line], ['see this', ['one.txt'], how === 'sent' ? LATER : OTHER], 'a file less in what was sent');
-    const same = await two('see this', 'see this one', [FILE('one.txt')]); await write(same.B, 'see this'); await done(same.B); await shut(same.A, same.B);
+    const same = await two('see this', 'see this one', [FILE('one.txt')]); await write(same.B, 'see this'); await done(same.B); await stored('one.txt', false); await shut(same.A, same.B);
     const d = await open(); assert.deepEqual([d.m.box.text, d.m.box.files], ['', []]);
   });
 }
@@ -137,4 +139,52 @@ test('no locks: an older version of a page that had no moment to say that it wen
     const c = await open(); assert.deepEqual(box(c), ['AAA\nBBB', OTHER]);
     await write(c, 'BBB'); await shut(c); assert.deepEqual(box(await open()), ['BBB', undefined]);
   } finally { Date.now = real; reset(); }
+});
+const SENT = 'This was sent from another tab. Look in the conversation before sending it again.';
+/** A holds a draft; B reads it, adds a word, takes it out again and sends. */
+const sentToo = async (files) => { const { A, B } = await two('can you', 'can you please', files); await write(B, 'can you'); assert.equal(A.says(), undefined, 'not sent yet'); await HOW.sent(B); return { A, B }; };
+test('sent from another tab, and still on the screen here: the line says so before Enter, also after going to another bot and back, and till its person writes', async () => {
+  for (const files of [undefined, [FILE('one.txt')]]) {
+    const { A } = await sentToo(files);
+    assert.deepEqual([A.m.box.text, A.m.box.files.length, A.says()], ['can you', files ? 1 : 0, SENT]);
+    await A.show('bo'); assert.equal(A.says(), undefined); await A.show('ada'); await sleep(5);
+    assert.deepEqual([A.m.box.text, A.says()], ['can you', SENT]);
+    await write(A, 'can you c'); assert.equal(A.says(), undefined); await write(A, 'can you'); assert.equal(A.says(), undefined, 'written again');
+  }
+});
+test('the same while the other bot is open here', async () => {
+  const { A, B } = await two('can you', 'can you please'); await A.show('bo'); await write(B, 'can you'); await HOW.sent(B);
+  await A.show('ada'); await sleep(5); assert.deepEqual([A.m.box.text, A.says()], ['can you', SENT]);
+});
+test('a later version sent from another tab: the open tab says so too, as it does loaded again', async () => {
+  const { A, B } = await two('can you', 'can you call Ada'); await HOW.sent(B);
+  assert.deepEqual([A.m.box.text, A.says()], ['can you', LATER]); assert.deepEqual(await after(A, B), ['can you', LATER]);
+});
+test('emptied, refused, or the same words written in both tabs and sent from one: nothing is said of sending', async () => {
+  const { A, B } = await two('can you', 'can you please'); await write(B, 'can you'); await B.send('refuse'); await sleep(20); assert.equal(A.says(), undefined, 'refused');
+  await HOW.emptied(B); assert.equal(A.says(), undefined, 'emptied');
+  reset(); const a = await open(), b = await open(); await write(a, 'thanks'); await write(b, 'thanks'); await HOW.sent(b); assert.equal(a.says(), undefined);
+});
+test('a message that was refused stands in its box, and just that is sent from another tab: the line says so, once', async () => {
+  for (const [end, left] of [['refuse', 'This message was not sent (runtime unavailable). '], ['lost', '']]) {
+    const { A, B } = await two('can you'); await A.send(end); await sleep(20); await shut(B); const C = await open(); assert.equal(C.m.box.text, 'can you');
+    await write(C, 'can you please'); await write(C, 'can you'); await HOW.sent(C);
+    assert.deepEqual([A.m.box.text, A.says()], ['can you', `${left}${SENT}`], end);
+    await A.show('bo'); await A.show('ada'); await sleep(5); assert.equal(A.says(), `${left}${SENT}`);
+    await write(A, 'can you c'); await sleep(5); assert.equal(Object.keys(W.disk).filter((k) => k.startsWith('barkbot.old.')).length, 0, 'nothing is left of it');
+  }
+});
+test('no more than one line sends its person to the conversation', async () => {
+  const { A } = await sentToo(), { sentToo: say } = A.o, id = A.m.box.id; assert.equal(say('ada', id, LATER), SENT, 'just it, no later version'); const times = (l) => l.match(/ook in the conversation/g).length;
+  for (const line of [LATER, 'It had no answer, so it may have been sent: look in the conversation before sending it again.', `Refused. ${LATER} ${OTHER}`]) assert.equal(times(say('ada', id, line)), 1, line);
+});
+test('a file that a third tab holds, with words of its own, stays there when an exact copy of what was sent goes', async () => {
+  const { A, B } = await two('see this', 'see this one', [FILE('one.txt')]); const C = await open(); await write(C, 'and this from me'); await write(B, 'see this'); await sleep(20);
+  await HOW.sent(B); await sleep(20); await shut(A, B, C);
+  const c = await open(); assert.deepEqual([c.m.box.text, c.m.box.files.map((f) => f.name), /Not kept/.test(c.m.box.line ?? '')], ['and this from me', ['one.txt'], false]);
+});
+test('a message that stands in the box of an open tab, and its copy is emptied in another: it is kept, and is there when that tab is loaded again', async () => {
+  const { A, B } = await two('can you'); await A.send('refuse'); await sleep(20); await shut(B); const C = await open();
+  await write(C, 'can you please'); await write(C, 'can you'); await HOW.emptied(C); await sleep(5); await shut(A);
+  assert.equal((await open()).m.box.text, 'can you');
 });

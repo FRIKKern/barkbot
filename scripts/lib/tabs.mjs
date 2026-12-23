@@ -157,14 +157,18 @@ export async function writer(bot = 'ada') {
   t.drafts = drafts
   /** What the box says of the words in it that may have gone, whoever wrote them there (Composer.tsx `lost`). */
   t.lost = (bot, b) => (o.lost?.(bot, `s-${bot}`, o.hadOf(b.text, b.files), []) ? EARLIER : '')
-  t.show = async (bot) => {
+  /** The line over the box as it is drawn, with what other tabs have sent of the draft since (Composer.tsx `sentToo`). */
+  t.says = () => (o.sentToo ? o.sentToo(t.m.bot, t.m.box.id, t.m.box.line ?? null) : t.m.box.line) || undefined
+  /** `drawn` false: the bot is left before what was found for it is drawn. */
+  t.show = async (bot, drawn = true) => {
     const was = t.m
     if (was) { if (has(was.box)) drafts[was.bot] = {...was.box}; else delete drafts[was.bot]; was.alive = false }
     const start = drafts[bot], m = (t.m = {bot, alive: true, box: start ? {...start} : empty()})
     const found = await d.load(bot, `s-${bot}`, start && {...start}, LINES, () => m.alive && t.open)
     if (!m.alive || !t.open) return
-    if (found && has(m.box)) { const b = m.box; const parts = found.pieces ?? [{text: found.text}], later = b.text === (start?.text ?? '') ? parts.filter((p) => p.after) : []; m.box = {...empty(), id: o.newId(), text: [...parts.filter((p) => !later.includes(p)).map((p) => p.text), b.text, ...later.map((p) => p.text)].filter(Boolean).join('\n'), files: [...found.files, ...b.files], line: found.line ?? b.line }; d.placed(bot, LINES); await sleep(); hold(m) }
-    else { if (found) m.box = {id: found.id, text: found.text, pictures: found.pictures, files: found.files, line: found.line}; d.placed(bot, LINES) }
+    if (!drawn) return d.placed(bot, LINES)
+    if (found && has(m.box)) { const b = m.box; const parts = found.pieces ?? [{text: found.text}], later = b.text === (start?.text ?? '') ? parts.filter((p) => p.after) : []; m.box = {...empty(), id: o.newId(), text: [...parts.filter((p) => !later.includes(p)).map((p) => p.text), b.text, ...later.map((p) => p.text)].filter(Boolean).join('\n'), files: [...found.files, ...b.files], line: found.line ?? b.line }; d.placed(bot, LINES); d.drawn?.(bot); await sleep(); hold(m) }
+    else { if (found) m.box = {id: found.id, text: found.text, pictures: found.pictures, files: found.files, line: found.line}; d.placed(bot, LINES); d.drawn?.(bot) }
   }
   t.write = (text, files = t.m.box.files) => now(t.m, text, files)
   t.send = async (end) => {

@@ -11,7 +11,7 @@
 import type {Picture, WaitingFile} from '../components/Attachments'
 import type {Message} from './useConversation'
 import {newId} from './new-id'
-import {elsewhere as inOther, exactly, forget, keep, older, remove, rowOf, rows, saidOf, sayIn, settle, unsay, type Base, type Own} from './own-draft'
+import {elsewhere as inOther, exactly, forget, keep, older, remove, rowOf, rows, saidOf, sayIn, sentIt, sentOf, settle, unsay, type Base, type Own} from './own-draft'
 import {bodyOf, hashOf, noted, notedAt, others, taken, unsettled} from './sent-notes'
 import {sentList} from './sent-history'
 import {again, bare as plain, doubts, follow, forOld, fromOld, union, unsafe, went, type Try} from './tries'
@@ -367,7 +367,7 @@ export function copies(botId: string, was: Pick<Out, 'id' | 'text' | 'items'>, f
   const its = (o: Out) => (exactly(o, was) ? erase(o) : older(botId, o.id, how))
   for (const o of from.length ? stored(botId) : []) if (o.state === 'box' && o.page !== page && !o.apart && from.some((b) => b.id === o.id)) {
     // One that was not sent stays in the box of an open tab, though it is taken out of this one.
-    if (how === 'sent') its(o)
+    if (how === 'sent') its(o), exactly(o, was) && sentIt(botId, o.id)
     else void isGone(o).then((gone) => gone && storedOne(o)?.page === o.page && its(o))
   }
 }
@@ -402,6 +402,7 @@ export function changed(botId: string, id: string, kept: Promise<boolean>, these
     for (const o of gone.filter((x) => !words.includes(x))) {
       if (here.get(o.id)?.out === o && o.state === 'box') here.delete(o.id)
       const now = storedOne(o)
+      if (!now) unsay(o.botId, o.id)
       // In the box of another open tab it is that tab's still.
       // Its row may still say that it is on its way: a full store did not take the later word.
       if (now && (now.page === thisPage() || (now.state === 'box' && !open(now)))) erase(now)
@@ -449,6 +450,15 @@ export const asWritten = (line: string) => line.replace(OTHER_TABS, '').replace(
 export const withTabs = (line: string | undefined, lines: (string | undefined)[], others = false) => [asWritten(line ?? ''), lines.some((l) => l?.includes(LATER)) && LATER, (others || lines.some((l) => l?.includes(OTHER_TABS))) && OTHER_TABS].filter(Boolean).join(' ') || undefined
 /** The line of a draft or message of which another tab had a later version. */
 export const olderLine = (line: string | undefined, how?: 'sent' | 'emptied' | 'gone') => withTabs(line, [line, how === 'sent' ? LATER : how === 'emptied' ? OTHER_TABS : ''])
+const SENT_TOO = 'This was sent from another tab. Look in the conversation before sending it again.'
+/** The line over a box as it is drawn, with what other tabs have sent of just this draft since. It is not kept with the draft: what they said of it is
+ *  (own-draft.ts), and that is of its id, so it goes as its person writes. A line that has them look in the conversation says enough. */
+export function sentToo(botId: string, id: string, line: string | null): string | null {
+  const how = id ? (sentOf(botId, thisPage(), id) ?? sentOf(botId, id, id)) : undefined
+  const its = how === 'it' ? (line ?? '').replace(LATER, '') : (line ?? '')
+  if (!how || its.includes('ook in the conversation')) return line
+  return [how === 'it' && saysSafe(its) ? '' : its.trim(), how === 'it' ? SENT_TOO : LATER].filter(Boolean).join(' ')
+}
 const CLOSED = 'This message was not sent: the page was closed before it went. Send it again.'
 /** What to say of pictures and files that did not come back with their words: the page went before they were kept. */
 export const missing = (names: string[]) => (names.length ? ` Not kept, so add again: ${names.join(', ')}.` : '')
