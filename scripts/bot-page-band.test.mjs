@@ -81,6 +81,42 @@ test('the numbers stand where they are read: the bot\'s place on the page, and t
   }
 });
 
+// The band has a place of its own among the page's layers, and Bots, which a phone has at the page's top left (phone.css), comes
+// before it in the page: without the z-index the drawing was painted over Bots, though a press went through it.
+test('the band is painted behind all else on the page, also what comes before it', () => {
+  const layer = (head) => {
+    const bodies = [...css('bot-page.css').matchAll(/([^{}]+)\{([^{}]*)\}/g)].filter(([, h]) => h.split(',').some((s) => s.trim() === head)).map(([, , b]) => b).join(';');
+    return { own: /(?:^|[;\s])position: relative/.test(bodies), z: Number(/(?:^|[;\s])z-index: (-?\d+)/.exec(bodies)?.[1] ?? NaN) };
+  };
+  const band = layer('.bot-page-band'), page = layer('.bot-page-scroll');
+  assert.ok(band.own && band.z < 0, `the band's z-index: ${band.z}`);
+  // What holds it has layers of its own, or a band under 0 would go behind the page's ground and not be seen.
+  assert.ok(page.own && page.z === 0, `the page's: ${page.z}`);
+  assert.deepEqual([...css('bot-page.css').matchAll(/z-index: (-\d+)/g)].length, 1, 'nothing else on the page is under 0');
+});
+
+test('Bots on a phone reads on the drawing: its sign 4.5:1, its dot and the keyboard\'s ring 3:1, each on a ground of its own', () => {
+  const phone = css('phone.css'), button = /\.rail-toggle \{ display: grid;([^}]*)\}/.exec(phone)[1];
+  assert.match(button, /background: var\(--bg-raised\);/);
+  assert.match(button, /[^-]color: var\(--ink\);/);
+  assert.match(/\.bots-dot \{([^}]*)\}/.exec(phone)[1], /background: var\(--unread\);/);
+  assert.match(css('bot-page.css'), /\.bot-page \.bots-dot \{ box-shadow: 0 0 0 1\.5px var\(--bg-raised\); \}/);
+  assert.match(css('bot-page.css'), /\.bot-page \{ --ground: var\(--bg\);/); // the ring's rim: base.css
+  const focus = { dark: THEMES.dark.focus, light: /:root\[data-theme='light'\] \{ --focus: (rgb\([^)]*\))/.exec(css('base.css'))[1] };
+  for (const [theme, t] of Object.entries(THEMES)) {
+    const raised = rgb(t['bg-raised']);
+    for (const [what, front, ground, least] of [['its sign', t.ink, raised, 4.5], ['its dot', t.unread, raised, 3], ['the ring', focus[theme], rgb(t.bg), 3]]) {
+      const read = ratio(rgb(front), ground);
+      assert.ok(read >= least, `${theme}, ${what}: ${read.toFixed(2)}`);
+    }
+  }
+});
+
+test('the hills reach both sides of a window 8,000 wide, and go on to their ends', () => {
+  assert.ok(2 * REACH >= 8000);
+  for (const ridge of RIDGES) assert.ok(ridge.every(([x], i) => !i || x - ridge[i - 1][0] <= 1000), line(ridge));
+});
+
 test('in the dark the bot itself stands out 3:1 from what is behind it, in all twelve colours and with none', () => {
   for (const word of words) {
     const { own, at } = band('dark', word), least = Math.min(...behind.map(([x, y]) => ratio(own, at(x, y))));
