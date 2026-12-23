@@ -24,7 +24,7 @@ const page = async (t, {asked = 'Tidy', rows: given = () => true, send = async (
   const say = (kind, more = {}) => main().dispatchEvent(new MessageEvent('runtime', {data: JSON.stringify({kind, ...more})}));
   let heard = 0;
   const p = {
-    h, say, STOPPED_AWAY, NOT_READ, MAYBE_NOT_GOT, extra: () => h.streams.filter((s) => !s.onopen).length,
+    h, say, rows, STOPPED_AWAY, NOT_READ, MAYBE_NOT_GOT, extra: () => h.streams.filter((s) => !s.onopen).length,
     /** The ask's stored row; `status` changes in place, as Barkpark's does. */
     ask: (status) => { const was = rows.find((r) => r.role === 'approval'); if (was) was.metadata.approval_status = status; else rows.push({seq: rows.length + 1, role: 'approval', source_markdown: 'Bash', inserted_at: AT, metadata: {request_id: 'ap', tool_name: 'Bash', input: {command: 'ls'}, approval_status: status}}); },
     keep: (role, words, attachments) => { rows.push({seq: rows.length + 1, role, source_markdown: words, inserted_at: AT, metadata: {}, attachments}); },
@@ -408,6 +408,51 @@ test('its failure comes after the page has said it may have stopped: the failure
   assert.equal(typeof v.retry, 'function');
 });
 
+// A part of an answer can be stored while the bot works on (a message that got no turn of its own parts it). `half`: the page reads
+// the first part, and has heard nothing of the turn. `once`: "replied" is said, once, and only with the last part on the page.
+const half = async (t, more) => { const p = await page(t, more); p.keep('assistant', 'The first part.'); p.h.fleet('working'); p.open(); return p; };
+const once = (p, ms, last = 'The rest.') => {
+  let times = 0, was = '';
+  for (let k = 0; k < ms; k += 20) { const v = p.pass(20), s = p.status(v); if (s === 'Ada replied') { assert.ok(p.said(v).includes(last), 'not before all of it is there'); if (s !== was) times++; } was = s; }
+  assert.equal(times, 1, 'said once');
+};
+test('the first part of an answer is read, and the bot works: nobody says it replied; idle, the rest is read, and then it is said', async (t) => {
+  const p = await half(t);
+  assert.equal(p.status(p.pass(10_000)), '');
+  p.keep('assistant', 'The rest.'); p.h.fleet('idle');
+  once(p, 20_000);
+});
+test('the same, and its end is heard before the bot is said to be idle', async (t) => {
+  const p = await half(t); p.pass(1000);
+  p.keep('assistant', 'The rest.'); p.say('turn_completed');
+  assert.equal(p.status(p.h.view()), '', 'only the first part is here');
+  p.pass(100); p.h.fleet('idle');
+  once(p, 20_000);
+});
+test('its end is heard, and all of it was read already; the bot is said to be idle long after: then it is said', async (t) => {
+  const p = await half(t); p.part('the end of it.'); p.say('turn_completed');
+  assert.equal(p.status(p.pass(8000)), '');
+  p.h.fleet('idle');
+  once(p, 20_000, 'The first part.');
+});
+test('the ask for the rest is cut off after the first part: that is not all, so it is asked again', async (t) => {
+  const p = await half(t);
+  p.keep('assistant', 'The rest.');
+  p.h.fleet('idle');
+  const s = p.h.streams.findLast((x) => !x.onopen); s.readyState = 1;
+  for (const r of p.rows.slice(0, 2)) s.dispatchEvent(new MessageEvent('message', {data: JSON.stringify(r)}));
+  s.readyState = 2; s.onerror();
+  once(p, 20_000);
+});
+test('a message from the phone is stored under the answer and gets no turn of its own, and the ask is cut off after it: the answer is told all the same', async (t) => {
+  const p = await half(t);
+  p.keep('assistant', 'The rest.'); p.keep('user', 'And that one');
+  p.h.fleet('idle');
+  const s = p.h.streams.findLast((x) => !x.onopen); s.readyState = 1;
+  for (const r of p.rows) s.dispatchEvent(new MessageEvent('message', {data: JSON.stringify(r)}));
+  s.readyState = 2; s.onerror();
+  once(p, 20_000);
+});
 test('a page with no randomUUID (plain http, not localhost): a message goes, and a tool with no id is named', async (t) => {
   const own = Object.getOwnPropertyDescriptor(crypto, 'randomUUID') ?? {value: crypto.randomUUID, configurable: true, writable: true};
   Object.defineProperty(crypto, 'randomUUID', {value: undefined, configurable: true});

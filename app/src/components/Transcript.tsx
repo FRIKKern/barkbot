@@ -16,7 +16,7 @@ import {QuoteSelection} from './QuoteSelection'
 import {followEnd, goesUp} from '../chat/scroll-end'
 import {keep, keptAt, keyOf, rowOf, topOf, type Kept} from '../chat/scroll-kept'
 import {firstUnseen, heardLive, markSeen, markSeenAt, seenAt, seenSeq} from '../chat/seen'
-import {once, statusLine} from '../chat/status-line'
+import {once, remember, statusLine, type Memory} from '../chat/status-line'
 import {cancelCentering, onMatch, onReveal, showRow} from './reveal'
 import {toBox} from './toFind'
 import {bringIn, bringInDrawn, oneMessage, standOnNewest} from './oneMessage'
@@ -448,14 +448,10 @@ export function Transcript({bot, startedAt, bubbles, working, awaited, error, ad
   // page's own) or another conversation opens. `placed`: the opening scroll is settled.
   const own = bubbles.filter((b) => b.role === 'user' && b.key.startsWith('local-')).length
   // `turned`: this page saw a turn of this conversation (Working or a question): the status line's reply is then news (status-line.ts).
-  const mark = useRef<{place?: string; seen: number | null; watched: number | null; at: number; own: number; key: string | null; placed: boolean; turned: boolean; going?: string; old?: string; told?: string; telling?: boolean} | null>(null)
+  const mark = useRef<Memory & {place?: string; seen: number | null; watched: number | null; own: number; key: string | null; placed: boolean} | null>(null)
   if (!mark.current || mark.current.place !== place) mark.current = {place, seen: live && place ? seenSeq(place) : null, watched: live && place ? seenAt(place) : null, at: Date.now(), own, key: null, placed: false, turned: false}
   const m = mark.current
-  if (ask || (working && !working.leaving && !working.ended)) m.turned = true
-  // A message on its way (`going`) may leave again: what stood above it at Enter is then no new reply (status-line.ts).
-  // Not while the bot is at work: what it has said so far has been told to nobody, and its end is news.
-  if (going && going !== m.going && !awaited && !(working && !working.leaving && !working.ended)) m.old = newest?.key
-  m.going = going
+  remember(m, {ask, working, bubbles})
   if (own > m.own) m.seen = null
   m.key = m.seen === null ? null : (m.key ?? firstUnseen(bubbles, m.seen, m.at, m.watched))
   const latest = useRef(bubbles)
