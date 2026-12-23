@@ -39,7 +39,9 @@ async function drive({ check, ev, open, base, click, until, windowFocus, page, p
   });
   const fitted = await (async () => { await ev(() => document.activeElement?.blur()); for (let i = 0; i < 30; i++) { await tab(); await settled(); const s = await stop(); if (s?.tag === 'IMG') return s; } return null; })();
   check('the picture viewer: a blue picture that fills the stage has its ring whole, clear of the picture', full && !!fitted && !wrong([fitted], BLUE).length, fitted);
-  // A tall picture and a wide low one, fitted, then stepped up: the ring's layer is the stage, and Tab moves nothing.
+  // A tall picture and a wide low one, fitted, then stepped up: the ring's layer is the stage, and Tab moves nothing. They
+  // are larger than the stage, so the app makes them controls itself. By srcset: Viewer.tsx measures the address it shows, and
+  // takes the role away from a picture under another src.
   const stood = () => ev(() => {
     const st = document.querySelector('.viewer-stage'), i = st.querySelector('img').getBoundingClientRect(), s = st.getBoundingClientRect(), c = getComputedStyle(st, '::after'), r = (v) => Math.round(v * 10) / 10;
     return { picture: [i.x, i.y, i.width, i.height].map(r), stage: [s.width, s.height].map(r), layer: c.content === 'none' ? null : [r(parseFloat(c.width)), r(parseFloat(c.height))], scrolls: [st.scrollWidth, st.scrollHeight] };
@@ -52,9 +54,9 @@ async function drive({ check, ev, open, base, click, until, windowFocus, page, p
         await open(`${base}/gate/oracle-picture-viewer`); await windowFocus(true); await settled();
         await ev(async ([w, h, c]) => {
           const v = Object.assign(document.createElement('canvas'), { width: w, height: h }), g = v.getContext('2d'), i = document.querySelector('.viewer-stage > img');
-          g.fillStyle = c; g.fillRect(0, 0, w, h); await new Promise((ok) => { i.addEventListener('load', ok, { once: true }); i.src = v.toDataURL(); });
-          i.setAttribute('role', 'button'); i.tabIndex = 0; // as Viewer.tsx makes a picture larger than its stage
+          g.fillStyle = c; g.fillRect(0, 0, w, h); await new Promise((ok) => { i.addEventListener('load', ok, { once: true }); i.srcset = v.toDataURL(); });
         }, [w, h, BLUE]);
+        await until(() => ev(() => document.querySelector('.viewer-stage > img')?.getAttribute('role') === 'button'), 5000, 'the picture as a control').catch(() => {});
         await settled();
         for (const [name, steps] of [['fitted', 0], ['stepped up', 3]]) {
           await ev(() => document.activeElement?.blur());
