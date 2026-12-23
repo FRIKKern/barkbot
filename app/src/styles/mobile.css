@@ -28,6 +28,6 @@
    is a sheet over the whole conversation instead, Close at its top right (scripts/lib/panel-phone.mjs).
    600 and up keep the narrow panel's look (details.css). */
 @media (max-width: 599.98px) {
-  .app[data-narrow-open] .details { --ground: var(--bg); position: fixed; inset: 0; z-index: 10; width: 100%; background: var(--bg); transition: none; }
+  .app[data-narrow-open] .details { --ground: var(--bg); position: fixed; inset: 0; z-index: 10; width: 100%; background: var(--bg); box-shadow: none; transition: none; }
   .app[data-narrow-open] .details-head, .app[data-narrow-open] .details-body { width: 100%; }
 }

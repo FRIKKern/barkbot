@@ -6,7 +6,7 @@
 // Grok 1.11.1 (decision 0014): Voice chat is one row, Voice, a button reading the voice's name that opens
 // the Voice window: speed, voices and language in one place.
 import {createPortal} from 'react-dom'
-import {useContext, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type MouseEvent, type PointerEvent, type RefObject, type CSSProperties} from 'react'
+import {useCallback, useContext, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type MouseEvent, type PointerEvent, type RefObject, type CSSProperties} from 'react'
 import type {Scene} from './Shell'
 import type {Bubble} from '../chat/useConversation'
 import type {StoredWord} from '../chat/stored-known'
@@ -173,8 +173,12 @@ export function Details({scene, name, between, onRename, onClose, covered, onGea
   // pressed. What the oracle does here was not recorded.
   const body = useRef<HTMLDivElement>(null)
   useLayoutEffect(() => {
+    const seen = body.current && barWidth(body.current, '--bar')
+    return () => seen?.disconnect()
+  }, [])
+  useLayoutEffect(() => {
     const b = body.current
-    if (b) b.scrollTop = Math.min(b.scrollTop, (b.firstElementChild as HTMLElement).offsetHeight)
+    if (b) b.scrollTop = Math.min(b.scrollTop, b.querySelector<HTMLElement>('.who')?.offsetHeight ?? 0)
   }, [library])
   const [routineNoted, setRoutineNoted] = useState(false)
   const tabKey = (e: KeyboardEvent<HTMLDivElement>) => {
@@ -188,7 +192,14 @@ export function Details({scene, name, between, onRename, onClose, covered, onGea
   }
   // Library's arrows: Down in the search field moves to the first match; Up and Down walk the items
   // (a disabled one is skipped), and Up from the first goes back to the field, its words kept.
-  const list = useRef<HTMLUListElement>(null)
+  const list = useRef<HTMLUListElement | null>(null)
+  // The list scrolls in itself in an ordinary window, so its bar is measured too. It is there only while it has an item.
+  const listBar = useRef<ResizeObserver | null>(null)
+  const listRef = useCallback((el: HTMLUListElement | null) => {
+    list.current = el
+    listBar.current?.disconnect()
+    listBar.current = el && barWidth(el, '--own-bar')
+  }, [])
   const items = () => [...(list.current?.querySelectorAll<HTMLButtonElement>('.library-item:not(:disabled)') ?? [])]
   const listKey = (e: KeyboardEvent<HTMLUListElement>) => {
     if ((e.key !== 'ArrowDown' && e.key !== 'ArrowUp') || e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return
@@ -325,7 +336,7 @@ export function Details({scene, name, between, onRename, onClose, covered, onGea
                   </div>
                 )
               return (
-                <ul ref={list} className="library-items" onKeyDown={listKey}>
+                <ul ref={listRef} className="library-items" onKeyDown={listKey}>
                   {shown.map((it) => {
                     // A web link is a link: it opens its page in a new tab, and the list's arrows walk it as a row.
                     if (it.href)
@@ -561,6 +572,14 @@ function KindFilter({kind, onPick}: {kind: Kind; onPick: (k: Kind) => void}) {
 // lands (no select-all). Enter saves and leaves the field (focus on body); Escape puts the old
 // name back and leaves it; a click elsewhere saves (focus goes where the click went). An empty
 // name, or one of only invisible characters (blankName), is never saved: the old one comes back.
+// The width a box's scroll bar takes, kept in `name` on it (details.css): its inside changes as the bar comes or goes, seen
+// before it is drawn.
+function barWidth(box: HTMLElement, name: string): ResizeObserver {
+  const seen = new ResizeObserver(() => box.style.setProperty(name, `${box.offsetWidth - box.clientWidth}px`))
+  seen.observe(box)
+  return seen
+}
+
 function BotName({name, readOnly, onRename}: {name: string; readOnly?: boolean; onRename?: (name: string) => void}) {
   const [draft, setDraft] = useState(name)
   const cancelled = useRef(false)

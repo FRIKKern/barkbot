@@ -999,3 +999,15 @@ test('why it did not go this time is not all, when an earlier try of it may have
   assert.equal(doubted(may, LOOK, E), LOOK);
   assert.equal(doubted(may, null, E), null);
 });
+
+test('a browser with no randomUUID (a page on plain http, not localhost): ids are still made, each its own and of the same kind', async () => {
+  const { newId } = await page(), own = Object.getOwnPropertyDescriptor(crypto, 'randomUUID');
+  Object.defineProperty(crypto, 'randomUUID', { value: undefined, configurable: true });
+  try {
+    const ids = Array.from({ length: 200 }, newId);
+    assert.equal(new Set(ids).size, 200);
+    for (const id of ids) assert.match(id, /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/);
+  } finally {
+    if (own) Object.defineProperty(crypto, 'randomUUID', own); else delete crypto.randomUUID;
+  }
+});

@@ -94,6 +94,7 @@
 .ca-connect > span > span { display: flex; align-items: center; }
 
 /* ── Avatar editor: under the avatar, centred on it ── */
+/* --at: 6 under the avatar, wherever the panel is scrolled to, and higher in a low window (Views.tsx). */
 .avatar-editor { --at: 138px; right: 11.5px; top: var(--at); max-height: calc(100dvh - var(--at) - 8px); display: flex; flex-direction: column; width: 297px; border: 0.5px solid var(--wash-06); font-size: 13px; letter-spacing: normal; }
 .avatar-head { flex: none; height: 42.5px; padding: 8px; display: flex; align-items: flex-start; justify-content: space-between; }
 .avatar-tabs { display: flex; gap: 2px; }
@@ -102,8 +103,7 @@
 .avatar-reset { height: 22px; margin-top: 2px; padding: 0 8px; border: 1px solid transparent; border-radius: 8px; color: var(--ink-66); }
 .avatar-actions { display: flex; gap: 2px; }
 .avatar-body { min-height: 0; padding: 12px; overflow: hidden auto; scrollbar-width: thin; }
-/* In a low window (ours) its looks scroll, and in one lower still it starts at the top, over the avatar, for their sake. */
-@media (max-height: 420px) { .avatar-editor { --at: 8px; } }
+/* In a low window (ours) it goes up over the avatar as far as it must, and in one lower still its looks scroll. */
 .avatar-failed { margin: 8px 0 0; color: var(--ink-66); }
 /* A look's Try again (chat/look-again.ts), while its try runs: as Send again's and Listen again's. */
 .look-again[aria-disabled='true'] { cursor: progress; text-decoration: none; }

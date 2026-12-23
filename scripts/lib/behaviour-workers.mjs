@@ -16,7 +16,7 @@
 // worker runs on the state the ungated setup leaves, as under gate-fast's --only (scripts/gate-fast.mjs).
 //
 // How many workers: --workers <n> or BEHAVIOUR_WORKERS=<n>; else GATE_FAST_WORKERS under the gate-fast workflow
-// (its behaviour job) and 1 anywhere else (gate-a on main and a run by hand keep the one in-order run). Fewer when
+// (its behaviour job) and 1 anywhere else (a run by hand keeps the one in-order run; gate-a on main asks for 3). Fewer when
 // the rules picked would give a worker less than MIN_SHARD_S of rules: each pays the setup again.
 // Back to one run, one rule after another: BEHAVIOUR_WORKERS=1 (or --workers 1), or GATE_FAST_WORKERS = 1 here.
 //
