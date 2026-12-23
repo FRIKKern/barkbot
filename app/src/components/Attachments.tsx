@@ -10,8 +10,8 @@ import {numberSame} from './fileNumbers'
 
 /** A picture waiting: its own id from when it was put there (every pasted one is called image.png), its name, its bytes as
  *  base64 for the send, and what draws its thumbnail. `ref`: one the conversation already holds, by Barkpark's id (the
- *  picture viewer's): it goes by that, and has no bytes here. */
-export type Picture = {id?: string; name: string; data: string; src?: string; ref?: string}
+ *  picture viewer's): it goes by that, and has no bytes here. `of`: that conversation; in another there is no such picture. */
+export type Picture = {id?: string; name: string; data: string; src?: string; ref?: string; of?: string}
 /** A text file or PDF waiting, by name and size, and its bytes as base64 for the send (a gate scene's has none). */
 export type WaitingFile = {id?: string; name: string; size: string; data?: string}
 

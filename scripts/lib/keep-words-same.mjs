@@ -24,12 +24,19 @@
 //     words are there.
 //  o. a message that failed while another bot was open, beside words left in the box: read back, and the box emptied, its
 //     tile says Draft no more.
+//  p. one message in two tabs, Enter in both, and the first ends with an unknown outcome: the second does not go by
+//     itself; both boxes have the words, and say to look first. What is noted of its tries for both tabs holds no words, and
+//     notes a day old are gone.
 import { hands } from './keep-words.mjs';
 
 const DOT = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==';
 const picture = (tail) => ({ name: 'image.png', type: 'image/png', b64: Buffer.concat([Buffer.from(DOT, 'base64'), Buffer.from(tail)]).toString('base64') });
 const A = picture('one'), B = picture('two');
 const src = (p) => `data:image/png;base64,${p.b64}`;
+
+/** What is noted of messages' tries ([key, note] each): the send key and what came of it, and nothing the person wrote. Also
+ *  read of what the real modules store (outbox.test.mjs), so it cannot be right only here. */
+export const notesHoldNoWords = (kept, words) => kept?.length > 0 && !JSON.stringify(kept).includes(words) && kept.every(([, v]) => Object.keys(v).sort().join() === 'at,sends' && v.sends.length > 0 && v.sends.every((t) => t.key && t.how && Object.keys(t).every((x) => ['id', 'key', 'to', 'at', 'how', 'next', 'files'].includes(x))));
 
 export async function keepWordsSame(rule) {
   const { check, precondition, ev, base, until, wait, key, page, stub, rec, hostId, first, second, connect, chromeJson } = rule;
@@ -235,6 +242,31 @@ export async function keepWordsSame(rule) {
       check('one message that failed, in the boxes of two tabs, and sent from both at once: it ran once, and stands in neither', seen.prompt === 'once from two tabs' && stub.sent.length === sJ + 1 && gone.prompt === '' && goneToo.prompt === '' && !(await state()).prompt && !(await look()).prompt, { seen, sent: stub.sent.slice(sJ), gone: gone.prompt, goneToo });
     });
 
+    // p.
+    stub.failSend = true;
+    await write('one try is enough'); await focus(); await key('Enter');
+    await settle((s) => s.prompt !== '');
+    stub.failSend = false;
+    await wait(300);
+    const notes = (old) => ev((old) => new Promise((ok) => { const r = indexedDB.open('barkbot-tries', 1); r.onupgradeneeded = () => r.result.createObjectStore('waiting'); r.onsuccess = () => { const t = r.result.transaction('waiting', 'readwrite'), s = t.objectStore('waiting'), all = []; if (old) s.put({ sends: [], at: Date.now() - 25 * 3600_000 }, 'old'); const c = s.openCursor(); c.onsuccess = () => { if (!c.result) return; all.push([c.result.key, c.result.value]); c.result.continue(); }; t.oncomplete = () => { r.result.close(); ok(all); }; }; r.onerror = () => ok(null); }), old);
+    const planted = await notes(true); // before the second tab opens: its page clears the old ones, 10 s after its box has what was kept
+    await tab(async (two, look, is) => {
+      const seen = await is((s) => s.prompt === 'one try is enough');
+      const sP = stub.sent.length;
+      stub.afterTake = { status: 500, body: { error: { code: 'internal_error', message: 'Internal server error' } } };
+      const enter = (t) => t(() => document.querySelector('.composer button[aria-label="Send message"]')?.click());
+      await Promise.all([enter(ev), enter((f) => two.evaluate(f))]);
+      await wait(2500);
+      const mine = await settle((s) => s.prompt !== ''), theirs = await is((s) => s.prompt !== '');
+      stub.afterTake = null;
+      check('one message in two tabs, sent from both at once, the first with an unknown outcome: it goes once, and both boxes have the words and say to look first', seen.prompt === 'one try is enough' && stub.sent.length === sP + 1 && [mine, theirs].every((s) => s.prompt === 'one try is enough' && LOOK.test(s.line ?? '') && !SAFE.test(s.line ?? '')), { sent: stub.sent.slice(sP), mine: [mine.prompt, mine.line], theirs: [theirs.prompt, theirs.line] });
+      const cleared = async () => { const all = await notes(false); return !!all && !all.some(([k]) => k === 'old'); };
+      await until(cleared, 20000, 'the note a day old is gone').catch(() => {});
+      const kept = await notes(false);
+      check('what is noted of its tries for both tabs: the send key and the outcome, no words, and the note a day old is gone', planted?.some(([k]) => k === 'old') && notesHoldNoWords(kept, 'one try is enough') && !kept.some(([k]) => k === 'old'), kept);
+    });
+    await clear();
+
     // k.
     await go(first);
     await write('words with no room for them'); await wait(400);
@@ -317,7 +349,7 @@ export async function keepWordsSame(rule) {
   } finally {
     stub.slow.clear(); stub.slowNew = false;
     stub.prefs.delete(`barkbot.bot.${NEW.id}`); if (was.ids) stub.prefs.set('barkbot.bots', was.ids); stub.sessions = was.sessions;
-    stub.holdSend = false; stub.holdDrop = false; stub.holdTake = false; stub.dropAnswer = false; stub.failSend = false; stub.heldSends.splice(0).forEach((answer) => answer());
+    stub.holdSend = false; stub.holdDrop = false; stub.holdTake = false; stub.dropAnswer = false; stub.failSend = false; stub.afterTake = null; stub.heldSends.splice(0).forEach((answer) => answer());
     await forget();
     for (const [id, r] of kept) if (r) stub.rowsBy.set(id, r); else stub.rowsBy.delete(id);
   }

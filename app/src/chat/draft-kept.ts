@@ -5,8 +5,8 @@
 import * as outbox from './outbox'
 import type {Draft, Lines} from './outbox'
 import {keepWords, markWaiting, readWords} from './drafts'
-import {before, hashOf, noted, taken} from './sent-notes'
-import {keepWaiting, readWaiting} from './waiting-kept'
+import {before, hashOf, noted, notedAt, taken} from './sent-notes'
+import {keepWaiting, readOut, readWaiting} from './waiting-kept'
 
 const STUCK_MS = 2000
 const idKey = (botId: string) => `barkbot.draftid.${botId}`
@@ -52,6 +52,9 @@ async function stored(botId: string): Promise<Draft> {
     ours.set(botId, n.id)
     return {...d, id: n.id, line}
   }
+  // Its words are still here, and its files have just left with it from another tab: it is that message.
+  const out = typeof n?.id === 'string' && n.id ? await readOut(n.id) : null
+  if (out && n?.of === just({...d, ...out})) return had(botId, {...d, ...out}), ours.set(botId, n.id as string), {...d, ...out, id: n.id as string, line}
   const fresh = {...d, id: outbox.newId(), line: outbox.mayHaveGone(line) ? line : undefined}
   keepId(botId, fresh) // so the next tab reads the same one
   return fresh
@@ -74,8 +77,10 @@ async function write(botId: string, lines: Lines): Promise<boolean> {
   const words = whole()
   // A box with no words forgets its own, not what another tab has written for the bot since.
   const theirs = !words.text && !!keptId(botId)?.id && keptId(botId)!.id !== ours.get(botId)
+  // Emptied, the words go first: words with no id would be another message to a tab that reads them in between.
+  const gone = !theirs && !words.text && keepWords(botId, '')
   if (!theirs) keepId(botId, words)
-  const ok = theirs || keepWords(botId, words.text)
+  const ok = theirs || gone || keepWords(botId, words.text)
   await outbox.moved(botId)
   const all = whole()
   if (!theirs && idsOf(all) !== idsOf(words)) keepId(botId, {...all, text: words.text})
@@ -134,8 +139,13 @@ export const load = (botId: string, session: string | null, start: Draft | undef
     const went = !!draft.id && taken(draft.id), said = draft.line
     if (went) draft = outbox.EMPTY
     // It may have gone, and what was known of it is lost (a full store), or an earlier BarkBot sent it.
-    else if (draft.id && !draft.line && (noted(draft.id) || before(session, draft.text))) draft = {...draft, line: lines.beside(lines.maybe)}
+    else if (draft.id && !draft.line && (noted(draft.id) || before(session, draft.text))) draft = {...draft, line: lines.beside(lines.maybe)}, outbox.toldOf(draft.id)
+    // Its line says so already, of the try that was noted.
+    else if (draft.id && noted(draft.id) && outbox.mayHaveGone(draft.line) && lines.beside(draft.line!) === draft.line) outbox.toldOf(draft.id, notedAt(draft.id))
     const left = await outbox.left(botId, session, lines, draft.id, start?.id)
+    // Pictures only another conversation has. A message the draft is of has let go of its own (`left`), and is found by its id.
+    const away = left.some((l) => l.out.id === draft.id) ? [] : outbox.elsewhere(draft.pictures, session)
+    if (away.length) draft = {...draft, id: outbox.newId(), pictures: draft.pictures.filter((p) => !away.includes(p)), line: `${draft.line ? lines.beside(draft.line) : ''}${outbox.missing(away.map((p) => p.name))}`.trim()}
     const {merged, ...all} = outbox.join(left, draft, lines.beside)
     if (!me.open()) return show(null)
     const any = has(all)
@@ -145,6 +155,7 @@ export const load = (botId: string, session: string | null, start: Draft | undef
       return show(any ? all : null)
     }
     const typed = now.get(botId)
+    if (any) outbox.wasKept(all.id)
     if (any) now.set(botId, all), found.set(botId, all)
     const same = left.find((l) => l.out.id === all.id)
     if (same && outbox.isMine(same.out)) outbox.box(same.out, all.line ?? same.line)
@@ -158,7 +169,8 @@ export const load = (botId: string, session: string | null, start: Draft | undef
     }
     if (!any) now.set(botId, typed ?? outbox.EMPTY)
     const kept = write(botId, lines)
-    outbox.changed(botId, all.id, kept)
+    // One that came back to the box while this was read is not in it: the box itself tells of that.
+    outbox.changed(botId, all.id, kept, merged)
     show(any ? all : null)
     // The next tab reads it whole, but does not wait for a store that is stuck.
     await Promise.race([kept, new Promise((r) => setTimeout(r, STUCK_MS))])

@@ -47,7 +47,7 @@ async function open(t, more = {}) {
   await draw();
   return {
     line: () => v.all.find((x) => x.props?.role === 'alert')?.props.children ?? null,
-    sent, held, returned, editor, draw, soon: p.soon, take: (id) => own.take(id),
+    sent, held, returned, editor, draw, soon: p.soon, early: box.early, take: (id) => own.take(id),
     type: async (text) => { editor.innerText = text; prompt().onInput({currentTarget: editor, nativeEvent: {}}); await draw(); },
     /** Enter; `early` comes before the box is drawn again. */
     enter: async (early) => { prompt().onKeyDown({key: 'Enter', nativeEvent: {}, preventDefault() {}, currentTarget: editor}); early?.(); await draw(); },
@@ -190,6 +190,12 @@ test('one stands in the box, another has come and is not drawn yet, and the firs
   assert.equal(h.take(h.sent[0].id), false);
   await h.draw();
   assert.deepEqual(words(h.editor.innerText), ['one', 'two']);
+});
+test('one back alone is still itself when the page is drawn once more before its words are', async (t) => {
+  const h = await open(t);
+  await h.ask('one');
+  h.sent[0].no(SAFE); await h.soon(); h.early(); await h.draw();
+  assert.deepEqual([h.held.at(-1).id, h.line()], [h.sent[0].id, SAFE]);
 });
 test('one answered before the emptied box is drawn is still that message: it leaves the box when it went after all, and changed it is another', async (t) => {
   for (const change of [false, true]) {

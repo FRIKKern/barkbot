@@ -8,14 +8,18 @@ import {registerHooks, stripTypeScriptTypes} from 'node:module';
 // runs as a mounted component: an effect runs after its render when its deps changed, its cleanup first.
 export const REACT = `
   let slots = []
-  let index = 0, effects = []
+  let index = 0, effects = [], early = false
   const same = (a, b) => !!a && !!b && a.length === b.length && a.every((x, i) => Object.is(x, b[i]))
   export function reset() { for (const s of slots) s?.cleanup?.(); slots = [] }
   export function render(f) { index = 0; effects = []; const out = f(); for (const run of effects) run(); return out }
+  // Drawn once more with what it had, before what was set since is drawn: a drawing React may make in between.
+  export function drawnEarly(f) { early = true; try { index = 0; effects = []; return f() } finally { early = false } }
   export function useState(initial) {
     const i = index++
     if (!(i in slots)) { const box = {value: typeof initial === 'function' ? initial() : initial}; box.set = (v) => { box.value = typeof v === 'function' ? v(box.value) : v }; slots[i] = box }
-    return [slots[i].value, slots[i].set]
+    const box = slots[i]
+    if (!early || !('drawn' in box)) box.drawn = box.value
+    return [box.drawn, box.set]
   }
   export function useRef(v) { const i = index++; if (!(i in slots)) slots[i] = {current: v}; return slots[i] }
   export function useCallback(f, deps) { const i = index++; if (!(i in slots) || !same(slots[i].deps, deps)) slots[i] = {f, deps}; return slots[i].f }
