@@ -70,14 +70,14 @@ export async function panelBottom({ check, precondition, ev, open, base, page, m
     // From a fresh start each: nothing before it can have let go.
     const alone = [];
     for (const what of ['the message box growing', 'its edge dragged out']) { await load(1040); await CHANGES.find(([w]) => w === what)[1](); alone.push([what, await look()]); }
-    check('at its end from a fresh start, the conversation stays there as the message box grows and as the edge is dragged', alone[0][1].high < first.high - 150 && alone.every(([, l]) => l.gap < 2 && !l.jump && l.jumped === 0), alone);
+    check('at its end from a fresh start, the conversation stays there as the message box grows and as the edge is dragged', alone[0][1].high < first.high - 150 && alone[1][1].wide < first.wide - 40 && alone.every(([, l]) => l.gap < 2 && !l.jump && l.jumped === 0), alone);
     await load(1040);
     const end = [];
     for (const [what, change] of CHANGES) { await change(); end.push([what, await look()]); }
     await ev(() => { document.querySelector('.transcript [data-key]').style.paddingBottom = '140px'; });
     end.push(['something above grown late', await look()]);
     const wide = (l) => Object.fromEntries(l)['the panel closed'].wide - first.wide;
-    check('at its end, the conversation stays there through each change, and Jump to latest is not drawn on any frame', wide(end) > 100 && end.every(([, l]) => l.gap < 2 && !l.jump) && end.at(-1)[1].jumped === 0, end);
+    check('at its end, the conversation stays there through each change, and Jump to latest is not drawn on any frame', wide(end) > 100 && Object.fromEntries(end)['its edge dragged out'].wide < first.wide - 40 && end.every(([, l]) => l.gap < 2 && !l.jump) && end.at(-1)[1].jumped === 0, end);
 
     await load(1040);
     const [x, y] = await middle('.transcript');
@@ -99,6 +99,32 @@ export async function panelBottom({ check, precondition, ev, open, base, page, m
       ups.push([`${way} ${ms}`, await look()]);
     }
     check('one who turns the wheel up as the panel closes or opens is let go and not pulled back: in the same frame, 16, 33 and 60 ms after', ups.every(([what, l]) => l.jump && l.gap > 300 && l.panel === (what.startsWith('opens') ? 'open' : 'closed')), ups);
+
+    // Back at the end after the conversation has grown, by hand and by Jump to latest, one step up is a step up.
+    const wheel = (deltaY) => page.send('Input.dispatchMouseEvent', { type: 'mouseWheel', x, y, deltaX: 0, deltaY });
+    const gapNow = () => ev(() => { const el = document.querySelector('.transcript'); return Math.round(el.scrollHeight - el.scrollTop - el.clientHeight); });
+    const again = [];
+    for (const how of ['by hand', 'Jump to latest, reduced motion']) {
+      await motion(how === 'by hand' ? 'no-preference' : 'reduce'); await load(1040); await mouse('mouseMoved', x, y);
+      await wheel(-600); await until(async () => (await gapNow()) > 400, 3000, 'the wheel up').catch(() => {});
+      await ev(() => { for (let n = 0; n < 8; n++) window.__grow(); }); const grown = await look();
+      if (how === 'by hand') await ev(() => { const el = document.querySelector('.transcript'); el.scrollTop = el.scrollHeight; }); else { await click('button[aria-label="Jump to latest"]'); await mouse('mouseMoved', x, y); }
+      const back = await look();
+      await wheel(-120); await wait(500); again.push([how, grown, back, await look()]);
+    }
+    await motion('no-preference');
+    check('back at the end after the conversation has grown, by hand and by Jump to latest, one step up is not undone', again.every(([, grown, back, l]) => grown.gap > 750 && back.gap < 2 && !back.jump && Math.abs(l.gap - 120) <= 2 && l.jump), again);
+
+    // The wheel turned up in the middle of Jump to latest: they stay where they turned. `mid`: how far was left just then.
+    let turned = null;
+    for (let n = 0; n < 5 && !(turned?.mid > 300); n++) {
+      await load(1040); await mouse('mouseMoved', x, y);
+      await ev(() => { document.querySelector('.transcript').scrollTop -= 3000; }); await look();
+      await ev(() => { const el = document.querySelector('.transcript'); window.__mid = null; el.addEventListener('wheel', () => { window.__mid ??= Math.round(el.scrollHeight - el.scrollTop - el.clientHeight); }, { capture: true, passive: true }); });
+      await Promise.all([ev(() => document.querySelector('button[aria-label="Jump to latest"]').click()), wait(40 * n).then(() => wheel(-120))]);
+      await wait(1200); turned = { tries: n + 1, mid: await ev(() => window.__mid), after: await look() };
+    }
+    check('the wheel turned up in the middle of Jump to latest stops it there, not at the end', turned.mid > 300 && turned.mid < 2990 && turned.after.gap > 200 && turned.after.jump, turned);
 
     // Scrolled up, and a message of their own within 100 ms, with the panel still and as it moves: the message is in sight on
     // the very next frame, and the conversation stands at its end.
