@@ -9,7 +9,7 @@
 // is let go and not pulled back; which message they then see is the browser's doing, and on a slow machine not always the
 // one they had. A message they send brings them to the end at once.
 // Jump to latest is stopped by a hand that goes up or a finger that moves, not by a second tap, by Space or by a wheel that
-// spins on down with a small step up in it: then it still comes to the end.
+// spins on down with a small step up in it: then it still comes to the end. Find's next match stops it too, and stays in sight.
 // Held on the real Shell and Transcript with made-up messages, drawn on the dev server's page by its own React, with the
 // panel's own motion. No server and no bot. Read when nothing slides; `jumped` counts frames that drew Jump to latest.
 export async function panelBottom({ check, precondition, ev, open, base, page, mouse, until, wait, windowFocus }) {
@@ -168,18 +168,24 @@ export async function panelBottom({ check, precondition, ev, open, base, page, m
     // stopped by it would not be at the end by itself.
     const key = async (shift) => { const more = { key: ' ', code: 'Space', windowsVirtualKeyCode: 32, modifiers: shift ? 8 : 0 }; await page.send('Input.dispatchKeyEvent', { type: 'keyDown', text: ' ', ...more }); await page.send('Input.dispatchKeyEvent', { type: 'keyUp', ...more }); };
     const touch = (type, at) => page.send('Input.dispatchTouchEvent', { type, touchPoints: at ? [{ x: at[0], y: at[1] }] : [] });
+    const chord = async (k, code) => { const modifiers = (await ev(() => /Mac|iPhone|iPad/.test(navigator.platform))) ? 4 : 2; for (const type of ['rawKeyDown', 'keyUp']) await page.send('Input.dispatchKeyEvent', { type, key: k, code, windowsVirtualKeyCode: k.toUpperCase().charCodeAt(0), modifiers }); };
+    // Find, with its first match shown before the jump: the next one is far up, or just below the first and in sight or nearly.
+    const find = async (words) => { await chord('f', 'KeyF'); await until(() => ev(() => !!document.activeElement?.closest('.find-bar')), 3000, 'the find field'); await page.send('Input.insertText', { text: words }); await until(() => ev(() => /^1 of /.test(document.querySelector('.find-count')?.textContent ?? '')), 3000, 'the first match'); };
+    const nextMatch = { stays: true, hand: () => chord('g', 'KeyG') };
     const HANDS = {
-      'a second tap': async (at) => { await touch('touchStart', at); await touch('touchEnd'); },
-      'a finger that moves': async (at) => { await touch('touchStart', at); for (let n = 1; n <= 6; n++) await touch('touchMove', [at[0], at[1] + n * 12]); await touch('touchEnd'); },
-      Space: () => key(false), 'Shift and Space': () => key(true),
-      'a wheel spinning down': async () => { for (const by of [4, 4, -2, 4, 4, -2, 4]) await wheel(by); },
+      'a second tap': { fingers: true, hand: async (at) => { await touch('touchStart', at); await touch('touchEnd'); } },
+      'a finger that moves': { fingers: true, stays: true, hand: async (at) => { await touch('touchStart', at); for (let n = 1; n <= 6; n++) await touch('touchMove', [at[0], at[1] + n * 12]); await touch('touchEnd'); } },
+      Space: { hand: () => key(false) }, 'Shift and Space': { stays: true, hand: () => key(true) },
+      'a wheel spinning down': { hand: async () => { for (const by of [4, 4, -2, 4, 4, -2, 4]) await wheel(by); } },
+      'up without a hand': { stays: true, hand: () => ev(() => { const el = document.querySelector('.transcript'); window.__mid = Math.round(el.scrollHeight - el.scrollTop - el.clientHeight); el.scrollTop -= 400; }) },
+      'the next match, far up': { ...nextMatch, words: 'Question 1' }, 'the next match, close by': { ...nextMatch, words: 'More words' },
     };
     const midway = {}, met = (t) => t?.mid > 1000 && t.mid < t.left - 50;
-    for (const [what, hand] of Object.entries(HANDS)) for (let n = 1; n <= 4 && !met(midway[what]); n++) {
-      const fingers = /tap|finger/.test(what);
+    for (const [what, { fingers, stays, words, hand }] of Object.entries(HANDS)) for (let n = 1; n <= 4 && !met(midway[what]); n++) {
       await load(1040); await mouse('mouseMoved', x, y);
       await wheel(-600); await until(async () => (await gapNow()) > 400, 3000, 'the wheel up').catch(() => {}); await look();
       const left = await ev(() => { const el = document.querySelector('.transcript'), high = el.scrollHeight; for (let k = 0; k < 90; k++) window.__grow(); return el.scrollHeight - high; }); await look();
+      if (words) { await find(words).catch(() => {}); await look(); }
       const at = await middle('button[aria-label="Jump to latest"]');
       if (fingers) await page.send('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 1 });
       try {
@@ -191,10 +197,13 @@ export async function panelBottom({ check, precondition, ev, open, base, page, m
         }), left);
         await hand(at);
         await wait(1800); midway[what] = { tries: n, left, ...(await ev(() => ({ mid: window.__mid, on: window.__on }))), after: await look() };
+        if (words) midway[what].found = await ev(() => { const r = [...(CSS.highlights?.get('find-current') ?? [])][0]?.getBoundingClientRect(), v = document.querySelector('.transcript').getBoundingClientRect(); return { count: document.querySelector('.find-count')?.textContent ?? null, inSight: !!r && r.height > 0 && r.top >= v.top && r.bottom <= v.bottom }; });
+        midway[what].held = met(midway[what]) && (stays ? midway[what].after.gap > 300 && midway[what].after.jump : midway[what].after.gap < 2 && !midway[what].after.jump) && (!words || (midway[what].found.inSight && /^2 of /.test(midway[what].found.count)));
       } finally { if (fingers) await page.send('Emulation.setTouchEmulationEnabled', { enabled: false }).catch(() => {}); }
     }
-    const lands = (t) => t.after.gap < 2 && !t.after.jump, stays = (t) => t.after.gap > 300 && t.after.jump;
-    check('in the middle of Jump to latest, a second tap, Space and a wheel spinning down with small steps up in it still come to the end; a finger that moves and Shift with Space stop it', Object.values(midway).every(met) && ['a second tap', 'Space', 'a wheel spinning down'].every((what) => lands(midway[what])) && ['a finger that moves', 'Shift and Space'].every((what) => stays(midway[what])), midway);
+    const held = (stays) => Object.keys(HANDS).filter((what) => !!HANDS[what].stays === stays).every((what) => midway[what]?.held);
+    check('in the middle of Jump to latest, a second tap, Space and a wheel spinning down with small steps up in it still come to the end', held(false), midway);
+    check('in the middle of Jump to latest, a finger that moves, Shift with Space, a move up without a hand and the next match in Find stop it, and the match stays in sight', held(true), midway);
 
     // Scrolled up, and a message of their own within 100 ms, with the panel still and as it moves: the message is in sight on
     // the very next frame, and the conversation stands at its end.

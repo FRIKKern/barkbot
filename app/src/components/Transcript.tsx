@@ -13,11 +13,11 @@ import {OwnText, web} from './OwnText'
 import {CodeBlock} from './CodeBlock'
 import {MessageActions, MessageMenu} from './MessageActions'
 import {QuoteSelection} from './QuoteSelection'
-import {LOOK, followEnd, goesUp} from '../chat/scroll-end'
+import {followEnd, goesUp} from '../chat/scroll-end'
 import {keep, keptAt, keyOf, rowOf, topOf, type Kept} from '../chat/scroll-kept'
 import {firstUnseen, heardLive, markSeen, markSeenAt, seenAt, seenSeq} from '../chat/seen'
 import {statusLine} from '../chat/status-line'
-import {cancelCentering, onReveal, showRow} from './reveal'
+import {cancelCentering, onMatch, onReveal, showRow} from './reveal'
 import {bringIn, bringInDrawn, oneMessage, standOnNewest} from './oneMessage'
 import {useLocalDay} from './useLocalDay'
 import {WorkFace} from './parts'
@@ -570,19 +570,8 @@ export function Transcript({bot, startedAt, bubbles: all, working, awaited, erro
     seen.current = bubbles.at(-1)?.key
     standOnNewest(el)
     el.scrollTo({top: el.scrollHeight - el.clientHeight, behavior: still ? 'auto' : 'smooth'})
-    arrive(el)
+    end.arrive(el, below, setAtEnd)
   }
-  // A jump that nobody stopped comes to the end, also when the browser has dropped its smooth scroll on the way.
-  const looking = useRef<ReturnType<typeof setTimeout>>(undefined)
-  const arrive = (el: HTMLDivElement) => {
-    clearTimeout(looking.current)
-    if (!end.jumping) return
-    if (end.stalled(el, below)) {
-      end.pin(el, below)
-      setAtEnd(end.settle(el, below))
-    } else looking.current = setTimeout(arrive, LOOK, el)
-  }
-  useEffect(() => () => clearTimeout(looking.current), [])
   // Somebody goes up in the middle of a jump: the browser would carry its smooth scroll on to the end, so it is stopped
   // where it is, as Show in conversation's is (reveal.ts), and they are let go there.
   const halt = (el: HTMLDivElement) => {
@@ -601,6 +590,18 @@ export function Transcript({bot, startedAt, bubbles: all, working, awaited, erro
         restore.current = null
         if (mark.current) mark.current.placed = true
         showRow(el, row)
+      }),
+    [],
+  )
+  // Find shows a match: a jump under way stops there, also when the match was in sight already. Scrolled to one, the end is let
+  // go of at once, unless the match stands at it: a reply that grows meanwhile takes nobody back.
+  useEffect(
+    () =>
+      onMatch((moved) => {
+        const el = box.current
+        if (!el || restore.current) return
+        if (end.jumping) halt(el)
+        else if (moved) setAtEnd(end.settle(el, below))
       }),
     [],
   )
@@ -684,10 +685,10 @@ export function Transcript({bot, startedAt, bubbles: all, working, awaited, erro
       m.placed = true
     }} onTouchMove={(e) => {
       end.touched()
-      if (end.fingerMoved(e.touches[0].clientY)) halt(e.currentTarget)
+      if (end.fingerMoved(e.targetTouches[0].clientY)) halt(e.currentTarget)
     }} onTouchStart={(e) => {
       end.touched()
-      end.fingerDown(e.touches[0].clientY)
+      end.fingerDown(e.targetTouches[0].clientY)
       restore.current = null
       m.placed = true
     }} onScroll={(e) => {
