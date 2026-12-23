@@ -8,6 +8,9 @@
 //   --page-ms <ms>   deadline for each browser operation (30000 by default)
 //   --workers <n>    run the rules in n workers side by side on this machine (lib/behaviour-workers.mjs); also
 //                    BEHAVIOUR_WORKERS=<n>. 3 under the gate-fast workflow, else 1; BEHAVIOUR_WORKERS=1 runs them in order
+//   --strict         the rules for sending and keeping messages (lib/message-rules.mjs) get no second try: one red is a red
+//   --rounds <n>     those rules only, 1 to 3 whole rounds spread over three workers, and strict
+//   --red <file>     on a red, the names of the rules that failed, one per line
 //
 // Exits 1 if any rule fails. A precondition that does not hold (then nothing was measured) is a red too: in a rule file
 // that rule's own, and the rules after it still run (retry); anywhere else it ends the run.
@@ -464,14 +467,19 @@ import { askDetail } from './lib/ask-detail.mjs';
 import { askDiff } from './lib/ask-diff.mjs';
 import { askAnsweredCard } from './lib/ask-answered-card.mjs';
 import { assertBrowserAllowed } from './lib/no-browser.mjs';
-import { workerCount, ruleUnits, planShards, loadWeights, runWorkers } from './lib/behaviour-workers.mjs';
+import { workerCount, ruleUnits, planShards, roundShards, loadWeights, runWorkers } from './lib/behaviour-workers.mjs';
+import { MESSAGE_RULES } from './lib/message-rules.mjs';
 
-const { opt } = gateArgs(process.argv.slice(2), {
-  name: 'node scripts/behaviour.mjs', values: ['only', 'url', 'flaky', 'times'], numbers: ['page-ms', 'workers'],
+const { has, opt } = gateArgs(process.argv.slice(2), {
+  name: 'node scripts/behaviour.mjs', flags: ['strict'], values: ['only', 'url', 'flaky', 'times', 'red'], numbers: ['page-ms', 'workers', 'rounds'],
 });
 const pageMs = Number(opt('page-ms') ?? 30000);
 if (pageMs < 1 || pageMs > 2147483647) {
   console.error('Behaviour: --page-ms must be between 1 and 2147483647');
+  process.exit(2);
+}
+if (opt('rounds') !== null && (Number(opt('rounds')) < 1 || Number(opt('rounds')) > 3 || ['only', 'url', 'workers'].some((k) => opt(k) !== null))) {
+  console.error('Behaviour: --rounds takes 1 to 3, and goes with neither --only, --url nor --workers');
   process.exit(2);
 }
 assertBrowserAllowed();   // never on a machine marked no-browser (the Studio); before anything starts
@@ -490,12 +498,27 @@ const only = (() => {
 {
   let workers;
   try { workers = workerCount(opt('workers')); } catch (e) { console.error(e.message); process.exit(2); }
+  const how = { script: process.argv[1], pageMs, flakyFile: opt('flaky') ?? path('.cache', 'behaviour-flaky.json'), redFile: opt('red') };
+  if (opt('rounds') !== null) {
+    const n = Number(opt('rounds'));
+    console.log(`Behaviour: ${n} ${n === 1 ? 'round' : 'rounds'} of the ${MESSAGE_RULES.length} rules for sending and keeping messages, with no second try`);
+    process.exit(await runWorkers({ ...how, shards: roundShards({ units: ruleUnits(), ids: MESSAGE_RULES, rounds: n, weights: loadWeights() }), strict: true }));
+  }
   if (workers > 1 && !opt('url')) {
     const { shards } = planShards({ units: ruleUnits(), wanted: only, weights: loadWeights(), k: workers });
-    if (shards.length > 1) process.exit(await runWorkers({ shards, script: process.argv[1], pageMs, flakyFile: opt('flaky') ?? path('.cache', 'behaviour-flaky.json') }));
+    if (shards.length > 1) process.exit(await runWorkers({ ...how, shards, strict: has('strict') }));
     console.log(`Behaviour: ${workers} workers asked for, but the rules picked are too few to split; one run, in order`);
   }
 }
+const strict = new Set(has('strict') ? MESSAGE_RULES : []); // the rules with no second try
+// The rules that failed (--red <file>). A run that ends before its last rule names the one it stopped in as well.
+const reds = new Set();
+let ended = false;
+if (opt('red')) process.on('exit', (code) => {
+  if (!code) return;
+  if (!ended) reds.add(wanted ?? 'before the first rule');
+  mkdirSync(dirname(opt('red')), { recursive: true }); writeFileSync(opt('red'), [...reds].map((id) => `${id}\n`).join(''));
+});
 const seen = new Set(), skipped = new Set();
 let wanted = null; // the current named rule or ungated section
 // Each rule's seconds, from its want() to the next want() (--times <file>: the parallel run's balance table).
@@ -893,17 +916,18 @@ let failed = 0, ran = 0;
 let attempt = null;
 class Unmet extends Error {}
 const flaky = [];
-const check = (rule, ok, detail) => { ran++; if (!ok) { if (attempt) attempt.fails.push(rule); else failed++; } console.log(`${ok ? '  ✓' : '  ✗'} ${rule}${ok ? '' : `  ${JSON.stringify(detail)}`}`); };
+const check = (rule, ok, detail) => { ran++; if (!ok) { if (attempt) attempt.fails.push(rule); else { failed++; reds.add(wanted); } } console.log(`${ok ? '  ✓' : '  ✗'} ${rule}${ok ? '' : `  ${JSON.stringify(detail)}`}`); };
 const precondition = (what, ok, detail) => { if (ok) return; if (attempt) throw new Unmet(`${what} ${JSON.stringify(detail)}`); console.error(`Behaviour: precondition failed, nothing measured: ${what} ${JSON.stringify(detail)}`); process.exit(1); };
 // A rule file that loads its own page and fails (a check, a precondition or a throw), then holds when run
 // once more in the same run, is FLAKY: said in the log and the job summary, written to the flaky list
 // (--flaky <file>, default .cache/behaviour-flaky.json, kept by CI as the behaviour-flaky artifact for a
 // task to drain), and not a red. This holds for gate-a on main too. A rule that fails twice, or whose
-// second run checks less than its first, is a red: nothing that fails twice passes.
+// second run checks less than its first, is a red: nothing that fails twice passes. Under --strict a rule for sending or
+// keeping messages gets no second run: its first red is the red.
 async function retry(run) {
-  const id = wanted;
+  const id = wanted, tries = strict.has(id) ? 1 : 2;
   let first = null;
-  for (let n = 1; n <= 2; n++) {
+  for (let n = 1; n <= tries; n++) {
     const ran0 = ran;
     attempt = { fails: [] };
     let thrown = null;
@@ -915,13 +939,15 @@ async function retry(run) {
       if (first) { flaky.push({ rule: id, failed: first }); console.log(`  ~ FLAKY ${id}: failed (${first.join('; ')}), then held on a second run`); }
       return;
     }
-    if (n === 1) {
+    if (n < tries) {
       first = thrown ? [`${thrown instanceof Unmet ? 'precondition' : 'threw'}: ${thrown.message}`.slice(0, 300)] : [...fails];
       first.checked = checked;
       ran = ran0;
       console.log(`  ↻ ${id}: ${first.length} failed; running it once more`);
       continue;
     }
+    reds.add(id);
+    if (tries === 1) console.log(`  ! ${id}: no second try for a rule about sending or keeping messages`);
     if (thrown instanceof Unmet) {
       // Its own red, with those it had before it stopped, never a skip: the run fails whatever comes after. A rule file loads
       // its own page, so the next ones can run. It may have stopped before it cleaned up: the window and the media are put
@@ -982,7 +1008,7 @@ async function reloadPage({ asks = false } = {}) {
 
 // A dialog the last rule left in the way is named, a red, and let go, so the rules after it still run (lib/left-dialog.mjs).
 let pageOf = null; // the rule whose page this is
-const left = leftDialogs(page, { owner: () => pageOf, fault: (words) => { failed++; console.log(`  ✗ ${words}`); } });
+const left = leftDialogs(page, { owner: () => pageOf, fault: (words) => { failed++; reds.add(pageOf ?? wanted); console.log(`  ✗ ${words}`); } });
 const leave = async (go, o) => { await left(go, o); pageOf = wanted; };
 
 // ── Rename: the details panel's Bot name field (traces/2026-11-09-rename.json) ──────────────────
@@ -4737,6 +4763,7 @@ if (flaky.length) {
 stopTiming();
 if (opt('times')) { const f = opt('times'); mkdirSync(dirname(f), { recursive: true }); writeFileSync(f, `${JSON.stringify(Object.fromEntries([...ruleSeconds].map(([id, sec]) => [id, Math.round(sec * 10) / 10])))}\n`); }
 // Under --only: what ran, and any id asked for that names no rule here (a typo, or a rule not wired): a red.
-if (only) { const none = [...only].filter((id) => !seen.has(id)); console.log(`Behaviour (--only): ${seen.size - skipped.size} of ${seen.size} rules run${none.length ? `; no such rule: ${none.join(', ')}` : ''}`); if (none.length) failed++; }
+if (only) { const none = [...only].filter((id) => !seen.has(id)); console.log(`Behaviour (--only): ${seen.size - skipped.size} of ${seen.size} rules run${none.length ? `; no such rule: ${none.join(', ')}` : ''}`); if (none.length) { failed++; none.forEach((id) => reds.add(id)); } }
 console.log(failed ? `Behaviour: ${failed} of ${ran} rules fail` : `Behaviour: all ${ran} rules hold`);
+ended = true;
 process.exit(failed ? 1 : 0);

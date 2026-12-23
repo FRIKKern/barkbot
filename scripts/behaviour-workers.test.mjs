@@ -2,7 +2,8 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { behaviourRules, CORE } from './gate-fast.mjs';
-import { GATE_FAST_WORKERS, MIN_SHARD_S, loadWeights, partition, planShards, ruleUnits, workerCount } from './lib/behaviour-workers.mjs';
+import { MESSAGE_RULES } from './lib/message-rules.mjs';
+import { GATE_FAST_WORKERS, MIN_SHARD_S, loadWeights, partition, planShards, roundShards, ruleUnits, workerCount } from './lib/behaviour-workers.mjs';
 
 const units = ruleUnits();
 const weights = loadWeights();
@@ -69,4 +70,23 @@ test('worker count: flag, then BEHAVIOUR_WORKERS, then 3 in gate-fast and 1 else
   assert.equal(workerCount('2', { BEHAVIOUR_WORKERS: '4' }), 2);
   assert.throws(() => workerCount(null, { BEHAVIOUR_WORKERS: '0' }));
   assert.throws(() => workerCount(null, { BEHAVIOUR_WORKERS: 'two' }));
+});
+
+test('rounds: each rule runs that many times, never twice in one worker, in file order with its chain, and the work is even', () => {
+  const order = units.flat();
+  for (const rounds of [1, 2, 3]) {
+    const shards = roundShards({ units, ids: MESSAGE_RULES, rounds, weights });
+    assert.equal(shards.length, 3);
+    const times = new Map(MESSAGE_RULES.map((id) => [id, 0]));
+    for (const { ids } of shards) {
+      assert.equal(new Set(ids).size, ids.length);
+      assert.deepEqual(ids, order.filter((id) => ids.includes(id)));
+      for (const c of chains) { const listed = c.filter((id) => MESSAGE_RULES.includes(id)), mine = listed.filter((id) => ids.includes(id)); assert.ok(!mine.length || mine.length === listed.length, `chain ${listed.join(' > ')} split`); }
+      ids.forEach((id) => times.set(id, times.get(id) + 1));
+    }
+    assert.ok([...times.values()].every((n) => n === rounds), JSON.stringify([...times]));
+    const s = shards.map((x) => x.seconds);
+    assert.ok(Math.max(...s) < 1.35 * (s.reduce((a, x) => a + x, 0) / 3), `${s}`);
+  }
+  assert.throws(() => roundShards({ units, ids: MESSAGE_RULES, rounds: 4, weights }), /at most 3/);
 });
