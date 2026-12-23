@@ -6,7 +6,9 @@
 // in grok-1.11.1.mjs has the same).
 // The message box: the + 8 from its left edge, the microphone and voice chat 8 from its right, at 1x and at 2x (a border
 // of half a pixel is a whole one at 1x, which put them 9 in). The icons' outer sizes, line and all.
-// Controls: Connect apps stands where it did.
+// The conversation and the message box: 768 wide at most, in the middle of the room between the rail and the panel or the
+// window's edge, read in four windows of the real app on 23 December 2026. Before, they went on to 960.
+// Controls: at 1042 with the panel open they take all the room there is, 602; Connect apps stands where it did.
 // The page is the oracle scene (/gate/oracle-turn-1040): the real Shell, the panel open on Activity.
 export async function frame1111({ check, precondition, ev, open, base, until, page }) {
   const look = () => ev(() => {
@@ -63,6 +65,32 @@ export async function frame1111({ check, precondition, ev, open, base, until, pa
     const is = (a, b) => Math.abs(a - b) <= 0.1;
     check('in the message box the + starts at 112, the words at 148, the microphone at 634 and voice chat at 670, at 1x as at 2x (control: the box itself is from 104 to 706)',
       seen[0].dpr === 2 && seen[1].dpr === 1 && seen.every((s) => is(s.box[0], 104) && is(s.box[1], 706) && is(s.plus, 112) && is(s.words, 148) && is(s.mic, 634) && is(s.voice, 670)), seen);
+
+    // [scene, window, the column's two edges, a picture's side with three in a row]
+    const WIDTHS = [['oracle-panel-closed', 1440, [380, 1148], 182], ['oracle-turn-1040', 1440, [220, 988], 182], ['oracle-panel-closed', 1042, [181, 949], 182], ['oracle-turn-1040', 1042, [104, 706], 156]];
+    const wide = [];
+    for (const [scene, width, want, tile] of WIDTHS) {
+      await page.send('Emulation.setDeviceMetricsOverride', { width, height: 760, deviceScaleFactor: 1, mobile: false });
+      await open(`${base}/gate/${scene}`);
+      const read = () => ev(() => {
+        const at = (e) => { const r = e?.getBoundingClientRect(); return r ? [r.left, r.right].map((v) => Math.round(v * 10) / 10) : null; }, all = (s) => [...document.querySelectorAll(s)];
+        const rows = all('.column :is(.bubble, .qcard, .picture-tiles .tile)').map(at), name = at(document.querySelector('.bot-pill'));
+        // A line above the box, longer than any window here: laid in as Composer.tsx lays it, and taken out again.
+        const lines = document.createElement('div'), row = document.createElement('div'), words = document.createElement('span');
+        lines.className = 'composer-lines'; row.className = 'composer-refused'; words.className = 'picture-refused'; words.textContent = 'a line above the box '.repeat(40);
+        row.append(words); lines.append(row); document.querySelector('.convo > .composer-wrap')?.append(lines);
+        const line = at(row); lines.remove();
+        return { window: innerWidth, column: at(document.querySelector('.column')), box: at(document.querySelector('.convo .composer')), rows: rows.length ? [Math.min(...rows.map((r) => r[0])), Math.max(...rows.map((r) => r[1]))] : null, widest: Math.max(0, ...all('.column .bubble').map((e) => e.getBoundingClientRect().width)), tiles: all('.tile').map((e) => e.getBoundingClientRect().width), name: name && (name[0] + name[1]) / 2, line };
+      });
+      await until(async () => { const r = await read(); return r.window === width && !!r.column && !!r.rows && r.tiles.length >= 3; }, 15000, `the ${scene} scene at ${width}`).catch(() => {});
+      wide.push({ scene, want, tile, ...(await read()) });
+    }
+    const edges = (a, b) => !!a && a.every((v, i) => Math.abs(v - b[i]) <= 0.6);
+    precondition('both scenes are up, at 1440 and at 1042, with messages from both sides and three pictures in a row', wide.every((r) => r.rows && r.tiles.length >= 3 && r.box && r.line && r.name), wide);
+    check('the conversation and the message box go from 380 to 1148 at 1440 with the panel closed, 220 to 988 with it open, and 181 to 949 at 1042 with it closed (control: 104 to 706, all the room there is, with it open)',
+      wide.every((r) => edges(r.column, r.want) && edges(r.box, r.want) && edges(r.rows, r.want)), wide);
+    check('there the widest bubble is 560 at most, a picture of three 182 (156 in the narrow one), the name stands 2 left of their middle, and a long line above the box ends 12 inside it',
+      wide.every((r) => r.widest <= 560.1 && r.tiles.every((t) => Math.abs(t - r.tile) <= 0.1) && Math.abs(r.name + 2 - (r.want[0] + r.want[1]) / 2) <= 0.6 && edges(r.line, [r.want[0] + 12, r.want[1] - 12])), wide);
   } finally {
     await page.send('Emulation.clearDeviceMetricsOverride');
   }
