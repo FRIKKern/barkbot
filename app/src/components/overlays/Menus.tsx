@@ -6,6 +6,8 @@ import {useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent,
 import {ATTACH_EVENT, Icon} from '../Composer'
 import {weeklyUsage} from './data'
 import {useCopy} from './copied'
+import {useBeside} from './beside'
+import {submenuPlace} from './submenu'
 
 // `popup`: the row opens a submenu (its id, and whether it is open now). `note`: one line under the
 // row, in a polite live region (outside the row, so the row's name stays its label).
@@ -105,13 +107,20 @@ function problemUrl(version: string | null, agent: string, width: number, height
   return `${ISSUES_NEW}?${new URLSearchParams({body})}`
 }
 
-// Support's submenu, to the right of the account menu: Report a problem opens a prefilled issue in a
+// Support's submenu, to the right of the account menu, or where it is whole when there is no room there (submenu.ts):
+// Report a problem opens a prefilled issue in a
 // new tab and closes the menu; Copy version puts the build on the clipboard (without the clipboard
 // API too) and says Copied, or Could not copy, for 2 s (copied.ts). On open its first row has focus;
 // Left or Escape closes it and gives focus back to Support (the overlay's Escape is left alone:
 // defaultPrevented).
 function SupportMenu({id, onBack, onPick}: {id: string; onBack: () => void; onPick?: () => void}) {
-  const box = useRef<HTMLDivElement>(null)
+  const box = useBeside<HTMLDivElement>('.account-menu [aria-haspopup=menu]', (row, el) => {
+    const root = el.parentElement!.getBoundingClientRect()
+    el.style.left = el.style.top = ''
+    const to = submenuPlace(el.getBoundingClientRect(), root, row, innerWidth, innerHeight)
+    if (to) Object.assign(el.style, {left: `${to.left - root.left}px`, top: `${to.top - root.top}px`})
+    el.toggleAttribute('data-over', !!to?.over)
+  })
   const [said, copy] = useCopy()
   useEffect(() => box.current?.querySelector<HTMLElement>('[role=menuitem]')?.focus(), [])
   const onKeyDown = (e: KeyboardEvent<HTMLDivElement>) => {
@@ -189,7 +198,8 @@ export function AccountMenu({usage, onPick, onSettings, onMobile}: {usage?: stri
             popup={{id: subId, open: sub}}
             onPick={() => {
               setNoted(null)
-              setSub(true)
+              // Lying on the rows, it hides some of them: a second press on Support takes it away.
+              setSub(!document.getElementById(subId)?.hasAttribute('data-over'))
             }}
             onKeyDown={(e) => {
               if (e.key !== 'ArrowRight') return

@@ -49,6 +49,9 @@
 /* Support's submenu (ours, no capture): 4 pt right of the account menu, its first row level with
    Support (6 + 66 + 12.5 + 34 = 118.5 from the menu's top, less its own 6 inset). */
 .support-menu { --ground: var(--bg-raised); position: absolute; left: calc(100% + 4px); top: 112.5px; width: 200px; background: var(--bg-raised); border-radius: 16px; }
+/* With no room to the right (submenu.ts) it lies on the account menu's rows, of its own ground: the preview card's edge and
+   shade (base.css) part the two. Light has them always (light.css). */
+.support-menu[data-over] { z-index: 1; box-shadow: inset 0 0 0 1px var(--wash-10), 0 0 0 1px var(--wash-10), 0 10px 20px -3px rgb(0 0 0 / 0.45), 0 4px 6px -4px rgb(0 0 0 / 0.45); }
 
 /* ── The Language list, in the Voice window (styles/voice.css): 4 pt above its button (32 over the window's foot), right
    edges aligned; 14/20 (Grok Bot 1.3.0, 1.2.3: 13/18). Open, it was not recorded on 1.11.1. The list is as wide
