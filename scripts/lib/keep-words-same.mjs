@@ -255,13 +255,18 @@ export async function keepWordsSame(rule) {
     await tab(async (two, look, is) => {
       const seen = await is((s) => s.prompt === 'one try is enough');
       const sP = stub.sent.length;
-      stub.afterTake = { status: 500, body: { error: { code: 'internal_error', message: 'Internal server error' } } };
-      const enter = (t) => t(() => document.querySelector('.composer button[aria-label="Send message"]')?.click());
-      await Promise.all([enter(ev), enter((f) => two.evaluate(f))]);
+      // Both at once: each page stands still till one moment, so neither hears of the other's Enter first, and there is no
+      // answer before both have pressed. A later Enter takes the message over, and then the words are only where that was.
+      let pressed;
+      stub.afterTake = { status: 500, body: { error: { code: 'internal_error', message: 'Internal server error' } }, when: new Promise((ok) => (pressed = ok)) };
+      const enter = (at) => { while (Date.now() < at); const had = document.querySelector('.prompt')?.innerText.trim(), late = Date.now() - at; document.querySelector('.composer button[aria-label="Send message"]')?.click(); return { had, late }; };
+      const at = Date.now() + 2000;
+      const enters = await Promise.all([ev(enter, at), two.evaluate(enter, at)]).finally(() => pressed());
+      precondition('both tabs had the words as Enter was pressed in them', enters.every((x) => x.had === 'one try is enough'), enters);
       await wait(2500);
       const mine = await settle((s) => s.prompt !== ''), theirs = await is((s) => s.prompt !== '');
       stub.afterTake = null;
-      check('one message in two tabs, sent from both at once, the first with an unknown outcome: it goes once, and both boxes have the words and say to look first', seen.prompt === 'one try is enough' && stub.sent.length === sP + 1 && [mine, theirs].every((s) => s.prompt === 'one try is enough' && LOOK.test(s.line ?? '') && !SAFE.test(s.line ?? '')), { sent: stub.sent.slice(sP), mine: [mine.prompt, mine.line], theirs: [theirs.prompt, theirs.line] });
+      check('one message in two tabs, sent from both at once, the first with an unknown outcome: it goes once, and both boxes have the words and say to look first', seen.prompt === 'one try is enough' && stub.sent.length === sP + 1 && [mine, theirs].every((s) => s.prompt === 'one try is enough' && LOOK.test(s.line ?? '') && !SAFE.test(s.line ?? '')), { sent: stub.sent.slice(sP), enters, mine: [mine.prompt, mine.line], theirs: [theirs.prompt, theirs.line] });
       const cleared = async () => { const all = await notes(false); return !!all && !all.some(([k]) => k === 'old'); };
       await until(cleared, 20000, 'the note a day old is gone').catch(() => {});
       const kept = await notes(false);
