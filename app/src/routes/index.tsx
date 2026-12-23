@@ -335,7 +335,9 @@ const STOPPED_LISTENING = 'This message was not sent: its conversation stopped l
 // and then it does not know the key.
 const MAYBE_SENT = `This message was on its way when you left and had no answer yet, so ${MAY_HAVE_GONE}`
 const QUIET_MS = 10_000 // from a box that is filled to the clean-up of what is noted of old messages
-const LINES: outbox.Lines = {maybe: MAYBE_SENT, beside: besideOthers}
+// A draft changed here is no more what was read: that some of it came from another tab is said till then.
+const beside = (why: string) => besideOthers(why).replace(outbox.OTHER_TABS, '').trim()
+const LINES: outbox.Lines = {maybe: MAYBE_SENT, beside}
 // The conversation's line while a message sent before this bot was left and opened again has no answer yet.
 const STILL_OUT = 'A message you sent here is still on its way. If it does not go, its words come back to the box.'
 
@@ -1004,7 +1006,7 @@ function Home({opened, openBox, onReturn, chat, described, previews, previewTime
           </div>
         )
       }
-      composer={<Composer stays={stays} lost={lost} placeholder={placeholderFor(name, convo.ask)} onSend={(text, pictures, files, at) => send({id: at.id, text, pictures, files}, at)} disabled={!chat.host || !!waiting || leaving} waits={waits} start={start} restored={stored} onBox={(box) => (openBox.current = box && {botId: chat.botId, box})} onDraft={(d) => onDraft(chat.botId, d)} onHolds={holds} historyKey={chat.botId} beside={besideOthers} sendWithCmd={prefs.sendWithCmdEnter} spellCheck={prefs.spellCheck} lang={languageTags[voice.language]} onVoiceChat={toggleVoiceChat} voiceChat={voiceChat} />}
+      composer={<Composer stays={stays} lost={lost} placeholder={placeholderFor(name, convo.ask)} onSend={(text, pictures, files, at) => send({id: at.id, text, pictures, files}, at)} disabled={!chat.host || !!waiting || leaving} waits={waits} start={start} restored={stored} onBox={(box) => (openBox.current = box && {botId: chat.botId, box})} onDraft={(d) => onDraft(chat.botId, d)} onHolds={holds} historyKey={chat.botId} beside={beside} sendWithCmd={prefs.sendWithCmdEnter} spellCheck={prefs.spellCheck} lang={languageTags[voice.language]} onVoiceChat={toggleVoiceChat} voiceChat={voiceChat} />}
     />
     </ComposerSettings.Provider>
   )

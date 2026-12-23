@@ -29,6 +29,8 @@
 //     notes a day old are gone.
 //  q. a draft that says to look first, refused before Barkpark looks at its key, twice, and once more after a reload: the
 //     box says so each time, till the message is taken.
+//  r. words of its own in each of two tabs: neither box takes the other's; one loaded again has its own; the other closed, its
+//     words come beside them when the bot is opened again, with a line, also after a reload.
 import { hands } from './keep-words.mjs';
 
 const DOT = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==';
@@ -385,6 +387,37 @@ export async function keepWordsSame(rule) {
     const taken = await settle((s) => s.prompt === '' && !s.line);
     const short = ({ asked, prompt, line, over }) => ({ asked, prompt, line, over });
     check('a draft that says to look first, sent and refused with "too many requests": the conversation says why and the box still says to look first, also at the second refusal, after a reload and at the one after that; taken, the box is empty', [once, twice, thrice].every((s) => s.asked === 1 && /Too many requests/.test(s.over ?? '') && says(s)) && says(read) && stub.sent.length === sQ + 1 && stub.sent.at(-1).content === MORE && taken.prompt === '' && !taken.line, { once: short(once), twice: short(twice), read: short(read), thrice: short(thrice), sent: stub.sent.slice(sQ), taken: short(taken) });
+
+    // r.
+    await (async () => {
+      await go(first);
+      await write('written in the first tab');
+      await until(() => ev((b) => Object.keys(localStorage).some((k) => k.startsWith(`barkbot.own.${b}.`)), first.id), 5000, 'the first tab\'s words kept').catch(() => {});
+      const said = (s) => (s.prompt ?? '').split('\n').map((x) => x.trim()).filter(Boolean);
+      const both = await tab(async (two, look, is) => {
+        const read = await is((s) => s.prompt === 'written in the first tab');
+        await two.evaluate(() => { const p = document.querySelector('.prompt'); p.focus(); const sel = getSelection(); sel.selectAllChildren(p); });
+        await two.send('Input.insertText', { text: 'written in the second tab' });
+        const theirs = await is((s) => s.prompt === 'written in the second tab');
+        await until(() => ev((b) => Object.keys(localStorage).filter((k) => k.startsWith(`barkbot.own.${b}.`)).length === 2, first.id), 5000, 'both tabs\' words kept').catch(() => {});
+        const mine = await state();
+        await focus(); await page.send('Input.insertText', { text: ', and more' });
+        const longer = await settle((s) => s.prompt === 'written in the first tab, and more');
+        await reloadNow(first);
+        const again = await settle((s) => s.prompt !== '');
+        return { read, theirs, mine, longer, again, after: await look() };
+      });
+      check('words in two tabs: neither box takes the other\'s, and the one loaded again has its own', both.read.prompt === 'written in the first tab' && both.theirs.prompt === 'written in the second tab' && both.mine.prompt === 'written in the first tab' && both.again.prompt === 'written in the first tab, and more' && !both.again.line && both.after.prompt === 'written in the second tab', both);
+      const beforeOpen = await state();
+      await pick(second); await pick(first);
+      const together = await settle((s) => said(s).length === 2);
+      await reloadNow(first);
+      const kept2 = await settle((s) => said(s).length === 2);
+      await focus(); await page.send('Input.insertText', { text: '!' });
+      const typed = await settle((s) => !s.line);
+      check('the second tab closed: its words come when the bot is opened again, not before, beside the first\'s, with a line that goes as its person writes; also after a reload', beforeOpen.prompt === 'written in the first tab, and more' && [together, kept2].every((s) => said(s).sort().join('|') === 'written in the first tab, and more|written in the second tab' && /written in another tab/.test(s.line ?? '')) && !typed.line, { beforeOpen, together, kept2, typed });
+      await clear();
+    })();
   } finally {
     stub.slow.clear(); stub.slowNew = false;
     stub.prefs.delete(`barkbot.bot.${NEW.id}`); if (was.ids) stub.prefs.set('barkbot.bots', was.ids); stub.sessions = was.sessions;
