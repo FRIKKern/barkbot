@@ -6,8 +6,8 @@
   760,
   2
  ],
- "cases": 100,
- "pass": 100,
+ "cases": 104,
+ "pass": 104,
  "results": [
   {
    "key": "aside:Bots",
@@ -358,10 +358,6 @@
    "pass": true
   },
   {
-   "key": "box:page › img#1",
-   "pass": true
-  },
-  {
    "key": "box:control:View media 1 of 5 › img#1",
    "pass": true
   },
@@ -398,6 +394,10 @@
    "pass": true
   },
   {
+   "key": "gone:box:page › img#1",
+   "pass": true
+  },
+  {
    "key": "1.11.1:Gear",
    "pass": true
   },
@@ -408,9 +408,25 @@
   {
    "key": "1.11.1:Main bot dot",
    "pass": true
+  },
+  {
+   "key": "1.11.1:Picture",
+   "pass": true
+  },
+  {
+   "key": "1.11.1:the mark before a picture's name",
+   "pass": true
+  },
+  {
+   "key": "1.11.1:the panel round the message box",
+   "pass": true
+  },
+  {
+   "key": "1.11.1:the bot's face by its last words",
+   "pass": true
   }
  ],
- "run": "2026-12-22T21:51:15.268Z",
+ "run": "2026-12-23T12:35:17.215Z",
  "inventory": {
   "id": "oracle-picture-viewer-rest",
   "controls": [
@@ -552,6 +568,11 @@
    {
     "name": "Gear",
     "item": "F3",
+    "ours": true
+   },
+   {
+    "name": "Picture",
+    "item": "A2",
     "ours": true
    }
   ],
