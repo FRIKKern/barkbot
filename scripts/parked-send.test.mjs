@@ -9,28 +9,28 @@ import {pages} from './lib/home-page.mjs';
 let n = 0;
 const settled = () => ({mount: () => {}, again: () => {}, pick: () => {}, rename: () => {}});
 /** The page of a bot with a conversation (`session` null: a new bot's), its stream down. */
-async function home(t, {session = 's-1', startChat = async () => ({sessionId: 's-1', startedAt: null, kept: true})} = {}) {
+async function home(t, {session = 's-1', startChat = async () => ({sessionId: 's-1', startedAt: null, kept: true}), read = async () => null, given = {}, ...more} = {}) {
   t.mock.timers.enable({apis: ['setTimeout', 'setInterval', 'Date'], now: 1_800_000_000_000});
   const sends = [], returned = [];
   const convo = {bubbles: [], ready: false, stopped: false, error: null, ask: null, working: null, picture: () => null, send: (words, _out, failed) => new Promise((ok) => sends.push({words, ok, fail: (why) => (failed(why), ok(''))}))};
   const nothing = async () => null;
   const p = await pages(t, {
     useConversation: () => ({...convo}), startChat, besideOthers: (x) => x, plainLine: (x) => x, renamer: settled, voiceSaver: settled, computerOnline: () => new Promise(() => {}),
-    createFileRoute: () => () => ({}), useRouter: () => ({}), useNavigate: () => () => {}, placeholderFor: () => '', refusalReason: (e) => e.message,
-    draftKept: {load: nothing, placed: () => {}, hold: nothing, moving: () => {}, again: () => {}},
+    createFileRoute: () => () => ({}), useRouter: () => ({}), useNavigate: () => () => {}, placeholderFor: () => '', MAY_HAVE_GONE: 'it may have been sent: look first.', refusalReason: (e) => e.message,
+    draftKept: {load: read, placed: () => {}, hold: nothing, moving: () => {}, again: () => {}}, ...given,
   });
   const page = await p.mount('routes/index.tsx');
   const none = () => {};
   const picked = [];
   let v = page.draw({
     chat: {host: {id: 'h', online: true}, botId: 'ada', sessionId: session, startedAt: null, bots: [{id: 'ada', name: 'Ada'}, {id: 'bea', name: 'Bea'}], bot: 'Ada', sessions: {}},
-    openBox: {current: null}, onReturn: (out, held, line) => returned.push([held.text, line]), described: {notes: {}}, previews: {}, previewTimes: {}, state: null, working: [], waitingBots: [], unread: [], onOpened: none, onPick: (id) => picked.push(id), onKeep: none, onDraft: none, prefs: {}, onPref: none, voice: {}, onVoice: none, onRenamed: none,
+    openBox: {current: null}, onReturn: (out, held, line) => returned.push([held.text, line]), described: {notes: {}}, previews: {}, previewTimes: {}, state: null, working: [], waitingBots: [], unread: [], onOpened: none, onPick: (id) => picked.push(id), onKeep: none, onDraft: none, prefs: {}, onPref: none, voice: {}, onVoice: none, onRenamed: none, ...more,
   });
   const see = async (now = {}) => { Object.assign(convo, now); await p.soon(); v = page.draw(); await p.soon(); return (v = page.draw()); };
   return {
     sends, returned, picked, see, asks: p.asks,
     /** Enter in the box: what it answers, once it has. */
-    enter: async (text, pictures = []) => { const got = {}; void v.part('Composer').onSend(text, pictures, [], {id: `id-${++n}`, here: () => true}).then((why) => (got.why = why)); await see(); return got; },
+    enter: async (text, pictures = [], id = `id-${++n}`) => { const got = {}; void v.part('Composer').onSend(text, pictures, [], {id, here: () => true}).then((why) => (got.why = why)); await see(); return got; },
     shut: () => !!v.part('Composer').disabled, box: () => v.part('Composer'), page: () => v,
     pick: async (id) => { v.part('Shell').onPickBot(id); return see(); },
     pass: async (ms) => { t.mock.timers.tick(ms); return see(); },
@@ -161,6 +161,135 @@ for (const [name, words, pictures] of [['words', 'two', []], ['only a picture', 
   assert.equal(alert(), null, 'over: the line goes');
 });
 
+test('a send answered before the box is drawn again: what comes back is the same message, with its own line, and a file read back stands before one added since', async (t) => {
+  let n = 0;
+  const p = await pages(t, {newId: () => `n${++n}`, sentList: () => []});
+  const box = await p.mount('components/Composer.tsx');
+  const picture = {id: 'p', name: 'image.png', data: 'x', src: 'data:,'}, holds = [];
+  const el = Object.assign(new EventTarget(), {innerText: '', children: [], replaceChildren(...all) { this.innerText = all.map((x) => x.text ?? '').join('\n'); }, prepend() {}, focus() {}});
+  document.createElement = () => ({append() {}});
+  const props = {placeholder: '', onSend: async () => 'Not sent: it stopped listening.', onHolds: (h) => holds.push(h), beside: (l) => `beside: ${l}`, start: {id: 'the-message', draft: undefined, pictures: [picture]}, historyKey: 'ada'};
+  let v = box.draw(props);
+  const prompt = () => v.all.find((x) => x.props?.className === 'prompt').props;
+  prompt().ref.current = el;
+  prompt().onKeyDown({key: 'Enter', nativeEvent: {}, preventDefault() {}, currentTarget: el});
+  await p.soon(); v = box.draw(); v = box.draw();
+  assert.equal(v.all.find((x) => x.props?.role === 'alert')?.props.children, 'Not sent: it stopped listening.');
+  assert.deepEqual([holds.at(-1)?.id ?? 'the-message', v.all.find((x) => x.props?.onRemovePicture)?.props.pictures.map((x) => x.id)], ['the-message', ['p']]);
+  v = box.draw({restored: {id: 'r', pictures: [{...picture, id: 'kept'}]}}); v = box.draw();
+  assert.deepEqual(v.all.find((x) => x.props?.onRemovePicture)?.props.pictures.map((x) => x.id), ['kept', 'p']);
+});
+
+/** The message box with a stand-in for its editor: its blocks, read as innerText reads them (a blank line around every p,
+ *  as HTML says), and where the focus is. */
+async function editor(t, start = {}) {
+  let n = 0;
+  const p = await pages(t, {newId: () => `n${++n}`, sentList: () => []});
+  const mod = await p.mount('components/Composer.tsx');
+  class Line { constructor(tag) { this.tag = tag; this.text = ''; } append(...all) { for (const x of all) this.text += typeof x === 'string' ? x : '\n'; } after(x) { const all = el.children; all.splice(all.indexOf(this) + 1, 0, x); } }
+  document.createElement = (tag) => new Line(tag);
+  document.hasFocus = () => true;
+  document.activeElement = document.body = {};
+  window.matchMedia = () => ({matches: false});
+  const el = Object.assign(new EventTarget(), {children: [], prepend(...x) { this.children.unshift(...x); }, replaceChildren(...x) { this.children = x; }, focus() { document.activeElement = el; }});
+  Object.defineProperty(el, 'innerText', {get: () => el.children.map((x, i) => (i ? (x.tag === 'p' || el.children[i - 1].tag === 'p' ? '\n\n' : '\n') : '') + x.text).join('')});
+  let box, v = mod.draw({placeholder: '', onSend: async () => null, onBox: (b) => (box ??= b), beside: (l) => l, start, historyKey: 'ada'});
+  v.all.find((x) => x.props?.className === 'prompt').props.ref.current = el;
+  const draw = (more) => { mod.draw(more); v = mod.draw(); };
+  return {
+    draw, read: (restored) => draw({restored}), focused: () => document.activeElement === el,
+    back: (text, at, ...ids) => { box.put({id: `m${at}`, text, pictures: ids.map((id) => ({id, name: 'image.png', data: id})), files: []}, 'not sent', at); draw(); },
+    holds: () => [el.innerText, (v.all.find((x) => x.props?.onRemovePicture)?.props.pictures ?? []).map((x) => x.id).join()],
+  };
+}
+
+test('messages that come back stand in the order they were sent, words and pictures, whichever answer is first', async (t) => {
+  const e = await editor(t);
+  e.back('two', 200, 'b');
+  e.back('one', 100, 'a');
+  assert.deepEqual(e.holds(), ['one\ntwo', 'a,b']);
+});
+
+test('one that comes back after an earlier one was read back with a draft stands between them', async (t) => {
+  const e = await editor(t);
+  const pictures = ['a', 'typed'].map((id) => ({id, name: 'image.png', data: id}));
+  e.read({id: 'r', draft: 'one\na draft', pictures, pieces: [{at: 100, text: 'one', items: ['a']}, {text: 'a draft', items: ['typed']}]});
+  assert.deepEqual(e.holds(), ['one\na draft', 'a,typed']);
+  e.back('two', 200, 'b');
+  assert.deepEqual(e.holds(), ['one\ntwo\na draft', 'a,b,typed']);
+});
+
+test('a kept draft read back takes the focus only from the page itself, with nothing done meanwhile, and not on a phone', async (t) => {
+  const idle = await editor(t);
+  idle.read({id: 'r', draft: 'kept'});
+  assert.equal(idle.focused(), true);
+});
+for (const [name, first] of [
+  ['on a phone', () => { window.matchMedia = () => ({matches: true}); }],
+  ['when a key was pressed meanwhile', () => window.dispatchEvent(Object.assign(new Event('keydown'), {key: 'Tab', code: 'Tab'}))],
+  ['in another window', () => { document.hasFocus = () => false; }],
+]) test(`a kept draft read back, ${name}: the focus is left alone, and the words are there`, async (t) => {
+  const e = await editor(t);
+  first();
+  e.read({id: 'r', draft: 'kept'});
+  assert.deepEqual([e.focused(), e.holds()[0]], [false, 'kept']);
+});
+
+/** What another tab has noted of its try of a message, its outcome unknown. */
+const otherTab = (id, text, more = {}) => window.localStorage.setItem(`barkbot.out.ada.${id}`, JSON.stringify({id, key: id, botId: 'ada', text, items: [], since: 0, at: 1, page: 'another', state: 'box', tries: 1, went: Date.now() - 1000, look: true, parts: {refs: [], images: [], imageNames: [], files: []}, session: 's-1', ...more}));
+for (const [name, open, more] of [['a new bot, whose tabs have a conversation each', {session: null}, {session: 's-0', look: undefined}], ['a bot whose stream is coming back', {}, {}]]) {
+  test(`${name}: a message another tab tried meanwhile, its outcome unknown, does not go when the stream opens; the next Enter sends it`, async (t) => {
+    const h = await home(t, open);
+    const got = await h.enter('deploy', [], `same-${name}`);
+    otherTab(`same-${name}`, 'deploy', more);
+    await h.see({ready: true});
+    assert.equal(h.sends.length, 0);
+    assert.match(got.why ?? '', /another tab.*look first/);
+    await h.enter('deploy', [], `same-${name}`);
+    assert.equal(h.sends.length, 1);
+  });
+}
+test('Enter for a message another tab has just tried, its outcome unknown: the words come back and say to look first', async (t) => {
+  const h = await home(t);
+  await h.see({ready: true});
+  otherTab('just', 'deploy');
+  const got = await h.enter('deploy', [], 'just');
+  assert.equal(h.sends.length, 0);
+  assert.match(got.why ?? '', /look first/);
+});
+test('a message whose earlier try has an unknown outcome and that does not go this time: the line says both', async (t) => {
+  const h = await home(t);
+  await h.see({stopped: true});
+  otherTab('stopped', 'deploy', {look: undefined});
+  assert.match((await h.enter('deploy', [], 'stopped')).why ?? '', /stopped listening.*look first/);
+});
+
+test('a message that comes back before the box is drawn again, and is then changed: the page is told of the change, as another message', async (t) => {
+  let n = 0;
+  const p = await pages(t, {newId: () => `n${++n}`, sentList: () => []});
+  const box = await p.mount('components/Composer.tsx');
+  const holds = [], el = Object.assign(new EventTarget(), {innerText: '', children: [], replaceChildren() {}, prepend() {}, focus() {}});
+  document.createElement = () => ({append() {}});
+  let v = box.draw({placeholder: '', onSend: async () => 'Not sent.', onHolds: (h) => holds.push(h), beside: (l) => `beside: ${l}`, start: {id: 'the-message', pictures: [{id: 'p', name: 'image.png', data: 'x', src: 'data:,'}]}, historyKey: 'ada'});
+  const prompt = () => v.all.find((x) => x.props?.className === 'prompt').props;
+  prompt().ref.current = el;
+  prompt().onKeyDown({key: 'Enter', nativeEvent: {}, preventDefault() {}, currentTarget: el});
+  await p.soon(); v = box.draw(); v = box.draw();
+  assert.equal(holds.at(-1)?.id, 'the-message');
+  el.innerText = 'and more';
+  prompt().onInput({currentTarget: el});
+  v = box.draw(); v = box.draw();
+  assert.deepEqual([holds.at(-1).text, holds.at(-1).pictures.length, holds.at(-1).id === 'the-message', holds.at(-1).line], ['and more', 1, false, 'beside: Not sent.']);
+});
+
+test('what stands in the box is what is sent: one line break between messages that share it, and the blank lines the person wrote', async (t) => {
+  const e = await editor(t);
+  e.read({id: 'r', draft: 'one\n\nstill one\na draft', pieces: [{at: 100, text: 'one\n\nstill one', items: []}, {text: 'a draft', items: []}]});
+  assert.equal(e.holds()[0], 'one\n\nstill one\na draft');
+  e.back('two\n\nstill two', 200);
+  assert.equal(e.holds()[0], 'one\n\nstill one\ntwo\n\nstill two\na draft');
+});
+
 // The page of a browser that refuses Web Locks, and with them, or not, its storage.
 const denied = () => new DOMException('The request was denied.', 'SecurityError');
 const later = () => new Promise((r) => setImmediate(r));
@@ -185,4 +314,23 @@ for (const [name, locks] of [
   h.sends[1].ok('Why it did not go.'); await h.see();
   assert.deepEqual(two, {why: 'Why it did not go.'});
   assert.equal(h.sends.length, 2);
+});
+
+for (const [name, more, of] of [['opened on this page', {session: null, opened: 's-9'}, 's-9'], ['its record names', {session: 's-1', opened: 's-9'}, 's-1'], ['it does not have yet', {session: null}, null]]) test(`what was kept for a bot is read as in the conversation ${name}, so the pictures of that one are its own`, async (t) => {
+  const asked = [];
+  await home(t, {...more, read: async (bot, session) => (asked.push([bot, session]), null)});
+  assert.deepEqual(asked[0], ['ada', of]);
+});
+for (const leave of [false, true]) test(`old notes are cleared once the box has what was kept, and a while after${leave ? ': not when the bot is left first' : ''}`, async (t) => {
+  let read, cleared = 0;
+  const h = await home(t, {read: () => new Promise((ok) => (read = ok)), given: {stood: ['../chat/waiting-kept'], pruneTries: async () => void cleared++}});
+  await h.pass(120_000);
+  assert.equal(cleared, 0, 'not while it is read: a read waits for a write before it');
+  read(null); await h.see(); await h.pass(9_000);
+  assert.equal(cleared, 0);
+  if (leave) (await import('react')).reset();
+  t.mock.timers.tick(2_000);
+  assert.equal(cleared, leave ? 0 : 1);
+  t.mock.timers.tick(60_000);
+  assert.equal(cleared, leave ? 0 : 1, 'once');
 });

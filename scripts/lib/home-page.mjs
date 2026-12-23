@@ -13,7 +13,7 @@ const REAL = /\/chat\/(outbox|sent-notes|waiting-kept|composer-refusal|cut|notOw
 let turns = 0;
 const asData = (js) => 'data:text/javascript,' + encodeURIComponent(js);
 
-/** `given`: what a stood-in name is, by name; the rest answer nothing. */
+/** `given`: what a stood-in name is, by name; the rest answer nothing. `stood`: a module of REAL that is stood in for too. */
 export async function pages(t, given = {}) {
   const nothing = new Proxy(function () {}, {get: (_, k) => (k === Symbol.toPrimitive ? () => '' : k === 'then' ? undefined : nothing), apply: () => undefined});
   const parts = new Map(); // a component stood in for, by name: what the page draws it with is read there
@@ -28,7 +28,7 @@ export async function pages(t, given = {}) {
       if (name === 'react') return next(asData(REACT), context);
       if (name === 'react/jsx-runtime') return next(asData('export const jsx = (type, props, key) => ({type, props, key}); export const jsxs = jsx; export const Fragment = "fragment"'), context);
       if (!context.parentURL?.includes('/app/src/')) return next(name, context);
-      if (!names.has(context.parentURL) || REAL.test(name)) return next(name.startsWith('.') && !name.endsWith('.ts') ? name + '.ts' : name, context);
+      if (!names.has(context.parentURL) || (REAL.test(name) && !given.stood?.includes(name))) return next(name.startsWith('.') && !name.endsWith('.ts') ? name + '.ts' : name, context);
       const asked = names.get(context.parentURL)?.get(name) ?? [];
       return next(asData(asked.map((n) => `export const ${n} = globalThis.__pages('${n}')`).join('\n') + `\n// ${turn}`), context); // each test's own
     },
@@ -51,14 +51,14 @@ export async function pages(t, given = {}) {
     window: Object.assign(win, {localStorage: new Proxy(storage, {ownKeys: () => [...kept.keys()], getOwnPropertyDescriptor: () => ({enumerable: true, configurable: true})}), getSelection: () => null}),
     document: Object.assign(new EventTarget(), {hidden: false, visibilityState: 'visible', querySelector: () => null}),
   });
-  const {render, reset} = await import('react');
+  const {render, reset, drawnEarly} = await import('react');
   t.after(() => { reset(); for (const k of ['window', 'document', '__pages']) delete globalThis[k]; });
   const flat = (el) => (!el || typeof el !== 'object' ? [] : Array.isArray(el) ? el.flatMap(flat) : [el, ...Object.values(el.props ?? {}).flatMap((v) => (v && typeof v === 'object' ? flat(v) : []))]);
   const mount = async (page) => {
     const mod = await import(new URL(`src/${page}?${Math.random()}`, app).href);
     let props = {};
     const draw = (more = {}) => { props = {...props, ...more}; let tree; for (let i = 0; i < 4; i++) tree = render(() => mod[PAGES[page]](props)); const all = flat(tree); return {all, part: (name) => all.find((x) => x.type?.part === name)?.props}; };
-    return {draw, kept};
+    return {draw, kept, early: () => void drawnEarly(() => mod[PAGES[page]](props))};
   };
   /** Does leaving the page ask first? */
   const asks = () => { const e = new Event('beforeunload', {cancelable: true}); win.dispatchEvent(e); return e.defaultPrevented; };

@@ -69,8 +69,8 @@ test('after a page that fails to open, a rule\'s own dialog is still its own', a
 test('behaviour.mjs opens and reloads every page through it, and counts one left as a red', () => {
   const src = readFileSync(path('scripts', 'behaviour.mjs'), 'utf8');
   assert.match(src, /await leave\(\(\) => page\.send\('Page\.navigate', \{ url \}\)\);/);
-  assert.match(src, /await leave\(\(\) => page\.send\('Page\.reload', \{\}\), \{ asks \}\);/);
-  assert.equal([...src.matchAll(/(?<!leave\(\(\) => )page\.send\('Page\.(?:navigate|reload)'/g)].length, 0, 'none goes round it');
+  assert.match(src, /await leave\(async \(\) => \{ await page\.send\('Page\.reload', \{\}\); .*hydrated\('the reload'\); \}, \{ asks \}\);/);
+  assert.equal([...src.matchAll(/(?<!leave\((?:\(\) => |async \(\) => \{ await ))page\.send\('Page\.(?:navigate|reload)'/g)].length, 0, 'none goes round it');
   assert.match(src, /fault: \(words\) => \{ failed\+\+;/);
   // Nor do the rule files. bot-description.mjs and keep-words.mjs leave their own page at their end, and answer for themselves there.
   for (const f of readdirSync(path('scripts', 'lib')).filter((x) => x.endsWith('.mjs') && !['bot-description.mjs', 'keep-words.mjs'].includes(x))) assert.doesNotMatch(readFileSync(path('scripts', 'lib', f), 'utf8'), /(?<!leave\(\(\) => )page\.send\('Page\.(?:navigate|reload)'/, `${f} opens a page itself: use leave`);

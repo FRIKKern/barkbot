@@ -75,6 +75,7 @@ import { waitingReload } from './lib/waiting-reload.mjs';
 import { keepWords } from './lib/keep-words.mjs';
 import { keepWordsSame } from './lib/keep-words-same.mjs';
 import { keepWordsFocus } from './lib/keep-words-focus.mjs';
+import { keepWordsBack } from './lib/keep-words-back.mjs';
 import { newBotHides } from './lib/new-bot-hides.mjs';
 import { modalTab } from './lib/modal-tab.mjs';
 import { blankNames } from './lib/blank-name.mjs';
@@ -993,16 +994,15 @@ const hydrated = (what) => until(() => ev(() => { const a = document.querySelect
 // one and tells the router, which then runs the page's loaders once more on the page being left, so every bot
 // read and write of the load came twice (train #1008: 100 record reads for 50, 16 in flight for 8, two PUTs).
 async function open(url) {
-  await ev(() => { try { for (const k of Object.keys(localStorage)) if (k.startsWith('barkbot.draft.') || k.startsWith('barkbot.draftid.') || k.startsWith('barkbot.out.') || k.startsWith('barkbot.went.') || k.startsWith('barkbot.waiting.') || k.startsWith('barkbot.sent.') || k.startsWith('barkbot.seen.') || k.startsWith('barkbot.librarySeen.') || k.startsWith('barkbot.botSeen.')) localStorage.removeItem(k); } catch {} try { indexedDB.deleteDatabase('barkbot-waiting'); } catch {} try { sessionStorage.removeItem('barkbot.away'); } catch {} try { History.prototype.replaceState.call(history, null, ''); } catch {} }).catch(() => {});
+  await ev(() => { try { for (const k of Object.keys(localStorage)) if (k.startsWith('barkbot.draft.') || k.startsWith('barkbot.draftid.') || k.startsWith('barkbot.out.') || k.startsWith('barkbot.went.') || k.startsWith('barkbot.waiting.') || k.startsWith('barkbot.sent.') || k.startsWith('barkbot.seen.') || k.startsWith('barkbot.librarySeen.') || k.startsWith('barkbot.botSeen.')) localStorage.removeItem(k); } catch {} try { indexedDB.deleteDatabase('barkbot-waiting'); indexedDB.deleteDatabase('barkbot-tries'); } catch {} try { sessionStorage.removeItem('barkbot.away'); } catch {} try { History.prototype.replaceState.call(history, null, ''); } catch {} }).catch(() => {});
   await leave(() => page.send('Page.navigate', { url }));
   await hydrated(url);
   await wait(500);
 }
 // `asks`: a message is on its way, so the page asks first, as it should.
 async function reloadPage({ asks = false } = {}) {
-  await leave(() => page.send('Page.reload', {}), { asks });
-  await wait(300);
-  await hydrated('the reload');
+  // Chrome answers a reload before the page has asked: the question is waited for till the new page is up.
+  await leave(async () => { await page.send('Page.reload', {}); await wait(300); await hydrated('the reload'); }, { asks });
   await wait(500);
 }
 
@@ -2137,6 +2137,8 @@ else {
   if (want('keep-words-same')) await retry(() => keepWordsSame({ check, precondition, ev, open, reload: reloadPage, base, until, wait, key, page, stub, rec, hostId: HOST_ID, first: { name: 'Ada', id: ADA, session: SA }, second: { name: 'Bea', id: BEA, session: SB }, connect, chromeJson }));
   // Words that come back take the focus only from the page itself, with nothing done since, and never on a phone (keep-words-focus.mjs).
   if (want('keep-words-focus')) await retry(() => keepWordsFocus({ check, precondition, ev, open, reload: reloadPage, base, until, wait, key, page, windowFocus, stub, rec, hostId: HOST_ID, first: { name: 'Ada', id: ADA, session: SA }, second: { name: 'Bea', id: BEA, session: SB }, connect, chromeJson }));
+  // After a reload: the order and the line breaks, the focus, and a picture of another conversation (keep-words-back.mjs).
+  if (want('keep-words-back')) await retry(() => keepWordsBack({ check, precondition, ev, open, reload: reloadPage, base, until, wait, key, page, windowFocus, stub, rec, hostId: HOST_ID, first: { name: 'Ada', id: ADA, session: SA }, second: { name: 'Bea', id: BEA, session: SB }, connect, chromeJson }));
   // Eve at 1.5x picked for Ada is read back after a reload; with the default cleared Bea still reads Helix 1.0x; a failed save says so (voice-kept.mjs).
   if (want('voice-kept')) await retry(() => voiceKept({ check, precondition, ev, open, base, until, wait, page, stub, first: { name: 'Ada', id: ADA }, second: { name: 'Bea', id: BEA } }));
   // Voice in one row and one window: speed, voices and language, kept after a reload; Escape and the focus (voice-window.mjs).
@@ -4206,7 +4208,8 @@ else {
     await until(async () => (await onBot()) === YB, 20000, "Yve's page after the hold").catch(() => {}); await wait(800);
     await clickTile('Yul');
     const outOn = async (bot) => { await until(async () => (await onBot()) === bot && (await stillOut()), 15000, 'the page with its line').catch(() => {}); await wait(300); return { bot: await onBot(), prompt: await promptText(), says: await stillOut() }; };
-    const reloadedWith = async (bot, words) => { await reloadPage(); await until(async () => (await onBot()) === bot && (await promptText()) === words, 15000, 'the words after the reload').catch(() => {}); await wait(800); return { prompt: await promptText(), line: await refusedLine() }; };
+    const reloadedWith = async (bot, words) => { await reloadPage({ asks: true }); // the message is still on its way
+       await until(async () => (await onBot()) === bot && (await promptText()) === words, 15000, 'the words after the reload').catch(() => {}); await wait(800); return { prompt: await promptText(), line: await refusedLine() }; };
     const yulOut = await outOn(YA);
     const back = await reloadedWith(YA, 'hello yul');
     await enter(); await wait(2500);
@@ -4623,27 +4626,27 @@ else {
     check('control: the pasted paragraph carries a data-unsent mark into the box', out.marked >= 1, out);
     check('a paragraph carrying data-unsent pasted while a send is on its way, the send comes back unsent: its words come back first, before the pasted words', JSON.stringify(out.prompt) === JSON.stringify(['first words', 'pasted words']) && /may have been sent/.test(out.line ?? ''), out);
     await clearPrompt();
-    // Two sends on their way at once; the first comes back and is split in two (a new paragraph inside
-    // it, as Enter makes one); then the second comes back: it goes after both halves of the first.
-    {
+    // Two sends on their way at once; the first comes back and is changed by a person's own keys, a line put in; then the
+    // second comes back: it goes after all of the first. The caret goes there by the keyboard.
+    const shiftEnter = async () => { for (const type of ['keyDown', 'keyUp']) await page.send('Input.dispatchKeyEvent', { type, key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13, modifiers: 8, ...(type === 'keyDown' && { text: '\r' }) }); await wait(60); };
+    const into = async () => { await ev(() => document.querySelector('.prompt').focus()); await key('Home'); for (let i = 0; i < 3; i++) await key('ArrowRight'); };
+    for (const [what, put, first] of [
+      ['two lines pasted in its middle', async () => { await into(); await page.send('Input.insertText', { text: 'x\ny' }); }, ['onex', 'y two']],
+      ['Shift+Enter pressed in its middle', async () => { await into(); await page.send('Input.insertText', { text: 'x' }); await shiftEnter(); await page.send('Input.insertText', { text: 'y' }); }, ['onex', 'y two']],
+      ['two lines pasted at its end, where the caret was put', async () => { await ev(() => { const box = document.querySelector('.prompt'), sel = getSelection(); box.focus(); sel.selectAllChildren(box); sel.collapseToEnd(); }); await page.send('Input.insertText', { text: 'x\ny' }); }, ['one twox', 'y']],
+    ]) {
       await open(`${base}/`); await until(() => stub.opened.includes(SM), 15000, 'the conversation to open').catch(() => {}); await wait(800); await clearPrompt();
       const g0 = stub.heldSends.length; stub.holdSend = true;
       await typeSend('one two'); await until(() => stub.heldSends.length > g0, 8000, 'the first message on its way').catch(() => {}); await wait(200);
       await typeSend('three'); await until(() => stub.heldSends.length > g0 + 1, 8000, 'the second message on its way').catch(() => {}); await wait(200);
       stub.holdSend = false; const held = stub.heldSends.splice(g0);
       held[0](); await until(async () => (await promptText()) === 'one two', 8000, 'the first words back').catch(() => {}); await wait(300);
-      // The caret after "one", then "x", a line break and "y" put in there (as a paste of two lines does).
-      await ev(() => {
-        const box = document.querySelector('.prompt'); box.focus();
-        const t = box.querySelector('p')?.firstChild; if (!t) return;
-        const r = document.createRange(); r.setStart(t, 3); r.collapse(true); const sel = getSelection(); sel.removeAllRanges(); sel.addRange(r);
-      });
-      await page.send('Input.insertText', { text: 'x\ny' }); await wait(200);
-      const splitOk = JSON.stringify(lines(await promptText())) === JSON.stringify(['onex', 'y two']);
+      await put(); await wait(200);
+      const changed = lines(await promptText());
       held[1](); await until(async () => lines(await promptText()).length === 3, 8000, 'the second words back').catch(() => {}); await wait(500);
-      const split = { splitOk, prompt: lines(await ev(() => document.querySelector('.prompt')?.innerText ?? '')) };
-      check('control: the first send\'s words, back in the box, are split in two by the line put in (onex, y two)', split.splitOk === true, split);
-      check('two sends on their way at once; the first comes back and is split in two; then the second comes back: the box reads onex, y two, three', JSON.stringify(split.prompt) === JSON.stringify(['onex', 'y two', 'three']), split);
+      const split = { changed, prompt: lines(await ev(() => document.querySelector('.prompt')?.innerText ?? '')) };
+      check(`control: the first send's words, back in the box, with ${what}: ${first.join(', ')}`, JSON.stringify(changed) === JSON.stringify(first), split);
+      check(`two sends on their way at once; the first comes back, ${what}; then the second comes back: the box reads ${first.join(', ')}, three`, JSON.stringify(split.prompt) === JSON.stringify([...first, 'three']), split);
       await clearPrompt();
     }
     stub.sessions = []; freshStore();

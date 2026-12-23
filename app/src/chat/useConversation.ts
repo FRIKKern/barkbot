@@ -4,6 +4,7 @@
 // when Barkpark accepts it, or sooner if a reply lands under it (Transcript.tsx landed); a working
 // line (the mark alone, then what it is doing) shows while the run goes; a reply bubble lands whole
 // when its text ends ("Typing…" while it is written); the line leaves once the turn ends.
+import type {How} from './tries'
 import {useCallback, useEffect, useRef, useState} from 'react'
 import {answerApproval, answerQuestion, sendMessage, uploadAttachment, type AttachmentRef} from './api'
 import {uploadFailure} from './composer-refusal'
@@ -234,8 +235,9 @@ export type Parts = {refs: AttachmentRef[]; images: string[]; imageNames: string
  *  the same stored ids, so Barkpark answers the first answer again and runs nothing twice (it keeps a key 24 h). `went`:
  *  when it first may have gone. Refused for sure, nothing ran, and Barkpark remembers that answer under the key: the next
  *  try has the next key, the same one in every tab. `look`: a try ended so that Barkpark may have run it and not remember
- *  its key (its own 5xx, or an answer this page never heard): from then no try is said to be safe. The box that has the message keeps this with it (chat/outbox.ts). */
-export type Message = {id: string; key: string; parts?: Parts; went?: number; look?: true}
+ *  its key (its own 5xx, or an answer this page never heard): from then no try is said to be safe. `how`: what became of this
+ *  try, once that is known (tries.ts). The box that has the message keeps this with it (chat/outbox.ts). */
+export type Message = {id: string; key: string; parts?: Parts; went?: number; look?: true; how?: How}
 const newMessage = (): Message => {
   const id = crypto.randomUUID()
   return {id, key: id}
@@ -257,6 +259,9 @@ const within = <T,>(ms: number, call: (signal: AbortSignal) => Promise<T>): Prom
   })
   return Promise.race([call(stop.signal), up]).finally(() => clearTimeout(t))
 }
+
+// The messages on their way now, from before their uploads: the page's, not one bot's, so leaving asks whichever is open.
+const flying = new Set<object>()
 
 const PER_FRAME = 200 // stored rows drawn in one frame (useConversation's later)
 /** Runs f on the next frame (a hidden tab draws none: a short timer stands in); gives back its stop. */
@@ -578,6 +583,7 @@ export function useConversation(sessionId: string | null, transport: Transport =
       const f = JSON.parse((e as MessageEvent).data) as Frame
       if (import.meta.env.DEV) console.debug('[chat]', f.type, f.subtype ?? f.event?.type ?? '')
       const begins = f.type === 'system' && f.subtype === 'init'
+      if (begins && done) next()
       if (begins || f.type === 'stream_event' || f.type === 'assistant') hears(), joined(false)
       if (begins) return show('')
       if (f.type === 'stream_event') {
@@ -674,6 +680,14 @@ export function useConversation(sessionId: string | null, transport: Transport =
       // Barkpark's rows come one by one, and on a slow connection long after the stream opens: 2 s with no
       // more of them, 10 s with none, 30 s in all.
       late ??= setTimeout(landed() ? arrived : missing, landed() ? 20 : Math.max(0, Math.min(rowed ? 2000 : 10_000, opened + 30_000 - Date.now())))
+    }
+    // After a turn whose end was lost, another is heard from its start: a turn of its own, on a line of its own.
+    const next = () => {
+      const half = tail && !landed() && !asked
+      finish()
+      if (half) rows()
+      setAwaited(false)
+      setWorking(null)
     }
     const quiet = () => {
       setAsk(null)
@@ -792,12 +806,7 @@ export function useConversation(sessionId: string | null, transport: Transport =
         }
         case 'turn_started':
           // After a turn whose end was lost, this is another: heard live, on a line of its own.
-          if (done) {
-            const half = tail && !landed() && !asked
-            finish()
-            if (half) rows()
-            setWorking(null)
-          }
+          if (done) next()
           hears()
           setAwaited(false)
           if (!started) {
@@ -917,13 +926,11 @@ export function useConversation(sessionId: string | null, transport: Transport =
     if (outside && sessionId) take(fleetState ?? null)
   }, [outside, sessionId, fleetState, take])
 
-  // The messages on their way now, from before their uploads.
-  const flying = useRef(new Set<object>())
   // Closing or reloading while a message is on its way asks first: the box is already cleared, so
   // leaving would lose the words and the message might never reach Barkpark. Idle, nothing asks.
   useEffect(() => {
     const stay = (e: BeforeUnloadEvent) => {
-      if (!flying.current.size) return
+      if (!flying.size) return
       e.preventDefault()
       e.returnValue = ''
     }
@@ -940,8 +947,8 @@ export function useConversation(sessionId: string | null, transport: Transport =
   const send = useCallback(
     // `failed`: a send that fails is told there, and shown as the conversation's error only if it answers false.
     // `m`: the message, if it was tried before or its page keeps it; `save`: it has changed (its files are stored, it is
-    // about to go, its key).
-    async (content: string, outgoing: Outgoing[] = [], failed?: (why: string) => void | false, m: Message = newMessage(), save: () => void = () => {}): Promise<string | null> => {
+    // about to go, its key). `go`: asked when it is about to go; what it answers is why it does not.
+    async (content: string, outgoing: Outgoing[] = [], failed?: (why: string) => void | false, m: Message = newMessage(), save: () => void = () => {}, go?: () => Promise<string | null>): Promise<string | null> => {
       // No conversation open: nothing went, so the words come back rather than being cleared.
       if (!sessionId) return 'No conversation is open, so nothing was sent.'
       setError(null)
@@ -952,9 +959,10 @@ export function useConversation(sessionId: string | null, transport: Transport =
       let asked = false // the message itself is on its way: from here a lost answer may mean it went
       const before = m.went
       const trip = {}
-      flying.current.add(trip)
+      flying.add(trip)
       // Known not to have gone: nothing of this try stands for the next.
       const no = () => {
+        m.how = 'no'
         m.key = nextKey(m.key)
         if (!m.look) {
           unnote(m.id)
@@ -988,6 +996,8 @@ export function useConversation(sessionId: string | null, transport: Transport =
           else e.refs.push(r.id), e.images.push(r.id), e.imageNames.push(o.name)
         }
         m.parts = e
+        const not = await go?.()
+        if (not) return not
         // Your bubble is in place before the send is answered, so a reply heard first lands under it
         // (and its tools are filed under it). A send that did not go takes it back, unless its stored row
         // claimed it: Barkpark has that message, so it stays, no longer marked sending.
@@ -1002,12 +1012,16 @@ export function useConversation(sessionId: string | null, transport: Transport =
         // A 422 idempotency_key_reused: the words went again under a new key, kept from here.
         if (typeof sent?.key === 'string' && sent.key !== m.key) (m.key = sent.key), save()
         if (typeof sent?.unsure === 'string') {
-          if (sent.again !== 'safe') (m.look = true), save()
+          m.how = sent.again === 'safe' ? 'safe' : 'look'
+          if (sent.again !== 'safe') m.look = true
+          save()
           return back(unsure())
         }
         // `kept`: this try sent nothing, but an earlier one may have: then the box still says so.
         if (sent?.kept) {
-          if (before === undefined) unnote(m.id), (m.went = undefined), save()
+          m.how = 'no'
+          if (before === undefined) unnote(m.id), (m.went = undefined)
+          save()
           return back(told(sent.failed ?? '') || (before === undefined ? '' : unsure()))
         }
         // Answered for sure.
@@ -1042,7 +1056,7 @@ export function useConversation(sessionId: string | null, transport: Transport =
         }
         return told(err instanceof Error ? err.message : String(err))
       } finally {
-        flying.current.delete(trip)
+        flying.delete(trip)
       }
       return null
     },
