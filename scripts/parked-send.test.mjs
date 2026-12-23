@@ -160,3 +160,29 @@ for (const [name, words, pictures] of [['words', 'two', []], ['only a picture', 
   v = box.draw({waits: undefined, disabled: false});
   assert.equal(alert(), null, 'over: the line goes');
 });
+
+// The page of a browser that refuses Web Locks, and with them, or not, its storage.
+const denied = () => new DOMException('The request was denied.', 'SecurityError');
+const later = () => new Promise((r) => setImmediate(r));
+for (const [name, locks] of [
+  ['has no Web Locks', undefined], ['throws for a lock', {request() { throw denied(); }, query() { throw denied(); }}],
+  ['refuses a lock', {request: async () => { throw denied(); }, query: async () => { throw denied(); }}],
+  ['refuses a lock late', {request: async () => { await later(); throw denied(); }, query: async () => { throw denied(); }}],
+]) for (const storage of ['keeps', 'refuses']) test(`Enter in a browser that ${name} and ${storage} storage: the message goes, once; one that fails is given back with why`, async (t) => {
+  const was = Object.getOwnPropertyDescriptor(globalThis, 'navigator');
+  Object.defineProperty(globalThis, 'navigator', {configurable: true, value: {locks}});
+  t.after(() => (was ? Object.defineProperty(globalThis, 'navigator', was) : delete globalThis.navigator));
+  const h = await home(t);
+  if (storage === 'refuses') Object.defineProperty(window, 'localStorage', {configurable: true, get() { throw denied(); }});
+  await h.see({ready: true});
+  const press = async (words) => { const got = {}; void h.box().onSend(words, [], [], {id: `id-${++n}`, here: () => true}).then((why) => (got.why = why), (e) => (got.lost = e.name)); await h.see(); await later(); await later(); await h.see(); return got; };
+  const one = await press('one');
+  assert.deepEqual(one, {}, 'on its way');
+  assert.deepEqual(h.sends.map((s) => s.words), ['one']);
+  h.sends[0].ok(null); await h.see();
+  assert.deepEqual(one, {why: null});
+  const two = await press('two');
+  h.sends[1].ok('Why it did not go.'); await h.see();
+  assert.deepEqual(two, {why: 'Why it did not go.'});
+  assert.equal(h.sends.length, 2);
+});

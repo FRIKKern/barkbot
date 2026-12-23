@@ -328,6 +328,7 @@ const STOPPED_LISTENING = 'This message was not sent: its conversation stopped l
 // Its key is kept with it (chat/outbox.ts), but what became of it nobody heard: Barkpark may have failed after taking it,
 // and then it does not know the key.
 const MAYBE_SENT = `This message was on its way when you left and had no answer yet, so ${MAY_HAVE_GONE}`
+const OTHER_TAB = `This message was on its way from another tab, so ${MAY_HAVE_GONE}`
 const LINES: outbox.Lines = {maybe: MAYBE_SENT, beside: besideOthers}
 // The conversation's line while a message sent before this bot was left and opened again has no answer yet.
 const STILL_OUT = 'A message you sent here is still on its way. If it does not go, its words come back to the box.'
@@ -655,7 +656,7 @@ function Home({openBox, onReturn, chat, described, previews, previewTimes, state
   }
   // One try, when no other tab is at the same message.
   const goes = (out: outbox.Out, outgoing: Outgoing[], failed: (why: string) => void | false) =>
-    outbox.turn(out, () => convo.send(out.text, outgoing, failed, out, () => outbox.save(out)))
+    outbox.turn(out, () => convo.send(out.text, outgoing, failed, out, () => outbox.save(out)), OTHER_TAB)
   const sendIt = async (out: outbox.Out, held: Held, told: {why: string}): Promise<string | null> => {
     if (!chat.host) return NO_COMPUTER
     const {pictures, files} = held
