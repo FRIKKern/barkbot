@@ -7,7 +7,7 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 import { behaviourRules } from './gate-fast.mjs';
 import { path } from './lib/data.mjs';
-import { MESSAGE_RULES } from './lib/message-rules.mjs';
+import { MESSAGE_RULES, OTHER_RULES, touches } from './lib/message-rules.mjs';
 
 const workflow = (name) => readFileSync(path('.github', 'workflows', `${name}.yml`), 'utf8');
 
@@ -20,9 +20,20 @@ test('each name is a rule, once, in the order they run, with the rules it goes o
   for (const c of chains) c.forEach((id, i) => { if (listed.has(id)) assert.deepEqual(c.slice(0, i).filter((x) => !listed.has(x)), [], `${id} goes on from these`); });
 });
 
-test('a rule named for sending or keeping words is in the list', () => {
-  const named = [...behaviourRules().rules.keys()].filter((id) => /^(send|keep-words|words-reload|waiting-reload|draft|rail-draft)|^inline:.*-(send|words)-/.test(id));
-  assert.deepEqual(named.filter((id) => !MESSAGE_RULES.includes(id)), []);
+test('every rule that sends a message or writes in a message box is in one of the two lists, and in one only', () => {
+  const { rules } = behaviourRules();
+  const source = (id) => (id.startsWith('inline:') ? rules.get(id).source : readFileSync(path('scripts', 'lib', `${id}.mjs`), 'utf8'));
+  const seen = [...rules.keys()].filter((id) => touches(source(id))), other = Object.keys(OTHER_RULES);
+  assert.ok(seen.length >= 70, `only ${seen.length} seen: the test has lost its eyes`);
+  assert.deepEqual(seen.filter((id) => !MESSAGE_RULES.includes(id) && !other.includes(id)), [], 'about sending or keeping words: MESSAGE_RULES; about something else: OTHER_RULES, with what (scripts/lib/message-rules.mjs)');
+  assert.deepEqual(other.filter((id) => MESSAGE_RULES.includes(id)), [], 'in both');
+  assert.deepEqual(other.filter((id) => !seen.includes(id)), [], 'sends and writes nothing: take it off OTHER_RULES');
+  assert.ok(Object.values(OTHER_RULES).every((why) => why.length > 5));
+});
+
+test('control: it sees a send, words put in Prompt and a helper that does either, and not a comment about one', () => {
+  for (const s of ["const n = stub.sent.length;", "await typeSend('hello');", "await ev(() => document.querySelector('.prompt').focus()); await page.send('Input.insertText', { text });"]) assert.equal(touches(s), true, s);
+  for (const s of ['// after stub.sent has it', 'const x = 1; // typeSend(', "document.querySelector('.prompt').getBoundingClientRect()", "await page.send('Input.insertText', { text: 'a name' });"]) assert.equal(touches(s), false, s);
 });
 
 test('a train runs them three times: strict in the run of every rule, then two rounds, and only a plan of ALL is a train', () => {
@@ -37,7 +48,7 @@ test('a train runs them three times: strict in the run of every rule, then two r
 
 test('a round is strict in every worker', () => {
   const b = readFileSync(path('scripts', 'behaviour.mjs'), 'utf8'), w = readFileSync(path('scripts', 'lib', 'behaviour-workers.mjs'), 'utf8');
-  assert.match(b, /ids: \[\.\.\.MESSAGE_RULES\], seconds \}\)\), strict: true \}/);
+  assert.match(b, /roundShards\(\{ units: ruleUnits\(\), ids: MESSAGE_RULES, rounds: n, weights: loadWeights\(\) \}\), strict: true \}/);
   assert.match(b, /new Set\(has\('strict'\) \? MESSAGE_RULES : \[\]\)/);
   assert.match(w, /\.\.\.\(strict \? \['--strict'\] : \[\]\)/);
 });

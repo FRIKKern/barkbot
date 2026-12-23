@@ -1,25 +1,30 @@
 name: night
-run-name: night
+run-name: night ${{ inputs.date || 'by hand' }}
 # The full gate on main once a night, since main leans on the merge train by day (gate.yml's trust job): everything gate-a
-# runs, and the rules for sending and keeping messages (scripts/lib/message-rules.mjs) four times more, so five in all.
-# A repeat of the same files is what finds a fault that shows only now and then.
+# runs, with the behaviour rules in one row, and the rules for sending and keeping messages (scripts/lib/message-rules.mjs)
+# four times more, so five in all. A repeat of the same files is what finds a fault that shows only now and then, and one
+# row is what finds a fault that needs what an earlier section left behind.
 #
-# When: scripts/night-when.mjs. One night at a time, started between 03:30 and 05:00 in Oslo, summer and winter: GitHub's
-# clock is UTC and often late, so the times below are more than one night needs, and the first that fits is the night.
-# A commit that has had a green night is not run again. By hand from the Actions page; `again` runs a green commit too.
+# It has no schedule: GitHub starts those hours late here. A clock of our own starts it each night,
+#   gh workflow run night.yml --ref main -f date=2026-12-24
+# with the date in Oslo, which is in the run's name. scripts/night-when.mjs decides: such a night starts between 03:30 and
+# 05:00 in Oslo, and nothing starts that could still be going between 08:45 and 11:00. By hand, without a date, it may start
+# whenever there is room; `again` runs a commit that has had a green night too.
 #
-# How it went: the job `night verdict`. Green or red when the night ran, skipped when it did not (the run itself is green
-# then). A red night opens an issue labelled night-red, or adds to the open one.
+# How it went: the job `night verdict`.
+#   green     the night ran and held
+#   red       a rule failed, a part did not finish, or the night was due and did not start; on main an issue labelled
+#             night-red opens, or the open one gets a comment
+#   skipped   no night was due: this commit has had a green one, this date has had its night, or a start by hand had no room
 #
 # Only `verdict` may write issues, and it runs none of the repository's code. Everything else may only read. No secrets.
 on:
-  schedule:
-    - cron: '35 1 * * *'
-    - cron: '5 2 * * *'
-    - cron: '35 2 * * *'
-    - cron: '5 3 * * *'
   workflow_dispatch:
     inputs:
+      date:
+        description: The night's date in Oslo, 2026-12-24. Empty for a run by hand
+        type: string
+        default: ''
       again:
         description: Run also when this commit has had a green night
         type: boolean
@@ -38,6 +43,8 @@ jobs:
       actions: read
     outputs:
       run: ${{ steps.when.outputs.run }}
+      due: ${{ steps.when.outputs.due }}
+      why: ${{ steps.when.outputs.why }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -48,6 +55,7 @@ jobs:
       - id: when
         env:
           GH_TOKEN: ${{ github.token }}
+          DATE: ${{ inputs.date }}
           AGAIN: ${{ inputs.again }}
         run: node scripts/night-when.mjs
   full:
@@ -63,8 +71,8 @@ jobs:
     needs: when
     if: needs.when.outputs.run == 'true'
     runs-on: macos-15
-    # Two rounds take about 14 min, side by side.
-    timeout-minutes: 60
+    # Two rounds take about 16 min over three workers, by the rules' own times, and there are two times two.
+    timeout-minutes: 75
     outputs:
       red: ${{ steps.red.outputs.red }}
     steps:
@@ -74,14 +82,17 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
+      # As in gate.yml: does the night still have the time?
+      - run: node scripts/night-when.mjs --room 75
       - uses: pnpm/action-setup@v4
         with:
           version: 9.12.0
       - run: pnpm install --frozen-lockfile
         working-directory: app
-      - run: node scripts/behaviour.mjs --rounds 2 --red .cache/red-1.txt
+      - id: first
+        run: node scripts/behaviour.mjs --rounds 2 --red .cache/red-1.txt
       # Also after a red: how often a rule fails is what the night is for.
-      - if: ${{ !cancelled() }}
+      - if: ${{ !cancelled() && steps.first.outcome != 'skipped' }}
         run: node scripts/behaviour.mjs --rounds 2 --red .cache/red-2.txt
       - id: red
         if: failure()
@@ -89,8 +100,8 @@ jobs:
   verdict:
     name: night verdict
     needs: [when, full, messages]
-    # Skipped only when the night was not to run. A `when` that broke is a red night, not a quiet one.
-    if: always() && needs.when.outputs.run != 'false'
+    # Skipped only when no night was due. A `when` that broke is a red night, not a quiet one.
+    if: always() && (needs.when.outputs.run != 'false' || needs.when.outputs.due == 'true')
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
@@ -99,9 +110,12 @@ jobs:
       - env:
           GH_TOKEN: ${{ github.token }}
           REPO: ${{ github.repository }}
+          REF: ${{ github.ref }}
           COMMIT: ${{ github.sha }}
           RUN: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
           WHEN: ${{ needs.when.result }}
+          STARTED: ${{ needs.when.outputs.run }}
+          WHY: ${{ needs.when.outputs.why }}
           FULL: ${{ needs.full.result }}
           MESSAGES: ${{ needs.messages.result }}
           # Names from jobs that ran the repository's code: words to print, never to run.
@@ -123,14 +137,16 @@ jobs:
             echo "Commit: $COMMIT"
             echo "Run: $RUN"
             echo
-            [ "$WHEN" = success ] || echo "- The night did not start ($WHEN)"
-            if [ "$WHEN" = success ]; then
+            if [ "$WHEN" != success ]; then echo "- The night did not start ($WHEN)"
+            elif [ "$STARTED" != true ]; then echo "- The night was due and did not start: $(plain "$WHY")"
+            else
               said "The full run" "$FULL" "$FULL_RED"
               said "The message rules, run again" "$MESSAGES" "$MESSAGES_RED"
             fi
           } > body.md
           cat body.md | tee -a "$GITHUB_STEP_SUMMARY"
           echo "::error title=The night is red::$COMMIT"
+          if [ "$REF" != refs/heads/main ]; then echo "Not main: no issue"; exit 1; fi
           gh api "repos/$REPO/labels/night-red" --silent 2>/dev/null ||
             gh api -X POST "repos/$REPO/labels" -f name=night-red -f color=b60205 -f description="The night run on main is red" --silent ||
             echo "::warning::the label night-red could not be made"

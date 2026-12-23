@@ -16,7 +16,7 @@
 // worker runs on the state the ungated setup leaves, as under gate-fast's --only (scripts/gate-fast.mjs).
 //
 // How many workers: --workers <n> or BEHAVIOUR_WORKERS=<n>; else GATE_FAST_WORKERS under the gate-fast workflow
-// (its behaviour job) and 1 anywhere else (gate-a on main and a run by hand keep the one in-order run). Fewer when
+// (its behaviour job) and 1 anywhere else (a run by hand and the night's full run keep the one in-order run; gate-a on main asks for 3). Fewer when
 // the rules picked would give a worker less than MIN_SHARD_S of rules: each pays the setup again.
 // Back to one run, one rule after another: BEHAVIOUR_WORKERS=1 (or --workers 1), or GATE_FAST_WORKERS = 1 here.
 //
@@ -89,6 +89,19 @@ export function planShards({ units, wanted = null, weights = {}, k, minShard = M
   const shards = groups.map((g) => ({ ids: g.flatMap((i) => picked[i]), seconds: g.reduce((a, i) => a + unitSeconds[i], 0) }));
   shards[0].ids.push(...unknown);
   return { shards, total };
+}
+
+// `rounds` whole rounds of the rules `ids` over k workers: { ids, seconds } each. The rules are cut in k parts, whole
+// sections in file order, and each worker takes `rounds` of them in turn, so no rule runs twice in one worker and each runs
+// `rounds` times in all.
+export function roundShards({ units, ids, rounds, weights = {}, k = GATE_FAST_WORKERS }) {
+  if (rounds > k) throw new Error(`Behaviour: at most ${k} rounds at a time`);
+  const { shards: parts } = planShards({ units, wanted: new Set(ids), weights, k, minShard: 1 });
+  if (parts.length < k) throw new Error('Behaviour: too few rules for that many workers');
+  return parts.map((_, w) => {
+    const mine = Array.from({ length: rounds }, (_, i) => (w + i) % k).sort((a, b) => a - b).map((i) => parts[i]);
+    return { ids: mine.flatMap((p) => p.ids), seconds: mine.reduce((a, p) => a + p.seconds, 0) };
+  });
 }
 
 export function loadWeights() {

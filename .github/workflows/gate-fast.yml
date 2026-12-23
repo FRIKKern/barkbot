@@ -26,8 +26,8 @@ name: gate-fast
 # merge-gate (a red one would eject the train; a skipped one would count as passing).
 #
 # The rules for sending and keeping messages (scripts/lib/message-rules.mjs) run three times on every train, and none gets
-# a second try: one red is a red train. The first time is the run of every rule, then two rounds more side by side, about
-# 14 min. A plan of ALL on a labelled pull request does the same, so what the train will run has run before.
+# a second try: one red is a red train. The first time is the run of every rule, then two rounds more over three workers,
+# about 16 min. A plan of ALL on a labelled pull request does the same, so what the train will run has run before.
 #
 # Read only, no secrets: every job runs the pull request's own code, so none may hold a write token.
 on:
@@ -64,8 +64,8 @@ jobs:
           TRAIN: ${{ (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && startsWith(github.event.pull_request.head.ref, 'train/') && github.event.pull_request.base.ref == 'main') && 'true' || 'false' }}
         # Planned by the base's own gate-fast.mjs when it has one, so a pull request that edits the selector is
         # planned by the one already merged (which runs every rule for a change to gate-fast itself). This guards
-        # against an accidental change only: the PR's own workflow and data.mjs still run, so gate-a on main and
-        # review of workflow changes remain the backstop.
+        # against an accidental change only: the PR's own workflow and data.mjs still run, so the train, which runs
+        # every rule, the night and review of workflow changes remain the backstop.
         run: |
           if [ "$TRAIN" = true ]; then
             echo "plan: a merge train runs every behaviour rule (ALL)"
@@ -95,8 +95,8 @@ jobs:
     # document.hasFocus() false and on Linux true, so every rule that blurs the window (windowFocus(false), 38
     # call sites) cannot hold there without reworking the harness, and gate-a judges on macOS.
     runs-on: macos-15
-    # An ALL plan took 29 min on GitHub's macos-15 on 23 December 2026, and the two extra rounds are about 14: about 43 in
-    # all. 60 matches gate-a's behaviour step.
+    # An ALL plan took 29 min on GitHub's macos-15 on 23 December 2026, and the two extra rounds are about 16 by the rules'
+    # own times: about 45 in all.
     timeout-minutes: 60
     steps:
       # TMPDIR can sit under /var, a symlink; the runner's own per-job temp folder is a plain path.

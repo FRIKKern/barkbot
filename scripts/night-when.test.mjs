@@ -6,73 +6,90 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { path } from './lib/data.mjs';
-import { VERDICT, earlierNights, osloMinutes, whenToRun } from './night-when.mjs';
+import { FIRST_STEP, FULL, LIMIT, VERDICT, WAIT, earlierNights, oslo, room, whenToRun } from './night-when.mjs';
 
-const sha = 'a'.repeat(40), old = 'b'.repeat(40);
-const y = readFileSync(path('.github', 'workflows', 'night.yml'), 'utf8');
+const sha = 'a'.repeat(40), old = 'b'.repeat(40), date = '2026-12-23';
+const workflow = (name) => readFileSync(path('.github', 'workflows', `${name}.yml`), 'utf8');
+const y = workflow('night'), gate = workflow('gate');
 const job = (name) => { const from = y.indexOf(`\n  ${name}:\n`); assert.ok(from > 0, name); const rest = y.slice(from + 1), end = rest.slice(3).search(/\n {2}[\w-]+:\n/); return end < 0 ? rest : rest.slice(0, end + 3); };
-const crons = [...y.matchAll(/- cron: '(\d+) (\d+) \* \* \*'/g)].map((m) => [Number(m[2]), Number(m[1])]);
 const winter = (h, m = 0) => new Date(Date.UTC(2026, 11, 23, h, m)), summer = (h, m = 0) => new Date(Date.UTC(2026, 6, 1, h, m));
-const ask = (o) => whenToRun({ now: winter(3), event: 'schedule', sha, nights: [], ...o });
+/** Whether it runs, and whether a night was due: 'runs', 'due' (and does not run) or 'not due'. */
+const ask = (o) => { const d = whenToRun({ now: winter(2, 35), date, sha, nights: [], ...o }); return d.run ? 'runs' : d.due ? 'due' : 'not due'; };
 
 test('Oslo time, summer and winter', () => {
-  assert.deepEqual([osloMinutes(winter(2, 35)), osloMinutes(summer(1, 35)), osloMinutes(winter(23, 5))], [215, 215, 5]);
+  assert.deepEqual([oslo(winter(2, 35)).minutes, oslo(summer(1, 35)).minutes, oslo(winter(23, 5)).minutes], [215, 215, 5]);
+  assert.deepEqual([oslo(winter(22, 59)).date, oslo(winter(23, 5)).date], ['2026-12-23', '2026-12-24']);
 });
 
-test('the schedule has at least two times that fit the night, all year, with 25 minutes of late to spare', () => {
-  assert.equal(crons.length, 4);
-  for (const day of [winter, summer]) {
-    const fit = crons.filter(([h, m]) => ask({ now: day(h, m) }).run);
-    assert.ok(fit.length >= 2, `${fit}`);
-    assert.ok(ask({ now: day(fit[0][0], fit[0][1] + 25) }).run);
+test('a night with its date starts from 03:30 to 05:00, summer and winter; one that comes at another hour or day was due and does not run', () => {
+  for (const [h, m, said] of [[2, 29, 'due'], [2, 30, 'runs'], [2, 35, 'runs'], [4, 0, 'runs'], [4, 1, 'due'], [8, 0, 'due'], [20, 0, 'due']]) assert.equal(ask({ now: winter(h, m) }), said, `${h}:${m} UTC`);
+  assert.equal(ask({ now: summer(1, 35), date: '2026-07-01' }), 'runs');
+  assert.equal(ask({ now: summer(3, 5), date: '2026-07-01' }), 'due');
+  for (const d of ['2026-12-22', '2026-12-24', 'tonight', '$(date)']) assert.equal(ask({ date: d }), 'due', d);
+});
+
+test('by hand, any time with room for the wait for a Mac and the whole job before 08:45', () => {
+  for (const [h, m, said] of [[23, 30, 'runs'], [4, 50, 'runs'], [4, 51, 'not due'], [7, 0, 'not due'], [9, 59, 'not due'], [10, 0, 'runs'], [20, 0, 'runs']]) assert.equal(ask({ now: winter(h, m), date: '' }), said, `${h}:${m} UTC`);
+  assert.equal(ask({ now: winter(7), date: '', again: true }), 'not due', 'again does not open the closed hours');
+  assert.equal(WAIT, 45);
+});
+
+test('once it has its Mac, each job asks for its own limit, which is what the workflow gives it', () => {
+  assert.deepEqual([room(winter(5, 35), 130), room(winter(5, 36), 130), room(winter(9, 59), 1), room(winter(10), 130)], [true, false, false, true]);
+  assert.match(gate, new RegExp(`\\n    timeout-minutes: \\$\\{\\{ github\\.event_name == 'workflow_dispatch' && ${LIMIT} \\|\\| 80 \\}\\}\\n`));
+  assert.match(gate, new RegExp(`if: github\\.event_name == 'workflow_dispatch'\\n        run: node scripts/night-when\\.mjs --room ${LIMIT}\\n`));
+  const own = /timeout-minutes: (\d+)/.exec(job('messages'))[1];
+  assert.ok(job('messages').includes(`run: node scripts/night-when.mjs --room ${own}\n`) && Number(own) <= LIMIT);
+});
+
+test('a commit with a green night is not run again, unless somebody says so; a red or a quiet one does not count', () => {
+  const night = (verdict, o = {}) => [{ sha, date: '2026-12-21', verdict, ran: true, ...o }];
+  for (const d of [date, '']) {
+    assert.equal(ask({ nights: night('success'), date: d }), 'not due');
+    assert.equal(ask({ nights: night('success'), date: d, again: true }), 'runs');
+    for (const v of ['failure', 'skipped', 'cancelled', null]) assert.equal(ask({ nights: night(v), date: d }), 'runs', String(v));
+    assert.equal(ask({ nights: night('success', { sha: old }), date: d }), 'runs', 'another commit');
   }
 });
 
-test('a scheduled night starts from 03:30 to 05:00 only; by hand any time but where it could reach 08:45 to 11:00', () => {
-  for (const [h, m, scheduled, hand] of [[2, 29, false, true], [2, 30, true, true], [4, 0, true, true], [4, 1, false, true], [6, 15, false, true], [6, 16, false, false], [8, 0, false, false], [9, 59, false, false], [10, 0, false, true], [20, 0, false, true]]) {
-    assert.equal(ask({ now: winter(h, m) }).run, scheduled, `schedule ${h}:${m} UTC`);
-    assert.equal(ask({ now: winter(h, m), event: 'workflow_dispatch' }).run, hand, `by hand ${h}:${m} UTC`);
-  }
-  assert.equal(ask({ now: winter(7), event: 'workflow_dispatch', again: true }).run, false, 'again does not open the closed hours');
+test('one night a night, green or red; one lost to a broken start does not count, nor does one by hand', () => {
+  const tonight = (o) => [{ sha: old, date, verdict: 'failure', ran: true, ...o }];
+  assert.equal(ask({ nights: tonight() }), 'not due');
+  assert.equal(ask({ nights: tonight({ ran: false }) }), 'runs', 'nothing was tried');
+  assert.equal(ask({ nights: tonight({ date: '' }) }), 'runs', 'by hand');
+  assert.equal(ask({ nights: tonight({ date: '2026-12-22' }) }), 'runs', 'the night before');
 });
 
-test('a commit with a green night is not run again, unless somebody says so by hand; a red or a quiet one does not count', () => {
-  const night = (verdict, o = {}) => [{ sha, event: 'schedule', at: '2026-12-21T03:00:00Z', verdict, ...o }];
-  assert.equal(ask({ nights: night('success') }).run, false);
-  assert.equal(ask({ nights: night('success'), event: 'workflow_dispatch' }).run, false);
-  assert.equal(ask({ nights: night('success'), event: 'workflow_dispatch', again: true }).run, true);
-  for (const v of ['failure', 'skipped', 'cancelled', null]) assert.equal(ask({ nights: night(v) }).run, true, String(v));
-  assert.equal(ask({ nights: night('success', { sha: old }) }).run, true, 'another commit');
-});
-
-test('one night a night: a later time finds it has run, green or red, on this commit or the one before', () => {
-  const tonight = (o) => [{ sha: old, event: 'schedule', at: '2026-12-23T02:35:00Z', verdict: 'failure', ...o }];
-  assert.equal(ask({ nights: tonight() }).run, false);
-  assert.equal(ask({ nights: tonight({ verdict: 'skipped' }) }).run, true, 'a time that did not fit is no night');
-  assert.equal(ask({ nights: tonight({ event: 'workflow_dispatch' }) }).run, true, 'nor is one by hand');
-  assert.equal(ask({ nights: tonight({ at: '2026-12-22T02:35:00Z' }) }).run, true, 'nor the night before');
-});
-
-test('the earlier nights are read by their verdict job, without this run; an answer that is no list throws', async () => {
-  const asked = [];
+test('the earlier nights are read by their jobs, without this run; an answer that is no list throws', async () => {
+  const jobs = (verdict, first) => ({ jobs: [{ name: 'when', conclusion: 'success' }, { name: FULL, steps: [{ name: 'Set up job', conclusion: 'success' }, { name: FIRST_STEP, conclusion: first }] }, { name: VERDICT, conclusion: verdict }] });
   const get = async (p) => {
-    asked.push(p);
-    if (p.includes('/jobs')) return { jobs: [{ name: 'when', conclusion: 'success' }, { name: VERDICT, conclusion: p.includes('/runs/1/') ? 'success' : 'skipped' }] };
-    return { workflow_runs: [{ id: 1, head_sha: sha, event: 'schedule', created_at: 'x' }, { id: 2, head_sha: old, event: 'schedule', created_at: 'y' }, { id: 9, head_sha: sha, event: 'schedule' }] };
+    if (p.includes('/runs/1/')) return jobs('success', 'success');
+    if (p.includes('/runs/2/')) return jobs('failure', 'skipped');
+    if (p.includes('/runs/3/')) return { jobs: [{ name: 'when', conclusion: 'failure' }, { name: VERDICT, conclusion: 'failure' }] };
+    assert.ok(!p.includes('/runs/9/'), 'this run itself');
+    return { workflow_runs: [{ id: 1, head_sha: sha, display_title: 'night 2026-12-22' }, { id: 2, head_sha: old, display_title: 'night 2026-12-23' }, { id: 3, head_sha: old, display_title: 'night by hand' }, { id: 9, head_sha: sha, display_title: 'night 2026-12-23' }] };
   };
-  const o = { repo: 'x/y', sha, now: winter(3), self: '9', get };
-  assert.deepEqual((await earlierNights(o)).map((n) => [n.sha, n.verdict]), [[sha, 'success'], [old, 'skipped']]);
-  assert.ok(asked.some((p) => p.includes(`head_sha=${sha}`)) && asked.some((p) => p.includes('created=%3E%3D2026-12-22T15%3A00%3A00Z')), asked.join('\n'));
+  const o = { repo: 'x/y', sha, self: '9', get };
+  assert.deepEqual(await earlierNights(o), [{ sha, date: '2026-12-22', verdict: 'success', ran: true }, { sha: old, date, verdict: 'failure', ran: false }, { sha: old, date: '', verdict: 'failure', ran: false }]);
   await assert.rejects(earlierNights({ ...o, get: async () => ({}) }), /no list/);
+  // The names it looks for are the workflow's own.
+  assert.ok(gate.includes(`        name: ${FIRST_STEP}\n`) && gate.includes('\n  gate-a:\n') && y.includes('\n  full:\n') && FULL === 'full / gate-a');
 });
 
-test('night.yml: one name, one at a time, the full gate and two times two rounds', () => {
-  assert.match(y, /^name: night\nrun-name: night\n/);
+test('the full run at night is in one row, and on main in three', () => {
+  assert.match(gate, /--workers \$\{\{ github\.event_name == 'workflow_dispatch' && 1 \|\| 3 \}\}\n        timeout-minutes: \$\{\{ github\.event_name == 'workflow_dispatch' && 90 \|\| 60 \}\}/);
+});
+
+test('night.yml: started from outside only, named by its date, one at a time, the full gate and two times two rounds', () => {
+  assert.match(y, /^name: night\nrun-name: night \$\{\{ inputs\.date \|\| 'by hand' \}\}\n/);
+  assert.match(y, /\non:\n  workflow_dispatch:\n/);
+  assert.doesNotMatch(y, /\n  schedule:|cron:/);
   assert.match(y, /\nconcurrency:\n  group: night\n  cancel-in-progress: false\n/);
   assert.match(job('full'), /\n    uses: \.\/\.github\/workflows\/gate\.yml/);
   assert.equal(job('messages').split('behaviour.mjs --rounds 2').length - 1, 2);
   for (const name of ['full', 'messages']) assert.match(job(name), /\n    if: needs\.when\.outputs\.run == 'true'\n/);
   assert.match(job('verdict'), new RegExp(`\\n    name: ${VERDICT}\\n`));
+  assert.match(job('verdict'), /\n    if: always\(\) && \(needs\.when\.outputs\.run != 'false' \|\| needs\.when\.outputs\.due == 'true'\)\n/);
 });
 
 test('night.yml: only the verdict may write, issues alone, and it runs none of the repository\'s code; no secrets', () => {
@@ -93,7 +110,7 @@ function verdict({ open = '', ...env }) {
     const v = job('verdict'), script = v.slice(v.indexOf('run: |\n') + 7).split('\n').map((l) => l.replace(/^ {10}/, '')).join('\n');
     writeFileSync(join(dir, 'gh'), `#!/bin/bash\nprintf '%s\\n' "$*" >> asked\ncase "$*" in *state=open*) echo "${open}";; esac\n`, { mode: 0o755 });
     writeFileSync(join(dir, 'run.sh'), script);
-    const r = spawnSync('bash', ['-e', 'run.sh'], { cwd: dir, encoding: 'utf8', env: { PATH: `${dir}:/usr/bin:/bin`, GITHUB_STEP_SUMMARY: join(dir, 'summary'), REPO: 'x/y', COMMIT: sha, RUN: 'https://github.com/x/y/actions/runs/5', WHEN: 'success', FULL: 'success', MESSAGES: 'success', FULL_RED: '', MESSAGES_RED: '', ...env } });
+    const r = spawnSync('bash', ['-e', 'run.sh'], { cwd: dir, encoding: 'utf8', env: { PATH: `${dir}:/usr/bin:/bin`, GITHUB_STEP_SUMMARY: join(dir, 'summary'), REPO: 'x/y', COMMIT: sha, RUN: 'https://github.com/x/y/actions/runs/5', WHEN: 'success', REF: 'refs/heads/main', STARTED: 'true', WHY: '', FULL: 'success', MESSAGES: 'success', FULL_RED: '', MESSAGES_RED: '', ...env } });
     const read = (f) => (existsSync(join(dir, f)) ? readFileSync(join(dir, f), 'utf8') : '');
     return { code: r.status, err: r.stderr, asked: read('asked'), body: read('body.md') };
   } finally { rmSync(dir, { recursive: true, force: true }); }
@@ -132,4 +149,13 @@ test('the verdict: a name is printed as plain words, whatever it holds', () => {
   const r = verdict({ FULL: 'failure', FULL_RED: '$(touch x) `y` @someone #1 <b> [a](http://z)' });
   assert.equal(r.code, 1, r.err);
   assert.match(r.body, /- The full run: touch x y someone 1 b ahttp:z\n$/);
+});
+
+test('the verdict: a night that was due and did not start says why; a run on another branch is red and opens nothing', () => {
+  const due = verdict({ STARTED: 'false', WHY: '05:40 in Oslo: a night starts between 03:30 and 05:00', FULL: 'skipped', MESSAGES: 'skipped' });
+  assert.equal(due.code, 1, due.err);
+  assert.match(due.body, /- The night was due and did not start: 05:40 in Oslo: a night starts between 03:30 and 05:00\n$/);
+  assert.match(due.asked, /-X POST repos\/x\/y\/issues /);
+  const branch = verdict({ REF: 'refs/heads/try', FULL: 'failure', FULL_RED: 'rename' });
+  assert.deepEqual([branch.code, branch.asked], [1, ''], branch.err);
 });

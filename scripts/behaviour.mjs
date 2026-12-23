@@ -9,7 +9,7 @@
 //   --workers <n>    run the rules in n workers side by side on this machine (lib/behaviour-workers.mjs); also
 //                    BEHAVIOUR_WORKERS=<n>. 3 under the gate-fast workflow, else 1; BEHAVIOUR_WORKERS=1 runs them in order
 //   --strict         the rules for sending and keeping messages (lib/message-rules.mjs) get no second try: one red is a red
-//   --rounds <n>     those rules only, 1 to 3 whole rounds side by side, each with its own app, and strict
+//   --rounds <n>     those rules only, 1 to 3 whole rounds spread over three workers, and strict
 //   --red <file>     on a red, the names of the rules that failed, one per line
 //
 // Exits 1 if any rule fails. A precondition that does not hold (then nothing was measured) is a red too: in a rule file
@@ -462,7 +462,7 @@ import { askDetail } from './lib/ask-detail.mjs';
 import { askDiff } from './lib/ask-diff.mjs';
 import { askAnsweredCard } from './lib/ask-answered-card.mjs';
 import { assertBrowserAllowed } from './lib/no-browser.mjs';
-import { workerCount, ruleUnits, planShards, loadWeights, runWorkers } from './lib/behaviour-workers.mjs';
+import { workerCount, ruleUnits, planShards, roundShards, loadWeights, runWorkers } from './lib/behaviour-workers.mjs';
 import { MESSAGE_RULES } from './lib/message-rules.mjs';
 
 const { has, opt } = gateArgs(process.argv.slice(2), {
@@ -471,6 +471,10 @@ const { has, opt } = gateArgs(process.argv.slice(2), {
 const pageMs = Number(opt('page-ms') ?? 30000);
 if (pageMs < 1 || pageMs > 2147483647) {
   console.error('Behaviour: --page-ms must be between 1 and 2147483647');
+  process.exit(2);
+}
+if (opt('rounds') !== null && (Number(opt('rounds')) < 1 || Number(opt('rounds')) > 3 || ['only', 'url', 'workers'].some((k) => opt(k) !== null))) {
+  console.error('Behaviour: --rounds takes 1 to 3, and goes with neither --only, --url nor --workers');
   process.exit(2);
 }
 assertBrowserAllowed();   // never on a machine marked no-browser (the Studio); before anything starts
@@ -492,10 +496,8 @@ const only = (() => {
   const how = { script: process.argv[1], pageMs, flakyFile: opt('flaky') ?? path('.cache', 'behaviour-flaky.json'), redFile: opt('red') };
   if (opt('rounds') !== null) {
     const n = Number(opt('rounds'));
-    if (n < 1 || n > 3 || ['only', 'url', 'workers'].some((k) => opt(k) !== null)) { console.error('Behaviour: --rounds takes 1 to 3, and goes with neither --only, --url nor --workers'); process.exit(2); }
-    const weights = loadWeights(), seconds = MESSAGE_RULES.reduce((a, id) => a + (weights[id] ?? 0), 0);
     console.log(`Behaviour: ${n} ${n === 1 ? 'round' : 'rounds'} of the ${MESSAGE_RULES.length} rules for sending and keeping messages, with no second try`);
-    process.exit(await runWorkers({ ...how, shards: Array.from({ length: n }, () => ({ ids: [...MESSAGE_RULES], seconds })), strict: true }));
+    process.exit(await runWorkers({ ...how, shards: roundShards({ units: ruleUnits(), ids: MESSAGE_RULES, rounds: n, weights: loadWeights() }), strict: true }));
   }
   if (workers > 1 && !opt('url')) {
     const { shards } = planShards({ units: ruleUnits(), wanted: only, weights: loadWeights(), k: workers });
