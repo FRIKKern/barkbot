@@ -5,10 +5,12 @@
 //     is alone stands where it did, its middle 20 above the box.
 //  3. "Removed <long name>" with its Undo, alone and together with a red line of three or more: its lines are 18 apart and
 //     inside the window, and the two never cover each other. One line of each stands where it did, 20 and 48 above the box.
+//  4. A red line of more lines than a window 300 high has room for: it stops under the header, a wheel over it brings its first
+//     and its last words into sight, and Undo, after a long file name, and the message box can be pressed. Before, its top ran out over the window.
 // Control: at 1440 the same words are whole, with no ellipsis, 45 into the row and 6 down, as the oracle's; and at 390 the red line is more than one.
 // Uses stub.holdSend, and flip (the working line waits for the bot's own state).
 const WORDS = 'Working through every measurement'.padEnd(60, 'W');
-export async function narrowLines({ check, precondition, ev, open, base, page, key, say, flip, until, wait, stub }) {
+export async function narrowLines({ check, precondition, ev, open, base, page, key, say, flip, until, wait, stub, shot = async () => {} }) {
   const size = (width, height) => page.send('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 0, mobile: false });
   const row = () => ev(() => {
     const r = document.querySelector('.working:not(.leaving)'), l = r?.querySelector('.work-label'), t = r?.querySelector('.work-time'), box = document.querySelector('.transcript').getBoundingClientRect();
@@ -31,7 +33,7 @@ export async function narrowLines({ check, precondition, ev, open, base, page, k
       const rects = [...range.getClientRects()].filter((r) => r.width > 1), mids = [...new Set(rects.map((r) => Math.round(r.top + r.height / 2)))].sort((a, b) => a - b);
       return { lines: mids.length, apart: mids.slice(1).map((m, i) => m - mids[i]), above: Math.round(box.top - mids.at(-1)), top: Math.round(Math.min(...rects.map((r) => r.top))), bottom: Math.round(Math.max(...rects.map((r) => r.bottom))), left: Math.round(Math.min(...rects.map((r) => r.left))), right: Math.round(Math.max(...rects.map((r) => r.right))) };
     };
-    return { red: of(document.querySelector('.convo > .composer-wrap .picture-refused')), undo: of(document.querySelector('.convo > .composer-wrap .composer-undo [role=status]')), window: innerWidth };
+    return { red: of(document.querySelector('.convo > .composer-wrap .picture-refused')), undo: of(document.querySelector('.convo > .composer-wrap .composer-undo [role=status]')), window: innerWidth, takes: ['.picture-refused', '.composer-undo [role=status]'].map((q) => document.querySelector(`.convo > .composer-wrap ${q}`)?.getBoundingClientRect()).filter(Boolean).map((r) => !!document.elementFromPoint(r.x + 12, r.y + 12)?.closest('.composer-lines')) };
   });
   const drop = (names) => ev((all) => {
     const dt = new DataTransfer();
@@ -96,7 +98,26 @@ export async function narrowLines({ check, precondition, ev, open, base, page, k
     precondition('at 390 "Removed <long name>" with Undo is more than one line, alone and with a red line of three or more', !alone.red && alone.undo?.lines > 1 && both.undo?.lines > 1 && both.red?.lines >= 3, pair[390]);
     check('at 390 the line with Undo has its lines 18 apart, inside the window, the last 20 above the box when it is alone', [alone.undo, both.undo].every((l) => inWindow(l) && l.apart.every((d) => near(d, 18))) && near(alone.undo.above, 20), pair[390]);
     check('at 390 it stands clear above a red line of three or more: neither covers the other', !!both.red && !!both.undo && both.undo.bottom <= both.red.top && inWindow(both.red) && near(both.red.above, 20), both);
+    check('at 390 by 800, where all of both lines shows, the wheel and a press go through their words to the conversation', both.takes.length === 2 && both.takes.every((v) => v === false), both);
     check('control: at 1440 one line of each stands where it did: Undo 20 above the box alone, and 48 with the red line at 20', pair[1440].alone.undo?.lines === 1 && near(pair[1440].alone.undo.above, 20) && pair[1440].both.red?.lines === 1 && near(pair[1440].both.red.above, 20) && near(pair[1440].both.undo?.above, 48), pair[1440]);
+
+    const MANY = ['first', 'second', 'third', 'fourth'].map((n) => `the ${n} picture from the walk ${'and round the lake '.repeat(10)}.heic`);
+    await size(390, 300); await open(`${base}/`);
+    await until(() => ev(() => document.querySelectorAll('.bubble').length === 1), 15000, 'the stored message').catch(() => {});
+    await drop([LONG, ...MANY]); await take(true);
+    const low = () => ev(() => {
+      const wrap = document.querySelector('.convo > .composer-wrap'), e = wrap.querySelector('.picture-refused'), range = document.createRange(); range.selectNodeContents(e);
+      const rects = [...range.getClientRects()].filter((r) => r.width > 1), room = e.parentElement.getBoundingClientRect(), box = wrap.querySelector('.composer').getBoundingClientRect();
+      const hit = (el) => { const r = el.getBoundingClientRect(), at = document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2); return !!at && (el.contains(at) || at.contains(el)) && r.top >= 0 && r.bottom <= innerHeight; };
+      return { words: Math.round(rects.at(-1).bottom - rects[0].top), first: Math.round(rects[0].top), last: Math.round(rects.at(-1).bottom), room: [Math.round(room.top), Math.round(room.bottom)], mid: [room.x + room.width / 2, (Math.max(room.top, 60) + room.bottom) / 2], box: [Math.round(box.top), Math.round(box.bottom)], undo: hit(wrap.querySelector('.composer-undo button')), prompt: hit(wrap.querySelector('.prompt')) };
+    });
+    const wheel = async (deltaY) => { const [x, y] = (await low()).mid; await page.send('Input.dispatchMouseEvent', { type: 'mouseWheel', x, y, deltaX: 0, deltaY }); await wait(500); return low(); };
+    await shot('red-line-300-high');
+    const end = await wheel(2000); await shot('red-line-300-high-its-end');
+    const start = await wheel(-2000);
+    precondition('at 390 by 300 the red line is taller than the window', start.words > 300, start);
+    check('at 390 by 300 a red line taller than the window stands between the header and the message box, and a wheel over it shows its first words and its last', [end, start].every((l) => l.room[0] >= 60 && l.room[1] <= l.box[0]) && start.first >= start.room[0] && end.last <= end.room[1], { start, end });
+    check('and Undo and the message box are whole in the window and can be pressed', [end, start].every((l) => l.undo && l.prompt && l.box[1] <= 300), { start, end });
   } finally {
     if (sid) was.has(sid) ? stub.stateBy.set(sid, was.get(sid)) : stub.stateBy.delete(sid);
     stub.holdSend = false; stub.heldSends.splice(0).forEach((answer) => answer()); stub.rows = [];

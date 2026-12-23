@@ -568,10 +568,6 @@ function KindFilter({kind, onPick}: {kind: Kind; onPick: (k: Kind) => void}) {
   )
 }
 
-// The Bot name field, as traces/2026-11-09-rename.json shows it. A click puts the caret where it
-// lands (no select-all). Enter saves and leaves the field (focus on body); Escape puts the old
-// name back and leaves it; a click elsewhere saves (focus goes where the click went). An empty
-// name, or one of only invisible characters (blankName), is never saved: the old one comes back.
 // The width a box's scroll bar takes, kept in `name` on it (details.css): its inside changes as the bar comes or goes, seen
 // before it is drawn.
 function barWidth(box: HTMLElement, name: string): ResizeObserver {
@@ -580,6 +576,10 @@ function barWidth(box: HTMLElement, name: string): ResizeObserver {
   return seen
 }
 
+// The Bot name field, as traces/2026-11-09-rename.json shows it. A click puts the caret where it
+// lands (no select-all). Enter saves and leaves the field (focus on body); Escape puts the old
+// name back and leaves it; a click elsewhere saves (focus goes where the click went). An empty
+// name, or one of only invisible characters (blankName), is never saved: the old one comes back.
 function BotName({name, readOnly, onRename}: {name: string; readOnly?: boolean; onRename?: (name: string) => void}) {
   const [draft, setDraft] = useState(name)
   const cancelled = useRef(false)
