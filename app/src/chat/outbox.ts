@@ -196,7 +196,7 @@ function learn(o: Out, t: Try) {
   if (t.next && t.next !== t.key) o.sends = o.sends.map((x) => (x.how === 'safe' && x.key === t.key && x.to === t.to ? {...x, how: 'no', next: t.next} : x))
 }
 const STUCK_MS = 2000 // a store that does not answer holds no message longer
-const within = <T,>(p: Promise<T>, or: T): Promise<T> => Promise.race([p, new Promise<T>((r) => setTimeout(() => r(or), STUCK_MS))])
+const within = <T,>(p: Promise<T>, or: T, ms = STUCK_MS): Promise<T> => Promise.race([p, new Promise<T>((r) => setTimeout(() => r(or), ms))])
 /** Whether there is a sign that another open tab has this message: it was read from what all tabs share, or another has
  *  written of it or was heard to press Enter for it; and another is open, by its lock, or, in a browser without locks, by the
  *  same word of it. A message written here just goes, and so does all where nothing can be known of other tabs. */
@@ -361,7 +361,7 @@ export async function left(botId: string, session: string | null, lines: Lines, 
     return true
   })
   // What the tabs have noted of their tries may not have come to this one's storage yet.
-  const notes = await Promise.all(all.map((o) => within(readTry(o.id), undefined)))
+  const notes = await Promise.all(all.map((o) => within(readTry(o.id), undefined, 100)))
   const mine = all.filter((o, i) => {
     o.sends = known(o, notes[i]?.sends)
     return !went(o.sends) || (erase(o), false)

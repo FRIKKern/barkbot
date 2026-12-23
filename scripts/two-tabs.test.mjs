@@ -149,6 +149,16 @@ for (const [what, before] of [
   W.idbMode = () => 'ok'; await sleep(2600);
   assert.equal((await (await tab('s', b)).start()).box.text, 'typed at once');
 });
+test('a bot opens with a message that came back, and its note is never read: its box is soon filled, and words typed then are kept when it is closed', async () => {
+  start();
+  const a = await (await tab()).start(); await a.type('came back'); server.next = ['500']; await a.enter(); await tick(); close(a);
+  W.idbMode = (_mode, _tab, name) => (name === 'barkbot-tries' ? 'stuck' : 'ok');
+  const b = await tab('s', a); void b.start();
+  await sleep(400); assert.equal(b.box.text, 'came back');
+  await b.type('came back, and more'); await sleep(300); close(b);
+  W.dbs = {}; W.idbMode = () => 'ok';
+  assert.equal((await (await tab('s', b)).start()).box.text, 'came back, and more');
+});
 test('the notes have a store of their own, and that one is refused: a message goes, and one another tab may have says to look first, once', async () => {
   start(); W.idbMode = (_mode, _tab, name) => (name === 'barkbot-tries' ? 'fail' : 'ok');
   const a = await (await tab()).start(); await a.type('one'); await a.enter(); await tick();
