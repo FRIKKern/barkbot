@@ -12,5 +12,5 @@ test("a failed run says the computer's own words, in each shape Barkpark passes 
     assert.equal(runFailure({ native: { error } }), why);
   }
   for (const ev of [{}, { error: null, native: null }, { error: {} }, { error: { result: ' ' } }, { error: { message: 7 } }]) assert.equal(runFailure(ev), RUN_FAILED);
-  assert.match(readFileSync(path('app', 'src', 'chat', 'useConversation.ts'), 'utf8'), /failure = runFailure\(ev\)\n\s+setError\(failure\)/);
+  assert.match(readFileSync(path('app', 'src', 'chat', 'useConversation.ts'), 'utf8'), /told\(runFailure\(ev\)\)/);
 });

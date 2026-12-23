@@ -86,6 +86,13 @@ async function story(t, seed) {
       await null;
     }
   };
+  const sends = async () => {
+    let gone = false;
+    const sent = h.view().send(`q${++n}`).then(() => (gone = true));
+    for (let i = 0; i < 20; i++) await null;
+    for (let k = 0; !gone && k < 200; k++) await pass(20);
+    await sent;
+  };
   const cut = () => { say('drop'); for (const c of conns) if (c.open && c.s.readyState !== 2) { c.open = false; c.queue = []; c.s.readyState = any(3) ? 0 : 2; c.at = now + 200 + any(slow * 5); c.s.onerror?.(); } };
   const finish = () => {
     turn.failed = any(8) === 0;
@@ -99,7 +106,8 @@ async function story(t, seed) {
   };
   // A short answer lost in a drop, and the next message sent before it has come.
   const hasty = async () => {
-    const send = async () => { for (let k = 0; k < 400 && !h.view().ready; k++) await pass(20); if (h.view().ready) await h.view().send(`q${++n}`); h.view(); };
+    // Within three seconds of a turn's end it is on its way that long first (bot-busy.ts): time passes meanwhile.
+    const send = async () => { for (let k = 0; k < 400 && !h.view().ready; k++) await pass(20); if (h.view().ready) await sends(); h.view(); };
     const word = () => { emit('item_started', text); emit('text_delta', {native: {delta: 'Done.'}}); emit('item_completed', text); turn.said.push('Done.'); };
     const back = async () => { for (let k = 0; k < 400 && !h.view().ready; k++) await pass(20); };
     await send(); if (!turn) return;
@@ -117,7 +125,7 @@ async function story(t, seed) {
     if (what === 'net') { net = !net; say(`net ${net}`); if (!net) cut(); return; }
     if (what === 'wait') return pass(any(6000));
     if (what === 'other') return say('another tab sends'), begin(`q${++n}`);
-    if (what === 'send') { const v = h.view(); if (v.ready && !v.stopped) { await v.send(`q${++n}`); h.view(); } return; }
+    if (what === 'send') { const v = h.view(); if (v.ready && !v.stopped) { await sends(); h.view(); } return; }
     if (turn.asks && what !== 'end') { turn.asks = false; say('answered'); bot('working'); return emit('control_completed', {native: {operation: 'answer_approval'}}); }
     if (what === 'end') return finish();
     say(what);
