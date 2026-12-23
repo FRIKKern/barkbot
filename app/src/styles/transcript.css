@@ -125,12 +125,13 @@
 .tile:is(:hover, :has(:focus-visible), [data-menu]) .pic-actions { opacity: 1; pointer-events: auto; }
 @media (hover: none) { .turn.has-actions:focus-within .msg-actions { opacity: 1; pointer-events: auto; } }
 /* Beside a message taller than the window they stay in sight. Only while shown: a long conversation holds none.
-   Counted from inside the transcript's own 76 and 52 (padding): 72 from its top, 12 from its bottom. */
-.turn.has-actions:is(:hover, :focus-visible, :has(:focus-visible), [data-reached], [data-menu]) > .msg-actions { position: sticky; top: -4px; bottom: -40px; }
+   Counted from inside the transcript's own 76 and 52 (padding): 68 from its top, 12 from its bottom, which is level with a
+   message of one line where the keyboard brings it in, 60 from the top and 4 from the bottom (oneMessage.ts bringIn). */
+.turn.has-actions:is(:hover, :focus-visible, :has(:focus-visible), [data-reached], [data-menu]) > .msg-actions { position: sticky; top: -8px; bottom: -40px; }
 /* Files or pictures sent with words hold the pair twice, beside each row. The keyboard, anywhere in such a message, shows
    the words' own, where the ring is (1.11.1, picture t-09: 18 and 44 from the words); the pointer on the files or pictures
    shows theirs. Theirs is out of Tab's way else, so the keyboard meets the two once, after what stands above the words. */
-.turn-attached:is(:focus-visible, :has(:focus-visible), [data-reached]):not(:has(.msg-actions:not(.pic-actions):focus-within)) + .turn:not([data-key]) > .msg-actions { opacity: 1; pointer-events: auto; position: sticky; top: -4px; bottom: -40px; }
+.turn-attached:is(:focus-visible, :has(:focus-visible), [data-reached]):not(:has(.msg-actions:not(.pic-actions):focus-within)) + .turn:not([data-key]) > .msg-actions { opacity: 1; pointer-events: auto; position: sticky; top: -8px; bottom: -40px; }
 .turn-attached:is(:focus-visible, :has(:focus-visible), [data-reached]):not(:hover, [data-menu]):has(+ .turn:not([data-key]) > .msg-actions) .msg-actions:not(.pic-actions, :focus-within) { visibility: hidden; }
 @media (hover: hover) { .turn-attached:not(:hover, [data-menu]):has(+ .turn:not([data-key]) > .msg-actions) .msg-actions:not(.pic-actions, :focus-within) { visibility: hidden; } }
 .msg-action { position: relative; flex: none; width: 24px; height: 24px; border-radius: 7px; color: var(--ink-66); }
