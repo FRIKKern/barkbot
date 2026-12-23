@@ -146,9 +146,8 @@ export const elapsed = (ms: number) => {
   return s < 60 ? `${s}s` : `${Math.floor(s / 60)}m ${String(s % 60).padStart(2, '0')}s`
 }
 /** The working line's running time, from 10 s on, ticking each second. Its own element, never in the
- *  label: Gate B's label moments read .work-label alone. It sits after the label's words by a hidden
- *  copy of them (::before), as the label is placed absolutely. */
-function Elapsed({since, after}: {since: number; after: string}) {
+ *  label: Gate B's label moments read .work-label alone. */
+function Elapsed({since}: {since: number}) {
   const [now, setNow] = useState(() => Date.now())
   useEffect(() => {
     const t = setInterval(() => setNow(Date.now()), 1000)
@@ -157,7 +156,7 @@ function Elapsed({since, after}: {since: number; after: string}) {
   const ms = now - since
   if (ms < 10_000) return null
   return (
-    <span className="work-time" data-after={after} aria-hidden="true">
+    <span className="work-time" aria-hidden="true">
       {elapsed(ms)}
     </span>
   )
@@ -687,7 +686,7 @@ export function Transcript({bot, startedAt, bubbles: all, working, awaited, erro
             <span className={`work-label${working.first ? ' first' : ''}`} key={working.label}>
               {working.label}
             </span>
-            <Elapsed key={working.since} since={working.since} after={working.label} />
+            <Elapsed key={working.since} since={working.since} />
           </div>
         )}
         {advisory && (

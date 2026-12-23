@@ -67,20 +67,22 @@ export async function panelBottom({ check, precondition, ev, open, base, page, m
   try {
     const first = await load(1040);
     precondition('a long made-up conversation stands at its end with the panel open', first.gap < 2 && !first.jump && first.jumped === 0 && first.panel === 'open', first);
-    // The order that let go, each in one go so no machine's pace decides it: a row above grows and the browser itself moves
-    // the scroll down with it, then the last row grows too, or the room shrinks, and only then is the scroll told of.
+    // The order that let go, each in one go so no machine's pace decides it: the answer grows and we follow it, so word of a
+    // scroll is on its way; a row above grows and the browser itself moves the scroll down with it; then the last row grows
+    // too, or the room shrinks; and only then does the word come.
     const forced = [];
     for (const what of ['the last row grows', 'the room shrinks']) {
       await load(1040);
       const made = await ev((what) => {
-        const el = document.querySelector('.transcript'), rows = [...el.querySelectorAll('[data-key]')], was = el.scrollTop;
+        const el = document.querySelector('.transcript'), rows = [...el.querySelectorAll('[data-key]')], start = el.scrollTop;
+        window.__grow(); const was = el.scrollTop;
         rows.at(-6).style.paddingBottom = '40px'; void el.scrollHeight; const moved = el.scrollTop - was;
         if (what === 'the last row grows') rows.at(-1).style.paddingBottom = '200px'; else el.style.marginBottom = '200px';
-        return { moved, left: el.scrollHeight - el.scrollTop - el.clientHeight };
+        return { followed: was - start, moved, left: el.scrollHeight - el.scrollTop - el.clientHeight };
       }, what);
       await wait(300); forced.push([what, made, await look()]);
     }
-    check('the browser moving the scroll down by itself before the end moves on does not let go of the end', forced.every(([, made, l]) => made.moved > 20 && made.left > 100 && l.gap < 2 && !l.jump), forced);
+    check('the browser moving the scroll down by itself before the end moves on does not let go of the end', forced.every(([, made, l]) => made.followed > 10 && made.moved > 20 && made.left > 100 && l.gap < 2 && !l.jump), forced);
     // From a fresh start each: nothing before it can have let go.
     const alone = [];
     for (const what of ['the message box growing', 'its edge dragged out']) { await load(1040); await CHANGES.find(([w]) => w === what)[1](); alone.push([what, await look()]); }

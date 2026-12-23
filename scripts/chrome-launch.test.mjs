@@ -2,13 +2,13 @@
 // and a profile of its own, no other file builds Chrome launch flags, and a start that does not answer within the
 // launch wait (here a short one, passed in) is stopped with its whole group and named. No browser starts here: the "Chrome" is a shell script.
 import assert from 'node:assert/strict';
-import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join, relative } from 'node:path';
 import { test } from 'node:test';
 import { path } from './lib/data.mjs';
-import { CHROME_ARGS, LAUNCH_MS, chromeArgs, chromeReady, runChrome, startChrome } from './lib/chrome-launch.mjs';
+import { CHROME_ARGS, LAUNCH_MS, chromeArgs, chromeReady, dropChrome, runChrome, startChrome } from './lib/chrome-launch.mjs';
 
 function temp(t) {
   const dir = mkdtempSync(join(tmpdir(), 'barkbot-chrome-launch-'));
@@ -75,4 +75,19 @@ test('a one-shot Chrome that prints nothing is stopped with its group at the lim
     /^Error: measure-text: Chrome launch timed out after 0\.5 s/);
   assert.ok(readFileSync(`${bin}.args`, 'utf8').trim().split(' ').includes('--use-mock-keychain'));
   assert.equal(alive(Number(readFileSync(`${bin}.worker`, 'utf8'))), false, 'the worker in its group outlived the stop');
+});
+
+test('a run that ends at once takes a Chrome of its own with it: the whole group, and its profile', async (t) => {
+  const dir = temp(t), profile = join(dir, 'profile');
+  mkdirSync(join(profile, 'Default'), { recursive: true });
+  // Its worker keeps writing in the profile, as Chrome's helpers do.
+  const bin = join(dir, 'chrome');
+  writeFileSync(bin, `#!/bin/sh\n(while :; do mkdir -p "${profile}/Default"; echo x > "${profile}/Default/$RANDOM"; done) & echo $! > "$0.worker"\nwait\n`, { mode: 0o755 });
+  const child = startChrome(bin, { port: 9, profile });
+  t.after(() => { try { process.kill(-child.pid, 'SIGKILL'); } catch {} });
+  await until(() => existsSync(`${bin}.worker`) && readdirSync(join(profile, 'Default')).length > 3);
+  dropChrome(child, profile);
+  await new Promise((r) => setTimeout(r, 200));
+  assert.equal(alive(Number(readFileSync(`${bin}.worker`, 'utf8'))), false, 'its worker outlived the run');
+  assert.equal(existsSync(profile), false, 'its profile was left behind');
 });
