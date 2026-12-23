@@ -53,6 +53,7 @@ async function drive({ check, ev, open, base, click, until, windowFocus, page, p
         await ev(async ([w, h, c]) => {
           const v = Object.assign(document.createElement('canvas'), { width: w, height: h }), g = v.getContext('2d'), i = document.querySelector('.viewer-stage > img');
           g.fillStyle = c; g.fillRect(0, 0, w, h); await new Promise((ok) => { i.addEventListener('load', ok, { once: true }); i.src = v.toDataURL(); });
+          i.setAttribute('role', 'button'); i.tabIndex = 0; // as Viewer.tsx makes a picture larger than its stage
         }, [w, h, BLUE]);
         await settled();
         for (const [name, steps] of [['fitted', 0], ['stepped up', 3]]) {
