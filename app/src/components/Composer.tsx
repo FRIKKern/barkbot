@@ -165,6 +165,7 @@ const pastedWords = new WeakMap<WaitingFile, string>() // the words of a long pa
 export type Lost = (now: Had, drafts: Had[]) => {line: string; kept: boolean} | null
 const otherTabs = (f: () => void) => (window.addEventListener('storage', f), () => window.removeEventListener('storage', f))
 /** `sentToo`: the line with what other tabs have sent of the message `id`, which stands here still (outbox.ts).
+ *  `onRestored`: what the browser had kept (`restored`) is in the box now, and not before.
  *  `beside`: the line a send's line becomes while the box holds anything but what that send was
  *  (its words, pictures and files, exactly): Enter would then send something else.
  *  `onDraft`: told what the box holds when it goes (another bot picked), or null if it is empty.
@@ -175,7 +176,7 @@ const otherTabs = (f: () => void) => (window.addEventListener('storage', f), () 
 // `waits`: why it sends nothing now (`disabled`), said when Enter is pressed and gone when that is over.
 // `stays`: asked at Enter: why what is in it stays there for now, if so (chat/bot-busy.ts); '' when nothing holds it and it would not go all the same.
 // `wordsOnly` (the picture viewer's box): it sends words alone, so it takes no picture or file.
-export function Composer({placeholder, onSend, disabled, waits, wordsOnly, lost, sentToo, start, restored, beside, about, onBox, onDraft, onHolds, stays, sendWithCmd, spellCheck, lang, onVoiceChat, voiceChat, historyKey = ''}: {placeholder: string; onSend?: OnSend; disabled?: boolean; waits?: string; wordsOnly?: boolean; lost?: Lost; sentToo?: (id: string, line: string | null) => string | null; start?: ComposerStart; restored?: ComposerDraft; beside?: (why: string) => string; about?: string; onBox?: (box: Box | null) => void; onDraft?: (draft: ComposerStart | null) => void; stays?: () => string | null; onHolds?: (held: Draft) => void; sendWithCmd?: boolean; spellCheck?: boolean; lang?: string; onVoiceChat?: () => void; voiceChat?: boolean; historyKey?: string}) {
+export function Composer({placeholder, onSend, disabled, waits, wordsOnly, lost, sentToo, start, restored, onRestored, beside, about, onBox, onDraft, onHolds, stays, sendWithCmd, spellCheck, lang, onVoiceChat, voiceChat, historyKey = ''}: {placeholder: string; onSend?: OnSend; disabled?: boolean; waits?: string; wordsOnly?: boolean; lost?: Lost; sentToo?: (id: string, line: string | null) => string | null; start?: ComposerStart; restored?: ComposerDraft; onRestored?: () => void; beside?: (why: string) => string; about?: string; onBox?: (box: Box | null) => void; onDraft?: (draft: ComposerStart | null) => void; stays?: () => string | null; onHolds?: (held: Draft) => void; sendWithCmd?: boolean; spellCheck?: boolean; lang?: string; onVoiceChat?: () => void; voiceChat?: boolean; historyKey?: string}) {
   const box = useRef<HTMLDivElement>(null)
   const chooser = useRef<HTMLInputElement>(null)
   const [draft, setDraft] = useState(!!start?.draft)
@@ -348,6 +349,7 @@ export function Composer({placeholder, onSend, disabled, waits, wordsOnly, lost,
   // Browser storage answers after the box mounts. Keep the editor and any controls already in use.
   useLayoutEffect(() => {
     if (!restored) return
+    onRestored?.()
     const parts = restored.pieces ?? []
     for (const x of [...(restored.pictures ?? []), ...(restored.files ?? [])]) {
       const at = parts.find((p) => p.items.includes(x.id ?? x.name))?.at

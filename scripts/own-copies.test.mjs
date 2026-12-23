@@ -188,3 +188,38 @@ test('a message that stands in the box of an open tab, and its copy is emptied i
   await write(C, 'can you please'); await write(C, 'can you'); await HOW.emptied(C); await sleep(5); await shut(A);
   assert.equal((await open()).m.box.text, 'can you');
 });
+/** What stands in the box of the open bot, words and files. */
+const holds = (t) => [t.m.box.text, t.m.box.files.map((f) => f.name)];
+for (const [what, words, files] of [['words', 'theirs', []], ['words that stand in the other by chance', 'in', []], ['a file', '', [FILE('one.txt')]]]) for (const times of [1, 2]) test(`a closed tab's draft (${what}) found for a box in use, and the bot left before it was drawn, ${times} time(s): it comes the next time, once, and a key takes nothing away`, async () => {
+  reset(); const A = await open(), B = await open(); await write(A, 'mine'); await write(B, words, files); for (const f of files) await stored(f.name); await shut(B);
+  for (let i = 0; i < times; i++) { await A.show('bo'); await A.show('ada', false); }
+  await A.show('bo'); await A.show('ada'); await sleep(5);
+  const text = ['mine', words].filter(Boolean).join('\n'), names = files.map((f) => f.name);
+  assert.deepEqual(holds(A), [text, names]); await write(A, `${text}, more`); await sleep(20); await shut(A);
+  const c = await open(); assert.deepEqual(holds(c), [`${text}, more`, names]); assert.doesNotMatch(c.m.box.line ?? '', /Not kept/);
+});
+test('the same with a key pressed before it was drawn: it is kept; and what is deleted once it was drawn stays out', async () => {
+  reset(); const A = await open(), B = await open(); await write(A, 'mine'); await write(B, 'theirs'); await shut(B);
+  await A.show('bo'); await A.show('ada', false); await write(A, 'mine!'); await A.show('bo'); await A.show('ada'); await sleep(5);
+  assert.deepEqual(A.m.box.text.split('\n').sort(), ['mine!', 'theirs']);
+  await write(A, 'mine!'); await A.show('bo'); await A.show('ada'); await sleep(5); assert.equal(A.m.box.text, 'mine!'); await shut(A);
+  assert.equal((await open()).m.box.text, 'mine!');
+});
+test('the same with a key pressed just before it is drawn, and no other bot between: what the box then got is its own, and deleted there it stays out', async () => {
+  reset(); const A = await open(), B = await open(); await write(A, 'mine'); await write(B, 'theirs'); const id = B.m.box.id; await shut(B);
+  await A.show('bo'); await A.show('ada', false); await write(A, 'mine!'); assert.ok(!A.o.bases.get('ada')?.some((b) => b.id === id)); A.d.drawn('ada'); await write(A, 'mine!\ntheirs');
+  assert.ok(A.o.bases.get('ada').some((b) => b.id === id), 'it began from both');
+  await write(A, 'mine!'); await A.show('bo'); await A.show('ada'); await sleep(5); assert.equal(A.m.box.text, 'mine!'); await shut(A);
+  assert.equal((await open()).m.box.text, 'mine!');
+});
+test('the same, and what stands there is sent without having got it: nothing is said of the closed tab\'s own words', async () => {
+  reset(); const A = await open(), B = await open(); await write(A, 'mine'); await write(B, 'theirs'); await shut(B);
+  await A.show('bo'); await A.show('ada', false); await HOW.sent(A); await shut(A);
+  assert.deepEqual(box(await open()), ['theirs', undefined]);
+});
+test('the same for a message of a closed tab that was not sent: it comes the next time', async () => {
+  reset(); const A = await open(), B = await open(); await write(A, 'mine'); await write(B, 'a message'); await B.send('refuse'); await sleep(20); await shut(B);
+  await A.show('bo'); await A.show('ada', false); await A.show('bo'); await A.show('ada'); await sleep(5);
+  assert.deepEqual(A.m.box.text.split('\n').sort(), ['a message', 'mine']); await write(A, `${A.m.box.text}, more`); await sleep(20); await shut(A);
+  assert.match((await open()).m.box.text, /a message/);
+});
