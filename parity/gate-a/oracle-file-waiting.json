@@ -7,7 +7,7 @@
   2
  ],
  "cases": 54,
- "pass": 53,
+ "pass": 52,
  "results": [
   {
    "key": "aside:Bots",
@@ -71,7 +71,8 @@
   },
   {
    "key": "p:What does this file say?",
-   "pass": true
+   "pass": false,
+   "why": "missing"
   },
   {
    "key": "control:Composer actions",
@@ -227,7 +228,7 @@
    "pass": true
   }
  ],
- "run": "2026-12-22T14:56:01.198Z",
+ "run": "2026-12-23T06:46:07.967Z",
  "inventory": {
   "id": "oracle-file-waiting",
   "controls": [
