@@ -1,10 +1,15 @@
 name: gate
 # Gate A: the app against every captured oracle state. Fails when a state's pass count goes below
 # its recorded run in parity/gate-a/<state>.json (scripts/gate.mjs), or a captured state has no record.
-# On every push to main, and on a merge train: a pull request to main from this repository's own train/*
-# branch (the fleet's train builder merges queued pull requests into one). Never on any other pull request,
+# On a push to main (unless main leans on the train, below), each night (night.yml calls this), and on a merge
+# train: a pull request to main from this repository's own train/* branch (the fleet's train builder merges queued
+# pull requests into one). Never on any other pull request,
 # fork or not, label or not: GitHub's hosted macOS slots are the bottleneck, so a pull request runs check,
 # gate-fast and tui-art-gate, and gate-a runs once per train instead of on every push to every pull request.
+# Main leans on the train: a merge puts on main what its train has just run, so the trust job (on Linux, before a Mac is
+# taken) asks whether the files are the same as the train's head and the required checks are green there, and only then is
+# gate-a skipped, with a notice that links to those runs. Any other answer, or none, runs everything
+# (scripts/main-trusts-train.mjs). What a repeat of the same files finds is the night's to find (night.yml).
 # A change to the gate or its rules (#932, #940 turned main red when their PRs skipped gate-a) is caught on
 # its train, before main.
 # main takes a pull request only on a train: the ruleset on main requires check and merge-gate, and only a
@@ -17,29 +22,62 @@ on:
     types: [opened, reopened, synchronize]
   push:
     branches: [main]
+  # Called by night.yml only. red: what failed, in names (empty when nothing did, or when the job was stopped).
+  workflow_call:
+    outputs:
+      red:
+        value: ${{ jobs.gate-a.outputs.red }}
 permissions:
   contents: read
 jobs:
+  # May this push lean on its train? Only the output skip=true spares gate-a.
+  trust:
+    if: github.event_name == 'push'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      checks: read
+      pull-requests: read
+    outputs:
+      skip: ${{ steps.trust.outputs.skip }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - id: trust
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: node scripts/main-trusts-train.mjs
   gate-a:
-    # A push to main, or a train: the same test as the name of gate-fast.yml's train-gate job, so a train
-    # that publishes merge-gate always has a gate-a run on its head. A skipped gate-a is never green there.
+    # A push to main that does not lean on its train (!cancelled(): also when trust failed and said nothing), the night, or
+    # a train: the same test as the name of gate-fast.yml's train-gate job, so a train that publishes merge-gate always has a gate-a run on its head. A skipped gate-a is never green there.
+    needs: trust
     if: >-
-      github.event_name == 'push' || (
+      !cancelled() && (
+      (github.event_name == 'push' && needs.trust.outputs.skip != 'true') ||
+      github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' || (
       github.event_name == 'pull_request' &&
       github.event.pull_request.head.repo.full_name == github.repository &&
       startsWith(github.event.pull_request.head.ref, 'train/') &&
-      github.event.pull_request.base.ref == 'main')
+      github.event.pull_request.base.ref == 'main'))
     # One gate run per branch at a time, held at the job so a skipped run (a pull request that is not a
     # train) cancels nothing. On main the running gate is never cancelled, so main always gets a verdict, and
     # GitHub keeps only the newest push waiting behind it; on a pull request a newer run cancels the older.
+    # The night has a group of its own, so neither takes the other's place in the line.
     concurrency:
-      group: gate-${{ github.ref }}
+      group: gate-${{ github.ref }}${{ (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && '-night' || '' }}
       cancel-in-progress: ${{ github.event_name == 'pull_request' }}
     runs-on: macos-15
     # Without a cap a hung run held main's only gate-a slot for the platform's 6 hours (run 47486497059: behaviour
     # ran past 5 h, 31 commits on main got no gate-a verdict). A green run takes about 39 min (gate.mjs about 2,
     # behaviour about 36, Gate B under 1), so the job stops red at 80 and the next push run starts.
     timeout-minutes: 80
+    outputs:
+      red: ${{ steps.red.outputs.red }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -50,12 +88,13 @@ jobs:
           version: 9.12.0
       - run: pnpm install --frozen-lockfile
         working-directory: app
-      - run: node scripts/gate.mjs --ci
+      - id: oracle
+        run: node scripts/gate.mjs --ci
         timeout-minutes: 15
       # On a train, gate-fast's behaviour job (also macos-15, the same merge commit) runs every rule: gate-fast.yml
       # plans ALL for a train, and its train-gate job (the merge-gate check) is green only when that plan was ALL and
       # every rule held. This job's own run would repeat it, about 36 min of one of the account's five hosted macOS
-      # slots, so on a train gate-a is the oracle states, the build check and Gate B. A push to main always runs them.
+      # slots, so on a train gate-a is the oracle states, the build check and Gate B. Everywhere else it runs them.
       - id: behaviour-plan
         if: github.event_name == 'pull_request'
         run: |
@@ -63,8 +102,9 @@ jobs:
           echo "all=true" >> "$GITHUB_OUTPUT"
       # Behaviour: rename, the unread dot, the Working label, each rule against a control. A red.
       # About 36 min when green; a page that never answers an ev() would wait for ever, so the step stops at 60.
+      # --strict: the rules for sending and keeping messages get no second try, here as on the train.
       - if: steps.behaviour-plan.outputs.all != 'true'
-        run: node scripts/behaviour.mjs
+        run: node scripts/behaviour.mjs --strict --red .cache/behaviour-red.txt
         timeout-minutes: 60
       # A rule that failed, then held on its second run, is FLAKY (a warning, not a red): its list is kept as
       # the behaviour-flaky artifact for a task to drain.
@@ -75,7 +115,8 @@ jobs:
           path: .cache/behaviour-flaky.json
           if-no-files-found: ignore
       # A production build carries no test hook (an env name starting BARKBOT_TEST_). A red.
-      - run: node scripts/build-check.mjs
+      - id: build
+        run: node scripts/build-check.mjs
       # Gate B, report only: each recorded oracle turn replayed in ours. Its timings are judged on
       # the Mac the oracle was recorded on (land.sh runs it for real); this runner is slower and
       # misses feel budgets the app meets there. A drop here is a warning on the PR, never a red.
@@ -90,3 +131,16 @@ jobs:
             echo "::warning title=Gate B (report only)::$(grep -E '^Gate B( ·|:)' gate-b.log | tr '\n' ' ')"
           fi
           exit 0
+      # What failed, for the night's issue: the rules' names, or the part.
+      - id: red
+        if: failure()
+        env:
+          ORACLE: ${{ steps.oracle.outcome }}
+          BUILD: ${{ steps.build.outcome }}
+        run: |
+          red=$({
+            [ "$ORACLE" != failure ] || echo "the oracle states of Gate A"
+            [ "$BUILD" != failure ] || echo "the build check"
+            cat .cache/behaviour-red.txt 2>/dev/null
+          } | paste -sd, - | head -c 1500)
+          echo "red=$red" >> "$GITHUB_OUTPUT"

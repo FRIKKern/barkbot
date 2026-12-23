@@ -24,6 +24,7 @@
 // .cache/behaviour-times.json) are the table to paste into behaviour-times.json when the shards drift apart.
 import { spawn } from 'node:child_process';
 import { appendFileSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { dirname } from 'node:path';
 import { createInterface } from 'node:readline';
 import { path } from './data.mjs';
 import { behaviourRules } from '../gate-fast.mjs';
@@ -95,7 +96,8 @@ export function loadWeights() {
 }
 
 // Run the shards side by side; resolves to the exit code for the whole run (0 only if every worker held).
-export async function runWorkers({ shards, script, pageMs, flakyFile }) {
+// strict: each worker runs with --strict. redFile: where the names of the rules that failed go, or null.
+export async function runWorkers({ shards, script, pageMs, flakyFile, strict = false, redFile = null }) {
   const dir = path('.cache', `behaviour-workers-${process.pid}`);
   const viteDirs = shards.map((_, i) => path('app', 'node_modules', `.vite-behaviour-${process.pid}-${i + 1}`));
   rmSync(dir, { recursive: true, force: true });
@@ -124,7 +126,7 @@ export async function runWorkers({ shards, script, pageMs, flakyFile }) {
     if (i) await new Promise((ok) => setTimeout(ok, i * STAGGER_MS));
     if (stopping !== null) return { i, code: stopping, last: 'not started (stopped)', ms: 0 };
     const t0 = Date.now();
-    const child = spawn(process.execPath, [script, '--only', file('only'), '--flaky', file('flaky'), '--times', file('times'), '--page-ms', String(pageMs)], {
+    const child = spawn(process.execPath, [script, '--only', file('only'), '--flaky', file('flaky'), '--times', file('times'), '--red', file('red'), '--page-ms', String(pageMs), ...(strict ? ['--strict'] : [])], {
       env: { ...process.env, BEHAVIOUR_WORKERS: '1', BEHAVIOUR_WORKER: `${i + 1}/${n}`, BARKBOT_VITE_CACHE_DIR: viteDirs[i] },
       stdio: ['ignore', 'pipe', 'pipe'],
     });
@@ -162,6 +164,11 @@ export async function runWorkers({ shards, script, pageMs, flakyFile }) {
     appendFileSync(process.env.GITHUB_STEP_SUMMARY, `## Behaviour workers\n\n| worker | rules | estimated | took | result |\n|---|---|---|---|---|\n${results.map((r) => `| ${r.i + 1} | ${shards[r.i].ids.length} | ${min(shards[r.i].seconds * 1000)} | ${min(r.ms)} | ${r.code === 0 ? 'held' : 'FAILED'}: ${r.last} |`).join('\n')}\n`);
   }
   const bad = results.filter((r) => r.code !== 0);
+  if (redFile && bad.length) {
+    const names = (i) => { try { return readFileSync(`${dir}/red-${i + 1}`, 'utf8').split('\n').filter(Boolean); } catch { return [`worker ${i + 1} ended without a name`]; } };
+    mkdirSync(dirname(redFile), { recursive: true });
+    writeFileSync(redFile, [...new Set(bad.flatMap((r) => names(r.i)))].map((id) => `${id}\n`).join(''));
+  }
   console.log(bad.length ? `Behaviour: ${bad.length} of ${n} workers failed (${bad.map((r) => `w${r.i + 1}`).join(', ')})` : `Behaviour: all ${n} workers hold`);
   return stopping ?? (bad.length ? 1 : 0);
 }

@@ -25,6 +25,10 @@ name: gate-fast
 # "merge-gate (label event, no verdict)" and passes without judging, so a label on a train never posts a newer
 # merge-gate (a red one would eject the train; a skipped one would count as passing).
 #
+# The rules for sending and keeping messages (scripts/lib/message-rules.mjs) run three times on every train, and none gets
+# a second try: one red is a red train. The first time is the run of every rule, then two rounds more side by side, about
+# 14 min. A plan of ALL on a labelled pull request does the same, so what the train will run has run before.
+#
 # Read only, no secrets: every job runs the pull request's own code, so none may hold a write token.
 on:
   pull_request:
@@ -89,10 +93,10 @@ jobs:
     # Not ubuntu-latest: tried in #974 (run 48745788265), the rules hold until 'unread and working', whose
     # precondition needs a window without focus. With focus emulation off, headless Chrome on macOS reports
     # document.hasFocus() false and on Linux true, so every rule that blurs the window (windowFocus(false), 38
-    # call sites) cannot hold there without reworking the harness, and gate-a on main judges on macOS.
+    # call sites) cannot hold there without reworking the harness, and gate-a judges on macOS.
     runs-on: macos-15
-    # An ALL plan takes about 38-40 min on GitHub's macos-15 (rising about 2 min a day). 60 matches gate-a's
-    # behaviour step.
+    # An ALL plan took 29 min on GitHub's macos-15 on 23 December 2026, and the two extra rounds are about 14: about 43 in
+    # all. 60 matches gate-a's behaviour step.
     timeout-minutes: 60
     steps:
       # TMPDIR can sit under /var, a symlink; the runner's own per-job temp folder is a plain path.
@@ -113,8 +117,12 @@ jobs:
         working-directory: app
       # Every rule when the plan says ALL, else only the picked ones. A red.
       - run: |
-          if [ "$(head -n 1 rules.txt)" = ALL ]; then node scripts/behaviour.mjs
+          if [ "$(head -n 1 rules.txt)" = ALL ]; then node scripts/behaviour.mjs --strict
           else node scripts/behaviour.mjs --only rules.txt; fi
+      # Every train plans ALL, and merge-gate holds it to that, so no train passes without these two rounds. A red.
+      - name: Two more rounds of the rules for sending and keeping messages
+        if: needs.plan.outputs.mode == 'all'
+        run: node scripts/behaviour.mjs --rounds 2
       # A rule that failed, then held on its second run, is FLAKY (not a red): kept for a task to drain.
       - if: always()
         uses: actions/upload-artifact@v4

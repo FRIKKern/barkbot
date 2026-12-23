@@ -153,7 +153,7 @@ test('every launcher calls the guard', () => {
 });
 
 // Check the routing itself. A marked machine would refuse only after the job reached it.
-for (const [workflow, job] of [['gate-fast', 'behaviour'], ['gate', 'gate-a']]) {
+for (const [workflow, job] of [['gate-fast', 'behaviour'], ['gate', 'gate-a'], ['night', 'messages']]) {
   test(`${workflow}.yml: ${job} runs on hosted macOS`, () => {
     const lines = readFileSync(path('.github', 'workflows', workflow + '.yml'), 'utf8').split(/\r?\n/);
     const start = lines.indexOf(`  ${job}:`);

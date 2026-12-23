@@ -1,6 +1,6 @@
 // Gate fast: which behaviour rules a change can reach, so a pull request runs those and not all of them.
-// The full behaviour run (gate-a, scripts/behaviour.mjs) takes about 32 minutes; it still runs on every
-// push to main. Before a merge, gate-fast runs the rules this picks (behaviour.mjs --only), plus CORE.
+// The full behaviour run (scripts/behaviour.mjs) takes about 30 minutes on a merge train and an hour in
+// gate-a, each night and on a push to main that does not lean on its train. Before that, gate-fast runs the rules this picks (behaviour.mjs --only), plus CORE.
 //
 //   node scripts/gate-fast.mjs --base <ref> [--head <ref>] [--out <file>]
 //
@@ -27,7 +27,7 @@
 // A rule call that loads no page of its own (no open) goes on from the page the calls before it left, so a
 // picked rule brings the calls before it on that page (not the ones after: they lean on it, not it on them).
 // Inline sections are in no chain: a picked rule after a skipped section runs on the state before that
-// section, which is more likely a false red than a false green; gate-a on main runs them all in order.
+// section, which is more likely a false red than a false green; gate-a runs them all in order, each night at the latest.
 import { execFileSync } from 'node:child_process';
 import { appendFileSync, existsSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { basename, dirname, extname, join, normalize } from 'node:path';
