@@ -64,18 +64,18 @@ const unsure = new Map<string, Map<string, Had>>() // by bot and message: those 
 const mayBe = (o: Out, held: Held, line: string) => {
   if (mayHaveGone(line)) unsure.set(o.botId, (unsure.get(o.botId) ?? new Map<string, Had>()).set(o.id, hadOf(o.text, [...held.pictures, ...held.files])))
 }
-const BRIEF = 8 // letters: words shorter than this stand by chance in much else, so there only just the same words count
+const SHORT = 8 // letters: words shorter than this stand by chance in much else, so there only just the same words count
+export const holds = (now: Had, had: Had) => {
+  const words = bare(now.text), its = bare(had.text)
+  return (!!its && (its.length < SHORT ? words === its : words.includes(its))) || had.marks.some((m) => now.marks.includes(m))
+}
 /** Whether `now` is, or holds the words, a picture or a file of, a message of this bot that may have gone to `session`, or one
- *  of `drafts`. 'just': only as long as it is just that. Which may have gone the notes of what was sent say (sent-notes.ts); their
- *  words are this page's, or in the list Up reads. */
-export function lost(botId: string, session: string | null, now: Had, drafts: Had[]): 'holds' | 'just' | null {
-  const open = unsettled(session).filter(([id]) => here.get(id)?.out.state !== 'going')
-  const known = open.flatMap(([id]) => unsure.get(botId)?.get(id) ?? [])
-  const sent = open.length ? sentList(botId).filter((text) => open.some(([, h]) => h === bodyOf(text, []))).map((text) => hadOf(text, [])) : []
-  const words = bare(now.text), all = [...drafts, ...known, ...sent]
-  const long = (h: Had) => bare(h.text).length >= BRIEF && words.includes(bare(h.text))
-  if (all.some((h) => long(h) || h.marks.some((m) => now.marks.includes(m)))) return 'holds'
-  return words && all.some((h) => bare(h.text) === words) ? 'just' : null
+ *  of `drafts`. Which may have gone the notes of what was sent say (sent-notes.ts); their words are in the list Up reads
+ *  ('sent': the next page finds it too), or only this page's ('here'). */
+export function lost(botId: string, session: string | null, now: Had, drafts: Had[]): 'sent' | 'here' | null {
+  const open = unsettled(session).filter(([id]) => here.get(id)?.out.state !== 'going'), said = new Set(open.map(([, h]) => h))
+  if (said.size && sentList(botId).some((text) => said.has(bodyOf(text, [])) && holds(now, {text, marks: []}))) return 'sent'
+  return [...drafts, ...open.flatMap(([id]) => unsure.get(botId)?.get(id) ?? [])].some((had) => holds(now, had)) ? 'here' : null
 }
 
 // This page, for as long as it is open: another tab's messages are its own while its lock is held.

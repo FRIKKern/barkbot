@@ -43,13 +43,14 @@ async function open(t, more = {}) {
   const told = new Set();
   const props = () => ({
     placeholder: '', historyKey: 'ada', beside, onDraft: (d) => void (left = d), onHolds: (h) => void held.push(h), onBox: (b) => void (own = b ?? own), ...more,
-    lost: (now, drafts) => { const how = outbox.lost('ada', talk, now, drafts); return how && {line: EARLIER, brief: how === 'just'}; },
+    lost: (now, drafts) => { const how = outbox.lost('ada', talk, now, drafts); return how && {line: EARLIER, kept: how === 'here'}; },
     onSend: (text, _p, files, at) => new Promise((ok) => {
       const h = {id: at.id, text, pictures: more.about ? [PICTURE] : [], files}, out = outbox.enter('ada', h, 0, !!more.about, at.line);
       at.id = out.id;
       const first = !out.sends?.length && !told.has(out.id);
+      for (const at = Date.now(); Date.now() === at;); // no two are sent within one millisecond
       note(out.id, talk, text, files.map((f) => f.data)); // as the page notes it before it goes, and what came of it (useConversation.ts)
-      sent.push({text, id: out.id, key: out.key, went: () => { took(out.id); outbox.drop(out); ok(null); }, refused: (why) => sent.at(-1).no(outbox.doubted(out, why, EARLIER, beside)), no: (line) => { if (outbox.mayHaveGone(line)) told.add(out.id); else if (first) unnote(out.id); if (at.here()) outbox.box(out, line, !!more.about); else returned.push(text); ok(line); }});
+      sent.push({text, id: out.id, key: out.key, went: () => { took(out.id); outbox.drop(out); ok(null); }, refused: (why) => sent.at(-1).no(outbox.doubted(out, why, EARLIER, beside), why), no: (line, why = line) => { if (outbox.mayHaveGone(why)) told.add(out.id); else if (first) unnote(out.id); if (at.here()) outbox.box(out, line, !!more.about); else returned.push(text); ok(line); }});
     }),
   });
   let v = box.draw(props());
@@ -310,7 +311,8 @@ for (const [what, back] of Object.entries({
     const h = await open(t, more);
     await h.ask('the words'); h.sent[0].refused(SAFE); await h.draw();
     await h.type(''); for (const x of back) await h.type(x);
-    assert.deepEqual([h.line(), h.held.at(-1).line], [EARLIER, EARLIER]);
+    // The next page finds it by itself, so it is not kept with the draft as a line of its own.
+    assert.deepEqual([h.line(), h.held.at(-1).line], [EARLIER, undefined]);
     assert.notEqual(h.held.at(-1).id, h.sent[0].id);
     for (let n = 1; n < 3; n++) {
       await h.enter(); h.sent[n].refused(NOT); await h.draw();
@@ -435,17 +437,68 @@ test('a message that may have gone is rubbed out word by word: the word left las
 });
 test('words that may have gone, in another conversation of the bot: nothing is said', async (t) => {
   const h = await open(t);
-  await lost(h, 'the words'); assert.deepEqual([h.known('the words'), h.known('the words', [], 'other')], ['holds', null]);
+  await lost(h, 'the words'); assert.deepEqual([h.known('the words'), h.known('the words', [], 'other')], ['sent', null]);
 });
 test('a picture of the conversation was asked about, and that may have gone: the same picture in a box is known by its id there, another is not', async (t) => {
   const h = await open(t, VIEWER);
   await lost(h, 'what is it');
-  assert.deepEqual([{...PICTURE, id: 'here'}, {...PICTURE, id: 'here', ref: 'q'}].map((x) => h.known('', [x])), ['holds', null]);
+  assert.deepEqual([{...PICTURE, id: 'here'}, {...PICTURE, id: 'here', ref: 'q'}].map((x) => h.known('', [x])), ['here', null]);
 });
 test('one that may have gone turns out to have gone, and leaves the box: its words, written as another message, have no line', async (t) => {
   const h = await open(t);
   await lost(h, 'the words'); took(h.sent[0].id); assert.equal(h.take(h.sent[0].id), true); await h.draw();
   await h.type('the words'); assert.equal(h.line(), null);
+});
+for (const reload of [false, true]) test(`a message that may have gone is brought by Up, and Down goes on to one that was taken${reload ? ', after a reload' : ''}: the line stands over the first only, and the other goes without it`, async (t) => {
+  const h = await open(t);
+  await lost(h, 'good morning all'); await h.type('');
+  await h.ask('what is the plan for today'); h.sent[1].went(); await h.draw();
+  await h.key('ArrowUp'); await h.key('ArrowUp'); assert.deepEqual([h.editor.innerText, h.line()], ['good morning all', EARLIER]);
+  if (reload) { await h.again(await h.close(), true); assert.equal(h.line(), EARLIER, 'read back'); await h.type(''); await h.key('ArrowUp'); await h.key('ArrowUp'); }
+  await h.key('ArrowDown'); assert.deepEqual([h.editor.innerText, h.line()], ['what is the plan for today', null]);
+  await h.enter(); h.sent[2].refused(SAFE); await h.draw(); assert.equal(h.line(), SAFE);
+});
+test('a message that may have gone, brought by Up, stands in the box as the page is loaded anew: the line is there, and goes when other words stand there', async (t) => {
+  const h = await open(t);
+  await lost(h, 'good morning all'); await h.type(''); await h.key('ArrowUp');
+  await h.again(await h.close(), true); assert.equal(h.line(), EARLIER);
+  await h.type('good mornings are rare'); assert.equal(h.line(), null);
+});
+test('words that may have gone are written once more, partly rubbed out, and gone on with as other words: the line goes', async (t) => {
+  const h = await open(t);
+  await lost(h, 'thank you'); await h.type('');
+  await byHand(h, 'thank you'); assert.equal(h.line(), EARLIER);
+  for (const x of ['thank y', 'tha', 'that is fine by me']) { await h.type(x); assert.equal(h.line(), null, x); }
+});
+const A = 'please look at the big red house', MENDED = 'please check that small blue barn';
+for (const [what, between] of Object.entries({
+  'Up brings the first words, and they go again': async (h) => { await h.key('ArrowUp'); assert.deepEqual([h.editor.innerText, h.line()], [A, EARLIER]); await h.enter(); h.sent[1].went(); await h.draw(); },
+  'Up brings the first words, and they are emptied out': async (h) => { await h.key('ArrowUp'); await h.type(''); },
+  'other words that quote the first stand there': async (h) => { await h.type(`you got "${A}"?`); assert.equal(h.line(), EARLIER); await h.type(''); },
+  'the page is not left': async () => {},
+})) test(`a mended draft with the line is cut out, ${what}, and the draft is put back: the box says to look first, is kept so, and says so when it is refused; taken, it is over`, async (t) => {
+  const h = await open(t);
+  await h.ask(A); h.sent[0].refused(LOOK); await h.draw(); await h.type(MENDED); assert.equal(h.line(), LOOK);
+  await h.type(''); await between(h);
+  await h.type(MENDED); assert.deepEqual([h.line(), h.held.at(-1).line], [EARLIER, EARLIER]);
+  await h.enter(); h.sent.at(-1).refused(NOT); await h.draw(); assert.equal(h.line(), `${NOT} ${EARLIER}`);
+  await h.type(''); await h.type(MENDED); assert.equal(h.line(), EARLIER);
+  await h.enter(); h.sent.at(-1).went(); await h.draw();
+  await h.type(MENDED); assert.equal(h.line(), null);
+});
+test('why one was not sent, and beside it words that may have gone: changed, the reason stays with its own and the other line goes', async (t) => {
+  const h = await open(t);
+  await lost(h, 'good morning all'); await h.type('');
+  await h.ask('one more'); h.sent[1].refused(NOT); await h.draw(); assert.equal(h.line(), NOT);
+  await h.type('one more, good morning all'); assert.equal(h.line(), `${NOT} ${EARLIER}`);
+  await h.type('one more, good night'); assert.equal(h.line(), NOT);
+  await h.type(''); assert.equal(h.line(), null);
+});
+test('a message that may have gone more than a day ago: nothing is said of its words', async (t) => {
+  const h = await open(t), now = Date.now;
+  await lost(h, 'good morning all'); await h.type('');
+  Date.now = () => now() + 24 * 3600_000 - 60_000; assert.equal(h.known('good morning all'), 'sent', 'control');
+  Date.now = () => now() + 24 * 3600_000 + 1000; assert.equal(h.known('good morning all'), null);
 });
 test('words on their way are written once more: nothing is said of them before their answer is lost', async (t) => {
   const h = await open(t);

@@ -674,7 +674,7 @@ function Home({opened, openBox, onReturn, chat, described, previews, previewTime
   const stays = () => held('Send this') ?? (convo.stopped ? '' : null)
   const lost: Lost = (now, drafts) => {
     const how = outbox.lost(chat.botId, sessionId, now, drafts)
-    return how && {line: EARLIER, brief: how === 'just'}
+    return how && {line: EARLIER, kept: how === 'here'}
   }
   const sendAgain = () => {
     const why = () => held('Press Send again')

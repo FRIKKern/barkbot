@@ -14,7 +14,7 @@ import {finding, toFind} from './toFind'
 import {addSent, sentList} from '../chat/sent-history'
 import {dictated} from '../chat/dictation-words'
 import {hush} from '../chat/speak'
-import {hadOf, mayHaveGone, newId, next, type Draft, type Had, type Held, type Piece} from '../chat/outbox'
+import {hadOf, holds, mayHaveGone, newId, next, type Draft, type Had, type Held, type Piece} from '../chat/outbox'
 
 export type {Picture, WaitingFile} from './Attachments'
 const PICTURE_TYPES = ['image/png', 'image/jpeg', 'image/gif', 'image/webp']
@@ -160,10 +160,9 @@ const rubbed = (was: string, now: string) => {
   while (same < now.length && was[same] === now[same]) same++
   return now.length <= was.length && was.endsWith(now.slice(same))
 }
-const BRIEF = 'just that' // a line that stands only while the box holds just what it is of
 const pastedWords = new WeakMap<WaitingFile, string>() // the words of a long paste, which wait as a file
-/** Whether what the box holds may have gone before (outbox.ts lost), or holds one of `drafts`: the line then; `brief`: only while it holds just that. */
-export type Lost = (now: Had, drafts: Had[]) => {line: string; brief: boolean} | null
+/** Whether what the box holds may have gone before (outbox.ts lost), or holds one of `drafts`: the line then; `kept`: with the draft, as only this page knows it. */
+export type Lost = (now: Had, drafts: Had[]) => {line: string; kept: boolean} | null
 /** `beside`: the line a send's line becomes while the box holds anything but what that send was
  *  (its words, pictures and files, exactly): Enter would then send something else.
  *  `onDraft`: told what the box holds when it goes (another bot picked), or null if it is empty.
@@ -222,10 +221,14 @@ export function Composer({placeholder, onSend, disabled, waits, wordsOnly, lost,
     },
     [],
   )
-  const said = refused && lineOf && beside && lineOf !== id ? beside(refused) : refused
-  saying.current = lineOf && said
+  const own = refused && lineOf && beside && lineOf !== id ? beside(refused) : refused
+  saying.current = lineOf && own
+  // What is known of the words that stand there (`lost`), beside a send's line that does not say it.
+  const [found, setFound] = useState<ReturnType<Lost>>(null)
+  const withFound = (own: string | null) => [own, !mayHaveGone(own) && found?.line].filter(Boolean).join(' ') || null
+  const said = withFound(own)
   // A send's line goes with the words when the box goes, and is there again with them.
-  const line = lineOf && said && !empty ? said : undefined
+  const line = (!empty && (found?.kept ? said : saying.current)) || undefined
   holding.current.line = line
   // Each change of what it holds, all at once, never the start's own: a box that starts empty tells nothing.
   const toldOf = (id: string, line?: string) => `${id} ${line ?? ''}`
@@ -238,24 +241,21 @@ export function Composer({placeholder, onSend, disabled, waits, wordsOnly, lost,
     told.current = now
     tellHolds.current?.({id, text: words, pictures, files, line})
   }, [id, line])
-  // A send's line is of its message: emptied of all its words and files, the box says it no more. But when what stands there is a
-  // message that may have gone, or holds its words, a file or a picture of it, the box says to look first, however it got
-  // there: typed too, as those very words may have gone (outbox.ts lost). So does the draft that had such a line, put back.
-  // `whole`: that draft as it stood before any of it was rubbed out, and what was left of it last, if more than a word.
+  // A send's line is of its message: emptied of all its words and files, the box says it no more. But as long as what stands there
+  // is a message that may have gone, or holds its words, a file or a picture of it, the box says to look first, however it
+  // got there: typed too, as those very words may have gone (outbox.ts lost). That is asked again at each change.
+  // `whole`: the draft a send's own such line was over, as it stood before any of it was rubbed out, and what was left of it last,
+  // if more than a word: put back, it says so too. Not if other words were pasted over the whole of it, or another
+  // message came back with such a line, before that: then those are the draft.
   const whole = useRef<Had[]>([])
-  const stood = useRef<string | null>(null)
+  const stood = useRef<Had | null>(null)
   useLayoutEffect(() => {
-    const was = stood.current
-    stood.current = empty ? null : words
-    if (empty) return void (lineOf && say(null))
-    const had = hadOf([words, ...files.flatMap((f) => pastedWords.get(f) ?? [])].join('\n'), [...pictures, ...files])
-    const own = lineOf === BRIEF ? null : lineOf && said, unsure = mayHaveGone(own)
-    const found = unsure ? null : (lost?.(had, whole.current) ?? null)
-    if (found) say([own, found.line].filter(Boolean).join(' '), found.brief && !own ? BRIEF : 'beside')
-    else if (lineOf === BRIEF) say(null)
-    if (!unsure && (!found || found.brief)) return
-    const first = was !== null && rubbed(was, words) ? whole.current[0] : undefined
-    whole.current = [first ?? had, ...(/\s/.test(words) ? [had] : [])]
+    const was = stood.current, unsure = mayHaveGone(saying.current), long = files.flatMap((f) => pastedWords.get(f) ?? [])
+    const now = (stood.current = empty ? null : hadOf([words, ...long].join('\n'), [...pictures, ...files]))
+    const its = now && !unsure ? lost?.(now, whole.current) : null
+    setFound(its ? {...its, kept: its.kept || !!long.length} : null)
+    if (!now) return void (lineOf && say(null))
+    if (unsure) whole.current = [was && whole.current[0] && rubbed(was.text, now.text) ? whole.current[0] : now, ...(/\s/.test(words) ? [now] : [])]
   }, [id])
   // Why the last pick was not all taken (a file refused, four at most). It is said beside a send's
   // line, never in its place: after a send with no answer that line is the only word that it may have
@@ -810,8 +810,8 @@ export function Composer({placeholder, onSend, disabled, waits, wordsOnly, lost,
     el.replaceChildren()
     setDraft(false)
     const sent = {pictures, files}
-    const n = next(), before = saying.current
-    if (mayHaveGone(before)) whole.current = [] // its doubt goes with it, and is back with it
+    const n = next(), before = withFound(saying.current), now = stood.current
+    if (now && whole.current.some((d) => holds(now, d))) whole.current = [] // its doubt goes with it, and is back with it
     const at = {id: text === message.current?.words ? message.current.id : newId(), here: () => alive.current, line: before ?? undefined}
     addSent(historyKey, text)
     place.current = null

@@ -65,9 +65,9 @@ export const noted = (id: string) => !!read(id)
 export const notedAt = (id: string) => read(id)?.at
 /** How many other messages of this browser said the same in this conversation since `from`: a row may be any of theirs. */
 export const others = (id: string, session: string, h: string, from: number) => all().filter(([other, n]) => other !== id && n.s === session && n.h === h && n.at >= from).length
-/** The messages to this conversation whose answer never came, by id and what they said; not one that was said once more since, and taken. */
+/** The last day's messages to this conversation whose answer never came, by id and what they said; not one that was said once more since, and taken. */
 export const unsettled = (session: string | null): [string, string][] => {
-  const its = session ? all().filter(([, n]) => n.s === session) : []
+  const its = session ? all().filter(([, n]) => n.s === session && Date.now() - n.at < DAY_MS) : []
   return its.filter(([, n]) => !n.ok && !its.some(([, x]) => x.ok && x.h === n.h && x.at > n.at)).map(([id, n]) => [id, n.h])
 }
 /** The id of a message another tab just heard was taken, from the browser's word of it. */
