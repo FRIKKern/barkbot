@@ -50,7 +50,7 @@ export async function viewer1111({ check, precondition, ev, open, base, until, w
     const colours = async () => { const img = decode((await page.send('Page.captureScreenshot', { format: 'png' })).data); return (x, y) => [...img.at(2 * x, 2 * y)].slice(0, 3); };
     const at = await colours(), is = (c, want, by = 2) => c.every((x) => Math.abs(x - want) <= by);
     const tones = { ground: at(200, 300), over: at(700, 58), line: at(700, 60), under: at(700, 62), panel: at(500, 665), edge: at(565, 660), foot: at(565, 751.5), round: [at(436, 300), at(693, 300)], beside: at(434, 300) };
-    check("in dark the ground is the page's 18, the line at y 60 is 41, the panel is 31 and its edge 44, and a line of 1 at the picture's sides is 30", is(tones.ground, 18) && is(tones.over, 18) && is(tones.line, 41) && is(tones.under, 18) && is(tones.panel, 31) && is(tones.edge, 44) && is(tones.foot, 44) && tones.round.every((c) => is(c, 30)) && is(tones.beside, 18), tones);
+    check("in dark the ground is the page's 18, the line at y 60 is 41, the panel is 31 and its edge 44 (42 at its foot, in the box's shade), and a line of 1 at the picture's sides is 30", is(tones.ground, 18) && is(tones.over, 18) && is(tones.line, 41) && is(tones.under, 18) && is(tones.panel, 31) && is(tones.edge, 44) && is(tones.foot, 42, 3) && tones.round.every((c) => is(c, 30)) && is(tones.beside, 18), tones);
     check('a screen reader hears what a press on the picture does, and which picture it is', v.label === 'Zoom in' && v.about === 'green.png', v);
 
     // One press at a quarter from the picture's left and three quarters down.

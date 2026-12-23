@@ -424,13 +424,20 @@ export function Viewer({viewing, bot, onClose, onSend, onLeft}: {viewing: Viewin
   const closeMenu = (back: boolean) => {
     setMenu(null)
     if (back) return before.current?.focus()
-    // The focus went with the menu: where no press gives it to something else, it goes back where it was, not to the page.
+    // Shut by a press: where that gives the focus to nothing else, it goes back where it was, not to the page.
     setTimeout(() => { if (open.current && document.activeElement === document.body) before.current?.focus() })
     // Shut by a press, not by the window's change or a scroll: then no press is on its way.
     if (window.event?.type !== 'pointerdown') return
     shutMenu.current = true
     window.addEventListener('pointerup', () => setTimeout(() => (shutMenu.current = false), 50), {once: true})
   }
+  // Shut by the window's change or a scroll, the menu is drawn away a little later, and the focus goes with it only then.
+  const menuUp = useRef(false)
+  useEffect(() => {
+    const went = menuUp.current && !menu
+    menuUp.current = !!menu
+    if (went && open.current && document.activeElement === document.body) before.current?.focus()
+  }, [menu])
   // Mark up starts on a loaded picture, fitted; Done hands the copy to the conversation's composer
   // (Composer.tsx), which takes it as a pick, with its refusals, and closes the viewer. A box already
   // holding four turns it back: the viewer stays, and Mark up keeps the drawing and says why.
