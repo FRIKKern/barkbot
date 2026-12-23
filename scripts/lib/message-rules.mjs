@@ -1,0 +1,99 @@
+// The rules for sending and keeping messages: that what somebody writes is sent once, to the right bot and in order, or kept
+// until it is. Losing words is the worst this app can do, and such a fault may show only now and then, so these run three
+// times on every merge train (gate-fast.yml) and five times each night (night.yml), and none of them gets behaviour.mjs's
+// second try there: one red is a red. Named as behaviour.mjs names its rules.
+//
+// Every rule that message-rules.test.mjs can see sending a message or writing in a message box is in one of the two lists
+// here, and it is red for one in neither. It reads the rule's own source: what the stand-in Barkpark was sent, or words put
+// or pasted in Prompt. It does not see words written by key presses, dictation or quoting, nor a send through a helper under
+// another name: a new helper goes in `touches`, and such a rule is put in its list by hand.
+
+/** Whether a rule can be seen, in its source, to send a message or write in a message box. */
+export function touches(source) {
+  const code = source.replace(/^\s*\/\/.*$/gm, '').replace(/ \/\/ .*$/gm, '');
+  const sends = /\bstub\.(sent|heldSends|failSend|holdSend|holdTake|failedSends|dropAnswer|holdDrop|lateWrite|to|keyed|afterTake|uploads|uploadFailures|bodies)\b|\b(typeSend|sendTo)\(/;
+  const writes = /insertText|\btype\(|\bpaste|DataTransfer/;
+  return sends.test(code) || (writes.test(code) && /\.prompt\b|Prompt/.test(code));
+}
+
+export const MESSAGE_RULES = Object.freeze([
+  // Words not sent yet: kept through a reload, another bot, another page, an answer that comes late.
+  'draft-kept', 'rail-draft', 'rail-draft-waiting', 'words-reload', 'waiting-reload',
+  'keep-words', 'keep-words-same', 'keep-words-focus', 'unload-guard', 'prompt-lines', 'paste-long-full', 'bot-page-live',
+  // Sending: once, in order, to the right bot, while a reply is read or on its way, when the connection goes.
+  'send-order', 'send-while-reading', 'reconnect-mid-reply', 'drop-mid-answer', 'stream-reopen', 'own-session', 'picture-viewer',
+  'turn-ends', 'send-again', 'send-again-focus',
+  'inline:picking-the-open-bot-again',
+  'inline:a-picture-added-while-another-is-read',
+  // The first message to a new bot, or in a new conversation.
+  'new-bot-draft', 'create-first', 'bot-templates', 'quiet-stream',
+  'inline:create-while-a-first-message-is-opening',
+  'inline:a-first-message-whose-conversation-does-not-open',
+  'inline:a-new-chat-not-saved-to-its-bot',
+  'inline:a-held-pick-and-a-first-conversation-not-saved',
+  'inline:an-unsaved-conversation-and-a-taken-back-pick',
+  // A send that failed or had no answer: the words come back, and go once.
+  'inline:bounded-reads',
+  'inline:a-failed-send-keeps-its-words-the-host-id-s-case',
+  'inline:words-typed-while-a-send-is-on-its-way',
+  'inline:a-send-that-is-safe-to-send-again',
+  'inline:a-file-refused-after-a-send-had-no-answer',
+  'inline:more-than-four-in-the-box-after-a-send-comes',
+  'inline:a-marked-paragraph-pasted-while-a-send-is-on',
+  // Not about messages themselves: the rules above go on from the page these leave.
+  'create-lost', 'create-once', 'create-computer', 'retry-adopt', 'reader-copy', 'fleet-one-read', 'fleet-cursor', 'tool-words',
+]);
+
+/** Rules that send or write as well, but whose question is another: what it is. */
+export const OTHER_RULES = Object.freeze({
+  // What stands on the page around a message.
+  'new-line-read-live': 'where the New line stands',
+  'new-line': 'where the New line stands',
+  'status-replied-open': 'what a screen reader hears of a reply',
+  'turns-working': 'the Turns card in Activity',
+  'time-rows': 'the time rows',
+  'long-transcript': 'the speed of a long conversation',
+  'one-message': "the messages in Tab's way",
+  'text-rtl': 'the direction of the text',
+  'work-picture': 'the picture on the working line',
+  'file-numbers': 'the names on file cards',
+  'tile-names': 'the names of picture tiles',
+  'long-draft': "the message box's height",
+  'narrow-lines': 'where long lines stand in a narrow window',
+  // Which key or button sends, and what else a key does.
+  'shift-enter': 'Shift+Enter makes a line',
+  'settings-apply': 'the setting for which key sends',
+  'tabs-prefs': 'the same setting in two tabs',
+  'viewer-box-settings': "the same setting in the viewer's box",
+  'prompt-recall': 'Up brings back a message already sent',
+  'prompt-history': 'Up and Down through messages already sent',
+  'voice-input': 'words heard by the microphone',
+  'escape-fields': 'what Escape closes',
+  'bot-switcher': 'finding a bot by name',
+  'switcher-words': 'finding a bot by name',
+  'find-close': 'where the focus goes when Find closes',
+  interactions: 'how controls look when used',
+  'buttons-answer': 'how the buttons look when used',
+  // Pictures and files on their way into the box.
+  'viewer-ends': 'Home and End in the viewer',
+  'viewer-zoom-steps': 'zoom in the viewer',
+  'viewer-markup': 'drawing on a picture',
+  'waiting-viewer': 'a waiting picture opened in the viewer',
+  'waiting-file-open': 'a waiting file opened',
+  'remove-focus': 'the focus after a file is taken out',
+  'remove-undo': 'Undo for a file taken out on purpose',
+  'picture-shrink': 'a picture made smaller',
+  'svg-picture': 'a drawing made a picture',
+  'drop-anywhere': 'where a file may be dropped',
+  'paste-plain': 'a paste as plain words',
+  'paste-cells': 'a paste from a sheet',
+  'paste-long': 'a long paste made a file',
+  // What the app and Barkpark say to each other besides.
+  'fn-shapes': 'requests the page never makes',
+  'upload-shape': 'uploads the page never makes',
+  'fleet-frames': "a broken list of the bots' states",
+  'fleet-not-events': "a list of the bots' states that never came",
+  'hosts-unread': 'the page when Barkpark cannot be read',
+  'bot-description': "the line on the bot's page",
+  'inline:a-rename-and-a-new-chat-at-once': "two changes to one bot's record",
+});

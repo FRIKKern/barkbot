@@ -16,7 +16,7 @@
 // worker runs on the state the ungated setup leaves, as under gate-fast's --only (scripts/gate-fast.mjs).
 //
 // How many workers: --workers <n> or BEHAVIOUR_WORKERS=<n>; else GATE_FAST_WORKERS under the gate-fast workflow
-// (its behaviour job) and 1 anywhere else (a run by hand keeps the one in-order run; gate-a on main asks for 3). Fewer when
+// (its behaviour job) and 1 anywhere else (a run by hand and the night's full run keep the one in-order run; gate-a on main asks for 3). Fewer when
 // the rules picked would give a worker less than MIN_SHARD_S of rules: each pays the setup again.
 // Back to one run, one rule after another: BEHAVIOUR_WORKERS=1 (or --workers 1), or GATE_FAST_WORKERS = 1 here.
 //
@@ -24,6 +24,7 @@
 // .cache/behaviour-times.json) are the table to paste into behaviour-times.json when the shards drift apart.
 import { spawn } from 'node:child_process';
 import { appendFileSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { dirname } from 'node:path';
 import { createInterface } from 'node:readline';
 import { path } from './data.mjs';
 import { behaviourRules } from '../gate-fast.mjs';
@@ -90,12 +91,26 @@ export function planShards({ units, wanted = null, weights = {}, k, minShard = M
   return { shards, total };
 }
 
+// `rounds` whole rounds of the rules `ids` over k workers: { ids, seconds } each. The rules are cut in k parts, whole
+// sections in file order, and each worker takes `rounds` of them in turn, so no rule runs twice in one worker and each runs
+// `rounds` times in all.
+export function roundShards({ units, ids, rounds, weights = {}, k = GATE_FAST_WORKERS }) {
+  if (rounds > k) throw new Error(`Behaviour: at most ${k} rounds at a time`);
+  const { shards: parts } = planShards({ units, wanted: new Set(ids), weights, k, minShard: 1 });
+  if (parts.length < k) throw new Error('Behaviour: too few rules for that many workers');
+  return parts.map((_, w) => {
+    const mine = Array.from({ length: rounds }, (_, i) => (w + i) % k).sort((a, b) => a - b).map((i) => parts[i]);
+    return { ids: mine.flatMap((p) => p.ids), seconds: mine.reduce((a, p) => a + p.seconds, 0) };
+  });
+}
+
 export function loadWeights() {
   try { return JSON.parse(readFileSync(path('scripts', 'lib', 'behaviour-times.json'), 'utf8')); } catch { return {}; }
 }
 
 // Run the shards side by side; resolves to the exit code for the whole run (0 only if every worker held).
-export async function runWorkers({ shards, script, pageMs, flakyFile }) {
+// strict: each worker runs with --strict. redFile: where the names of the rules that failed go, or null.
+export async function runWorkers({ shards, script, pageMs, flakyFile, strict = false, redFile = null }) {
   const dir = path('.cache', `behaviour-workers-${process.pid}`);
   const viteDirs = shards.map((_, i) => path('app', 'node_modules', `.vite-behaviour-${process.pid}-${i + 1}`));
   rmSync(dir, { recursive: true, force: true });
@@ -124,7 +139,7 @@ export async function runWorkers({ shards, script, pageMs, flakyFile }) {
     if (i) await new Promise((ok) => setTimeout(ok, i * STAGGER_MS));
     if (stopping !== null) return { i, code: stopping, last: 'not started (stopped)', ms: 0 };
     const t0 = Date.now();
-    const child = spawn(process.execPath, [script, '--only', file('only'), '--flaky', file('flaky'), '--times', file('times'), '--page-ms', String(pageMs)], {
+    const child = spawn(process.execPath, [script, '--only', file('only'), '--flaky', file('flaky'), '--times', file('times'), '--red', file('red'), '--page-ms', String(pageMs), ...(strict ? ['--strict'] : [])], {
       env: { ...process.env, BEHAVIOUR_WORKERS: '1', BEHAVIOUR_WORKER: `${i + 1}/${n}`, BARKBOT_VITE_CACHE_DIR: viteDirs[i] },
       stdio: ['ignore', 'pipe', 'pipe'],
     });
@@ -162,6 +177,11 @@ export async function runWorkers({ shards, script, pageMs, flakyFile }) {
     appendFileSync(process.env.GITHUB_STEP_SUMMARY, `## Behaviour workers\n\n| worker | rules | estimated | took | result |\n|---|---|---|---|---|\n${results.map((r) => `| ${r.i + 1} | ${shards[r.i].ids.length} | ${min(shards[r.i].seconds * 1000)} | ${min(r.ms)} | ${r.code === 0 ? 'held' : 'FAILED'}: ${r.last} |`).join('\n')}\n`);
   }
   const bad = results.filter((r) => r.code !== 0);
+  if (redFile && bad.length) {
+    const names = (i) => { try { return readFileSync(`${dir}/red-${i + 1}`, 'utf8').split('\n').filter(Boolean); } catch { return [`worker ${i + 1} ended without a name`]; } };
+    mkdirSync(dirname(redFile), { recursive: true });
+    writeFileSync(redFile, [...new Set(bad.flatMap((r) => names(r.i)))].map((id) => `${id}\n`).join(''));
+  }
   console.log(bad.length ? `Behaviour: ${bad.length} of ${n} workers failed (${bad.map((r) => `w${r.i + 1}`).join(', ')})` : `Behaviour: all ${n} workers hold`);
   return stopping ?? (bad.length ? 1 : 0);
 }

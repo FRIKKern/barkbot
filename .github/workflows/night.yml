@@ -1,0 +1,157 @@
+name: night
+run-name: night ${{ inputs.date || 'by hand' }}
+# The full gate on main once a night, since main leans on the merge train by day (gate.yml's trust job): everything gate-a
+# runs, with the behaviour rules in one row, and the rules for sending and keeping messages (scripts/lib/message-rules.mjs)
+# four times more, so five in all. A repeat of the same files is what finds a fault that shows only now and then, and one
+# row is what finds a fault that needs what an earlier section left behind.
+#
+# It has no schedule: GitHub starts those hours late here. A clock of our own starts it each night,
+#   gh workflow run night.yml --ref main -f date=2026-12-24
+# with the date in Oslo, which is in the run's name. scripts/night-when.mjs decides: such a night starts between 03:30 and
+# 05:00 in Oslo, and nothing starts that could still be going between 08:45 and 11:00. By hand, without a date, it may start
+# whenever there is room; `again` runs a commit that has had a green night too.
+#
+# How it went: the job `night verdict`.
+#   green     the night ran and held
+#   red       a rule failed, a part did not finish, or the night was due and did not start; on main an issue labelled
+#             night-red opens, or the open one gets a comment
+#   skipped   no night was due: this commit has had a green one, this date has had its night, or a start by hand had no room
+#
+# Only `verdict` may write issues, and it runs none of the repository's code. Everything else may only read. No secrets.
+on:
+  workflow_dispatch:
+    inputs:
+      date:
+        description: The night's date in Oslo, 2026-12-24. Empty for a run by hand
+        type: string
+        default: ''
+      again:
+        description: Run also when this commit has had a green night
+        type: boolean
+        default: false
+permissions:
+  contents: read
+concurrency:
+  group: night
+  cancel-in-progress: false
+jobs:
+  when:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      actions: read
+    outputs:
+      run: ${{ steps.when.outputs.run }}
+      due: ${{ steps.when.outputs.due }}
+      why: ${{ steps.when.outputs.why }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - id: when
+        env:
+          GH_TOKEN: ${{ github.token }}
+          DATE: ${{ inputs.date }}
+          AGAIN: ${{ inputs.again }}
+        run: node scripts/night-when.mjs
+  full:
+    needs: when
+    if: needs.when.outputs.run == 'true'
+    # What gate.yml's jobs may ask for, its trust job too, though that one is skipped here.
+    permissions:
+      contents: read
+      checks: read
+      pull-requests: read
+    uses: ./.github/workflows/gate.yml
+  messages:
+    needs: when
+    if: needs.when.outputs.run == 'true'
+    runs-on: macos-15
+    # Two rounds take about 16 min over three workers, by the rules' own times, and there are two times two.
+    timeout-minutes: 75
+    outputs:
+      red: ${{ steps.red.outputs.red }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      # As in gate.yml: does the night still have the time?
+      - run: node scripts/night-when.mjs --room 75
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 9.12.0
+      - run: pnpm install --frozen-lockfile
+        working-directory: app
+      - id: first
+        run: node scripts/behaviour.mjs --rounds 2 --red .cache/red-1.txt
+      # Also after a red: how often a rule fails is what the night is for.
+      - if: ${{ !cancelled() && steps.first.outcome != 'skipped' }}
+        run: node scripts/behaviour.mjs --rounds 2 --red .cache/red-2.txt
+      - id: red
+        if: failure()
+        run: echo "red=$(cat .cache/red-1.txt .cache/red-2.txt 2>/dev/null | sort -u | paste -sd, - | head -c 1500)" >> "$GITHUB_OUTPUT"
+  verdict:
+    name: night verdict
+    needs: [when, full, messages]
+    # Skipped only when no night was due. A `when` that broke is a red night, not a quiet one.
+    if: always() && (needs.when.outputs.run != 'false' || needs.when.outputs.due == 'true')
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      issues: write
+    steps:
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          REF: ${{ github.ref }}
+          COMMIT: ${{ github.sha }}
+          RUN: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          WHEN: ${{ needs.when.result }}
+          STARTED: ${{ needs.when.outputs.run }}
+          WHY: ${{ needs.when.outputs.why }}
+          FULL: ${{ needs.full.result }}
+          MESSAGES: ${{ needs.messages.result }}
+          # Names from jobs that ran the repository's code: words to print, never to run.
+          FULL_RED: ${{ needs.full.outputs.red }}
+          MESSAGES_RED: ${{ needs.messages.outputs.red }}
+        run: |
+          set -uo pipefail
+          echo "when: $WHEN, full: $FULL, messages: $MESSAGES"
+          if [ "$WHEN" = success ] && [ "$FULL" = success ] && [ "$MESSAGES" = success ]; then echo "The night is green on $COMMIT"; exit 0; fi
+          plain() { printf '%s' "$1" | tr -cd "A-Za-z0-9 :,._'-" | head -c 1500 | sed 's/,/, /g'; }
+          said() { # what, result, names
+            [ "$2" = success ] && return
+            names=$(plain "$3")
+            if [ -n "$names" ]; then echo "- $1: $names"; else echo "- $1: no result to name ($2)"; fi
+          }
+          {
+            echo "The night run on main is red."
+            echo
+            echo "Commit: $COMMIT"
+            echo "Run: $RUN"
+            echo
+            if [ "$WHEN" != success ]; then echo "- The night did not start ($WHEN)"
+            elif [ "$STARTED" != true ]; then echo "- The night was due and did not start: $(plain "$WHY")"
+            else
+              said "The full run" "$FULL" "$FULL_RED"
+              said "The message rules, run again" "$MESSAGES" "$MESSAGES_RED"
+            fi
+          } > body.md
+          cat body.md | tee -a "$GITHUB_STEP_SUMMARY"
+          echo "::error title=The night is red::$COMMIT"
+          if [ "$REF" != refs/heads/main ]; then echo "Not main: no issue"; exit 1; fi
+          gh api "repos/$REPO/labels/night-red" --silent 2>/dev/null ||
+            gh api -X POST "repos/$REPO/labels" -f name=night-red -f color=b60205 -f description="The night run on main is red" --silent ||
+            echo "::warning::the label night-red could not be made"
+          # An answer that cannot be read opens a new issue: one too many is better than none.
+          open=$(gh api "repos/$REPO/issues?labels=night-red&state=open&per_page=50" --jq '[.[] | select(.pull_request | not)][0].number // empty') || open=
+          if [ -n "$open" ]; then gh api -X POST "repos/$REPO/issues/$open/comments" -F body=@body.md --jq .html_url
+          else gh api -X POST "repos/$REPO/issues" -f title="The night run on main is red" -F body=@body.md -f 'labels[]=night-red' --jq .html_url; fi
+          exit 1
