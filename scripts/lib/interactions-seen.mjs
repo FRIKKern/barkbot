@@ -12,12 +12,7 @@ import { readJSON } from './data.mjs';
 import { decode } from './pixels.mjs';
 
 const FILE = 'fixtures/oracle-1.11.1/interactions.json';
-export const SEEN_GAPS = {
-  // Hosted runs of 23 December 2026: 23, 9 and 0 short. As the panel closes with pictures in sight, the words above need fewer
-  // lines and the browser moves the scroll up, while the pictures grow with the column: taken for a person scrolling up, now
-  // and then (scroll-end.ts). A conversation that gets narrower is mended; one that gets wider, as here, is not yet.
-  'seen conversation at its end, panel closed and open': { why: 'up to 23 pt short with the panel closed, when pictures were sent', upTo: [23, 0] },
-};
+export const SEEN_GAPS = {};
 
 /** The rows: { id: 'seen <what>', kind: 'seen', control, nth, file, real, within, oracle } (`oracle`: only where ours is kept). */
 export const seenRows = () => readJSON(...FILE.split('/')).seen.map(({ what, value, within = 1, ours, why }) => ({

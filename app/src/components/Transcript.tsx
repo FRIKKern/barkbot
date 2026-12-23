@@ -380,6 +380,24 @@ export function landed(all: Bubble[]): Bubble[] {
   return i === all.length ? all : all.slice(0, i)
 }
 
+// The keys that can move the conversation up: its own scrolling, a step to an earlier message, and Tab to something above.
+const UP_KEYS = new Set(['ArrowUp', 'PageUp', 'Home', ' ', 'Tab'])
+/** A button held down (words being marked can drag the conversation up): a hand until it is let go, wherever that is. */
+const heldDown = (end: ReturnType<typeof followEnd>) => {
+  end.touched(Infinity)
+  const stop = new AbortController()
+  const up = () => {
+    stop.abort()
+    end.touched()
+  }
+  for (const what of ['pointerup', 'pointercancel', 'dragend', 'blur']) window.addEventListener(what, up, {signal: stop.signal, capture: true})
+}
+/** Something between here and the transcript takes the wheel up itself: a box of its own that is not at its top. */
+const scrollsUpItself = (from: Element, box: Element) => {
+  for (let e: Element | null = from; e && e !== box; e = e.parentElement) if (e.scrollTop > 0) return true
+  return false
+}
+
 export function Transcript({bot, startedAt, bubbles: all, working, awaited, error, advisory, picture, ask, onAnswer, onChoose, onRetry, onListen, listening = false, relistened = 0, lift = 0, of, place}: {bot: string; startedAt: string | null; bubbles: Bubble[]; working: Working; awaited?: boolean; error: ReactNode; advisory?: MinMacsAdvisory | null; picture?: (id: string) => string | null; ask?: Ask | null; onAnswer?: (decision: 'allow' | 'deny') => void; onChoose?: (answers: Answers) => void; onRetry?: () => void; onListen?: () => void; listening?: boolean; relistened?: number; lift?: number; of?: {botId: string; hostId: string}; place?: string}) {
   const bubbles = useMemo(() => landed(all), [all])
   const box = useRef<HTMLDivElement>(null)
@@ -630,12 +648,19 @@ export function Transcript({bot, startedAt, bubbles: all, working, awaited, erro
   })
   return (
     <>
-    <div className="transcript" role="log" aria-label="Conversation transcript" aria-description={live ? 'Tab goes to one message. Alt with Up or Down, Option on a Mac, goes to the others.' : undefined} tabIndex={0} data-transcript="" data-bot-id={of?.botId} data-host-id={of?.hostId} ref={box} onKeyDown={stepRows} onWheel={() => {
-      end.hand()
+    <div className="transcript" role="log" aria-label="Conversation transcript" aria-description={live ? 'Tab goes to one message. Alt with Up or Down, Option on a Mac, goes to the others.' : undefined} tabIndex={0} data-transcript="" data-bot-id={of?.botId} data-host-id={of?.hostId} ref={box} onKeyDown={(e) => {
+      if (UP_KEYS.has(e.key)) end.touched()
+      stepRows(e)
+    }} onPointerDown={(e) => {
+      if (e.pointerType !== 'touch') heldDown(end)
+    }} onWheel={(e) => {
+      end.stop()
+      if (e.deltaY < 0 && !scrollsUpItself(e.target as Element, e.currentTarget)) end.touched()
       restore.current = null
       m.placed = true
-    }} onTouchStart={() => {
-      end.hand()
+    }} onTouchMove={() => end.touched()} onTouchStart={() => {
+      end.stop()
+      end.touched()
       restore.current = null
       m.placed = true
     }} onScroll={(e) => {

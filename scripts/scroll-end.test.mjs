@@ -4,22 +4,22 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { readFileSync } from 'node:fs';
-import { followEnd } from '../app/src/chat/scroll-end.ts';
+import { HAND, followEnd } from '../app/src/chat/scroll-end.ts';
 
 // As it was: following is a yes or no, and any word of a scroll that finds the end elsewhere lets go.
 function before() {
   let on = true, jumping = false; const end = (el) => el.scrollHeight - el.clientHeight;
-  return { get following() { return on; }, get jumping() { return jumping; }, pin: (el) => { el.scrollTop = end(el); }, follow(jump = false) { on = true; jumping = jump; }, letGo() { on = false; }, hand() { jumping = false; },
+  return { get following() { return on; }, get jumping() { return jumping; }, pin: (el) => { el.scrollTop = end(el); }, follow(jump = false) { on = true; jumping = jump; }, letGo() { on = false; }, stop() { jumping = false; }, touched() {},
     settle: (el) => (on = Math.abs(end(el) - el.scrollTop) < 2),
     heard(el) { const here = Math.abs(end(el) - el.scrollTop) < 2; if (jumping && !here) return false; jumping = false; return (on = here); } };
 }
 function page(make) {
-  const f = make(); let top = 0, high = 5000, room = 700;
-  const el = { get scrollTop() { return top; }, set scrollTop(v) { top = Math.max(0, Math.min(v, high - room)); }, get scrollHeight() { return high; }, get clientHeight() { return room; } };
+  let clock = 1000; const f = make(() => clock); let top = 0, high = 5000, room = 700;
+  const el = { get scrollTop() { return top; }, set scrollTop(v) { top = Math.max(0, Math.min(v, high - room)); }, get scrollHeight() { return high; }, get clientHeight() { return room; }, clientWidth: 632 };
   const p = { f, el, gap: () => high - room - top,
     word: () => f.heard(el), // the scroll is told of
     size: () => { if (f.following) f.pin(el); }, // the page hears that something changed size, after the word of a scroll
-    by: (y) => { el.scrollTop = top + y; }, up: (y) => { p.by(-y); p.word(); }, down: (y) => { p.by(y); p.word(); },
+    wait: (ms) => { clock += ms; }, hand: (ms) => f.touched(ms), by: (y) => { el.scrollTop = top + y; }, up: (y) => { p.wait(400); p.hand(); p.by(-y); p.wait(16); p.word(); }, down: (y) => { p.by(y); p.word(); },
     above: (y) => { high += y; el.scrollTop = top + y; }, below: (y) => { high += y; el.scrollTop = top; }, box: (y) => { room -= y; el.scrollTop = top; },
     grow: (y) => { p.below(y); p.size(); p.word(); }, jump: () => { f.follow(true); }, land: () => { el.scrollTop = high; p.word(); } };
   f.pin(el); p.word(); return p;
@@ -37,8 +37,8 @@ const COURSES = [
   ['the same, a whole Page Up', (p) => { away(p); p.down(5000); p.up(540); }, 540],
   ['back to the end by Jump to latest in one step, one step up', (p) => { away(p); p.jump(); p.land(); p.up(100); }, 100],
   ['back to the end after old rows above were measured taller, one step up', (p) => { p.up(600); p.above(500); p.size(); p.word(); p.down(5000); p.up(100); }, 100],
-  ['the wheel turned up in the middle of a jump', (p) => { away(p); p.jump(); p.by(300); p.word(); p.f.hand(); p.up(100); }, 800],
-  ['the same, past where the end was before the reply', (p) => { away(p); p.jump(); p.by(750); p.word(); p.f.hand(); p.up(100); }, 350],
+  ['the wheel turned up in the middle of a jump', (p) => { away(p); p.jump(); p.by(300); p.word(); p.f.stop(); p.up(100); }, 800],
+  ['the same, past where the end was before the reply', (p) => { away(p); p.jump(); p.by(750); p.word(); p.f.stop(); p.up(100); }, 350],
   ['a jump under way, and nothing else', (p) => { away(p); p.jump(); p.by(300); p.word(); assert.equal(p.f.jumping && p.f.following, true); p.land(); assert.equal(p.f.jumping, false); }, 0],
   ['a jump under way, a reply grows', (p) => { away(p); p.jump(); p.by(300); p.word(); p.grow(50); }, 0],
   ['a kept place that is the end, one step up', (p) => { p.f.letGo(); p.below(400); p.el.scrollTop = 1e9; p.f.settle(p.el); p.up(100); }, 100],
@@ -47,11 +47,23 @@ const COURSES = [
   ['the same, then one step up', (p) => { away(p); p.f.follow(); p.below(40); p.f.pin(p.el); p.word(); p.up(100); }, 100],
   ['twenty steps of half a pixel up', (p) => { for (let n = 0; n < 20; n++) p.up(0.5); }, 10],
   ['twenty steps of one pixel up', (p) => { for (let n = 0; n < 20; n++) p.up(1); }, 20],
-  // Not mended yet: the browser's own step up, as the panel closes with pictures in sight.
-  ['at the end, the words above shrink and the pictures in sight grow', (p) => { p.above(-20); p.below(5); p.word(); p.size(); }, 5],
+  // The browser's own step up, as the panel closes with pictures in sight: no hand, so nobody's.
+  ['at the end, the words above shrink and the pictures in sight grow', (p) => { p.above(-20); p.below(5); p.word(); p.size(); }, 0, 5],
+  ['the same, ten times', (p) => { for (let n = 0; n < 10; n++) { p.above(-20); p.below(5); p.word(); p.size(); } }, 0, 50],
+  ['the same, long after a hand', (p) => { p.hand(); p.wait(HAND + 1); p.above(-20); p.below(5); p.word(); p.size(); }, 0, 5],
+  ['a wheel up in the same frame as that', (p) => { p.hand(); p.by(-120); p.above(-20); p.below(5); p.word(); p.size(); }, 125],
+  ['a slow frame: the wheel, and its word 150 ms later, as that happens', (p) => { p.hand(); p.by(-120); p.above(-20); p.below(5); p.wait(150); p.word(); p.size(); }, 125],
+  ['a trackpad let go of, its momentum still sending wheels as that happens', (p) => { for (let n = 0; n < 60; n++) { p.hand(); p.wait(16); } p.hand(); p.by(-9); p.above(-20); p.below(5); p.wait(16); p.word(); p.size(); }, 14],
+  ['words marked upward with the button held for 3 s while an answer grows', (p) => { p.hand(Infinity); p.wait(3000); p.by(-40); p.below(22); p.word(); p.size(); }, 62],
+  // A wheel that a box of its own takes is no hand on the transcript (Transcript.tsx says which): the end is kept.
+  ['a wheel in a box of its own while an answer grows', (p) => { p.below(22); p.word(); p.size(); }, 0, 22],
+  // No hand is seen of a screen reader or find in page: undone when the end moves in the same frame, once.
+  ['a screen reader goes up, nothing else moves', (p) => { p.by(-300); p.word(); }, 300],
+  ['a screen reader goes up as an answer grows in the same frame', (p) => { p.by(-300); p.below(22); p.word(); p.size(); }, 0, 322],
+  ['the same, and then goes up again', (p) => { p.by(-300); p.below(22); p.word(); p.size(); p.by(-300); p.word(); }, 300, 622],
   // Known: these two cannot be told from the browser's own step by where they stand. The next step up lets go.
-  ['a step up and more grown above, before one word of both', (p) => { p.by(-100); p.above(200); p.word(); }, 0, 100],
-  ['the same, then one more step', (p) => { p.by(-100); p.above(200); p.word(); p.up(100); }, 100, 200],
+  ['a step up and more grown above, before one word of both', (p) => { p.hand(); p.by(-100); p.above(200); p.word(); }, 0, 100],
+  ['the same, then one more step', (p) => { p.hand(); p.by(-100); p.above(200); p.word(); p.up(100); }, 100, 200],
 ];
 
 for (const [what, course, now, was = now] of COURSES) test(`${what}: ${now}${was === now ? '' : `, before ${was}`}`, () => {
@@ -61,7 +73,7 @@ for (const [what, course, now, was = now] of COURSES) test(`${what}: ${now}${was
 });
 
 test('beyond the end, as a phone bounces, the scroll is left alone', () => {
-  const f = followEnd(), sets = [], el = { top: 4300, get scrollTop() { return this.top; }, set scrollTop(v) { sets.push(v); this.top = v; }, scrollHeight: 5000, clientHeight: 700 };
+  const f = followEnd(), sets = [], el = { top: 4300, get scrollTop() { return this.top; }, set scrollTop(v) { sets.push(v); this.top = v; }, scrollHeight: 5000, clientHeight: 700, clientWidth: 632 };
   f.pin(el); f.heard(el); sets.length = 0;
   for (const top of [4310, 4340, 4320, 4300]) { el.top = top; f.heard(el); }
   assert.deepEqual(sets, []); assert.equal(f.following, true);
@@ -76,16 +88,43 @@ test('5,000 made-up courses: one at the end stays there, one scrolled up is neve
       const said = () => did.join(', ');
       if (what === 'up') { const top = p.el.scrollTop, step = Math.min(top, y + 2); p.up(step); if (step >= 2) { ups++; assert.equal(p.gap(), was + step, said()); assert.equal(p.f.following, false, said()); } }
       else if (what === 'down') p.down(y); else if (what === 'end') p.down(1e6);
-      else if (what === 'above') { p.above(y); p.size(); p.word(); } else if (what === 'below') p.grow(y);
+      else if (what === 'above') { p.wait(400); p.above(r(2) ? y : -Math.min(y, 100)); p.size(); p.word(); } else if (what === 'below') p.grow(y);
       else if (what === 'box') { const b = p.el.clientHeight > 400 ? r(200) : -r(200); p.box(b); p.size(); p.word(); if (!on) continue; }
-      else if (what === 'late') { p.above(y); p.below(r(100)); p.word(); p.size(); p.word(); }
+      else if (what === 'late') { p.wait(400); const a = r(2) ? y : -Math.min(y, 100), b = r(100); p.above(a); p.below(Math.abs(a + b) < 2 ? b + 4 : b); p.word(); p.size(); p.word(); }
       else if (what === 'jump') { p.jump(); p.land(); } else if (what === 'own') { p.f.follow(); p.below(40); p.f.pin(p.el); p.word(); }
-      else if (what === 'mid') { if (was < 300) continue; p.jump(); p.by(100); p.word(); p.f.hand(); p.up(50); assert.equal(p.gap(), was - 50, said()); assert.equal(p.f.following, false, said()); continue; }
+      else if (what === 'mid') { if (was < 300) continue; p.jump(); p.by(100); p.word(); p.f.stop(); p.up(50); assert.equal(p.gap(), was - 50, said()); assert.equal(p.f.following, false, said()); continue; }
       if (['above', 'below', 'box', 'late', 'jump', 'own', 'end'].includes(what) && (on || ['jump', 'own', 'end'].includes(what))) { held++; assert.equal(p.gap() < 2 && p.f.following, true, said()); }
-      if (!on && ['above', 'late'].includes(what)) assert.ok(p.gap() >= was, said());
+      if (!on && ['above', 'late'].includes(what) && !p.f.following) assert.ok(p.gap() >= was - 2, said());
     }
   }
   assert.ok(ups > 5000 && held > 20000, `${ups} ${held}`);
+});
+
+// The panel closing and opening, frame by frame, as the app draws it: 300 ms, the column 632 wide with it and 952 without, a
+// message at most four fifths of the column and 560, three square pictures in a row, 22 a line. The words the browser wraps
+// anew are laid out as the page first asks, so by the word of a scroll it has already moved to keep the top message in place.
+function slides(make, seed, times) {
+  const r = (n) => (seed = (seed * 48271) % 2147483647) % n;
+  const rows = Array.from({ length: 24 }, (_, i) => (i === 23 - (seed % 2) || r(6) === 0 ? { pictures: true } : { chars: 10 + r(700) }));
+  const tall = (row, wide) => { const box = Math.min(560, Math.round(0.8 * (wide - 32))); return row.pictures ? Math.round((box - 12) / 3) + 16 : Math.ceil((row.chars * 7.3) / (box - 24)) * 22 + 18; };
+  let wide = 632, top = 0, clock = 0; const high = () => 128 + rows.reduce((n, row) => n + tall(row, wide), 0), max = () => Math.max(0, high() - 700);
+  const el = { get scrollTop() { return top; }, set scrollTop(v) { top = Math.max(0, Math.min(v, max())); }, get scrollHeight() { return high(); }, get clientWidth() { return wide; }, clientHeight: 700 };
+  const lay = (w) => { // the first row that reaches into sight keeps its place
+    let y = 76, i = 0; while (i < 23 && y + tall(rows[i], wide) <= top) y += tall(rows[i++], wide); const off = y - top;
+    wide = w; y = 76; for (let k = 0; k < i; k++) y += tall(rows[k], wide); el.scrollTop = y - off;
+  };
+  const f = make(() => clock); f.pin(el); f.heard(el); let left = 0;
+  for (let n = 0; n < times; n++) {
+    const [from, to] = n % 2 ? [952, 632] : [632, 952], step = [16, 33, 50, 90][r(4)]; clock += 1000;
+    for (let t = step; ; t += step) { const k = Math.min(1, t / 300); lay(Math.round(from + (to - from) * (1 - (1 - k) ** 3))); clock += step; f.heard(el); if (f.following) f.pin(el); if (k === 1) break; }
+    f.heard(el); if (high() - top - 700 >= 2 || !f.following) { left = n % 2 ? 'opened' : 'closed'; break; }
+  }
+  return left;
+}
+test('1,000 made-up conversations with pictures last, the panel closed and opened ten times: none leaves its end', () => {
+  const count = (make, times) => { const n = { closed: 0, opened: 0, 0: 0 }; for (let k = 1; k <= 1000; k++) n[slides(make, k * 7919, times)]++; return n; };
+  assert.deepEqual(count(followEnd, 20), { closed: 0, opened: 0, 0: 1000 });
+  const was = count(before, 20); assert.ok(was.closed > 100 && was.opened > 100, JSON.stringify(was)); // the model does what the browser did
 });
 
 test('the transcript keeps this nowhere else', () => {

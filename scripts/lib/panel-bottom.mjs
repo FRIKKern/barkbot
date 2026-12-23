@@ -1,8 +1,9 @@
 // A conversation that stands at its end still does when the panel closes or opens, when its edge is dragged, when the
 // window changes size, when something above grows late and when the message box grows. Before, closing the panel left it
 // 23 above the end with Jump to latest up: pictures grow with the column, and the scroll event of our own last step came
-// a frame late, when the end had already moved on, and was taken for a person scrolling up. Not held here: the column
-// getting wider with pictures in sight at the end, which now and then still lets go (SEEN_GAPS in interactions-seen.mjs says why).
+// a frame late, when the end had already moved on, and was taken for a person scrolling up.
+// The browser's own step can be up as well, as words above shrink while pictures in sight grow: with no hand on the
+// conversation just before, that lets nobody go either.
 // Only a move lets go of the end: a wheel in a box of its own or sideways, while an answer grows, does not.
 // One who has scrolled up keeps their message through the same. One who turns the wheel just as the panel starts to move
 // is let go and not pulled back; which message they then see is the browser's doing, and on a slow machine not always the
@@ -28,10 +29,10 @@ export async function panelBottom({ check, precondition, ev, open, base, page, m
       return { gap: Math.round((el.scrollHeight - el.scrollTop - el.clientHeight) * 10) / 10, wide: el.clientWidth, high: el.clientHeight, jump: !!document.querySelector('button[aria-label="Jump to latest"]'), jumped: window.__jumped, panel: document.querySelector('.app').dataset.panel, row: row?.dataset.key ?? null, offset: at ? Math.round((at.top - top) * 10) / 10 : null };
     });
   };
-  const load = async (width, asks = false) => {
+  const load = async (width, asks = false, pictures = false) => {
     await size(width, 760);
     await open(`${base}/gate/oracle-turn-1040`); await windowFocus(true);
-    await ev(async (asks) => {
+    await ev(async ({ asks, pictures }) => {
       const [src, { Shell }, { Transcript }, { oracle }] = [await (await fetch('/src/gate/behaviour.tsx')).text(), await import('/src/components/Shell.tsx'), await import('/src/components/Transcript.tsx'), await import('/src/gate/scenes/oracle.ts')];
       const dep = async (name) => { const m = await import(new RegExp(`"([^"]*/${name}\\.js[^"]*)"`).exec(src)[1]); return m.default ?? m; };
       const { jsxDEV } = await dep('react_jsx-dev-runtime'), { createRoot } = await dep('react-dom_client'), { flushSync } = await dep('react-dom');
@@ -40,6 +41,8 @@ export async function panelBottom({ check, precondition, ev, open, base, page, m
       // An answer being written, with a wide code box in it, and a question whose detail scrolls in its own box.
       const code = `Words first.\n\n\`\`\`\n${'a long line of code '.repeat(20)}\n\`\`\`\n\n`, ask = asks ? { id: 'q1', what: 'run a made-up command', detail: 'a made-up line\n'.repeat(70), answering: null } : null;
       if (asks) bubbles.at(-1).text = code;
+      // Texts of many lengths, and pictures next to last: in sight at the end, with words above them that wrap anew.
+      if (pictures) { for (const [i, b] of bubbles.entries()) if (i % 2) b.text = long.slice(0, 40 + (i * 97) % 430); bubbles[22].images = ['x', 'y', 'z']; bubbles[23].text = 'A short answer.'; }
       const c = Object.assign(document.createElement('canvas'), { width: 64, height: 64 }); c.getContext('2d').fillRect(0, 0, 64, 64);
       const picture = c.toDataURL('image/png');
       document.body.innerHTML = '<div id="live"></div>';
@@ -50,7 +53,7 @@ export async function panelBottom({ check, precondition, ev, open, base, page, m
       window.__jumped = 0;
       const frame = () => { if (document.querySelector('button[aria-label="Jump to latest"]')) window.__jumped++; requestAnimationFrame(frame); };
       requestAnimationFrame(frame);
-    }, asks);
+    }, { asks, pictures });
     await until(() => ev(() => document.querySelectorAll('.bubble[data-role]').length === 24 && [...document.querySelectorAll('.transcript img')].every((i) => i.complete)), 15000, 'the made-up conversation').catch(() => {});
     return look();
   };
@@ -100,6 +103,17 @@ export async function panelBottom({ check, precondition, ev, open, base, page, m
       ups.push([`${way} ${ms}`, await look()]);
     }
     check('one who turns the wheel up as the panel closes or opens is let go and not pulled back: in the same frame, 16, 33 and 60 ms after', ups.every(([what, l]) => l.jump && l.gap > 300 && l.panel === (what.startsWith('opens') ? 'open' : 'closed')), ups);
+
+    // Pictures in sight at the end, the panel closed and opened ten times.
+    const near = await load(1040, false, true), swings = [];
+    for (let n = 0; n < 10; n++) for (const [what, change] of [['closed', close], ['opened', show]]) { await change(); const l = await look(); swings.push([what, l.gap, l.jump, l.jumped, l.panel, l.wide]); }
+    check('with pictures in sight at the end, the conversation stays there as the panel closes and opens ten times', near.gap < 2 && swings.length === 20 && swings.every(([what, gap, jump, jumped, panel, wide]) => gap < 2 && !jump && jumped === 0 && panel === (what === 'closed' ? 'closed' : 'open') && (what === 'closed') === (wide > first.wide + 100)), swings);
+    // One gentle notch as the panel opens may be undone; the next one, after it, is not.
+    await close(); await look(); await mouse('mouseMoved', x, y);
+    await Promise.all([ev(() => document.querySelector('.bot-pill').click()), wait(33).then(() => page.send('Input.dispatchMouseEvent', { type: 'mouseWheel', x, y, deltaX: 0, deltaY: -40 }))]);
+    const notch = await look(); await page.send('Input.dispatchMouseEvent', { type: 'mouseWheel', x, y, deltaX: 0, deltaY: -40 }); await wait(400);
+    const next = await look();
+    check('one gentle turn of the wheel as the panel opens, and one after it: the last one goes up', notch.panel === 'open' && next.gap >= notch.gap + 38 && next.jump, { notch, next });
 
     // Back at the end after the conversation has grown, by hand and by Jump to latest, one step up is a step up.
     const wheel = (deltaY) => page.send('Input.dispatchMouseEvent', { type: 'mouseWheel', x, y, deltaX: 0, deltaY });
