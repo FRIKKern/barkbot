@@ -135,24 +135,33 @@ test('one that may have gone, and a next try that stops early: that it was sent 
   assert.match(a.box.line, LOOK);
   assert.equal(a.notes.noted(id), true);
 });
-test('a store that is slow to write, and words typed before what was kept is read: closed then, they are there the next time', async () => {
-  for (const cleared of [false, true]) {
-    start();
-    const a = await (await tab()).start(); await a.type('kept'); await a.enter(); await tick(); close(a);
-    slowWrites();
-    const b = await tab('s', a);
-    if (cleared) void b.prune(); // control: the clean-up first, and the read waits for it
-    const opened = b.start(); await b.type('typed at once'); await sleep(300); close(b);
-    W.idbMode = () => 'ok'; await sleep(2600);
-    const c = await (await tab('s', b)).start();
-    assert.equal(c.box.text, cleared ? '' : 'typed at once');
-    void opened;
-  }
+for (const [what, before] of [
+  ['the page opens', () => {}],
+  ['the page opens as old notes are cleared', (b) => void b.prune()],
+  ['a message has just gone from another tab', async (b, a) => { await a.type('a message'); void a.enter(); await sleep(400); }],
+]) test(`a store that is slow to write: ${what}, words are typed at once, and it is closed: they are there the next time`, async () => {
+  start();
+  const a = await (await tab()).start(); await a.type('kept'); await a.enter(); await tick();
+  slowWrites();
+  const b = await tab('s', a);
+  await before(b, a);
+  void b.start(); await sleep(5); await b.type('typed at once'); await sleep(300); close(b);
+  W.idbMode = () => 'ok'; await sleep(2600);
+  assert.equal((await (await tab('s', b)).start()).box.text, 'typed at once');
+});
+test('the notes have a store of their own, and that one is refused: a message goes, and one another tab may have says to look first, once', async () => {
+  start(); W.idbMode = (_mode, _tab, name) => (name === 'barkbot-tries' ? 'fail' : 'ok');
+  const a = await (await tab()).start(); await a.type('one'); await a.enter(); await tick();
+  assert.deepEqual([a.box.text, server.ran.length], ['', 1]);
+  await a.type('in both', [FILE()]); const c = await (await tab()).start();
+  await c.enter(); await tick(); assert.equal(c.box.line, BLIND);
+  assert.equal(c.box.files.length, 1, 'its files are kept as ever');
+  await c.enter(); await tick(); assert.deepEqual([server.ran.length, c.box.text], [2, '']);
 });
 test('the notes of tries are gone two days later, when a page is opened', async () => {
   start()
   const a = await (await tab()).start(); await a.type('bye'); await a.enter(); await tick(); close(a)
-  const notes = () => [...W.idb.keys()].filter((k) => k.startsWith('try:')).length, now = Date.now
+  const notes = () => W.dbs['barkbot-tries'].all.size, now = Date.now
   assert.equal(notes(), 1)
   try { Date.now = () => now() + 48 * 3600e3; const b = await (await tab('s', a)).start(); await b.prune(); await tick() } finally { Date.now = now }
   assert.equal(notes(), 0)

@@ -32,8 +32,7 @@ registerHooks({
 globalThis.document ??= {hidden: false, addEventListener() {}}
 globalThis.window ??= {addEventListener() {}, removeEventListener() {}, setTimeout, clearTimeout}
 globalThis.requestAnimationFrame ??= (f) => setTimeout(f, 1)
-globalThis.IDBKeyRange = {bound: (a, b) => ({a, b})}
-export const W = {tail: Promise.resolve(), write: Promise.resolve(), clock: 0, tabs: [], idb: new Map(), locks: new Map(), pages: new Map(), seq: 0, idbMode: () => 'ok', lag: new Set(), quota: () => false, owner: new Map()}
+export const W = {dbs: {}, clock: 0, tabs: [], locks: new Map(), pages: new Map(), seq: 0, idbMode: () => 'ok', lag: new Set(), quota: () => false, owner: new Map()}
 globalThis.__tabs = W.tabs
 export const sleep = (ms = 0) => new Promise((r) => setTimeout(r, ms))
 export const tick = async (n = 12) => { for (let i = 0; i < n; i++) await new Promise((r) => setImmediate(r)) }
@@ -49,18 +48,19 @@ function ls(tab) {
 }
 W.deliver = (o, to = Infinity) => { while (o.inbox.length && o.inbox[0].seq <= to) { const e = o.inbox.shift(); if ((o.own.get(e.key) ?? 0) < e.seq) { if (e.newValue === null) delete o.ls[e.key]; else o.ls[e.key] = e.newValue } o.heard.push(e); o.onstorage?.(e) } }
 function idb(tab) { // enough of IndexedDB: a transaction is run in order, whole or not at all, and waits for a write begun before it
-  return {open() {
+  return {open(name) {
+    const D = (W.dbs[name] ??= {all: new Map(), tail: Promise.resolve(), write: Promise.resolve()}) // one queue for each database
     const r = {}
     setImmediate(() => { r.result = {close() {}, transaction: (_s, mode) => {
-      const t = {}; let pending = 0, ended = false; const ch = new Map(); const m = {has: (k) => ch.has(k) ? ch.get(k) !== undefined : W.idb.has(k), get: (k) => ch.has(k) ? ch.get(k) : W.idb.get(k)}
-      const how = W.idbMode(mode, tab), before = mode === 'readwrite' ? W.tail : W.write; let over; const end = new Promise((ok) => { over = ok }); W.tail = Promise.all([W.tail, end]); if (mode === 'readwrite') W.write = Promise.all([before, end])
+      const t = {}; let pending = 0, ended = false; const ch = new Map(); const m = {has: (k) => ch.has(k) ? ch.get(k) !== undefined : D.all.has(k), get: (k) => ch.has(k) ? ch.get(k) : D.all.get(k)}
+      const how = W.idbMode(mode, tab, name), before = mode === 'readwrite' ? D.tail : D.write; let over; const end = new Promise((ok) => { over = ok }); D.tail = Promise.all([D.tail, end]); if (mode === 'readwrite') D.write = Promise.all([before, end])
       const soon = (f) => void before.then(() => setImmediate(f))
-      const fin = () => { if (ended || pending) return; ended = true; const c = () => { if (tab.open) for (const [k, v] of ch) v === undefined ? W.idb.delete(k) : W.idb.set(k, v); W.log?.(tab, ch) }
+      const fin = () => { if (ended || pending) return; ended = true; const c = () => { if (tab.open) for (const [k, v] of ch) v === undefined ? D.all.delete(k) : D.all.set(k, v); W.log?.(tab, ch) }
         if (typeof how === 'object' && how.late) { c(); setTimeout(() => { over(); t.oncomplete?.() }, how.late) } else { over(); if (how === 'fail') t.onabort?.(); else { c(); t.oncomplete?.() } } }
       const req = (f) => { const q = {}; pending++; if (how === 'stuck') return q; soon(() => { if (how === 'fail') { pending--; q.onerror?.(); return void setImmediate(fin) } q.result = f(); q.onsuccess?.(); pending--; setImmediate(fin) }); return q }
       t.objectStore = () => ({get: (k) => req(() => structuredClone(m.get(k))), put: (v, k) => { ch.set(k, structuredClone(v)); return req(() => k) }, delete: (k) => { ch.set(k, undefined); return req(() => {}) },
-        openCursor: ({a, b}) => { let keys; const q = {}; pending++; let i = 0
-          const go = () => soon(() => { keys ??= [...new Set([...W.idb.keys(), ...ch.keys()])].filter((k) => k >= a && k < b && m.has(k)).sort(); const k = keys[i++]; q.result = k === undefined ? null : {key: k, value: m.get(k), delete: () => ch.set(k, undefined), continue: () => { pending++; go() }}; q.onsuccess?.(); pending--; setImmediate(fin) }); if (how === 'fail' || how === 'stuck') { if (how === 'fail') setImmediate(() => { pending--; fin() }) } else go(); return q }})
+        openCursor: () => { let keys; const q = {}; pending++; let i = 0
+          const go = () => soon(() => { keys ??= [...new Set([...D.all.keys(), ...ch.keys()])].filter((k) => m.has(k)).sort(); const k = keys[i++]; q.result = k === undefined ? null : {key: k, value: m.get(k), delete: () => ch.set(k, undefined), continue: () => { pending++; go() }}; q.onsuccess?.(); pending--; setImmediate(fin) }); if (how === 'fail' || how === 'stuck') { if (how === 'fail') setImmediate(() => { pending--; fin() }) } else go(); return q }})
       return t } }; r.onsuccess?.() })
     return r
   }}
@@ -102,7 +102,7 @@ const transport = (by, open) => ({events: () => '/e', upload: async () => { awai
     if (a.s === 409) return {failed: 'The model was not confirmed.', kept: true, key}
     if (a.s === 502) return {unsure: '502', again: 'safe', key}
     return {failed: 'This message was not sent (runtime unavailable).'} } }})
-export const reset = () => { for (const t of W.tabs) t.open = false; W.tail = W.write = Promise.resolve(); W.idb.clear(); W.locks.clear(); W.pages.clear(); W.idbMode = () => 'ok'; W.lag.clear(); W.quota = () => false; W.late = null; server.ms = server.slow = 0; Object.assign(server, {ran: [], asked: [], idem: new Map(), next: [], up: 0}) }
+export const reset = () => { for (const t of W.tabs) t.open = false; W.dbs = {}; W.locks.clear(); W.pages.clear(); W.idbMode = () => 'ok'; W.lag.clear(); W.quota = () => false; W.late = null; server.ms = server.slow = 0; Object.assign(server, {ran: [], asked: [], idem: new Map(), next: [], up: 0}) }
 export const EARLIER = `An earlier try had no answer, so ${NOANS}`
 /** A tab, as routes/index.tsx and Composer.tsx use the modules: one box. */
 export async function tab(session = 's', from, old = false) {

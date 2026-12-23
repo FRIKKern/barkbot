@@ -40,7 +40,7 @@ const MAY = /may have been sent/, SAFE = /again is safe/;
 const ENDS = ['ok', '500', 'refuse', 'lost', 'kept', 'silent'];
 /** The kinds: how many tabs, and what does not work. */
 const MODES = {
-  'one tab': {tabs: 1}, 'one tab, loaded again and again': {tabs: 1, reload: true}, 'two or three tabs': {}, 'two or three tabs, loaded again and again': {reload: true}, 'a store that refuses': {store: 'fail'}, 'a store that is slow': {store: 'slow'}, 'a store that fails now and then': {store: 'some'}, 'full storage': {full: true},
+  'one tab': {tabs: 1}, 'one tab, loaded again and again': {tabs: 1, reload: true}, 'two or three tabs': {}, 'two or three tabs, loaded again and again': {reload: true}, 'a store that refuses': {store: 'fail'}, 'a store that is slow': {store: 'slow'}, 'only the notes\' store refuses': {store: 'notes'}, 'a store that fails now and then': {store: 'some'}, 'full storage': {full: true},
   // With OLD=<app/src/chat of the version before>: its pages and these, after each other and side by side.
   ...(OLD && {'one tab, the version before and this one': {tabs: 1, reload: true, mixed: true}, 'tabs of the version before and this one': {reload: true, mixed: true}, 'one tab, only the version before': {tabs: 1, reload: true, mixed: 'old'}, 'tabs of only the version before': {reload: true, mixed: 'old'}}),
 };
@@ -72,7 +72,7 @@ async function one(mode, seed) {
   };
   if (r() < 0.5) { await press(tabs[0], 'refuse'); await sleep(100); }
   for (let n = m.tabs ?? (r() < 0.3 ? 3 : 2); n > 1; n--) { tabs.push(await (await tab(own ? `s${n}` : 's0', tabs[0], old())).start()); await sleep(5); }
-  if (m.store) W.idbMode = (what) => (what !== 'readwrite' ? 'ok' : m.store === 'fail' ? 'fail' : m.store === 'slow' ? {late: 2500} : r() < 0.4 ? 'fail' : 'ok');
+  if (m.store) W.idbMode = (what, _tab, name) => (m.store === 'notes' ? (name === 'barkbot-tries' ? 'fail' : 'ok') : what !== 'readwrite' ? 'ok' : m.store === 'fail' ? 'fail' : m.store === 'slow' ? {late: 2500} : r() < 0.4 ? 'fail' : 'ok');
   if (m.full) { const used = (t) => Object.keys(t.ls).reduce((n, k) => n + k.length + t.ls[k].length, 0), max = used(tabs[0]) + pick([0, 50, 200, 500, 1000]); W.quota = (k, v, t) => used(t) - (Object.hasOwn(t.ls, k) ? k.length + t.ls[k].length : 0) + k.length + v.length > max; }
   const all = [...tabs];
   /** The page is loaded again, now and then with its message on its way. */

@@ -390,7 +390,7 @@ function Home({opened, openBox, onReturn, chat, described, previews, previewTime
         setStored(asStart(found))
       }
       draftKept.placed(chat.botId, LINES)
-      // Last, and after a while: what the box had kept is read from that same store, and a read waits for a write before it.
+      // Last, and after a while: a box that opens with unsent messages reads their notes, and a read waits for a write before it.
       quiet = setTimeout(() => void pruneTries(), QUIET_MS)
     })
     return () => {

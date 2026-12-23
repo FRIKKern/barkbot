@@ -60,7 +60,7 @@ export function hands({ ev, open, reload, base, until, wait, page, stub }) {
     await page.send('Page.navigate', { url: 'about:blank' }).catch(() => {});
     await open(`${base}/gate/oracle-turn-1040`).catch(() => {});
     leaving = false;
-    await ev(() => { try { for (const k of Object.keys(localStorage)) if (/^barkbot\.(draft|draftid|waiting|out|went|key|full)\./.test(k)) localStorage.removeItem(k); indexedDB.deleteDatabase('barkbot-waiting'); } catch { /* none kept */ } }).catch(() => {});
+    await ev(() => { try { for (const k of Object.keys(localStorage)) if (/^barkbot\.(draft|draftid|waiting|out|went|key|full)\./.test(k)) localStorage.removeItem(k); indexedDB.deleteDatabase('barkbot-waiting'); indexedDB.deleteDatabase('barkbot-tries'); } catch { /* none kept */ } }).catch(() => {});
   };
   return { state, settle, go, own, pick, attach, write, same, letGo, onItsWay, reloadNow, clear, forget };
 }

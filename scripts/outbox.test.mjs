@@ -724,6 +724,19 @@ test('a message of which only the note that it was sent is left: it says to look
   assert.equal(await go(b, m, S, assert.fail), LOOK); b.box(m, LOOK);
   assert.equal(await go(b, b.enter(ADA, h, 0), S, async () => null), null);
 });
+test('a draft whose line says to look first, and of which only the note that it was sent is left: it goes at the next Enter, unless another tab has tried it since', async (c) => {
+  c.mock.timers.enable({ apis: ['Date'], now: 1_800_000_000_000 });
+  for (const since of [false, true]) {
+    fresh();
+    const a = await page(); await a.start();
+    const h = await a.type(held('hello')); a.note(h.id, S, 'hello', []); await a.type({ ...h, line: LOOK });
+    c.mock.timers.tick(23.5 * 3600 * 1000);
+    const b = await page(true), box = await b.start();
+    assert.deepEqual([box.id, box.line], [h.id, LOOK]);
+    if (since) { store.tries.set(h.id, { sends: [{ id: 'another', key: h.id, to: b.hashOf(S), at: Date.now(), how: 'look' }] }); for (const k of Object.keys(localStorage)) if (k.startsWith('barkbot.out.')) delete localStorage[k]; }
+    assert.equal(await go(b, b.enter(ADA, box, 0), S, async () => null), since ? LOOK : null);
+  }
+});
 test('… or the note of a try that is not known here, beside older ones that are; the note of a known try says no more than it', async (c) => {
   c.mock.timers.enable({ apis: ['Date'], now: 1_800_000_000_000 });
   for (const other of [true, false]) {
@@ -896,8 +909,8 @@ test('the note of a try has the send key and the outcome, and nothing the person
   assert.deepEqual(note.sends.map((x) => Object.keys(JSON.parse(JSON.stringify(x))).sort()), [['at', 'files', 'how', 'id', 'key', 'to']]);
   assert.doesNotMatch(JSON.stringify(note), /once|plan|cat|F1|session-1|ada/);
   const { notesHoldNoWords } = await import('./lib/keep-words-same.mjs'); // as the browser rule judges it
-  assert.equal(notesHoldNoWords([...store.tries].map(([k, v]) => [`try:${k}`, structuredClone(v)]), 'once'), true);
-  assert.equal(notesHoldNoWords([...store.tries].map(([k, v]) => [`try:${k}`, { ...v, text: 'once' }]), 'once'), false);
+  assert.equal(notesHoldNoWords([...store.tries].map(([k, v]) => [k, structuredClone(v)]), 'once'), true);
+  assert.equal(notesHoldNoWords([...store.tries].map(([k, v]) => [k, { ...v, text: 'once' }]), 'once'), false);
 });
 test('a try with files the second tab does not know of: the send key may not apply, so it gives its words back', async () => {
   const t = await twoTabs(), one = t.one(S, went({})), two = t.two(), own = asSeenBy(two.o);

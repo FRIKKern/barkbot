@@ -5,7 +5,7 @@
 import * as outbox from './outbox'
 import type {Draft, Lines} from './outbox'
 import {keepWords, markWaiting, readWords} from './drafts'
-import {before, hashOf, noted, taken} from './sent-notes'
+import {before, hashOf, noted, notedAt, taken} from './sent-notes'
 import {keepWaiting, readOut, readWaiting} from './waiting-kept'
 
 const STUCK_MS = 2000
@@ -140,6 +140,8 @@ export const load = (botId: string, session: string | null, start: Draft | undef
     if (went) draft = outbox.EMPTY
     // It may have gone, and what was known of it is lost (a full store), or an earlier BarkBot sent it.
     else if (draft.id && !draft.line && (noted(draft.id) || before(session, draft.text))) draft = {...draft, line: lines.beside(lines.maybe)}, outbox.toldOf(draft.id)
+    // Its line says so already, of the try that was noted.
+    else if (draft.id && noted(draft.id) && outbox.mayHaveGone(draft.line) && lines.beside(draft.line!) === draft.line) outbox.toldOf(draft.id, notedAt(draft.id))
     const left = await outbox.left(botId, session, lines, draft.id, start?.id)
     // Pictures only another conversation has. A message the draft is of has let go of its own (`left`), and is found by its id.
     const away = left.some((l) => l.out.id === draft.id) ? [] : outbox.elsewhere(draft.pictures, session)

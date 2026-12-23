@@ -132,7 +132,7 @@ const storedOne = (o: Pick<Out, 'botId' | 'id'>): Out | null => {
 }
 
 const toldAll = new Map<string, number>() // the box said of these, and when, that they may have gone, with no more known
-export const toldOf = (id: string) => void toldAll.set(id, Date.now())
+export const toldOf = (id: string, till = Date.now()) => void toldAll.set(id, till)
 const sendsOf = (o: Out | null) => (o ? fromOld(o, hashOf) : [])
 /** All that is known here of a message's tries (tries.ts union), with what the store the tabs share has of them (`note`). One
  *  that was sent, and of which nothing more is known (a full store, another tab), has a try that may have gone. */
