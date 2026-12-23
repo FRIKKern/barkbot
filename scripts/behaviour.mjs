@@ -3174,7 +3174,7 @@ else {
   if (want('message-look')) await retry(() => messageLook({ check, precondition, ev, open, base, until, wait, windowFocus, stub, page, session: SESSION }));
   if (want('message-ring')) await retry(() => messageRing({ check, precondition, ev, open, base, until, windowFocus, stub, page, session: SESSION }));
   if (want('one-message')) await retry(() => oneMessage({ check, precondition, ev, open, base, until, wait, windowFocus, click, stub, say, page }));
-  if (want('jump-latest')) await retry(() => jumpLatest({ check, precondition, ev, open, base, until, wait, stub }));
+  if (want('jump-latest')) await retry(() => jumpLatest({ check, precondition, ev, open, base, until, wait, stub, page, click }));
   if (want('jump-latest-new')) await retry(() => jumpLatestNew({ check, precondition, ev, open, base, until, wait, stub, say }));
   if (want('long-transcript')) await retry(() => longTranscript({ check, precondition, ev, open, base, until, wait, stub, page, key }));
   if (want('far-transcript-jump')) await retry(() => farTranscriptJump({ check, precondition, ev, open, base, until, wait, stub, page }));
