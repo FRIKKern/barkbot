@@ -18,7 +18,7 @@ const INK = { dark: { words: 172, pictures: 154 }, light: { words: 103, pictures
 const FILL = 14;
 const KINDS = { words: FILL, pictures: FILL + 2, 'pictures and words': FILL + 4, 'a file and words': FILL + 6 };
 
-export async function messageRing({ check, precondition, ev, open, base, until, windowFocus, stub, page, session }) {
+export async function messageRing({ check, precondition, ev, open, base, until, windowFocus, stub, page, session, shot = async () => {} }) {
   const press = async (key, modifiers = 0) => { for (const type of ['rawKeyDown', 'keyUp']) await page.send('Input.dispatchKeyEvent', { type, key, code: key, windowsVirtualKeyCode: VK[key], modifiers }); };
   // Until nothing scrolls and no transition runs, three frames in a row, 3 s at most.
   const still = () => ev(async () => {
@@ -136,10 +136,19 @@ export async function messageRing({ check, precondition, ev, open, base, until, 
       await page.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: lies.x + 20, y: lies.y + 20 });
       const lying = await pairs();
       await page.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: lies.x + 30, y: lies.y + 30 });
-      const moved = await pairs(), way = [];
-      for (let n = 0; n < 16; n++) { await press('Tab'); const p = await pairs(); if (p.on === 'out') { way.push('out'); break; } if (p.on === 'reply' || p.on === 'more') way.push(p.on); }
-      check(`${width}: with the pointer on a picture while the keyboard is in the message, lying there or moved, one pair stands, beside the words, and Tab meets it once on its way out`, beside(lying, lying.words) && beside(moved, moved.words) && way.join() === 'reply,more,out', { lying, moved, way });
+      const moved = await pairs(), way = [], at = [];
+      for (let n = 0; n < 16; n++) { await press('Tab'); const p = await pairs(); if (p.on === 'out') { way.push('out'); break; } if (p.on === 'reply' || p.on === 'more') { way.push(p.on); at.push(p); await shot(`pair-${width}-${p.on}`); } }
+      check(`${width}: with the pointer on a picture while the keyboard is in the message, lying there or moved, one pair stands, beside the words, also with the keyboard on Reply and More themselves, and Tab meets it once on its way out`, beside(lying, lying.words) && beside(moved, moved.words) && at.every((p) => beside(p, p.words)) && way.join() === 'reply,more,out', { lying, moved, at, way });
       await page.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: 2, y: 2 });
+
+      // A touch screen with a keyboard: nothing is ever under a pointer there. Back from More, past the pictures.
+      await page.send('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 1 });
+      await go(KINDS['pictures and words'], 'ArrowDown');
+      const touch = await ev(() => matchMedia('(hover: none)').matches), back = [];
+      for (let n = 0; n < 16 && (await pairs()).on !== 'more'; n++) await press('Tab');
+      for (let n = 0; n < 16; n++) { await press('Tab', SHIFT); const p = await pairs(); back.push(p.on); if (p.on === 'message' || p.on === 'out') break; }
+      check(`${width}: with touch only and a keyboard, Shift+Tab from More meets Reply once, then the pictures, then the message`, touch && back[0] === 'reply' && back.filter((v) => v === 'reply' || v === 'more').length === 1 && back.at(-1) === 'message', { touch, back });
+      await page.send('Emulation.setTouchEmulationEnabled', { enabled: false });
 
       // In the middle of the window, with what is beside it in sight too: the keys move the focus and nothing else.
       await go(KINDS['pictures and words'], 'ArrowDown');
@@ -158,6 +167,7 @@ export async function messageRing({ check, precondition, ev, open, base, until, 
   } finally {
     stub.rows = kept; stub.pictures.delete(`${session}/${id}`);
     await ev((t) => (t ? document.documentElement.setAttribute('data-theme', t) : document.documentElement.removeAttribute('data-theme')), before).catch(() => {});
+    await page.send('Emulation.setTouchEmulationEnabled', { enabled: false }).catch(() => {});
     await page.send('Emulation.clearDeviceMetricsOverride').catch(() => {});
   }
 }
