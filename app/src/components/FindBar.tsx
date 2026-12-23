@@ -155,7 +155,7 @@ export function FindBar() {
   const quiet = useRef(kept.open)
   // The match last brought into view: a change in the page (turn) searches again but does not scroll.
   const shown = useRef('')
-  const cancelJump = useRef<(() => void) | undefined>(undefined)
+  const cancelJump = useRef<(() => boolean) | undefined>(undefined)
   // The text (or the mark) of the current match: closing puts the focus on its message.
   const match = useRef<Node | null>(null)
   // Where the focus was when Command+F opened the bar: it goes back there on close when nothing matches.
@@ -249,7 +249,7 @@ export function FindBar() {
     match.current = cur instanceof Range ? cur.startContainer : (cur ?? null)
     const which = `${query}\n${i}`
     if (cur && shown.current === which) return
-    cancelJump.current?.()
+    const waited = cancelJump.current?.() // the match before this one was still to be looked for once more
     cancelJump.current = undefined
     shown.current = cur ? which : ''
     const transcript = document.querySelector<HTMLElement>('.transcript')
@@ -259,7 +259,8 @@ export function FindBar() {
     if (away) cancelJump.current = centerInTranscript(transcript, cur)
     const stopped = matchShown(away)
     // In the middle of Jump to latest the page can be behind the browser: the match is looked for once more when all stands still.
-    if (!away && stopped) cancelJump.current = centerInTranscript(transcript, cur, false, () => matchShown(true))
+    // So is one asked for before that look came: the page may be behind still.
+    if (!away && (stopped || waited)) cancelJump.current = centerInTranscript(transcript, cur, false, () => matchShown(true))
   }, [open, query, at, turn])
 
   // Watch the transcript while the bar is open, and the box it sits in: a pick puts a new transcript

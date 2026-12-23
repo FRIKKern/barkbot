@@ -160,7 +160,7 @@ const rubbed = (was: string, now: string) => {
   while (same < now.length && was[same] === now[same]) same++
   return now.length <= was.length && was.endsWith(now.slice(same))
 }
-const pastedWords = new WeakMap<WaitingFile, string>() // the words of a long paste, which wait as a file
+const pastedWords = new WeakMap<WaitingFile, string>() // the words of a long paste, which wait as a file: `bare`, so that they are stripped once and not at each key
 /** Whether what the box holds may have gone before (outbox.ts lost), or holds one of `drafts`: the line then; `kept`: with the draft, as only this page knows it. */
 export type Lost = (now: Had, drafts: Had[]) => {line: string; kept: boolean} | null
 /** `beside`: the line a send's line becomes while the box holds anything but what that send was
@@ -225,7 +225,10 @@ export function Composer({placeholder, onSend, disabled, waits, wordsOnly, lost,
   saying.current = lineOf && own
   // What is known of the words that stand there (`lost`), beside a send's line that does not say it.
   const [found, setFound] = useState<ReturnType<Lost>>(null)
-  const withFound = (own: string | null) => [own, !mayHaveGone(own) && found?.line].filter(Boolean).join(' ') || null
+  const withFound = (own: string | null, its = found) => [own, !mayHaveGone(own) && its?.line].filter(Boolean).join(' ') || null
+  // What it holds with these words, as `lost` is asked of it.
+  const long = files.flatMap((f) => pastedWords.get(f) ?? [])
+  const hadWith = (words: string) => hadOf([words, ...long].join('\n'), [...pictures, ...files])
   const said = withFound(own)
   // A send's line goes with the words when the box goes, and is there again with them.
   const line = (!empty && (found?.kept ? said : saying.current)) || undefined
@@ -250,8 +253,8 @@ export function Composer({placeholder, onSend, disabled, waits, wordsOnly, lost,
   const whole = useRef<Had[]>([])
   const stood = useRef<Had | null>(null)
   useLayoutEffect(() => {
-    const was = stood.current, unsure = mayHaveGone(saying.current), long = files.flatMap((f) => pastedWords.get(f) ?? [])
-    const now = (stood.current = empty ? null : hadOf([words, ...long].join('\n'), [...pictures, ...files]))
+    const was = stood.current, unsure = mayHaveGone(saying.current)
+    const now = (stood.current = empty ? null : hadWith(words))
     const its = now && !unsure ? lost?.(now, whole.current) : null
     setFound(its ? {...its, kept: its.kept || !!long.length} : null)
     if (!now) return void (lineOf && say(null))
@@ -522,7 +525,7 @@ export function Composer({placeholder, onSend, disabled, waits, wordsOnly, lost,
         if (picture) setPictures((now) => [...now, {id: newId(), name: f.name, data, src: `data:${f.type};base64,${data}`}])
         else {
           const file: WaitingFile = {id: newId(), name: f.name, size: fileSize(f.size), data}
-          if (long) pastedWords.set(file, long)
+          if (long) pastedWords.set(file, bare(long))
           setFiles((now) => [...now, file])
         }
         if (smaller) refuse('smaller', f.name)
@@ -705,7 +708,7 @@ export function Composer({placeholder, onSend, disabled, waits, wordsOnly, lost,
     const was = [saying.current, before].find(mayHaveGone), still = was && !mayHaveGone(why) ? was : ''
     say([why, still].filter(Boolean).join(' ') || null, 'beside')
   }
-  const cameBack = useRef('') // what stood there as the last of them came back
+  const cameBack = useRef<string | null>('') // what stood there as the last of them came back; null: with words of their own
   const putBack = ({id: was, text, pictures: pics, files: fs}: Held, n: number, why: string, before?: string | null): boolean => {
     const el = box.current
     if (!el) return false
@@ -734,7 +737,7 @@ export function Composer({placeholder, onSend, disabled, waits, wordsOnly, lost,
       if (earlier) earlier.after(p)
       else el.prepend(p)
     }
-    cameBack.current = read(el)
+    cameBack.current = untouched ? read(el) : null // once they have written there, it is theirs till it is empty
     // Its person is in the box still, and has written nothing there since: what they type next goes after all that came back.
     if (untouched && document.activeElement === el) toEnd(el)
     setDraft(true)
@@ -821,8 +824,10 @@ export function Composer({placeholder, onSend, disabled, waits, wordsOnly, lost,
     el.replaceChildren()
     setDraft(false)
     const sent = {pictures, files}
-    const n = next(), before = withFound(saying.current), now = stood.current
-    if (now && whole.current.some((d) => holds(now, d))) whole.current = [] // its doubt goes with it, and is back with it
+    // Asked of what really goes: a file read, or a letter typed, since the box was drawn is not in `found`.
+    const now = hadWith(text), its = mayHaveGone(saying.current) ? null : (lost?.(now, whole.current) ?? null)
+    const n = next(), before = withFound(saying.current, its)
+    if (whole.current.some((d) => holds(now, d))) whole.current = [] // its doubt goes with it, and is back with it
     const at = {id: text === message.current?.words ? message.current.id : newId(), here: () => alive.current, line: before ?? undefined}
     addSent(historyKey, text)
     place.current = null

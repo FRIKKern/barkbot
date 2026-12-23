@@ -32,7 +32,11 @@ export function onMatch(fn: (moved: boolean) => boolean): () => void {
 }
 
 const marks = new WeakMap<HTMLElement, ReturnType<typeof setTimeout>>()
-const centering = new WeakMap<HTMLElement, () => void>()
+const centering = new WeakMap<HTMLElement, () => boolean>()
+/** How long after the press `late` may still move the conversation, in ms: later its person is reading. */
+const LATE_MS = 1500
+/** How far the place goes up before that is somebody's own scroll, in px (chat/scroll-end.ts's TURN). */
+const UP = 4
 const scrollKeys = ['ArrowUp', 'ArrowDown', 'PageUp', 'PageDown', 'Home', 'End', ' ']
 
 export const cancelCentering = (box: HTMLElement) => centering.get(box)?.()
@@ -46,7 +50,10 @@ export function inSight(box: HTMLElement, target: HTMLElement | Range) {
 /** Center a row or match in the transcript, then let its newly visible neighbors lay out.
  *  `late`: a jump has just been stopped with the target in sight, as far as the page knew. On a busy machine the browser's smooth
  *  scroll is further on than that, and the page hears of it some frames later. So nothing moves before the conversation stands
- *  still; a target out of sight by then is centered, and `late` is told. A person who scrolls by hand or by key meanwhile is left alone. */
+ *  still; a target out of sight by then is centered, and `late` is told. A person who scrolls by hand or by key meanwhile is left alone, and
+ *  so is one whose place goes up, as a screen reader's does: a jump only goes down. After LATE_MS nothing moves any more: an answer
+ *  being written can keep the conversation from standing still for long.
+ *  What it returns lets go of it, and answers whether `late` was still to come: a match asked for by then needs a late look of its own. */
 export function centerInTranscript(box: HTMLElement, target: HTMLElement | Range, smooth = false, late?: () => void) {
   cancelCentering(box)
   const node = target instanceof Range ? target.commonAncestorContainer : target
@@ -60,6 +67,10 @@ export function centerInTranscript(box: HTMLElement, target: HTMLElement | Range
   let lastMove = performance.now()
   let waits = !!late
   let same = 0
+  const pressed = lastMove
+  let far = previous // the furthest down it has been, and how tall and wide the conversation then was
+  let tall = box.scrollHeight
+  let wide = box.clientWidth
   let moving = smooth && !waits && Math.abs(top - previous) >= 1
   let stable = 0
   let settleFrames = 0
@@ -71,15 +82,23 @@ export function centerInTranscript(box: HTMLElement, target: HTMLElement | Range
     centering.delete(box)
   }
   const cancel = () => {
-    if (centering.get(box) !== cancel) return
+    if (centering.get(box) !== cancel) return false
     finish()
     if (moving && box.isConnected) box.scrollTo({top: box.scrollTop, behavior: 'instant'})
+    return waits
   }
   const settle = (now: number) => {
-    if (!box.isConnected || !box.contains(node)) return cancel()
+    if (!box.isConnected || !box.contains(node)) return void cancel()
     if (waits) {
       // Time alone will not do, as one slow frame can take it all; nor frames alone, as they can come faster than the news.
       const position = box.scrollTop
+      if (now - pressed > LATE_MS) return finish()
+      // Words above that turn out shorter, or a column of another width, make the browser itself go up: that is nobody's scroll.
+      if (box.scrollHeight < tall || box.clientWidth !== wide) far = position
+      if (position <= far - UP) return finish()
+      far = Math.max(far, position)
+      tall = box.scrollHeight
+      wide = box.clientWidth
       if (position === previous) same++
       else {
         same = 0

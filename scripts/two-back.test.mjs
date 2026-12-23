@@ -363,6 +363,21 @@ test('long words that may have gone are cut out and pasted, so they wait as a fi
     await h.close();
   }
 });
+test('long words that may have gone are pasted, and Enter comes before they are read as a file: they go, and their next lost answer is not called safe', async (t) => {
+  globalThis.FileReader = class { readAsDataURL(f) { void f.text().then((x) => { this.result = `data:text/plain;base64,${btoa(x)}`; this.onload(); }); } };
+  t.after(() => delete globalThis.FileReader);
+  const long = 'the words '.repeat(500);
+  for (const [text, line] of [[long, LOOK], ['others '.repeat(700), SAFE]]) {
+    const h = await open(t);
+    await h.ask(long); h.sent[0].refused(SAFE); await h.draw();
+    await h.type(''); h.paste(text);
+    await h.enter(() => assert.equal(h.sent.length, 1, 'control: it waits for the file'));
+    for (let n = 0; n < 50 && h.sent.length < 2; n++) { await new Promise((ok) => setTimeout(ok, 5)); await h.draw(); }
+    h.sent[1].refused(SAFE); await h.draw();
+    assert.equal(h.line(), line);
+    await h.close();
+  }
+});
 test('words that may have gone, changed to others before they are cut out and put back: the box says to look first', async (t) => {
   const h = await open(t);
   await h.ask('the words'); h.sent[0].refused(SAFE); await h.draw();
@@ -526,6 +541,13 @@ for (const first of [0, 1]) for (const typed of [false, true]) test(`two message
   h.sent[1 - first].no(LOOK); await h.draw();
   assert.deepEqual(h.editor.children.map((c) => c.text.replace('!', '')), ['the first', 'the second']);
   assert.equal(h.editor.at, typed ? 0 : 2);
+});
+test('words are written after two messages were sent, and then both come back: the caret stays where it was', async (t) => {
+  const h = await open(t);
+  document.activeElement = h.editor;
+  await h.ask('the first'); await h.ask('the second'); await h.type('and the third'); h.editor.at = 0;
+  for (const s of h.sent) { s.no(LOOK); await h.draw(); }
+  assert.deepEqual([h.editor.children.map((c) => c.text), h.editor.at], [['the first', 'the second', 'and the third'], 0]);
 });
 test('the picture viewer: words that may have gone are taken out, others are written and not sent: closed, the bot has the others, with no line', async (t) => {
   const h = await open(t, VIEWER);
