@@ -96,3 +96,45 @@ test('a message with a file came back to its box; another tab, which had shown i
   await write(B, 'other words'); await sleep(20); await write(A, 'see this, please'); await sleep(20); await shut(A);
   const c = await open(); assert.deepEqual([c.m.box.text, c.m.box.files.map((f) => f.name), /Not kept/.test(c.m.box.line ?? '')], ['see this, please', ['one.txt'], false]);
 });
+// Not sent and not emptied: an older version in a closed tab goes only if the later one still holds all of it.
+const LONG = 'a longer letter to Ada about the summer';
+for (const [what, a, b] of [['changed in the middle', 'see you tomorow at six', 'see you tomorrow at six'], ['taken away', 'call Ada and Bea', 'call Ada'], ['a letter more in its last word', 'I can', "I can't"], ['all replaced', 'AAA', 'BBB'], ['long, changed in the middle', `${LONG} house`, `${LONG.replace('Ada', 'Bea')} house`]]) {
+  test(`not sent, ${what}: the older version stays whole beside the later one, and the line says so`, async () => {
+    for (const first of ['A', 'B']) {
+      const { A, B } = await two(a, b);
+      if (first === 'A') { await shut(A); await write(B, `${b} and`); await write(B, b); await shut(B); } else await shut(B, A);
+      const c = await open(); assert.deepEqual(box(c), [`${a}\n${b}`, OTHER], `${first} closed first`);
+      await shut(c); assert.deepEqual(box(await open()), [`${a}\n${b}`, OTHER], 'closed and opened once more');
+    }
+  });
+}
+test('not sent, for a while more and then all replaced, the first tab closed meanwhile: what it held stays', async () => {
+  const { A, B } = await two('AAA', 'AAA and more'); await shut(A); await write(B, 'AAA and more yet'); await sleep(9); await write(B, 'BBB');
+  await B.show('bo'); await B.show('ada'); await sleep(5);
+  assert.deepEqual(box(B), ['AAA\nBBB', OTHER]); await shut(B);
+  assert.deepEqual(box(await open()), ['AAA\nBBB', OTHER]);
+});
+test('not sent, a file taken out: the older version stays with it, and the line says so', async () => {
+  const { A, B } = await two('see this', undefined, [FILE('one.txt')]); await write(B, 'see this', []); await sleep(20); await shut(A, B);
+  for (const again of ['opened', 'once more']) {
+    const c = await open(); assert.deepEqual([c.m.box.text, c.m.box.files.map((f) => f.name), c.m.box.line], ['see this\nsee this', ['one.txt'], OTHER], again); await shut(c);
+  }
+});
+test('not sent, only added to, before or after: the older version is in the later one, and stands once', async () => {
+  for (const a of ['ok', LONG]) for (const b of [`${a} now`, `now ${a}`, `so ${a} now`, `${a}, please`, `${a}!`]) {
+    const { A, B } = await two(a, b); await shut(A, B);
+    const c = await open(); assert.deepEqual(box(c), [b, undefined]); await shut(c);
+    assert.deepEqual(box(await open()), [b, undefined], 'closed and opened once more');
+  }
+  const { A, B } = await two('see this', undefined, [FILE('one.txt')]); await write(B, 'see this too', [...B.m.box.files, FILE('two.txt')]); await sleep(20); await shut(A, B);
+  const c = await open(); assert.deepEqual([c.m.box.text, c.m.box.files.map((f) => f.name), c.m.box.line || undefined], ['see this too', ['one.txt', 'two.txt'], undefined]);
+});
+test('no locks: an older version of a page that had no moment to say that it went comes beside the later one once; taken out there, it stays out', async () => {
+  const real = Date.now; let off = 0; Date.now = () => real() + off;
+  try {
+    reset(); W.nolocks = true;
+    const A = await open(); await write(A, 'AAA'); const B = await open(); await write(B, 'BBB'); close(A, true); await shut(B); off += 70_000;
+    const c = await open(); assert.deepEqual(box(c), ['AAA\nBBB', OTHER]);
+    await write(c, 'BBB'); await shut(c); assert.deepEqual(box(await open()), ['BBB', undefined]);
+  } finally { Date.now = real; reset(); }
+});

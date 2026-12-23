@@ -41,13 +41,6 @@ export function unsay(botId: string, of: string) {
     window.localStorage.removeItem(oldKey(botId, of))
   } catch {}
 }
-const known = new Map<string, Own[]>() // each bot's rows as they were last read: again when it is opened, or another tab has written one
-let listens = false
-function listen() {
-  if (listens) return
-  listens = true
-  window.addEventListener?.('storage', (e) => (!e.key || e.key.startsWith(PREFIX) || e.key.startsWith(OLD)) && known.clear())
-}
 const parse = (k: string): Own | null => {
   try {
     const o = JSON.parse(window.localStorage.getItem(k) ?? 'null') as Own | null
@@ -61,19 +54,14 @@ export const rowOf = (botId: string, page: string) => parse(keyOf({botId, page})
 
 export function rows(botId?: string): Own[] {
   try {
-    listen()
-    const all = Object.keys(window.localStorage).filter((k) => k.startsWith(PREFIX + (botId === undefined ? '' : `${botId}.`))).flatMap((k): Own[] => {
+    return Object.keys(window.localStorage).filter((k) => k.startsWith(PREFIX + (botId === undefined ? '' : `${botId}.`))).flatMap((k): Own[] => {
       const o = parse(k), older = o ? (saidOf(o.botId, o.page, o.id) ?? o.older) : undefined
       return !o || older === 'gone' || (botId !== undefined && o.botId !== botId) ? [] : [older ? {...o, older} : o]
     }).sort((a, b) => a.at - b.at)
-    if (botId !== undefined) known.set(botId, all)
-    return all
   } catch {
     return []
   }
 }
-/** The same as they were last read, for what is asked at each key. */
-export const knownRows = (botId: string) => known.get(botId) ?? rows(botId)
 /** This row's words stand in another box now. `sure`: its page is known to be gone, and writes there no more. Else (a browser without locks) it may
  *  only be quiet: the row stays, unless it was an older version, which is said once. */
 export const takenOver = (o: Own, sure: boolean) => (sure ? remove(o) : o.older && sayOf(o.botId, o.page, o.id, 'gone'))
@@ -151,11 +139,20 @@ export function added(text: string, b: Base): string | null {
   return null
 }
 
+type Version = {id: string; text: string; items: string[]; bases?: Base[]}
+/** Whether this later draft still holds all of the older one: its words whole, a mark after them or not, and every file. */
+function holdsAll(y: Version, x: Version): boolean {
+  if (!y.bases?.some((b) => b.id === x.id) || !x.items.every((i) => y.items.includes(i))) return false
+  for (let at = y.text.indexOf(x.text); at >= 0; at = x.text ? y.text.indexOf(x.text, at + 1) : -1)
+    if (!x.text || ((!at || /\s/.test(y.text[at - 1])) && /^[,.;:!?…)]*(\s|$)/.test(y.text.slice(at + x.text.length)))) return true
+  return false
+}
+
 /** What is to stand in one box, oldest first: words that several of them began from stand once if they are long enough to be no accident, and so does a file. A draft that a later one began
- *  from, and that was not changed since, is that later one. Changed in the middle, each stands whole. */
+ *  from goes if all of it is in the later one. Else it stays whole, as an older version. */
 export function once<T extends {id: string; text: string; items: string[]; bases?: Base[]; draft: boolean}>(all: T[]): (T & {cut?: true})[] {
   const out: (T & {cut?: true})[] = []
-  const stand = all.filter((x) => !(x.draft && all.some((y) => y !== x && y.bases?.some((b) => b.id === x.id))))
+  const stand = all.filter((x) => !(x.draft && all.some((y, i) => y !== x && holdsAll(y, x) && !(i < all.indexOf(x) && holdsAll(x, y)))))
   for (const x of stand) {
     const before = stand.slice(0, stand.indexOf(x))
     const shared = before.flatMap((y) => [...(x.bases ?? []), ...(y.bases ?? [])].filter((b) => b.n >= LONG && added(y.text, b) !== null && added(x.text, b) !== null)).sort((a, b) => b.n - a.n)[0]

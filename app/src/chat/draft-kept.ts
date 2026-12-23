@@ -6,7 +6,7 @@
 import * as outbox from './outbox'
 import type {Draft, Left, Lines, Out, Piece} from './outbox'
 import {keepWords, markWaiting, readWords} from './drafts'
-import {baseOf, elsewhere, keep, knownRows, once, remove, rowOf, rows, saidOf, takenOver, tidy, unsay, type Base, type Own} from './own-draft'
+import {baseOf, elsewhere, keep, once, remove, rowOf, rows, saidOf, takenOver, tidy, unsay, type Base, type Own} from './own-draft'
 import {before, hashOf, noted, notedAt, taken} from './sent-notes'
 import {keepWaiting, readOut, readWaiting} from './waiting-kept'
 
@@ -119,8 +119,6 @@ function own(botId: string, d: Draft, back: Out[] = outbox.inBox(botId)): boolea
   taking.delete(botId)
   t?.rows.forEach((o) => takenOver(o, outbox.surelyGone(o)))
   t?.outs.forEach(outbox.drop)
-  // What it began from may be the draft of a tab that has gone since: it is this one now.
-  for (const o of from.length && has(d) ? knownRows(botId) : []) if (from.some((b) => b.id === o.id)) void outbox.isGone(o).then((gone) => gone && rows(botId).some((x) => x.page === o.page && x.id === o.id) && remove(o))
   return true
 }
 /** The drafts of pages that are gone, and those of their messages (`outs`) that stand in them. */
@@ -300,7 +298,9 @@ export const load = (botId: string, session: string | null, start: Draft | undef
     const when = (all: Piece[], at?: number): Written => ({at, ...(all.length > 1 && all.every((p) => p.at) && {cuts: all.map((p) => [p.at!, p.text.length])})})
     if (!me.open()) return show(null)
     if (has(all)) bases.set(botId, oneOf([...(known ? bases.get(botId) ?? [] : []), ...both.flatMap((b) => [...(b.bases ?? []), baseOf(b.id, b.l.held.text)]), ...(its?.bases ?? []), baseOf(all.id, all.text)]))
-    if (was.rows.length || was.outs.length) taking.set(botId, {rows: [...inBox, ...was.rows], outs: was.outs})
+    // An older version that comes beside a later one is said once, also if its page may not be gone (own-draft.ts takenOver).
+    const asOlder = (o: Own): Own => (both.some((b) => b.id === o.id) && [...inIt, ...came].some((y) => y.bases?.some((b) => b.id === o.id)) ? {...o, older: o.older ?? 'emptied'} : o)
+    if (was.rows.length || was.outs.length) taking.set(botId, {rows: [...inBox, ...was.rows.map(asOlder)], outs: was.outs})
     else if (!known) taking.delete(botId)
     const any = has(all)
     if (known) {
