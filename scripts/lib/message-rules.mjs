@@ -3,11 +3,12 @@
 // times on every merge train (gate-fast.yml) and five times each night (night.yml), and none of them gets behaviour.mjs's
 // second try there: one red is a red. Named as behaviour.mjs names its rules.
 //
-// Every rule that sends a message or writes in a message box is in one of the two lists here, and message-rules.test.mjs is
-// red for one that is in neither. It tells them by their own source: what the stand-in Barkpark was sent, or words put in
-// Prompt. A rule that sends only through a helper under another name is not seen, so a new helper goes in `touches`.
+// Every rule that message-rules.test.mjs can see sending a message or writing in a message box is in one of the two lists
+// here, and it is red for one in neither. It reads the rule's own source: what the stand-in Barkpark was sent, or words put
+// or pasted in Prompt. It does not see words written by key presses, dictation or quoting, nor a send through a helper under
+// another name: a new helper goes in `touches`, and such a rule is put in its list by hand.
 
-/** Whether a rule, by its source, sends a message or writes in a message box. */
+/** Whether a rule can be seen, in its source, to send a message or write in a message box. */
 export function touches(source) {
   const code = source.replace(/^\s*\/\/.*$/gm, '').replace(/ \/\/ .*$/gm, '');
   const sends = /\bstub\.(sent|heldSends|failSend|holdSend|holdTake|failedSends|dropAnswer|holdDrop|lateWrite|to|keyed|afterTake|uploads|uploadFailures|bodies)\b|\b(typeSend|sendTo)\(/;
@@ -58,6 +59,7 @@ export const OTHER_RULES = Object.freeze({
   'file-numbers': 'the names on file cards',
   'tile-names': 'the names of picture tiles',
   'long-draft': "the message box's height",
+  'narrow-lines': 'where long lines stand in a narrow window',
   // Which key or button sends, and what else a key does.
   'shift-enter': 'Shift+Enter makes a line',
   'settings-apply': 'the setting for which key sends',
