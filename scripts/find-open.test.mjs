@@ -30,7 +30,7 @@ async function mount(t, name, given = {}) {
       if (from === 'react') return next(REACTS, context);
       if (from === 'react/jsx-runtime') return next(asData('export const jsx = (type, props, key) => ({type, props, key}); export const jsxs = jsx; export const Fragment = "fragment"'), context);
       if (!context.parentURL?.startsWith(file)) return next(from, context);
-      if (/\/(toFind|scroll-end)$/.test(from)) return next(`${from}.ts`, context);
+      if (/\/(toFind|scroll-end|status-line)$/.test(from)) return next(`${from}.ts`, context);
       return next(asData((asks.get(from) ?? []).map((n) => `export const ${n} = globalThis.__given('${n}')`).join('\n') + `\n// ${file} ${Math.random()}`), context);
     },
     load: (url, context, next) => (url.startsWith(file) ? { format: 'module', shortCircuit: true, source: code } : next(url, context)),
@@ -236,42 +236,65 @@ test('… and with two to the other, once', async (t) => {
 // ── A match in the middle of Jump to latest ──
 // The page reads where the conversation stood when it last heard; the browser's smooth scroll is further on. Stopped, it stands
 // where the browser had it, and the page hears of that some frames later.
-const FIRST = 1100, SECOND = 1500;
-async function jumped(t, { ahead, news = 2, frame = 16, atEnd = false }) {
+const FIRST = 1100, SECOND = 1500, THIRD = 1550;
+async function jumped(t, { ahead, news = 2, frame = 16, atEnd = false, third = false }) {
   const hooks = registerHooks({ resolve: (from, context, next) => (context.parentURL?.includes('/reveal.ts') ? next(asData('export const standOn = () => {}'), context) : next(from, context)) });
   t.after(() => hooks.deregister());
   const reveal = await import(`${new URL('src/components/reveal.ts', app)}?${Math.random()}`);
   let known = 1000, there = 1000, wait = 0, jumping = false, now = performance.now(), queue = [];
-  const ears = new EventTarget(), set = (v) => { known = there = v; wait = 0; }, made = [];
+  const ears = new EventTarget(), set = (v) => { known = there = v; wait = 0; }, made = [], told = [];
   const log = new El({
-    isConnected: true, scrollHeight: 5000, clientHeight: 700, getBoundingClientRect: () => ({ top: 0, bottom: 700 }), contains: () => true,
+    isConnected: true, scrollHeight: 5000, clientHeight: 700, clientWidth: 632, getBoundingClientRect: () => ({ top: 0, bottom: 700 }), contains: () => true,
     addEventListener: ears.addEventListener.bind(ears), get scrollTop() { return known; },
     scrollTo({ top }) { made.push(top); if (top === known) wait = news; else set(top); },
   });
   Object.defineProperty(log, 'scrollTop', { get: () => known });
-  const b = await bar(t, ['One oak.', 'Another oak.'], { log, reveal, rect: (n) => { const top = (n.data === 'One oak.' ? FIRST : SECOND) - known; return { top, bottom: top + 20, height: 20 }; } });
+  const b = await bar(t, ['One oak.', 'Another oak.', ...(third ? ['A third oak.'] : [])], { log, reveal, rect: (n) => { const top = ({ 'One oak.': FIRST, 'Another oak.': SECOND, 'A third oak.': THIRD })[n.data] - known; return { top, bottom: top + 20, height: 20 }; } });
   Object.assign(globalThis, { requestAnimationFrame: (f) => queue.push(f), cancelAnimationFrame: (id) => { queue[id - 1] = null; } });
   // What Transcript.tsx does when Find has shown a match.
-  t.after(reveal.onMatch(() => { const was = jumping; jumping = false; if (was) log.scrollTo({ top: known, behavior: 'instant' }); return was && !atEnd; }));
+  t.after(reveal.onMatch((moved) => { told.push(moved); const was = jumping; jumping = false; if (was) log.scrollTo({ top: known, behavior: 'instant' }); return was && !atEnd; }));
   const frames = (n) => { for (let i = 0; i < n; i++) { now += frame; if (wait && !--wait) known = there; for (const f of queue.splice(0)) f?.(now); } };
   b.open(); b.type('oak'); b.settle(); frames(30);
-  assert.deepEqual([b.says()[1], known, made.length], ['1 of 2', 1000, 0], 'the first match in sight, and nothing has moved');
-  return { b, frames, made, next: () => { now = performance.now(); jumping = true; there = known + ahead; b.enter(); }, by: (y) => { ears.dispatchEvent(new Event('wheel')); set(known + y); }, move: (y) => set(known + y),
+  assert.deepEqual([b.says()[1], known, made.length], [`1 of ${third ? 3 : 2}`, 1000, 0], 'the first match in sight, and nothing has moved');
+  told.length = 0;
+  return { b, frames, made, told, log, next: () => { now = performance.now(); jumping = true; there = known + ahead; b.enter(); }, by: (y) => { ears.dispatchEvent(new Event('wheel')); set(known + y); }, move: (y) => set(known + y),
     at: () => known, inSight: () => SECOND - known >= 0 && SECOND + 20 - known <= 700 };
 }
 const CENTRED = SECOND + 10 - 350;
-for (const [what, more] of [['', {}], [', on a Mac so slow that a frame takes 120 ms', { frame: 120 }], [', where the news takes 6 frames', { news: 6 }]])
+for (const [what, more] of [['', {}], [', on a Mac so slow that a frame takes 120 ms', { frame: 120 }], [', where the news takes 6 frames', { news: 6 }], [', so slow, and where it takes 3', { frame: 120, news: 3 }]])
   test(`Next match in the middle of Jump to latest, the browser further on than the page knows${what}: the match ends in sight`, async (t) => {
     const p = await jumped(t, { ahead: 600, ...more });
     p.next(); p.frames(60);
     assert.equal(p.b.says()[1], '2 of 2');
     assert.deepEqual([p.inSight(), p.at()], [true, CENTRED]);
+    assert.deepEqual(p.told, [false, true], 'and the conversation is told that it was moved, so that it lets go of the end');
     const n = p.made.length; p.move(300); p.frames(60); assert.equal(p.made.length, n, 'and then it is left alone');
   });
 test('… and still in sight where the jump was stopped: nothing moves', async (t) => {
   const p = await jumped(t, { ahead: 200 });
   p.next(); p.frames(60);
-  assert.deepEqual([p.inSight(), p.at(), p.made], [true, 1200, [1000]]);
+  assert.deepEqual([p.inSight(), p.at(), p.made, p.told], [true, 1200, [1000], [false]]);
+});
+for (const [ms, made] of [[1000, [1000, CENTRED]], [2000, [1000]]]) test(`… and an answer that is still being written keeps the conversation moving for ${ms} ms: ${made[1] ? 'then the match is brought into sight' : 'too late, nobody is moved any more'}`, async (t) => {
+  const p = await jumped(t, { ahead: 600 });
+  p.next(); p.frames(3); for (let n = 0; n < ms / 16; n++) { p.move(1); p.frames(1); } p.frames(60);
+  assert.deepEqual(p.made, made);
+});
+for (const [what, taller, wider, made] of [
+  ['a screen reader goes up meanwhile, with no key or wheel: it is left where it went', 0, 0, [1000]],
+  ['the same, as an answer grows', 22, 0, [1000]],
+  ['the browser itself goes up, as words above turn out shorter: the match ends in sight', -60, 0, [1000, CENTRED]],
+  ['the same, as the column gets wider', 0, 320, [1000, CENTRED]],
+]) test(`… and ${what}`, async (t) => {
+  const p = await jumped(t, { ahead: 600 });
+  p.next(); p.frames(3); p.move(-60); p.log.scrollHeight += taller; p.log.clientWidth += wider; p.frames(60);
+  assert.deepEqual([p.at(), p.made], [made[1] ?? 1540, made]);
+});
+test('Next match twice in the middle of Jump to latest, the second time before the first match was looked for once more: the third match ends in sight', async (t) => {
+  const p = await jumped(t, { ahead: 600, news: 6, third: true });
+  p.next(); p.frames(2); p.b.enter(); p.frames(60);
+  assert.deepEqual([p.b.says()[1], p.at(), p.told], ['3 of 3', THIRD + 10 - 350, [false, false, true]]);
+  p.made.length = 0; p.b.enter(true); p.frames(60); assert.deepEqual(p.made, [], 'all stands still by then: the one before it is in sight, and nothing moves');
 });
 test('… and a person who scrolls meanwhile is left where they went', async (t) => {
   const p = await jumped(t, { ahead: 600 });

@@ -26,27 +26,29 @@ function newest(bubbles: Bubble[]): Bubble | undefined {
   return reply?.seq !== undefined && reply.seq > last.seq ? reply : last
 }
 
-/** Which reply the words are of: another one is said anew, also where the words are the same (a whole turn was missed in a drop,
- *  so no line stood between the two). A key for what holds the words: a new element in the live region is read out. */
-export const saidOf = (words: string, bubbles: Bubble[]): string => (words.endsWith(' replied') ? (newest(bubbles)?.key ?? '') : '')
+/** What the status says. `reply`: the key of the reply that the words tell of, '' where they tell of something else (a question, work).
+ *  Another reply is said anew, also where the words are the same (a whole turn was missed in a drop, so no line stood between
+ *  the two). A key for what holds the words: a new element in the live region is read out. */
+export type Said = {words: string; reply: string}
+const SILENT: Said = {words: '', reply: ''}
 /** The words, once for each reply: when they have gone and come back over the same one, nothing is said. `m` is the page's memory. */
-export function once(m: {told?: string; telling?: boolean}, words: string, bubbles: Bubble[]): string {
-  const its = saidOf(words, bubbles)
-  if (its && its === m.told && !m.telling) return ''
-  m.telling = !!its
-  if (its) m.told = its
-  return words
+export function once(m: {told?: string; telling?: boolean}, said: Said): Said {
+  if (said.reply && said.reply === m.told && !m.telling) return SILENT
+  m.telling = !!said.reply
+  if (said.reply) m.told = said.reply
+  return said
 }
 
 /** The words the status holds now. `live` false (a gate scene): the captured state as it was, a last
  *  reply said as replied. `old`: the last bubble there was when the person last sent a message. */
-export function statusLine(bot: string, s: {ask?: Ask | null; working: Working; bubbles: Bubble[]; live: boolean; openedAt: number; turned: boolean; awaited?: boolean; old?: string}): string {
-  if (s.ask?.questions) return `${bot} asked: ${s.ask.questions[0].question}`
-  if (s.ask) return `${bot} asks to ${s.ask.what}`
-  if (s.working && !s.working.leaving && !s.working.ended) return `${bot} is working`
-  if (s.awaited) return '' // over, but its answer is not on the page
+export function statusLine(bot: string, s: {ask?: Ask | null; working: Working; bubbles: Bubble[]; live: boolean; openedAt: number; turned: boolean; awaited?: boolean; old?: string}): Said {
+  const other = (words: string): Said => ({words, reply: ''}), replied = (): Said => ({words: `${bot} replied`, reply: newest(s.bubbles)?.key ?? ''})
+  if (s.ask?.questions) return other(`${bot} asked: ${s.ask.questions[0].question}`)
+  if (s.ask) return other(`${bot} asks to ${s.ask.what}`)
+  if (s.working && !s.working.leaving && !s.working.ended) return other(`${bot} is working`)
+  if (s.awaited) return SILENT // over, but its answer is not on the page
   const last = s.bubbles.at(-1)
-  if (!s.live) return last?.role === 'assistant' ? `${bot} replied` : ''
-  if (last && last.key === s.old) return '' // its message came back to the box: the answer above it is not new again
-  return newReply(newest(s.bubbles), s.openedAt, s.turned) ? `${bot} replied` : ''
+  if (!s.live) return last?.role === 'assistant' ? replied() : SILENT
+  if (last && last.key === s.old) return SILENT // its message came back to the box: the answer above it is not new again
+  return newReply(newest(s.bubbles), s.openedAt, s.turned) ? replied() : SILENT
 }

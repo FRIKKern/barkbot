@@ -53,7 +53,7 @@ const bare = (t: string) => t.replace(/\s+/g, '') // as a box and what it was fi
 export const mayHaveGone = (line?: string | null) => !!line?.includes('may have been sent')
 
 /** What a message or a draft had: its words, and of each picture and file its id and a hash of its bytes: picked again it has another id. */
-export type Had = {text: string; marks: string[]}
+export type Had = {text: string; marks: string[]; bare?: string} // `bare`: its words stripped, once they were asked for
 const marks = new WeakMap<object, string[]>()
 const marksOf = (x: Picture | WaitingFile) => {
   const its = marks.get(x) ?? [('ref' in x && x.ref) || x.id, x.data && hashOf(x.data)].filter((m) => !!m) as string[]
@@ -66,7 +66,7 @@ const mayBe = (o: Out, held: Held, line: string) => {
 }
 const SHORT = 8 // letters: words shorter than this stand by chance in much else, so there only just the same words count
 export const holds = (now: Had, had: Had) => {
-  const words = bare(now.text), its = bare(had.text)
+  const words = (now.bare ??= bare(now.text)), its = (had.bare ??= bare(had.text))
   return (!!its && (its.length < SHORT ? words === its : words.includes(its))) || had.marks.some((m) => now.marks.includes(m))
 }
 /** Whether `now` is, or holds the words, a picture or a file of, a message of this bot that may have gone to `session`, or one

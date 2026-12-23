@@ -631,8 +631,11 @@ export function useConversation(sessionId: string | null, transport: Transport =
         const decided = decidedBubble(askOf(meta.request_id, String(meta.tool_name ?? 'a tool'), meta.input), meta.approval_status === 'allowed' ? 'allow' : 'deny', at)
         return setBubbles((all) => withCards(all, [decided], m.seq))
       }
-      if (['approval', 'plan', 'question'].includes(m.role) && meta?.approval_status === 'pending' && typeof meta.request_id === 'string')
+      if (['approval', 'plan', 'question'].includes(m.role) && meta?.approval_status === 'pending' && typeof meta.request_id === 'string') {
+        // Answered here before its row came: its card gets that number all the same, or a later card would go above it (withCards).
+        if (answered.current?.id === meta.request_id) answered.current.seq = m.seq
         setAsk((a) => (a && !a.stored ? (a.id === meta.request_id ? {...a, seq: m.seq} : a) : {...askOf(meta.request_id, String(meta.tool_name ?? 'a tool'), meta.input), stored: true, seq: m.seq}))
+      }
     }
     // Its turn was heard on neither stream (both were away for all of it), but its answer is stored and the bot is idle: it is over.
     // Said only when no row and no word of the bot has come for QUIET_MS: the last row may be another message, and the bot's state
@@ -942,6 +945,7 @@ export function useConversation(sessionId: string | null, transport: Transport =
     // middle (`half`: the page opened in it), it is a tail. A stored ask is not one: its card follows the bot's state.
     const joined = (half: boolean) => {
       if (started) return
+      unsure = false // that was of the turn before: this one has an end of its own
       turned()
       if (!half) owedOf(sessionId).began = Date.now()
       started = true

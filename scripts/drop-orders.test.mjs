@@ -43,7 +43,7 @@ async function story(t, seed) {
   // Its last part, under its own question; with another tab's messages about, whose place the page learns late, as
   // many of those words as were said.
   const there = (v, x) => { const m = x.said.at(-1); return turns.every((y) => y.mine) ? under(v, x.words).includes(m) : count(parts(v), m) >= count(turns.flatMap((y) => y.said), m); };
-  const status = (v) => statusLine('Ada', {ask: v.ask, working: v.working, bubbles: v.bubbles, live: true, openedAt: 0, turned: true, awaited: v.awaited});
+  const status = (v) => statusLine('Ada', {ask: v.ask, working: v.working, bubbles: v.bubbles, live: true, openedAt: 0, turned: true, awaited: v.awaited}).words;
   const look = () => {
     const v = h.view(), s = status(v);
     // Of a turn the page knows of (it sent the message, or heard the turn), whatever it showed of the one before.

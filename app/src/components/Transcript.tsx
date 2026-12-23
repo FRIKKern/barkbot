@@ -16,7 +16,7 @@ import {QuoteSelection} from './QuoteSelection'
 import {followEnd, goesUp} from '../chat/scroll-end'
 import {keep, keptAt, keyOf, rowOf, topOf, type Kept} from '../chat/scroll-kept'
 import {firstUnseen, heardLive, markSeen, markSeenAt, seenAt, seenSeq} from '../chat/seen'
-import {once, saidOf, statusLine} from '../chat/status-line'
+import {once, statusLine} from '../chat/status-line'
 import {cancelCentering, onMatch, onReveal, showRow} from './reveal'
 import {toBox} from './toFind'
 import {bringIn, bringInDrawn, oneMessage, standOnNewest} from './oneMessage'
@@ -688,8 +688,8 @@ export function Transcript({bot, startedAt, bubbles, working, awaited, error, ad
     made.current.set(b, {props, el})
     return el
   })
-  const words = statusLine(bot, {ask, working, bubbles, live, openedAt: m.at, turned: m.turned, awaited, old: m.old})
-  const spoken = live ? once(m, words, bubbles) : words
+  const status = statusLine(bot, {ask, working, bubbles, live, openedAt: m.at, turned: m.turned, awaited, old: m.old})
+  const spoken = live ? once(m, status) : status
   return (
     <>
     <div className="transcript" role="log" aria-label="Conversation transcript" aria-description={live ? 'Tab goes to one message. Alt with Up or Down, Option on a Mac, goes to the others.' : undefined} tabIndex={0} data-transcript="" data-bot-id={of?.botId} data-host-id={of?.hostId} ref={box} onKeyDown={(e) => {
@@ -851,7 +851,7 @@ export function Transcript({bot, startedAt, bubbles, working, awaited, error, ad
         {/* Said aloud, out of sight; a question is said as the oracle says it (oracle-ask-choice: span 291); a reply only when it
             lands while the conversation is open, not one replayed as it opens (status-line.ts). */}
         <div className="sr-status" role="status" aria-live="polite">
-          <span key={saidOf(spoken, bubbles)}>{spoken}</span>
+          <span key={spoken.reply}>{spoken.words}</span>
         </div>
         {live && <span className="sr-only slow-said" role="status" aria-live="polite">{slow && 'Sending…'}</span>}
         {/* Listen again's opening, said once out of sight: its line goes with it, so the alert cannot say it. */}

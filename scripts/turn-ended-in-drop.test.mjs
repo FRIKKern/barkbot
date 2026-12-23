@@ -96,7 +96,7 @@ test('control: a bot never said Working is not judged, so a stand-in fleet that 
 // Before, the page ended the turn there and then: the line went, and with a first message of the turn on the
 // page the status said "Ada replied", up to half a minute before the answer could come.
 
-const says = (h) => statusLine('Ada', {ask: h.ask, working: h.working, bubbles: h.bubbles, live: true, openedAt: 0, turned: true, awaited: h.awaited});
+const says = (h) => statusLine('Ada', {ask: h.ask, working: h.working, bubbles: h.bubbles, live: true, openedAt: 0, turned: true, awaited: h.awaited}).words;
 const answer = (h, seq, text) => h.stored({seq, role: 'assistant', source_markdown: text, inserted_at: AT, metadata: {}});
 // A turn that says a first message, then drops.
 function saidThenDrop(h) {

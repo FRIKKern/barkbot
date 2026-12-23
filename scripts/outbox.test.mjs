@@ -1105,6 +1105,13 @@ test('why it did not go this time is not all, when an earlier try of it may have
   assert.equal(doubted(may, null, E, LINES.beside), null);
 });
 
+test('what a box holds is stripped once, however many messages it is held against', async () => {
+  const { holds } = await page();
+  let read = 0; const now = { get text() { read++; return 'some  long words, and more'; }, marks: [] };
+  assert.deepEqual(['long words', 'other words', 'words,\nand more'].map((text) => holds(now, { text, marks: [] })), [true, false, true]);
+  assert.equal(read, 1);
+});
+
 test('a browser with no randomUUID (a page on plain http, not localhost): ids are still made, each its own and of the same kind', async () => {
   const { newId } = await page(), own = Object.getOwnPropertyDescriptor(crypto, 'randomUUID');
   Object.defineProperty(crypto, 'randomUUID', { value: undefined, configurable: true });
