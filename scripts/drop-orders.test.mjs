@@ -7,7 +7,7 @@
 // ORDERS=<n> runs more, SEED=<n> one alone with its story.
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
-import {statusLine} from '../app/src/chat/status-line.ts';
+import {once, remember, statusLine} from '../app/src/chat/status-line.ts';
 import {AT, harness} from './lib/conversation-hook.mjs';
 
 const RUNS = Number(process.env.ORDERS ?? 300), ONE = process.env.SEED === undefined ? null : Number(process.env.SEED);
@@ -43,7 +43,8 @@ async function story(t, seed) {
   // Its last part, under its own question; with another tab's messages about, whose place the page learns late, as
   // many of those words as were said.
   const there = (v, x) => { const m = x.said.at(-1); return turns.every((y) => y.mine) ? under(v, x.words).includes(m) : count(parts(v), m) >= count(turns.flatMap((y) => y.said), m); };
-  const status = (v) => statusLine('Ada', {ask: v.ask, working: v.working, bubbles: v.bubbles, live: true, openedAt: 0, turned: true, awaited: v.awaited}).words;
+  const mark = {at: 0, turned: true}; // what the page remembers: a reply told of is not told of again
+  const status = (v) => (remember(mark, v), once(mark, statusLine('Ada', {ask: v.ask, working: v.working, bubbles: v.bubbles, live: true, openedAt: mark.at, turned: mark.turned, awaited: v.awaited, old: mark.old})).words);
   const look = () => {
     const v = h.view(), s = status(v);
     // Of a turn the page knows of (it sent the message, or heard the turn), whatever it showed of the one before.
