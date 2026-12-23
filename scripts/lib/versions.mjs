@@ -43,6 +43,22 @@ const short = (state) => state.id.replace(/^oracle-/, '');
 const inDiff = (d, part) => (d[part] || []).map((x) => (part === 'edits' ? { key: x[0], was: x[1], now: x[2], ...x[3] } : part === 'gone' ? { key: x[0], was: x[1], states: x[2], why: x[3] } : part === 'whole' ? { ...x, states: Object.keys(x.seen) } : x));
 const ancestors = (els, e) => { const out = []; let p = e.parent; while (p !== undefined) { out.push(els[p]); p = els[p].parent; } return out; };
 const near = (a, b, tol = 1) => a.every((v, i) => Math.abs(v - b[i]) <= tol + 1e-6);
+/** The conversation's column in a state: the [x, width] of its first row, which is as wide as the column. */
+const columnOf = (state) => state.elements.find((e) => e.role === 'article' && e.box[2] >= 2 && !ancestors(state.elements, e).some((a) => a.role === 'article'))?.box.filter((_, i) => i % 2 === 0);
+/** The state with its conversation's column at `now`: a box as wide as the column stays so, one at its right edge goes with
+ *  that edge, any other with the left one, and what stands in a moved box goes along with it. */
+function inColumn(state, { was: [x, w], now: [nx, nw] }) {
+  const log = state.elements.find((e) => e.role === 'log'), wide = new Set(), by = new Map(), left = nx - x, right = left + nw - w;
+  const elements = state.elements.map((e) => {
+    const { box: [ex, y, ew, h], parent } = e;
+    if (!ancestors(state.elements, e).includes(log)) return e;
+    if (Math.abs(ex - x) <= 0.5 && Math.abs(ew - w) <= 0.5) { wide.add(e.i); return { ...e, box: [nx, y, nw, h] }; }
+    if (!by.has(parent) && !wide.has(parent)) return e; // beside the column: its scroll bar
+    by.set(e.i, by.get(parent) ?? (Math.abs(ex + ew - x - w) <= 1 ? right : left));
+    return { ...e, box: [ex + by.get(e.i), y, ew, h] };
+  });
+  return { ...state, elements };
+}
 // Everything Gate A names in a state, whether or not it scores it there: case key -> element.
 const maps = new WeakMap(); // a captured state or a view of one is not changed once made
 const caseMap = (state) => { if (!maps.has(state)) maps.set(state, new Map([...namedElements(state), ...boxElements(state, { oracle: true }).filter((b) => !b.unknown)].map(({ key, e }) => [key, e]))); return maps.get(state); };
@@ -61,15 +77,16 @@ export function casesOf(d, state) {
 /** The captured state with these differences laid over it: what 1.11.1 shows there. */
 export function onto(state, diffs) {
   const id = short(state), map = caseMap(state);
-  const mine = diffs.filter((d) => ['edits', 'gone', 'inside', 'unplaced', 'whole'].some((p) => inDiff(d, p).some((x) => x.states.includes(id))));
+  const mine = diffs.filter((d) => d.column?.at[id] || ['edits', 'gone', 'inside', 'unplaced', 'whole'].some((p) => inDiff(d, p).some((x) => x.states.includes(id))));
   // What a probe looks for is 1.11.1's too, so ours at that very place is no extra box (box-cases.mjs `known`).
   const aside = state.elements.find((e) => e.tag === 'aside' && e.label === 'Conversation details' && !e.notJudged);
   const known = diffs.flatMap((d) => probesIn(d, state)).filter((p) => p.now).map((p) => p.now.box.map((v, i) => (i ? v : v + shift(p, aside)))).concat(diffs.flatMap((d) => addedIn(d, state)).map((x) => x.box));
   if (!mine.length) return known.length ? { ...state, known } : state;
   const els = state.elements.map((e) => ({ ...e }));
   const gone = [];
-  let zone, list;
+  let zone, list, talk;
   for (const d of mine) {
+    if (d.column?.at[id]) { talk = inColumn(state, d.column.at[id]); for (const { i, box } of talk.elements) if (box !== state.elements[i].box) els[i].box = box; }
     const parts = (p) => inDiff(d, p).filter((x) => x.states.includes(id));
     for (const { key, was, now, text, look, into } of parts('edits')) {
       const e = map.has(key) && els[map.get(key).i];
@@ -105,7 +122,7 @@ export function onto(state, diffs) {
       for (const x of state.elements) if (x === e || (!cases.has(x) && ancestors(state.elements, x).includes(e))) els[x.i].box = [x.box[0], x.box[1], 0, 0];
     }
   }
-  const out = { ...state, elements: els, ...(zone && { zone }), ...(list && { list }), ...(known.length && { known }) };
+  const out = { ...state, elements: els, ...(zone && { zone }), ...(list && { list }), ...(talk && { talk }), ...(known.length && { known }) };
   // What a hover state scores, by its new name where the name changed. A gone case is scored as gone, below.
   if (state.changed) {
     const keyOf = new Map([...caseMap(out)].map(([key, e]) => [e.i, key]));
@@ -197,11 +214,11 @@ export function builtCases(view, ours, list = DIFFERENCES) {
   ];
 }
 /** Gate A's cases for one measured state, by a view of its capture: names, conversation, cards, boxes, and what is built.
- *  The conversation and its cards are read from the capture itself: decision 0014's list changes nothing in them, and a
- *  row it moves into a dialog has a parent after it, which their reader refuses. */
+ *  The conversation and its cards are read from the capture itself, with its column where the list has it (`talk`): nothing
+ *  else in decision 0014's list touches them, and a row it moves into a dialog has a parent after it, which their reader refuses. */
 export const scorer = (captured, ours, tol = 1, list = DIFFERENCES) => (view) => [
   ...namedCases(view, ours, tol),
-  ...(captured.changed ? [] : [...transcriptCases(captured, ours), ...cardCases(captured, ours), ...boxCases(view, ours, tol)]),
+  ...(captured.changed ? [] : [...transcriptCases(view.talk ?? captured, ours), ...cardCases(view.talk ?? captured, ours), ...boxCases(view, ours, tol)]),
   ...builtCases(view, ours, list),
 ];
 /** The inventory's extra controls: a built probe that is a control, owned by the difference's item. */
@@ -219,7 +236,7 @@ export function fitProblems(state, ours, score, list = DIFFERENCES) {
   const keysIn = (d, view) => { const at = casesOf(d, state).map((k) => caseMap(state).get(k)?.i); return new Set([...caseMap(view)].filter(([, e]) => at.includes(e.i)).map(([k]) => k)); };
   for (const d of done) {
     const keys = keysIn(d, now), extra = new Set([...probesIn(d, state).map((p) => `1.11.1:${p.name}`), ...addedIn(d, state).map((x) => `1.11.1:${x.what}`), ...inDiff(d, 'gone').map((x) => `gone:${x.key}`)]);
-    for (const c of reds) if (keys.has(c.key) || extra.has(c.key) || (d.whole && c.key.startsWith('list:'))) out.push(`${d.id}: ${state.id} is marked built and is not as in 1.11.1: ${c.key}: ${c.why}`);
+    for (const c of reds) if (keys.has(c.key) || extra.has(c.key) || (d.whole && c.key.startsWith('list:')) || (d.column?.at[short(state)] && /^(bubble:.* place$|card#)/.test(c.key))) out.push(`${d.id}: ${state.id} is marked built and is not as in 1.11.1: ${c.key}: ${c.why}`);
   }
   for (const d of waiting(list)) {
     for (const p of probesIn(d, state)) {
@@ -264,7 +281,7 @@ export function listProblems(states, list = DIFFERENCES) {
           if (part === 'gone' && !x.why) say(`${x.key}: say why it is gone`);
           if (part === 'gone' && !still(goneCase(x.key, s), s)) say(`${x.key}: its check passes on ${id} as captured, so it can never fail: look for it by a probe`);
           // Other widths keep the height and the size of all but the panel's own width.
-          const same = s.viewport[0] === 1040 ? [0, 1, 2, 3] : [1, 3];
+          const same = s.viewport[0] === 1040 || d.column ? [0, 1, 2, 3] : [1, 3];
           if (same.some((i) => Math.abs(e.box[i] - x.was[i]) > 1)) say(`${x.key}: 1.3.0 says ${e.box} in ${id}, not ${x.was}`);
           if ('ours' in x && (!x.look || !x.ours)) say(`${x.key}: say which look is ours, and why`);
           for (const [k, v] of Object.entries(x.look || {})) if (e.style[k] === v) say(`${x.key}: ${id} already has that ${k}: no difference, remove it`);
@@ -280,6 +297,16 @@ export function listProblems(states, list = DIFFERENCES) {
       // No difference beyond Gate A's tolerance is no entry; and no state that scores the case may be left out.
       if (part === 'edits' && !x.text && !x.look && near([x.now[0], x.now[1], x.now[0] + x.now[2], x.now[1] + x.now[3]], [x.was[0], x.was[1], x.was[0] + x.was[2], x.was[1] + x.was[3]])) say(`${x.key}: now is within 1 of was: no difference, remove it`);
     }
+    // The column: true of the captures, in the same middle, and every state it was wider in.
+    if (d.column) for (const [id, s] of byId) {
+      const { widest, at } = d.column, is = columnOf(s), x = at[id];
+      if (!x) { if (is?.[1] > widest + 1) say(`the column: ${id} has it ${is[1]} wide and is not listed`); continue; }
+      n++;
+      if (!is || !near(is, x.was)) say(`the column: 1.3.0 says ${is} in ${id}, not ${x.was}`);
+      if (x.was[1] <= widest + 1 || x.now[1] !== widest) say(`the column: ${id} goes from ${x.was[1]} to ${x.now[1]} wide, and the widest is ${widest}`);
+      if (Math.abs(x.was[0] + x.was[1] / 2 - x.now[0] - x.now[1] / 2) > 1) say(`the column: in ${id} its middle has moved`);
+    }
+    for (const id of Object.keys(d.column?.at ?? {})) if (!byId.has(id)) say(`the column: no captured state ${id}`);
     // What stood at an added box's place may have moved away, by the same entry.
     for (const [what, box, at, key] of d.added || []) for (const id of at?.length ? at : [null]) {
       const s = byId.get(id);
@@ -292,7 +319,9 @@ export function listProblems(states, list = DIFFERENCES) {
     // A name stands for one thing in a window: every dialog has its Close, so one at another place in the same window is not this one.
     const were = (key) => ['edits', 'gone'].flatMap((part) => inDiff(d, part)).filter((x) => x.key === key);
     const another = (key, s) => were(key).every((x) => x.states.every((id) => byId.get(id)?.viewport.join() === s.viewport.join()) && !near(caseMap(s).get(key).box, x.was));
-    for (const [key, has] of named) for (const [id, s] of byId) if (!has.has(id) && caseMap(s).has(key) && (!s.changed || s.changed.includes(key)) && !another(key, s)) say(`${key}: ${id} scores it too and is not listed`);
+    // A column that is no wider than the widest is where it was, and the message box with it.
+    const asBefore = (s) => d.column && columnOf(s)?.[1] <= d.column.widest + 1;
+    for (const [key, has] of named) for (const [id, s] of byId) if (!has.has(id) && !asBefore(s) && caseMap(s).has(key) && (!s.changed || s.changed.includes(key)) && !another(key, s)) say(`${key}: ${id} scores it too and is not listed`);
   }
   // Nothing is taken out of the gate unsaid: each difference alone, and all of them together.
   if (!out.length) for (const some of [...list.map((d) => [d]), list]) for (const s of states) for (const key of lostCases(s, onto(s, some))) out.push(`${some.length === 1 ? some[0].id : 'the list'}: ${short(s)} is no longer checked for ${key}, and no line says it is gone`);
