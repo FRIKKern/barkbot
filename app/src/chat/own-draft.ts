@@ -2,7 +2,7 @@
 // words, id and line are one write, so what a person has written in one tab stays whatever another writes. It is there for as long
 // as the box holds something. A page that is gone leaves its rows: they come into the box the next time their bot is opened
 // (draft-kept.ts load). The draft all tabs share (drafts.ts) is what a tab with nothing of its own begins with.
-import {hashOf, LET, lighten} from './sent-notes'
+import {hashOf, LET, lighten, taken} from './sent-notes'
 
 /** What a draft began from: a draft or message read from what the browser keeps, by its id, and its words as length and hash. */
 export type Base = {id: string; n: number; h: string; to?: number}
@@ -110,6 +110,8 @@ export function rows(botId?: string): Own[] {
     return []
   }
 }
+/** Its files, but those that were with a message that was taken: they went, and it lets go of them as its tab hears of that. */
+export const stillIn = (o: Own) => ({items: o.items.filter((i) => !o.with?.some(([m, files]) => files.includes(i.id) && taken(m)))})
 /** This row's words stand in another box now. `sure`: its page is known to be gone, and writes there no more. Else (a browser without locks) it may
  *  only be quiet: the row stays, unless it was an older version, which is said once. */
 export const takenOver = (o: Own, sure: boolean) => (sure ? remove(o) : o.older && sayOf(o.botId, o.page, o.id, 'gone'))

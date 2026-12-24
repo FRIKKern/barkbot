@@ -72,8 +72,9 @@ const loadAgain = (): Plugin => {
         ;(page as {send: (m: object) => void}).send({type: 'full-reload', path: '*'})
       }
       // The server keeps the error of code that failed as it was loaded, also when the package or file it asked for has come since.
-      // What failed is forgotten before each try, and only that: what was loaded well is not run again. Vite also remembers what was
-      // not there until a file comes in a folder it watches, and it does not watch packages: so it is told that one may have come.
+      // What failed is forgotten before each try. What was loaded well is not run again, but for code that asks for the failed code on
+      // demand, and what asks for that. Vite also remembers what was not there until a file comes in a folder it watches, and it does
+      // not watch packages: so it is told that one may have come.
       const forget = async () => {
         if (!isRunnableDevEnvironment(ssr)) return
         const loaded = [...ssr.runner.evaluatedModules.idToModuleMap.values()].filter((m) => m.evaluated)
@@ -88,7 +89,8 @@ const loadAgain = (): Plugin => {
         const mine = (again = setTimeout(async () => {
           const open = new Set<object>(server.ws.clients)
           for (const page of failed.keys()) if (!open.has(page)) failed.delete(page)
-          if (failed.size) await forget()
+          // The try is made also when this fails or takes long.
+          if (failed.size) await Promise.race([forget().catch(() => {}), new Promise((ok) => setTimeout(ok, ANSWER_MS))])
           await Promise.all([...failed].map(async ([page, address]) => {
             if ((await draws(address, SLOW_MS)) && failed.delete(page)) reload(page)
           }))
