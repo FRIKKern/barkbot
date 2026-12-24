@@ -519,7 +519,15 @@ async function story(t, seed, crosses) {
     [was, by] = [s, its];
     return v;
   };
-  const untold = (when) => { const x = turns.at(-1); if (x && !x.failed && !x.told && whole(x)) x.told = true, fault(`missing: ${when}, of ${x.asked.words}`); };
+  // And what the page says of how the last answer ended: something, where it failed and what there is of it stands there; and
+  // never that one which came whole may have stopped or could not be read.
+  const {STOPPED_AWAY, NOT_READ} = await import('../app/src/chat/useConversation.ts');
+  const ended = (x, when) => {
+    const line = h.view().error;
+    if (x?.failed && whole(x) && !line) fault(`silent: ${when}, of ${x.asked.words}, which failed`);
+    if (x && !x.failed && whole(x) && [STOPPED_AWAY, NOT_READ].includes(line)) fault(`untrue: ${when}, of ${x.asked.words}: ${line}`);
+  };
+  const untold = (when) => { const x = turns.at(-1); if (x && !x.failed && !x.told && whole(x)) x.told = true, fault(`missing: ${when}, of ${x.asked.words}`); ended(x, when); };
   const view = h.view;
   h.view = (o) => listen(view(o));
   const pass = async (ms) => {
