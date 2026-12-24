@@ -4,6 +4,8 @@
 // changed too it starts again and the page waits for it. Code that cannot be drawn leaves the page as it stands.
 // However the files come, the page ends on the new code by itself: a new file after the one that names it, a change while the page
 // is loading, a server with an address of its own.
+// A page whose drawing fails is a small page in plain words, whenever it is asked for, and it loads by itself when its address can
+// be drawn again.
 // No browser: this stands in for the page. It fetches what a page fetches, so the server knows what the page has, hears what the
 // page is told, and says which code its document was drawn from, as the document's own script does (routes/__root.tsx).
 import assert from 'node:assert/strict';
@@ -24,12 +26,15 @@ const freePort = () => new Promise((resolve, reject) => { const s = createServer
 const MARK = '\n// changed\n';
 
 // The app in a folder of its own, on a dev server started with these words after `vite dev`, asked for at this address.
-async function rig(t, words = ['--host', '127.0.0.1'], at = '127.0.0.1') {
+// `before`: what is done to the files before the server starts.
+async function rig(t, words = ['--host', '127.0.0.1'], at = '127.0.0.1', before) {
   const dir = mkdtempSync(join(tmpdir(), 'load-again-'));
   t.after(() => rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 }));
   mkdirSync(join(dir, 'app'));
   for (const f of ['src', 'package.json', 'tsconfig.json', 'vite.config.ts', 'running-build.ts']) cpSync(join(APP, f), join(dir, 'app', f), { recursive: true });
   symlinkSync(join(APP, 'node_modules'), join(dir, 'app/node_modules'));
+  const file = (f) => join(dir, 'app', f), files = { dir, read: (f) => readFileSync(file(f), 'utf8'), write: (f, text) => writeFileSync(file(f), text), add: (f, text) => appendFileSync(file(f), text) };
+  before?.(files);
   const port = await freePort(), base = `http://${at}:${port}`;
   const env = { ...process.env, BARKBOT_VITE_CACHE_DIR: join(dir, '.cache/vite') };
   for (const k of Object.keys(env)) if (k.startsWith('BARKPARK_') || k.startsWith('GIT_') || k === 'NODE_TEST_CONTEXT') delete env[k];
@@ -38,19 +43,19 @@ async function rig(t, words = ['--host', '127.0.0.1'], at = '127.0.0.1') {
   for (const s of [kid.stdout, kid.stderr]) s.on('data', (d) => { log += d; });
   const gone = new Promise((resolve) => kid.once('exit', resolve));
   t.after(async () => { kid.kill(); await gone; });
-  const up = async () => { for (let i = 0; ; i++) { try { if ((await fetch(`${base}/api/version`)).ok) return; } catch {} if (i > 240 || kid.exitCode !== null) throw new Error(`the dev server did not answer at ${base}\n${log}`); await wait(250); } };
-  await up();
-  const file = (f) => join(dir, 'app', f);
-  return { base, ws: `ws://${at}:${port}`, up, log: () => log, read: (f) => readFileSync(file(f), 'utf8'), write: (f, text) => writeFileSync(file(f), text), add: (f, text) => appendFileSync(file(f), text) };
+  // Up: it draws. With an address that is no code of ours: it answers, whatever the code is.
+  const up = async (path = '/api/version') => { for (let i = 0; ; i++) { try { if ((await fetch(base + path)).ok) return; } catch {} if (i > 240 || kid.exitCode !== null) throw new Error(`the dev server did not answer at ${base}\n${log}`); await wait(250); } };
+  await up(before && '/@vite/client');
+  return { ...files, base, ws: `ws://${at}:${port}`, up, log: () => log };
 }
 
 // A tab: it loads when it is told to, as a browser does. `line`: how long after the document its line to the server opens.
 const LINKS = (text) => [...text.matchAll(/["'](\/(?:src\/|@id\/|@vite\/client|@fs\/|node_modules\/)[^"'\s]*)["']/g)].map((m) => m[1]).filter((u) => !/\/deps\/|\.woff2(\?|$)/.test(u));
 class Tab {
-  constructor(at, line = 0) { Object.assign(this, { at, line, loads: 0, told: [], has: new Map() }); }
+  constructor(at, line = 0, path = '/') { Object.assign(this, { at, line, path, loads: 0, told: [], has: new Map() }); }
   async load() {
     const run = ++this.loads, get = async (u, accept) => { const r = await fetch(this.at.base + u, { headers: { accept } }); return { status: r.status, text: await r.text() }; };
-    const doc = await get('/', 'text/html,*/*'), drawn = performance.now();
+    const doc = await get(this.path, 'text/html,*/*'), drawn = performance.now();
     if (run !== this.loads) return;
     this.ws?.close(); // a browser keeps the old page, and its line, until the new document is here
     Object.assign(this, { ws: null, status: doc.status, html: doc.text, has: new Map(), atDoc: Date.now() });
@@ -60,14 +65,17 @@ class Tab {
     await crawl(); // one at a time from the document on: what is fetched early is old if it changes before the line opens
     await wait(Math.max(0, this.line - (performance.now() - drawn)));
     if (run !== this.loads) return;
+    if (!doc.text.includes('/@vite/client')) return void (this.ready = run); // the server's bare answer has no line to it
     const token = /wsToken = "([^"]+)"/.exec((await get('/@vite/client', '*/*')).text)[1], ws = new WebSocket(`${this.at.ws}/?token=${token}`, 'vite-hmr');
     this.onBeforeLine?.();
     await new Promise((ok, no) => { ws.onopen = ok; ws.onerror = () => no(new Error('no line to the server')); });
     if (run !== this.loads) return ws.close();
     this.ws = ws;
     ws.onmessage = ({ data }) => { const m = JSON.parse(data); if (m.type === 'update') this.told.push(...m.updates.map((u) => `${u.type} ${u.path}`)); else if (m.type === 'full-reload') { this.told.push('load again'); this.load().catch((e) => this.told.push(`failed: ${e.message}`)); } };
-    const code = /__DRAWN_FROM__=(\d+)/.exec(doc.text)?.[1] ?? /'barkbot:drawn', (0)\)/.exec(doc.text)?.[1];
-    if (code) ws.send(JSON.stringify({ type: 'custom', event: 'barkbot:drawn', data: Number(code) }));
+    const say = (event, data) => ws.send(JSON.stringify({ type: 'custom', event, data })), code = /__DRAWN_FROM__=(\d+)/.exec(doc.text)?.[1];
+    if (code) say('barkbot:drawn', Number(code));
+    const to = new URL(this.path, this.at.base);
+    if (doc.text.includes("'barkbot:failed', [location.pathname, location.search]")) say('barkbot:failed', [to.pathname, to.search]);
     this.ready = run;
   }
   new(file, word) { return (this.has.get(`/${file}`) ?? '').includes(word); }
@@ -173,7 +181,7 @@ test('a new file that comes after the file that names it: the page loads by itse
     if (gap > 1000) assert.ok(await hand.until(() => hand.status === 200 && hand.ready === hand.loads && hand.new(BOX, `uses${i}`)), `${gap} ms: the page loaded in between has it too`);
     if (first) {
       assert.equal(first.status, 500);
-      assert.match(first.html, /cannot be drawn[^]*fresh[12]/, 'a page loaded by hand shows the error');
+      assert.match(first.html, /can't show this page[^]*fresh[12]/, 'a page loaded by hand shows the error');
       assert.deepEqual(first.told, [], 'and is told nothing until something changes');
     }
     await wait(QUIET);
@@ -283,4 +291,140 @@ test('a server with an address or a name of its own, with a bare --host and with
     assert.deepEqual(tab.told, ['load again']);
     tab.close();
   }
+});
+
+// The small page: what a person reads, and a screen reader says.
+const small = (tab) => {
+  assert.equal(tab.status, 500);
+  assert.match(tab.html, /<html lang="en">[^]*<title>BarkBot can't show this page right now<\/title>[^]*<main[^]*<h1[^]*can't show this page right now[^]*comes back by itself/);
+  assert.doesNotMatch(tab.html, /"status":500/);
+};
+const back = (tab, ms) => tab.until(() => tab.status === 200 && tab.ready === tab.loads, ms);
+const HALF = '\nconst half = (\n';
+
+test('a server started on broken code: the small page, which rests, and loads when the code is mended; a call gets its own answer', { timeout: 120_000 }, async (t) => {
+  let was;
+  const at = await rig(t, undefined, undefined, (files) => { was = files.read(BOX); files.add(BOX, HALF); }), tab = new Tab(at);
+  await tab.load();
+  small(tab);
+  assert.match(tab.html, /What the server says[^]*Composer\.tsx/);
+  assert.ok(!tab.html.includes(at.dir), 'no folder of the machine in it');
+  const call = await fetch(`${at.base}/api/version`, { headers: { accept: 'text/html' } });
+  assert.deepEqual([call.status, (await call.json()).status], [500, 500], 'a call to the server is answered as before');
+  await wait(QUIET * 2);
+  assert.deepEqual(tab.told, [], 'it rests while the code is broken');
+  at.write(BOX, was);
+  assert.ok(await back(tab), 'mended: the page is there by itself');
+  await wait(QUIET);
+  // Vite loads the first page a server draws once more, when it had packages to make ready: its own, and only then.
+  assert.equal(tab.told.length, at.log().includes('optimized dependencies changed. reloading') ? 2 : 1);
+  tab.close();
+});
+
+test('the settings first and a new file late: the page asked for in between is the small page, and loads when the file is there', { timeout: 120_000 }, async (t) => {
+  const at = await rig(t);
+  await new Tab(at).load().then(() => wait(600));
+  at.add('vite.config.ts', MARK);
+  at.write(BOX, `import { fresh } from '../chat/fresh';\n${at.read(BOX)}\nexport const uses = fresh;\n`);
+  await wait(3000); await at.up('/@vite/client');
+  assert.match(at.log(), /restarting server/);
+  const tab = new Tab(at);
+  await tab.load();
+  small(tab);
+  at.write('src/chat/fresh.ts', "export const fresh = 'fresh';\n");
+  assert.ok(await back(tab) && tab.new(BOX, 'uses'), 'the page is there by itself, with the new code');
+  await wait(QUIET);
+  assert.deepEqual(tab.told, ['load again']);
+  tab.close();
+});
+
+test('a drawing that fails after 6 seconds: the small page, which rests, and loads when the code is mended', { timeout: 120_000 }, async (t) => {
+  const at = await rig(t), tab = new Tab(at), was = at.read('src/chat/outbox.ts');
+  await tab.load();
+  await wait(600);
+  at.write('src/chat/outbox.ts', `${was}\nif (typeof window === 'undefined') { await new Promise((r) => setTimeout(r, 6000)); throw new Error('late'); }\n`);
+  assert.ok(await tab.until(() => tab.loads === 2 && tab.ready === 2, 30_000), 'the open page waits 5 seconds and is loaded');
+  small(tab);
+  await wait(14_000);
+  assert.deepEqual(tab.told, ['load again'], 'it rests while the drawing fails');
+  at.write('src/chat/outbox.ts', was);
+  assert.ok(await back(tab, 10_000), 'mended: the page is there by itself, before the server would have tried without a change');
+  await wait(QUIET);
+  assert.deepEqual(tab.told, ['load again', 'load again']);
+  tab.close();
+});
+
+test('one page cannot be drawn and the front page can: it rests, and is not loaded again and again', { timeout: 120_000 }, async (t) => {
+  const GATE = 'src/routes/gate.$state.tsx', at = await rig(t), tab = new Tab(at, 0, '/gate/oracle-settings-updates?a=1'), was = at.read(GATE), broken = was.replace("createFileRoute('/gate/$state')({", (m) => `${m}\n  beforeLoad: () => { throw new Error('in gate') },`);
+  assert.notEqual(broken, was);
+  const front = new Tab(at);
+  await front.load(); // a change counts when a page has had the file
+  at.write(GATE, broken);
+  await wait(QUIET);
+  await tab.load();
+  small(tab);
+  assert.equal((await fetch(at.base)).status, 200);
+  at.add('src/chat/outbox.ts', word('other')); // a change that does not mend it
+  await wait(8000);
+  assert.deepEqual([tab.told, front.told], [[], ['load again', 'load again']]);
+  front.close();
+  at.write(GATE, was);
+  assert.ok(await back(tab));
+  await wait(QUIET);
+  assert.deepEqual(tab.told, ['load again']);
+  tab.close();
+});
+
+test('the server tries by itself in the middle of its look at a change: one load, not one for each', { timeout: 120_000 }, async (t) => {
+  // The front page takes 2 seconds, and the other page fails while there is a file outside the app.
+  const at = await rig(t, undefined, undefined, (files) => {
+    writeFileSync(join(files.dir, 'away'), '');
+    for (const [f, id, does] of [['src/routes/index.tsx', '/', 'await new Promise((r) => setTimeout(r, 2000))'], ['src/routes/gate.$state.tsx', '/gate/$state', `if (process.getBuiltinModule('node:fs').existsSync(${JSON.stringify(join(files.dir, 'away'))})) throw new Error('away')`]]) files.write(f, files.read(f).replace(`createFileRoute('${id}')({`, (m) => `${m}\n  beforeLoad: async () => { if (typeof window === 'undefined') { ${does} } },`));
+  });
+  const front = new Tab(at), tab = new Tab(at, 0, '/gate/oracle-settings-updates');
+  await front.load(); // a change counts when a page has had the file
+  await wait(5000);
+  await tab.load();
+  small(tab);
+  await wait(500);
+  rmSync(join(at.dir, 'away'));
+  at.add(BOX, word('meanwhile'));
+  assert.ok(await back(tab));
+  await wait(QUIET * 2);
+  assert.deepEqual(tab.told, ['load again']);
+  front.close(); tab.close();
+});
+
+test('a fault outside the code: the page comes back with no file changed, after few tries, each wait longer', { timeout: 120_000 }, async (t) => {
+  // Drawing the page reads a file outside the app: "away" fails, "in turns" fails every other time. Each drawing leaves a line.
+  const at = await rig(t, undefined, undefined, (files) => {
+    writeFileSync(join(files.dir, 'state'), 'away');
+    files.write(ROOT, files.read(ROOT).replace('  head: () => ({', `  beforeLoad: () => { if (typeof window !== 'undefined') return; const fs = process.getBuiltinModule('node:fs'), dir = ${JSON.stringify(files.dir)}; fs.appendFileSync(dir + '/drawn', Date.now() + '\\n'); const state = fs.readFileSync(dir + '/state', 'utf8'); if (state === 'away' || (state === 'in turns' && fs.readFileSync(dir + '/drawn', 'utf8').split('\\n').length % 2)) throw new Error('away') },\n  head: () => ({`));
+  });
+  const drawn = () => readFileSync(join(at.dir, 'drawn'), 'utf8').trim().split('\n').map(Number), state = (s) => writeFileSync(join(at.dir, 'state'), s);
+  const tab = new Tab(at);
+  await tab.load();
+  small(tab);
+  await wait(10_000);
+  const at0 = drawn(), gaps = at0.slice(1).map((x, i) => x - at0[i]);
+  t.diagnostic(`tried after ${gaps.map((g) => (g / 1000).toFixed(1))} seconds`);
+  assert.ok(gaps.length >= 2 && gaps.length <= 3, `${gaps.length} tries in 10 seconds`);
+  for (let i = 1; i < gaps.length; i++) assert.ok(gaps[i] > gaps[i - 1] * 1.6, `each wait is longer: ${gaps}`);
+  assert.deepEqual(tab.told, []);
+  state('here');
+  assert.ok(await tab.until(() => tab.status === 200 && tab.ready === tab.loads, 60_000), `it comes back by itself; status ${tab.status}, told ${tab.told}, drawn after ${drawn().map((x) => x - at0[0])}`);
+  assert.deepEqual(tab.told, ['load again']);
+  tab.close();
+  // Drawn for the try and not for the page, over and over: the loads grow further apart too. A change starts the waits anew.
+  const other = new Tab(at);
+  at.add(ROOT, word('anew'));
+  await wait(QUIET);
+  state('in turns');
+  if (drawn().length % 2 === 0) await fetch(at.base).then((r) => r.text());
+  await other.load();
+  small(other);
+  await wait(20_000);
+  t.diagnostic(`a page drawn every other time: ${other.told.length} loads in 20 seconds`);
+  assert.ok(other.told.length >= 2 && other.told.length <= 3, `${other.told.length} loads`);
+  other.close();
 });

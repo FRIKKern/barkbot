@@ -15,6 +15,7 @@ import {addSent, sentList} from '../chat/sent-history'
 import {dictated} from '../chat/dictation-words'
 import {hush} from '../chat/speak'
 import {addedAgain, asOne, withTabs, hadOf, holds, looks, mayHaveGone, unasked, newId, next, type Draft, type Had, type Held, type Piece} from '../chat/outbox'
+import {given, justOf, leaves, leftIn, used} from '../chat/typing-on'
 
 export type {Picture, WaitingFile} from './Attachments'
 const PICTURE_TYPES = ['image/png', 'image/jpeg', 'image/gif', 'image/webp']
@@ -174,6 +175,8 @@ function inLastLine(el: HTMLElement) {
   window.getSelection()?.collapse(at, at instanceof Text ? at.length : Math.max(0, at.childNodes.length - 1))
 }
 
+/** How long an Enter waits for the kept draft of a box that was being written in, should that never come. */
+const DRAFT_MS = 2000
 const bare = (t: string) => t.replace(/\s+/g, '') // words as a box and what it was filled with are compared
 /** Whether `now` is `was` with something taken out of it. */
 const rubbed = (was: string, now: string) => {
@@ -198,7 +201,7 @@ const otherTabs = (f: () => void) => (window.addEventListener('storage', f), () 
 // `waits`: why it sends nothing now (`disabled`), said when Enter is pressed and gone when that is over.
 // `stays`: asked at Enter: why what is in it stays there for now, if so (chat/bot-busy.ts); '' when nothing holds it and it would not go all the same.
 // `wordsOnly` (the picture viewer's box): it sends words alone, so it takes no picture or file.
-export function Composer({placeholder, onSend, disabled, waits, wordsOnly, lost, sentToo, start, restored, onRestored, beside, about, onBox, onDraft, onHolds, onLook, stays, sendWithCmd, spellCheck, lang, onVoiceChat, voiceChat, historyKey = ''}: {placeholder: string; onSend?: OnSend; disabled?: boolean; waits?: string; wordsOnly?: boolean; lost?: Lost; sentToo?: (id: string, line: string | null) => string | null; start?: ComposerStart; restored?: ComposerDraft; onRestored?: () => void; beside?: (why: string) => string; about?: string; onBox?: (box: Box | null) => void; onDraft?: (draft: ComposerStart | null) => void; stays?: () => string | null; onHolds?: (held: Draft) => void; onLook?: (look: boolean) => void; sendWithCmd?: boolean; spellCheck?: boolean; lang?: string; onVoiceChat?: () => void; voiceChat?: boolean; historyKey?: string}) {
+export function Composer({placeholder, onSend, disabled, waits, wordsOnly, lost, sentToo, start, restored, onRestored, looked, beside, about, onBox, onDraft, onHolds, onLook, stays, sendWithCmd, spellCheck, lang, onVoiceChat, voiceChat, historyKey = ''}: {placeholder: string; onSend?: OnSend; disabled?: boolean; waits?: string; wordsOnly?: boolean; lost?: Lost; sentToo?: (id: string, line: string | null) => string | null; start?: ComposerStart; restored?: ComposerDraft; onRestored?: () => void; looked?: boolean; beside?: (why: string) => string; about?: string; onBox?: (box: Box | null) => void; onDraft?: (draft: ComposerStart | null) => void; stays?: () => string | null; onHolds?: (held: Draft) => void; onLook?: (look: boolean) => void; sendWithCmd?: boolean; spellCheck?: boolean; lang?: string; onVoiceChat?: () => void; voiceChat?: boolean; historyKey?: string}) {
   const box = useRef<HTMLDivElement>(null)
   const chooser = useRef<HTMLInputElement>(null)
   const [draft, setDraft] = useState(!!start?.draft)
@@ -375,6 +378,9 @@ export function Composer({placeholder, onSend, disabled, waits, wordsOnly, lost,
   // by itself: an Enter pressed that early made a line, as the browser does. Of a paste its plain words stay, as below (onPaste), and a
   // picture waits with the message.
   const [was] = useState(() => (wordsOnly ? null : serversBox()))
+  // The box was being written in as this tab's page went (typing-on.ts): it is written on in, in the same word.
+  const [writing] = useState(() => (wordsOnly || start ? null : leftIn(historyKey)))
+  const awaits = useRef(!!writing?.just) // its kept draft is not in it yet: what is typed is the end of that, and is not sent alone
   useLayoutEffect(() => {
     const el = box.current
     if (!el) return
@@ -387,7 +393,7 @@ export function Composer({placeholder, onSend, disabled, waits, wordsOnly, lost,
     // The box that went had the focus, and took it with it.
     const focused = document.activeElement === el || (moved && document.activeElement === document.body && !finding())
     const pasted = [...el.querySelectorAll('img')].map((x) => x.src).filter((src) => !text || /^(data|blob):/.test(src))
-    if (!text) el.replaceChildren()
+    if (!text) awaits.current || el.replaceChildren() // a space may be the one after the draft's last word
     else if (styled) el.replaceChildren(paragraph(text))
     if (focused && (moved || styled)) toEnd(el), inLastLine(el)
     setDraft(!!text)
@@ -397,6 +403,7 @@ export function Composer({placeholder, onSend, disabled, waits, wordsOnly, lost,
   // Browser storage answers after the box mounts. Keep the editor and any controls already in use.
   useLayoutEffect(() => {
     if (!restored) return
+    awaits.current = false
     onRestored?.()
     const parts = restored.pieces ?? []
     for (const x of [...(restored.pictures ?? []), ...(restored.files ?? [])]) {
@@ -427,7 +434,22 @@ export function Composer({placeholder, onSend, disabled, waits, wordsOnly, lost,
       if (p.at) unsentFrom.current.set(words, p.at)
       return words
     })
+    // Just the draft that was being written, as one: with the space or empty line its person had come to, and what is typed since goes on in it.
+    const on = writing && parts.length < 2 && justOf(restored.draft) === writing.just ? writing : null
     const all = parts.length > 1 || parts[0]?.at ? made(parts) : [paragraph(restored.draft)]
+    if (on && el.firstChild) {
+      // Put in before the first letter, which stays where it is, and the caret with it.
+      const line = el.firstChild.nodeName === 'DIV' ? (el.firstChild as HTMLElement) : el, letters = !!read(el)
+      line.prepend(...paragraph(restored.draft + on.tail.replaceAll('\u00a0', ' ')).childNodes)
+      if (!letters && document.activeElement === el) toEnd(el), inLastLine(el)
+      if (letters || held.current) saySo(read(el)) // with nothing typed it is still the same message, with its own id: sent again it goes once
+      setDraft(true)
+      return setWords(read(el))
+    }
+    if (on?.tail) {
+      all[0].append(...paragraph(on.tail).childNodes, ...(on.tail.endsWith('\n') ? [document.createElement('br')] : [])) // an empty last line shows only with one more
+      all[0].normalize()
+    }
     if (el.innerText.trim()) {
       // In the order they were written; what is typed since it was asked for is the last.
       const later = bare(read(el)) === bare(start?.draft ?? '') ? parts.filter((p) => p.after) : []
@@ -439,11 +461,14 @@ export function Composer({placeholder, onSend, disabled, waits, wordsOnly, lost,
     el.replaceChildren(...all)
     if (held.current) saySo(read(el))
     if (document.activeElement === el || idle()) toEnd(el)
+    if (on?.tail && document.activeElement === el) inLastLine(el)
     const text = all.length > 1 ? read(el) : restored.draft.trim()
     cameBack.current = text
     setDraft(!!text)
     setWords(text)
   }, [restored])
+  // Looked for, and there was none.
+  useLayoutEffect(() => { if (looked) awaits.current = false }, [looked])
   // A restored paragraph split by an edit inside it (a typed or pasted line break, a pasted paragraph)
   // gives the paragraphs that edit makes its send's number, so the words that came back from one send
   // stay together and a later send's come after them, not between them. A paragraph pasted into no
@@ -810,7 +835,38 @@ export function Composer({placeholder, onSend, disabled, waits, wordsOnly, lost,
       for (const k of kinds) window.removeEventListener(k, did, {capture: true})
     }
   }, [])
-  const idle = () => !busy.current && !finding() && document.hasFocus() && document.activeElement === document.body && !window.matchMedia('(pointer: coarse)').matches
+  const idle = () => !busy.current && !finding() && document.hasFocus() && document.activeElement === document.body && window.getSelection()?.isCollapsed !== false && !window.matchMedia('(pointer: coarse)').matches
+  // The document's own script gave the box the focus back already, if the window was in front (typing-on.ts). If not, it comes as the window does.
+  const returns = useRef(false)
+  useLayoutEffect(() => {
+    const el = box.current
+    if (!el || !writing || document.activeElement === el || given(el)) return
+    const back = () => {
+      returns.current = false
+      if (el.closest('[inert]') || document.querySelector('[role=dialog]:not(.preview), [role=menu], [role=listbox]')) return
+      if (!idle()) return
+      toEnd(el)
+      if (writing.tail) inLastLine(el)
+    }
+    if (document.hasFocus()) return back()
+    returns.current = true
+    window.addEventListener('focus', back, {once: true})
+    return () => window.removeEventListener('focus', back)
+  }, [])
+  useEffect(() => {
+    if (wordsOnly || !historyKey) return
+    // Loaded again before its draft was in it: what the page before left holds still.
+    const went = () => void (awaits.current || leaves(historyKey, box.current && (document.activeElement === box.current || returns.current) ? box.current.innerText : null))
+    window.addEventListener('pagehide', went)
+    const over = setTimeout(() => {
+      awaits.current = false
+      used()
+    }, DRAFT_MS)
+    return () => {
+      window.removeEventListener('pagehide', went)
+      clearTimeout(over)
+    }
+  }, [])
   // Why Enter sent nothing, while it is so; and then, if all in the box is as it was, that it can go now: nothing goes by itself.
   // An empty line: it would not go yet, and the line waits for that.
   const [quiet, setQuiet] = useState<{line: string | null; now: () => string | null} | null>(null)
@@ -867,6 +923,7 @@ export function Composer({placeholder, onSend, disabled, waits, wordsOnly, lost,
   }
   const submit = async () => {
     const el = box.current
+    if (awaits.current) return // the first half of it is not here yet
     if (el && onSend && !disabled && (read(el) || held.current) && stays?.()) return sayStays()
     stopVoice('abort')
     if (disabled && waits && el && (read(el) || pictures.length || files.length)) setNote(waits)
@@ -972,11 +1029,12 @@ export function Composer({placeholder, onSend, disabled, waits, wordsOnly, lost,
           dangerouslySetInnerHTML={OWN_INSIDE}
           suppressHydrationWarning
           spellCheck={spellCheck === false ? false : undefined}
+          data-bot={historyKey || undefined}
           data-placeholder={placeholder}
           onInput={(e) => {
             const el = e.currentTarget
             // An emptied box keeps a stray <br>: clear it so the placeholder comes back.
-            if (!el.innerText.trim()) el.replaceChildren()
+            if (!el.innerText.trim() && !awaits.current) el.replaceChildren()
             typedSince.current = true
             setDraft(!!el.innerText.trim())
             setWords(read(el))
@@ -1033,7 +1091,7 @@ export function Composer({placeholder, onSend, disabled, waits, wordsOnly, lost,
             // Up in an empty box with nothing waiting brings back the last sent words, caret at the end;
             // Up again goes to the one sent before, Down to a newer one and past the newest to an empty
             // box, as a shell's history does. A box holding other words moves the caret as before.
-            if ((e.key === 'ArrowUp' || e.key === 'ArrowDown') && !e.shiftKey && !e.metaKey && !e.ctrlKey && !e.altKey && !e.nativeEvent.isComposing && !recognizer.current &&
+            if ((e.key === 'ArrowUp' || e.key === 'ArrowDown') && !e.shiftKey && !e.metaKey && !e.ctrlKey && !e.altKey && !e.nativeEvent.isComposing && !recognizer.current && !awaits.current &&
               !pictures.length && !files.length) {
               const el = e.currentTarget
               const list = sentList(historyKey)

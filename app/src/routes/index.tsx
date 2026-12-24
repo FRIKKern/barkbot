@@ -385,6 +385,7 @@ function Home({opened, openBox, onReturn, chat, described, previews, previewTime
   // page is up (the server has no storage): what this browser kept for the bot, and messages that came back unsent.
   const [start] = useState(() => kept ?? draft)
   const [stored, setStored] = useState<ComposerDraft>()
+  const [looked, setLooked] = useState(false) // what was kept is found, or there was none
   const holdsId = useRef(start?.id ?? '')
   useEffect(() => {
     let gone = false
@@ -395,6 +396,7 @@ function Home({opened, openBox, onReturn, chat, described, previews, previewTime
         holdsId.current = found.id
         setStored(asStart(found))
       }
+      setLooked(true)
       draftKept.placed(chat.botId, LINES)
       // Last, and after a while: a box that opens with unsent messages reads their notes, and a read waits for a write before it.
       quiet = setTimeout(() => void pruneTries(), QUIET_MS)
@@ -1021,7 +1023,7 @@ function Home({opened, openBox, onReturn, chat, described, previews, previewTime
           </div>
         )
       }
-      composer={<Composer stays={stays} lost={lost} sentToo={(id, line) => outbox.sentToo(chat.botId, id, line)} placeholder={placeholderFor(name, convo.ask)} onSend={(text, pictures, files, at) => send({id: at.id, text, pictures, files}, at)} disabled={!chat.host || !!waiting || leaving} waits={waits} start={start} restored={stored} onRestored={() => draftKept.drawn(chat.botId)} onBox={(box) => (openBox.current = box && {botId: chat.botId, box})} onDraft={(d) => onDraft(chat.botId, d)} onHolds={holds} onLook={setLook} historyKey={chat.botId} beside={beside} sendWithCmd={prefs.sendWithCmdEnter} spellCheck={prefs.spellCheck} lang={languageTags[voice.language]} onVoiceChat={toggleVoiceChat} voiceChat={voiceChat} />}
+      composer={<Composer stays={stays} lost={lost} sentToo={(id, line) => outbox.sentToo(chat.botId, id, line)} placeholder={placeholderFor(name, convo.ask)} onSend={(text, pictures, files, at) => send({id: at.id, text, pictures, files}, at)} disabled={!chat.host || !!waiting || leaving} waits={waits} start={start} restored={stored} onRestored={() => draftKept.drawn(chat.botId)} looked={looked} onBox={(box) => (openBox.current = box && {botId: chat.botId, box})} onDraft={(d) => onDraft(chat.botId, d)} onHolds={holds} onLook={setLook} historyKey={chat.botId} beside={beside} sendWithCmd={prefs.sendWithCmdEnter} spellCheck={prefs.spellCheck} lang={languageTags[voice.language]} onVoiceChat={toggleVoiceChat} voiceChat={voiceChat} />}
     />
     </ComposerSettings.Provider>
   )

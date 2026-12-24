@@ -55,6 +55,7 @@ export async function keepWordsBack(rule) {
       ['a click', async () => { await mouse('mousePressed', { button: 'left', clickCount: 1 }); await mouse('mouseReleased', { button: 'left', clickCount: 1 }); }],
       ['a key', () => key('ArrowUp')],
       ['a scroll', () => mouse('mouseWheel', { deltaX: 0, deltaY: -60 })]]) {
+      await ev(() => document.activeElement?.blur()); // who was in the box as the page went is in it again (type-early.mjs)
       await reloadNow(first);
       const early = (await state()).prompt;
       await act(); await wait(100);
