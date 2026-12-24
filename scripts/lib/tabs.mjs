@@ -156,7 +156,11 @@ export async function writer(bot = 'ada', old = false, ses) {
   const now = (m, text, files, line = m.box.line) => { const b = {...empty(), text, files}; m.box = has(b) ? {...b, id: o.newId(), line: (line && beside(line)) || undefined} : empty(); hold(m) }
   const putBack = (m, h, line) => { if (has(m.box)) now(m, [h.text, m.box.text].filter(Boolean).join('\n'), [...h.files, ...m.box.files], [line, m.box.line].find(o.mayHaveGone) ?? line); else { m.box = {...h, line}; hold(m) } }
   const leave = (id) => { o.letGo(id); d.letGo(id); for (const b of Object.keys(drafts)) if (drafts[b].id === id) delete drafts[b]; if (t.m.box.id === id) t.m.box = empty() }
-  t.onstorage = (e) => { const id = o.goingIn(e) ?? notes.takenIn(e); if (id) leave(id); t.heardOf?.(e) }
+  /** Files that another tab's message took with it leave the open box (Composer.tsx `part`), and what this tab keeps of its other bots. */
+  const part = () => { const its = d.wentWith?.(t.m.bot), b = its && t.m.box; if (!b) return; const not = (all) => all.filter((x) => !its.files.includes(x.id)), next = {...b, pictures: not(b.pictures), files: not(b.files), line: (its.line && b.line && beside(o.noDoubt(b.line) ?? '')) || (its.line ? undefined : b.line)}
+    if (next.pictures.length + next.files.length !== b.pictures.length + b.files.length) next.id = o.newId(); else if (next.line === b.line) return
+    t.m.box = has(next) || next.pictures.length ? next : empty(); hold(t.m) }
+  t.onstorage = (e) => { const id = o.goingIn(e) ?? notes.takenIn(e); if (id) { leave(id); part(); for (const [b, x] of d.wentAway?.(t.m.bot, LINES) ?? []) if (has(x)) drafts[b] = {...x}; else delete drafts[b] } t.heardOf?.(e) }
   t.drafts = drafts
   /** What the box says of the words in it that may have gone, whoever wrote them there (Composer.tsx `lost`). */
   t.lost = (bot, b) => (o.lost?.(bot, `s-${bot}`, o.hadOf(b.text, b.files), []) ? EARLIER : '')
@@ -172,6 +176,7 @@ export async function writer(bot = 'ada', old = false, ses) {
     if (!drawn) return d.placed(bot, LINES)
     if (found && has(m.box)) { const b = m.box; const parts = found.pieces ?? [{text: found.text}], later = b.text === (start?.text ?? '') ? parts.filter((p) => p.after) : []; m.box = {...empty(), id: o.newId(), text: [...parts.filter((p) => !later.includes(p)).map((p) => p.text), b.text, ...later.map((p) => p.text)].filter(Boolean).join('\n'), files: [...found.files, ...b.files], line: found.line ?? b.line }; d.placed(bot, LINES); d.drawn?.(bot); await sleep(); hold(m) }
     else { if (found) m.box = {id: found.id, text: found.text, pictures: found.pictures, files: found.files, line: found.line}; d.placed(bot, LINES); d.drawn?.(bot) }
+    part() // taken while it was read and drawn
   }
   /** Files are picked, as Composer.tsx `take`: the line asks for them no more. */
   t.write = (text, files = t.m.box.files) => { const {box} = t.m; now(t.m, text, files, files.filter((f) => !box.files.some((x) => x.id === f.id)).reduce((line, f) => (o.addedAgain ? o.addedAgain(line, f.name) : line), box.line) ?? null) }

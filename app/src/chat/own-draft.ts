@@ -23,11 +23,13 @@ export const lessIfFull = <T extends {bases?: Base[]}>(o: T): T[] => {
   const words = wordsOf(o.bases ?? [])
   return words.length === (o.bases?.length ?? 0) ? [o] : [o, {...o, bases: words.length ? words : undefined}]
 }
+export type By = [message: string, files: string[]]
 /** `over`: the messages that came back to that box and stand in this, by their ids. `at`: when a person last wrote in it: opened, loaded again
  *  or joined with another it is as old as it was. `cuts`: of one joined of several and not changed since, when each was written and its length.
  *  `doubt`: `line` is of its page's messages on their way, whose files stand in it till the store has moved them (draft-kept.ts write), and what else stands in it may have gone too.
+ *  `with`: which message each of those files is with, by its id (also in the row of a tab that shows them): once that is taken they went, and so did the doubt.
  *  `beat`: when its page kept it, and `left`: its page said that it goes, both only in a browser without locks (outbox.ts). `older`: a later version of it was sent, or emptied, in another tab. */
-export type Own = {botId: string; page: string; id: string; text: string; items: {id: string; name: string}[]; line?: string; doubt?: true; at: number; cuts?: [at: number, n: number][]; beat?: number; left?: true; bases?: Base[]; over?: string[]; older?: How}
+export type Own = {botId: string; page: string; id: string; text: string; items: {id: string; name: string}[]; line?: string; doubt?: true; with?: By[]; at: number; cuts?: [at: number, n: number][]; beat?: number; left?: true; bases?: Base[]; over?: string[]; older?: How}
 const PREFIX = 'barkbot.own.'
 const keyOf = (o: Pick<Own, 'botId' | 'page'>) => `${PREFIX}${o.botId}.${o.page}`
 // What another tab says of a row, beside it and never in it: a tab may write a letter more in the same moment, and that stays. It is of

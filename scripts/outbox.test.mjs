@@ -878,12 +878,12 @@ test('a picture only another conversation has does not go to this one: the line 
   const a = await page(); await a.start();
   const o = a.enter(ADA, { ...held('what is it', [P]), id: a.newId() }, 0, true); o.session = S; a.save(o); await tick(); a.outboxBack(o, 'not sent');
   const box = await (await page()).start(null);
-  assert.deepEqual([what(box), /add again: cat\.png/.test(box.line)], ['what is it||', true]);
+  assert.deepEqual([what(box), /^[^:]*Left in its own conversation: cat\.png\.$/.test(box.line)], ['what is it||', true]);
   fresh();
   const b = await page(); await b.start(); await b.type(held('and this', [P, pic('p')]));
   assert.deepEqual(what(await (await page()).start(S)), 'and this|mine,p|');
   const draft = await (await page()).start('another');
-  assert.deepEqual([what(draft), /add again: cat\.png/.test(draft.line)], ['and this|p|', true]);
+  assert.deepEqual([what(draft), /^[^:]*Left in its own conversation: cat\.png\.$/.test(draft.line)], ['and this|p|', true]);
 });
 
 /** One message in the boxes of two tabs. `first`: what its first try comes to. */
