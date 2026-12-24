@@ -40,7 +40,7 @@ export const CORE = ['print-all', 'voice-chat', 'speak-links', 'panel-narrow', '
 
 // Files every rule depends on: a change here runs them all. Paths, or directories ending in /.
 export const SHARED = [
-  'app/package.json', 'app/pnpm-lock.yaml', 'app/vite.config.ts', 'app/tsconfig.json',
+  'app/package.json', 'app/pnpm-lock.yaml', 'app/vite.config.ts', 'app/running-build.ts', 'app/tsconfig.json',
   'app/src/router.tsx', 'app/src/routeTree.gen.ts', 'app/src/routes/__root.tsx', 'app/src/routes/gate.$state.tsx',
   'app/src/components/Shell.tsx', 'app/src/styles.css', 'app/src/styles/base.css', 'app/src/styles/light.css',
   'app/src/gate/behaviour.tsx', 'app/src/gate/scenes.ts',
