@@ -2,9 +2,12 @@
 // conversation, when, and a hash of what it said, never the words. Written before the message goes, whoever sent it (a box,
 // the picture viewer, Send again). It answers two questions: has this message been taken (another tab holding the same one
 // lets go of it), and could a stored row be some other message's (outbox.ts `sure`). Older than a day it is gone.
-type Note = {s: string; at: number; h: string; ok?: 1; old?: 1}
+// `of`: the boxes it was written in (own-draft.ts thread), and `just`: a hash of its words and files, for a tab that shows an older version of it, or just it.
+type Of = [id: string, to?: number][]
+type Note = {s: string; at: number; h: string; ok?: 1; old?: 1; of?: Of; just?: string}
 const PREFIX = 'barkbot.went.'
 const DAY_MS = 24 * 3600 * 1000
+const from = new Map<string, Pick<Note, 'of' | 'just'>>()
 const here = new Map<string, Note>() // blocked or full storage: for the page's life
 
 /** A short hash (cyrb53) of words or a file's data. */
@@ -32,8 +35,9 @@ const read = (id: string): Note | null => {
 }
 const write = (id: string, n: Note) => {
   here.set(id, n)
-  try {
-    window.localStorage.setItem(PREFIX + id, JSON.stringify(n))
+  // With no room for all of it: without what is said for other tabs.
+  for (const x of n.of ? [n, {...n, of: undefined, just: undefined}] : [n]) try {
+    return window.localStorage.setItem(PREFIX + id, JSON.stringify(x))
   } catch {}
 }
 const all = (): [string, Note][] => {
@@ -48,7 +52,7 @@ const all = (): [string, Note][] => {
 export function note(id: string, session: string, text: string, refs: string[]) {
   prune()
   const was = read(id)
-  write(id, {s: session, at: was?.at ?? Date.now(), h: bodyOf(text, refs)})
+  write(id, {s: session, at: was?.at ?? Date.now(), h: bodyOf(text, refs), ...from.get(id)})
 }
 /** Known for sure not to have gone. */
 export function unnote(id: string) {
@@ -60,6 +64,16 @@ export function unnote(id: string) {
 /** Barkpark has it. */
 export const took = (id: string) => write(id, {...(read(id) ?? {s: '', at: Date.now(), h: ''}), ok: 1})
 export const taken = (id: string) => !!read(id)?.ok
+/** The boxes this message was written in: noted with it as it goes. */
+export const writtenFrom = (id: string, of: {id: string; to?: number}[], just: string) => void from.set(id, {of: of.map(({id, to}) => (to ? [id, to] : [id])), just})
+/** The messages that were taken, with the boxes they were written in. */
+export const tookAll = () => all().flatMap(([id, n]) => (n.ok ? [{id, at: n.at, of: n.of ?? [], just: n.just}] : []))
+/** A full store: what those that were taken say of their boxes goes, before any words do. Answers whether there was any. */
+export function lighten(): boolean {
+  const all = tookAll().filter((x) => x.just)
+  for (const {id} of all) write(id, {...read(id)!, of: undefined, just: undefined})
+  return all.length > 0
+}
 export const noted = (id: string) => !!read(id)
 /** When it was first sent, if it was. */
 export const notedAt = (id: string) => read(id)?.at

@@ -2,10 +2,27 @@
 // words, id and line are one write, so what a person has written in one tab stays whatever another writes. It is there for as long
 // as the box holds something. A page that is gone leaves its rows: they come into the box the next time their bot is opened
 // (draft-kept.ts load). The draft all tabs share (drafts.ts) is what a tab with nothing of its own begins with.
-import {hashOf} from './sent-notes'
+import {hashOf, lighten} from './sent-notes'
 
 /** What a draft began from: a draft or message read from what the browser keeps, by its id, and its words as length and hash. */
-export type Base = {id: string; n: number; h: string}
+export type Base = {id: string; n: number; h: string; to?: number}
+// A box from its first letter till it is sent or emptied, by an id of its own (`thread`): a Base with no words (`h` is empty). It goes with the draft
+// wherever its other bases go, so what is sent tells which box it was written in, and a tab that only showed a draft of that box knows
+// that a later one went (outbox.ts sentToo). A box goes on in one page only, and `n` is that page's: copied as it is by a BarkBot from before,
+// into a row of another page, it says nothing. `to`: written on from there in another tab: it holds that box's drafts up to that time, not what came later.
+const ofPage = (page: string) => -parseInt(page.slice(0, 4), 16) // below 0: no words are so many
+export const thread = (id: string, page: string): Base => ({id: id.slice(0, 8), n: ofPage(page), h: ''})
+export const goesOn = (b: Base, page: string) => !b.h && b.to === undefined && b.n === ofPage(page)
+/** Without its boxes: joined of several, or not known to be of one, it is a box of its own from there, so no tab that shows a draft of theirs is told of it. */
+export const wordsOf = (all: Base[]) => all.filter((b) => b.h)
+/** What this began from, for a box that is filled with it: its own box goes on in `next`, if its page is known to be gone. Else that may write on there, and this is of it only up to here. */
+export const passed = (o: {at: number; page: string; bases?: Base[]}, next?: string) =>
+  (o.bases ?? []).flatMap((b): Base[] => (b.h || b.to !== undefined ? [b] : !goesOn(b, o.page) ? [] : [next ? thread(b.id, next) : {id: b.id, n: 0, h: '', to: o.at}]))
+/** With no room for all of it, its words come before what other tabs are told: it, and then the same without its boxes. */
+export const lessIfFull = <T extends {bases?: Base[]}>(o: T): T[] => {
+  const words = wordsOf(o.bases ?? [])
+  return words.length === (o.bases?.length ?? 0) ? [o] : [o, {...o, bases: words.length ? words : undefined}]
+}
 /** `over`: the messages that came back to that box and stand in this, by their ids. `at`: when a person last wrote in it: opened, loaded again
  *  or joined with another it is as old as it was. `cuts`: of one joined of several and not changed since, when each was written and its length.
  *  `beat`: when its page kept it, and `left`: its page said that it goes, both only in a browser without locks (outbox.ts). `older`: a later version of it was sent, or emptied, in another tab. */
@@ -87,6 +104,8 @@ type What = {id: string; text: string; items: {id: string}[]}
 const sameIds = (a: {id: string}[], b: {id: string}[]) => a.length === b.length && a.every((x) => b.some((y) => y.id === x.id))
 /** Whether this copy is just what that was, words and files. */
 export const exactly = (o: What, was: What) => o.text === was.text && sameIds(o.items, was.items)
+/** The same as one hash, for what is kept with no words. */
+export const justOf = (o: Omit<What, 'id'>) => hashOf(o.text + JSON.stringify(o.items.map((i) => i.id).sort()))
 /** This draft was sent and taken, or its box was emptied, in `page`. Another tab's copy of it goes only if it is exactly that; one that it
  *  began from, and that is something else, stays as an older version. One that its person has changed since has another id: nothing is said
  *  of it. Nor of words that were written twice, not read from the other tab. Answers the files that so are in no tab's box, and what there was
@@ -125,13 +144,21 @@ export function remove(o: Pick<Own, 'botId' | 'page'>) {
 }
 /** Answers whether the browser has it. If not, it has no older one either: the shared draft may have what this one says. */
 export function keep(o: Own): boolean {
-  try {
-    window.localStorage.setItem(keyOf(o), JSON.stringify(o))
-    return true
-  } catch {
-    remove(o)
-    return false
+  const set = (x: Own) => {
+    try {
+      window.localStorage.setItem(keyOf(x), JSON.stringify(x))
+      return true
+    } catch {
+      return false
+    }
   }
+  if (lessIfFull(o).some(set)) return true
+  // This page's rows of other bots give theirs up as well, and the notes.
+  lighten()
+  for (const x of rows()) if (x.page === o.page && x.botId !== o.botId && lessIfFull(x)[1]) set(lessIfFull(x)[1])
+  if (set(lessIfFull(o).at(-1)!)) return true
+  remove(o)
+  return false
 }
 /** This message is kept as one that was sent, or it went: no tab's draft is it any more. */
 export function forget(botId: string, id: string, page: string) {
