@@ -1,8 +1,8 @@
 // The line over the message box, where two or more things are to be said at once (app/src/chat/outbox.ts): every reason stays, nothing is said twice, and
 // the order is the same: what became of these words and why, what was not kept, what other tabs did, and last to look in the conversation.
 import assert from 'node:assert/strict';
-import {readdirSync, readFileSync} from 'node:fs';
 import {test} from 'node:test';
+import {SAID} from './lib/app-lines.mjs';
 import {W, tab, writer, sleep, tick, reset, close} from './lib/tabs.mjs';
 
 const {o, conv} = await tab();
@@ -53,26 +53,43 @@ for (const [what, got, line] of PAIRS) test(`${what}: "${line}"`, () => {
   assert.equal(times(own, 'ook in the conversation'), /may have been sent[.:]/.test(line) ? 1 : 0, own);
   assert.equal(o.asWritten(own), own);
 });
+test('a file whose name begins with the words that say what was not kept: its name is said, whole and once', () => {
+  const ODD = 'Not kept, so add again: one.txt', line = `${NOT}${o.missing([ODD])}`;
+  assert.equal(o.asOne([line]), `${NOT} Not kept, so add again: ${ODD}.`);
+  assert.equal(o.asOne([line, line]), `${NOT} Not kept, so add again: ${ODD}.`);
+  const all = `${NOT} ${NONE}. Not kept, so add again: ${ODD}, two.txt. ${THEN}`, got = o.asOne([line, `${NONE}${LOOK}${o.missing(['two.txt'])}`]);
+  assert.equal(got, all); assert.equal(o.asOne([got]), all, 'read again');
+  assert.equal(o.asOne([o.missing([ODD, 'two.txt', ODD]).trim()]), `Not kept, so add again: ${ODD}, two.txt, ${ODD}.`, 'two files of one name');
+});
 // Every line of the app that says that something was not sent, as it stands in the source: a reason, one sentence, and after it only what ADVICE knows.
-const files = (dir) => readdirSync(dir, {withFileTypes: true}).flatMap((f) => (f.isDirectory() ? files(new URL(`${f.name}/`, dir)) : /\.tsx?$/.test(f.name) ? [new URL(f.name, dir)] : []));
-const strings = (source) => [...source.matchAll(/\/\*[^]*?\*\/|(?<![:'"`\w])\/\/[^\n]*|'((?:[^'\\\n]|\\.)*)'|"((?:[^"\\\n]|\\.)*)"|`((?:[^`\\]|\\.)*)`/g)].flatMap(([, a, b, c]) => a ?? b ?? c ?? []).map((x) => x.replace(/\\(.)/g, '$1'));
 const without = (line) => o.ADVICE.reduce((l, [advice]) => l.replaceAll(advice, ''), line).trim();
 const asks = (line) => /\b(send|sending|resend|enter|try|retry)\b[^.]*\b(again|once more|now|anew)\b|\bresend\b|\bsend\b[^.]*\balone\b/i.test(without(line));
 const UNSENT = /not sent|nothing was sent|not gone yet|nothing was done with it|not taken|cannot take/, DOUBT = '${MAY_HAVE_GONE}';
 /** What is wrong with a line that says that something was not sent, or null. */
 const wrong = (line) => (line.includes(DOUBT) ? null : asks(line) ? 'asks to send again' : /[.!?] +\S/.test(without(line).replace(/\$\{(?:[^{}]|\{[^}]*\})*\}/g, 'x').replace(/\([^)]*\)/g, '')) ? 'says more than its reason' : null);
-const LINES = files(new URL('../app/src/', import.meta.url)).flatMap((f) => strings(readFileSync(f, 'utf8'))).filter((l) => UNSENT.test(l) && / /.test(l));
+const LINES = SAID.map(({line}) => line).filter((l) => UNSENT.test(l));
 test('no line of the app that says that something was not sent has an advice that is not known', () => {
   assert.ok(LINES.length >= 14, `${LINES.length} found`);
   for (const l of LINES) assert.equal(wrong(l), null, l);
-  for (const [advice] of o.ADVICE) assert.ok(LINES.some((l) => l.includes(advice)), `no line says: ${advice}`);
+  for (const [advice] of o.ADVICE) assert.ok(SAID.some(({name, line}) => name !== 'chat/outbox.ts' && line.includes(advice)), `no line says: ${advice}`);
   // Controls: a new one is found, whatever its words.
   for (const more of ['Send it again tomorrow.', 'Wait a little, then send it once more.', 'Press Enter now.', 'Have another go.']) assert.ok(wrong(`This message was not sent: \${why}. ${more}`), more);
+});
+// The quiet line and the conversation's too: «Press Send again» alone is of a button of its own, for the message before.
+test('no line of the app asks for the words in the box to be sent in a way that is not known', () => {
+  const send = (l) => /\bsend\b[^.]*\b(again|after|now|later|then)\b|\benter again\b/i.test(without(l.replace(/\$\{(?:[^{}]|\{[^}]*\})*\}/g, 'x')));
+  assert.deepEqual([...new Set(SAID.map(({line}) => line).filter(send))], ['Press Send again after.']);
+  for (const more of ['Ada is done. Send this now.', 'Then send it after a while.', 'Press Enter again.']) assert.ok(send(more), more); // controls
 });
 test('each of them, beside «look in the conversation»: its reason stays, and nothing asks to send again', () => {
   for (const l of LINES.filter((x) => !x.includes(DOUBT))) for (const got of [both(l, o.LATER), o.asOne([l, `${EARLIER}${LOOK}`]), o.asOne([`${EARLIER}${LOOK}`, l]), o.doubted({doubt: true}, l, `${EARLIER}${LOOK}`, (x) => x)]) {
     assert.ok(got.startsWith(without(l)), got); assert.ok(!o.ADVICE.some(([advice]) => got.includes(advice)), got); assert.equal(times(got, 'ook in the conversation'), 1, got);
   }
+});
+test('in another place on the page, while the line over the box says to look: the same reason, and nothing that asks to send again', () => {
+  for (const l of LINES.filter((x) => !x.includes(DOUBT))) { const got = o.unasked(l); assert.ok(got.startsWith(without(l)), got); assert.ok(!o.ADVICE.some(([advice]) => got.includes(advice)), got); assert.equal(o.unasked(got), got); }
+  assert.deepEqual([o.unasked('Send it again.'), o.unasked('Ada is still answering. Send this after.')], ['', 'Ada is still answering.']);
+  for (const [, got, line] of PAIRS) assert.equal(o.looks(got), times(line, 'ook in the conversation') > 0, line);
 });
 test('the words of the page itself are those of this table', () => {
   assert.deepEqual([conv.NO_ANSWER, conv.NO_ANSWER_SAFE, o.missing(['one.txt', 'two.txt'])], [`${NONE}${LOOK}`, `${NONE}${SAFE}`, ` ${FILES}`]);

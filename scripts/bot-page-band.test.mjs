@@ -250,7 +250,7 @@ async function drawn(t, bot) {
   t.after(() => hooks.deregister());
   const [{ BotPage }, { createElement }, { renderToStaticMarkup }] = [await import(`${here}BotPage.tsx`), (await import(at('react'))).default, (await import(at('react-dom/server'))).default];
   const html = renderToStaticMarkup(createElement(BotPage, { name: 'A bot', bot: { id: 'a', name: 'A bot', ...bot } }));
-  return { page: /<section[^>]*>/.exec(html)[0], band: /<div class="bot-page-band"[^>]*>/.exec(html)[0], picture: /data-picture="(\w+)"/.exec(html)[1] };
+  return { html, page: /<section[^>]*>/.exec(html)[0], band: /<div class="bot-page-band"[^>]*>/.exec(html)[0], picture: /data-picture="(\w+)"/.exec(html)[1] };
 }
 test('Amber\'s and Yellow\'s tones go to the bots in those colours, and to no other', async (t) => {
   for (const main of [false, true]) for (const [word] of colours) {
@@ -274,6 +274,31 @@ test('the Main Bot\'s drawing is in the Labrador\'s colour while the Labrador ha
     assert.equal(picture, pictureOf('a', bot.main).name);
     assert.equal(/--bot:/.test(page), !!bot.colour, JSON.stringify(bot));
   }
+});
+
+test('each picture is drawn as it is reckoned here: the moon and its light where the picture has them, and the near hills in the land\'s own tone', async (t) => {
+  for (const [i, picture] of PICTURES.entries()) {
+    const { moon, ridges, name } = picture, id = Array.from({ length: 200 }, (_, k) => `${k}`).find((k) => pictureOf(k) === picture);
+    const { html, picture: got } = await drawn(t, i ? { id } : { main: true });
+    assert.equal(got, name);
+    const tag = (head) => { const all = html.match(new RegExp(`<${head}[^>]*>`, 'g')); assert.equal(all?.length, 1, `${name}: ${head}`); return (what) => new RegExp(` ${what}="([^"]*)"`).exec(all[0])?.[1]; };
+    const [disc, face, glow] = [tag('circle'), tag('radialGradient id="bot-page-moon"'), tag('radialGradient id="bot-page-glow"')];
+    for (const [what, its, r] of [['the moon', disc, moon.r], ['its face', face, moon.r], ['its light', glow, moon.glow]]) assert.deepEqual([its('cx'), its('cy'), its('r')].map(Number), [moon.x, moon.y, r], `${name}: ${what}`);
+    assert.equal(disc('fill'), 'url(#bot-page-moon)');
+    for (const k of ridges.keys()) {
+      const stops = new RegExp(`<linearGradient id="bot-page-hill-${k + 1}"[^>]*>(.*?)</linearGradient>`).exec(html)[1];
+      assert.deepEqual([...stops.matchAll(/stop-color:color-mix\(in srgb, var\(--(\w+)\) var\(--([\w-]+)\), var\(--bg\)\)/g)].map(([, tone, part]) => [tone, part]), ['hill', 'foot'].map((x) => [k ? 'land' : 'tone', `${x}-${k + 1}`]), `${name}, hill ${k + 1}`);
+    }
+  }
+});
+
+test('at night the near hills of Amber are red, and Yellow\'s a warm red-brown: a land of its own, redder and darker than the sky\'s tone', () => {
+  for (const [tone, land] of [['amber', 'rgb(176 62 36)'], ['yellow', 'rgb(150 70 16)']]) {
+    const its = ownNight(tone), [sky, near] = [its.tone, its.land].map(rgb);
+    assert.equal(its.land, land); // chosen by eye: a change of it is looked at first
+    assert.ok(near[1] / near[0] <= sky[1] / sky[0] - 0.1 && lum(near) < lum(sky), `${tone}: ${near} beside ${sky}`);
+  }
+  assert.equal(THEMES.dark.land, 'var(--tone)'); // all the others'
 });
 
 test('Amber\'s dusk is orange and Yellow\'s gold, neither olive nor brown, and by day their sun is seen', () => {
