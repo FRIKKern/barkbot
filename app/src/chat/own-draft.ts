@@ -160,6 +160,17 @@ export function keep(o: Own): boolean {
   remove(o)
   return false
 }
+/** Its row, moved to stand as `to`: written there first, and where there is no room for both, taken away first if the browser still takes a write. Else it stays where it is. */
+export function move(o: Own, to: Own) {
+  if (keep(to)) return remove(o)
+  try {
+    const k = keyOf(o)
+    window.localStorage.setItem(k, window.localStorage.getItem(k)!)
+  } catch {
+    return
+  }
+  remove(o), keep(to) || keep(o)
+}
 /** This message is kept as one that was sent, or it went: no tab's draft is it any more. */
 export function forget(botId: string, id: string, page: string) {
   for (const o of rows(botId)) if (o.id === id) o.page === page ? remove(o) : sayOf(botId, o.page, id, 'gone')
