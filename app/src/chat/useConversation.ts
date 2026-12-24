@@ -808,7 +808,7 @@ export function useConversation(sessionId: string | null, transport: Transport =
     let short = false // and it did not end well
     let unsure = false // its answer so far is on the page, and nothing has said yet that it ended well: when the bot is idle, the rows are read once more
     const atWork = () => bot.current !== null && bot.current !== 'idle' // or called unknown
-    let lives = false // a message got no turn of its own, so one runs: only idle ends it
+    let lives = false // a message got no turn of its own, so one runs, and the bot is called unknown for that: till it is said to work again, or is idle
     // The person's messages whose rows come before the answer: those on the page not stored yet,
     // and how many are not on it (another tab's, and those of turns begun and ended unheard).
     let mine: {key: string; words: string; came?: true}[] = []
@@ -946,11 +946,13 @@ export function useConversation(sessionId: string | null, transport: Transport =
         if (idled && lost) owed++, (answer = false)
         else if (idled && started) more++
         else if (lost && started) (done = false), clearTimeout(late), (late = undefined) // that was the state before this turn: the fleet was a little behind
+        if (idled) lives = false // the next unknown is another: the turn may have failed
         idled = false
         works = true
         another()
         missed = opened > 0 && (!up || lost)
       } else if (over(s)) {
+        if (s === 'idle') lives = false // that turn is over: it says nothing of the next
         // Of a turn not yet said Working, idle is an older word (the state as the page opened, or the turn before's end):
         // counted as this turn's end, its own Working is taken for one more turn, whose answer never comes, and nobody says "replied".
         idled = works || !started

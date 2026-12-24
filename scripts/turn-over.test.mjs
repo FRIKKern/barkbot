@@ -183,6 +183,29 @@ test('a card is answered after a drop in which the page took its turn for over: 
   const v = p.pass(30_000);
   assert.deepEqual([p.status(v), v.error, heldBy(v.turn())], ['Ada is working', null, 'bot']);
 });
+test('a message gets no turn of its own, and the turn that lives works on and fails in the next drop: its line goes, and the page says it may have stopped', async (t) => {
+  const p = await page(t); p.open(); p.begin(); p.drop(); p.pass(500); p.open(); p.pass(1000);
+  p.say('error', NONE); p.h.fleet('unknown'); p.drop();
+  p.h.fleet('working'); p.pass(500); p.keep('assistant', 'Half of'); p.h.fleet('unknown'); p.pass(500); p.open();
+  assert.equal(p.pass(5000).working, null);
+  p.h.view().dismiss();
+  const v = p.pass(20_000);
+  assert.deepEqual([v.working, v.error, p.said(v)], [null, p.STOPPED_AWAY, ['> Tidy', 'Half of']]);
+});
+test('the same, but it ends well in that drop, and the next turn fails in it: the line goes', async (t) => {
+  const p = await page(t); p.open(); p.begin(); p.drop(); p.pass(500); p.open(); p.pass(1000);
+  p.say('error', NONE); p.h.fleet('unknown'); p.drop(); p.pass(200);
+  p.keep('assistant', 'All tidy.'); p.h.fleet('idle'); p.pass(200);
+  p.keep('user', 'From the phone'); p.h.fleet('working'); p.pass(200); p.keep('assistant', 'Half of'); p.h.fleet('unknown'); p.pass(500); p.open();
+  const v = p.pass(20_000);
+  assert.deepEqual([v.working, p.said(v)], [null, ['> Tidy', 'All tidy.', '> From the phone', 'Half of']]);
+});
+test('a message gets no turn of its own, and what is said of the bot comes late, first that it works and then that it is unknown: the turn lives, and its line stays', async (t) => {
+  const p = await page(t); p.open(); p.say('turn_started'); p.h.view(); p.drop(); p.pass(500); p.open(); p.pass(1000);
+  p.say('error', NONE); p.h.fleet('working'); p.pass(200); p.h.fleet('unknown');
+  const v = p.pass(60_000);
+  assert.deepEqual([p.h.line(v), p.status(v)], ['', 'Ada is working']);
+});
 test('a turn ends well in a drop, and a message from the phone is stored after it; only once the stream is back is that message said to have got no turn of its own: the turn is over all the same, and its line goes', async (t) => {
   const p = await page(t); p.open(); p.begin(); p.part('Let me look.'); p.drop(); p.pass(500);
   p.keep('assistant', 'Let me look.\n\nAll of it.'); p.keep('user', 'From the phone'); p.h.fleet('idle'); p.pass(200); p.open(); p.pass(1000);
