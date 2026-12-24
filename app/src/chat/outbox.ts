@@ -610,7 +610,8 @@ export async function left(botId: string, session: string | null, lines: Lines, 
   const own = [...here.values()].filter(({out: m, words}) => m.botId === botId && !words && !kept.some((o) => o.id === m.id && o.page !== page && o.at >= m.at)).map((m) => m.out)
   const all = [...kept.filter((o) => !own.some((m) => m.id === o.id)), ...own.filter((m) => m.state === 'back')].filter((o) => {
     if (o.id === inBox || over(o)) return false
-    if (taken(o.id)) return drop(o), false
+    // It went. Another tab that is open, or on its way back, lets go of it itself: what it left beside it is read by this row (draft-kept.ts `rest`, `stored`).
+    if (taken(o.id)) return (isMine(o) || !open(o)) && drop(o), false
     if (here.get(o.id)?.out.state === 'going') return false
     if (o.state === 'going' || (o.state === 'box' && o.id !== draft)) return !open(o)
     return true
@@ -622,7 +623,7 @@ export async function left(botId: string, session: string | null, lines: Lines, 
     return !went(o.sends) || (erase(o), false)
   })
   const waiting = mine.some((o) => o.items.length) ? await readWaiting(botId) : null
-  return Promise.all(mine.map(async (out) => {
+  return (await Promise.all(mine.map(async (out): Promise<Left[]> => {
     const w = here.get(out.id)?.held ?? (out.items.length ? await readOut(out.id) : null)
     // The page may have gone before they were moved from the box's own.
     const of = <T extends {id?: string}>(a: T[] = [], b: T[] = []) => out.items.flatMap(({id}) => [...a, ...b].find((x) => x.id === id) ?? [])
@@ -636,7 +637,8 @@ export async function left(botId: string, session: string | null, lines: Lines, 
     const besides = (l: string) => withTabs(lines.beside(l), [l]) ?? ''
     const line = may && !mayHaveGone(said) ? asOne([said, lines.maybe])! : out.doubt || risk.length ? besides(said) : said
     const from = out.page
-    const shut = isMine(out) || !open(out) // asked before it is taken over: an open tab still has its files
+    const shut = isMine(out) || (!open(out) && surelyGone(out)) // asked before it is taken over: an open tab, also one that is only quiet, still has its files
+    if (!shut && !out.text && !has.length) return [] // nothing of it is here: it stays that tab's, with its line
     // A box in another open tab keeps what is its own.
     if (out.state !== 'box' || !open(out)) Object.assign(out, {page: thisPage(), was: undefined})
     const mine: Mine = here.get(out.id) ?? {out, held, words: true, files: true, told: new Map()}
@@ -644,8 +646,8 @@ export async function left(botId: string, session: string | null, lines: Lines, 
     mine.out.sends = sends
     mayBe(mine.out, held, line)
     says(mine, line)
-    return {out: mine.out, held, whole, line: olderLine(asOne([whole ? line : besides(line), there, lost]), saidOf(botId, out.id, out.id)) ?? '', from, gone: shut && !out.text && !!lost && !has.length && !away.length && w !== undefined && waiting !== undefined && !mayHaveGone(line)}
-  }))
+    return [{out: mine.out, held, whole, line: olderLine(asOne([whole ? line : besides(line), there, lost]), saidOf(botId, out.id, out.id)) ?? '', from, gone: shut && !out.text && !!lost && !has.length && !away.length && w !== undefined && waiting !== undefined && !mayHaveGone(line)}]
+  }))).flat()
 }
 
 /** What a bot's box holds once its messages come back to it beside its draft: they stand in the order they were

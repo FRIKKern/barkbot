@@ -79,7 +79,7 @@ async function one(mode, seed) {
   const again = async (t, at) => {
     if (r() < 0.5) { void press(t, pick(ENDS)); await sleep(r() * 25); }
     close(t); say(`tab ${t.n} closed`); await sleep(r() * 5);
-    const next = await (await tab(t.session, tabs.find((x) => x.open) ?? t, old())).start();
+    const next = await (await tab(t.session, tabs.find((x) => x.open) ?? t, old(), t.ses)).start(); // the same tab, with what it had for itself
     say(`tab ${next.n}${next.old ? ' (before)' : ''} opened: ${JSON.stringify(next.box.text)} ${next.box.id.slice(0, 4)} [${next.box.line ?? ''}]`);
     all.push(next);
     return (tabs[at] = next);
