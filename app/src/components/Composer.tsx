@@ -14,7 +14,7 @@ import {finding, toFind} from './toFind'
 import {addSent, sentList} from '../chat/sent-history'
 import {dictated} from '../chat/dictation-words'
 import {hush} from '../chat/speak'
-import {addedAgain, asOne, withTabs, hadOf, holds, looks, mayHaveGone, unasked, newId, next, type Draft, type Had, type Held, type Piece} from '../chat/outbox'
+import {addedAgain, asOne, noDoubt, withTabs, hadOf, holds, looks, mayHaveGone, unasked, newId, next, type Draft, type Had, type Held, type Piece} from '../chat/outbox'
 import {given, justOf, leaves, leftIn, used} from '../chat/typing-on'
 
 export type {Picture, WaitingFile} from './Attachments'
@@ -142,8 +142,9 @@ const SEND_NOW = 'You can send this now.'
 
 /** What a page may do with the open box from outside it (`onBox`); each answers whether it was done. Put unsent words back
  *  in it, where their time (`at`, as a send's) puts them, as a send of its own that failed does. Empty it, if it holds just the message `id`, which went or is another
- *  tab's now (the page keeps the browser's copy in step itself, so nothing is told). */
-export type Box = {put: (held: Held, line: string, at: number) => boolean; take: (id: string) => boolean; say: Says}
+ *  tab's now (the page keeps the browser's copy in step itself, so nothing is told). Take out the files that came from another tab with a message
+ *  that was taken (`doubt`: and say no more that they may have gone); all else stays. */
+export type Box = {put: (held: Held, line: string, at: number) => boolean; take: (id: string) => boolean; part: (files: string[], doubt: boolean) => void; say: Says}
 /** A quiet line above the box, for as long as it answers one. */
 export type Says = (line: () => string | null) => void
 
@@ -881,7 +882,7 @@ export function Composer({placeholder, onSend, disabled, waits, wordsOnly, lost,
     return () => clearInterval(t)
   }, [quiet])
   // The box as the page may reach it from outside (Box).
-  const outside = useRef<Box>({put: () => false, take: () => false, say: () => {}})
+  const outside = useRef<Box>({put: () => false, take: () => false, part: () => {}, say: () => {}})
   outside.current = {
     say: sayQuiet,
     put: (held, line, at) => {
@@ -907,11 +908,19 @@ export function Composer({placeholder, onSend, disabled, waits, wordsOnly, lost,
       say(null)
       return true
     },
+    part: (gone, doubt) => {
+      const not = <T extends {id?: string}>(now: T[]) => now.filter((x) => !gone.includes(x.id ?? ''))
+      setPictures(not)
+      setFiles(not)
+      if (!doubt) return
+      whole.current = []
+      if (saying.current) say(noDoubt(saying.current) ?? null, 'beside')
+    },
   }
   const alive = useRef(true)
   useEffect(() => {
     alive.current = true
-    onBox?.({put: (h, l, at) => outside.current.put(h, l, at), take: (which) => outside.current.take(which), say: (line) => outside.current.say(line)})
+    onBox?.({put: (h, l, at) => outside.current.put(h, l, at), take: (which) => outside.current.take(which), part: (files, doubt) => outside.current.part(files, doubt), say: (line) => outside.current.say(line)})
     return () => {
       alive.current = false
       onBox?.(null)

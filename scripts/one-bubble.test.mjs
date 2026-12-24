@@ -27,7 +27,7 @@ async function open(t, {session = 's-1'} = {}) {
   const p = await pages(t, {
     live: true, startChat: async () => ({sessionId: 's-1', startedAt: null, kept: true}), plainLine: (x) => x, renamer: settled, voiceSaver: settled, computerOnline: () => new Promise(none), took: none,
     createFileRoute: () => () => ({}), useRouter: () => ({}), useNavigate: () => none, placeholderFor: () => '', refusalReason: (e) => e.message,
-    draftKept: {letGo: none, load: nothing, placed: none, hold: nothing, moving: none, again: none, returned: none},
+    draftKept: {letGo: none, wentWith: none, wentAway: () => [], load: nothing, placed: none, hold: nothing, moving: none, again: none, returned: none},
     // As Barkpark: a message it has, sent again under its key, is answered as the first time (`replay`). `lost`: it has it, and nobody hears so.
     sendMessage: ({data}) => new Promise((ok, no) => {
       const {key} = data, again = () => (had.has(key) ? {replay: true} : (had.add(key), {}));

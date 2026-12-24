@@ -504,7 +504,7 @@ export const messages = (botId: string) => stored(botId)
 export const OTHER_TABS = 'Some of this was written in another tab.'
 export const LATER = 'A later version of this was sent. Look in the conversation before sending it.'
 const SENT_TOO = 'This was sent from another tab. Look in the conversation before sending it again.'
-const NOT_KEPT = 'Not kept, so add again: '
+const NOT_KEPT = 'Not kept, so add again: ', THERE = 'Left in its own conversation: '
 const MAY = 'may have been sent.', LOOK = 'ook in the conversation before sending it again.', SAFE = /may have been sent, but [^.]*again is safe[^.]*\./
 // One order for all that a line says: what became of these words, and why; what was not kept; what other tabs did; and last, once, to look in the
 // conversation. `its`: the line with only the first two, and no word of looking. That it is to be sent again is not said beside that it is to be looked for.
@@ -547,13 +547,16 @@ export const withTabs = (line: string | undefined, lines: (string | undefined)[]
 /** The lines of all that stands in one box, as one: each reason why something did not go, one that something may have gone, and all that was not kept. */
 export function asOne(lines: (string | false | null | undefined)[]): string | undefined {
   const all = lines.filter((l) => !!l) as string[], parts = all.map((l) => {
-    const [why, ...names] = its(l).split(NOT_KEPT) // at the first only: a file may be called so too
-    return [why, names.join(NOT_KEPT)].map((x) => x.trim())
+    const [before, ...names] = its(l).split(NOT_KEPT), [why, ...there] = before.split(THERE) // at the first only: a file may be called so too
+    return [why, names.join(NOT_KEPT), there.join(THERE)].map((x) => x.trim())
   })
   const once = (some: (string | undefined)[]) => [...new Set(some)].filter((x) => !!x) as string[]
   const doubt = parts.map(([why]) => why).filter(mayHaveGone), may = doubt.find((x) => x.includes(MAY)) ?? doubt[0], whys = once(parts.map(([why]) => (may ? noAgain(why) : why))).filter((x) => !mayHaveGone(x) && !may?.includes(x))
-  return withTabs(run([...whys, may, missing(once(parts.map(([, names]) => names.replace(/\.$/, '')))).trim()]), all)
+  const named = (which: 1 | 2) => once(parts.map((p) => p[which].replace(/\.$/, '')))
+  return withTabs(run([...whys, may, leftThere(named(2)).trim(), missing(named(1)).trim()]), all)
 }
+/** The line once what may have gone is known to have been taken, and has left the box. */
+export const noDoubt = (line?: string) => line && withTabs(its(line).replace(/(^|[.!?…] )[^.!?…]*may have been sent\./, '$1'), [line])
 /** The line of a draft or message of which another tab had a later version. */
 export const olderLine = (line: string | undefined, how?: 'sent' | 'emptied' | 'gone') => withTabs(line, [line, how === 'sent' ? LATER : how === 'emptied' ? OTHER_TABS : ''])
 /** The line over a box as it is drawn, with what other tabs have sent of just this draft since. It is not kept with the draft: what they said of it is
@@ -562,30 +565,39 @@ export function sentToo(botId: string, id: string, line: string | null): string 
   const how = id ? (sentOf(botId, thisPage(), id) ?? sentOf(botId, id, id) ?? sentSeen(botId, id)) : undefined
   return how ? inOrder(its(line ?? ''), !!line?.includes(OTHER_TABS), how === 'it' ? SENT_TOO : LATER) : line
 }
-/** A line in three: what stands before the names of what was not kept, those names, and what is said after them (`inOrder`). */
-function inThree(line: string): [before: string, names: string, after: string] | null {
-  const at = line.indexOf(NOT_KEPT)
-  if (at < 0) return null
+/** A line in three: what stands before the names of what was not kept (or is in another conversation, `THERE`), those names, and what is said after them (`inOrder`). */
+function inThree(line: string, what = NOT_KEPT): [before: string, names: string, after: string] | null {
+  const at = line.indexOf(what), then = what === THERE ? line.indexOf(NOT_KEPT) : -1
+  if (at < 0 || (then >= 0 && then < at)) return null
+  if (then >= 0) return [line.slice(0, at).trim(), line.slice(at + what.length, then).trim().replace(/\.$/, ''), line.slice(then)]
   const end = [LATER, SENT_TOO, `L${LOOK}`, OTHER_TABS].reduce((l, x) => (l.endsWith(x) ? l.slice(0, -x.length).trimEnd() : l), line.trimEnd())
-  return [line.slice(0, at).trim(), end.slice(at + NOT_KEPT.length).replace(/\.$/, ''), line.slice(end.length).trim()]
+  return [line.slice(0, at).trim(), end.slice(at + what.length).replace(/\.$/, ''), line.slice(end.length).trim()]
 }
-/** The line, and these were not kept either. Two of one name are two: each is to be added again. */
-export function notKept(line: string, names: string[]): string {
+/** The line, and these were not kept either. Two of one name are two: each is to be added again. `there`: pictures of another conversation. */
+export function notKept(line: string, names: string[], there: string[] = []): string {
+  if (there.length) line = asOne([line, leftThere(there)])!
+  if (!names.length) return line
   const its = inThree(line)
   return asOne([its ? run([its[0], its[2]]) : line, missing([...(its?.[1] ? [its[1]] : []), ...names])]) ?? ''
 }
 /** The line once its person has added a file with this name: it asks for that no more, or, of two with that name, for one. */
 export function addedAgain(line: string | null | undefined, name: string): string | undefined {
-  const its = line && inThree(line)
-  if (!its) return line || undefined
+  return (line && (without(line, name, NOT_KEPT) ?? without(line, name, THERE) ?? line)) || undefined
+}
+/** Null: that name does not stand there. */
+function without(line: string, name: string, what: string): string | null {
+  const its = inThree(line, what)
+  if (!its) return null
   const names = `, ${its[1]}, `, one = `, ${name.replace(/ {2,}/g, ' ').trim()}, `, at = names.indexOf(one)
-  if (at < 0) return line
+  if (at < 0) return null
   const left = (names.slice(0, at) + names.slice(at + one.length - 2)).replace(/^, |, $/g, '')
-  return run([its[0], left && `${NOT_KEPT}${left}.`, its[2]]) || undefined
+  return run([its[0], left && `${what}${left}.`, its[2]])
 }
 const CLOSED = 'This message was not sent: the page was closed before it went. Send it again.'
 /** What to say of pictures and files that did not come back with their words: the page went before they were kept. */
 export const missing = (names: string[]) => (names.length ? ` ${NOT_KEPT}${names.join(', ')}.` : '')
+/** The same of pictures that are there, but in another conversation of the bot: they can't go from here, and are not lost. */
+export const leftThere = (names: string[]) => (names.length ? ` ${THERE}${names.join(', ')}.` : '')
 
 /** This bot's messages that are not sent and in no open box, oldest first. `inBox`: the message the box starts with. One on
  *  its way, or in the box of another open tab, is not among them, unless it is the draft the tabs share (`draft`). `over`: its
@@ -617,9 +629,9 @@ export async function left(botId: string, session: string | null, lines: Lines, 
     const pictures = of(w?.pictures, waiting?.pictures), away = elsewhere(pictures, session)
     const held: Held = {id: out.id, text: out.text, pictures: pictures.filter((p) => !away.includes(p)), files: of(w?.files, waiting?.files)}
     const has = itemsOf(held)
-    const lost = missing(out.items.filter((i) => !has.some((x) => x.id === i.id)).map((i) => i.name))
+    const lost = missing(out.items.filter((i) => !has.some((x) => x.id === i.id) && !away.some((p) => p.id === i.id)).map((i) => i.name)), there = leftThere(away.map((p) => p.name))
     // Without them it is another message. In another conversation, or a day later, no key makes it safe to send again.
-    const whole = !lost, sends = out.sends ?? [], risk = session ? unsafe(sends, hashOf(session)) : doubts(sends)
+    const whole = !lost && !there, sends = out.sends ?? [], risk = session ? unsafe(sends, hashOf(session)) : doubts(sends)
     const may = out.doubt || doubts(sends).length, said = out.line ?? (may ? lines.maybe : CLOSED)
     const besides = (l: string) => withTabs(lines.beside(l), [l]) ?? ''
     const line = may && !mayHaveGone(said) ? asOne([said, lines.maybe])! : out.doubt || risk.length ? besides(said) : said
@@ -632,7 +644,7 @@ export async function left(botId: string, session: string | null, lines: Lines, 
     mine.out.sends = sends
     mayBe(mine.out, held, line)
     says(mine, line)
-    return {out: mine.out, held, whole, line: olderLine(asOne([whole ? line : besides(line), lost]), saidOf(botId, out.id, out.id)) ?? '', from, gone: shut && !out.text && !!lost && !has.length && !away.length && w !== undefined && waiting !== undefined && !mayHaveGone(line)}
+    return {out: mine.out, held, whole, line: olderLine(asOne([whole ? line : besides(line), there, lost]), saidOf(botId, out.id, out.id)) ?? '', from, gone: shut && !out.text && !!lost && !has.length && !away.length && w !== undefined && waiting !== undefined && !mayHaveGone(line)}
   }))
 }
 

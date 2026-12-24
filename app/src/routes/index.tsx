@@ -195,7 +195,11 @@ function LoadedPage({data}: {data: PageData}) {
     prune()
     const on = (e: StorageEvent) => {
       const id = outbox.goingIn(e) ?? takenIn(e)
-      if (id) leave(id)
+      if (!id) return
+      leave(id)
+      partFiles(openBox.current)
+      const others = draftKept.wentAway(openBox.current?.botId ?? '', LINES)
+      if (others.length) setDrafts((all) => Object.fromEntries([...Object.entries(all), ...others.map(([bot, d]) => [bot, asStart(d)] as const)].filter(([, d]) => d.draft || d.pictures?.length || d.files?.length)))
     }
     window.addEventListener('storage', on)
     return () => window.removeEventListener('storage', on)
@@ -338,6 +342,11 @@ const QUIET_MS = 10_000 // from a box that is filled to the clean-up of what is 
 // A draft changed here is no more what was read: what is said of other tabs' words is said till then.
 const beside = (why: string) => outbox.asWritten(besideOthers(why))
 const LINES: outbox.Lines = {maybe: MAYBE_SENT, beside}
+/** Files that another tab's message took with it leave the open box, where they only stood while it was on its way (draft-kept.ts wentWith). */
+const partFiles = (open: {botId: string; box: Box} | null) => {
+  const its = open && draftKept.wentWith(open.botId)
+  if (its) open.box.part(its.files, its.line)
+}
 // The conversation's line while a message sent before this bot was left and opened again has no answer yet.
 const STILL_OUT = 'A message you sent here is still on its way. If it does not go, its words come back to the box.'
 
@@ -406,6 +415,8 @@ function Home({opened, openBox, onReturn, chat, described, previews, previewTime
       clearTimeout(quiet)
     }
   }, [])
+  // Taken while it was read and drawn.
+  useEffect(() => partFiles(openBox.current), [stored, looked])
   const holds = (d: Draft) => {
     holdsId.current = d.id
     outbox.changed(chat.botId, d.id, draftKept.hold(chat.botId, d, LINES))
