@@ -153,7 +153,7 @@ export async function writer(bot = 'ada', old = false, ses) {
   const empty = () => ({id: '', text: '', pictures: [], files: []}), has = (b) => !!(b.text || b.files.length)
   const hold = (m) => void (m.alive && t.open && o.changed(m.bot, m.box.id, d.hold(m.bot, {...m.box}, LINES)))
   /** The box holds something else now: another message, and a line it had is of words beside others. */
-  const now = (m, text, files, line = m.box.line) => { const b = {...empty(), text, files}; m.box = has(b) ? {...b, id: o.newId(), line: line && beside(line)} : empty(); hold(m) }
+  const now = (m, text, files, line = m.box.line) => { const b = {...empty(), text, files}; m.box = has(b) ? {...b, id: o.newId(), line: (line && beside(line)) || undefined} : empty(); hold(m) }
   const putBack = (m, h, line) => { if (has(m.box)) now(m, [h.text, m.box.text].filter(Boolean).join('\n'), [...h.files, ...m.box.files], [line, m.box.line].find(o.mayHaveGone) ?? line); else { m.box = {...h, line}; hold(m) } }
   const leave = (id) => { o.letGo(id); d.letGo(id); for (const b of Object.keys(drafts)) if (drafts[b].id === id) delete drafts[b]; if (t.m.box.id === id) t.m.box = empty() }
   t.onstorage = (e) => { const id = o.goingIn(e) ?? notes.takenIn(e); if (id) leave(id); t.heardOf?.(e) }
@@ -173,7 +173,8 @@ export async function writer(bot = 'ada', old = false, ses) {
     if (found && has(m.box)) { const b = m.box; const parts = found.pieces ?? [{text: found.text}], later = b.text === (start?.text ?? '') ? parts.filter((p) => p.after) : []; m.box = {...empty(), id: o.newId(), text: [...parts.filter((p) => !later.includes(p)).map((p) => p.text), b.text, ...later.map((p) => p.text)].filter(Boolean).join('\n'), files: [...found.files, ...b.files], line: found.line ?? b.line }; d.placed(bot, LINES); d.drawn?.(bot); await sleep(); hold(m) }
     else { if (found) m.box = {id: found.id, text: found.text, pictures: found.pictures, files: found.files, line: found.line}; d.placed(bot, LINES); d.drawn?.(bot) }
   }
-  t.write = (text, files = t.m.box.files) => now(t.m, text, files)
+  /** Files are picked, as Composer.tsx `take`: the line asks for them no more. */
+  t.write = (text, files = t.m.box.files) => { const {box} = t.m; now(t.m, text, files, files.filter((f) => !box.files.some((x) => x.id === f.id)).reduce((line, f) => (o.addedAgain ? o.addedAgain(line, f.name) : line), box.line) ?? null) }
   t.send = async (end) => {
     const m = t.m, h = m.box
     if (!has(h) || o.going(m.bot, o.mark()) > 0) return // it says that the last one is on its way

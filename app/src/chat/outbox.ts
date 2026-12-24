@@ -32,8 +32,10 @@ export type Piece = {at?: number; text: string; items: string[]; after?: true}
  *  `was`: its page, where that is said to be GONE. `bases`: what its draft began from. `draft`: a tab's own draft (own-draft.ts), read as one of these; never kept here. */
 type Item = {id: string; name: string; ref?: string}
 export type Out = Message & {botId: string; text: string; items: Item[]; since: number; at: number; page: string; state: 'going' | 'box' | 'back'; apart?: boolean; session?: string; line?: string; sends?: Try[]; beat?: number; by?: string; doubt?: true; draft?: true; bases?: Base[]; was?: string}
-/** `whole`: it is still the same message, so the same id may stand for it. `from`: the page that had it. `parts`: what it was joined of. */
-export type Left = {out: Out; held: Held; line: string; whole: boolean; from: string; parts?: Piece[]}
+/** `whole`: it is still the same message, so the same id may stand for it. `from`: the page that had it. `parts`: what it was joined of.
+ *  `gone`: its page is gone, and the store surely has not one of its files: with no words or files, its line is still to be said. Not of a message that may
+ *  have gone: whether its file is lost or was sent cannot be told, and the doubt would stand over what is written next. */
+export type Left = {out: Out; held: Held; line: string; whole: boolean; from: string; parts?: Piece[]; gone?: boolean}
 export type Lines = {maybe: string; beside: (line: string) => string}
 
 const PREFIX = 'barkbot.out.'
@@ -560,6 +562,27 @@ export function sentToo(botId: string, id: string, line: string | null): string 
   const how = id ? (sentOf(botId, thisPage(), id) ?? sentOf(botId, id, id) ?? sentSeen(botId, id)) : undefined
   return how ? inOrder(its(line ?? ''), !!line?.includes(OTHER_TABS), how === 'it' ? SENT_TOO : LATER) : line
 }
+/** A line in three: what stands before the names of what was not kept, those names, and what is said after them (`inOrder`). */
+function inThree(line: string): [before: string, names: string, after: string] | null {
+  const at = line.indexOf(NOT_KEPT)
+  if (at < 0) return null
+  const end = [LATER, SENT_TOO, `L${LOOK}`, OTHER_TABS].reduce((l, x) => (l.endsWith(x) ? l.slice(0, -x.length).trimEnd() : l), line.trimEnd())
+  return [line.slice(0, at).trim(), end.slice(at + NOT_KEPT.length).replace(/\.$/, ''), line.slice(end.length).trim()]
+}
+/** The line, and these were not kept either. Two of one name are two: each is to be added again. */
+export function notKept(line: string, names: string[]): string {
+  const its = inThree(line)
+  return asOne([its ? run([its[0], its[2]]) : line, missing([...(its?.[1] ? [its[1]] : []), ...names])]) ?? ''
+}
+/** The line once its person has added a file with this name: it asks for that no more, or, of two with that name, for one. */
+export function addedAgain(line: string | null | undefined, name: string): string | undefined {
+  const its = line && inThree(line)
+  if (!its) return line || undefined
+  const names = `, ${its[1]}, `, one = `, ${name.replace(/ {2,}/g, ' ').trim()}, `, at = names.indexOf(one)
+  if (at < 0) return line
+  const left = (names.slice(0, at) + names.slice(at + one.length - 2)).replace(/^, |, $/g, '')
+  return run([its[0], left && `${NOT_KEPT}${left}.`, its[2]]) || undefined
+}
 const CLOSED = 'This message was not sent: the page was closed before it went. Send it again.'
 /** What to say of pictures and files that did not come back with their words: the page went before they were kept. */
 export const missing = (names: string[]) => (names.length ? ` ${NOT_KEPT}${names.join(', ')}.` : '')
@@ -608,7 +631,7 @@ export async function left(botId: string, session: string | null, lines: Lines, 
     mine.out.sends = sends
     mayBe(mine.out, held, line)
     says(mine, line)
-    return {out: mine.out, held, whole, line: olderLine(asOne([whole ? line : besides(line), lost]), saidOf(botId, out.id, out.id)) ?? '', from}
+    return {out: mine.out, held, whole, line: olderLine(asOne([whole ? line : besides(line), lost]), saidOf(botId, out.id, out.id)) ?? '', from, gone: !out.text && !!lost && !has.length && !away.length && w !== undefined && waiting !== undefined && !mayHaveGone(line)}
   }))
 }
 
