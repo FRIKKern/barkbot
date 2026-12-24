@@ -192,10 +192,11 @@ async function write(botId: string, lines: Lines, first = false, back?: Out[]): 
   const shared = theirs || gone || (named || !(mine || outbox.storedOne({botId, id: words.id})?.text === words.text) ? keepWords(botId, words.text) : keepWords(botId, '') && false)
   if (shared && !theirs) shares.set(botId, words.text)
   if (!shared) backTo(botId, idWas) // no room for the words: the older ones there keep their id
-  const ok = shared || mine
+  const ok = shared || mine, stood = idRow(botId)
   await outbox.moved(botId)
   const all = whole()
-  if (idsOf(all) !== idsOf(words)) theirs || keepId(botId, {...all, text: words.text}), !first && own(botId, all, back)
+  // Written since, from another tab or this one, the id is that draft's: without it those words would be a second draft, beside the tab's own.
+  if (idsOf(all) !== idsOf(words)) theirs || idRow(botId) !== stood || keepId(botId, {...all, text: words.text}), !first && own(botId, all, back)
   if (wrote.get(botId) === idsOf(all)) return ok
   // In another tab's box, also as a message that came back to it, a file is that tab's.
   // One that waits to be drawn may not have been moved to its own place yet; that it waits is known here also if the browser did not take that word.
