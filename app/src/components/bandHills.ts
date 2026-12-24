@@ -1,70 +1,70 @@
-// The drawings at the top of the bot's own page (BotPageBand.tsx), our own: hills at night, or in the morning in the light theme,
-// with the moon or the sun on the farthest. In numbers here, so that a test can reckon what lies behind the bot
-// (scripts/bot-page-band.test.mjs). x goes from the middle of the bot's picture, so the moon stands as near it at every width of
-// the page; y from the page's top. The tones are in bot-page.css and light.css: percentages of the bot's colour on the page's ground.
+// The drawings at the top of the bot's own page (BotPageBand.tsx), our own: six places, at night, or in the morning in the light theme,
+// with the moon or the sun over each. In numbers here, so that a test can reckon what lies behind the bot
+// (scripts/bot-page-band.test.mjs). x goes from where the drawing hangs (`hang`), y from the page's top. The tones are in
+// bot-page.css and light.css: percentages of the bot's colour on the page's ground.
 export const HEIGHT = 124
-/** To each side of the bot: never scaled, so a wide window sees more of the hills; one of 8,192 sees 4,481 to the right. */
+/** To each side of where it hangs: never scaled, so a wide window sees more of the land, one of 8,192 all but the last of it. */
 export const REACH = 4608
 
 type Point = [x: number, y: number]
 export type Moon = {x: number; y: number; r: number; glow: number}
-export type Picture = {name: string; moon: Moon; ridges: Point[][]}
+/** `at`: how far in on the page it hangs, in percent. */
+export type Picture = {name: string; at: number; moon: Moon; ridges: Point[][]}
 
-// Each hill's top, the farthest first. What is drawn below is what a window up to some 1,400 wide sees; farther out they all go on alike.
-const LEFT: Point[][] = [
-  [[-4608, 58], [-3900, 64], [-3200, 52], [-2500, 63], [-1850, 55], [-1250, 64], [-750, 54]],
-  [[-4608, 80], [-3700, 76], [-2800, 82], [-1950, 75], [-1200, 81], [-700, 77]],
-  [[-4608, 90], [-3650, 86], [-2700, 92], [-1800, 86], [-1100, 91], [-650, 87]],
-  [[-4608, 112], [-3650, 108], [-2700, 112], [-1750, 107], [-800, 111]],
-]
-const RIGHT: Point[][] = [
-  [[1750, 54], [2300, 64], [2900, 53], [3500, 63], [4050, 55], [4608, 62]],
-  [[1800, 82], [2450, 75], [3150, 82], [3900, 76], [4608, 81]],
-  [[1700, 90], [2350, 96], [3100, 88], [3850, 95], [4608, 90]],
-  [[1900, 108], [2700, 113], [3650, 107], [4608, 111]],
-]
-const picture = (name: string, x: number, y: number, r: number, glow: number, middle: Point[][]): Picture => ({name, moon: {x, y, r, glow}, ridges: middle.map((points, i) => [...LEFT[i], ...points, ...RIGHT[i]])})
-/** Low and even where the bot stands, the band is quiet round it there. The first is the Main Bot's. */
+/** Where a drawing hangs: at its own part of the page, but the moon keeps clear of Share at the right on a phone, and is never more
+ *  than 500 from the middle, or the land would end inside a very wide window. */
+export const hang = ({at, moon}: Picture) => `clamp(50% - 500px, ${at}%, min(50% + 500px, 100% - ${142 + moon.r}px))`
+
+// Farther out than a window of some 2,000 sees, each hill goes on at its own height with a sway of its own: how far up or down, -1 to 1.
+const OUT = [1350, 2050, 2850, 3700, REACH]
+const SWAY = [[-0.7, 0.8, -1, 0.6, -0.2], [0.6, -0.9, 0.7, -0.6, 0.3], [-0.8, 0.5, -0.6, 0.9, 0], [0.7, -0.6, 0.8, -0.8, 0.2]]
+const picture = (name: string, at: number, [x, y, r, glow]: number[], lies: Point[], middle: Point[][]): Picture => {
+  const out = (i: number, side: number) => OUT.map((far, k): Point => [side * far, Math.round(lies[i][0] + side * SWAY[i][k] * lies[i][1])])
+  return {name, at, moon: {x, y, r, glow}, ridges: middle.map((points, i) => [...out(i, -1).reverse(), ...points, ...out(i, 1)])}
+}
+/** Each hill's top, the farthest first. Before them: where it hangs, the moon (x, y, its half width, its glow's), and the height each
+ *  hill goes on at with its sway. The first is the Main Bot's. */
 export const PICTURES: Picture[] = [
-  picture('valley', 104, 65, 16, 250, [
-    [[-350, 60], [-180, 52], [-60, 61], [40, 71], [104, 74], [180, 69], [290, 54], [390, 49], [520, 58], [670, 53], [840, 62], [1040, 55], [1300, 63]],
-    [[-300, 80], [-120, 75], [20, 80], [120, 88], [250, 86], [420, 78], [620, 83], [820, 77], [1050, 82], [1350, 77]],
-    [[-280, 83], [-90, 79], [20, 81], [120, 91], [250, 101], [430, 97], [640, 90], [850, 96], [1080, 91], [1350, 95]],
-    [[-300, 105], [0, 109], [220, 116], [480, 108], [760, 114], [1050, 108], [1400, 113]],
+  picture('valley', 50, [30, 70, 16, 260], [[58, 7], [79, 4], [90, 4], [110, 3]], [
+    [[-960, 63], [-800, 52], [-640, 66], [-500, 58], [-385, 43], [-290, 56], [-180, 61], [-60, 71], [30, 74], [130, 66], [225, 49], [290, 33], [350, 39], [450, 57], [560, 52], [700, 66], [830, 58], [960, 63]],
+    [[-960, 82], [-780, 76], [-600, 80], [-430, 70], [-280, 77], [-120, 85], [60, 89], [200, 80], [330, 83], [480, 73], [640, 81], [800, 77], [960, 82]],
+    [[-960, 88], [-700, 86], [-500, 83], [-330, 78], [-180, 79], [-50, 86], [70, 96], [200, 102], [360, 96], [560, 90], [760, 96], [960, 92]],
+    [[-960, 111], [-600, 104], [-300, 107], [0, 114], [300, 108], [600, 114], [960, 110]],
   ]),
-  picture('plain', 98, 71, 28, 300, [
-    [[-350, 70], [-150, 73], [100, 74], [350, 72], [620, 74], [900, 71], [1300, 68]],
-    [[-300, 80], [-80, 83], [160, 87], [420, 83], [700, 87], [980, 83], [1350, 86]],
-    [[-280, 86], [-60, 84], [120, 89], [330, 97], [600, 93], [900, 98], [1300, 93]],
-    [[-300, 108], [0, 106], [260, 112], [560, 109], [900, 113], [1400, 109]],
+  picture('water', 72, [0, 72, 34, 320], [[72, 1], [78, 1], [84, 1], [104, 2]], [
+    [[-900, 72], [-300, 72], [0, 72], [400, 72], [900, 72]],
+    [[-900, 78], [-350, 77], [0, 79], [450, 78], [900, 78]],
+    [[-900, 84], [-400, 85], [0, 86], [400, 89], [900, 87]],
+    [[-900, 104], [-300, 103], [200, 107], [900, 104]],
   ]),
-  picture('mountain', 110, 49, 15, 230, [
-    [[-350, 62], [-180, 70], [-40, 72], [60, 64], [140, 48], [215, 34], [275, 30], [345, 39], [440, 57], [560, 67], [700, 64], [860, 69], [1050, 61], [1300, 65]],
-    [[-300, 76], [-100, 81], [60, 84], [200, 79], [330, 74], [480, 82], [660, 87], [860, 81], [1080, 85], [1350, 80]],
-    [[-280, 87], [-80, 83], [40, 84], [180, 92], [340, 95], [520, 101], [760, 95], [1000, 99], [1300, 93]],
-    [[-300, 109], [-20, 107], [220, 113], [500, 115], [780, 109], [1080, 113], [1400, 109]],
+  picture('mountain', 44, [0, 36, 15, 230], [[70, 4], [82, 3], [86, 3], [109, 3]], [
+    [[-900, 67], [-560, 72], [-300, 74], [-130, 68], [-30, 52], [60, 33], [125, 23], [185, 27], [270, 45], [380, 63], [520, 72], [700, 68], [900, 72]],
+    [[-900, 84], [-500, 80], [-200, 84], [60, 79], [260, 82], [520, 88], [900, 82]],
+    [[-900, 86], [-450, 82], [-160, 83], [10, 85], [140, 94], [400, 100], [900, 94]],
+    [[-900, 110], [-300, 106], [200, 113], [900, 109]],
   ]),
-  picture('saddle', 115, 57, 15, 220, [
-    [[-350, 54], [-210, 64], [-100, 62], [-10, 50], [45, 45], [95, 57], [130, 68], [175, 60], [235, 43], [290, 40], [360, 52], [470, 66], [640, 60], [850, 67], [1050, 58], [1300, 64]],
-    [[-300, 82], [-110, 78], [40, 76], [160, 84], [290, 80], [430, 86], [640, 79], [860, 84], [1080, 79], [1350, 82]],
-    [[-280, 85], [-90, 82], [30, 83], [150, 93], [300, 97], [470, 92], [680, 99], [900, 94], [1100, 98], [1300, 92]],
-    [[-300, 106], [0, 110], [230, 113], [480, 107], [760, 113], [1060, 109], [1400, 112]],
+  picture('moonrise', 66, [0, 38, 19, 240], [[44, 6], [60, 5], [76, 4], [103, 4]], [
+    [[-900, 46], [-640, 54], [-400, 50], [-190, 36], [-60, 34], [60, 43], [200, 56], [420, 51], [640, 42], [900, 50]],
+    [[-900, 60], [-560, 52], [-300, 58], [-40, 70], [180, 66], [380, 56], [640, 64], [900, 60]],
+    [[-900, 74], [-600, 80], [-310, 69], [0, 82], [300, 92], [900, 80]],
+    [[-900, 104], [-300, 97], [200, 109], [900, 101]],
   ]),
-  picture('dunes', 84, 53, 14, 210, [
-    [[-350, 64], [-230, 54], [-130, 66], [-30, 68], [84, 58], [180, 70], [290, 59], [400, 69], [520, 57], [650, 69], [780, 60], [920, 70], [1080, 58], [1300, 66]],
-    [[-300, 75], [-180, 82], [-60, 76], [60, 84], [170, 77], [290, 86], [410, 78], [540, 86], [680, 78], [830, 86], [1000, 78], [1300, 84]],
-    [[-280, 88], [-130, 84], [0, 82], [120, 92], [240, 88], [370, 97], [520, 90], [680, 98], [850, 91], [1050, 98], [1300, 92]],
-    [[-300, 111], [-60, 106], [160, 113], [380, 107], [620, 114], [880, 108], [1140, 113], [1400, 109]],
+  picture('range', 36, [0, 25, 11, 210], [[54, 9], [74, 4], [85, 3], [109, 3]], [
+    [[-900, 58], [-700, 44], [-590, 57], [-430, 38], [-300, 59], [-180, 50], [-90, 61], [40, 65], [125, 59], [205, 42], [245, 48], [325, 23], [395, 45], [440, 41], [545, 63], [690, 57], [800, 46], [900, 58]],
+    [[-900, 76], [-400, 71], [0, 79], [300, 72], [600, 80], [900, 74]],
+    [[-900, 85], [-450, 82], [-100, 84], [130, 84], [270, 92], [520, 88], [900, 93]],
+    [[-900, 109], [-300, 106], [200, 113], [900, 108]],
   ]),
-  picture('slope', 106, 55, 18, 250, [
-    [[-350, 38], [-200, 36], [-60, 42], [60, 52], [180, 62], [320, 69], [500, 72], [720, 73], [950, 70], [1300, 64]],
-    [[-300, 66], [-120, 71], [40, 77], [200, 82], [380, 83], [600, 80], [840, 84], [1080, 80], [1350, 83]],
-    [[-280, 80], [-80, 82], [60, 86], [220, 94], [420, 99], [660, 97], [900, 93], [1100, 96], [1300, 92]],
-    [[-300, 104], [0, 109], [260, 114], [540, 113], [820, 109], [1100, 113], [1400, 110]],
+  picture('headland', 46, [0, 69, 17, 260], [[76, 2], [83, 2], [86, 2], [109, 3]], [
+    [[-900, 75], [-500, 77], [-150, 78], [60, 77], [130, 73], [180, 58], [225, 38], [290, 26], [400, 24], [560, 33], [740, 45], [900, 60]],
+    [[-900, 83], [-300, 82], [0, 85], [180, 84], [320, 71], [480, 61], [700, 66], [900, 75]],
+    [[-900, 86], [-400, 83], [-100, 85], [200, 97], [500, 90], [900, 84]],
+    [[-900, 110], [-300, 106], [200, 113], [900, 108]],
   ]),
 ]
 
-/** The bot's own picture, by its id alone: the same on every computer and at every visit. The Main Bot has the first, which no other bot gets.
+/** The bot's own picture, by its id alone: the same on every computer and at every visit. The first is the Main Bot's and no other bot's; that
+ *  is the Main Bot of the computer the page comes from (chat/api.ts), so seen from another computer it has one of the others'.
  *  Add no picture and move none: that would change what the bots people have already show. */
 export function pictureOf(id: string, main = false): Picture {
   if (main) return PICTURES[0]

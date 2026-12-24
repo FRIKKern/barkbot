@@ -1,9 +1,10 @@
 // The top of the bot's own page (BotPage.tsx): a drawing of our own in the bot's colour, behind its picture, Share and X
 // (bandHills.ts has it in numbers). Nothing in it is said, pressed or moved. No words lie on it; Share and X have a ground of
-// their own. Each bot has hills and a moon of its own (`picture`), and stands in that moon's light (bot-page.css --lit). With forced colours it is not drawn (bot-page.css).
+// their own. `picture`: the bot's own place, which hangs at its own part of the page (bandHills.ts). With forced colours it is
+// not drawn (bot-page.css).
 import type {CSSProperties} from 'react'
 import {MARK} from './mark'
-import {HEIGHT, REACH, line, slope, top, type Picture} from './bandHills'
+import {HEIGHT, REACH, hang, line, slope, top, type Picture} from './bandHills'
 
 const mixed = (part: string, colour = 'tone') => ({stopColor: `color-mix(in srgb, var(--${colour}) var(--${part}), var(--bg))`}) as CSSProperties
 const light = (strength: string | number, colour = 'moon') => ({stopColor: `var(--${colour})`, stopOpacity: strength}) as CSSProperties
@@ -14,10 +15,11 @@ const LIT = [1, 2, 3]   // the nearest hill lies in the dark
 
 // `tone`: amber (the Labrador in its own colour, and a bot in Amber, the same) or yellow. `--amber` is for the drawing's tones only
 // (bot-page.css, light.css): the page itself has no colour of the bot's while none is picked.
-export function BotPageBand({picture: {name, moon, ridges}, tone}: {picture: Picture; tone?: 'amber' | 'yellow'}) {
+export function BotPageBand({picture, tone}: {picture: Picture; tone?: 'amber' | 'yellow'}) {
+  const {name, moon, ridges} = picture
   return (
     <div className="bot-page-band" aria-hidden="true" data-tone={tone} style={tone === 'amber' ? ({'--amber': MARK.colour} as CSSProperties) : undefined}>
-      <svg data-picture={name} viewBox={`${-REACH} 0 ${2 * REACH} ${HEIGHT}`} width={2 * REACH} height={HEIGHT} focusable="false">
+      <svg data-picture={name} style={{left: hang(picture)}} viewBox={`${-REACH} 0 ${2 * REACH} ${HEIGHT}`} width={2 * REACH} height={HEIGHT} focusable="false">
         <defs>
           <linearGradient id={own('sky')} gradientUnits="userSpaceOnUse" x1="0" y1="0" x2="0" y2={HEIGHT}>
             <stop offset="0" style={mixed('sky-1')} />

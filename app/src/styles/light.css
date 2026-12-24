@@ -93,22 +93,21 @@
 :root[data-theme='light'] .menu-trail { color: var(--ink-54); }
 :root[data-theme='light'] .voice-card[aria-checked='true'] { border-color: rgb(17 17 17 / 0.46); }
 
-/* bot-page.css: the hills by day, in the bot's own colour as it is. The bot has a thin edge there, a darker shade of itself,
+/* bot-page.css: the hills by day, in the bot's own colour as it is, and heavier than the sky, or they are mist and not land. The bot has a thin edge there, a darker shade of itself,
    inside the page's ground round it: Yellow read 1.3:1 on the morning, and even on white no more than 1.4:1. Now each of the
    twelve reads 3:1 or more (scripts/bot-page-band.test.mjs). The Labrador's is a shade of its own colour. WCAG 1.4.11. */
 :root[data-theme='light'] .bot-page-band {
   --tone: var(--bot, var(--face)); --moon: rgb(255 255 255); --halo: var(--moon); --land: var(--tone);
-  --sky-1: 66%; --sky-2: 50%; --sky-3: 34%;
-  --hill-1: 64%; --foot-1: 36%; --hill-2: 42%; --foot-2: 20%; --hill-3: 20%; --foot-3: 9%; --hill-4: 7%; --foot-4: 0%;
+  --sky-1: 58%; --sky-2: 44%; --sky-3: 30%;
+  --hill-1: 80%; --foot-1: 56%; --hill-2: 66%; --foot-2: 42%; --hill-3: 44%; --foot-3: 24%; --hill-4: 24%; --foot-4: 0%;
   --glow-1: 0.8; --glow-2: 0.44; --glow-3: 0.12;
   --slope-1: 0.42; --slope-2: 0.3; --slope-3: 0.14; --edge-1: 0.75; --edge-2: 0.45; --edge-3: 0.2; }
-/* Amber's, the Labrador's: a warm morning, in the colour as it is. The sky is pale and fullest round the sun, so that the sun is a warm shape on it and
+/* Amber's, the Labrador's: a warm morning, in the colour as it is. The sky is fullest round the sun, so that the sun is a warm shape on it and
    not a white spot. */
 :root[data-theme='light'] .bot-page-band[data-tone='amber'] { --tone: var(--amber); --halo: var(--amber); --moon: rgb(255 250 230); --land: var(--amber);
-  --sky-1: 30%; --sky-2: 38%; --sky-3: 46%; --glow-1: 0.7; --glow-2: 0.42; --glow-3: 0.12; }
+  --glow-1: 0.7; --glow-2: 0.42; --glow-3: 0.12; }
 /* Yellow: its white sun was hardly seen on it, so the sky is fullest round the sun there too. */
-:root[data-theme='light'] .bot-page-band[data-tone='yellow'] { --halo: var(--tone);
-  --sky-1: 50%; --sky-2: 50%; --sky-3: 48%; --glow-1: 0.8; --glow-2: 0.5; --glow-3: 0.14; }
+:root[data-theme='light'] .bot-page-band[data-tone='yellow'] { --halo: var(--tone); --glow-1: 0.8; --glow-2: 0.5; --glow-3: 0.14; }
 :root[data-theme='light'] .bot-page-face { --own: var(--bot, var(--face)); --rim: color-mix(in srgb, var(--own) 62%, rgb(0 0 0));
   filter: drop-shadow(1px 0 0 var(--rim)) drop-shadow(-1px 0 0 var(--rim)) drop-shadow(0 1px 0 var(--rim)) drop-shadow(0 -1px 0 var(--rim)) drop-shadow(2px 0 0 var(--bg)) drop-shadow(-2px 0 0 var(--bg)) drop-shadow(0 2px 0 var(--bg)) drop-shadow(0 -2px 0 var(--bg)); }
 :root[data-theme='light'] .bot-page-face:has(.mark) { --own: var(--dog); }
