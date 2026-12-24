@@ -14,7 +14,7 @@
 import { hands } from './keep-words.mjs';
 
 export async function typeEarly(rule) {
-  const { check, precondition, ev, base, until, wait, key, page, windowFocus, stub, first } = rule;
+  const { check, precondition, ev, base, until, wait, key, page, leave, windowFocus, stub, first } = rule;
   const kept = stub.rowsBy.get(first.session);
   const { state, settle, go, write, clear, forget } = hands(rule);
   const live = () => ev(() => { const p = document.querySelector('.prompt'); return !!p && Object.keys(p).some((k) => k.startsWith('__reactProps$')); });
@@ -27,7 +27,7 @@ export async function typeEarly(rule) {
     holding = true; held = [];
     await page.send('Fetch.enable', { patterns: [{ urlPattern: '*', resourceType: 'Script' }] });
     try {
-      await page.send('Page.reload', {});
+      await leave(() => page.send('Page.reload', {})); // it waits for Chrome's answer only, not for a script held back
       await until(() => ev(() => !window.__before && !!document.querySelector('.prompt')).catch(() => false), 15000, 'the box of the new page');
       await until(() => held.length > 0, 15000, 'a script held back');
       const at = await ev(() => { const r = document.querySelector('.prompt').getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; });
