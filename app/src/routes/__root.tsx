@@ -23,6 +23,11 @@ export const Route = createRootRouteWithContext<{queryClient: QueryClient}>()({
   ),
 })
 
+// Development only: the build this document was drawn from, as the globals a built app has as constants
+// (vite.config.ts). The page keeps them until it is loaded again, so it can tell that the server moved on.
+// `<` is escaped: a commit's subject may hold a closing script tag.
+const buildScript = () => `window.__BARKBOT_VERSION__=${JSON.stringify(__BARKBOT_VERSION__)};window.__BARKBOT_CHANGES__=${JSON.stringify(__BARKBOT_CHANGES__)}`.replaceAll('<', '\\u003c')
+
 function Document({children}: {children: ReactNode}) {
   // Follow system keeps following the computer's mode after the first paint; a pick in another tab follows here.
   useEffect(() => {
@@ -34,6 +39,7 @@ function Document({children}: {children: ReactNode}) {
     <html lang="en" suppressHydrationWarning>
       <head>
         <script dangerouslySetInnerHTML={{__html: THEME_SCRIPT + TEXT_SCRIPT}} />
+        {import.meta.env.DEV && <script dangerouslySetInnerHTML={{__html: buildScript()}} />}
         <HeadContent />
       </head>
       <body>
