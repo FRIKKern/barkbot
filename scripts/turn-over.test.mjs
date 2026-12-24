@@ -14,7 +14,7 @@ const ask = {approval_id: 'ap', native: {tool_name: 'Bash', input: {command: 'ls
 const LIMIT = {native: {kind: 'error', error: {message: 'usage limit'}}};
 const NONE = {native: {kind: 'terminal', terminal_state: 'error', error: {message: NO_TURN}}}; // a message got no turn of its own
 
-// `rows`: whether the page's own ask for the stored rows is answered, or refused as a 502 is.
+// `rows`: whether the page's own ask for the stored rows is answered, refused as a 502 is, or ('cut') cut off once they have come.
 const page = async (t, {asked = 'Tidy', rows: given = () => true, send = async () => ({accepted: true}), answer = async () => ({})} = {}) => {
   t.mock.timers.enable({apis: ['setTimeout', 'Date'], now: Date.parse(AT)});
   const h = await harness(t, {auto: false, send, answer});
@@ -37,7 +37,7 @@ const page = async (t, {asked = 'Tidy', rows: given = () => true, send = async (
     pass: (ms) => {
       for (let k = 0; k < ms; k += 20) {
         t.mock.timers.tick(20);
-        for (const s of h.streams) if (!s.onopen && s.readyState === 0) { if (given(p.extra())) { s.readyState = 1; for (const r of rows) feed(s, r); } else { s.readyState = 2; s.onerror?.(); } }
+        for (const s of h.streams) if (!s.onopen && s.readyState === 0) { const g = given(p.extra()); if (g) { s.readyState = 1; for (const r of rows) feed(s, r); } if (!g || g === 'cut') { s.readyState = 2; s.onerror?.(); } }
         h.view();
       }
       return h.view();
@@ -452,6 +452,142 @@ test('a message from the phone is stored under the answer and gets no turn of it
   for (const r of p.rows) s.dispatchEvent(new MessageEvent('message', {data: JSON.stringify(r)}));
   s.readyState = 2; s.onerror();
   once(p, 20_000);
+});
+// A turn that only the bot's state has told of (another device's, or one the page opened in and heard nothing of): it failed with
+// the stream away, so its failure was said to nobody here.
+const unheard = async (t, words, how) => {
+  const p = await page(t);
+  if (how === 'opened in it') p.h.fleet('working'), p.open(), p.pass(1000), p.drop();
+  else p.keep('assistant', 'Tidied.'), p.h.fleet('idle'), p.open(), p.pass(1000), p.drop(), p.keep('user', 'From the phone'), p.pass(500), p.h.fleet('working');
+  p.pass(500); if (words) p.keep('assistant', words);
+  if (how !== 'said once it is back') p.h.fleet('unknown');
+  p.pass(500); p.open(); p.pass(100);
+  if (how === 'said once it is back') p.pass(5000), p.h.fleet('unknown');
+  return p;
+};
+for (const how of ['begun in the drop', 'opened in it', 'said once it is back']) for (const words of ['Half of it.', '']) test(`a turn no word was heard of fails in a drop (${how}), ${words ? 'and a half answer is stored' : 'before it said anything'}: the page says the bot may have stopped, and not that it replied`, async (t) => {
+  const p = await unheard(t, words, how);
+  assert.equal(p.pass(9000).error, null, 'nothing yet: it may live');
+  const v = p.pass(6000);
+  assert.deepEqual([v.error, v.retry], [p.STOPPED_AWAY, undefined]);
+  if (words) assert.deepEqual([p.said(v).at(-1), p.status(v)], [words, '']);
+  assert.equal(p.pass(60_000).error, p.STOPPED_AWAY);
+});
+for (const late of [false, true]) test(`the same, but it lives, and its words are heard ${late ? 'after' : 'before'} the page has said so: ${late ? 'the line goes' : 'nothing is said'}, and it replies once`, async (t) => {
+  const p = await unheard(t, 'The first part.', 'begun in the drop');
+  assert.equal(p.pass(late ? 20_000 : 5000).error, late ? p.STOPPED_AWAY : null);
+  p.part('The rest.'); p.h.fleet('working'); assert.equal(p.pass(30_000).error, null);
+  p.keep('assistant', 'The rest.'); p.say('turn_completed'); p.h.fleet('idle');
+  once(p, 20_000); assert.equal(p.h.view().error, null);
+});
+test('the same, and another whole turn is had in the drop: nothing says it may have stopped, and that it replied is said once', async (t) => {
+  const p = await page(t); p.h.fleet('idle'); p.open(); p.pass(1000); p.drop();
+  p.keep('user', 'From the phone'); p.h.fleet('working'); p.pass(500); p.keep('assistant', 'Half of it.'); p.h.fleet('unknown'); p.pass(500);
+  p.keep('user', 'Again'); p.h.fleet('working'); p.pass(500); p.keep('assistant', 'The rest.'); p.h.fleet('idle'); p.pass(500); p.open();
+  assert.equal(p.pass(60_000).error, null);
+});
+test('the same, and the person sends before the page has said so: nothing is said of the turn before', async (t) => {
+  const p = await unheard(t, 'Half of it.', 'begun in the drop'); p.pass(4000); await p.h.view().send('And this');
+  assert.equal(p.pass(60_000).error, null);
+});
+test('the same, but it lives: a word of it is heard at once, and then it is silent for long, still called unknown: nothing says it may have stopped', async (t) => {
+  const p = await unheard(t, 'The first part.', 'begun in the drop'); p.pass(500); p.part('More.');
+  assert.equal(p.pass(60_000).error, null);
+});
+test('the same, and the stream is away again before its rows have come: they come at last, and the page says it may have stopped', async (t) => {
+  const p = await page(t); p.h.fleet('idle'); p.open(); p.pass(1000); p.drop(); p.h.fleet('working'); p.pass(500); p.h.fleet('unknown'); p.pass(500); p.open(); p.pass(500); p.drop(); p.pass(4000); p.drop(); p.pass(1000);
+  p.keep('user', 'From the phone'); p.keep('assistant', 'Half of it.'); p.open();
+  assert.equal(p.pass(20_000).error, p.STOPPED_AWAY);
+});
+test('the same, and its rows are slow to come: the page says so 10 s after them', async (t) => {
+  const p = await page(t); p.h.fleet('idle'); p.open(); p.pass(1000); p.drop(); p.h.fleet('working'); p.pass(500); p.h.fleet('unknown'); p.pass(500); p.open(); p.pass(5000);
+  p.keep('user', 'From the phone'); p.keep('assistant', 'Half of it.'); p.come();
+  assert.equal(p.pass(9000).error, null);
+  assert.equal(p.pass(5000).error, p.STOPPED_AWAY);
+});
+test('a turn is cut by a drop, that one and the next end in it, the next one badly, and all that is said of the bot comes once the stream is back: the page says it may have stopped', async (t) => {
+  const p = await page(t); p.open(); p.begin(); p.part('First.'); p.drop(); p.keep('assistant', 'First.'); p.keep('user', 'From the phone'); p.keep('assistant', 'Half of it.'); p.pass(500); p.open();
+  for (const s of ['idle', 'working', 'unknown']) p.h.fleet(s);
+  const v = p.pass(20_000);
+  assert.deepEqual([p.said(v).at(-1), v.error, p.status(v)], ['Half of it.', p.STOPPED_AWAY, '']);
+});
+test('a page that can not connect yet is told that the bot works, and then that it is unknown: once it is there, it says the bot may have stopped', async (t) => {
+  const p = await page(t); p.h.fleet('working'); p.pass(1000); p.keep('assistant', 'Half of it.'); p.h.fleet('unknown'); p.pass(1000); p.open();
+  const v = p.pass(20_000);
+  assert.deepEqual([p.said(v).at(-1), v.error, p.status(v)], ['Half of it.', p.STOPPED_AWAY, '']);
+});
+test('a page opened in a turn, a blink in which it fails, and that is said of the bot only once the stream is back: the page says it may have stopped', async (t) => {
+  const p = await page(t); p.h.fleet('working'); p.open(); p.pass(1000); p.drop(); p.keep('assistant', 'Half of it.'); p.pass(500); p.open(); p.pass(1000); p.h.fleet('unknown');
+  assert.equal(p.pass(20_000).error, p.STOPPED_AWAY);
+});
+test('turns from another device, and the last of several fails in a drop; the rows come one by one, and the page takes an earlier answer for the last: it says all the same that the bot may have stopped', async (t) => {
+  const p = await page(t, {asked: ''}); p.open(); p.keep('user', 'One'); p.begin(); p.part('First.'); p.keep('assistant', 'First.'); p.h.fleet('idle'); p.say('turn_completed'); p.pass(5000);
+  p.keep('user', 'Two'); p.begin(); p.drop(); p.keep('assistant', 'Second.'); p.h.fleet('idle'); p.pass(500);
+  p.keep('user', 'Three'); p.h.fleet('working'); p.pass(500); p.keep('assistant', 'Half of it.'); p.h.fleet('unknown'); p.pass(500);
+  const s = p.h.streams.findLast((x) => x.onopen); s.readyState = 1; s.onopen();
+  for (const r of p.rows) s.dispatchEvent(new MessageEvent('message', {data: JSON.stringify(r)})), p.pass(40);
+  const v = p.pass(20_000);
+  assert.deepEqual([p.said(v).at(-1), v.error, p.status(v)], ['Half of it.', p.STOPPED_AWAY, '']);
+});
+test('the page has said so, and a whole new turn is had in the next drop: the line goes, and is not back', async (t) => {
+  const p = await unheard(t, 'Half of it.', 'begun in the drop'); assert.equal(p.pass(20_000).error, p.STOPPED_AWAY);
+  p.drop(); p.keep('user', 'Again'); p.keep('assistant', 'All of this.'); p.pass(500); p.open();
+  assert.equal(p.pass(60_000).error, null);
+});
+test('a turn begun in a drop works on in silence: nothing says it may have stopped', async (t) => {
+  const p = await page(t); p.h.fleet('idle'); p.open(); p.pass(1000); p.drop(); p.h.fleet('working'); p.pass(500); p.open();
+  assert.equal(p.pass(60_000).error, null);
+});
+for (const from of ['before the page opened', 'on the open page']) test(`control: the bot is called unknown, at work since ${from}, and the connection was never away: nothing says that it was`, async (t) => {
+  const p = await page(t); if (from.startsWith('on')) p.h.fleet('idle'), p.open(), p.pass(1000), p.h.fleet('working'); else p.h.fleet('working'), p.open();
+  p.pass(1000); p.h.fleet('unknown');
+  assert.equal(p.pass(60_000).error, null);
+});
+test('control: a page opened, or back from a drop, on a bot that was called unknown before it: nothing is known of how that answer ended, so nothing is said', async (t) => {
+  const p = await page(t); p.keep('assistant', 'Of yesterday.'); p.h.fleet('unknown'); p.open();
+  assert.equal(p.pass(60_000).error, null);
+  p.drop(); p.pass(500); p.open();
+  assert.equal(p.pass(60_000).error, null);
+});
+
+test('control: only the first part was read, its end is not heard, and each reading is cut off after that part: the rest may be missing, so the page says so', async (t) => {
+  const p = await half(t, {rows: () => 'cut'}); p.pass(1000); p.h.fleet('idle');
+  const v = p.pass(60_000);
+  assert.deepEqual([v.error, p.status(v)], [p.NOT_READ, '']);
+});
+test('control: the rows were read when a turn seemed to have stopped, it ends well, and what is new can not be read: the page says so, and not that it replied', async (t) => {
+  let given = true; const p = await page(t, {rows: () => given}); p.open(); p.begin(); p.part('Let me look.'); p.drop(); p.h.fleet('unknown'); p.pass(500); p.open(); p.keep('assistant', 'Let me look.\n\nHalf of it.');
+  assert.equal(p.said(p.pass(12_000)).at(-1), 'Half of it.');
+  given = false; p.keep('assistant', 'The rest.'); p.h.fleet('idle');
+  const v = p.pass(60_000);
+  assert.deepEqual([v.error, p.status(v)], [p.NOT_READ, '']);
+});
+
+// One reading is enough where one is.
+test('its end is heard, its answer comes with the rows, and the bot is idle in the same moment: it is told at once, and the rows are not asked for again', async (t) => {
+  const p = await page(t); p.h.fleet('working'); p.open(); p.part('the end of it.'); p.keep('assistant', 'The start and the end of it.'); p.say('turn_completed'); p.h.view();
+  const s = p.h.streams.findLast((x) => !x.onopen); s.readyState = 1; for (const r of p.rows) s.dispatchEvent(new MessageEvent('message', {data: JSON.stringify(r)}));
+  p.h.fleet('idle');
+  assert.deepEqual([p.status(p.pass(100)), p.extra()], ['Ada replied', 1]);
+});
+test('the first part is read, and the bot is said to be idle twice, with unknown between: the rows are asked for once', async (t) => {
+  const p = await half(t); p.keep('assistant', 'The rest.'); p.h.fleet('idle'); p.h.fleet('unknown'); p.h.fleet('idle');
+  assert.equal(p.extra(), 1);
+  once(p, 20_000);
+});
+test('the first part of an answer is read, and then a turn is heard from its start to its end: that one is told at once, and no rows are asked for', async (t) => {
+  const p = await half(t); p.pass(1000); p.say('turn_started'); p.part('The rest.'); p.keep('assistant', 'The rest.'); p.say('turn_completed');
+  assert.deepEqual([p.status(p.h.view()), p.extra()], ['Ada replied', 0]);
+});
+/** How long until the page says that the bot may have stopped. */
+const until = (p) => { let ms = 0; while (ms < 60_000 && p.pass(100).error !== p.STOPPED_AWAY) ms += 100; return ms; };
+test('a turn may have stopped before it said anything, and the rows are read to their end meanwhile: that does not put off the word of it', async (t) => {
+  const p = await page(t); p.keep('assistant', 'Tidied.'); p.keep('user', 'And this'); p.open(); p.begin(); p.drop(); p.h.fleet('unknown'); p.pass(500); p.open();
+  const ms = until(p); assert.ok(ms < 23_000, `${ms} ms: 10 s with no row, 2 s after the last of them, and 10 s of silence`);
+});
+test('a turn heard from its start, whose bot is said to be at work in the drop and then stops: the page says so 10 s after its answer, no later', async (t) => {
+  const p = await page(t); p.open(); p.begin(); p.h.fleet('blocked'); p.drop(); p.h.fleet('working'); p.keep('assistant', 'Half of it.'); p.h.fleet('unknown'); p.pass(500); p.open();
+  const ms = until(p); assert.ok(ms < 11_000, `${ms} ms`);
 });
 test('a page with no randomUUID (plain http, not localhost): a message goes, and a tool with no id is named', async (t) => {
   const own = Object.getOwnPropertyDescriptor(crypto, 'randomUUID') ?? {value: crypto.randomUUID, configurable: true, writable: true};

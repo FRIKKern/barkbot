@@ -166,6 +166,34 @@ export async function botPage({ check, precondition, ev, open, base, until, wait
     await key('Escape');
     const listShut = await ev((p) => ({ open: document.querySelector('.app').hasAttribute('data-rail-open'), page: !!document.querySelector(p), focus: document.activeElement === document.querySelector(`${p} .rail-toggle`) }), PAGE);
     check('at 390 Bots on the page opens the list of bots over it; Escape closes the list and the page stays, the focus on Bots', list.left === 0 && list.over && list.page && !listShut.open && listShut.page && listShut.focus, { list, listShut });
+    // The keyboard's own way (rail-card.mjs has it in the conversation): Bots reached with Tab and opened with Enter, the focus is on
+    // the open bot with its card beside it, and Escape takes one thing at a time: the card, then the list, then (not here) the page.
+    const byKey = () => ev((p) => {
+      const box = (sel) => { const r = document.querySelector(sel)?.getBoundingClientRect(); return r ? [r.left, r.top, r.right, r.bottom] : null; };
+      const f = document.activeElement, tile = f?.closest('.rail-tile[aria-current="page"]');
+      return { page: !!document.querySelector(p), list: document.querySelector('.app').hasAttribute('data-rail-open'), rail: box('aside.rail'), bots: f === document.querySelector(`${p} .rail-toggle`), ring: !!f?.matches(':focus-visible'), tile: !!tile, at: tile ? box('.rail .rail-tile[aria-current="page"]') : null, focus: f?.getAttribute('aria-label') ?? null, card: box('.preview'), of: document.querySelector('.preview-name')?.textContent ?? null };
+    }, PAGE);
+    const stands = async (want, what) => {
+      let was = null;
+      await until(async () => { const now = await byKey(), same = want(now) && JSON.stringify(now) === was; was = JSON.stringify(now); return same; }, 3000, what).catch(() => {});
+      return byKey();
+    };
+    const putBack = async () => { await ev((p) => document.querySelector(p)?.focus({ preventScroll: true }), PAGE); return stands((l) => l.page && !l.list && l.rail?.[2] <= 0 && !l.card, 'the page as it was'); };
+    const asItWas = await putBack();
+    await key('Tab');
+    const reached = await byKey();
+    await key('Enter');
+    const carded = await stands((l) => l.rail?.[0] === 0 && !!l.card, "the list and the open bot's card");
+    await key('Escape');
+    const uncarded = await stands((l) => !l.card, 'the card to go');
+    await key('Escape');
+    const unlisted = await stands((l) => !l.list && l.rail?.[2] <= 0, 'the list to go');
+    // 8 right of its tile and centred on it, or 8 from the window's top if that is nearer.
+    const besideTile = ({ card, at: tile }) => !!card && !!tile && Math.abs(card[0] - tile[2] - 8) <= 0.5 && Math.abs(card[1] - Math.max(8, (tile[1] + tile[3] - card[3] + card[1]) / 2)) <= 1 && card[2] <= 382.5;
+    check("at 390 Bots on the page, reached with Tab and opened with Enter: the open bot has the focus and its card stands beside its tile; the first Escape takes the card and leaves the list, the second closes the list, and the focus is on Bots, the page still there (control: no card and no list before)",
+      !asItWas.list && !asItWas.card && reached.bots && reached.ring && carded.page && carded.list && carded.tile && !!carded.of && !!carded.focus?.startsWith(carded.of) && besideTile(carded) && uncarded.page && uncarded.list && uncarded.tile && !uncarded.card && unlisted.page && !unlisted.list && !unlisted.card && unlisted.bots, { asItWas, reached, carded, uncarded, unlisted });
+    // The focus is on the page again, and the list gone, before the next step.
+    await putBack();
     // Tab on past the list's last button: the focus lands on the page, so the list closes and nothing focused is under it.
     // The list slides for 300 ms and covers Bots until it is gone, so a press waits for that.
     const openList = async () => {

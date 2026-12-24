@@ -338,6 +338,49 @@ test('a question answered in the stored rows waits for no other answer: the next
   assert.deepEqual(withRow(all, row(5, 'assistant', 'Tidied.')).map((b) => b.key), ['seq-1', 'seq-2', 'q', 'decided-c', 'seq-5']);
 });
 
+test('the next answer has begun when the whole one before it comes in: that one stands above it, and a card answered elsewhere in it too', () => {
+  // `theirs` was sent from another device while the first answer went on, and a card was asked after it: which answer the card
+  // is of, only that answer's own row can say.
+  const card = {key: 'decided-c', role: 'assistant', text: '', answered: {question: 'run', letter: '', label: '', decision: 'allow'}, at: AT};
+  let all = [user('q', 'mine', {seq: 1, turn: 1}), said('b', 'Second.', {turn: 2})];
+  all = withCards(withRow(all, row(2, 'user', 'theirs')), [card], 3);
+  all = withRow(all, row(4, 'assistant', 'First.'));
+  const now = [['mine', 1], ['theirs', 2], ['', 3], ['First.', 4], ['Second.', undefined]];
+  assert.deepEqual(all.map((b) => [b.text, b.seq]), now);
+  // Its own row finds it there.
+  all = withRow(all, row(6, 'assistant', 'Second.'));
+  assert.deepEqual(all.map((b) => [b.text, b.seq]), [...now.slice(0, 4), ['Second.', 6]]);
+});
+
+test('two answers heard, and the row of a card come with the first one\'s: the card stands above the second', () => {
+  // The card was asked after `theirs`, in the first answer still; until that one's row comes it is taken for the second's.
+  const card = {key: 'decided-c', role: 'assistant', text: '', answered: {question: 'run', letter: '', label: '', decision: 'allow'}, at: AT};
+  const heard = [user('q', 'mine', {seq: 1, turn: 1}), said('a', 'First.', {turn: 1, whole: true}), user('seq-2', 'theirs', {seq: 2}), said('b', 'Second.', {turn: 2, whole: true})];
+  const all = withRow(withCards(heard, [card], 3), row(4, 'assistant', 'First.'));
+  assert.deepEqual(all.map((b) => [b.text, b.seq]), [['mine', 1], ['First.', 4], ['theirs', 2], ['', 3], ['Second.', undefined]]);
+});
+
+test('a turn that failed without a word leaves its question waiting: the row taken for its answer lifts no card above an answer stored before', () => {
+  // `one` waits still, so the third answer's row is taken for its. The cards are of the answers they stand in.
+  const card = (seq) => ({key: 'decided-c', role: 'assistant', text: '', answered: {question: 'run', letter: '', label: '', decision: 'allow'}, at: AT, seq});
+  const one = user('a', 'one', {seq: 1, turn: 1}), two = user('b', 'two', {seq: 2, turn: 2});
+  const inTwo = [one, two, said('c', 'Look.', {turn: 2, seq: 4}), card(3), said('d', 'Did it.', {turn: 2, seq: 4}), user('e', 'three', {seq: 5})];
+  assert.deepEqual(withRow(inTwo, row(6, 'assistant', 'Third.')).map((b) => b.text || '[card]'), ['one', 'two', 'Look.', '[card]', 'Did it.', 'three', 'Third.']);
+  const inThree = [one, two, said('c', 'Two.', {turn: 2, seq: 3}), user('e', 'three', {seq: 4}), card(5)];
+  assert.deepEqual(withRow(inThree, row(6, 'assistant', 'Third.')).map((b) => b.text || '[card]'), ['one', 'two', 'Two.', 'three', '[card]', 'Third.']);
+});
+
+// KNOWN, and not reached by the page, which holds a second message back while the bot works. Two sent here with no row yet, and
+// the turn that answers another device's message is taken to be the second's: the row of that answer is then not known as what
+// was heard, and it stands twice until a reload. Only the rows can tell whose the turn was, and the second one's comes too late.
+test('two messages sent here above one card, the second stored only after another device\'s answer: that answer may stand twice, never less', () => {
+  const card = {key: 'decided-c', role: 'assistant', text: '', answered: {question: 'run', letter: '', label: '', decision: 'allow'}, at: AT, seq: 1};
+  let all = [user('a', 'one'), user('b', 'two', {turn: 1}), card, said('x', 'Theirs.', {turn: 1, whole: true})];
+  for (const r of [row(2, 'user', 'theirs'), row(3, 'user', 'one'), row(4, 'assistant', 'Theirs.'), row(5, 'user', 'two')]) all = withRow(all, r);
+  const times = all.filter((b) => b.text === 'Theirs.').length;
+  assert.ok(times === 1 || times === 2, `${times} times`);
+});
+
 test('a card on the page gets its row\'s number, and is not added again', () => {
   const card = {key: 'decided-c', role: 'assistant', text: '', answered: {question: 'run', letter: '', label: '', decision: 'allow'}, at: AT};
   const live = [user('q', 'one', {seq: 1, turn: 1}), {...card, turn: 1}];
@@ -476,7 +519,15 @@ async function story(t, seed, crosses) {
     [was, by] = [s, its];
     return v;
   };
-  const untold = (when) => { const x = turns.at(-1); if (x && !x.failed && !x.told && whole(x)) x.told = true, fault(`missing: ${when}, of ${x.asked.words}`); };
+  // And what the page says of how the last answer ended: something, where it failed and what there is of it stands there; and
+  // never that one which came whole may have stopped or could not be read.
+  const {STOPPED_AWAY, NOT_READ} = await import('../app/src/chat/useConversation.ts');
+  const ended = (x, when) => {
+    const line = h.view().error;
+    if (x?.failed && whole(x) && !line) fault(`silent: ${when}, of ${x.asked.words}, which failed`);
+    if (x && !x.failed && whole(x) && [STOPPED_AWAY, NOT_READ].includes(line)) fault(`untrue: ${when}, of ${x.asked.words}: ${line}`);
+  };
+  const untold = (when) => { const x = turns.at(-1); if (x && !x.failed && !x.told && whole(x)) x.told = true, fault(`missing: ${when}, of ${x.asked.words}`); ended(x, when); };
   const view = h.view;
   h.view = (o) => listen(view(o));
   const pass = async (ms) => {
@@ -572,10 +623,11 @@ async function story(t, seed, crosses) {
 }
 
 // 357 is always told: it alone shows that a turn answers no message of another device's. 478 is one where an answer's row comes
-// before its own words. In 689 and 2276 the rest of an answer is read late, in 1167 its two parts come just apart, and in 1866
-// a message stands under it. Each story is told twice: with messages held while the bot works, as the page does, and with every one
-// sent at once, as one does that crosses the beginning of a turn.
-const seeds = ONE === null ? [...new Set([...Array.from({length: RUNS}, (_, i) => i + 1), 357, 478, 689, 1167, 1866, 2276])] : [ONE];
+// before its own words, and 2951 one where a whole answer comes in when the next has begun. In 689 and 2276 the rest of an answer
+// is read late, in 1167 its two parts come just apart, and in 1866 a message stands under it. Each story is told twice: with
+// messages held while the bot works, as the page does, and with every one sent at once, as one does that crosses the
+// beginning of a turn.
+const seeds = ONE === null ? [...new Set([...Array.from({length: RUNS}, (_, i) => i + 1), 357, 478, 689, 1167, 1866, 2276, 2951])] : [ONE];
 for (const crosses of [false, true]) for (const seed of seeds) test(`story ${seed}${crosses ? ', with messages that cross' : ''}`, async (t) => {
   t.mock.timers.enable({apis: ['setTimeout', 'Date'], now: Date.parse(AT)});
   await story(t, seed, crosses);
