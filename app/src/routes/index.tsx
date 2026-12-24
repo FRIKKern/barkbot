@@ -567,10 +567,12 @@ function Home({opened, openBox, onReturn, chat, described, previews, previewTime
   // one asks for nothing to be sent (outbox.ts ADVICE): from when it is told (`goes`), or from when the box says so for another reason (`look`: another
   // tab sent a later version). What a line has left out does not come back with it, whatever stood in its place meanwhile (the connection away, a run
   // that failed) and also when the box is emptied: only that a message is refused with that line, not in doubt, or Send again, lets it ask again.
+  // `maybeGot`: Send again was pressed by the line that the bot may not have got one, so it may have: till the next send, a refusal is told so too.
   const [look, setLook] = useState(false)
   const without = useRef(new Set<string>())
+  const maybeGot = useRef(false)
   const refusal = convo.error ?? failedLine
-  if (look && refusal) without.current.add(refusal)
+  if ((look || maybeGot.current) && refusal) without.current.add(refusal)
   // The bot's name as renamed in the details panel: the composer and the transcript follow it at
   // once, and it is saved to Barkpark, so a reload shows it too (loadChat reads it back).
   const [name, setName] = useState(chat.bot)
@@ -692,6 +694,7 @@ function Home({opened, openBox, onReturn, chat, described, previews, previewTime
     // A send as any other: what stood of an earlier one is over, and this is a new message.
     setFailedLine(null)
     without.current.clear()
+    maybeGot.current = convo.error === MAYBE_NOT_GOT
     void convo.retry?.().then((stopped) => { if (stopped) openBox.current?.box.say(why) })
   }
   // Answers why nothing was sent, if so (the composer then keeps the draft).
@@ -733,6 +736,7 @@ function Home({opened, openBox, onReturn, chat, described, previews, previewTime
     const {pictures, files} = held
     if (prefs.notify) askToNotify()
     setFailedLine(null)
+    maybeGot.current = false
     const outgoing: Outgoing[] = [...pictures.map((p) => ({data: p.data, name: p.name, ...(p.ref && {id: p.ref})})), ...files.filter((f) => f.data).map((f) => ({data: f.data!, name: f.name, file: true}))]
     if (sessionId && convo.ready) return stand(), goes(out, outgoing, shown, (why) => ((told.why = why), false))
     // A stream that gave up never opens again: answer at once, not after OPEN_MS as if reconnecting.
