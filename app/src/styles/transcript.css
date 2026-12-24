@@ -48,6 +48,11 @@
 .turn-user.group-prev .bubble { border-top-right-radius: 6px; }
 /* The text: 22 pt lines, paragraphs 10 apart; bold at 600; code a quiet chip (articles 98-105). */
 .bubble-text { line-height: calc(var(--text) + 7px); }
+/* 1.11.1's baseline is 23 under the bubble's top, and 30 under the question card's (cards.css), on a screen of one pixel to a
+   point; ours fell on 24 and 31, by the rounding of the stand-in face's height at 15 in 22 (F6). At 2x that rounding is gone.
+   All that is in the bubble goes up together, and the 1 under it keeps the bubble's size. Not `position: relative`, which
+   may change what is drawn over what. Held by scripts/lib/words-height.mjs. */
+@media screen and (resolution: 1dppx) { :root:not([data-text]) .bubble > .bubble-text, .qcard-q.qcard-q { margin: -1px 0 1px; } }
 /* Pictures and files sent with a message: in a row above its bubble, styles/cards.css. */
 .bubble-text p { margin: 0; }
 .bubble-text p + p { margin-top: 10px; }
