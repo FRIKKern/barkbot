@@ -18,6 +18,13 @@ class Editor extends EventTarget {
   prepend(...x) { this.children.unshift(...x); }
   focus() {}
 }
+/** Waits for what takes a busy machine its time, a promise or what is asked again and again; says so if it never comes. */
+async function comes(what, is, ms = 20_000) {
+  let timer;
+  const late = new Promise((_, no) => { timer = setTimeout(() => no(new assert.AssertionError({message: `waited ${ms / 1000} s and it never came: ${what}`})), ms); });
+  const asked = async () => { while (timer && !is()) await sleep(5); };
+  try { return await Promise.race([typeof is === 'function' ? asked() : is, late]); } finally { clearTimeout(timer); timer = null; }
+}
 /** Tabs, each with the real box for one bot, of which one stands on the page at a time; `plain`: only what its box tells the modules. The
  *  modules of all of them are read first: from then on the page's stand-ins are in the way. */
 async function tabs(t, n, plain) {
@@ -128,12 +135,12 @@ test('an older version of what was sent says so over the box, till its person wr
 });
 test('only a file waits, the page is loaded again and every read of the store is held: let go, the file is back, and the box is the same, empty, with the focus', async (t) => {
   const [a, b] = await tabs(t, 2, 1);
-  await a.show(); await a.type('', [{id: 'f', name: 'note.txt', size: '3B', data: 'bm8='}]); await sleep(20); a.close();
+  await a.show(); await a.type('', [{id: 'f', name: 'note.txt', size: '3B', data: 'bm8='}]); await comes('the file in the store', () => W.dbs['barkbot-waiting']?.all.get('ada')?.files.some((f) => f.name === 'note.txt')); a.close();
   const reads = b.hold(), shown = b.show();
-  await sleep(50); assert.ok(reads.length > 1, 'more than one at once'); assert.deepEqual(b.files, []);
+  await comes('two reads held at once', () => reads.length > 1); assert.deepEqual(b.files, []);
   const box = b.editor, moved = []; document.activeElement = box; box.focus = () => moved.push('focus');
   reads.splice(0).forEach((answer) => answer()); reads.push = (answer) => answer();
-  await shown;
+  await comes('the box, once the reads are let go', shown);
   assert.deepEqual(b.files, ['note.txt']); assert.equal(b.editor, box); assert.equal(document.activeElement, box); assert.deepEqual(moved, []);
   assert.deepEqual(b.says, ['', null]);
 });
