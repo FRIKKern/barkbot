@@ -340,9 +340,11 @@ const put = (o: Out, state: 'box' | 'back', line: string, apart?: boolean) => {
   if (mine && state === 'box') mine.stood = Date.now()
   tell()
 }
+/** Whether a try of it may have gone. */
+export const doubtful = (o: Out) => !!o.doubt || doubts(o.sends ?? []).length > 0
 /** Why a message did not go this time, and that an earlier try of it may have (`earlier`), if so; also when why is said elsewhere ('').
  *  Its own key finds out nothing of a `doubt`, so beside one no line says that again is safe. */
-export const doubted = (o: Out, why: string | null, earlier: string, beside: Lines['beside']) => (why === null || (!o.doubt && !doubts(o.sends ?? []).length) ? why : mayHaveGone(why) ? (o.doubt ? beside(why) : why) : asOne([why, earlier])!)
+export const doubted = (o: Out, why: string | null, earlier: string, beside: Lines['beside']) => (why === null || !doubtful(o) ? why : mayHaveGone(why) ? (o.doubt ? beside(why) : why) : asOne([why, earlier])!)
 /** Not sent: it is in a box of this page again (`apart`: the picture viewer's), with this line. */
 export const box = (o: Out, line: string, apart = false) => put(o, 'box', line, apart || undefined)
 /** Not sent, and its box is gone: it waits for its bot to be opened. */
@@ -462,8 +464,15 @@ export const ADVICE: [advice: string, left: string][] = [
   ['A bot in its own folder needs a newer chat host: update barkpark-chat-host, then send again.', 'A bot in its own folder needs a newer chat host: update barkpark-chat-host.'],
   ['Update its chat host, or send the words alone.', 'Update its chat host.'],
   ['Reload to try again.', 'Reload the page.'],
+  // The quiet line's, while something holds a message and after (routes/index.tsx `held`, Composer.tsx).
+  ['Send this after.', ''],
+  ['You can send this now.', ''],
 ]
 const noAgain = (line: string) => ADVICE.reduce((l, [advice, left]) => l.replaceAll(` ${advice}`, left && ` ${left}`), line)
+/** Whether a line says to look in the conversation before the words are sent. */
+export const looks = (line?: string | null) => !!line?.includes('ook in the conversation before sending it')
+/** What any other line on the page says while the one over the box does (`looks`): its reason, and nothing that asks for them to be sent. */
+export const unasked = (line: string) => noAgain(` ${line}`).trim()
 /** One after the other, also a reason of Barkpark's that has no full stop. */
 const run = (all: (string | false | undefined)[]) => all.filter((x) => !!x).map((x, i, {length}) => (i < length - 1 && !/[.!?…]$/.test(x as string) ? `${x}.` : x)).join(' ')
 function inOrder(line: string, others: boolean, last?: string): string {

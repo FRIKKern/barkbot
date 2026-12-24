@@ -563,6 +563,13 @@ function Home({opened, openBox, onReturn, chat, described, previews, previewTime
   }, [])
   // A first message that failed to send, with no pick held: said until the next send, as convo.error is.
   const [failedLine, setFailedLine] = useState<string | null>(null)
+  // Why a message did not go, as the conversation says it. Where it may have gone all the same, the line over the box says to look first, and this
+  // one asks for nothing to be sent (outbox.ts ADVICE): from when it is told (`goes`), or from when the box says so for another reason (`look`: another
+  // tab sent a later version). What it left out does not come back while it stands, also when the box is emptied.
+  const [look, setLook] = useState(false)
+  const without = useRef<string | null>(null)
+  const refusal = convo.error ?? failedLine
+  if (look && refusal) without.current = refusal
   // The bot's name as renamed in the details panel: the composer and the transcript follow it at
   // once, and it is saved to Barkpark, so a reload shows it too (loadChat reads it back).
   const [name, setName] = useState(chat.bot)
@@ -665,21 +672,21 @@ function Home({opened, openBox, onReturn, chat, described, previews, previewTime
   // meanwhile), the bot works, or the last message is on its way (chat/bot-busy.ts). `after`: what to do then.
   const card = useRef(convo.ask)
   card.current = convo.ask
-  const held = (after: 'Send this' | 'Press Send again'): string | null => {
+  const held = (after: 'Send this after.' | 'Press Send again after.'): string | null => {
     const its = heldBy({...convo.turn(), going: false})
     // (Called unknown, its turn may be over for good, and nobody says so: then it holds as a bot at work does.)
-    if (card.current && !card.current.answering && (convo.botState !== 'unknown' || its)) return `${name} is waiting for your answer in the conversation.${after === 'Press Send again' ? '' : ' Your message stays here.'}`
+    if (card.current && !card.current.answering && (convo.botState !== 'unknown' || its)) return `${name} is waiting for your answer in the conversation.${after === 'Press Send again after.' ? '' : ' Your message stays here.'}`
     const by = heldBy({...convo.turn(), ...(outbox.going(chat.botId, outbox.mark()) > 0 && {going: true})})
-    return by && `${by === 'bot' ? `${name} is still answering.` : 'Your last message is on its way.'} ${after} after.`
+    return by && `${by === 'bot' ? `${name} is still answering.` : 'Your last message is on its way.'} ${after}`
   }
   // '': nothing holds it, but the conversation has stopped listening, so a send would only come back.
-  const stays = () => held('Send this') ?? (convo.stopped ? '' : null)
+  const stays = () => held('Send this after.') ?? (convo.stopped ? '' : null)
   const lost: Lost = (now, drafts) => {
     const how = outbox.lost(chat.botId, sessionId, now, drafts)
     return how && {line: EARLIER, kept: how === 'here'}
   }
   const sendAgain = () => {
-    const why = () => held('Press Send again')
+    const why = () => held('Press Send again after.')
     if (why()) openBox.current?.box.say(why)
     else void convo.retry?.().then((stopped) => { if (stopped) openBox.current?.box.say(why) })
   }
@@ -716,7 +723,7 @@ function Home({opened, openBox, onReturn, chat, described, previews, previewTime
   }
   // One try, when no other tab is at the same message.
   const goes = (out: outbox.Out, outgoing: Outgoing[], shown: Shown, failed: (why: string) => void | false) =>
-    outbox.turn(out, sessionId!, (go) => convo.send(out.text, outgoing, failed, out, () => outbox.save(out), go, shown), {other: OTHER_TAB, earlier: EARLIER, blind: UNSEEN_TABS})
+    outbox.turn(out, sessionId!, (go) => convo.send(out.text, outgoing, (why) => ((without.current = outbox.doubtful(out) ? why : null), failed(why)), out, () => outbox.save(out), go, shown), {other: OTHER_TAB, earlier: EARLIER, blind: UNSEEN_TABS})
   const sendIt = async (out: outbox.Out, held: Held, told: {why: string}, shown: Shown, stand: () => void): Promise<string | null> => {
     if (!chat.host) return NO_COMPUTER
     const {pictures, files} = held
@@ -996,7 +1003,7 @@ function Home({opened, openBox, onReturn, chat, described, previews, previewTime
         leaving ? (
           <div className="transcript" />
         ) : chat.host ? (
-          <Transcript bot={name} startedAt={startedAt} bubbles={drawn} working={convo.working} awaited={convo.awaited} error={(convo.error === MAYBE_NOT_GOT ? `${name} was busy and may not have got ${onItsWay ? 'an earlier message' : 'this one'}. Look in the conversation first.` : convo.error) ?? failedLine ?? (stillOut ? STILL_OUT : null) ?? renameNote ?? lineNote ?? voiceNote ?? prefsNote ?? unsavedNote ?? chat.notice ?? offline ?? updateNote} advisory={convo.advisory} picture={convo.picture} ask={convo.ask} onAnswer={convo.answer} onChoose={convo.choose} onRetry={convo.ready && convo.retry && !onItsWay ? sendAgain : undefined} onDismiss={convo.dismiss} onListen={convo.error ? convo.listen : undefined} listening={convo.trying} relistened={convo.relistened} of={{botId: chat.botId, hostId: chat.host.id}} place={sessionId ?? undefined} />
+          <Transcript bot={name} startedAt={startedAt} bubbles={drawn} working={convo.working} awaited={convo.awaited} error={(convo.error === MAYBE_NOT_GOT ? `${name} was busy and may not have got ${onItsWay ? 'an earlier message' : 'this one'}. Look in the conversation first.` : refusal && without.current === refusal ? outbox.unasked(refusal) : refusal) ?? (stillOut ? STILL_OUT : null) ?? renameNote ?? lineNote ?? voiceNote ?? prefsNote ?? unsavedNote ?? chat.notice ?? offline ?? updateNote} advisory={convo.advisory} picture={convo.picture} ask={convo.ask} onAnswer={convo.answer} onChoose={convo.choose} onRetry={convo.ready && convo.retry && !onItsWay ? sendAgain : undefined} onDismiss={convo.dismiss} onListen={convo.error ? convo.listen : undefined} listening={convo.trying} relistened={convo.relistened} of={{botId: chat.botId, hostId: chat.host.id}} place={sessionId ?? undefined} />
         ) : (
           <div className="transcript">
             <p className="chat-note">
@@ -1006,7 +1013,7 @@ function Home({opened, openBox, onReturn, chat, described, previews, previewTime
           </div>
         )
       }
-      composer={<Composer stays={stays} lost={lost} sentToo={(id, line) => outbox.sentToo(chat.botId, id, line)} placeholder={placeholderFor(name, convo.ask)} onSend={(text, pictures, files, at) => send({id: at.id, text, pictures, files}, at)} disabled={!chat.host || !!waiting || leaving} waits={waits} start={start} restored={stored} onRestored={() => draftKept.drawn(chat.botId)} onBox={(box) => (openBox.current = box && {botId: chat.botId, box})} onDraft={(d) => onDraft(chat.botId, d)} onHolds={holds} historyKey={chat.botId} beside={beside} sendWithCmd={prefs.sendWithCmdEnter} spellCheck={prefs.spellCheck} lang={languageTags[voice.language]} onVoiceChat={toggleVoiceChat} voiceChat={voiceChat} />}
+      composer={<Composer stays={stays} lost={lost} sentToo={(id, line) => outbox.sentToo(chat.botId, id, line)} placeholder={placeholderFor(name, convo.ask)} onSend={(text, pictures, files, at) => send({id: at.id, text, pictures, files}, at)} disabled={!chat.host || !!waiting || leaving} waits={waits} start={start} restored={stored} onRestored={() => draftKept.drawn(chat.botId)} onBox={(box) => (openBox.current = box && {botId: chat.botId, box})} onDraft={(d) => onDraft(chat.botId, d)} onHolds={holds} onLook={setLook} historyKey={chat.botId} beside={beside} sendWithCmd={prefs.sendWithCmdEnter} spellCheck={prefs.spellCheck} lang={languageTags[voice.language]} onVoiceChat={toggleVoiceChat} voiceChat={voiceChat} />}
     />
     </ComposerSettings.Provider>
   )

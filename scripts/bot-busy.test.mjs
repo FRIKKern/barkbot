@@ -4,6 +4,7 @@
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
 import {AT, harness} from './lib/conversation-hook.mjs';
+import {named} from './lib/app-lines.mjs';
 import {pages} from './lib/home-page.mjs';
 import {NO_TURN} from '../app/src/chat/run-failure.ts';
 
@@ -17,8 +18,8 @@ const NOW = 'You can send this now.';
 async function box(t, start = {draft: 'and this'}) {
   t.mock.timers.enable({apis: ['setInterval']});
   const p = await pages(t, {newId: () => 'n', sentList: () => []}), page = await p.mount('components/Composer.tsx');
-  let why = null, own; const sent = [];
-  let v = page.draw({placeholder: '', stays: () => why, onSend: async (...x) => (sent.push(x), null), onBox: (b) => (own = b ?? own), start: {id: 'the-message', ...start}, historyKey: 'ada'});
+  let why = null, own; const sent = [], told = [];
+  let v = page.draw({placeholder: '', stays: () => why, onSend: async (...x) => (sent.push(x), null), onBox: (b) => (own = b ?? own), start: {id: 'the-message', ...start}, historyKey: 'ada', onLook: (look) => void told.push(look)});
   const prompt = () => v.all.find((x) => x.props?.className === 'prompt').props;
   const el = (prompt().ref.current = Object.assign(new EventTarget(), {innerText: start.draft ?? '', children: [], replaceChildren() { this.innerText = ''; }, prepend() {}, focus() {}}));
   const see = async () => { await p.soon(); v = page.draw(); v = page.draw(); };
@@ -29,6 +30,8 @@ async function box(t, start = {draft: 'and this'}) {
     pass: async (ms) => { t.mock.timers.tick(ms); await see(); },
     dictate: () => v.all.find((x) => x.props?.label === 'Start voice input').props.onClick(),
     off: async (disabled) => { page.draw({disabled}); await see(); },
+    /** The line over the box is this one; and what it says, and what the page was told of it. */
+    over: async (line, waits) => { page.draw({sentToo: () => line, waits}); await see(); }, says: () => v.all.find((x) => x.props?.role === 'alert')?.props.children ?? null, told,
     status: () => v.all.filter((x) => x.props?.className === 'composer-quiet' && x.props.role === 'status').length,
     type: async (words) => { el.innerText = words; prompt().onInput({currentTarget: el, nativeEvent: {}}); await see(); },
   };
@@ -214,6 +217,40 @@ test('Send again while the bot works sends nothing and says so; after it, it sen
   assert.deepEqual([tries, h.said], [0, ['Ada is still answering. Press Send again after.']]);
   h.T.state = 'idle'; h.page().onRetry();
   assert.equal(tries, 1);
+});
+
+// ── The three places that say what to do: the conversation, the line over the box, and the quiet line ──
+const LATER = named('LATER'), outbox = () => import('../app/src/chat/outbox.ts');
+const NOT = 'This message was not sent (the computer is offline).', WHEN = 'Send it again when the computer is reachable.';
+/** Every line that can stand over the box, and whether it says to look first. */
+const OVER = [
+  ...['NO_ANSWER', 'MAYBE_SENT', 'OTHER_TAB', 'UNSEEN_TABS', 'EARLIER', 'SENT_TOO'].map((n) => [named(n), true]), [LATER, true], [`${NOT} ${LATER}`, true], [`${NOT} ${named('EARLIER')}`, true],
+  ...['NO_ANSWER_SAFE', 'OTHER_TABS', 'NOT_SENT', 'NOT_OPENED', 'NOT_LISTENING', 'NO_COMPUTER', 'STOPPED_LISTENING', 'CLOSED', 'CANNOT_RUN_HERE', 'CANNOT_TAKE_FILES', 'NOT_OWN'].map((n) => [named(n), false]), ['Not kept, so add again: one.txt.', false], [null, false],
+];
+test('the quiet line, each of its lines under each line over the box: where that says to look in the conversation, this one keeps its reason and asks for nothing to be sent', async (t) => {
+  const b = await box(t), {looks} = await outbox();
+  let on; const say = async (line) => { on = line; b.box().say(() => on); await b.see(); };
+  for (const [over, look] of OVER) {
+    assert.equal(looks(over), look, over);
+    await b.over(over);
+    for (const [line, beside] of [[STAYS, 'Ada is still answering.'], [OURS, 'Your last message is on its way.'], [WAITING, WAITING], [NOW, null], ['Ada is still answering. Press Send again after.', 'Ada is still answering. Press Send again after.']]) {
+      await say(line);
+      assert.deepEqual([b.says(), b.line(), b.told.at(-1) ?? false], [over, look ? beside : line, look], `${over} / ${line}`);
+    }
+  }
+});
+test('the bot is done, and another tab sends a later version of what stands there: that it can go now is said no more; its person writes, and nothing asks for it either', async (t) => {
+  const b = await box(t);
+  b.say(STAYS); await b.enter(); b.say(null); await b.pass(500); assert.equal(b.line(), NOW);
+  await b.over(LATER); assert.deepEqual([b.says(), b.line()], [LATER, null]);
+  await b.over(null); assert.equal(b.line(), NOW, 'control: that line gone, it is said');
+  await b.over(LATER); await b.type('and this, once more'); await b.pass(500); await b.over(null); assert.equal(b.line(), null);
+});
+test('Enter while the last message waits for its conversation: over words that may have gone it is not said to press Enter again', async (t) => {
+  const b = await box(t), {ADVICE} = await outbox(), WAITS = named('ONE_AT_A_TIME');
+  await b.off(true); await b.over(null, WAITS); await b.enter(); assert.equal(b.says(), WAITS);
+  await b.over(LATER, WAITS); assert.ok(b.says().startsWith('Your last message has not gone yet.') && b.says().endsWith(LATER), b.says());
+  assert.ok(!ADVICE.some(([advice]) => b.says().includes(advice)), b.says());
 });
 
 // ── The conversation: what is heard of the bot's turn ──

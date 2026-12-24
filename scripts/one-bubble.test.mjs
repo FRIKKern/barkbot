@@ -4,6 +4,7 @@
 // the test's. Node only: no browser. (That it is so on every drawn frame: scripts/lib/shown-at-once.mjs.)
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
+import {named} from './lib/app-lines.mjs';
 import {clock, pages} from './lib/home-page.mjs';
 
 const PICTURE = {id: 'p', name: 'image.png', data: 'x', src: 'data:,mine'};
@@ -367,4 +368,49 @@ test('what the page tells its two boxes of words they hold: that they may have g
   await h.enter('the words'); h.posts[1].ok({accepted: true}); await h.see(); await says('the words', false, 'said again, and taken');
   await justOver(h); await h.pass(3250);
   await h.enter('never took'); h.posts[2].ok(failed); await h.see(); await says('never took', false, 'refused');
+});
+
+// ── The conversation's own line, beside the one over the box (outbox.ts ADVICE) ──
+const NOT = 'This message was not sent (the computer is offline).', refused = {failed: `${NOT} Send it again when the computer is reachable.`};
+/** Every reason the conversation says why a message did not go, and what is left of it where the box says to look first. */
+const TOLD = [
+  [refused.failed, NOT],
+  ...['Barkpark did not open its conversation within 30 s', 'Barkpark did not make its conversation (Bad Gateway)', 'Barkpark did not confirm that Claude Opus answers here (Bad Gateway)'].map((why) => [`This message was not sent: ${why}. Send it again.`, `This message was not sent: ${why}.`]),
+  [named('NOT_OWN'), named('NOT_OWN').replace('Reload to try again.', 'Reload the page.')],
+  [named('CANNOT_RUN_HERE'), named('CANNOT_RUN_HERE').replace(', then send again.', '.')],
+  [named('CANNOT_TAKE_FILES'), named('CANNOT_TAKE_FILES').replace(', or send the words alone.', '.')],
+  ...['Too many requests.', 'rate limit exceeded', 'The computer is not there.'].map((why) => [why, why]),
+];
+test('each reason the conversation gives, and then the box says to look first: the reason stays, nothing asks to send again, and that does not come back', async (t) => {
+  const h = await open(t), look = async (is) => { (await h.see()).part('Composer').onLook(is); await h.see(); };
+  for (const [i, [line, left]] of TOLD.entries()) {
+    await h.enter(`words ${i}`); h.posts.at(-1).ok({failed: line}); await h.see();
+    assert.equal(h.transcript().error, line, 'refused for sure, and nothing else is known: it asks');
+    await look(true); assert.equal(h.transcript().error, left);
+    await look(false); assert.equal(h.transcript().error, left, 'the box emptied, or written in');
+  }
+});
+for (const [what, answer] of [['refused', refused], ['refused before its key was looked at', {...refused, kept: true}]]) test(`no answer, sent again and ${what}: the box says to look first, and the conversation why, from the first drawing on, and no more`, async (t) => {
+  const h = await open(t);
+  await h.enter('one'); h.posts[0].no(new Error('the line died')); await h.see();
+  assert.equal(h.line(), named('NO_ANSWER')); assert.equal(h.transcript().error, null);
+  await h.enter('one'); const seen = new Set(); h.posts[1].ok(answer);
+  for (let i = 0; i < 6; i++) seen.add((await h.see()).part('Transcript').error);
+  assert.ok(h.line().endsWith('look in the conversation before sending it again.'), h.line());
+  assert.deepEqual([...seen].filter(Boolean), [NOT]);
+  h.clear(); await h.see(); assert.equal(h.transcript().error, NOT, 'the box emptied');
+  await h.enter('two'); h.posts[2].ok(refused); await h.see();
+  assert.deepEqual([h.line(), h.transcript().error], ['', refused.failed], 'another message, refused for the same reason and never in doubt: it asks');
+});
+test('no answer, but its key is known: sent again and refused, it did not go, and the conversation asks for it to be sent', async (t) => {
+  const h = await open(t);
+  await h.enter('one'); h.posts[0].ok(unsure); await h.see(); assert.equal(h.line(), named('NO_ANSWER_SAFE'));
+  await h.enter('one'); h.posts[1].ok(refused); await h.see();
+  assert.deepEqual([h.line(), h.transcript().error], ['', refused.failed]);
+});
+test('words that may have gone wait for their conversation to open, and are refused there: the same', async (t) => {
+  const h = await open(t, {session: null});
+  h.fill('one', named('EARLIER')); await h.enter('one'); await h.up(); h.posts[0].ok(refused); await h.see();
+  assert.ok(h.line().endsWith('look in the conversation before sending it again.'), h.line());
+  assert.equal(h.transcript().error, NOT);
 });
