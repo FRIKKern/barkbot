@@ -370,6 +370,52 @@ test('a turn that failed without a word leaves its question waiting: the row tak
   assert.deepEqual(withRow(inThree, row(6, 'assistant', 'Third.')).map((b) => b.text || '[card]'), ['one', 'two', 'Two.', 'three', '[card]', 'Third.']);
 });
 
+// The order of the stored rows says which answer a card is of: the first one stored after it. Told as the page heard it.
+const asked = (id, more = {}) => ({key: `decided-${id}`, role: 'assistant', text: '', answered: {question: 'run', letter: '', label: '', detail: id, decision: 'allow'}, at: AT, ...more});
+const stands = (all) => all.map((b) => b.answered ? `[${b.answered.detail}]` : b.text);
+
+test('a card whose answer nothing was heard of goes above that answer as it comes, though the next one\'s words stand there', () => {
+  let all = [user('a', 'one', {seq: 1}), user('b', 'two', {seq: 2}), said('c', 'Second.', {turn: 2}), asked('card', {seq: 3})];
+  all = withRow(all, row(4, 'assistant', 'First.'), 2);
+  assert.deepEqual(stands(all), ['one', 'two', '[card]', 'First.', 'Second.']);
+});
+
+test('… also when no message waits for it, or when an answer heard whole stands above its question', () => {
+  // The message is taken for the next answer's, which is being heard.
+  let all = [user('a', 'one', {seq: 1, turn: 2}), said('b', 'Second.', {turn: 2}), asked('card', {seq: 2})];
+  assert.deepEqual(stands(withRow(all, row(3, 'assistant', 'First.'), 2)), ['one', '[card]', 'First.', 'Second.']);
+  all = [user('a', 'one', {seq: 1, turn: 1}), said('b', 'First.', {turn: 1, whole: true}), user('c', 'two', {seq: 2, turn: 2}), asked('card', {seq: 3})];
+  assert.deepEqual(stands(withRow(all, row(4, 'assistant', 'Second.'))), ['one', 'First.', 'two', '[card]', 'Second.']);
+});
+
+test('a turn stored as two rows, and a card of the first of them come after all its words: it goes above the words of the second', () => {
+  let all = [user('a', 'one', {seq: 1, turn: 1}), said('b', 'Look.', {turn: 1}), said('c', 'Did it.', {turn: 1}), said('d', 'More.', {turn: 1})];
+  all = withCards(withRow(all, row(2, 'assistant', 'Look.')), [asked('card')], 3);
+  all = withRow(all, row(4, 'assistant', 'Did it.'));
+  assert.deepEqual(stands(all), ['one', 'Look.', 'Did it.', 'More.', '[card]'], 'only the next row can say whose the last words are');
+  assert.deepEqual(stands(withRow(all, row(5, 'assistant', 'More.'))), ['one', 'Look.', 'Did it.', '[card]', 'More.']);
+});
+
+test('a card answered here, and the answer before it read only after: it goes under that answer as its number comes, and one answered elsewhere before it too', () => {
+  const here = [user('a', 'one', {seq: 1, turn: 1}), user('b', 'two', {seq: 2}), asked('here', {turn: 1}), said('c', 'First.', {seq: 3, turn: 1})];
+  assert.deepEqual(stands(withCards(here, [asked('here')], 4)), ['one', 'two', 'First.', '[here]']);
+  const both = withCards(withCards(here, [asked('there')], 4), [asked('here')], 5);
+  assert.deepEqual(stands(both), ['one', 'two', 'First.', '[there]', '[here]']);
+  assert.deepEqual(both.slice(-2).map((b) => b.seq), [4, 5]);
+  // What was heard after it stays under it.
+  const more = [...here, said('d', 'Second.', {turn: 1})];
+  assert.deepEqual(stands(withCards(more, [asked('here')], 4)), ['one', 'two', 'First.', '[here]', 'Second.']);
+});
+
+test('a whole turn passed that the page never heard, with cards in it: the last of them stands with the others, above that turn\'s answer', () => {
+  // The turn being heard is counted as the next one after `First.`, and is not: nothing but the rows tells of the one between.
+  let all = [user('a', 'one', {seq: 1, turn: 3}), user('b', 'two', {seq: 2}), said('c', 'First.', {seq: 3, turn: 3}), asked('x', {seq: 4}), asked('y', {seq: 5}), said('d', 'Third.', {turn: 4})];
+  all = withCards(all, [asked('z')], 6);
+  assert.deepEqual(stands(all), ['one', 'two', 'First.', '[x]', '[y]', '[z]', 'Third.']);
+  all = withRow(withRow(all, row(7, 'assistant', 'Second.'), 4), row(8, 'assistant', 'Third.'));
+  assert.deepEqual(stands(all), ['one', 'two', 'First.', '[x]', '[y]', '[z]', 'Second.', 'Third.']);
+});
+
 // KNOWN, and not reached by the page, which holds a second message back while the bot works. Two sent here with no row yet, and
 // the turn that answers another device's message is taken to be the second's: the row of that answer is then not known as what
 // was heard, and it stands twice until a reload. Only the rows can tell whose the turn was, and the second one's comes too late.
@@ -597,6 +643,12 @@ async function story(t, seed, crosses) {
       const q = got.find((g) => g.q === x.asked.words);
       assert.ok(!q || q.i < parts[k].i, `${when}: ${x.asked.words} stands above its answer`);
     }
+    // A card stands with the answer it was asked in: under every answer stored before it, above every one stored after its own.
+    const l = v.bubbles;
+    for (const [i, c] of l.entries()) if (c.answered && c.seq !== undefined) {
+      const its = rows.find((r) => r.role === 'assistant' && r.seq > c.seq)?.seq ?? Infinity;
+      assert.ok(l.every((b, j) => b.role !== 'assistant' || b.answered || b.seq === undefined || (j > i ? b.seq > c.seq : b.seq <= its)), `${when}: ${c.answered.detail} stands with its own answer`);
+    }
     const cards = rows.filter((r) => r.role === 'approval').map((r) => r.metadata.input.command), shown = got.filter((x) => x.card).map((x) => x.card);
     assert.deepEqual(shown, cards.filter((c) => shown.includes(c)), `${when}: the cards in order, once`);
   };
@@ -624,10 +676,11 @@ async function story(t, seed, crosses) {
 
 // 357 is always told: it alone shows that a turn answers no message of another device's. 478 is one where an answer's row comes
 // before its own words, and 2951 one where a whole answer comes in when the next has begun. In 689 and 2276 the rest of an answer
-// is read late, in 1167 its two parts come just apart, and in 1866 a message stands under it. Each story is told twice: with
-// messages held while the bot works, as the page does, and with every one sent at once, as one does that crosses the
+// is read late, in 1167 its two parts come just apart, and in 1866 a message stands under it. In 3244, 3692, 3727, 6874 and
+// 7558 a card is put among another answer's words, and in 6376 a whole turn with cards in it is never heard. Each story is told
+// twice: with messages held while the bot works, as the page does, and with every one sent at once, as one does that crosses the
 // beginning of a turn.
-const seeds = ONE === null ? [...new Set([...Array.from({length: RUNS}, (_, i) => i + 1), 357, 478, 689, 1167, 1866, 2276, 2951])] : [ONE];
+const seeds = ONE === null ? [...new Set([...Array.from({length: RUNS}, (_, i) => i + 1), 357, 478, 689, 1167, 1866, 2276, 2951, 3244, 3692, 3727, 6376, 6874, 7558])] : [ONE];
 for (const crosses of [false, true]) for (const seed of seeds) test(`story ${seed}${crosses ? ', with messages that cross' : ''}`, async (t) => {
   t.mock.timers.enable({apis: ['setTimeout', 'Date'], now: Date.parse(AT)});
   await story(t, seed, crosses);
