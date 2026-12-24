@@ -33,9 +33,9 @@ export function BotPageBand({picture, tone}: {picture: Picture; tone?: 'amber' |
             <stop offset="1" style={light(0, 'halo')} />
           </radialGradient>
           <radialGradient id={own('moon')} gradientUnits="userSpaceOnUse" cx={moon.x} cy={moon.y} r={moon.r}>
-            <stop offset="0" style={light(1)} />
-            <stop offset={1 - 4.8 / moon.r} style={light(0.94)} />
-            <stop offset="1" style={light(0)} />
+            <stop offset="0" style={light(1, 'sun')} />
+            <stop offset={1 - 4.8 / moon.r} style={light(0.94, 'sun')} />
+            <stop offset="1" style={light(0, 'sun')} />
           </radialGradient>
           {ridges.map((ridge, i) => (
             <linearGradient key={i} id={own(`hill-${i + 1}`)} gradientUnits="userSpaceOnUse" x1="0" y1={top(ridge)} x2="0" y2={HEIGHT}>

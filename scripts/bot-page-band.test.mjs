@@ -114,6 +114,8 @@ test('the numbers stand where they are read: the bot\'s place on the page, and t
       assert.deepEqual([ridge[0][0], ridge.at(-1)[0]], [-REACH, REACH]);
       assert.ok(ridge.every(([x, y], i) => y > 0 && y < HEIGHT && (!i || x > ridge[i - 1][0])), `${name}: ${line(ridge)}`);
     }
+    // The mountain's is behind its slope, not on it: the line cuts through the middle of it.
+    if (name === 'mountain') assert.ok(Math.abs(height(ridges[0], moon.x) - moon.y) <= moon.r / 4, `the mountain's line at ${height(ridges[0], moon.x).toFixed(1)}, its moon's middle at ${moon.y}`);
     // The moon is seen: 8 of it at least stands over the farthest hill, and all of it is under the page's top.
     const over = Math.min(...[-0.5, 0, 0.5].map((k) => height(ridges[0], moon.x + k * moon.r)));
     assert.ok(moon.y - moon.r >= 8 && over - (moon.y - moon.r) >= 8, `${name}: the moon's top at ${moon.y - moon.r}, the hill at ${over.toFixed(1)}`);
@@ -284,12 +286,21 @@ test('Amber\'s dusk is orange and Yellow\'s gold, neither olive nor brown, and b
       assert.ok(r >= 115 && (r - b) / r >= 0.75 && g / r <= green && was[1] / was[0] > green, `${named[word] ?? word}, low in the sky: ${[r, g, b].map(Math.round)}, and ${was.map(Math.round)} without`);
     }
   }
-  // The morning is the bot's own colour, all of it but the sun.
-  assert.deepEqual([morning.tone, morning.halo, morning.land], ['var(--amber)', 'var(--amber)', 'var(--amber)']);
-  assert.deepEqual([THEMES.light.tone, THEMES.light.land, ownDay('yellow').tone, ownDay('yellow').halo], ['var(--bot, var(--face))', 'var(--tone)', undefined, 'var(--tone)']);
-  // Beside the sun the sky is darker than the sun by day, more than without a tone of its own.
-  const beside = (word, plain) => { const { at } = band('light', word, PICTURES[0], plain), sun = plain ? [255, 255, 255] : rgb(TONED[OWN[word]].light.moon); return ratio(sun, at(moon.x - moon.r - 4, moon.y - 4)); };
-  for (const [word, asked] of [['Yellow', 1.6], ['Lemon', 1.25]]) assert.ok(beside(word) >= asked && beside(word) > beside(word, true) + 0.15, `${named[word]}: ${beside(word).toFixed(2)}, and ${beside(word, true).toFixed(2)} without`);
+  // The morning is the bot's own colour, all of it but the sun and its light.
+  assert.deepEqual([morning.tone, morning.land], ['var(--amber)', 'var(--amber)']);
+  assert.deepEqual([THEMES.light.tone, THEMES.light.land, ownDay('yellow').tone, ownDay('yellow').land], ['var(--bot, var(--face))', 'var(--tone)', undefined, undefined]);
+  assert.equal(THEMES.light.sun, 'var(--moon)'); // for all the others, and at night for all
+  assert.ok([THEMES.dark, TONED.amber.dark, TONED.yellow.dark].every((t) => t.sun === 'var(--moon)'));
+  assert.match(read('app/src/components/BotPageBand.tsx'), /<radialGradient id=\{own\('moon'\)\}[^>]*>(\s*<stop offset=\{?[^>]*light\([\d.]+, 'sun'\)\} \/>){3}/);
+  for (const [word, asked, light] of [['Yellow', 2, 0.1], ['Lemon', 1.6, 0.05]]) for (const p of PICTURES) {
+    const { moon: { x, y, r }, name } = p, { at } = band('light', word, p), sun = rgb(TONED[OWN[word]].light.sun), said = `${named[word]}, ${name}`;
+    // The sun is darker than its light, so that it is seen, and its light is brightest beside it: outwards the sky is ever fuller.
+    const out = Array.from({ length: 12 }, (_, i) => lum(at(x, y - r - 1 - (y - r - 1) * i / 11))), side = Array.from({ length: 12 }, (_, i) => at(x - r - 1 - 20 * i, y - r / 2)).map(lum);
+    const beside = ratio(sun, at(x - r - 1, y - r / 2));
+    assert.ok(beside >= asked, `${said}: the sun reads ${beside.toFixed(2)} on its light`);
+    for (const line of [out, side]) assert.ok(line.every((v, i) => !i || v <= line[i - 1] + 0.002), `${said}: darker near the sun than farther out: ${line.map((v) => v.toFixed(2))}`);
+    assert.ok(side[0] >= side.at(-1) + light, `${said}: no light round the sun: ${side.map((v) => v.toFixed(2))}`);
+  }
 });
 
 test('a colour too light for a wide ground in the dark is held down, and the others are left as they are', () => {

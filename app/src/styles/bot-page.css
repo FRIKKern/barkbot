@@ -10,13 +10,13 @@ body:has(.bot-page) .away { z-index: 12; }
 .bot-page-scroll { position: relative; z-index: 0; height: 100%; overflow-y: auto; }
 /* Ours, not the oracle's picture (0005): hills at night in the bot's colour, the moon behind the farthest, the nearest running
    into the page (BotPageBand.tsx). Here is how much of that colour each part has on the page's ground, from the sky's top to the
-   horizon, a hill's top and its foot, and how strong the moon's light is. The land is darker than the sky, so that its shape is
+   horizon, a hill's top and its foot, and how strong the moon's light is. --sun is the moon's own disc, --halo the light round it. The land is darker than the sky, so that its shape is
    seen, and the last foot is the page's own ground, so no edge is seen
    where the band ends. By day: light.css. Drawn 9216 wide; where its middle
    hangs on the page is each drawing's own (bandHills.ts hang).
    It lies behind all else on the page (z-index, and .bot-page-scroll's own layers), whatever comes before it: on a phone Bots does. */
 .bot-page-band { position: relative; z-index: -1; height: 124px; overflow: hidden; pointer-events: none;
-  --tone: var(--bot-held, var(--bot, var(--face))); --moon: color-mix(in srgb, rgb(255 255 255) 66%, var(--tone)); --halo: var(--moon); --land: var(--tone);
+  --tone: var(--bot-held, var(--bot, var(--face))); --moon: color-mix(in srgb, rgb(255 255 255) 66%, var(--tone)); --halo: var(--moon); --sun: var(--moon); --land: var(--tone);
   --sky-1: 18%; --sky-2: 44%; --sky-3: 78%;
   --hill-1: 24%; --foot-1: 24%; --hill-2: 19%; --foot-2: 13%; --hill-3: 12%; --foot-3: 8%; --hill-4: 7%; --foot-4: 0%;
   --glow-1: 0.5; --glow-2: 0.26; --glow-3: 0.09;

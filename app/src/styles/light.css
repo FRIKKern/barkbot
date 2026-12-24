@@ -97,17 +97,18 @@
    inside the page's ground round it: Yellow read 1.3:1 on the morning, and even on white no more than 1.4:1. Now each of the
    twelve reads 3:1 or more (scripts/bot-page-band.test.mjs). The Labrador's is a shade of its own colour. WCAG 1.4.11. */
 :root[data-theme='light'] .bot-page-band {
-  --tone: var(--bot, var(--face)); --moon: rgb(255 255 255); --halo: var(--moon); --land: var(--tone);
+  --tone: var(--bot, var(--face)); --moon: rgb(255 255 255); --halo: var(--moon); --sun: var(--moon); --land: var(--tone);
   --sky-1: 58%; --sky-2: 44%; --sky-3: 30%;
   --hill-1: 80%; --foot-1: 56%; --hill-2: 66%; --foot-2: 42%; --hill-3: 44%; --foot-3: 24%; --hill-4: 24%; --foot-4: 0%;
   --glow-1: 0.8; --glow-2: 0.44; --glow-3: 0.12;
   --slope-1: 0.42; --slope-2: 0.3; --slope-3: 0.14; --edge-1: 0.75; --edge-2: 0.45; --edge-3: 0.2; }
-/* Amber's, the Labrador's: a warm morning, in the colour as it is. The sky is fullest round the sun, so that the sun is a warm shape on it and
-   not a white spot. */
-:root[data-theme='light'] .bot-page-band[data-tone='amber'] { --tone: var(--amber); --halo: var(--amber); --moon: rgb(255 250 230); --land: var(--amber);
-  --glow-1: 0.7; --glow-2: 0.42; --glow-3: 0.12; }
-/* Yellow: its white sun was hardly seen on it, so the sky is fullest round the sun there too. */
-:root[data-theme='light'] .bot-page-band[data-tone='yellow'] { --halo: var(--tone); --glow-1: 0.8; --glow-2: 0.5; --glow-3: 0.14; }
+/* Amber's, the Labrador's: a warm morning, in the colour as it is. A white sun is hardly seen on it, so the sun is the deep colour itself
+   and the light round it pale: brightest beside the sun, and the sky fuller farther out. */
+:root[data-theme='light'] .bot-page-band[data-tone='amber'] { --tone: var(--amber); --halo: rgb(255 248 222); --sun: rgb(244 122 8); --moon: rgb(255 250 230); --land: var(--amber);
+  --sky-1: 64%; --sky-2: 54%; --sky-3: 40%; --glow-1: 0.95; --glow-2: 0.62; --glow-3: 0.2; }
+/* Yellow, where a white sun was seen even less, is as Amber: a golden sun in pale light. */
+:root[data-theme='light'] .bot-page-band[data-tone='yellow'] { --halo: rgb(255 251 236); --sun: rgb(255 166 0);
+  --sky-1: 64%; --sky-2: 54%; --sky-3: 40%; --glow-1: 0.95; --glow-2: 0.62; --glow-3: 0.2; }
 :root[data-theme='light'] .bot-page-face { --own: var(--bot, var(--face)); --rim: color-mix(in srgb, var(--own) 62%, rgb(0 0 0));
   filter: drop-shadow(1px 0 0 var(--rim)) drop-shadow(-1px 0 0 var(--rim)) drop-shadow(0 1px 0 var(--rim)) drop-shadow(0 -1px 0 var(--rim)) drop-shadow(2px 0 0 var(--bg)) drop-shadow(-2px 0 0 var(--bg)) drop-shadow(0 2px 0 var(--bg)) drop-shadow(0 -2px 0 var(--bg)); }
 :root[data-theme='light'] .bot-page-face:has(.mark) { --own: var(--dog); }
