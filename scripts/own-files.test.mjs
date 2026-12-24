@@ -213,3 +213,28 @@ test('a message that was refused stands in one tab with its file, and that is ta
   B.write('see this now', []); await tick(); assert.deepEqual(notes(), []); await quiet(); shut(A, B);
   assert.deepEqual((await later())[1], ['one.txt']);
 });
+// While the store takes its time with the file of a message, the box it left is empty and there is writing for the bot, in another tab or in this one. Those
+// words have an id by then, and the write that waited leaves it alone (draft-kept.ts write, `stood`). Without it they would come back as a second draft.
+const WRITTEN = {
+  'that shows it and writes on': [(B) => { B.write('see this now'); B.write('see this'); }, 'see this too', ['one.txt']],
+  'that only shows it, and writes when it has gone': [() => {}, 'see this too', []],
+  'that has words of its own, and then writes just what this tab wrote last': [(B) => B.write('my own', []), 'see this', []],
+  'that has words of its own, and writes no more': [(B) => B.write('my own', []), 'my own', []],
+};
+for (const [what, [before, words, files]] of Object.entries(WRITTEN)) for (const all of [false, true]) test(`sent with a file and taken, beside a tab ${what}; the store is slow for ${all ? 'both' : 'the first'}: its words are there once`, async () => {
+  const A = await start('see this', ONE), B = await open();
+  W.idbMode = (does, tab, name) => (does === 'readwrite' && name === 'barkbot-waiting' && (all || tab === A) ? { late: 60 } : 'ok');
+  before(B); await tick(); const sent = A.send('ok'); await sleep(5); await tick(); if (B.m.box.text !== words) B.write(words); await sent; await quiet(); shut(A, B);
+  assert.deepEqual(await later(), [words, files]);
+});
+test('the same, but refused: what was sent is there with its file, and beside it, once, what the other tab wrote', async () => {
+  const A = await start('see this', ONE), B = await open(); W.idbMode = (does, _tab, name) => (does === 'readwrite' && name === 'barkbot-waiting' ? { late: 60 } : 'ok');
+  const sent = A.send('refuse'); await sleep(5); await tick(); B.write('of the other tab'); await sent; await quiet(); shut(A, B);
+  const [text, files] = await later(); assert.deepEqual([text.split('\n').sort(), files], [['of the other tab', 'see this'], ['one.txt']]);
+});
+for (const two of [false, true]) test(`sent with a file and taken, and then its own box is written in before the store has moved the file${two ? ', and another tab too' : ''}: all is there once`, async () => {
+  const A = await start('see this', ONE), all = [A]; if (two) all.push(await open());
+  W.idbMode = (does, _tab, name) => (does === 'readwrite' && name === 'barkbot-waiting' ? { late: 60 } : 'ok');
+  await A.send('ok'); if (two) all[1].write('of the other tab'); await tick(); A.write('and this', []); await quiet(); shut(...all);
+  assert.deepEqual(await later(), [two ? 'of the other tab\nand this' : 'and this', []]);
+});

@@ -47,7 +47,7 @@ const page = async (open = false) => {
   const [outbox, draft, notes] = await Promise.all(['outbox', 'draft-kept', 'sent-notes'].map((f) => import(`../app/src/chat/${f}.ts${at}`)));
   const p = { ...outbox, ...notes, draft, outboxBack: outbox.back };
   /** Opens Ada: what stands in her box. */
-  p.start = async (session = S, box) => { const found = await draft.load(ADA, session, box, LINES, () => true); draft.placed(ADA, LINES); await tick(); return (p.holds = found ?? outbox.EMPTY); };
+  p.start = async (session = S, box) => { const found = await draft.load(ADA, session, box, LINES, () => true); draft.placed(ADA, LINES); draft.drawn(ADA); await tick(); return (p.holds = found ?? outbox.EMPTY); };
   p.type = async (d) => { const h = { ...held(''), id: outbox.newId(), ...d }; const kept = draft.hold(ADA, h, LINES); outbox.changed(ADA, h.id, kept); await kept; await tick(); return h; };
   /** Enter: the message goes and the box is empty. */
   p.send = async (h, went = true, session = S) => { const o = outbox.enter(ADA, h, 0, false, h.line); draft.moving(ADA); o.session = session; if (went) { o.parts ??= { refs: [], images: [], imageNames: [], files: [] }; o.sends = [...o.sends, tried(p, o, session)]; notes.note(o.id, session, o.text, o.parts.refs); outbox.save(o); } const kept = draft.hold(ADA, outbox.EMPTY, LINES); outbox.changed(ADA, '', kept); await kept; await tick(); return o; };
