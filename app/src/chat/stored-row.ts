@@ -75,9 +75,8 @@ export const withHeard = (all: Bubble[], b: Bubble, turn: number): Bubble[] => [
 export function withCards(all: Bubble[], cards: Bubble[], seq: number): Bubble[] {
   const fresh = cards.filter((b) => !all.some((x) => x.key === b.key)).map((b) => ({...b, seq}))
   const now = all.map((x) => (x.seq === undefined && cards.some((b) => b.key === x.key) ? {...x, seq} : x))
-  // It is of the newest turn heard whose question is older than it, or, where none is known, the answer of the turn before.
-  const from = (t: Turn) => now[t.asked ?? now.findIndex((x) => answer(x) && x.turn === t.turn! - 1)]?.seq ?? Infinity
-  const of = heardIn(now).filter((t) => from(t) < seq).at(-1)?.turn
+  // It is of the newest turn heard whose question is older than it.
+  const of = heardIn(now).filter((t) => (now[t.asked ?? -1]?.seq ?? Infinity) < seq).at(-1)?.turn
   const later = now.findIndex((x) => x.answered && x.seq === undefined)
   const at = Math.min(place(now, seq, (x) => x.turn === of), later < 0 ? Infinity : later)
   return [...now.slice(0, at), ...fresh, ...now.slice(at)]

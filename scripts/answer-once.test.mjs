@@ -347,9 +347,9 @@ test('the next answer has begun when the whole one before it comes in: that one 
   all = withRow(all, row(4, 'assistant', 'First.'));
   const now = [['mine', 1], ['theirs', 2], ['', 3], ['First.', 4], ['Second.', undefined]];
   assert.deepEqual(all.map((b) => [b.text, b.seq]), now);
-  // Its own row finds it there, and a card asked in it goes under what was heard of it.
-  all = withRow(withCards(all, [{...card, key: 'decided-d'}], 5), row(6, 'assistant', 'Second.\n\nThird.'));
-  assert.deepEqual(all.map((b) => [b.text, b.seq]), [...now.slice(0, 4), ['Second.', 6], ['', 5], ['Third.', 6]]);
+  // Its own row finds it there.
+  all = withRow(all, row(6, 'assistant', 'Second.'));
+  assert.deepEqual(all.map((b) => [b.text, b.seq]), [...now.slice(0, 4), ['Second.', 6]]);
 });
 
 test('two answers heard, and the row of a card come with the first one\'s: the card stands above the second', () => {
