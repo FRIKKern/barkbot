@@ -78,7 +78,8 @@ export function AnsweredCard({question, letter, label, decision, detail}: {quest
 // pick-several, is sent with Send once every question has a choice (not read on the oracle:
 // the same card, a filled square for each pick). Beside a grey Send, a line counts the questions
 // still without a choice (not read on the oracle). Picks not yet sent are kept by session and ask id
-// (chat/askPicks.ts), so switching bots or a reload brings them back; Send drops them.
+// (chat/askPicks.ts), so switching bots or a reload brings them back; Send drops them,
+// and they are kept again if the answer did not go (the card opens again).
 export function QuestionCard({id, sessionId, bot, questions, locked, onChoose}: {id: string; sessionId: string | undefined; bot: string; questions: Question[]; locked: boolean; onChoose?: (answers: Answers) => void}) {
   const direct = questions.length === 1 && !questions[0].multi
   const [picked, setPicked] = useState<Record<string, string[]>>(() => {
@@ -92,8 +93,8 @@ export function QuestionCard({id, sessionId, bot, questions, locked, onChoose}: 
     return back
   })
   useEffect(() => {
-    if (!direct) keepPicks(id, picked, sessionId)
-  }, [direct, id, picked, sessionId])
+    if (!direct && !locked) keepPicks(id, picked, sessionId)
+  }, [direct, id, picked, sessionId, locked])
   const answers = (p: Record<string, string[]>): Answers => Object.fromEntries(questions.map((q) => [q.question, q.multi ? p[q.question] ?? [] : (p[q.question] ?? [])[0]]))
   const missing = questions.filter((q) => (picked[q.question] ?? []).length === 0).length
   const complete = missing === 0
