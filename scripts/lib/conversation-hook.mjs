@@ -24,7 +24,9 @@ export const REACT = `
   export function useRef(v) { const i = index++; if (!(i in slots)) slots[i] = {current: v}; return slots[i] }
   export function useCallback(f, deps) { const i = index++; if (!(i in slots) || !same(slots[i].deps, deps)) slots[i] = {f, deps}; return slots[i].f }
   export function useMemo(f, deps) { const i = index++; if (!(i in slots) || !same(slots[i].deps, deps)) slots[i] = {value: f(), deps}; return slots[i].value }
-  export function useSyncExternalStore(_, read) { return read() }
+  // How often a mounted component was told to read again.
+  export let heard = 0
+  export function useSyncExternalStore(listen, read) { const i = index++; if (!(i in slots)) slots[i] = {cleanup: listen(() => { heard++ })}; return read() }
   export const createContext = (value) => ({value, Provider: 'provider'}), useContext = (c) => c?.value, memo = (f) => f, Fragment = 'fragment', createElement = (type, props, ...children) => ({type, props: {...props, children}})
   // Every effect once more, as StrictMode's trial run does: a test gives its refs only after the first drawing.
   export function effectsAgain() { for (const s of slots) if (s?.run) { s.cleanup?.(); s.cleanup = s.run() } }
