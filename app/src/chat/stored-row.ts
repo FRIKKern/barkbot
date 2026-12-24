@@ -15,6 +15,9 @@ export type Row = Omit<Bubble, 'key'> & {seq: number}
 /** The words alone, without any white space: a live bubble and its stored row may break lines differently. */
 export const flat = (s: string) => s.replace(/\s+/g, '')
 
+/** The pictures and files a message carries: a picture by its id, which Barkpark makes of its bytes, and never by its name. */
+const holds = (b: Omit<Bubble, 'key'>) => JSON.stringify([b.images ?? [], (b.files ?? []).map((f) => [f.id, f.name])])
+
 const person = (b: Bubble) => b.role === 'user' && !b.answered
 const sentHere = (b: Bubble) => !b.key.startsWith('seq-')
 const answer = (b: Bubble) => b.role === 'assistant' && !b.answered
@@ -72,8 +75,9 @@ export const withHeard = (all: Bubble[], b: Bubble, turn: number): Bubble[] => [
 export function withCards(all: Bubble[], cards: Bubble[], seq: number): Bubble[] {
   const fresh = cards.filter((b) => !all.some((x) => x.key === b.key)).map((b) => ({...b, seq}))
   const now = all.map((x) => (x.seq === undefined && cards.some((b) => b.key === x.key) ? {...x, seq} : x))
-  // It is of the newest turn heard whose question is older than it.
-  const of = heardIn(now).filter((t) => (now[t.asked ?? -1]?.seq ?? Infinity) < seq).at(-1)?.turn
+  // It is of the newest turn heard whose question is older than it, or, where none is known, the answer of the turn before.
+  const from = (t: Turn) => now[t.asked ?? now.findIndex((x) => answer(x) && x.turn === t.turn! - 1)]?.seq ?? Infinity
+  const of = heardIn(now).filter((t) => from(t) < seq).at(-1)?.turn
   const later = now.findIndex((x) => x.answered && x.seq === undefined)
   const at = Math.min(place(now, seq, (x) => x.turn === of), later < 0 ? Infinity : later)
   return [...now.slice(0, at), ...fresh, ...now.slice(at)]
@@ -138,6 +142,15 @@ function found(all: Bubble[], heard: Turn[], b: Row, running?: number): {t: Turn
   return null
 }
 
+/** Turn `turn`'s answer is row `seq`: a card stored before that is of no later turn, though it may have been put among the words
+ *  of one. It goes above them. An answer stored before that row is no later one, whatever turn it was heard in: a turn that ended
+ *  without a word leaves its question waiting, and the next row that comes is then taken for its answer. */
+function raised(all: Bubble[], seq: number, turn = Infinity): Bubble[] {
+  const at = all.findIndex((x) => answer(x) && (x.turn ?? 0) > turn && (x.seq ?? Infinity) > seq)
+  const low = (x: Bubble, i: number) => at >= 0 && i > at && !!x.answered && (x.seq ?? Infinity) < seq
+  return all.some(low) ? [...all.slice(0, at), ...all.filter(low), ...all.slice(at).filter((x, i) => !low(x, i + at))] : all
+}
+
 /** The bubbles with the stored row `b` in place: claiming the live bubbles it is, else added where it belongs. `running`:
  *  the turn being heard, whose answer is stored only when it is over: the row is not taken for its. */
 export function withRow(all: Bubble[], b: Row, running?: number): Bubble[] {
@@ -145,8 +158,7 @@ export function withRow(all: Bubble[], b: Row, running?: number): Bubble[] {
   const fresh = (more: Partial<Bubble> = {}): Bubble => ({...b, key: `seq-${b.seq}`, ...more})
   const put = (to: Bubble[], at: number, x: Bubble) => [...to.slice(0, at), x, ...to.slice(at)]
   const want = flat(b.text)
-  // A message of pictures alone has no words to claim by: it claims the live bubble with the same pictures.
-  const same = (x: Bubble) => (want ? flat(x.text) === want : !flat(x.text) && (x.images ?? []).join() === (b.images ?? []).join() && (x.files ?? []).map((f) => f.name).join() === (b.files ?? []).map((f) => f.name).join())
+  const its = holds(b), same = (x: Bubble) => flat(x.text) === want && holds(x) === its
   const heard = heardIn(all)
   if (b.role === 'user' || !want) {
     const i = all.findIndex((x) => x.role === b.role && !x.answered && x.seq === undefined && same(x))
@@ -157,6 +169,8 @@ export function withRow(all: Bubble[], b: Row, running?: number): Bubble[] {
   const got = found(all, heard, b, running)
   if (got) {
     const {t, at, after} = got
+    const up = raised(all, b.seq, t.turn)
+    if (up !== all) return withRow(up, b, running)
     const mine = new Set(at)
     const now = all.map((x, k) => (mine.has(k) ? claim(b)(x) : x))
     let end = at.at(-1)! + 1
@@ -175,7 +189,10 @@ export function withRow(all: Bubble[], b: Row, running?: number): Bubble[] {
   // No message waits for it: then it is of a turn heard in part, whose words it does not begin with.
   if (about < 0) return put(all, above(place(all, b.seq, () => true)), fresh())
   const turn = all[about].turn
-  if (turn !== undefined) return put(all, above(place(all, b.seq, (x) => x.turn === turn)), fresh({turn}))
+  if (turn !== undefined) {
+    const up = raised(all, b.seq, turn)
+    return up !== all ? withRow(up, b, running) : put(all, above(place(all, b.seq, (x) => x.turn === turn)), fresh({turn}))
+  }
   // Of messages nothing here has answered, all before this row are done with: a stopped turn leaves no answer.
   const now = all.map((x, i) => (waits(x, i) ? {...x, turn: 0} : x))
   return put(now, above(place(now, b.seq, () => false)), fresh())
