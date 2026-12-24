@@ -122,7 +122,7 @@ async function home(t) {
   const p = await pages(t, {
     useConversation: () => ({...convo}), startChat: assert.fail, besideOthers: (x) => x, plainLine: (x) => x, renamer: settled, voiceSaver: settled, computerOnline: () => new Promise(none), MAYBE_NOT_GOT: 'busy',
     createFileRoute: () => () => ({}), useRouter: () => ({}), useNavigate: () => none, placeholderFor: () => '', MAY_HAVE_GONE: 'look first.', refusalReason: (e) => e.message,
-    draftKept: {letGo: none, load: nothing, placed: none, hold: nothing, moving: none, again: none, returned: none},
+    draftKept: {letGo: none, wentWith: none, wentAway: () => [], load: nothing, placed: none, hold: nothing, moving: none, again: none, returned: none},
   });
   const page = await p.mount('routes/index.tsx'), outbox = await import(`../app/src/chat/outbox.ts?page=${p.turn}`);
   const props = (prefs = {}) => ({

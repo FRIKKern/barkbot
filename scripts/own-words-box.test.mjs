@@ -50,12 +50,14 @@ function told(x) {
     sent: () => { const {id, text} = holds, out = o.enter('ada', holds, 0); x.notes.note(id, 's', text, []); x.notes.took(id); d.hold('ada', o.EMPTY, LINES); o.drop(out); },
     /** The same, but its page has not done with it: the message's row stands still. */
     leaves: () => { const {id, text} = holds; o.enter('ada', holds, 0); d.moving('ada'); void d.hold('ada', o.EMPTY, LINES); x.notes.note(id, 's', text, []); x.notes.took(id); },
+    /** Sent, and on its way till what it answers is called. */
+    goes: () => { const {id, text} = holds, out = o.enter('ada', holds, 0); d.moving('ada'); holds = o.EMPTY; void d.hold('ada', o.EMPTY, LINES); x.notes.note(id, 's', text, []); return () => { x.notes.took(id); o.drop(out); d.again('ada', LINES); }; },
     close: () => close(x), get says() { return [holds.text, holds.line ?? null]; },
   };
 }
 function box(p, x) {
   const {o, d} = x, LINES = linesOf(x), {beside} = LINES;
-  let v, page, editor, props, drafts, ends = () => {};
+  let v, page, editor, props, drafts, outer, ends = () => {};
   const draw = async (more) => { for (let i = 0; i < 3; i++) { v = page.draw(more); more = undefined; await p.soon(); await tick(); } };
   /** The bot is opened, as Home does it: the box at once, and what this browser keeps for it as it is read. */
   const show = async (bot = 'ada', drawn = true) => {
@@ -65,7 +67,7 @@ function box(p, x) {
     ends = () => { alive = false; leave(); };
     page = await p.mount('components/Composer.tsx'); editor = new Editor();
     if (start?.draft) editor.innerText = start.draft;
-    props = {placeholder: '', historyKey: bot, start, beside, sentToo: (id, line) => o.sentToo(bot, id, line), onRestored: () => d.drawn(bot), onBox() {}, onSend: async () => null, onDraft: (g) => { if (bot === 'ada') drafts = g ?? undefined; }, onHolds: (h) => void (x.open && o.changed(bot, h.id, d.hold(bot, h, LINES)))};
+    props = {placeholder: '', historyKey: bot, start, beside, sentToo: (id, line) => o.sentToo(bot, id, line), onRestored: () => d.drawn(bot), ...(x.asks && {lost: (now, drafts) => { const how = o.lost(bot, 's', now, drafts); return how && {line: 'An earlier try may have been sent.', kept: how === 'here'}; }}), onBox: (b) => { outer = b; }, onSend: async () => null, onDraft: (g) => { if (bot === 'ada') drafts = g ?? undefined; }, onHolds: (h) => void (x.open && o.changed(bot, h.id, d.hold(bot, h, LINES)))};
     v = page.draw(props); v.all.find((y) => y.props?.className === 'prompt').props.ref.current = editor;
     const found = await d.load(bot, 's', start && {id: start.id ?? '', text: start.draft?.trim() ?? '', pictures: start.pictures ?? [], files: start.files ?? [], line: start.line}, LINES, () => alive);
     if (!drawn) return d.placed(bot, LINES); // the bot is left before React has drawn it
@@ -77,6 +79,10 @@ function box(p, x) {
     hears: async () => { const was = (await import('react')).heard; window.dispatchEvent(new Event('storage')); if ((await import('react')).heard > was) await draw(); },
     show, close: () => { close(x); ends(); },
     type: async (words) => { editor.innerText = words; v.all.find((y) => y.props?.className === 'prompt').props.onInput({currentTarget: editor, nativeEvent: {}}); await draw(); await sleep(3); },
+    /** Told that a message was taken, as the page does it (routes/index.tsx partFiles). */
+    /** The box asks of its words too whether they may have gone, as the page has it do (`lost`). */
+    asks: () => { x.asks = true; },
+    took: async () => { const its = d.wentWith?.('ada'); if (its) outer.part(its.files, its.line); await draw(); await sleep(3); },
     /** Every read of the store of files is held from here: what lets each go. */
     hold: () => { const reads = [], {open} = x.idb; x.idb.open = (name) => { const r = open(name); let its; Object.defineProperty(r, 'result', {get: () => its, set: (db) => { its = {...db, transaction: (...of) => { const tx = db.transaction(...of), {objectStore} = tx; tx.objectStore = () => { const s = objectStore(), {get} = s; s.get = (k) => { const q = get(k), asked = {get result() { return q.result; }}; q.onsuccess = () => reads.push(() => asked.onsuccess()); return asked; }; return s; }; return tx; }}; }}); return r; }; return reads; },
     pick: async (file) => { v.all.find((y) => y.props?.type === 'file').props.onChange({target: {files: [file], value: ''}}); for (let i = 0; i < 6; i++) { await sleep(5); await draw(); } },
@@ -178,4 +184,21 @@ for (const words of ['', 'see this']) test(`${words ? 'words and a file are' : '
   await a.show(); W.idbMode = (mode) => (mode === 'readwrite' ? 'fail' : 'ok'); await a.type(words, [{id: 'f', name: 'note.txt', size: '3B', data: 'bm8='}]);
   a.leaves(); await tick(); a.close(); W.idbMode = () => 'ok';
   await b.show(); assert.deepEqual([b.files, b.says], [[], ['', null]]); await b.type('quite new words'); assert.deepEqual(b.says, ['quite new words', null]);
+});
+// The page's own few lines for it (partFiles), as they stand there.
+for (const typed of ['', 'and this']) test(`a file that is on its way from another tab stands here with its doubt, and that message is taken${typed && ', with words typed beside it'}: the file and the line leave, the words and a file of one's own stay`, async (t) => {
+  const source = readFileSync(new URL('../app/src/routes/index.tsx', import.meta.url), 'utf8');
+  assert.match(source, /const its = open && draftKept\.wentWith\(open\.botId\)\n  if \(its\) open\.box\.part\(its\.files, its\.line\)/);
+  assert.match(source, /leave\(id\)\n      partFiles\(openBox\.current\)/); assert.match(source, /useEffect\(\(\) => partFiles\(openBox\.current\), \[stored, looked\]\)/);
+  const {FileReader} = globalThis; t.after(() => { globalThis.FileReader = FileReader; });
+  globalThis.FileReader = class { readAsDataURL(f) { void f.arrayBuffer().then((b) => { this.result = `data:;base64,${Buffer.from(b).toString('base64')}`; this.onload(); }); } };
+  const [a, b] = await tabs(t, 2, 1), F = {id: 'f', name: 'note.txt', size: '3B', data: 'bm8='};
+  await a.show(); await a.type('', [F]); await comes('the file in the store', () => W.dbs['barkbot-waiting']?.all.get('ada')?.files.some((f) => f.id === 'f'));
+  W.idbMode = (what) => (what === 'readwrite' ? 'fail' : 'ok'); const done = a.goes(); await sleep(5);
+  b.asks(); await b.show(); assert.deepEqual([b.files, b.says[0]], [['note.txt'], '']); assert.match(b.says[1], /may have been sent/);
+  if (typed) { await b.type(typed); await b.pick(new File(['bo'], 'note.txt', {type: 'text/plain'})); assert.deepEqual(b.files, ['note.txt', 'note.txt']); assert.match(b.says[1], /may have been sent/); }
+  await b.took(); assert.equal(b.files.length, typed ? 2 : 1, 'not before it is taken');
+  done(); await tick(); await b.took();
+  assert.deepEqual([b.files, b.says], [typed ? ['note.txt'] : [], [typed, null]]);
+  if (typed) { await b.type('and this!'); assert.deepEqual([b.files, b.says], [['note.txt'], ['and this!', null]]); }
 });

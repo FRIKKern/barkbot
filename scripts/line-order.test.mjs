@@ -130,11 +130,11 @@ test('a file that was not kept, and an older version of what was sent: the file 
   W.dbs = {}; const C = await open();
   assert.deepEqual([C.m.box.text, C.says()], ['see this', `Not kept, so add again: one.txt. ${LATER} ${FIRST}`]);
 });
-test('a picture that only another conversation has is not kept, and an older version of what was sent: both are said', async () => {
+test('a picture that only another conversation has is left there, and an older version of what was sent: both are said', async () => {
   reset(); const A = await open(), LINE = `${LATER} ${FIRST}`;
   A.m.box = {id: A.o.newId(), text: 'see this', pictures: [{id: 'p', name: 'image.png', data: '', ref: 'p', of: 'another'}], files: [], line: LINE};
   await A.d.hold('ada', A.m.box, {maybe: '', beside: (l) => o.asWritten(l)}); await sleep(20); await shut(A);
   for (const k of Object.keys(W.disk)) if (k.startsWith('barkbot.own.')) delete W.disk[k]; // of a browser that had no room for a place of its own
   const B = await open();
-  assert.deepEqual([B.m.box.text, B.says()], ['see this', `Not kept, so add again: image.png. ${LINE}`]);
+  assert.deepEqual([B.m.box.text, B.says()], ['see this', `Left in its own conversation: image.png. ${LINE}`]);
 });
