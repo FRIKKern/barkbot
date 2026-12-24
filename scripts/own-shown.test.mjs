@@ -224,7 +224,7 @@ test('sent and left at once, refused, and another tab has it by then: what the f
 test('sent and left at once, refused, and another tab has it and empties it: what is written here next is no version of it', async () => {
   reset(); const B = await open(); await write(B, 'can'); const C = await open(); sees(C, 'can'); await write(B, 'can you');
   server.ms = 20; const p = B.send('refuse'); await B.show('bo'); await p; server.ms = 0; await sleep(5); const N = await open(); assert.match(N.m.box.text, /can you/); await write(N, '', []);
-  await B.show('ada'); await sleep(5); assert.equal(B.m.box.text, ''); await write(B, 'new'); await send(B); assert.equal(server.ran.length, 1); quiet(C, 'can');
+  const q = B.show('ada'); B.write('new'); await q; await sleep(5); assert.equal(B.m.box.text, 'new'); await send(B); assert.equal(server.ran.length, 1); quiet(C, 'can'); // written while it is read
 });
 test('shown without a file the browser did not keep: it is not just that, and nothing is said when it is sent as it was', async () => {
   reset(); W.idbMode = (what) => (what === 'readwrite' ? 'fail' : 'ok'); const A = await open(); await write(A, 'see', [FILE('one.txt')]); await sleep(20); const B = await open(); assert.deepEqual([B.m.box.text, B.m.box.files.length], ['see', 0]);
@@ -233,6 +233,14 @@ test('shown without a file the browser did not keep: it is not just that, and no
 test('typed while a closed tab\'s words are read: only the typed is sent, and a tab that shows the other is told nothing', async () => {
   reset(); const K = await open(); await write(K, 'theirs'); const D = await open(), B = await open('bo'); sees(D, 'theirs'); await shut(K);
   const p = B.show('ada'); B.write('typed'); await p; await sleep(5); assert.deepEqual(B.m.box.text.split('\n').sort(), ['theirs', 'typed']); await write(B, 'typed'); await send(B); quiet(D, 'theirs');
+});
+test('another open tab\'s refused message is found and not drawn, and other words are written and sent: they are no version of it', async () => {
+  reset(); const A = await open(), B = await open('bo'); await write(A, 'can you'); await send(A, 'refuse'); await B.show('ada', false); await write(B, 'new'); await B.show('bo'); await B.show('ada'); await sleep(5); assert.equal(B.m.box.text, 'new');
+  await send(B); quiet(A, 'can you');
+});
+test('found and not drawn, and found again: it is the same box, and a tab that shows it from before is told of what is written on', async () => {
+  reset(); const K = await open(), B = await open('bo'); await write(K, 'can you'); const D = await open(); sees(D, 'can you'); await shut(K); await B.show('ada', false); await B.show('bo'); await B.show('ada'); await sleep(5); sees(B, 'can you');
+  const E = await open(); sees(E, 'can you'); await write(B, 'can you please'); await send(B); sees(D, 'can you', LATER); sees(E, 'can you', LATER);
 });
 test('a closed tab\'s words come beside what was written on from an open tab: all of it is sent, and that tab is told', async () => {
   reset(); const K = await open(), A = await open(); await write(K, 'of the closed'); await write(A, 'can you'); const B = await open(); sees(B, 'can you'); await write(B, 'can you please'); await shut(K);

@@ -553,8 +553,9 @@ export async function left(botId: string, session: string | null, lines: Lines, 
   thisPage() // other tabs know that this one is open
   const open = await pagesOpen()
   const kept = stored(botId)
-  const only = [...here.values()].filter((m) => m.out.botId === botId && m.out.state === 'back' && !m.words).map((m) => m.out)
-  const all = [...kept, ...only].filter((o) => {
+  // The browser refused this page's last word of these, so what it has of one is older, unless another tab has written of it since.
+  const own = [...here.values()].filter(({out: m, words}) => m.botId === botId && !words && !kept.some((o) => o.id === m.id && o.page !== page && o.at >= m.at)).map((m) => m.out)
+  const all = [...kept.filter((o) => !own.some((m) => m.id === o.id)), ...own.filter((m) => m.state === 'back')].filter((o) => {
     if (o.id === inBox || over(o)) return false
     if (taken(o.id)) return drop(o), false
     if (here.get(o.id)?.out.state === 'going') return false

@@ -245,3 +245,202 @@ test('what an open tab\'s draft began from is written in another box too, and it
   reset(); const D = await open(), Z = await open(); await write(Z, 'first'); const A = await open(); await write(A, 'first more'); await write(D, 'of the closed'); await A.show('bo'); await A.show('ada'); await write(A, 'first more!'); await shut(D);
   const N = await open(); assert.equal(N.m.box.text, 'of the closed'); await write(N, 'of the closed first'); await shut(Z); await N.show('bo'); await N.show('ada'); await sleep(5); assert.equal(N.m.box.text, 'of the closed first');
 });
+/** B, whose box is empty, opens the bot and leaves it before what was found is drawn; Z writes for it meanwhile. */
+const early = async (other, set = (A) => write(A, 'of the closed')) => { reset(); const B = await open('bo'), Z = await open(), A = await open(); await set(A); await sleep(20); await shut(A); await B.show('ada', false); await B.show('bo'); await other(Z, B); return { B, Z }; };
+const lines = (t) => t.m.box.text.split('\n').sort();
+test('an empty box, left before a closed tab\'s words were drawn in it, and another tab writes for the bot: they come the next time, once', async () => {
+  for (const other of [async () => {}, (Z) => write(Z, 'of z'), async (Z) => { await write(Z, 'of z'); await write(Z, '', []); }, async (Z) => { await write(Z, 'of z'); await HOW.sent(Z); }]) {
+    const { B, Z } = await early(other); await B.show('ada'); await sleep(5); assert.deepEqual(holds(B), ['of the closed', []]);
+    await write(B, 'of the closed, more'); await shut(B, Z); const c = await open(), all = lines(c); assert.equal(all.filter((l) => l.startsWith('of the closed')).join(), 'of the closed, more');
+  }
+});
+test('the same twice; with a file; and with what is typed before it is read again: nothing goes', async () => {
+  { const { B } = await early((Z) => write(Z, 'of z')); for (const _ of [1, 2]) { await B.show('ada', false); await B.show('bo'); } await B.show('ada'); await sleep(5); assert.equal(B.m.box.text, 'of the closed'); }
+  { const { B } = await early((Z) => write(Z, 'of z', [FILE('z.txt')]), (A) => write(A, 'see', [FILE('one.txt')])); await B.show('ada'); await sleep(20); assert.deepEqual([holds(B), /Not kept/.test(B.m.box.line ?? '')], [['see', ['one.txt']], false]); }
+  { const { B, Z } = await early((Z) => write(Z, 'of z')); const p = B.show('ada'); B.write('typed'); await p; await sleep(5); assert.deepEqual(lines(B), ['of the closed', 'typed']); await shut(B, Z); assert.deepEqual(lines(await open()).filter((l) => l !== 'of z'), ['of the closed', 'typed']); }
+});
+test('the same, and the tab is closed instead of the bot being opened again: they are there for the next one', async () => {
+  const { B, Z } = await early((Z) => write(Z, 'of z')); await shut(B, Z); assert.deepEqual(lines(await open()), ['of the closed', 'of z']);
+});
+test('the same for a closed tab\'s message that was not sent: it comes with its line', async () => {
+  const { B } = await early((Z) => write(Z, 'of z'), async (A) => { await write(A, 'a message'); await A.send('refuse'); }); await B.show('ada'); await sleep(5);
+  assert.equal(B.m.box.text, 'a message'); assert.match(B.m.box.line, /not sent/);
+});
+test('the same with full storage: no room to say it again, and nothing goes', async () => {
+  const { B, Z } = await early((Z) => write(Z, 'of z')); W.quota = (k) => k.startsWith('barkbot.own.ada.') && !k.endsWith(B.o.thisPage()); await B.show('ada'); W.quota = () => false; await shut(B, Z);
+  assert.ok(lines(await open()).includes('of the closed'));
+});
+test('the same without locks: a tab says itself that the words are nobody\'s now', async () => {
+  reset(); W.nolocks = true; try { const B = await open('bo'), Z = await open(), A = await open(); await write(A, 'of the closed'); await shut(A); await B.show('ada', false); await B.show('bo'); await write(Z, 'of z'); await B.show('ada'); await sleep(5); assert.equal(B.m.box.text, 'of the closed'); } finally { reset(); }
+});
+test('drawn and then emptied, sent, or deleted in part: it stays so when the bot is opened again', async () => {
+  for (const then of [HOW.emptied, HOW.sent]) { reset(); const A = await open(), B = await open('bo'); await write(A, 'of the closed'); await shut(A); await B.show('ada'); await sleep(5); await then(B); await B.show('bo'); await B.show('ada'); await sleep(5); assert.equal(B.m.box.text, ''); }
+});
+test('an empty box, and a key pressed before what was found is drawn: words, a file and a message that was not sent all come the next time, also in another tab', async () => {
+  for (const [what, set, text, files] of [['words and a file', (A) => write(A, 'theirs', [FILE('one.txt')]), 'theirs', ['one.txt']], ['a message', async (A) => { await write(A, 'theirs'); await A.send('refuse'); }, 'theirs', []]]) for (const closed of [false, true]) {
+    const { B } = await early(async (_Z, B) => { await B.show('ada', false); await write(B, 'new'); await sleep(20); }, set);
+    if (!closed) { await B.show('bo'); await B.show('ada'); await sleep(20); assert.deepEqual([lines(B), B.m.box.files.map((f) => f.name)], [['new', text], files], what); await write(B, `${B.m.box.text}, more`); await sleep(20); }
+    await shut(B); const c = await open(); assert.deepEqual([c.m.box.text.replace(', more', '').split('\n').sort(), c.m.box.files.map((f) => f.name)], [['new', text], files], `${what}, ${closed ? 'closed' : 'and on'}`);
+    assert.doesNotMatch(c.m.box.line ?? '', /Not kept/); await write(c, 'new'); await sleep(20); await shut(c); assert.equal((await open()).m.box.text, 'new', 'deleted, it stays out');
+  }
+});
+test('the same key, and it is drawn after all: the box has both, once, and nothing is left of it elsewhere', async () => {
+  for (const send of [false, true]) {
+    const { B, Z } = await early(async () => {}, async (A) => { await write(A, 'theirs'); if (send) await A.send('refuse'); }); await B.show('ada', false); await write(B, 'new'); assert.ok(!B.o.bases.get('ada').some((b) => b.h)); B.d.drawn('ada'); assert.equal(B.o.bases.get('ada').filter((b) => b.h).length, 1, 'it began from what was found'); await write(B, 'theirs\nnew'); await sleep(20);
+    const kept = Object.keys(W.disk).filter((k) => /^barkbot\.(own|out)\./.test(k)); assert.deepEqual(kept, [`barkbot.own.ada.${B.o.thisPage()}`]); await write(B, 'new'); await shut(B, Z); assert.equal((await open()).m.box.text, 'new');
+  }
+});
+test('the same key, and that is sent: nothing is said of what was found and not drawn', async () => {
+  const { B } = await early(async (_Z, B) => { await B.show('ada', false); await write(B, 'new'); await HOW.sent(B); }); await shut(B); assert.deepEqual(box(await open()), ['of the closed', undefined]);
+  reset(); const A = await open(), C = await open('bo'); await write(A, 'can you'); await C.show('ada', false); await write(C, 'new'); await HOW.sent(C); assert.deepEqual([A.m.box.text, A.says()], ['can you', undefined], 'an open tab\'s, only shown');
+});
+test('a closed tab\'s message found for a box in use, and a key before it is drawn: it comes the next time, also when the tab is closed, or sends', async () => {
+  for (const then of ['back', 'closed', 'sent']) {
+    reset(); const A = await open(), B = await open(); await write(A, 'mine'); await write(B, 'a message'); await B.send('refuse'); await sleep(20); await shut(B);
+    await A.show('bo'); await A.show('ada', false); if (then === 'sent') await HOW.sent(A); else await write(A, 'mine!'); await sleep(20);
+    let t = A; if (then === 'closed') { await shut(A); t = await open(); } else { await A.show('bo'); await A.show('ada'); await sleep(5); }
+    assert.deepEqual(lines(t), then === 'sent' ? ['a message'] : ['a message', 'mine!'], then); assert.match(t.m.box.line, /not sent/);
+    await write(t, 'mine!'); await sleep(20); await shut(t); assert.equal((await open()).m.box.text, 'mine!', 'deleted, it stays out');
+  }
+});
+test('found, not drawn, and gone when the bot is opened again, as another tab has it: what is written and sent here is no version of it', async () => {
+  for (const closes of [false, true]) {
+    reset(); const A = await open(), B = await open('bo'); await write(A, 'can you'); let C = closes ? null : await open(); if (closes) await shut(A);
+    await B.show('ada', false); await write(B, 'new'); await B.show('bo'); C ??= await open(); sees2(C, 'can you'); await B.show('ada'); await sleep(5); assert.equal(B.m.box.text, 'new');
+    await HOW.sent(B); sees2(C, 'can you'); await write(C, 'can you do'); await shut(B, C, ...(closes ? [] : [A])); assert.match((await open()).m.box.text, /can you do/);
+  }
+});
+const sees2 = (t, words) => assert.deepEqual([t.m.box.text, t.says()], [words, undefined]);
+test('words typed while the closed tab\'s are read, and the bot left before they are drawn: both are there the next time', async () => {
+  for (const message of [false, true]) for (const at of [0, 1, 3, 6]) for (const key of [false, true]) {
+    reset(); const B = await open('bo'), A = await open(); await write(A, 'theirs'); if (message) { await A.send('refuse'); await sleep(5); } await shut(A);
+    const p = B.show('ada', false); await tick(at); B.write('typed'); await p; await sleep(5); if (key) await write(B, 'typed!');
+    await B.show('bo'); await B.show('ada'); await sleep(5); const all = ['theirs', key ? 'typed!' : 'typed']; assert.deepEqual(lines(B), all, `${message ? 'a message' : 'a draft'}, ${at}`);
+    await write(B, all.join('\n')); await shut(B); assert.deepEqual(lines(await open()), all, 'loaded again');
+  }
+});
+test('a message that stands in an open tab\'s box, found for an empty one, and a key before it is drawn: it is that tab\'s still, and in no other', async () => {
+  reset(); const A = await open(), B = await open('bo'); await write(A, 'a message'); await A.send('refuse'); await sleep(20);
+  await B.show('ada', false); await write(B, 'new'); await sleep(20); await B.show('bo'); await B.show('ada'); await sleep(5); assert.equal(B.m.box.text, 'new'); assert.equal(A.m.box.text, 'a message');
+  await shut(B); const C = await open(); await shut(A, C); assert.deepEqual(lines(await open()), ['a message', 'new']);
+});
+
+// Found for a bot, and the bot is left before it is drawn (draft-kept.ts `aside`).
+/** A closed tab left `theirs` and a file; B is at another bot. */
+const waiting = async (...more) => { reset(); const B = await open('bo'), Z = await open('bo'), A = await open(); await write(A, 'theirs', [FILE('t.txt')]); await sleep(20); for (const f of more) await f(A, B, Z); await shut(A); return { B, Z }; };
+/** All tabs are closed, and one is opened: the words and files there. */
+const last = async (...tabs) => { await shut(...tabs); const N = await open(); return [N.m.box.text, N.m.box.files.map((f) => f.name)]; };
+test('left before it is drawn, and then the browser refuses every write: words and file stay where they are, and come when it is closed', async () => {
+  const { B, Z } = await waiting(); await B.show('ada', false); await Z.show('ada'); await write(Z, 'z', []); W.quota = (k, v, t) => t === B;
+  await B.show('bo'); await B.show('ada'); await sleep(5); assert.ok(Object.values(W.disk).some((v) => v.includes('theirs')), 'never out of the store'); W.quota = () => false;
+  const [text, files] = await last(B, Z); assert.match(text, /theirs/); assert.deepEqual(files, ['t.txt']);
+});
+test('left before it is drawn: it is written where it waits before it is taken away; with room for only one, it still waits', async () => {
+  const { B, Z } = await waiting(); await B.show('ada', false); let least = 9; const had = () => Object.entries(W.disk).filter(([k, v]) => k.startsWith('barkbot.own.ada.') && v.includes('theirs')).length;
+  W.disk = new Proxy(W.disk, { deleteProperty: (d, k) => { delete d[k]; least = Math.min(least, had()); return true; } }); await B.show('bo'); await B.show('ada', false); assert.equal(least, 1);
+  W.quota = (k, v) => k.startsWith('barkbot.own.ada.') && !Object.hasOwn(B.ls, k) && had() > 0; await write(B, 'new', []); W.quota = () => false; await B.show('bo'); await B.show('ada'); await sleep(5);
+  assert.match(B.m.box.text, /theirs/); assert.match((await last(B, Z))[0], /theirs/);
+});
+test('left before it is drawn, with the box still empty as it is kept: that takes nothing away', async () => {
+  const { B, Z } = await waiting(); await B.show('ada', false); await write(B, '', []); await B.show('bo'); await B.show('ada'); await sleep(5);
+  assert.deepEqual([B.m.box.text, B.m.box.files.map((f) => f.name)], ['theirs', ['t.txt']]); assert.deepEqual(await last(B, Z), ['theirs', ['t.txt']]);
+});
+for (const at of [0, 1, 3, 8]) for (const end of ['ok', 'refuse', 'emptied']) test(`written while the bot is read (${at}), ${end}, and left before what was found is drawn: that comes the next time, whole, and is no older version of what was sent`, async () => {
+  const { B, Z } = await waiting(); const p = B.show('ada', false); await tick(at); B.write('new', []); await p; if (end === 'emptied') await write(B, '', []); else await B.send(end); await sleep(20); assert.deepEqual(server.ran.map((x) => x.content), end === 'ok' ? ['new'] : []);
+  await B.show('bo'); await B.show('ada'); await sleep(5); const words = end === 'refuse' ? 'theirs\nnew' : 'theirs';
+  assert.deepEqual([B.m.box.text.split('\n').sort().reverse().join('\n'), B.m.box.files.length], [words, 1]); assert.doesNotMatch(B.says() ?? '', /later version/); const [text, files] = await last(B, Z); assert.deepEqual([text.split('\n').sort().reverse().join('\n'), files], [words, ['t.txt']]);
+});
+test('written while the bot is read, and left before two messages that wait are drawn: they come the next time', async () => {
+  reset(); const B = await open('bo'), Z = await open(), A = await open(), K = await open(); await write(A, 'one'); await write(K, 'two'); await A.send('refuse'); await K.send('refuse'); await sleep(10); await shut(A, K);
+  const p = B.show('ada', false); await tick(1); B.write('new', []); await p; await B.show('bo'); await B.show('ada'); await sleep(5); for (const w of ['one', 'two', 'new']) assert.ok(B.m.box.text.includes(w), `${w} in ${JSON.stringify(B.m.box.text)}`); void Z;
+});
+test('a message whose tab closed before its file was moved to it, words typed while it is read, and the bot left before it is drawn: the file comes with it', async () => {
+  for (const at of [0, 1, 2, 4, 8]) for (const closed of [false, true]) {
+    reset(); const B = await open('bo'), A = await open(); await write(A, 'see', [FILE('one.txt')]); await stored('one.txt'); void A.send('ok'); await shut(A);
+    const p = B.show('ada', false); await tick(at); B.write('typed', []); await p; await sleep(30); await B.show('bo'); await sleep(30);
+    let t = B; if (closed) { await shut(B); t = await open(); } else await B.show('ada'); await sleep(5);
+    assert.deepEqual([lines(t), t.m.box.files.map((f) => f.name), /Not kept/.test(t.m.box.line ?? '')], [['see', 'typed'], ['one.txt'], false], `${at}, ${closed ? 'closed' : 'and on'}`);
+  }
+});
+test('the same for an empty box, a key pressed before it is drawn, and a browser that refuses writes from there: the file is there for the next tab', async () => {
+  reset(); const B = await open('bo'), A = await open(); await write(A, 'see', [FILE('one.txt')]); await stored('one.txt'); void A.send('ok'); await shut(A);
+  await B.show('ada', false); await sleep(30); W.quota = (_k, _v, t) => t === B; await write(B, 'new', []); await sleep(30); W.quota = () => false; await shut(B);
+  const c = await open(); assert.ok(lines(c).includes('see')); assert.deepEqual([c.m.box.files.map((f) => f.name), /Not kept/.test(c.m.box.line ?? '')], [['one.txt'], false]);
+});
+test('a closed tab\'s message is found while the browser refuses every write, and the bot left before it is drawn: it comes once', async () => {
+  for (const files of [undefined, [FILE('one.txt')]]) {
+    reset(); const B = await open('bo'), A = await open(); await write(A, 'theirs', files); await A.send('refuse'); await sleep(20); await shut(A);
+    W.quota = (_k, _v, t) => t === B; await B.show('ada', false); await B.show('bo'); W.quota = () => false; await B.show('ada'); await sleep(5);
+    assert.deepEqual([B.m.box.text, B.m.box.files.length], ['theirs', files ? 1 : 0]); assert.match(B.m.box.line, /not sent/); await write(B, 'theirs, more'); await sleep(20); await shut(B); assert.equal((await open()).m.box.text, 'theirs, more');
+  }
+});
+for (const how of ['a key before it is drawn', 'typed while it is read', 'opened twice']) test(`a closed tab's message is found while the browser refuses every write, ${how}, and the bot left: once writes are taken again it comes once`, async () => {
+  reset(); const B = await open('bo'), A = await open(); await write(A, 'theirs'); await A.send('refuse'); await sleep(20); await shut(A);
+  W.quota = (_k, _v, t) => t === B;
+  if (how === 'typed while it is read') { const p = B.show('ada', false); B.write('new'); await p; } else await B.show('ada', false);
+  if (how === 'a key before it is drawn') await write(B, 'new');
+  if (how === 'opened twice') { await B.show('bo'); await B.show('ada', false); }
+  await sleep(5); await B.show('bo'); W.quota = () => false; await B.show('ada'); await sleep(5);
+  assert.equal(lines(B).filter((l) => l === 'theirs').length, 1, B.m.box.text);
+});
+test('a message leaves an open tab with a file and its tab closes before the file is moved; a tab that showed it writes on: the file is there still', async () => {
+  reset(); const A = await open(); await write(A, 'see', [FILE('one.txt')]); await stored('one.txt'); const B = await open(); assert.equal(B.m.box.files.length, 1);
+  void A.send('ok'); await shut(A); await write(B, 'other', []); await sleep(30); await shut(B); const c = await open();
+  assert.ok(lines(c).includes('see')); assert.deepEqual([c.m.box.files.map((f) => f.name), /Not kept/.test(c.m.box.line ?? '')], [['one.txt'], false]);
+});
+test('a message that stands in an open tab\'s box is found where something is typed meanwhile: it is that tab\'s still', async () => {
+  reset(); const A = await open(), B = await open('bo'); await write(A, 'a message'); await A.send('refuse'); await sleep(20); const { id } = A.m.box;
+  const p = B.show('ada', false); B.write('typed'); await p; await sleep(5); const row = JSON.parse(W.disk[`barkbot.out.ada.${id}`]); assert.deepEqual([row.page, row.state], [A.o.thisPage(), 'box']);
+});
+
+// A message that got no answer, and the browser refused the word that it came back: what it keeps of it says still that it is on its way (outbox.ts `left`).
+/** `t` can keep no more than it has now, and `room` letters. */
+const full = (t, room) => { const used = (x) => Object.keys(x.ls).reduce((n, k) => n + k.length + x.ls[k].length, 0), max = used(t) + room; W.quota = (k, v, x) => used(x) - (Object.hasOwn(x.ls, k) ? k.length + x.ls[k].length : 0) + k.length + v.length > max; };
+/** A sends what stands in its box and goes to another bot; from there `store` says what the browser takes, and then its answer comes. */
+const unanswered = async (A, end, store) => {
+  let say; server.next = [() => new Promise((r) => { say = r; })]; const p = A.send(end); for (let i = 0; i < 1000 && !say; i++) await sleep(2);
+  await A.show('bo'); await sleep(5); store(A); say(end); await p; await sleep(5);
+};
+const LINE = { refuse: /^This message was not sent/, lost: /may have been sent, but sending it again is safe/, 500: /may have been sent: look/, silent: /may have been sent/, drop: /may have been sent, but sending it again is safe/ };
+const stands = (t, words, names, line, what) => { assert.deepEqual([t.m.box.text, t.m.box.files.map((f) => f.name)], [words, names], what); assert.match(t.m.box.line ?? '', line, what); };
+for (const [what, store] of [['every write is refused', () => { W.quota = () => true; }], ['no room', (A) => full(A, 0)], ['room for 80 letters', (A) => full(A, 80)], ['room for 400 letters as it was sent', null], ['one write is refused', () => { let n = 0; W.quota = () => !n++; }]])
+  for (const end of Object.keys(LINE)) test(`no answer (${end}) while another bot is open, and ${what}: the message comes back to its box once, with its file and its line, and goes once more at most`, async () => {
+    for (const files of [undefined, [FILE('one.txt')]]) for (const then of ['sent', 'closed']) {
+      reset(); const A = await open(); await write(A, 'can you call me', files); await sleep(20); if (!store) full(A, 400); await unanswered(A, end, store ?? (() => {})); const names = files ? ['one.txt'] : [];
+      for (const _ of [1, 2]) { await A.show('ada'); await sleep(5); stands(A, 'can you call me', names, LINE[end], then); await A.show('bo'); }
+      if (then === 'closed') { W.quota = () => false; await A.show('ada'); await sleep(5); stands(A, 'can you call me', names, LINE[end]); await shut(A); const N = await open(); assert.deepEqual([N.m.box.text, N.m.box.files.map((f) => f.name)], ['can you call me', names]); continue; }
+      await A.show('ada'); await A.send('ok'); await sleep(20); assert.equal(A.m.box.text, ''); assert.equal(server.ran.length, end === '500' || end === 'silent' ? 2 : 1);
+      W.quota = () => false; await A.show('bo'); await A.show('ada'); await sleep(5); assert.equal(A.m.box.text, '', 'it went'); await shut(A); assert.equal((await open()).m.box.text, '');
+    }
+  });
+test('a message that was not sent stands in its box, every write is refused, and it is sent again with no answer: it comes back once, with the line of the last try', async () => {
+  for (const from of ['its own tab', 'a closed tab']) {
+    reset(); const A = await open(); await write(A, 'can you call me', [FILE('one.txt')]); await sleep(20); let B = A;
+    if (from === 'its own tab') { await unanswered(A, 'refuse', () => {}); W.quota = () => true; await A.show('ada'); } else { await A.send('refuse'); await sleep(20); await shut(A); B = await open('bo'); W.quota = () => true; await B.show('ada'); }
+    await sleep(5); stands(B, 'can you call me', ['one.txt'], LINE.refuse, from); await unanswered(B, 'lost', () => {}); await B.show('ada'); await sleep(5);
+    stands(B, 'can you call me', ['one.txt'], LINE.lost, from); assert.doesNotMatch(B.m.box.line, /was not sent/, from); await B.send('ok'); await sleep(20); assert.equal(server.ran.length, 1);
+  }
+});
+test('the same with two tabs: another that opens the bot has not got it, and what another has taken since is that tab\'s, and not here too', async () => {
+  reset(); const A = await open(); await write(A, 'can you call me'); await unanswered(A, 'lost', () => { W.quota = (_k, _v, t) => t === A; }); const N = await open(); assert.equal(N.m.box.text, '', 'it is an open tab\'s');
+  await A.show('ada'); await sleep(5); stands(A, 'can you call me', [], LINE.lost); W.quota = () => false; await A.send('ok'); await sleep(20); await shut(A, N); assert.equal((await open()).m.box.text, ''); assert.equal(server.ran.length, 1);
+  for (const then of ['', 'sent again', 'closed']) {
+    reset(); const B = await open(); await write(B, 'can you call me'); await unanswered(B, 'refuse', () => {}); W.quota = (_k, _v, t) => t === B; // it waits, and that is kept; what this tab says of it from here is not
+    await B.show('ada', false); await write(B, 'new'); W.quota = () => false; const C = await open(); stands(C, 'can you call me', [], LINE.refuse, 'taken'); if (then === 'sent again') await C.send('refuse'); if (then === 'closed') await shut(C); await sleep(20);
+    await B.show('bo'); await B.show('ada'); await sleep(5); assert.deepEqual(lines(B), then === 'closed' ? ['can you call me', 'new'] : ['new'], then); if (then !== 'closed') assert.equal(C.m.box.text, 'can you call me');
+  }
+});
+test('a closed tab\'s message is found in an empty box, and then every write is refused; a key before it is drawn, and the bot left: both come the next time in this tab, once', async () => {
+  for (const files of [undefined, [FILE('one.txt')]]) for (const again of [false, true]) {
+    reset(); const B = await open('bo'), A = await open(); await write(A, 'theirs', files); await A.send('refuse'); await sleep(20); await shut(A); await B.show('ada', false); await sleep(5); W.quota = (_k, _v, t) => t === B; await write(B, 'new', []);
+    await B.show('bo'); if (again) W.quota = () => false; await B.show('ada'); await sleep(5); assert.deepEqual([lines(B), B.m.box.files.length], [['new', 'theirs'], files ? 1 : 0]); assert.match(B.m.box.line, /not sent/);
+  }
+});
+test('a closed tab\'s message is found while something is typed, and from there every write is refused: once writes are taken again it comes once', async () => {
+  for (const files of [undefined, [FILE('one.txt')]]) {
+    reset(); const B = await open('bo'), A = await open(); await write(A, 'theirs', files); await A.send('refuse'); await sleep(20); await shut(A);
+    const p = B.show('ada', false); await tick(1); B.write('new', []); await p; await sleep(10); W.quota = (_k, _v, t) => t === B;
+    for (const _ of [1, 2]) { await B.show('bo'); await B.show('ada'); await sleep(5); assert.deepEqual([lines(B), B.m.box.files.length], [['new', 'theirs'], files ? 1 : 0]); W.quota = () => false; }
+    await shut(B); const N = await open(); assert.deepEqual([lines(N), N.m.box.files.length], [['new', 'theirs'], files ? 1 : 0]);
+  }
+});

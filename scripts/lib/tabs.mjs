@@ -122,7 +122,7 @@ export async function tab(session = 's', from, old = false) {
   t.onstorage = (e) => { const id = o.goingIn(e) ?? notes.takenIn(e); if (id) { o.letGo(id); d.letGo(id); if (t.box.id === id) { t.box = {id: '', text: '', pictures: [], files: []}; t.took = (t.took ?? 0) + 1 } } }
   const hold = () => { const kept = d.hold('ada', {...t.box}, LINES); o.changed('ada', t.box.id, kept); return kept }
   t.prune = () => { notes.prune(); return t.kept.pruneTries?.() }
-  t.start = async () => { const f = await d.load('ada', session, undefined, LINES, () => true); if (f) t.box = {id: f.id, text: f.text, pictures: f.pictures, files: f.files, line: f.line}; d.placed('ada', LINES); await tick(); return t }
+  t.start = async () => { const f = await d.load('ada', session, undefined, LINES, () => true); if (f) t.box = {id: f.id, text: f.text, pictures: f.pictures, files: f.files, line: f.line}; d.placed('ada', LINES); d.drawn?.('ada'); await tick(); return t }
   t.type = async (text, files = []) => { t.box = {id: o.newId(), text, pictures: [], files}; await hold(); await tick(); return t }
   t.enter = async () => { const h = t.box; if (!h.text && !h.files.length) return 'empty'; t.pressed = {tab: n, old, id: h.id, line: h.line, end: t.end, unheard: () => t.inbox.length > 0};  t.box = {id: '', text: '', pictures: [], files: []}
     o.next?.()
