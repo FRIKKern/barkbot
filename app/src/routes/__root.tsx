@@ -26,7 +26,10 @@ export const Route = createRootRouteWithContext<{queryClient: QueryClient}>()({
 // Development only: the build this document was drawn from, as the globals a built app has as constants
 // (vite.config.ts). The page keeps them until it is loaded again, so it can tell that the server moved on.
 // `<` is escaped: a commit's subject may hold a closing script tag.
-const buildScript = () => `window.__BARKBOT_VERSION__=${JSON.stringify(__BARKBOT_VERSION__)};window.__BARKBOT_CHANGES__=${JSON.stringify(__BARKBOT_CHANGES__)}`.replaceAll('<', '\\u003c')
+const buildScript = () => `window.__BARKBOT_VERSION__=${JSON.stringify(__BARKBOT_VERSION__)};window.__BARKBOT_CHANGES__=${JSON.stringify(__BARKBOT_CHANGES__)};window.__DRAWN_FROM__=${__DRAWN_FROM__}`.replaceAll('<', '\\u003c')
+// Development only: says which code this document was drawn from, so a page whose files changed while it was loading is loaded
+// again (vite.config.ts loadAgain). A script of its own: it speaks also when the app's code cannot run.
+const CODE_SCRIPT = `import {createHotContext} from '/@vite/client'; createHotContext('/document').send('barkbot:drawn', window.__DRAWN_FROM__)`
 
 function Document({children}: {children: ReactNode}) {
   // Follow system keeps following the computer's mode after the first paint; a pick in another tab follows here.
@@ -39,7 +42,12 @@ function Document({children}: {children: ReactNode}) {
     <html lang="en" suppressHydrationWarning>
       <head>
         <script dangerouslySetInnerHTML={{__html: THEME_SCRIPT + TEXT_SCRIPT}} />
-        {import.meta.env.DEV && <script dangerouslySetInnerHTML={{__html: buildScript()}} />}
+        {import.meta.env.DEV && (
+          <>
+            <script dangerouslySetInnerHTML={{__html: buildScript()}} />
+            <script type="module" dangerouslySetInnerHTML={{__html: CODE_SCRIPT}} />
+          </>
+        )}
         <HeadContent />
       </head>
       <body>
