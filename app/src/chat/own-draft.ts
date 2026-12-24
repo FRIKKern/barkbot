@@ -71,22 +71,28 @@ export function unsay(botId: string, of: string) {
 }
 // A file that left a box or went with a message, till the store of files has let go of it too (waiting-kept.ts): that takes a while, and a tab closed
 // before it leaves the file there. One note a file, so two tabs never write over each other's. A list that names the file always counts for more.
+const unnoted = new Set<string>() // those there was no room to note: this page knows it for as long as it is open
 export function letNote(botId: string, id: string) {
   try {
     window.localStorage.setItem(`${LET}${botId}.${id}`, '1')
-  } catch {} // no room: it may come back
+  } catch {
+    unnoted.add(`${botId}.${id}`) // it may come back in the next page
+  }
 }
 /** It stands in a box again, or the store has let go of it. */
 export function unlet(botId: string, ids: Iterable<string>) {
+  const all = [...ids]
+  for (const id of all) unnoted.delete(`${botId}.${id}`)
   try {
-    for (const id of ids) if (window.localStorage.getItem(`${LET}${botId}.${id}`) !== null) window.localStorage.removeItem(`${LET}${botId}.${id}`)
+    for (const id of all) if (window.localStorage.getItem(`${LET}${botId}.${id}`) !== null) window.localStorage.removeItem(`${LET}${botId}.${id}`)
   } catch {}
 }
 export function letIn(botId: string): string[] {
+  const own = [...unnoted].filter((k) => k.startsWith(`${botId}.`)).map((k) => k.slice(botId.length + 1))
   try {
-    return Object.keys(window.localStorage).filter((k) => k.startsWith(`${LET}${botId}.`)).map((k) => k.slice(LET.length + botId.length + 1))
+    return [...own, ...Object.keys(window.localStorage).filter((k) => k.startsWith(`${LET}${botId}.`)).map((k) => k.slice(LET.length + botId.length + 1))]
   } catch {
-    return []
+    return own
   }
 }
 const parse = (k: string): Own | null => {
