@@ -2,12 +2,13 @@
 // (waiting-kept.ts), and beside them the box's own id and its line (barkbot.draftid.<bot>), so a reload or another tab
 // has the same message there, not one that reads the same (outbox.ts). The id holds only for just what it was written
 // with. One place for all of the page, so what one bot's box writes late never meets another writer. Those are for all tabs, and
-// the last that writes has them; what this page's box holds is kept in a place of its own as well (own-draft.ts).
+// the last that writes has them; what this page's box holds is kept in a place of its own as well (own-draft.ts), and comes back into its own tab (this-tab.ts).
 import * as outbox from './outbox'
 import type {Draft, Left, Lines, Out, Piece} from './outbox'
 import {keepWords, markWaiting, readWords} from './drafts'
 import {baseOf, elsewhere, goesOn, justOf, keep, letIn, move, once, passed, remove, rowOf, rows, saidOf, takenOver, thread, tidy, unlet, unsay, wordsOf, type Base, type Own} from './own-draft'
 import {before, hashOf, noted, notedAt, taken} from './sent-notes'
+import {boxIs, thisToo, wasEmpty} from './this-tab'
 import {keepWaiting, readOut, readWaiting} from './waiting-kept'
 
 const STUCK_MS = 2000
@@ -220,7 +221,7 @@ async function write(botId: string, lines: Lines, first = false, back?: Out[]): 
  *  comes the next time. Drawn after all, it is the box's. */
 function aside(botId: string) {
   const row = rows(botId).find((o) => o.page === outbox.thisPage()), gone = outbox.newId(), its = row && {...row, page: gone, left: true as const, bases: passed(row, gone)}, began = bases.get(botId) ?? []
-  if (row) move(row, its!)
+  if (row) thisToo(gone), move(row, its!) // it comes the next time in this tab too, if that is loaded again
   const back = outbox.inBox(botId).filter(outbox.isMine).map((o) => [o, o.line ?? ''] as const)
   for (const [o, line] of back) outbox.back(o, line)
   for (const o of outbox.inBox(botId)) outbox.letGo(o.id) // another open tab's, which nothing here is written from
@@ -236,7 +237,7 @@ export function hold(botId: string, d: Draft, lines: Lines): Promise<boolean> {
   const emptied = was && has(was) && !has(d) && !outbox.sentHere(was.id) ? beganFrom(botId, outbox.inBox(botId)) : null
   // Joined with what was found, it is as old as it was. Anything else its person has written.
   if (was?.id !== d.id) written.set(botId, its && bare(its.text) === bare(d.text) ? {at: its.at, ...(its.text === d.text && {cuts: its.cuts})} : {at: outbox.find(d.id)?.out.at ?? outbox.next()}), joined.delete(botId)
-  now.set(botId, d)
+  now.set(botId, d), boxIs(botId, !has(d))
   const early = !read.has(botId)
   if (early) own(botId, d) // what is typed before the kept draft is read
   const kept = early ? Promise.resolve(false) : write(botId, lines)
@@ -251,7 +252,7 @@ export const again = (botId: string, lines: Lines) => void (read.has(botId) && w
 /** This message is not this page's to keep any more: another tab has it, or it went. */
 export function letGo(id: string) {
   for (const [botId, d] of now) if (d.id === id) {
-    now.set(botId, outbox.EMPTY)
+    now.set(botId, outbox.EMPTY), boxIs(botId, true)
     // What is written next began from nothing: that message is another tab's, and stays.
     bases.delete(botId), seen.delete(botId)
     if (rows(botId).some((o) => o.page === outbox.thisPage() && o.id === id)) own(botId, outbox.EMPTY)
@@ -292,7 +293,7 @@ export const load = (botId: string, session: string | null, start: Draft | undef
   me.found = new Promise<Draft | null>((show, no) => outbox.alone(`draft.${botId}`, async () => {
     // In the box already, of a browser that had no room to keep them as this page's own.
     const earlier = taking.get(botId), inBox = (known && !earlier?.waits && earlier?.rows) || []
-    const open = await outbox.pagesOpen()
+    const open = await outbox.pagesKept(), stays = !known && wasEmpty(botId) // loaded again: an empty box shows no other open tab's draft
     tidy(botId, (o) => !open(o) && outbox.surelyGone(o))
     const was = await ownLeft(botId, session, lines, open, inBox)
     // The draft the tabs share is some tab's own as a rule. One that is open has it still: shown here too if nothing else is.
@@ -302,9 +303,9 @@ export const load = (botId: string, session: string | null, start: Draft | undef
       return rows(botId).find((o) => o.page !== outbox.thisPage() && (o.id === n?.id || o.page === n?.page)) ?? outbox.messages(botId).find((o) => o.id === n?.id && o.state === 'box')
     }
     const first = whose()
-    const other = first && !('state' in first) && open(first) ? await was.read(first) : null
-    let draft: Draft = known || (first && !open(first)) ? outbox.EMPTY : other ? {...other.held, id: other.whole ? other.out.id : outbox.newId(), line: outbox.olderLine(first!.line, (first as Own).older), at: first!.at, pieces: other.parts} : await stored(botId, lines)
-    const last = first ?? whose(), its = last && open(last) ? last : undefined // written while the store was read
+    const other = first && !('state' in first) && open(first) && !stays ? await was.read(first) : null
+    let draft: Draft = known || (first && (stays || !open(first))) ? outbox.EMPTY : other ? {...other.held, id: other.whole ? other.out.id : outbox.newId(), line: outbox.olderLine(first!.line, (first as Own).older), at: first!.at, pieces: other.parts} : await stored(botId, lines)
+    const last = first ?? whose(), its = last && open(last) && !stays ? last : undefined // written while the store was read
     const went = !!draft.id && taken(draft.id), said = draft.line
     if (went) draft = outbox.EMPTY
     // It may have gone, and what was known of it is lost (a full store), or an earlier BarkBot sent it.
@@ -405,5 +406,6 @@ export function drawn(botId: string) {
 export function placed(botId: string, lines: Lines) {
   read.add(botId)
   const d = now.get(botId)
+  boxIs(botId, !d || !has(d), true)
   if (d && d !== found.get(botId)) void write(botId, lines)
 }

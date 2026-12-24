@@ -14,6 +14,7 @@ import {newId} from './new-id'
 import {elsewhere as inOther, exactly, forget, justOf, keep, lessIfFull, letNote, older, remove, rowOf, rows, saidOf, sayIn, sentIt, sentOf, settle, unlet, unsay, type Base, type Own} from './own-draft'
 import {bodyOf, hashOf, lighten, noted, notedAt, others, taken, tookAll, unsettled, writtenFrom} from './sent-notes'
 import {sentList} from './sent-history'
+import {comesBack, knows, starts, wasThis} from './this-tab'
 import {again, bare as plain, doubts, follow, forOld, fromOld, union, unsafe, went, type Try} from './tries'
 import {forgetOut, keepOut, keepTry, letGoOf, moveOut, readOut, readTry, readWaiting} from './waiting-kept'
 
@@ -28,9 +29,9 @@ export type Piece = {at?: number; text: string; items: string[]; after?: true}
  *  `sends`: its tries, in every tab (tries.ts). With Message: what the try on its way goes with, and for a BarkBot from
  *  before that list (tries.ts forOld). `beat`: when its page last said that it is on its way. `doubt`: its words may have gone in
  *  a way its tries do not show (the line over the box it was sent from said so, or its key was used before): said till it is taken.
- *  `bases`: what its draft began from. `draft`: a tab's own draft (own-draft.ts), read as one of these; never kept here. */
+ *  `was`: its page, where that is said to be GONE. `bases`: what its draft began from. `draft`: a tab's own draft (own-draft.ts), read as one of these; never kept here. */
 type Item = {id: string; name: string; ref?: string}
-export type Out = Message & {botId: string; text: string; items: Item[]; since: number; at: number; page: string; state: 'going' | 'box' | 'back'; apart?: boolean; session?: string; line?: string; sends?: Try[]; beat?: number; by?: string; doubt?: true; draft?: true; bases?: Base[]}
+export type Out = Message & {botId: string; text: string; items: Item[]; since: number; at: number; page: string; state: 'going' | 'box' | 'back'; apart?: boolean; session?: string; line?: string; sends?: Try[]; beat?: number; by?: string; doubt?: true; draft?: true; bases?: Base[]; was?: string}
 /** `whole`: it is still the same message, so the same id may stand for it. `from`: the page that had it. `parts`: what it was joined of. */
 export type Left = {out: Out; held: Held; line: string; whole: boolean; from: string; parts?: Piece[]}
 export type Lines = {maybe: string; beside: (line: string) => string}
@@ -83,22 +84,27 @@ export function lost(botId: string, session: string | null, now: Had, drafts: Ha
 }
 
 // This page, for as long as it is open: another tab's messages are its own while its lock is held.
+const LOCK = 'barkbot.page.'
 let page: string | null = null
 let unlocked = false // this browser has no locks, or refuses them
 export const thisPage = (): string => {
   if (page) return page
   page = newId()
-  // Held until the page goes; a browser without locks, or that refuses them, goes by age below.
+  hold(page)
+  starts(page)
+  return page
+}
+/** The lock of a page. Held until this page goes; a browser without locks, or that refuses them, goes by age below. */
+function hold(of: string) {
   const no = () => {
     if (!unlocked) window.addEventListener?.('pagehide', leaving), window.addEventListener?.('pageshow', (e) => e.persisted && ownLeft(undefined))
     unlocked = true
   }
   try {
-    navigator.locks.request(`barkbot.page.${page}`, () => new Promise(() => {})).catch(no)
+    navigator.locks.request(LOCK + of, () => new Promise(() => {})).catch(no)
   } catch {
     no()
   }
-  return page
 }
 export const noLocks = () => unlocked
 const DAY_MS = 24 * 3600 * 1000
@@ -106,35 +112,47 @@ const DAY_MS = 24 * 3600 * 1000
 export const surelyGone = (o: OfPage) => !unlocked || !!o.left || o.page === GONE || Date.now() - (o.beat ?? o.at) > DAY_MS
 const OLD_MS = 60_000, BEAT_MS = 20_000
 // Without locks: a page says so when it goes, and now and then while a message of it is on its way (an upload can take minutes).
-type OfPage = Pick<Out, 'page' | 'at' | 'beat'> & Pick<Own, 'left'>
+type OfPage = Pick<Out, 'page' | 'at' | 'beat' | 'was'> & Pick<Own, 'left'>
 const lately = (o: OfPage) => o.page !== GONE && !o.left && Math.abs(Date.now() - (o.beat ?? o.at)) < OLD_MS
 const GONE = 'gone'
 const ownLeft = (left: true | undefined) => { for (const o of rows()) if (o.page === page) keep({...o, left}) } // undefined: the page is shown again as it was
-const leaving = () => { ownLeft(true); for (const {out} of here.values()) if (out.page === page) write({...out, page: GONE}) }
+const leaving = () => { ownLeft(true); for (const {out} of here.values()) if (out.page === page) write({...out, page: GONE, was: page}) || write({...out, page: GONE}) }
 export async function pagesOpen(): Promise<(o: OfPage) => boolean> {
   thisPage() // asked for first, so a refusal is known here
   try {
     const held = (await navigator.locks.query()).held ?? []
     const names = new Set(held.map((l) => l.name))
-    return (o) => o.page === page || names.has(`barkbot.page.${o.page}`) || (unlocked && lately(o))
+    return (o) => o.page === page || (!wasThis(o.page) && (names.has(LOCK + o.page) || (unlocked && lately(o))))
   } catch {
-    return (o) => o.page === page || lately(o)
+    return (o) => o.page === page || (!wasThis(o.page) && lately(o))
+  }
+}
+/** The same, of what is to come into a box: another tab that is loaded again as this one is counts as open, till it is back or was closed (this-tab.ts). */
+export async function pagesKept(): Promise<(o: OfPage) => boolean> {
+  const open = await pagesOpen(), me = thisPage(), all = () => [...rows(), ...stored()]
+  // What an earlier page of this tab left for a bot that is not opened yet is this tab's while it is open: no other takes it.
+  for (const p of knows(me, open, !unlocked, () => [...new Set(all().filter((o) => !open(o)).map((o) => ('was' in o && o.was) || o.page))])) if (all().some((o) => o.page === p)) hold(p)
+  return (o) => {
+    const its = o.was ?? o.page
+    return open(o) || (!wasThis(its) && its !== GONE && comesBack(its))
   }
 }
 /** Whether the page that has this is known to be gone: by its lock, or its own word where there are none, never by age. */
 export async function isGone(o: OfPage): Promise<boolean> {
-  if (o.page !== thisPage() && (o.left || o.page === GONE)) return true
+  if (o.page !== thisPage() && (o.left || o.page === GONE || wasThis(o.page))) return true
   try {
-    return o.page !== thisPage() && !((await navigator.locks.query()).held ?? []).some((l) => l.name === `barkbot.page.${o.page}`) && !unlocked
+    return o.page !== thisPage() && !((await navigator.locks.query()).held ?? []).some((l) => l.name === LOCK + o.page) && !unlocked
   } catch {
     return false
   }
 }
+/** The lock of a page of another tab. */
+const ofOther = ({name}: {name?: string}) => { const of = name?.startsWith(LOCK) ? name.slice(LOCK.length) : page; return of !== page && !wasThis(of!) }
 /** Whether this is known to be the only page open. */
 export async function onlyPage(): Promise<boolean> {
   try {
-    const me = thisPage()
-    return !((await navigator.locks.query()).held ?? []).some((l) => l.name?.startsWith('barkbot.page.') && l.name !== `barkbot.page.${me}`) && !unlocked
+    thisPage()
+    return !((await navigator.locks.query()).held ?? []).some(ofOther) && !unlocked
   } catch {
     return false
   }
@@ -288,7 +306,7 @@ async function elsewhereToo(o: Out, wrote: boolean): Promise<boolean> {
   const told = wrote || heard.has(o.id)
   if (!told && !keptHere.has(o.id)) return false
   try {
-    return ((await navigator.locks.query()).held ?? []).some((l) => l.name?.startsWith('barkbot.page.') && l.name !== `barkbot.page.${page}`)
+    return ((await navigator.locks.query()).held ?? []).some(ofOther)
   } catch {
     return told
   }
@@ -351,7 +369,7 @@ export const turn = (o: Out, session: string, f: (go: () => Promise<string | nul
 const put = (o: Out, state: 'box' | 'back', line: string, apart?: boolean) => {
   const mine = here.get(o.id)
   if (mine) mayBe(o, mine.held, line), says(mine, line) // before what other tabs have done since is known here too
-  Object.assign(o, {state, line, apart, page: thisPage(), beat: undefined})
+  Object.assign(o, {state, line, apart, page: thisPage(), was: undefined, beat: undefined})
   if (mine) mine.words = write(o)
   if (mine && state === 'box') mine.stood = Date.now()
   tell()
@@ -551,7 +569,7 @@ export const missing = (names: string[]) => (names.length ? ` ${NOT_KEPT}${names
  *  words are in what its page wrote later. */
 export async function left(botId: string, session: string | null, lines: Lines, draft: string, inBox = '', over: (o: Out) => boolean = () => false): Promise<Left[]> {
   thisPage() // other tabs know that this one is open
-  const open = await pagesOpen()
+  const open = await pagesKept()
   const kept = stored(botId)
   // The browser refused this page's last word of these, so what it has of one is older, unless another tab has written of it since.
   const own = [...here.values()].filter(({out: m, words}) => m.botId === botId && !words && !kept.some((o) => o.id === m.id && o.page !== page && o.at >= m.at)).map((m) => m.out)
@@ -584,7 +602,7 @@ export async function left(botId: string, session: string | null, lines: Lines, 
     const line = may && !mayHaveGone(said) ? asOne([said, lines.maybe])! : out.doubt || risk.length ? besides(said) : said
     const from = out.page
     // A box in another open tab keeps what is its own.
-    if (out.state !== 'box' || !open(out)) Object.assign(out, {page: thisPage()})
+    if (out.state !== 'box' || !open(out)) Object.assign(out, {page: thisPage(), was: undefined})
     const mine: Mine = here.get(out.id) ?? {out, held, words: true, files: true, told: new Map()}
     here.set(out.id, mine)
     mine.out.sends = sends
