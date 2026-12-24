@@ -86,7 +86,7 @@ export const server = {ran: [], asked: [], idem: new Map(), next: [], up: 0,
     const was = server.idem.get(k)
     if (was && Date.now() - was.at < 24 * 3600e3) { if (was.body !== body) return {s: 422, c: 'reused'}; return by?.end === 'lost' && server.again ? {s: 502} : {...was.answer, replay: true} }
     let how = server.next.shift() ?? by?.end ?? 'ok'; if (typeof how === 'function') how = await how()
-    await sleep(server.ms ?? 0); if (how === 'drop') return {s: 502}; if (how !== 'refuse' && how !== 'kept') server.ran.push({session, key, content, refs, by, unheard: by?.unheard()})
+    await sleep(server.ms ?? 0); if (how === 'drop') return {s: 502}; if (how !== 'refuse' && how !== 'kept') server.ran.push({at: Date.now(), session, key, content, refs, by, unheard: by?.unheard()})
     if (how === '500') return {s: 500}
     if (how === 'silent') throw Error('the line died')
     if (how === 'kept') return {s: 409}
@@ -143,9 +143,9 @@ export const see = (t) => ({box: t.box.text, line: t.box.line})
 
 /** A tab whose person writes, goes from bot to bot and comes back: what HomePage, Home (routes/index.tsx) and Composer.tsx do with
  *  the modules, for words and files. It opens with what the browser has written (`W.disk`), whoever wrote it. `t.m`: the open bot's
- *  page, with its box. */
-export async function writer(bot = 'ada') {
-  const t = await tab('s', {ls: W.disk}), past = t.past, {o, d, conv, notes} = t, drafts = {}
+ *  page, with its box. `old`: of the version before (OLD). */
+export async function writer(bot = 'ada', old = false) {
+  const t = await tab('s', {ls: W.disk}, old), past = t.past, {o, d, conv, notes} = t, drafts = {}
   const maybe = `This message was on its way when you left and had no answer yet, so ${NOANS}`, beside = (why) => (o.asWritten ?? ((x) => x.replace(o.OTHER_TABS ?? '', '').trim()))(conv.besideOthers(why)), LINES = {maybe, beside}
   const empty = () => ({id: '', text: '', pictures: [], files: []}), has = (b) => !!(b.text || b.files.length)
   const hold = (m) => void (m.alive && t.open && o.changed(m.bot, m.box.id, d.hold(m.bot, {...m.box}, LINES)))

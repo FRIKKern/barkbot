@@ -11,8 +11,8 @@
 import type {Picture, WaitingFile} from '../components/Attachments'
 import type {Message} from './useConversation'
 import {newId} from './new-id'
-import {elsewhere as inOther, exactly, forget, keep, older, remove, rowOf, rows, saidOf, sayIn, sentIt, sentOf, settle, unsay, type Base, type Own} from './own-draft'
-import {bodyOf, hashOf, noted, notedAt, others, taken, unsettled} from './sent-notes'
+import {elsewhere as inOther, exactly, forget, justOf, keep, lessIfFull, older, remove, rowOf, rows, saidOf, sayIn, sentIt, sentOf, settle, unsay, type Base, type Own} from './own-draft'
+import {bodyOf, hashOf, lighten, noted, notedAt, others, taken, tookAll, unsettled, writtenFrom} from './sent-notes'
 import {sentList} from './sent-history'
 import {again, bare as plain, doubts, follow, forOld, fromOld, union, unsafe, went, type Try} from './tries'
 import {forgetOut, keepOut, keepTry, letGoOf, moveOut, readOut, readTry, readWaiting} from './waiting-kept'
@@ -152,12 +152,15 @@ export async function alone<T>(name: string, f: (locked: boolean) => Promise<T>)
 
 function write(o: Out): boolean {
   o.sends = known(o)
-  try {
-    window.localStorage.setItem(keyOf(o), JSON.stringify(forOld(o)))
-    return true
-  } catch {
-    return false
+  const all = lessIfFull(o), set = (x: Out) => {
+    try {
+      window.localStorage.setItem(keyOf(o), JSON.stringify(forOld(x)))
+      return true
+    } catch {
+      return false
+    }
   }
+  return all.some(set) || (lighten() && set(all.at(-1)!))
 }
 function erase(o: Out) {
   try {
@@ -288,7 +291,9 @@ export type Doubt = {other: string; earlier: string; blind: string}
  *  cannot be done and there is a sign that another tab has it, it does not go this once (`blind`). */
 export const turn = (o: Out, session: string, f: (go: () => Promise<string | null>) => Promise<string | null>, line: Doubt): Promise<string | null> =>
   alone(`message.${o.id}`, async () => {
-    const note = await within(readTry(o.id), undefined)
+    const [note, only] = await Promise.all([within(readTry(o.id), undefined), within(onlyPage(), false, 100)])
+    // For a tab that only shows an older version of it. With no other tab open there is none.
+    if (!only) writtenFrom(o.id, (o.bases ?? []).filter((b) => !b.h), justOf(o))
     const mine = here.get(o.id), to = hashOf(session), wrote = theirs(o)
     o.sends = known(o, note?.sends)
     if (went(o.sends) || taken(o.id)) return null
@@ -359,6 +364,21 @@ export function drop(o: Out) {
 }
 /** What a draft in this page's box began from. */
 export const bases = new Map<string, Base[]>()
+/** Another open tab's draft, shown in this page's box too, by bot: its own once it is changed (draft-kept.ts). `at`: when it was written, `in`: the
+ *  boxes it was written in, `from`: the drafts it began from, `just`: its words and files. `how`: what of it was sent since; the notes that say so go after a day. */
+export const seen = new Map<string, {id: string; at: number; in: string[]; from: string[]; just: string; how?: 'later' | 'it'}>()
+/** What was sent from another tab of the draft that is only shown here: just it, or a later version, written on in the box it stood in or from it (own-draft.ts thread). */
+function sentSeen(botId: string, id: string) {
+  const s = seen.get(botId)
+  if (s?.id !== id) return
+  for (const y of s.how === 'it' ? [] : tookAll()) {
+    if (y.at < s.at) continue // it was sent before this was written
+    const later = y.of.some(([box, to = Infinity]) => s.in.includes(box) && to >= s.at)
+    if (y.just === s.just && (later || s.from.includes(y.id))) s.how = 'it'
+    else if (later) s.how ??= 'later'
+  }
+  return s.how
+}
 /** Whether this left a box of this page as a message, and did not come back to one. */
 export const sentHere = (id: string) => (!!here.get(id)?.sent && here.get(id)!.out.state === 'going') || taken(id)
 /** This was sent and taken, or its box was emptied: what other tabs have of it (own-draft.ts settle), in a box or as a message that came back to one. */
@@ -372,6 +392,8 @@ export function copies(botId: string, was: Pick<Out, 'id' | 'text' | 'items'>, f
     if (how === 'sent') its(o), exactly(o, was) && sentIt(botId, o.id)
     else void isGone(o).then((gone) => gone && storedOne(o)?.page === o.page && its(o))
   }
+  // Or it began from what was sent, and is just that again (settle asks the same): it stays, and is told.
+  if (how === 'sent') for (const o of stored(botId)) if (o.state === 'box' && o.page !== page && !o.apart && o.bases?.some((b) => b.id === was.id) && exactly(o, was)) sentIt(botId, o.id)
 }
 /** The picture viewer closed with `left` in its box: words that stand there go to the bot's own box, sent or not. Its messages that were not sent are one for that box: the one
  *  that stands there untouched, or all that stands there now, once, with each picture it was about; else there is none. Its line: what is told of any whose words stand there (a
@@ -499,7 +521,7 @@ export const olderLine = (line: string | undefined, how?: 'sent' | 'emptied' | '
 /** The line over a box as it is drawn, with what other tabs have sent of just this draft since. It is not kept with the draft: what they said of it is
  *  (own-draft.ts), and that is of its id, so it goes as its person writes. */
 export function sentToo(botId: string, id: string, line: string | null): string | null {
-  const how = id ? (sentOf(botId, thisPage(), id) ?? sentOf(botId, id, id)) : undefined
+  const how = id ? (sentOf(botId, thisPage(), id) ?? sentOf(botId, id, id) ?? sentSeen(botId, id)) : undefined
   return how ? inOrder(its(line ?? ''), !!line?.includes(OTHER_TABS), how === 'it' ? SENT_TOO : LATER) : line
 }
 const CLOSED = 'This message was not sent: the page was closed before it went. Send it again.'

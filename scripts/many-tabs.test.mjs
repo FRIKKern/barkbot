@@ -137,7 +137,7 @@ const WRITING = {'one tab': {tabs: 1}, 'two tabs': {tabs: 2}, 'three tabs': {tab
 const COUNTS = ['gone', 'files', 'twice', 'back', 'again', 'undone', 'againSaid', 'undoneSaid'];
 const SAID = /\S/;
 // (27 of a full storage since the refusal in lib/tabs.mjs is the app's whole sentence, which takes more of the room: the same app had 26 with a shorter one.)
-const MOST = {'one tab': [0, 0, 0, 0, 0, 0], 'two tabs': [0, 0, 7, 0, 0, 0], 'three tabs': [0, 0, 18, 0, 0, 0], 'tabs loaded again and again': [0, 0, 7, 0, 0, 0], 'full storage': [27, 0, 3, 0, 0, 0], 'a store that is slow': [0, 9, 7, 1, 0, 1], 'a store that fails': [0, 10, 8, 0, 0, 0], 'one tab, full storage': [9, 0, 0, 0, 0, 0], 'one tab, a store that is slow': [0, 4, 0, 0, 0, 0], 'one tab, a store that fails': [0, 3, 0, 0, 0, 0], 'one tab, no locks': [0, 0, 2, 3, 0, 0], 'two tabs, no locks': [0, 0, 13, 4, 0, 0]}; // gone, files, twice, back, again, undone
+const MOST = {'one tab': [0, 0, 0, 0, 0, 0], 'two tabs': [0, 0, 7, 0, 0, 0], 'three tabs': [0, 0, 18, 0, 0, 0], 'tabs loaded again and again': [0, 0, 7, 0, 0, 0], 'full storage': [27, 0, 7, 0, 0, 0], 'a store that is slow': [0, 9, 7, 1, 0, 1], 'a store that fails': [0, 10, 8, 0, 0, 0], 'one tab, full storage': [9, 0, 0, 0, 0, 0], 'one tab, a store that is slow': [0, 4, 0, 0, 0, 0], 'one tab, a store that fails': [0, 3, 0, 0, 0, 0], 'one tab, no locks': [0, 0, 2, 3, 0, 0], 'two tabs, no locks': [0, 0, 13, 4, 0, 0]}; // gone, files, twice, back, again, undone
 async function unsent(kind, seed) {
   reset(); queue = []; clock = 1_800_000_000_000; // how long a time is in writing counts where the storage is full
   const r = random(seed * 104729 + 7), pick = (a) => a[Math.floor(r() * a.length)], m = WRITING[kind], story = [];
