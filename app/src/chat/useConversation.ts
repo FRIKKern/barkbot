@@ -563,6 +563,7 @@ export function useConversation(sessionId: string | null, transport: Transport =
         clearTimeout(late), (late = undefined)
         clearTimeout(silent) // it goes on when the stream is back
         if (!gone && started && !lost) (lost = true), expect()
+        if (cutting || works) missed = !cutting // what comes after the next drop may be another turn's
         if (!gone) another(), unseen()
         if (!gone && down === undefined) down = setTimeout(() => setError((e) => { if (!deaf(e)) covered = e; return RECONNECTING }), 2000)
         if (gone || s.readyState !== EventSource.CLOSED) return
@@ -647,6 +648,7 @@ export function useConversation(sessionId: string | null, transport: Transport =
       quieting = setTimeout(() => {
         const {asked} = heard.current
         if (up && asked?.row && newest === 'assistant' && bot.current === 'idle') turned().endedAt = Date.now()
+        if (up && missed && bot.current === 'unknown') cutting || cutShort() // no more rows come, and it did not end well
       }, QUIET_MS)
     }
     const taken = (e: Event) => {
@@ -777,7 +779,7 @@ export function useConversation(sessionId: string | null, transport: Transport =
       setError((e) => (e === STOPPED_AWAY ? null : e))
     }
     const alive = () => {
-      short = false
+      short = missed = false
       unsay()
     }
     noCut.current = alive
@@ -812,6 +814,7 @@ export function useConversation(sessionId: string | null, transport: Transport =
     let mine: {key: string; words: string; came?: true}[] = []
     let owed = 0
     let works = false // the fleet has said Working of the turn being heard, whose end was not heard since
+    let missed = false // the stream was away while the bot worked, and nothing was heard since: how that turn ended may have been said to no stream
     let idled = false // the bot has been idle since the turn being heard began
     let more = 0 // turns the fleet has told of after that one
     let answer = false // the newest new row is an answer
@@ -941,15 +944,18 @@ export function useConversation(sessionId: string | null, transport: Transport =
         idled = false
         works = true
         another()
+        missed = opened > 0 && (!up || lost)
       } else if (over(s)) {
         // Of a turn not yet said Working, idle is an older word (the state as the page opened, or the turn before's end):
         // counted as this turn's end, its own Working is taken for one more turn, whose answer never comes, and nobody says "replied".
         idled = works || !started
+        if (works && !up) missed = true
         works = false
         // Idle, and no turn runs as far as the page knows: a card kept from one it took for over goes, and its row says how it was answered.
         if (s === 'idle' && !started && card.current && !card.current.stored) setAsk(null), rows(0, -1)
         // And the turn that may have stopped ended well: that word goes, and what is stored since is asked for.
-        if (s === 'idle') unsure ? reread() : cutting && rows(0, cutAt), alive(), unheard()
+        if (s === 'idle') unsure ? reread() : cutting && rows(0, cutAt), alive()
+        unheard()
       }
       unseen()
     }
