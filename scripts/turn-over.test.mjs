@@ -275,6 +275,19 @@ test('a message gets no turn of its own, and what is said of the bot comes late,
   const v = p.pass(60_000);
   assert.deepEqual([p.h.line(v), p.status(v)], ['', 'Ada is working']);
 });
+for (const [order, first] of [['before', true], ['after', false]]) for (const word of ['before', 'after']) test(`a turn follows straight after another, and that the bot was idle and works again is said ${order} the first one's end is heard; a message gets no turn of its own, which is heard ${word} the bot is called unknown, and the turn fails in the next drop: its line goes`, async (t) => {
+  const p = await page(t), states = () => (p.h.fleet('idle'), p.h.fleet('working')); p.open(); p.begin(); p.part('First.'); p.keep('assistant', 'First.');
+  if (first) states(), p.pass(60);
+  p.say('turn_completed'); if (!first) states();
+  p.keep('user', 'Two'); p.say('turn_started'); p.pass(20); p.drop(); p.pass(300); p.open(); p.pass(100);
+  if (word === 'before') p.say('error', NONE);
+  p.h.fleet('unknown'); p.pass(40);
+  if (word === 'after') p.say('error', NONE);
+  assert.ok(p.pass(1000).working, 'it lives');
+  p.drop(); p.h.fleet('working'); p.pass(300); p.keep('assistant', 'Half of'); p.h.fleet('unknown'); p.pass(300); p.open();
+  assert.equal(p.pass(30_000).working, null);
+});
+
 test('a turn ends well in a drop, and a message from the phone is stored after it; only once the stream is back is that message said to have got no turn of its own: the turn is over all the same, and its line goes', async (t) => {
   const p = await page(t); p.open(); p.begin(); p.part('Let me look.'); p.drop(); p.pass(500);
   p.keep('assistant', 'Let me look.\n\nAll of it.'); p.keep('user', 'From the phone'); p.h.fleet('idle'); p.pass(200); p.open(); p.pass(1000);

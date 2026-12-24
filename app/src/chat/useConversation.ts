@@ -896,7 +896,7 @@ export function useConversation(sessionId: string | null, transport: Transport =
     // A turn's end, heard. Of a tail only the stored row is the whole answer: nobody says "replied" before it.
     const ends = (well: boolean) => {
       alive()
-      works = false
+      works = works && more > 0 // said of the turn after this one
       const [half, none, counted, of] = [tail || unsure || (done && !started), !started, lost, turn.current] // or its end was known, and the rows are being read
       if (!half && !none) setNow((all) => closed(all, of)), setError((e) => (e === NOT_READ ? null : e)) // that was of an earlier answer
       before = question() ?? before
