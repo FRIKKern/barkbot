@@ -178,6 +178,11 @@ for (const [how, end, line] of [['refused', 'refuse', 'This message was not sent
     await B.show('bo'); await B.show('ada'); sees(B, '', [], undefined, 'after another bot'); assert.equal(W.disk['barkbot.waiting.ada'], undefined, 'its tile'); await shut(B); sees(await open(), '', [], undefined, 'loaded again');
   }
 });
+for (const nolocks of [false, true]) test(`a file alone that the store refused is sent and refused while its person is at another bot, and its tab is open: another tab says nothing of it, and it is there when they come back${nolocks ? ' (no locks)' : ''}`, async (t) => {
+  reset(); W.nolocks = nolocks; t.after(() => { W.nolocks = false; }); refuses('readwrite'); const A = await open(); A.write('', [FILE()]); await sleep(5);
+  server.ms = 30; void A.send('refuse'); await A.show('bo'); await sleep(80); const B = await open(); await sleep(20); sees(B, '', [], undefined);
+  await A.show('ada'); await sleep(20); sees(A, '', ['note.txt'], 'This message was not sent (runtime unavailable). Send it again when the computer is reachable.');
+});
 test('a file alone that the store refused is sent with no answer, and its tab is closed: it may have been sent, so nothing says that it is lost, and no doubt stands over the words typed next', async () => {
   reset(); store('fail'); const A = await open(); A.write('', [FILE()]); await tick(); await A.send('500'); assert.match(A.says(), /may have been sent/); gone(A);
   const B = await open(); sees(B, '', [], undefined); B.write('quite new words'); await tick(); sees(B, 'quite new words', [], undefined);

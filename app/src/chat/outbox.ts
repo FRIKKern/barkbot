@@ -624,6 +624,7 @@ export async function left(botId: string, session: string | null, lines: Lines, 
     const besides = (l: string) => withTabs(lines.beside(l), [l]) ?? ''
     const line = may && !mayHaveGone(said) ? asOne([said, lines.maybe])! : out.doubt || risk.length ? besides(said) : said
     const from = out.page
+    const shut = isMine(out) || !open(out) // asked before it is taken over: an open tab still has its files
     // A box in another open tab keeps what is its own.
     if (out.state !== 'box' || !open(out)) Object.assign(out, {page: thisPage(), was: undefined})
     const mine: Mine = here.get(out.id) ?? {out, held, words: true, files: true, told: new Map()}
@@ -631,7 +632,7 @@ export async function left(botId: string, session: string | null, lines: Lines, 
     mine.out.sends = sends
     mayBe(mine.out, held, line)
     says(mine, line)
-    return {out: mine.out, held, whole, line: olderLine(asOne([whole ? line : besides(line), lost]), saidOf(botId, out.id, out.id)) ?? '', from, gone: !out.text && !!lost && !has.length && !away.length && w !== undefined && waiting !== undefined && !mayHaveGone(line)}
+    return {out: mine.out, held, whole, line: olderLine(asOne([whole ? line : besides(line), lost]), saidOf(botId, out.id, out.id)) ?? '', from, gone: shut && !out.text && !!lost && !has.length && !away.length && w !== undefined && waiting !== undefined && !mayHaveGone(line)}
   }))
 }
 
