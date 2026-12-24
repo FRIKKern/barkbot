@@ -4,6 +4,7 @@ import {HeadContent, Outlet, Scripts, createRootRouteWithContext} from '@tanstac
 import appCss from '../styles.css?url'
 import {THEME_SCRIPT, applyTheme, followTheme, readTheme} from '../chat/theme'
 import {TEXT_SCRIPT} from '../chat/text-size'
+import {TYPING_SCRIPT} from '../chat/typing-on'
 import {TAB_ICON} from '../chat/tab-icon'
 import inter from '@fontsource-variable/inter/files/inter-latin-wght-normal.woff2?url'
 
@@ -52,6 +53,7 @@ function Document({children}: {children: ReactNode}) {
       </head>
       <body>
         {children}
+        <script dangerouslySetInnerHTML={{__html: TYPING_SCRIPT}} />
         <Scripts />
       </body>
     </html>

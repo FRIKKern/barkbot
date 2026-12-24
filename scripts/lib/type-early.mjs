@@ -4,7 +4,8 @@
 // The page is loaded again with its scripts held back, so it is certain that React has nothing yet when the letters are typed,
 // however fast the machine is; then the scripts are let go.
 //  a. an empty box: every letter stands there, once, and Enter sends just that, once.
-//  b. a draft this browser had: first the draft, then the new letters, each once; also after one more reload; Enter sends just that.
+//  b. a draft that was being written as the page went: the new letters go on in its last line, each once; also after one more reload;
+//     Enter sends just that.
 //  c. Enter in that time sends nothing: what is written before it and after it stands there on two lines.
 //  d. words copied from a page, with a draft from before: they stand there as plain words after it, and what is typed next, before
 //     the page is live and after, comes after them. A copied picture waits with the message.
@@ -71,11 +72,11 @@ export async function typeEarly(rule) {
     await clear();
 
     // b.
-    const OLD = 'First half,', BOTH = `${OLD}\n${NEW}`;
+    const OLD = 'First half,', BOTH = `${OLD}${NEW}`;
     await write(OLD); await wait(400);
     const b = await early(() => letters(NEW));
     const joined = await inBox(BOTH);
-    check('the same with a draft from before: first the draft, then the new letters, each once', b.dead && b.seen === NEW && joined.prompt === BOTH, { early: b, after: joined.prompt });
+    check('the same with a draft that was being written: the new letters go on in it, each once', b.dead && b.seen === NEW && joined.prompt === BOTH, { early: b, after: joined.prompt });
     await rule.reload(); await settle((s) => s.header === first.name);
     const again = await inBox(BOTH);
     check('… and so they stand after one more reload', again.prompt === BOTH, again.prompt);
@@ -100,9 +101,9 @@ export async function typeEarly(rule) {
     await write(OLD); await wait(400);
     const d = await early(async () => { await paste(); await inIt(() => /words/.test(document.querySelector('.prompt').innerText), 'the pasted words'); await letters(' and more'); });
     const PASTED = 'red words and more';
-    await inBox(`${OLD}\n${PASTED}`); await letters('!');
-    const pasted = await inBox(`${OLD}\n${PASTED}!`), plain = await ev(() => [...document.querySelector('.prompt').querySelectorAll('*')].every((x) => /^(DIV|BR)$/.test(x.tagName) && !x.attributes.length));
-    check('words copied from a page and pasted before the page is live: they stand there as plain words after the draft from before, and what is typed then and later comes after them', d.dead && bare(d.seen) === PASTED && bare(pasted.prompt) === `${OLD} ${PASTED}!` && plain, { early: d, after: pasted.prompt, plain });
+    await inBox(`${OLD}${PASTED}`); await letters('!');
+    const pasted = await inBox(`${OLD}${PASTED}!`), plain = await ev(() => [...document.querySelector('.prompt').querySelectorAll('*')].every((x) => /^(DIV|BR)$/.test(x.tagName) && !x.attributes.length));
+    check('words copied from a page and pasted before the page is live: they stand there as plain words after the draft from before, and what is typed then and later comes after them', d.dead && bare(d.seen) === PASTED && bare(pasted.prompt) === `${OLD}${PASTED}!` && plain, { early: d, after: pasted.prompt, plain });
     await clear();
     await mayCopy('granted');
     await ev(async () => { const c = document.createElement('canvas'); c.width = 40; c.height = 30; c.getContext('2d').fillRect(0, 0, 40, 30); const png = await new Promise((r) => c.toBlob(r)); await navigator.clipboard.write([new ClipboardItem({ 'image/png': png })]); });
