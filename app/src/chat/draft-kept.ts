@@ -6,7 +6,7 @@
 import * as outbox from './outbox'
 import type {Draft, Left, Lines, Out, Piece} from './outbox'
 import {keepWords, markWaiting, readWords} from './drafts'
-import {baseOf, elsewhere, goesOn, justOf, keep, lessWent, letIn, move, once, passed, remove, rowOf, rows, saidOf, takenOver, thread, tidy, unlet, unsay, wordsOf, type Base, type By, type Own} from './own-draft'
+import {baseOf, elsewhere, goesOn, inLater, justOf, keep, lessWent, letIn, move, once, passed, remove, rowOf, rows, saidOf, takenOver, thread, tidy, unlet, unsay, wordsOf, type Base, type By, type Own} from './own-draft'
 import {before, hashOf, noted, notedAt, taken} from './sent-notes'
 import {boxIs, thisToo, wasEmpty} from './this-tab'
 import {keepWaiting, readOut, readWaiting} from './waiting-kept'
@@ -411,29 +411,37 @@ export const load = (botId: string, session: string | null, start: Draft | undef
       const o = {...out, page: from}, me = outbox.thisPage()
       out.bases = passed(o, from === me || (!open(o) && outbox.surelyGone(o)) ? me : undefined)
     }
-    const came = [...left, ...was.left].filter((l) => l.out.id !== start?.id).sort((a, b) => a.out.at - b.out.at).map((l) => ({l, id: l.out.id, text: l.held.text, items: l.out.items.map((i) => i.id), bases: wordsOf(l.out.bases ?? []).length ? l.out.bases : (was.bases.get(l.out.id) ?? l.out.bases), draft: !!l.out.draft}))
+    const came = [...left, ...was.left].filter((l) => l.out.id !== start?.id).sort((a, b) => a.out.at - b.out.at).map((l) => ({l, id: l.out.id, text: l.held.text, items: l.out.items.map((i) => i.id), has: idList(l.held), bases: wordsOf(l.out.bases ?? []).length ? l.out.bases : (was.bases.get(l.out.id) ?? l.out.bases), draft: !!l.out.draft}))
     // What the box has already stands as it is, and the rest beside it.
-    const inIt = known && has(start) ? [{l: null, id: start.id, text: start.text, items: [...start.pictures, ...start.files].map((x) => x.id ?? x.name), bases: [...(bases.get(botId) ?? []), baseOf(start.id, start.text)], draft: false}] : []
+    // It takes a message in only as a draft of this page's own: one that another tab has, and is only shown here, has no row to say the line in, and a message says its own.
+    const takes = (d: Draft) => seen.get(botId)?.id !== d.id && !outbox.find(d.id)
+    const inIt = known && has(start) ? [{l: null, takes: true, id: start.id, text: start.text, items: idList(start), has: idList(start), bases: [...(bases.get(botId) ?? []), baseOf(start.id, start.text)], draft: false}] : []
     const stood = known && has(start) ? written.get(botId)?.at : undefined // when what the box has was written
-    const both = once([...inIt, ...came]).flatMap((b) => (b.l ? [{...b, l: b.l}] : []))
+    // Sent with no answer, or refused, and written on with in another tab: it stands in what was written there, with its line.
+    // Beside words that stand there already a line is said without what it tells of other tabs (`beside`).
+    const ofTabs = (line: string) => outbox.withTabs(lines.beside(line), [line]) !== outbox.withTabs(lines.beside(line), [])
+    const inAny = inLater([...inIt, ...came]), inOwn = inIt.length && !takes(start!) ? inLater([...inIt.map((b) => ({...b, takes: false})), ...came]) : inAny
+    const within = inOwn.flatMap(({l}) => (l && !(known && ofTabs(l.line)) ? [l] : []))
+    // Where its line can't be kept with them, its words stand once more, also those that would else be said once.
+    const both = once([...inIt, ...came.filter((b) => !within.includes(b.l))]).flatMap((b) => (b.l ? [{...b, l: b.l, text: inAny.some((x) => x.l === b.l) ? b.l.held.text : b.text}] : []))
     const only = <T extends {id?: string; name: string}>(all: T[], items: string[]) => all.filter((x) => items.includes(x.id ?? x.name))
     const come = both.map(({l, text, items, cut}) => (cut ? {...l, parts: undefined, held: {...l.held, text, pictures: only(l.held.pictures, items), files: only(l.held.files, items)}, whole: false} : l))
-    const {merged: made, ...all} = outbox.join(come, draft, lines.beside), merged = made.filter((o) => !o.draft)
+    const {merged: made, ...all} = outbox.join(come, draft, lines.beside), merged = [...made.filter((o) => !o.draft), ...within.map((l) => l.out)]
     // The box's line is said as it stands here, till its person writes (index.tsx `beside`).
     all.line = outbox.withTabs(all.line && known && has(start) ? lines.beside(all.line) : all.line, [all.line, ...come.map((l) => l.line), draft.line], come.some((l) => l.out.draft) && (new Set(come.map((l) => l.from)).size > 1 || (known && has(start))))
     // Drafts and messages of which nothing is left: their pages went before the store had their files. Only their lines are left to say.
-    const none = come.filter((l) => l.gone && !has(l.held)), lost = outbox.asOne(none.map((l) => l.line)), empty = none.filter((l) => !l.out.draft && outbox.isMine(l.out))
-    if (lost && has(all)) all.line = outbox.asOne([all.line, lines.beside(lost)])
+    const none = come.filter((l) => l.gone && !has(l.held)), lost = outbox.asOne([...none, ...within].map((l) => l.line)), empty = none.filter((l) => !l.out.draft && outbox.isMine(l.out))
+    if (lost && has(all)) all.line = outbox.withTabs(outbox.asOne([all.line, lines.beside(lost)]), [all.line, lost])
     if (stood) all.pieces = all.pieces?.map((p) => (p.at && p.at > stood ? {...p, after: true} : p))
     const pieces = all.pieces?.filter((p) => p.text) ?? [], at = Math.max(0, all.at ?? 0, ...(all.pieces ?? []).map((p) => p.at ?? 0)) || undefined
     const when = (all: Piece[], at?: number): Written => ({at, ...(all.length > 1 && all.every((p) => p.at) && {cuts: all.map((p) => [p.at!, p.text.length])})})
     if (!me.open()) return show(null)
     const typed = now.get(botId), early = !!typed && has(typed) // what the box has, also typed meanwhile, is this page's own till it has both
-    const any = has(all), inUse = any && (known || early), finds = any ? all : lost ? {...outbox.EMPTY, id: typed?.id ?? '', line: lost} : null
+    const any = has(all), inUse = any && (known || early), finds = any ? all : lost || within.length ? {...outbox.EMPTY, id: typed?.id ?? '', line: lost} : null
     // Whose message the files it gets are with. The doubt is theirs only if every line that says it is of such a row.
     const lender = draft.id && last && !('state' in last) && (other || last.id === draft.id || (its && idsOf(draft) === JSON.stringify(last.items.map((i) => i.id)))) ? last : null
     const lends = [...was.rows.filter((o) => come.some((l) => l.out.id === o.id)), ...(lender ? [{...lender, id: draft.id}] : [])], by = lends.flatMap((o) => o.with ?? []), held = lent.get(botId)
-    const theirs = [[draft.id, draft.line], ...come.map((l) => [l.out.id, l.line])].every(([id, line]) => !outbox.mayHaveGone(line) || lends.some((o) => o.id === id && o.with && !o.doubt))
+    const theirs = [[draft.id, draft.line], ...[...come, ...within].map((l) => [l.out.id, l.line])].every(([id, line]) => !outbox.mayHaveGone(line) || lends.some((o) => o.id === id && o.with && !o.doubt))
     if (has(all) && (by.length || held)) lent.set(botId, {by: [...(held?.by ?? []).filter(([m]) => !by.some(([x]) => x === m)), ...by], sole: theirs && (held ? held.sole : !(known && outbox.mayHaveGone(start.line)))})
     const began = () => {
       const from = oneOf([...(inUse ? bases.get(botId) ?? [] : []), ...both.flatMap((b) => [...(b.bases ?? []), baseOf(b.id, b.l.held.text)]), ...(its ? (all.id === draft.id ? passed(its) : wordsOf(its.bases ?? [])) : []), baseOf(all.id, all.text)])
@@ -443,13 +451,29 @@ export const load = (botId: string, session: string | null, start: Draft | undef
     // An older version that comes beside a later one is said once, also if its page may not be gone (own-draft.ts takenOver).
     const asOlder = (o: Own): Own => (both.some((b) => b.id === o.id) && [...inIt, ...came].some((y) => y.bases?.some((b) => b.id === o.id)) ? {...o, older: o.older ?? 'emptied'} : o)
     // Beside what the box has: the messages wait till it has them. Then it tells what it all became, and they are let go.
-    const beside = inUse ? left.filter((l) => outbox.isMine(l.out)) : []
-    for (const l of beside) outbox.back(l.out, l.line)
+    // So does one the box holds all of already (`within`), as its line is not there yet.
+    const beside = inUse ? left.filter((l) => outbox.isMine(l.out)) : any ? [] : within
+    // `within` only for this page: the storage has it as it was till then, and with no room for a word more it would be one the draft must keep (outbox.ts unkept).
+    for (const l of beside) any ? outbox.back(l.out, l.line) : Object.assign(l.out, {state: 'back', apart: undefined})
     // Only a line: once it is drawn it is said, and not again. Till then its message waits, and its tile says Draft.
-    const shown = () => { delete taking.get(botId)!.waits, own(botId, now.get(botId) ?? outbox.EMPTY); if (empty.length) void keepWaiting(botId, [], [], new Set()) }
+    // Words may have been taken out since the box was read: a message that neither it nor what comes to it holds all of any more waits on.
+    const ready = (d: Draft) => {
+      const stand = within.length ? inLater([{l: null, takes: takes(d), id: d.id, text: d.text, items: idList(d), has: idList(d), bases: bases.get(botId), draft: false}, ...came.filter((b) => within.includes(b.l) || come.some((l) => l.out.id === b.id))]) : []
+      return beside.filter((l) => !within.includes(l) || stand.some((b) => b.l === l))
+    }
+    const shown = () => {
+      const d: Draft = now.get(botId) ?? outbox.EMPTY, its = ready(d), line = its.length ? lines.beside(outbox.asOne([d.line, ...its.map((l) => l.line)]) ?? '') || undefined : d.line
+      delete taking.get(botId)!.waits
+      // The doubt is not only of messages whose files are lent any more (wentWith).
+      if (lent.has(botId) && its.some((l) => outbox.mayHaveGone(l.line))) lent.get(botId)!.sole = false
+      const isOwn = own(botId, {...d, line})
+      if (empty.length) void keepWaiting(botId, [], [], new Set())
+      // Only once the row has their line: with no room for it they wait on.
+      if (isOwn) for (const l of its) outbox.box(l.out, l.line)
+    }
     if (!any) for (const l of empty) outbox.back(l.out, l.line)
     const outs = [...was.outs, ...empty.map((l) => l.out)]
-    if (was.rows.length || outs.length || inUse) taking.set(botId, {rows: [...inBox, ...was.rows.map(asOlder)], outs, ...(inUse ? {waits: () => { for (const l of beside) outbox.box(l.out, l.line); began() }} : finds && !any && {waits: shown})})
+    if (was.rows.length || outs.length || inUse || beside.length) taking.set(botId, {rows: [...inBox, ...was.rows.map(asOlder)], outs, ...(inUse ? {waits: () => { for (const l of ready(now.get(botId) ?? outbox.EMPTY)) outbox.box(l.out, l.line); began() }} : finds && !any && {waits: shown})})
     else if (!known || earlier?.waits) taking.delete(botId) // what waited is another tab's now
     if (known) {
       const stands = [...pieces.filter((p) => !p.after), ...(has(start) && start.text ? [{at: stood, text: start.text, items: []}] : []), ...pieces.filter((p) => p.after)]
@@ -460,17 +484,18 @@ export const load = (botId: string, session: string | null, start: Draft | undef
     }
     if (any) outbox.wasKept(all.id), had(botId, all)
     if (any && !inUse) undrawn.add(botId), now.set(botId, all), found.set(botId, all)
-    if (any && !inUse) written.set(botId, at ? when(pieces, at) : {at: outbox.next()})
+    // With a message's line it is later than the same draft without: the row of a page that may not be gone stays, and is not to be read for this one.
+    if (any && !inUse) written.set(botId, at ? when(pieces, at + (within.length ? 1 : 0)) : {at: outbox.next()})
     else if (!typed) written.delete(botId)
     if (its && all.id === draft.id) seen.set(botId, {id: all.id, at: its.at, in: all.id === its.id ? (its.bases ?? []).filter((b) => goesOn(b, its.page)).map((b) => b.id) : [], from: wordsOf(its.bases ?? []).map((b) => b.id), just: justOf({text: all.text, items: [...all.pictures, ...all.files].map((x) => ({id: x.id ?? x.name}))})})
     const same = left.find((l) => l.out.id === all.id)
     if (!inUse && same && outbox.isMine(same.out)) outbox.box(same.out, all.line ?? same.line)
     if (!inUse) for (const o of merged) if (outbox.isMine(o)) outbox.box(o, o.line ?? '')
     const back = outbox.inBox(botId).filter((o) => merged.includes(o) || o.id === all.id)
-    if (!early) own(botId, all, back)
+    const isOwn = early || own(botId, all, back)
     // Read as it was kept: there is nothing to write.
     if (keptId(botId)?.id === all.id) ours.set(botId, all.id)
-    if (!went && ((all.id === draft.id && all.line === said && !was.left.length && !lost) || (come.length === 1 && was.left.length === 1 && all.id === was.left[0].out.id && keptId(botId)?.id === all.id))) {
+    if (!went && !within.length && ((all.id === draft.id && all.line === said && !was.left.length && !lost) || (come.length === 1 && was.left.length === 1 && all.id === was.left[0].out.id && keptId(botId)?.id === all.id))) {
       show(any ? all : null)
       // Nothing is there, so its tile says no more than the store has.
       if (!any) {
@@ -479,6 +504,8 @@ export const load = (botId: string, session: string | null, start: Draft | undef
       }
       return
     }
+    // No room to say in the draft what the message says: both stay as they are kept, and stand so the next time.
+    if (within.length && !isOwn) return show(finds)
     if (!any) now.set(botId, typed ?? outbox.EMPTY)
     const kept = write(botId, lines, early, back)
     // One that came back to the box while this was read is not in it: the box itself tells of that.

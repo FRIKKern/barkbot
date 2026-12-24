@@ -232,6 +232,12 @@ function holdsAll(y: Version, x: Version): boolean {
     if (!x.text || ((!at || /\s/.test(y.text[at - 1])) && /^[,.;:!?…)]*(\s|$)/.test(y.text.slice(at + x.text.length)))) return true
   return false
 }
+/** The messages of `all` whose words and files (`has`: those that were found) all stand in a draft that was written on from them, or in what the box has, if that is a draft of its own (`takes`).
+ *  In doubt, as with a file that one of the two has not got, it is none of these. */
+export function inLater<T extends Version & {l: {whole: boolean} | null; takes?: boolean; has: string[]; draft: boolean}>(all: T[]): T[] {
+  const stand = new Set(once(all).map((b) => b.id))
+  return all.filter((x) => !x.draft && x.l?.whole && all.some((y) => (y.draft || y.takes) && stand.has(y.id) && holdsAll(y, x) && x.items.every((i) => y.has.includes(i))))
+}
 
 /** What is to stand in one box, oldest first: words that several of them began from stand once if they are long enough to be no accident, and so does a file. A draft that a later one began
  *  from goes if all of it is in the later one. Else it stays whole, as an older version. */
