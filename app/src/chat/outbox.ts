@@ -340,9 +340,11 @@ const put = (o: Out, state: 'box' | 'back', line: string, apart?: boolean) => {
   if (mine && state === 'box') mine.stood = Date.now()
   tell()
 }
+/** Whether a try of it may have gone. */
+export const doubtful = (o: Out) => !!o.doubt || doubts(o.sends ?? []).length > 0
 /** Why a message did not go this time, and that an earlier try of it may have (`earlier`), if so; also when why is said elsewhere ('').
  *  Its own key finds out nothing of a `doubt`, so beside one no line says that again is safe. */
-export const doubted = (o: Out, why: string | null, earlier: string, beside: Lines['beside']) => (why === null || (!o.doubt && !doubts(o.sends ?? []).length) ? why : mayHaveGone(why) ? (o.doubt ? beside(why) : why) : asOne([why, earlier])!)
+export const doubted = (o: Out, why: string | null, earlier: string, beside: Lines['beside']) => (why === null || !doubtful(o) ? why : mayHaveGone(why) ? (o.doubt ? beside(why) : why) : asOne([why, earlier])!)
 /** Not sent: it is in a box of this page again (`apart`: the picture viewer's), with this line. */
 export const box = (o: Out, line: string, apart = false) => put(o, 'box', line, apart || undefined)
 /** Not sent, and its box is gone: it waits for its bot to be opened. */
@@ -462,8 +464,15 @@ export const ADVICE: [advice: string, left: string][] = [
   ['A bot in its own folder needs a newer chat host: update barkpark-chat-host, then send again.', 'A bot in its own folder needs a newer chat host: update barkpark-chat-host.'],
   ['Update its chat host, or send the words alone.', 'Update its chat host.'],
   ['Reload to try again.', 'Reload the page.'],
+  // The quiet line's, while something holds a message and after (routes/index.tsx `held`, Composer.tsx).
+  ['Send this after.', ''],
+  ['You can send this now.', ''],
 ]
 const noAgain = (line: string) => ADVICE.reduce((l, [advice, left]) => l.replaceAll(` ${advice}`, left && ` ${left}`), line)
+/** Whether a line says to look in the conversation before the words are sent. */
+export const looks = (line?: string | null) => !!line?.includes('ook in the conversation before sending it')
+/** What any other line on the page says while the one over the box does (`looks`): its reason, and nothing that asks for them to be sent. */
+export const unasked = (line: string) => noAgain(` ${line}`).trim()
 /** One after the other, also a reason of Barkpark's that has no full stop. */
 const run = (all: (string | false | undefined)[]) => all.filter((x) => !!x).map((x, i, {length}) => (i < length - 1 && !/[.!?…]$/.test(x as string) ? `${x}.` : x)).join(' ')
 function inOrder(line: string, others: boolean, last?: string): string {
@@ -477,10 +486,13 @@ export const asWritten = (line: string) => inOrder(its(line), false)
 export const withTabs = (line: string | undefined, lines: (string | undefined)[], others = false) => inOrder(its(line ?? ''), others || lines.some((l) => l?.includes(OTHER_TABS)), lines.some((l) => l?.includes(LATER)) ? LATER : undefined) || undefined
 /** The lines of all that stands in one box, as one: each reason why something did not go, one that something may have gone, and all that was not kept. */
 export function asOne(lines: (string | false | null | undefined)[]): string | undefined {
-  const all = lines.filter((l) => !!l) as string[], parts = all.map((l) => its(l).split(NOT_KEPT).map((x) => x.trim()))
+  const all = lines.filter((l) => !!l) as string[], parts = all.map((l) => {
+    const [why, ...names] = its(l).split(NOT_KEPT) // at the first only: a file may be called so too
+    return [why, names.join(NOT_KEPT)].map((x) => x.trim())
+  })
   const once = (some: (string | undefined)[]) => [...new Set(some)].filter((x) => !!x) as string[]
   const doubt = parts.map(([why]) => why).filter(mayHaveGone), may = doubt.find((x) => x.includes(MAY)) ?? doubt[0], whys = once(parts.map(([why]) => (may ? noAgain(why) : why))).filter((x) => !mayHaveGone(x) && !may?.includes(x))
-  return withTabs(run([...whys, may, missing(once(parts.map(([, names]) => names?.replace(/\.$/, '')))).trim()]), all)
+  return withTabs(run([...whys, may, missing(once(parts.map(([, names]) => names.replace(/\.$/, '')))).trim()]), all)
 }
 /** The line of a draft or message of which another tab had a later version. */
 export const olderLine = (line: string | undefined, how?: 'sent' | 'emptied' | 'gone') => withTabs(line, [line, how === 'sent' ? LATER : how === 'emptied' ? OTHER_TABS : ''])

@@ -133,8 +133,8 @@ function mcpLabel(name: string): string | null {
 export type Question = {question: string; header: string | null; multi: boolean; options: {label: string; description: string | null}[]}
 /** `questions`: the bot asks the person to choose (claude's AskUserQuestion), not for leave.
  *  `stored`: read back from Barkpark's stored rows on a fresh page, not heard live. Such a row
- *  stays "pending" for ever if its turn was stopped, so it is shown only while the bot's state
- *  says it is waiting on the person (blocked).
+ *  says whether it waits still (it is canceled as its turn ends), so it is shown while the bot is said to wait on the
+ *  person (blocked), and while it is called unknown, as it is too when another message gets no turn of its own.
  *  `seq`: that row's number: the answered card's own, which Barkpark does not say again.
  *  `markdown`: the detail is the bot's own writing (a plan), drawn as a reply is; else it is a
  *  command, a file's text or a URL, shown as sent.
@@ -416,20 +416,21 @@ export function useConversation(sessionId: string | null, transport: Transport =
   const given = useRef(fleetState ?? null)
   given.current = fleetState ?? null
   // The open conversation's own ear for the bot's state: it ends a turn whose end the stream missed.
-  const stateHeard = useRef<((s: BotState) => void) | null>(null)
+  const stateHeard = useRef<((s: BotState, was: BotState) => void) | null>(null)
   const noCut = useRef<(() => void) | null>(null) // a message has gone: nothing is said of the turn before
   const card = useRef<Ask | null>(null) // the ask as drawn, for the same
   card.current = ask
   const noRow = useRef<((key: string) => void) | null>(null) // the same ear, for a message taken back from the page
   const take = useCallback((s: BotState) => {
-    const worked = bot.current === 'working' || bot.current === 'blocked'
+    const was = bot.current
+    const worked = was === 'working' || was === 'blocked'
     bot.current = s
     setBotState(s)
     heard.current.heardAt = Date.now()
     if (s === 'working' || s === 'blocked') turned().workedAt = Date.now()
     else if (worked) heard.current.endedAt = Date.now()
     if (busy(s)) setWorking((w) => (w?.held ? {...w, held: false} : w))
-    stateHeard.current?.(s)
+    stateHeard.current?.(s, was)
   }, [turned])
   // A new line is held while the bot is not Working; once shown it stays until the turn ends.
   const fresh = (w: Working) => !w || w.leaving
@@ -546,6 +547,7 @@ export function useConversation(sessionId: string | null, transport: Transport =
         if (heard.current.asked) heard.current.asked.back = true
         unheard()
         unseen()
+        reask()
         if (cutting) cutShort()
         clearTimeout(down), (down = undefined)
         setReady(true)
@@ -610,9 +612,7 @@ export function useConversation(sessionId: string | null, transport: Transport =
       const imageKinds = pictures.map((a) => a.media_type ?? '')
       const files = held.filter((a) => !isPicture(a.media_type)).map((a) => ({id: a.id, name: a.name || 'file', size: typeof a.byte_size === 'number' ? fileSize(a.byte_size) : ''}))
       if ((m.role === 'user' || m.role === 'assistant') && (m.source_markdown || held.length)) {
-        land({role: m.role, text: m.source_markdown ?? '', seq: m.seq, ...(typeof m.inserted_at === 'string' && Number.isFinite(Date.parse(m.inserted_at)) ? {at: m.inserted_at} : {}), ...(images.length ? {images, imageNames, imageKinds} : {}), ...(files.length ? {files} : {})}, running)
-        // A row after a stored ask: that ask is over.
-        return setAsk((a) => (a?.stored ? null : a))
+        return land({role: m.role, text: m.source_markdown ?? '', seq: m.seq, ...(typeof m.inserted_at === 'string' && Number.isFinite(Date.parse(m.inserted_at)) ? {at: m.inserted_at} : {}), ...(images.length ? {images, imageNames, imageKinds} : {}), ...(files.length ? {files} : {})}, running)
       }
       // An ask that was still waiting when the page loaded (a reload in the middle of one).
       const meta = m.metadata
@@ -636,7 +636,8 @@ export function useConversation(sessionId: string | null, transport: Transport =
       if (['approval', 'plan', 'question'].includes(m.role) && meta?.approval_status === 'pending' && typeof meta.request_id === 'string') {
         // Answered here before its row came: its card gets that number all the same, or a later card would go above it (withCards).
         if (answered.current?.id === meta.request_id) answered.current.seq = m.seq
-        setAsk((a) => (a && !a.stored ? (a.id === meta.request_id ? {...a, seq: m.seq} : a) : {...askOf(meta.request_id, String(meta.tool_name ?? 'a tool'), meta.input), stored: true, seq: m.seq}))
+        // Read again, it is the card that stands; and an older one never takes the place of a newer.
+        setAsk((a) => (a && a.id === meta.request_id ? {...a, seq: m.seq} : a && !(a.seq! < m.seq) ? a : {...askOf(meta.request_id, String(meta.tool_name ?? 'a tool'), meta.input), stored: true, seq: m.seq}))
       }
     }
     // Its turn was heard on neither stream (both were away for all of it), but its answer is stored and the bot is idle: it is over.
@@ -808,7 +809,7 @@ export function useConversation(sessionId: string | null, transport: Transport =
     let short = false // and it did not end well
     let unsure = false // its answer so far is on the page, and nothing has said yet that it ended well: when the bot is idle, the rows are read once more
     const atWork = () => bot.current !== null && bot.current !== 'idle' // or called unknown
-    let lives = false // a message got no turn of its own, so one runs: only idle ends it
+    let lives = false // a message got no turn of its own, so one runs, and the bot is called unknown for that: till it is said to work again, or is idle
     // The person's messages whose rows come before the answer: those on the page not stored yet,
     // and how many are not on it (another tab's, and those of turns begun and ended unheard).
     let mine: {key: string; words: string; came?: true}[] = []
@@ -895,7 +896,7 @@ export function useConversation(sessionId: string | null, transport: Transport =
     // A turn's end, heard. Of a tail only the stored row is the whole answer: nobody says "replied" before it.
     const ends = (well: boolean) => {
       alive()
-      works = false
+      works = works && more > 0 // said of the turn after this one
       const [half, none, counted, of] = [tail || unsure || (done && !started), !started, lost, turn.current] // or its end was known, and the rows are being read
       if (!half && !none) setNow((all) => closed(all, of)), setError((e) => (e === NOT_READ ? null : e)) // that was of an earlier answer
       before = question() ?? before
@@ -938,7 +939,9 @@ export function useConversation(sessionId: string | null, transport: Transport =
       if (other) other.came = true
       if (lost) clearTimeout(late), (late = undefined), unseen()
     }
-    stateHeard.current = (s) => {
+    // The bot is called unknown and a card read from its row stands: that row alone knows whether it waits still, so it is read again.
+    const reask = () => { if (up && bot.current === 'unknown' && card.current?.stored) rows(0, -1) }
+    stateHeard.current = (s, was) => {
       if (s === 'working' || s === 'blocked') {
         real = true
         alive()
@@ -946,11 +949,13 @@ export function useConversation(sessionId: string | null, transport: Transport =
         if (idled && lost) owed++, (answer = false)
         else if (idled && started) more++
         else if (lost && started) (done = false), clearTimeout(late), (late = undefined) // that was the state before this turn: the fleet was a little behind
+        if (idled) lives = false // the next unknown is another: the turn may have failed
         idled = false
         works = true
         another()
         missed = opened > 0 && (!up || lost)
       } else if (over(s)) {
+        if (s === 'idle') lives = false // that turn is over: it says nothing of the next
         // Of a turn not yet said Working, idle is an older word (the state as the page opened, or the turn before's end):
         // counted as this turn's end, its own Working is taken for one more turn, whose answer never comes, and nobody says "replied".
         idled = works || !started
@@ -961,11 +966,13 @@ export function useConversation(sessionId: string | null, transport: Transport =
         // And the turn that may have stopped ended well: that word goes, and what is stored since is asked for.
         if (s === 'idle') unsure ? reread() : cutting && rows(0, cutAt), alive()
         unheard()
+        if (was === 'working') setAsk((a) => (a?.stored ? null : a)) // it had its answer; if it waits all the same, its row says so
+        reask()
       }
       unseen()
     }
     // One rule: what puts up a line or a card has started a turn, so a drop in it is noticed. Heard from its
-    // middle (`half`: the page opened in it), it is a tail. A stored ask is not one: its card follows the bot's state.
+    // middle (`half`: the page opened in it), it is a tail. A stored ask is not one: its card follows its own row and the bot's state.
     const joined = (half: boolean) => {
       if (started) return
       unsure = false // that was of the turn before: this one has an end of its own
@@ -1428,5 +1435,5 @@ export function useConversation(sessionId: string | null, transport: Transport =
   // Listen again: offered while the stream has given up; pressed, it stays (`trying`) until the try is answered.
   const listenAgain = useCallback(() => relisten.current?.(), [])
   const listen = stopped || trying ? listenAgain : undefined
-  return {bubbles, stored: known, tools, advisory, working, awaited, botState, error: maybeNotGot ? MAYBE_NOT_GOT : error, dismiss: maybeNotGot ? dismiss : undefined, ready, stopped, send, turn: botTurn, resting, retry, listen, trying, relistened, picture, ask: ask?.stored && botState !== 'blocked' ? null : ask, answer, choose}
+  return {bubbles, stored: known, tools, advisory, working, awaited, botState, error: maybeNotGot ? MAYBE_NOT_GOT : error, dismiss: maybeNotGot ? dismiss : undefined, ready, stopped, send, turn: botTurn, resting, retry, listen, trying, relistened, picture, ask: ask?.stored && botState !== 'blocked' && botState !== 'unknown' ? null : ask, answer, choose}
 }

@@ -116,14 +116,83 @@ test('an answer is stored in the middle of a turn whose card waits, and the bot 
   assert.equal(p.pass(1000).ask, null);
 });
 
-test('a card read from its stored row is shown only while the bot is blocked: left alone until the bot is called unknown and the row is canceled, it goes', async (t) => {
+test('a card read from its stored row, left alone until the bot is called unknown and the row is canceled: it goes, and is not back when the bot asks for something else', async (t) => {
   const p = await page(t); p.ask('pending'); p.h.fleet('blocked'); p.open();
   assert.equal(p.pass(1000).ask?.id, 'ap');
   p.pass(60_000); p.ask('canceled'); p.h.fleet('unknown');
   assert.equal(p.pass(60_000).ask, null);
   p.h.fleet('blocked');
-  assert.equal(p.pass(1000).ask?.id, 'ap', 'blocked again, as far as the page knows: shown, as before');
+  assert.equal(p.pass(1000).ask, null);
 });
+// A card heard of only from its stored row: another message gets no turn of its own while it waits, and the bot is called unknown for that.
+const crossed = (p) => { p.keep('user', 'And this'); p.h.fleet('unknown'); };
+const allowed = {native: {operation: 'answer_approval'}};
+test('a page is opened on a card that waits, its person lets it wait for over two minutes and then writes in the box instead: the message gets no turn of its own, and the card stays and can be answered', async (t) => {
+  const p = await page(t); p.ask('pending'); p.h.fleet('blocked'); p.open(); assert.equal(p.pass(1000).ask?.id, 'ap');
+  assert.equal(heldBy(p.h.view().turn()), 'bot'); p.pass(125_000); assert.equal(heldBy(p.h.view().turn()), null, 'Enter is free');
+  assert.equal(await p.h.view().send('Yes, go on'), null);
+  p.keep('user', 'Yes, go on'); p.h.fleet('unknown'); p.say('error', NONE);
+  const v = p.pass(60_000);
+  assert.equal(v.error, p.MAYBE_NOT_GOT);
+  assert.equal(v.ask?.id, 'ap');
+  await v.answer('allow'); p.h.view(); p.say('control_completed', allowed);
+  assert.equal(p.h.view().ask, null);
+});
+for (const when of ['away', 'back', 'back, its row read before']) test(`the bot asks in a drop, and another message gets no turn of its own while the card waits (said with the stream ${when}): the card is there, it can be answered, and the turn goes on`, async (t) => {
+  const p = await page(t); p.open(); p.begin(); p.drop(); p.ask('pending'); p.h.fleet('blocked');
+  if (when === 'away') crossed(p);
+  p.pass(500); p.open();
+  if (when !== 'away') { if (when !== 'back') p.pass(1000); crossed(p); p.say('error', NONE); }
+  const v = p.pass(60_000);
+  assert.equal(v.ask?.id, 'ap');
+  assert.equal(p.status(v), 'Ada asks to run a command');
+  assert.notEqual(v.error, p.STOPPED_AWAY);
+  await v.answer('allow'); p.h.view(); p.ask('allowed'); p.h.fleet('working'); p.say('control_completed', allowed); p.h.view();
+  assert.equal(p.h.view().ask, null);
+  assert.ok(p.h.view().working, 'the same turn goes on');
+  p.part('All tidy.'); p.keep('assistant', 'All tidy.'); p.h.fleet('idle'); p.say('turn_completed');
+  const end = p.pass(20_000);
+  assert.equal(end.working, null);
+  assert.equal(end.ask, null);
+  assert.ok(p.said(end).includes('All tidy.'));
+});
+test('a page is opened on a card that waits, and the bot is called unknown since another message got no turn of its own: the card is there', async (t) => {
+  const p = await page(t); p.ask('pending'); p.keep('user', 'And this'); p.h.fleet('unknown'); p.open();
+  assert.equal(p.pass(30_000).ask?.id, 'ap');
+});
+for (const when of ['heard at once', 'said while the stream is away']) test(`a card read from its row, and its turn fails (${when}): its row is canceled, and the card goes`, async (t) => {
+  const p = await page(t); p.ask('pending'); p.h.fleet('blocked'); p.open(); assert.equal(p.pass(1000).ask?.id, 'ap');
+  if (when !== 'heard at once') p.drop();
+  p.h.fleet('unknown'); p.ask('canceled');
+  if (when !== 'heard at once') p.pass(500), p.open();
+  assert.equal(p.pass(15_000).ask, null);
+});
+test('a card read from its row is answered on the phone in a drop, and then another message gets no turn of its own: the card does not come back', async (t) => {
+  const p = await page(t); p.ask('pending'); p.h.fleet('blocked'); p.open(); assert.equal(p.pass(1000).ask?.id, 'ap');
+  p.drop(); p.ask('allowed'); p.h.fleet('working'); p.pass(200); crossed(p);
+  for (let k = 0; k < 10; k++) assert.equal(p.pass(100).ask, null, 'not in the drop');
+  p.open(); assert.equal(p.pass(15_000).ask, null);
+});
+test('the rows are read again while a card waits, an old card that was never answered among them: it stands all the while, and an answer on its way stays so', async (t) => {
+  let ok; const p = await page(t, {rows: () => false, answer: () => new Promise((r) => (ok = r))});
+  p.rows.push({...p.rows[0], seq: 2, role: 'approval', metadata: {request_id: 'old', tool_name: 'Bash', input: {command: 'pwd'}, approval_status: 'pending'}});
+  p.keep('assistant', 'Hello.');
+  p.rows.push({...p.rows[0], seq: 4, role: 'approval', metadata: {request_id: 'ap', tool_name: 'Bash', input: {command: 'ls'}, approval_status: 'pending'}});
+  p.h.fleet('blocked'); p.open(); assert.equal(p.pass(1000).ask?.id, 'ap');
+  void p.h.view().answer('allow'); p.h.view(); crossed(p);
+  for (const r of p.rows) {
+    p.h.streams.findLast((s) => s.onopen).dispatchEvent(new MessageEvent('message', {data: JSON.stringify(r)}));
+    const {ask: a} = p.h.view();
+    assert.deepEqual([a?.id, a?.answering], ['ap', 'allow'], `row ${r.seq}`);
+  }
+  ok({});
+});
+test('a card is answered on the phone in a drop, and the bot asks again in it: the new card takes the place of the old', async (t) => {
+  const p = await page(t); waits(p); p.drop(); p.pass(200); p.open(); p.pass(1000); p.drop(); // its row has been read, and does not come again
+  p.ask('allowed'); p.rows.push({...p.rows[1], seq: 3, metadata: {...p.rows[1].metadata, request_id: 'two', approval_status: 'pending'}}); p.pass(500); p.open();
+  assert.equal(p.pass(1000).ask?.id, 'two');
+});
+
 for (const words of [['Tidied.'], []]) test(`a card is up, the turn ends well in a drop ${words.length ? 'with an answer' : 'and says nothing'}, and that the bot is idle is said only once the stream is back: the card goes`, async (t) => {
   const p = await page(t, {rows: () => false}); waits(p); p.drop(); words.forEach((w) => p.keep('assistant', w)); p.pass(500); p.open();
   assert.equal(p.pass(1000).ask?.id, 'ap', 'blocked still, as far as the page knows');
@@ -183,6 +252,42 @@ test('a card is answered after a drop in which the page took its turn for over: 
   const v = p.pass(30_000);
   assert.deepEqual([p.status(v), v.error, heldBy(v.turn())], ['Ada is working', null, 'bot']);
 });
+test('a message gets no turn of its own, and the turn that lives works on and fails in the next drop: its line goes, and the page says it may have stopped', async (t) => {
+  const p = await page(t); p.open(); p.begin(); p.drop(); p.pass(500); p.open(); p.pass(1000);
+  p.say('error', NONE); p.h.fleet('unknown'); p.drop();
+  p.h.fleet('working'); p.pass(500); p.keep('assistant', 'Half of'); p.h.fleet('unknown'); p.pass(500); p.open();
+  assert.equal(p.pass(5000).working, null);
+  p.h.view().dismiss();
+  const v = p.pass(20_000);
+  assert.deepEqual([v.working, v.error, p.said(v)], [null, p.STOPPED_AWAY, ['> Tidy', 'Half of']]);
+});
+test('the same, but it ends well in that drop, and the next turn fails in it: the line goes', async (t) => {
+  const p = await page(t); p.open(); p.begin(); p.drop(); p.pass(500); p.open(); p.pass(1000);
+  p.say('error', NONE); p.h.fleet('unknown'); p.drop(); p.pass(200);
+  p.keep('assistant', 'All tidy.'); p.h.fleet('idle'); p.pass(200);
+  p.keep('user', 'From the phone'); p.h.fleet('working'); p.pass(200); p.keep('assistant', 'Half of'); p.h.fleet('unknown'); p.pass(500); p.open();
+  const v = p.pass(20_000);
+  assert.deepEqual([v.working, p.said(v)], [null, ['> Tidy', 'All tidy.', '> From the phone', 'Half of']]);
+});
+test('a message gets no turn of its own, and what is said of the bot comes late, first that it works and then that it is unknown: the turn lives, and its line stays', async (t) => {
+  const p = await page(t); p.open(); p.say('turn_started'); p.h.view(); p.drop(); p.pass(500); p.open(); p.pass(1000);
+  p.say('error', NONE); p.h.fleet('working'); p.pass(200); p.h.fleet('unknown');
+  const v = p.pass(60_000);
+  assert.deepEqual([p.h.line(v), p.status(v)], ['', 'Ada is working']);
+});
+for (const [order, first] of [['before', true], ['after', false]]) for (const word of ['before', 'after']) test(`a turn follows straight after another, and that the bot was idle and works again is said ${order} the first one's end is heard; a message gets no turn of its own, which is heard ${word} the bot is called unknown, and the turn fails in the next drop: its line goes`, async (t) => {
+  const p = await page(t), states = () => (p.h.fleet('idle'), p.h.fleet('working')); p.open(); p.begin(); p.part('First.'); p.keep('assistant', 'First.');
+  if (first) states(), p.pass(60);
+  p.say('turn_completed'); if (!first) states();
+  p.keep('user', 'Two'); p.say('turn_started'); p.pass(20); p.drop(); p.pass(300); p.open(); p.pass(100);
+  if (word === 'before') p.say('error', NONE);
+  p.h.fleet('unknown'); p.pass(40);
+  if (word === 'after') p.say('error', NONE);
+  assert.ok(p.pass(1000).working, 'it lives');
+  p.drop(); p.h.fleet('working'); p.pass(300); p.keep('assistant', 'Half of'); p.h.fleet('unknown'); p.pass(300); p.open();
+  assert.equal(p.pass(30_000).working, null);
+});
+
 test('a turn ends well in a drop, and a message from the phone is stored after it; only once the stream is back is that message said to have got no turn of its own: the turn is over all the same, and its line goes', async (t) => {
   const p = await page(t); p.open(); p.begin(); p.part('Let me look.'); p.drop(); p.pass(500);
   p.keep('assistant', 'Let me look.\n\nAll of it.'); p.keep('user', 'From the phone'); p.h.fleet('idle'); p.pass(200); p.open(); p.pass(1000);

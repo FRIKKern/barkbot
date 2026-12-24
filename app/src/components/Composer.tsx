@@ -14,7 +14,7 @@ import {finding, toFind} from './toFind'
 import {addSent, sentList} from '../chat/sent-history'
 import {dictated} from '../chat/dictation-words'
 import {hush} from '../chat/speak'
-import {asOne, withTabs, hadOf, holds, mayHaveGone, newId, next, type Draft, type Had, type Held, type Piece} from '../chat/outbox'
+import {asOne, withTabs, hadOf, holds, looks, mayHaveGone, unasked, newId, next, type Draft, type Had, type Held, type Piece} from '../chat/outbox'
 
 export type {Picture, WaitingFile} from './Attachments'
 const PICTURE_TYPES = ['image/png', 'image/jpeg', 'image/gif', 'image/webp']
@@ -170,13 +170,14 @@ const otherTabs = (f: () => void) => (window.addEventListener('storage', f), () 
  *  (its words, pictures and files, exactly): Enter would then send something else.
  *  `onDraft`: told what the box holds when it goes (another bot picked), or null if it is empty.
  *  `onHolds`: told all it holds, with its id and line, each time that changes (id '' once sent or emptied).
+ *  `onLook`: told whether the line over the box, as it is drawn, says to look in the conversation first; no other line of the page asks for its words to be sent then.
  *  `about`: what else its message is about (the picture open in the viewer): about another, it is another message. */
 // `sendWithCmd` (Settings > General, Send with ⌘↵): Enter adds a line and Command+Enter sends.
 // `spellCheck` false (Check spelling while typing off): Prompt is not spell checked.
 // `waits`: why it sends nothing now (`disabled`), said when Enter is pressed and gone when that is over.
 // `stays`: asked at Enter: why what is in it stays there for now, if so (chat/bot-busy.ts); '' when nothing holds it and it would not go all the same.
 // `wordsOnly` (the picture viewer's box): it sends words alone, so it takes no picture or file.
-export function Composer({placeholder, onSend, disabled, waits, wordsOnly, lost, sentToo, start, restored, onRestored, beside, about, onBox, onDraft, onHolds, stays, sendWithCmd, spellCheck, lang, onVoiceChat, voiceChat, historyKey = ''}: {placeholder: string; onSend?: OnSend; disabled?: boolean; waits?: string; wordsOnly?: boolean; lost?: Lost; sentToo?: (id: string, line: string | null) => string | null; start?: ComposerStart; restored?: ComposerDraft; onRestored?: () => void; beside?: (why: string) => string; about?: string; onBox?: (box: Box | null) => void; onDraft?: (draft: ComposerStart | null) => void; stays?: () => string | null; onHolds?: (held: Draft) => void; sendWithCmd?: boolean; spellCheck?: boolean; lang?: string; onVoiceChat?: () => void; voiceChat?: boolean; historyKey?: string}) {
+export function Composer({placeholder, onSend, disabled, waits, wordsOnly, lost, sentToo, start, restored, onRestored, beside, about, onBox, onDraft, onHolds, onLook, stays, sendWithCmd, spellCheck, lang, onVoiceChat, voiceChat, historyKey = ''}: {placeholder: string; onSend?: OnSend; disabled?: boolean; waits?: string; wordsOnly?: boolean; lost?: Lost; sentToo?: (id: string, line: string | null) => string | null; start?: ComposerStart; restored?: ComposerDraft; onRestored?: () => void; beside?: (why: string) => string; about?: string; onBox?: (box: Box | null) => void; onDraft?: (draft: ComposerStart | null) => void; stays?: () => string | null; onHolds?: (held: Draft) => void; onLook?: (look: boolean) => void; sendWithCmd?: boolean; spellCheck?: boolean; lang?: string; onVoiceChat?: () => void; voiceChat?: boolean; historyKey?: string}) {
   const box = useRef<HTMLDivElement>(null)
   const chooser = useRef<HTMLInputElement>(null)
   const [draft, setDraft] = useState(!!start?.draft)
@@ -234,6 +235,9 @@ export function Composer({placeholder, onSend, disabled, waits, wordsOnly, lost,
   const hadWith = (words: string) => hadOf([words, ...long].join('\n'), [...pictures, ...files])
   const said = withFound(own)
   const drawn = useSyncExternalStore(otherTabs, () => (sentToo ? sentToo(id, said) : said), () => said)
+  const look = looks(drawn), beneath = (line?: string | null) => (line && look ? unasked(line) : line) || null
+  // In the same drawing for its person: the page's own line is drawn again before the browser shows this one.
+  useLayoutEffect(() => { onLook?.(look) }, [look])
   // A send's line goes with the words when the box goes, and is there again with them.
   const line = (!empty && (found?.kept ? said : saying.current)) || undefined
   holding.current.line = line
@@ -316,7 +320,7 @@ export function Composer({placeholder, onSend, disabled, waits, wordsOnly, lost,
   // four at most, still saying what it said before, and Enter sends nothing until some are taken out.
   const tooMany = pictures.length + files.length > MAX_ATTACHMENTS
   // Four at most (once, if the note does not say it already), then the pick's note, then the send's line.
-  const shown = [tooMany && !note?.includes(FOUR_AT_MOST) ? FOUR_AT_MOST : null, voiceLine, note, drawn].filter(Boolean).join('. ') || null
+  const shown = [tooMany && !note?.includes(FOUR_AT_MOST) ? FOUR_AT_MOST : null, voiceLine, beneath(note), drawn].filter(Boolean).join('. ') || null
   // Each send's number is its time (outbox.ts). What comes back unsent goes after what came back from an earlier send and
   // before what came back from a later one, so two sends on their way at once read back in the order
   // they were sent, whichever answer comes first; what was typed or attached since stays after them.
@@ -882,7 +886,7 @@ export function Composer({placeholder, onSend, disabled, waits, wordsOnly, lost,
             </div>
           )}
           {/* Always there, empty: a screen reader says words that come into it. */}
-          {onSend && <div className="composer-quiet" role="status">{quiet?.line || null}</div>}
+          {onSend && <div className="composer-quiet" role="status">{beneath(quiet?.line)}</div>}
           {removed && (
             // Its own place in the column, so the line above reads as it did.
             <div className="composer-undo">
