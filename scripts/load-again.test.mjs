@@ -5,7 +5,7 @@
 // However the files come, the page ends on the new code by itself: a new file after the one that names it, a change while the page
 // is loading, a server with an address of its own.
 // A page whose drawing fails is a small page in plain words, whenever it is asked for, and it loads by itself when its address can
-// be drawn again.
+// be drawn again, also when a package or a file the code asks for was missing and has come.
 // No browser: this stands in for the page. It fetches what a page fetches, so the server knows what the page has, hears what the
 // page is told, and says which code its document was drawn from, as the document's own script does (routes/__root.tsx).
 import assert from 'node:assert/strict';
@@ -427,4 +427,82 @@ test('a fault outside the code: the page comes back with no file changed, after 
   t.diagnostic(`a page drawn every other time: ${other.told.length} loads in 20 seconds`);
   assert.ok(other.told.length >= 2 && other.told.length <= 3, `${other.told.length} loads`);
   other.close();
+});
+
+// A package, and a file beside the code's own folder, both made up.
+const PACKAGE = (dir) => { const at = join(dir, 'node_modules/made-up'); mkdirSync(at, { recursive: true }); writeFileSync(join(at, 'package.json'), '{"name":"made-up","version":"1.0.0","type":"module","main":"index.js"}'); writeFileSync(join(at, 'index.js'), 'export default 1;\n'); };
+const FILE = (dir) => writeFileSync(join(dir, 'app/made-up.ts'), 'export default 1;\n');
+const asks = (files, f, from) => files.write(f, `import made from '${from}';\n${files.read(f)}\nif (made !== 1) throw new Error('made-up');\n`);
+for (const [what, from, come] of [['package', 'made-up', PACKAGE], ['file', '../../made-up', FILE]]) for (const [who, f] of [['the page', 'src/routes/index.tsx'], ['a file the page uses', BOX]]) for (const running of [false, true]) {
+  test(`a ${what} that ${who} asks for is missing ${running ? 'while the server runs' : 'as the server starts'}, and comes: the page is there by itself, once`, { timeout: 120_000 }, async (t) => {
+    const at = await rig(t, undefined, undefined, running ? undefined : (files) => asks(files, f, from)), tab = new Tab(at);
+    if (running) {
+      const first = new Tab(at);
+      await first.load(); // a change counts when a page has had the file
+      first.close();
+      asks(at, f, from);
+      await wait(QUIET);
+    }
+    await tab.load();
+    small(tab);
+    assert.match(tab.html, /What the server says[^]*made-up/);
+    await wait(3000);
+    assert.deepEqual(tab.told, [], 'it rests while it is missing');
+    come(at.dir);
+    assert.ok(await back(tab, 20_000) && tab.new(f, 'made-up'), `it comes back by itself, with the new code; status ${tab.status}, told ${tab.told}`);
+    await wait(QUIET);
+    for (const u of tab.has.keys()) if (u.includes('made-up')) assert.equal((await fetch(at.base + u)).status, 200, `the browser gets ${u}`);
+    // Vite makes a new package ready for the browser and then loads the page once more: its own, and only then.
+    assert.equal(tab.told.length, at.log().includes('optimized dependencies changed. reloading') ? 2 : 1);
+    tab.close();
+  });
+}
+
+test('a missing file outside the folder the server watches, asked for by code for the server only: it comes, and so does the page', { timeout: 120_000 }, async (t) => {
+  const at = await rig(t, undefined, undefined, (files) => asks(files, 'src/server/bots.ts', '../../../made-up')), tab = new Tab(at);
+  await tab.load();
+  small(tab);
+  await wait(3000);
+  writeFileSync(join(at.dir, 'made-up.ts'), 'export default 1;\n');
+  assert.ok(await back(tab, 20_000), 'it comes back by itself');
+  tab.close();
+});
+
+test('a missing package that comes: the browser gets its code too, what was loaded well is not run again, and code that never finishes holds nothing back', { timeout: 120_000 }, async (t) => {
+  const ran = (dir) => join(dir, 'ran'), at = await rig(t, undefined, undefined, (files) => {
+    asks(files, BOX, 'made-up');
+    files.write('src/chat/well.ts', `if (typeof window === 'undefined') process.getBuiltinModule('node:fs').appendFileSync(${JSON.stringify(ran(files.dir))}, 'x');\nexport const well = 1;\n`);
+    files.write('src/chat/never.ts', 'await new Promise(() => {});\nexport {};\n');
+    files.write(ROOT, `import { well } from '../chat/well';\n${files.read(ROOT)}\nif (well && typeof window === 'undefined') void import('../chat/never');\n`);
+  }), tab = new Tab(at), box = async () => (await fetch(`${at.base}/${BOX}`)).status;
+  await tab.load();
+  small(tab);
+  assert.equal(await box(), 500, 'a browser that asks for the file while the package is missing');
+  await wait(3000);
+  PACKAGE(at.dir);
+  assert.ok(await back(tab, 20_000), 'it comes back by itself');
+  assert.equal(await box(), 200, 'the file the page needs in the browser');
+  assert.equal(readFileSync(ran(at.dir), 'utf8'), 'x', 'loaded well: run once');
+  tab.close();
+});
+
+test('code that fails as it is loaded, for a reason outside it: few tries, each wait longer, and the page comes back with no file changed', { timeout: 120_000 }, async (t) => {
+  // Each time the file is run leaves a line; it fails while there is a file outside the app.
+  const at = await rig(t, undefined, undefined, (files) => {
+    writeFileSync(join(files.dir, 'away'), '');
+    files.add('src/chat/outbox.ts', `\nif (typeof window === 'undefined') { const fs = process.getBuiltinModule('node:fs'), dir = ${JSON.stringify(files.dir)}; fs.appendFileSync(dir + '/ran', Date.now() + '\\n'); if (fs.existsSync(dir + '/away')) throw new Error('away'); }\n`);
+  }), tab = new Tab(at);
+  await tab.load();
+  small(tab);
+  await wait(10_000);
+  const ran = readFileSync(join(at.dir, 'ran'), 'utf8').trim().split('\n').map(Number), gaps = ran.slice(1).map((x, i) => x - ran[i]);
+  t.diagnostic(`run again after ${gaps.map((g) => (g / 1000).toFixed(1))} seconds`);
+  assert.ok(gaps.length >= 2 && gaps.length <= 3, `run again ${gaps.length} times in 10 seconds`);
+  for (let i = 1; i < gaps.length; i++) assert.ok(gaps[i] > gaps[i - 1] * 1.6, `each wait is longer: ${gaps}`);
+  assert.deepEqual(tab.told, []);
+  rmSync(join(at.dir, 'away'));
+  assert.ok(await back(tab, 60_000), 'it comes back by itself');
+  await wait(QUIET);
+  assert.deepEqual(tab.told, ['load again']);
+  tab.close();
 });
