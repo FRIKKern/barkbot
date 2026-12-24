@@ -201,6 +201,11 @@ async function ownLeft(botId: string, session: string | null, lines: Lines, open
 
 /** The files that another tab's box, or a message that did not go, still needs. */
 const needed = (botId: string) => new Set([...elsewhere(botId, outbox.thisPage()), ...outbox.messages(botId).filter((o) => !taken(o.id)).flatMap((o) => o.items.map((i) => i.id))])
+/** This page's own row has this. In the shared draft the same words with no id, or an older one's, would be another message beside it: they are named now, or with no room for that let go of there. */
+function onlyOwn(botId: string, d: Draft) {
+  const its = keptId(botId)
+  if (d.text && its?.id !== d.id && (!its || its.page === outbox.thisPage()) && readWords(botId) === d.text && !keepId(botId, d) && keepWords(botId, '')) shares.set(botId, ''), backTo(botId, null)
+}
 const turns = new Map<string, {asked: string; kept: Promise<boolean>}>() // the last write of each bot's files, till the store answers
 /** Writes what this bot's box holds, and with it what of its messages on their way the browser could not keep apart. */
 async function write(botId: string, lines: Lines, first = false, back?: Out[]): Promise<boolean> {
@@ -244,7 +249,7 @@ async function write(botId: string, lines: Lines, first = false, back?: Out[]): 
   await outbox.moved(botId)
   const all = whole()
   // Written since, from another tab or this one, the id is that draft's: without it those words would be a second draft, beside the tab's own.
-  if (idsOf(all) !== idsOf(words)) theirs || idRow(botId) !== stood || keepId(botId, {...all, text: words.text, only: words.only}), !first && ownNow(all)
+  if (idsOf(all) !== idsOf(words)) theirs || idRow(botId) !== stood || keepId(botId, {...all, text: words.text, only: words.only}), !first && ownNow(all) && !theirs && onlyOwn(botId, all)
   if (wrote.get(botId) === idsOf(all)) return ok
   // In another tab's box, also as a message that came back to it, a file is that tab's.
   // One that waits to be drawn may not have been moved to its own place yet; that it waits is known here also if the browser did not take that word.
