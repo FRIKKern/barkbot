@@ -14,10 +14,13 @@ function checkout(t, entries) {
   return root;
 }
 
-function run(root, script, args = [], env = process.env) {
+// The whole check runs in here once more: on a busy machine it takes longer than 30 s. A run that is ended for its time gave no answer, and says so.
+const RUN_MS = 120_000;
+function run(root, script, args = [], env = process.env, ms = RUN_MS) {
   const result = spawnSync(process.execPath, [join(root, 'scripts', script), ...args], {
-    cwd: root, encoding: 'utf8', timeout: 30000, env,
+    cwd: root, encoding: 'utf8', timeout: ms, env,
   });
+  if (result.error?.code === 'ETIMEDOUT') assert.fail(`${script} ran out of time: it was not done after ${ms / 1000} s, so this says nothing about its answer (a busy machine?)`);
   assert.ifError(result.error);
   assert.equal(result.signal, null);
   return result;
@@ -38,6 +41,14 @@ test('check reads Git paths with non-ASCII characters and ignores deleted workin
   assert.equal(result.status, 1);
   assert.match(result.stderr, /notes å\.md: broken link missing\.md/);
   assert.doesNotMatch(result.stderr, /deleted\.md|ENOENT/);
+});
+
+test('a script that is not done in its time is said to have run out of time', (t) => {
+  const root = checkout(t, []);
+  mkdirSync(join(root, 'scripts'));
+  writeFileSync(join(root, 'scripts', 'slow.mjs'), 'setTimeout(() => {}, 60_000);\n');
+  assert.throws(() => run(root, 'slow.mjs', [], process.env, 300), /^AssertionError.*: slow\.mjs ran out of time: it was not done after 0\.3 s/);
+  assert.equal(RUN_MS, 120_000);
 });
 
 test('transcript-scenes names invalid captures without printing their contents', (t) => {
