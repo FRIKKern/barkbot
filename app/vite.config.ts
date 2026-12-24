@@ -1,4 +1,5 @@
 import {AsyncLocalStorage} from 'node:async_hooks'
+import type {ServerResponse} from 'node:http'
 import {defineConfig, isRunnableDevEnvironment, loadEnv, type Plugin, type ViteDevServer} from 'vite'
 import {tanstackStart} from '@tanstack/react-start/plugin/vite'
 import viteReact from '@vitejs/plugin-react'
@@ -21,13 +22,24 @@ const changesOf = (build: Build | null) => build?.changes ?? null
 // to the server opens (routes/__root.tsx). When the files have been still for a moment and the page can be drawn, a page with a
 // number older than the last change is told to load, whether its line was open at the change or opens later. The page it gets has
 // the newest number, so no load comes again without a new change. A document asked for in that moment waits for it. Code that
-// cannot be drawn leaves an open page standing; a new one gets the error, and is told to load when the code is mended.
+// cannot be drawn leaves an open page standing.
+// A page whose drawing fails, for whatever reason, is answered with a small page in plain words instead of the server's bare one.
+// It is told to load when its own address can be drawn again, and only then. The server tries that address after each change, and
+// between changes by itself, each wait twice the one before, a minute at most: a fault outside the code passes too, and nothing is asked for in
+// quick order.
 const STILL_MS = 300
 const ANSWER_MS = 5000
-const brokenPage = (why: string) => `<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width"><meta name="color-scheme" content="light dark"><title>BarkBot</title>
-<p style="font: 15px system-ui; margin: 40px 24px 16px">BarkBot's code cannot be drawn. This page loads by itself when it can.</p>
-<pre style="margin: 0 24px; white-space: pre-wrap">${why.replace(/\x1b\[[0-9;]*m/g, '').replaceAll('&', '&amp;').replaceAll('<', '&lt;')}</pre>
-<script type="module">import {createHotContext} from '/@vite/client'; createHotContext('/document').send('barkbot:drawn', 0)</script></html>`
+const SLOW_MS = 60_000 // a failed page's own address may be slow and good
+const RETRY_MS = 1000 // the first wait is twice this
+const RETRY_MOST_MS = 60_000 // no wait is longer: after a long fault the page is back within a minute or so
+const REASON_MS = 1000
+const NOT_A_PAGE = /^\/(api\/|_serverFn\/|src\/|node_modules\/|@)/
+const failedPage = (why: string) => `<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width"><meta name="color-scheme" content="light dark"><title>BarkBot can't show this page right now</title>
+<main style="font: 15px/1.5 system-ui; margin: 40px 24px; max-width: 80ch"><h1 style="font-size: 20px; margin: 0 0 8px">BarkBot can't show this page right now</h1>
+<p style="margin: 0 0 24px">It comes back by itself when BarkBot works again. You don't need to reload.</p>${why && `
+<h2 style="font-size: 15px; margin: 0 0 8px">What the server says</h2>
+<pre style="margin: 0; white-space: pre-wrap; overflow-wrap: anywhere">${why.replace(/\x1b\[[0-9;]*m/g, '').replaceAll('&', '&amp;').replaceAll('<', '&lt;')}</pre>`}</main>
+<script type="module">import {createHotContext} from '/@vite/client'; createHotContext('/document').send('barkbot:failed', [location.pathname, location.search])</script></html>`
 const loadAgain = (): Plugin => {
   let last = 0 // the newest number
   let code = 0 // the last change of code
@@ -45,34 +57,74 @@ const loadAgain = (): Plugin => {
       // Its own settings changed as well: the server is starting again, and the page loads itself when it answers.
       const starting = () => !!(server as ViteDevServer & {_restartPromise?: unknown})._restartPromise || server.environments.client !== client
       let still: NodeJS.Timeout | undefined // set while files are awaited or the page is being tried
-      let why = '' // the error, when the page cannot be drawn
+      const failed = new Map<object, [string, string]>() // each open small page, and the address it stands for
+      let again: NodeJS.Timeout | undefined // set while the failed pages' next try is awaited or under way
+      let pause = RETRY_MS
+      let tried = 0
       let waiting: (() => void)[] = []
-      // Tries the front page. Only an answer that says "error" is a no: one that hangs may be slow for another reason.
-      const error = async () => {
-        const url = server.resolvedUrls?.local[0] ?? server.resolvedUrls?.network[0]
-        const said = await fetch(url!, {signal: AbortSignal.timeout(ANSWER_MS)}).then(async (r) => [r.status, await r.text()] as const).catch(() => null)
-        if (!said || said[0] < 500) return ''
-        const tried = isRunnableDevEnvironment(ssr) ? ssr.runner.import('/src/router.tsx') : Promise.resolve()
-        return tried.then(() => said[1], (e) => String(e?.message ?? e)).then((text) => text || `status ${said[0]}`)
+      // Whether this address can be drawn: null when there was no answer in time.
+      const draws = async ([path, search]: [string, string], ms: number) => {
+        const to = Object.assign(new URL(server.resolvedUrls?.local[0] ?? server.resolvedUrls?.network[0] ?? 'http://localhost'), {pathname: path, search})
+        return fetch(to, {signal: AbortSignal.timeout(ms)}).then((r) => (void r.body?.cancel(), r.status < 500), () => null)
+      }
+      const reload = (page: object) => {
+        had.set(page, last)
+        ;(page as {send: (m: object) => void}).send({type: 'full-reload', path: '*'})
+      }
+      const retry = (ms: number) => {
+        clearTimeout(again)
+        const mine = (again = setTimeout(async () => {
+          const open = new Set<object>(server.ws.clients)
+          await Promise.all([...failed].map(async ([page, address]) => {
+            if (!open.has(page)) failed.delete(page)
+            else if ((await draws(address, SLOW_MS)) && failed.delete(page)) reload(page)
+          }))
+          if (again !== mine) return
+          again = undefined
+          tried = Date.now()
+          if (failed.size) retry((pause = Math.min(pause * 2, RETRY_MOST_MS)))
+        }, ms).unref())
+      }
+      // The error in the code, when there is one that says itself soon.
+      const reason = async () => {
+        const said = isRunnableDevEnvironment(ssr) ? ssr.runner.import('/src/router.tsx').then(() => '', (e) => String(e?.message ?? e)) : ''
+        return Promise.race([said, new Promise<string>((ok) => setTimeout(ok, REASON_MS, ''))])
+      }
+      // The answer to a request for a page: one that says "error" goes nowhere, and the small page goes in its place.
+      const orFailedPage = (res: ServerResponse) => {
+        const {writeHead, end} = res
+        const fail = () => {
+          res.write = () => true
+          res.end = ((done?: unknown) => (typeof done === 'function' && done(), res)) as typeof end
+          void reason().then((why) => {
+            for (const name of res.getHeaderNames()) res.removeHeader(name)
+            writeHead.call(res, 500, {'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store'})
+            end.call(res, failedPage(why), 'utf-8')
+          })
+          return res
+        }
+        res.writeHead = ((status: number, ...rest: []) => (status < 500 ? writeHead.call(res, status, ...rest) : fail())) as typeof writeHead
+        res.end = ((...all: Parameters<typeof end>) => (res.headersSent || res.statusCode < 500 ? end.apply(res, all) : fail())) as typeof end
       }
       soon = () => {
         clearTimeout(still)
         const mine = (still = setTimeout(async () => {
-          const now = await error()
+          // Only an answer that says "error" is a no: a front page that hangs may be slow for another reason.
+          const no = (await draws(['/', ''], ANSWER_MS)) === false
           if (still !== mine) return
           still = undefined
-          why = now
-          if (!why && !starting()) {
+          if (!no && !starting()) {
             unsure = false
             for (const page of server.ws.clients) {
-              if (had.get(page)! >= code) continue
-              had.set(page, last)
-              page.send({type: 'full-reload', path: '*'})
+              if (failed.has(page) || had.get(page)! >= code) continue
+              reload(page)
             }
           }
           const go = waiting
           waiting = []
           for (const answer of go) answer()
+          pause = RETRY_MS
+          retry(0)
         }, STILL_MS))
       }
       // Higher than any number of the server before it, also when this one took its place in the same process.
@@ -85,9 +137,16 @@ const loadAgain = (): Plugin => {
         had.set(page, number < look ? 0 : number)
         if (had.get(page)! < code) soon()
       })
+      server.ws.on('barkbot:failed', (address: [string, string], page: object) => {
+        failed.set(page, address)
+        if (again) return
+        if (Date.now() - tried > pause * 2 + SLOW_MS) pause = RETRY_MS // the fault before this one is long over
+        retry((pause = Math.min(pause * 2, RETRY_MOST_MS)))
+      })
       server.middlewares.use((req, res, go) => {
         if (req.method !== 'GET' || !req.headers.accept?.includes('text/html')) return go()
-        const answer = () => (why ? void res.writeHead(500, {'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store'}).end(brokenPage(why)) : drawing.run(last, go))
+        if (!NOT_A_PAGE.test(req.url ?? '')) orFailedPage(res)
+        const answer = () => drawing.run(last, go)
         if (still) waiting.push(answer)
         else answer()
       })

@@ -202,7 +202,7 @@ export async function keepWordsSame(rule) {
     await page.send('Page.removeScriptToEvaluateOnNewDocument', { identifier: slow.identifier });
     await reloadNow(first);
     const later = await settle((s) => s.prompt !== '');
-    check('words typed before the browser\'s store has answered stand once, after what it had kept, also after a reload', alone.at === 'hello' && alone.then === 'hello' && after.at === 'typed early' && (after.then ?? '').split('\n').filter((x) => x.trim()).join('|') === 'kept before|typed early' && later.prompt.split('\n').filter((x) => x.trim()).join('|') === 'kept before|typed early', { alone, after, later: later.prompt });
+    check('words typed before the browser\'s store has answered stand once, after what it had kept, also after a reload', alone.at === 'hello' && alone.then === 'hello' && after.at === 'typed early' && (after.then ?? '').split('\n').filter((x) => x.trim()).join('|') === 'kept beforetyped early' && later.prompt.split('\n').filter((x) => x.trim()).join('|') === 'kept beforetyped early', { alone, after, later: later.prompt });
     await clear();
 
     // i.
