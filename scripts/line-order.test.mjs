@@ -53,6 +53,14 @@ for (const [what, got, line] of PAIRS) test(`${what}: "${line}"`, () => {
   assert.equal(times(own, 'ook in the conversation'), /may have been sent[.:]/.test(line) ? 1 : 0, own);
   assert.equal(o.asWritten(own), own);
 });
+test('a file whose name begins with the words that say what was not kept: its name is said, whole and once', () => {
+  const ODD = 'Not kept, so add again: one.txt', line = `${NOT}${o.missing([ODD])}`;
+  assert.equal(o.asOne([line]), `${NOT} Not kept, so add again: ${ODD}.`);
+  assert.equal(o.asOne([line, line]), `${NOT} Not kept, so add again: ${ODD}.`);
+  const all = `${NOT} ${NONE}. Not kept, so add again: ${ODD}, two.txt. ${THEN}`, got = o.asOne([line, `${NONE}${LOOK}${o.missing(['two.txt'])}`]);
+  assert.equal(got, all); assert.equal(o.asOne([got]), all, 'read again');
+  assert.equal(o.asOne([o.missing([ODD, 'two.txt', ODD]).trim()]), `Not kept, so add again: ${ODD}, two.txt, ${ODD}.`, 'two files of one name');
+});
 // Every line of the app that says that something was not sent, as it stands in the source: a reason, one sentence, and after it only what ADVICE knows.
 const without = (line) => o.ADVICE.reduce((l, [advice]) => l.replaceAll(advice, ''), line).trim();
 const asks = (line) => /\b(send|sending|resend|enter|try|retry)\b[^.]*\b(again|once more|now|anew)\b|\bresend\b|\bsend\b[^.]*\balone\b/i.test(without(line));

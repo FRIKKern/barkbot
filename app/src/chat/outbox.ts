@@ -486,10 +486,13 @@ export const asWritten = (line: string) => inOrder(its(line), false)
 export const withTabs = (line: string | undefined, lines: (string | undefined)[], others = false) => inOrder(its(line ?? ''), others || lines.some((l) => l?.includes(OTHER_TABS)), lines.some((l) => l?.includes(LATER)) ? LATER : undefined) || undefined
 /** The lines of all that stands in one box, as one: each reason why something did not go, one that something may have gone, and all that was not kept. */
 export function asOne(lines: (string | false | null | undefined)[]): string | undefined {
-  const all = lines.filter((l) => !!l) as string[], parts = all.map((l) => its(l).split(NOT_KEPT).map((x) => x.trim()))
+  const all = lines.filter((l) => !!l) as string[], parts = all.map((l) => {
+    const [why, ...names] = its(l).split(NOT_KEPT) // at the first only: a file may be called so too
+    return [why, names.join(NOT_KEPT)].map((x) => x.trim())
+  })
   const once = (some: (string | undefined)[]) => [...new Set(some)].filter((x) => !!x) as string[]
   const doubt = parts.map(([why]) => why).filter(mayHaveGone), may = doubt.find((x) => x.includes(MAY)) ?? doubt[0], whys = once(parts.map(([why]) => (may ? noAgain(why) : why))).filter((x) => !mayHaveGone(x) && !may?.includes(x))
-  return withTabs(run([...whys, may, missing(once(parts.map(([, names]) => names?.replace(/\.$/, '')))).trim()]), all)
+  return withTabs(run([...whys, may, missing(once(parts.map(([, names]) => names.replace(/\.$/, '')))).trim()]), all)
 }
 /** The line of a draft or message of which another tab had a later version. */
 export const olderLine = (line: string | undefined, how?: 'sent' | 'emptied' | 'gone') => withTabs(line, [line, how === 'sent' ? LATER : how === 'emptied' ? OTHER_TABS : ''])
