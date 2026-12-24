@@ -1,20 +1,38 @@
 // Which commit BarkBot runs, for Settings > Updates (vite.config.ts says when each part is used).
 import {execFileSync} from 'node:child_process'
 
-/** `version`: the short commit. `changes`: the subjects of the 12 newest commits in it, newest first (each is
- *  already one plain outcome line), or null when none has words. */
+/** `version`: the short commit. `changes`: what the newest changes to the app in it did, one line each, newest
+ *  first, 12 at most (changeOf), or null when none has words. */
 export type Build = {version: string; changes: string[] | null}
 
+const CHANGES = 12
+const LOOK = 50 // how many commits that touch the app are read for them: some may have no words, or the same
+
+/** What a commit did, in words: its subject, without the name of the job it may begin with (`RESULT_ID: …`). Where
+ *  the subject is that name alone, the outcome is the first paragraph under it, whole, as it may be wrapped. ''
+ *  when the commit has no such words. */
+function changeOf(subject: string, body: string): string {
+  const own = subject.replace(/^RESULT_ID:\s*\S*\s*/i, '')
+  const words = own || body.split(/\n\s*\n/).find((p) => p.trim() && !/^[\w-]+-by:/i.test(p.trim())) || '' // `…-by:` is a trailer
+  return words.replace(/\s+/g, ' ').trim()
+}
+
 /** The commit checked out here (or in `cwd`), or null when git cannot say (no repository, no git): never a
- *  made-up name. One git call reads both parts, so the list is always that commit's own. */
+ *  made-up name. The list is asked of the commit the first call named, so it is always that commit's own, also
+ *  when git switches in between. A merge, or a commit that touches nothing under app/, has its name but no line;
+ *  a line said twice stands once. */
 export function readBuild(cwd = process.cwd()): Build | null {
+  const git = (...args: string[]) => execFileSync('git', ['-c', 'log.showSignature=false', 'log', ...args], {cwd, encoding: 'utf8', timeout: 5000, stdio: ['ignore', 'pipe', 'ignore']})
   try {
-    const out = execFileSync('git', ['-c', 'log.showSignature=false', 'log', '-12', '--format=%h%x00%s'], {cwd, encoding: 'utf8', timeout: 5000, stdio: ['ignore', 'pipe', 'ignore']})
-    const rows = out.split('\n').filter(Boolean).map((l) => l.split('\0'))
-    const version = rows[0]?.[0]
-    if (!version) return null
-    const changes = rows.map(([, subject]) => subject).filter((s) => s?.trim())
-    return {version, changes: changes.length ? changes : null}
+    const [version, commit] = git('-1', '--format=%h %H').trim().split(' ')
+    if (!version || !commit) return null
+    const parts = git(`-${LOOK}`, '--no-merges', '-z', '--format=%s%x00%b', commit, '--', ':(top)app').split('\0') // two for each commit
+    const changes = new Set<string>()
+    for (let i = 0; i + 1 < parts.length && changes.size < CHANGES; i += 2) {
+      const line = changeOf(parts[i], parts[i + 1])
+      if (line) changes.add(line)
+    }
+    return {version, changes: changes.size ? [...changes] : null}
   } catch {
     return null
   }

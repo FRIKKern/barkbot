@@ -18,9 +18,13 @@ import { checkForUpdate } from '../app/src/chat/version.ts';
 const APP = fileURLToPath(new URL('../app/', import.meta.url));
 const HELD = 1200; // a little over the second an answer is remembered
 
-const git = (cwd, ...args) => execFileSync('git', ['-c', 'user.name=Test', '-c', 'user.email=test@example.invalid', '-c', 'commit.gpgsign=false', '-c', 'core.hooksPath=/dev/null', ...args], { cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim();
+let clock = 1766570000; // each commit a second after the one before, so newest first is one order only
+const git = (cwd, ...args) => execFileSync('git', ['-c', 'user.name=Test', '-c', 'user.email=test@example.invalid', '-c', 'commit.gpgsign=false', '-c', 'core.hooksPath=/dev/null', ...args], { cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], env: { ...process.env, GIT_COMMITTER_DATE: `${clock++} +0000` } }).trim();
 const temp = (t) => { const dir = mkdtempSync(join(tmpdir(), 'running-build-')); t.after(() => rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 })); return dir; };
 const commit = (dir, subject) => { git(dir, 'add', '-A'); git(dir, 'commit', '-q', '--allow-empty', '-m', subject); return git(dir, 'rev-parse', '--short', 'HEAD'); };
+
+// A commit that changes the app (or `file`): only those that touch app/ have a line in What's new.
+const change = (dir, message, file = 'app/a.txt') => { mkdirSync(join(dir, 'app'), { recursive: true }); writeFileSync(join(dir, file), String(clock)); return commit(dir, message); };
 
 const FIRST = 'The first build';
 const SECOND = 'A subject with </script> & "quotes" in it';
@@ -31,14 +35,49 @@ test('the commit checked out now, with its own list; null without a repository',
   assert.equal(readBuild(dir), null);
   git(dir, 'init', '-q');
   assert.equal(readBuild(dir), null, 'a repository without a commit has no name');
-  const x = commit(dir, FIRST);
+  const x = change(dir, FIRST);
   assert.deepEqual(readBuild(dir), { version: x, changes: [FIRST] });
-  const y = commit(dir, SECOND);
+  const y = change(dir, SECOND);
   assert.deepEqual(readBuild(dir), { version: y, changes: [SECOND, FIRST] });
   git(dir, 'checkout', '-q', x);
   assert.deepEqual(readBuild(dir), { version: x, changes: [FIRST] });
-  for (let i = 0; i < 13; i++) commit(dir, `Change ${i}`);
+  for (let i = 0; i < 13; i++) change(dir, `Change ${i}`);
   assert.equal(readBuild(dir).changes.length, 12);
+});
+
+test("What's new: the outcome of each commit in words, whole, with no merges, no job names and nothing outside the app", async (t) => {
+  const { readBuild } = await import('../app/running-build.ts');
+  const dir = temp(t);
+  git(dir, 'init', '-q', '-b', 'main');
+  change(dir, 'RESULT_ID: AB-1');
+  assert.equal(readBuild(dir).changes, null, 'a commit with only a job name has no line');
+  for (let i = 0; i < 13; i++) change(dir, `RESULT_ID: AB-${i}\n\nOutcome ${i}\n\nWhy it was so.`);
+  // As one of 24 December's own: the outcome is wrapped in the middle, and a blank line may hold spaces.
+  change(dir, 'RESULT_ID: AB-20\n\nBy "Ada was busy and may not have got this one. Look in the conversation\nfirst." no other line asks to send\n  \nThe rest.');
+  change(dir, 'RESULT_ID: AB-21\n\nCo-authored-by: Test <test@example.invalid>');
+  change(dir, 'RESULT_ID: AB-22\nThe words right under the name,\nwrapped too\n\nWhy it was so.');
+  change(dir, 'A plain subject\n\nWhy it was so.');
+  change(dir, 'A plain subject'); // the same change, brought in twice
+  git(dir, 'checkout', '-q', '-b', 'side');
+  change(dir, 'From the side', 'app/side.txt');
+  git(dir, 'checkout', '-q', 'main');
+  for (let i = 0; i < 15; i++) {
+    git(dir, 'checkout', '-q', 'side');
+    change(dir, 'RESULT_ID: AB-30', 'app/side.txt');
+    git(dir, 'checkout', '-q', 'main');
+    git(dir, 'merge', '-q', '--no-ff', 'side', '-m', `Merge pull request #${i}`, '-m', `Merge train #${i}`);
+  }
+  const changes = [
+    'From the side',
+    'A plain subject',
+    'The words right under the name, wrapped too',
+    'By "Ada was busy and may not have got this one. Look in the conversation first." no other line asks to send',
+    ...Array.from({ length: 8 }, (_, i) => `Outcome ${12 - i}`),
+  ];
+  assert.deepEqual(readBuild(dir), { version: git(dir, 'rev-parse', '--short', 'HEAD'), changes }, 'the merge itself is the version');
+  const only = change(dir, 'Only a test', 'a.test.txt');
+  assert.deepEqual(readBuild(dir), { version: only, changes }, 'a commit outside app/ is the version, and has no line');
+  assert.deepEqual(readBuild(join(dir, 'app')), { version: only, changes }, 'the same from app/, where the dev server and the build run');
 });
 
 test('many requests read git once a second at most, and a read that fails keeps the last answer', async () => {

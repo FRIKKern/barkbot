@@ -1,5 +1,5 @@
 // Settings > Updates' notes mark on the live page: a button that opens What's new under it, the
-// subjects of the newest commits in this build (__BARKBOT_CHANGES__, vite.config.ts), newest first.
+// lines of the newest changes in this build (__BARKBOT_CHANGES__, running-build.ts), newest first.
 // A second press closes it; so does Escape, which is taken here so Settings stays open, and the
 // focus goes back to the mark. A press anywhere else (an Updates row, another tab) closes it too,
 // leaving Settings open, so the list never sits over the rows being clicked. A gate scene, or a build with no changes known, keeps the plain mark.
