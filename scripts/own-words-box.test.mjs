@@ -44,7 +44,7 @@ function told(x) {
   const {o, d} = x, LINES = linesOf(x);
   let holds = o.EMPTY;
   return {
-    show: async () => { holds = (await d.load('ada', 's', undefined, LINES, () => true)) ?? o.EMPTY; d.placed('ada', LINES); await tick(); },
+    show: async () => { holds = (await d.load('ada', 's', undefined, LINES, () => true)) ?? o.EMPTY; d.placed('ada', LINES); d.drawn('ada'); await tick(); },
     type: async (text, files = []) => { holds = {...o.EMPTY, id: o.newId(), text, files}; o.changed('ada', holds.id, d.hold('ada', holds, LINES)); await sleep(3); },
     /** What it holds is sent and taken. */
     sent: () => { const {id, text} = holds, out = o.enter('ada', holds, 0); x.notes.note(id, 's', text, []); x.notes.took(id); d.hold('ada', o.EMPTY, LINES); o.drop(out); },
