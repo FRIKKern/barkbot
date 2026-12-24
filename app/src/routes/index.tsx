@@ -565,11 +565,12 @@ function Home({opened, openBox, onReturn, chat, described, previews, previewTime
   const [failedLine, setFailedLine] = useState<string | null>(null)
   // Why a message did not go, as the conversation says it. Where it may have gone all the same, the line over the box says to look first, and this
   // one asks for nothing to be sent (outbox.ts ADVICE): from when it is told (`goes`), or from when the box says so for another reason (`look`: another
-  // tab sent a later version). What it left out does not come back while it stands, also when the box is emptied.
+  // tab sent a later version). What a line has left out does not come back with it, whatever stood in its place meanwhile (the connection away, a run
+  // that failed) and also when the box is emptied: only that a message is refused with that line, not in doubt, or Send again, lets it ask again.
   const [look, setLook] = useState(false)
-  const without = useRef<string | null>(null)
+  const without = useRef(new Set<string>())
   const refusal = convo.error ?? failedLine
-  if (look && refusal) without.current = refusal
+  if (look && refusal) without.current.add(refusal)
   // The bot's name as renamed in the details panel: the composer and the transcript follow it at
   // once, and it is saved to Barkpark, so a reload shows it too (loadChat reads it back).
   const [name, setName] = useState(chat.bot)
@@ -687,8 +688,11 @@ function Home({opened, openBox, onReturn, chat, described, previews, previewTime
   }
   const sendAgain = () => {
     const why = () => held('Press Send again after.')
-    if (why()) openBox.current?.box.say(why)
-    else void convo.retry?.().then((stopped) => { if (stopped) openBox.current?.box.say(why) })
+    if (why()) return openBox.current?.box.say(why)
+    // A send as any other: what stood of an earlier one is over, and this is a new message.
+    setFailedLine(null)
+    without.current.clear()
+    void convo.retry?.().then((stopped) => { if (stopped) openBox.current?.box.say(why) })
   }
   // Answers why nothing was sent, if so (the composer then keeps the draft).
   // The message is kept for this bot from here (chat/outbox.ts) until Barkpark has taken it, so it is in no moment in no
@@ -723,7 +727,7 @@ function Home({opened, openBox, onReturn, chat, described, previews, previewTime
   }
   // One try, when no other tab is at the same message.
   const goes = (out: outbox.Out, outgoing: Outgoing[], shown: Shown, failed: (why: string) => void | false) =>
-    outbox.turn(out, sessionId!, (go) => convo.send(out.text, outgoing, (why) => ((without.current = outbox.doubtful(out) ? why : null), failed(why)), out, () => outbox.save(out), go, shown), {other: OTHER_TAB, earlier: EARLIER, blind: UNSEEN_TABS})
+    outbox.turn(out, sessionId!, (go) => convo.send(out.text, outgoing, (why) => (without.current[outbox.doubtful(out) ? 'add' : 'delete'](why), failed(why)), out, () => outbox.save(out), go, shown), {other: OTHER_TAB, earlier: EARLIER, blind: UNSEEN_TABS})
   const sendIt = async (out: outbox.Out, held: Held, told: {why: string}, shown: Shown, stand: () => void): Promise<string | null> => {
     if (!chat.host) return NO_COMPUTER
     const {pictures, files} = held
@@ -1003,7 +1007,7 @@ function Home({opened, openBox, onReturn, chat, described, previews, previewTime
         leaving ? (
           <div className="transcript" />
         ) : chat.host ? (
-          <Transcript bot={name} startedAt={startedAt} bubbles={drawn} working={convo.working} awaited={convo.awaited} error={(convo.error === MAYBE_NOT_GOT ? `${name} was busy and may not have got ${onItsWay ? 'an earlier message' : 'this one'}. Look in the conversation first.` : refusal && without.current === refusal ? outbox.unasked(refusal) : refusal) ?? (stillOut ? STILL_OUT : null) ?? renameNote ?? lineNote ?? voiceNote ?? prefsNote ?? unsavedNote ?? chat.notice ?? offline ?? updateNote} advisory={convo.advisory} picture={convo.picture} ask={convo.ask} onAnswer={convo.answer} onChoose={convo.choose} onRetry={convo.ready && convo.retry && !onItsWay ? sendAgain : undefined} onDismiss={convo.dismiss} onListen={convo.error ? convo.listen : undefined} listening={convo.trying} relistened={convo.relistened} of={{botId: chat.botId, hostId: chat.host.id}} place={sessionId ?? undefined} />
+          <Transcript bot={name} startedAt={startedAt} bubbles={drawn} working={convo.working} awaited={convo.awaited} error={(convo.error === MAYBE_NOT_GOT ? `${name} was busy and may not have got ${onItsWay ? 'an earlier message' : 'this one'}. Look in the conversation first.` : refusal && without.current.has(refusal) ? outbox.unasked(refusal) : refusal) ?? (stillOut ? STILL_OUT : null) ?? renameNote ?? lineNote ?? voiceNote ?? prefsNote ?? unsavedNote ?? chat.notice ?? offline ?? updateNote} advisory={convo.advisory} picture={convo.picture} ask={convo.ask} onAnswer={convo.answer} onChoose={convo.choose} onRetry={convo.ready && convo.retry && !onItsWay ? sendAgain : undefined} onDismiss={convo.dismiss} onListen={convo.error ? convo.listen : undefined} listening={convo.trying} relistened={convo.relistened} of={{botId: chat.botId, hostId: chat.host.id}} place={sessionId ?? undefined} />
         ) : (
           <div className="transcript">
             <p className="chat-note">
