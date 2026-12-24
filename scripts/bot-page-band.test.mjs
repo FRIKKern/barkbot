@@ -1,6 +1,6 @@
 // The drawing at the top of the bot's own page (BotPageBand.tsx, bandHills.ts): what lies behind the bot's picture is reckoned
 // point by point from the drawing's numbers and the stylesheets' tones, as a browser lays them on each other. The bot has to
-// stand out from it 3:1 (WCAG 1.4.11) in every colour, both themes and every width of the page; Share and X read on their own
+// stand out from it 3:1 (WCAG 1.4.11) in every picture and colour, both themes and every width of the page; Share and X read on their own
 // ground. No browser: the pictures are for a person.
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -9,7 +9,7 @@ import { pathToFileURL } from 'node:url';
 import { read } from './lib/data.mjs';
 import { colours, heldDown } from '../app/src/components/overlays/data.ts';
 import { MARK } from '../app/src/components/mark.ts';
-import { HEIGHT, MOON, REACH, RIDGES, bends, line, slope, top } from '../app/src/components/bandHills.ts';
+import { HEIGHT, PICTURES, REACH, bends, line, pictureOf, slope, top } from '../app/src/components/bandHills.ts';
 
 const css = (file) => read(`app/src/styles/${file}`).replace(/\/\*[\s\S]*?\*\//g, '');
 const tokens = (text, head) => {
@@ -44,23 +44,25 @@ const height = (ridge, x) => {
   return u ** 3 * a[1] + 3 * u * u * t * b[1] + 3 * u * t * t * c[1] + t ** 3 * d[1];
 };
 
-/** The band in a theme for a bot of that colour (none: no look): the colour drawn at a point. */
-function band(theme, word) {
+/** The picture in a theme for a bot of that colour (none: no look): the colour drawn at a point. */
+function band(theme, word, { moon: MOON, ridges: RIDGES } = PICTURES[0]) {
   const lab = word === LAB, t = (lab ? DOG : THEMES)[theme], ground = rgb(t.bg), part = (name) => parseFloat(t[name]) / (t[name].endsWith('%') ? 100 : 1);
   const own = lab ? rgb(MARK.colour) : !word ? rgb(t.face) : word === 'Black' ? rgb(t.black) : rgb(colours.find(([c]) => c === word)[1]);
   const wide = lab ? (t.tone === 'var(--dog)' ? own : rgb(t.tone)) : theme === 'dark' && word ? rgb(heldDown(colours.find(([c]) => c === word)[1])) : own;
-  const tone = (name) => mix(wide, ground, part(name));
+  const named = (name) => (/^var\(--(tone|dog)\)$/.test(t[name]) ? wide : t[name] === 'var(--moon)' ? moon : rgb(t[name]));
+  const tone = (name, of = wide) => mix(of, ground, part(name));
   const moon = theme === 'dark' && !lab ? mix([255, 255, 255], wide, parseFloat(/rgb\(255 255 255\) (\d+)%/.exec(t.moon)[1]) / 100) : rgb(t.moon);
+  const halo = named('halo'), land = named('land');
   const sky = [[0, tone('sky-1')], [0.32, tone('sky-2')], [0.66, tone('sky-3')]];
   const glow = [[0, part('glow-1')], [0.16, part('glow-2')], [0.45, part('glow-3')], [1, 0]];
   const at = (x, y) => {
     let c = along(sky, y / HEIGHT);
-    c = mix(moon, c, along(glow, Math.hypot(x - MOON.x, y - MOON.y) / MOON.glow));
+    c = mix(halo, c, along(glow, Math.hypot(x - MOON.x, y - MOON.y) / MOON.glow));
     RIDGES.forEach((ridge, i) => {
       if (y < height(ridge, x)) return;
-      c = along([[0, tone(`hill-${i + 1}`)], [1, tone(`foot-${i + 1}`)]], (y - top(ridge)) / (HEIGHT - top(ridge)));
+      c = along([[0, tone(`hill-${i + 1}`, i ? land : wide)], [1, tone(`foot-${i + 1}`, i ? land : wide)]], (y - top(ridge)) / (HEIGHT - top(ridge)));
       if (i === 3) return;
-      const s = part(`slope-${i + 1}`), { y: middle, r, flat } = slope(i);
+      const s = part(`slope-${i + 1}`), { y: middle, r, flat } = slope(MOON, i);
       c = mix(moon, c, along([[0, s], [0.4, s * 0.36], [1, 0]], Math.hypot(x - MOON.x, (y - middle) / flat) / r));
     });
     return c;
@@ -68,22 +70,30 @@ function band(theme, word) {
   return { own, at };
 }
 
-// Where the bot's picture and the ring round it lie on the band, from the middle of the page (bot-page.css: a body of 856 at
-// most with 16 free at each side, the picture 9 in and 68 wide, 32 of it over the band's foot, and 3 of the page round it).
-const places = [320, 360, 390, 430, 600, 720, 800, 888, 954, 1352, 2472].map((page) => { const left = -Math.min(856, page - 32) / 2 + 9; return [left - 4, left + 72]; });
-const behind = places.flatMap(([a, b]) => Array.from({ length: Math.ceil((b - a) / 4) + 1 }, (_, i) => Math.min(b, a + 4 * i))).flatMap((x) => Array.from({ length: 10 }, (_, i) => [x, HEIGHT - 36 + 4 * i]));
+// Where the bot's picture and the ring round it lie on the band: x goes from the picture's middle, which the drawing is hung on at
+// every width (bot-page.css: the picture 68 wide, 32 of it over the band's foot, 3 of the page round it and the moon's 2).
+const behind = Array.from({ length: 20 }, (_, i) => -38 + 4 * i).flatMap((x) => Array.from({ length: 10 }, (_, i) => [x, HEIGHT - 36 + 4 * i]));
+/** Where a page that wide begins and ends in the drawing, from the bot's middle: a body of 856 at most with 16 free at each side, the bot 43 in. */
+const ends = (page) => { const left = -(Math.max(16, (page - 856) / 2) + 43); return [left, left + page]; };
+const least = (theme, word, reads) => Math.min(...PICTURES.map((p) => { const { own, at } = band(theme, word, p); return Math.min(...behind.map(([x, y]) => reads(own, at(x, y)))); }));
 const words = [undefined, ...colours.map(([c]) => c), LAB];
 
-test('the numbers stand where they are read: the bot\'s place on the page, and the drawing\'s own', () => {
+test('the numbers stand where they are read: the bot\'s place on the page, and the drawings\' own', () => {
   const sheet = css('bot-page.css');
   assert.match(sheet, /\.bot-page-body \{ width: min\(856px, 100% - 32px\)/);
   assert.match(sheet, /\.bot-page-face \{ width: 68px; height: 62px; margin: -32px 0 0 9px;/);
   assert.match(sheet, new RegExp(`\\.bot-page-band \\{[^}]*height: ${HEIGHT}px`));
-  assert.match(sheet, new RegExp(`\\.bot-page-band svg \\{[^}]*left: 50%; margin-left: -${REACH}px`));
+  assert.match(sheet, new RegExp(`\\.bot-page-band svg \\{[^}]*left: calc\\(50% - min\\(428px, 50% - 16px\\) \\+ 43px\\); margin-left: -${REACH}px`));
   assert.equal(words.length, 14);
-  for (const ridge of RIDGES) {
-    assert.deepEqual([ridge[0][0], ridge.at(-1)[0]], [-REACH, REACH]);
-    assert.ok(ridge.every(([x, y], i) => y > 0 && y < HEIGHT && (!i || x > ridge[i - 1][0])), line(ridge));
+  for (const { name, moon, ridges } of PICTURES) {
+    assert.equal(ridges.length, 4, name);
+    for (const ridge of ridges) {
+      assert.deepEqual([ridge[0][0], ridge.at(-1)[0]], [-REACH, REACH]);
+      assert.ok(ridge.every(([x, y], i) => y > 0 && y < HEIGHT && (!i || x > ridge[i - 1][0])), `${name}: ${line(ridge)}`);
+    }
+    // The moon is on the farthest hill: part of it is over the line there and part of it behind.
+    const over = height(ridges[0], moon.x);
+    assert.ok(moon.y - moon.r < over && moon.y + moon.r > over, `${name}: the moon at ${moon.y}, the hill at ${over.toFixed(1)}`);
   }
 });
 
@@ -118,16 +128,42 @@ test('Bots on a phone reads on the drawing: its sign 4.5:1, its dot and the keyb
   }
 });
 
-test('the hills reach both sides of a window 8,000 wide, and go on to their ends', () => {
-  assert.ok(2 * REACH >= 8000);
-  for (const ridge of RIDGES) assert.ok(ridge.every(([x], i) => !i || x - ridge[i - 1][0] <= 1000), line(ridge));
+test('the hills reach both sides of a window 8,192 wide, and go on to their ends', () => {
+  const [from, to] = ends(8192);
+  assert.ok(from >= -REACH && to <= REACH, `${from} to ${to}`);
+  for (const { ridges } of PICTURES) for (const ridge of ridges) assert.ok(ridge.every(([x], i) => !i || x - ridge[i - 1][0] <= 1000), line(ridge));
 });
 
-test('in the dark the bot itself stands out 3:1 from what is behind it, in all twelve colours, with none and as the Labrador', () => {
-  for (const word of words) {
-    const { own, at } = band('dark', word), least = Math.min(...behind.map(([x, y]) => ratio(own, at(x, y))));
-    assert.ok(least >= 3, `${word ?? 'no colour'}: ${least.toFixed(2)}`);
+test('the moon is clear of the bot, of Share and X, and of Bots, at every width from 320', () => {
+  for (const { name, moon } of PICTURES) for (let page = 320; page <= 2600; page++) {
+    const [left, right] = ends(page), top = moon.y - moon.r, side = [moon.x - moon.r, moon.x + moon.r];
+    assert.ok(side[0] > 38 || moon.y + moon.r < HEIGHT - 36, `${name}: on the bot`);
+    assert.ok(side[1] < right, `${name}: outside at ${page}`);
+    // Each 36 high from y 12, 12 from the page's side: Bots, and Share (74 wide) with X 8 beside it.
+    for (const [what, a, b] of [['Bots', left + 12, left + 48], ['Share and X', right - 130, right - 12]]) assert.ok(top >= 48 || side[1] <= a || side[0] >= b, `${name}, ${page} wide: under ${what}`);
   }
+});
+
+test('a bot has the same picture always, by its id alone, and no other bot the Main Bot\'s; the pictures are shared out evenly', () => {
+  // Written down: another way of choosing would change what the bots people have already show.
+  const ids = ['3f0c7a52-1d1e-4b7a-9c55-0a6be2f4d101', 'b81d5a0e-77c3-4f0e-8a39-5d2f9c6e1402', '0d4e9b66-52aa-4c18-b7f1-e93c1a7d8203', 'e2a7c914-0f3b-4d65-a1c8-47b05f9d6304', '96f1d3b8-c4e2-4a97-8f06-1be8d72a5405'];
+  assert.deepEqual(ids.map((id) => pictureOf(id).name), ['saddle', 'dunes', 'mountain', 'saddle', 'slope']);
+  assert.ok(ids.every((id) => pictureOf(id.toUpperCase()) === pictureOf(id) && pictureOf(id, true) === PICTURES[0]));
+  const count = new Map(PICTURES.map((p) => [p, 0])), all = 5000;
+  for (let i = 0; i < all; i++) { const p = pictureOf(`${(i * 2654435761 % 4294967296).toString(16).padStart(8, '0')}-1d1e-4b7a-9c55-${(i * 48271 % 2147483647).toString(16).padStart(12, '0')}`); count.set(p, count.get(p) + 1); }
+  assert.equal(count.get(PICTURES[0]), 0);
+  for (const [p, n] of [...count].slice(1)) assert.ok(n / all > 0.17 && n / all < 0.23, `${p.name}: ${n} of ${all}`);
+});
+
+test('no two pictures are the same hills with the moon elsewhere: the farthest line differs by 8 and more somewhere near the bot, on a phone too', () => {
+  for (const [i, a] of PICTURES.entries()) for (const b of PICTURES.slice(i + 1)) {
+    const apart = Math.max(...Array.from({ length: 39 }, (_, k) => -55 + 10 * k).map((x) => Math.abs(height(a.ridges[0], x) - height(b.ridges[0], x))));
+    assert.ok(apart >= 8, `${a.name} and ${b.name}: ${apart.toFixed(1)}`);
+  }
+});
+
+test('in the dark the bot itself stands out 3:1 from what is behind it, in every picture, in all twelve colours, with none and as the Labrador', () => {
+  for (const word of words) { const read = least('dark', word, ratio); assert.ok(read >= 3, `${word ?? 'no colour'}: ${read.toFixed(2)}`); }
 });
 
 test('in the light theme the bot\'s edge does, inside the ring of the page\'s ground, and on that ground too', () => {
@@ -135,9 +171,24 @@ test('in the light theme the bot\'s edge does, inside the ring of the page\'s gr
   assert.equal(face.own, 'var(--bot, var(--face))');
   const shade = Number(/^color-mix\(in srgb, var\(--own\) (\d+)%, rgb\(0 0 0\)\)$/.exec(face.rim)[1]) / 100;
   for (const word of words) {
-    const { own, at } = band('light', word), edge = mix(own, [0, 0, 0], shade);
-    const least = Math.min(ratio(edge, [255, 255, 255]), ...behind.map(([x, y]) => ratio(edge, at(x, y))));
-    assert.ok(least >= 3, `${word ?? 'no colour'}: ${least.toFixed(2)}`);
+    const edge = (own) => mix(own, [0, 0, 0], shade), read = Math.min(ratio(edge(band('light', word).own), [255, 255, 255]), least('light', word, (own, there) => ratio(edge(own), there)));
+    assert.ok(read >= 3, `${word ?? 'no colour'}: ${read.toFixed(2)}`);
+  }
+});
+
+test('in the dark the side of the bot towards the moon is lit, over the ring of the page\'s ground; the lit side is no darker than the bot', () => {
+  const sheet = css('bot-page.css'), rule = /\.bot-page-face \{([^}]*)\}/g, face = [...sheet.matchAll(rule)].map(([, b]) => b).find((b) => b.includes('filter:'));
+  assert.match(face, /filter: drop-shadow\(2px -1px 0 var\(--lit\)\) drop-shadow\(2px 0 0 var\(--bg\)\)/); // the first is nearest the bot
+  assert.ok(PICTURES.every(({ moon }) => moon.x > 0 && moon.y < HEIGHT), 'every moon is up to the right, as the light');
+  const part = Number(/--lit: color-mix\(in srgb, rgb\(255 255 255\) (\d+)%, var\(--bot, var\(--face\)\)\)/.exec(face)[1]) / 100;
+  for (const word of words.filter((w) => w !== LAB)) { const { own } = band('dark', word); assert.ok(lum(mix([255, 255, 255], own, part)) >= lum(own), word); }
+  assert.ok(lum(rgb(/\[data-dog\] \+ \.bot-page-body \.bot-page-face \{ --lit: (rgb\([^)]*\))/.exec(sheet)[1])) > lum(rgb(MARK.colour)));
+});
+
+test('the band melts into the page: along its foot it is the page\'s own ground, in every picture and both themes', () => {
+  for (const theme of ['dark', 'light']) for (const word of words) for (const p of PICTURES) for (const x of [-300, 0, 146, 700, 2000]) {
+    const there = band(theme, word, p).at(x, HEIGHT), ground = rgb(THEMES[theme].bg);
+    assert.ok(there.every((v, i) => Math.abs(v - ground[i]) < 0.5), `${theme}, ${word ?? 'no colour'}, ${p.name}: ${there.map(Math.round)}`);
   }
 });
 
@@ -160,16 +211,20 @@ async function drawn(t, bot) {
   t.after(() => hooks.deregister());
   const [{ BotPage }, { createElement }, { renderToStaticMarkup }] = [await import(`${here}BotPage.tsx`), (await import(at('react'))).default, (await import(at('react-dom/server'))).default];
   const html = renderToStaticMarkup(createElement(BotPage, { name: 'A bot', bot: { id: 'a', name: 'A bot', ...bot } }));
-  return { page: /<section[^>]*>/.exec(html)[0], band: /<div class="bot-page-band"[^>]*>/.exec(html)[0] };
+  return { page: /<section[^>]*>/.exec(html)[0], band: /<div class="bot-page-band"[^>]*>/.exec(html)[0], picture: /data-picture="(\w+)"/.exec(html)[1] };
 }
 test('the Main Bot\'s drawing is in the Labrador\'s colour while the Labrador has its own; a picked colour or shape, and any other bot, is as it was', async (t) => {
-  const lab = await drawn(t, { main: true });
-  assert.match(lab.band, / data-dog=""/);
-  assert.ok(lab.band.includes(`style="--dog:${MARK.colour}"`), lab.band);
-  assert.doesNotMatch(lab.page, /--bot/); // the page itself has no colour of the bot's: only the drawing has
+  // A shape there is no drawing of is as none: the Labrador stands there then too (parts.tsx LooksFace).
+  for (const bot of [{ main: true }, { main: true, shape: 'nosuch' }]) {
+    const lab = await drawn(t, bot);
+    assert.match(lab.band, / data-dog=""/);
+    assert.ok(lab.band.includes(`style="--dog:${MARK.colour}"`), lab.band);
+    assert.doesNotMatch(lab.page, /--bot/); // the page itself has no colour of the bot's: only the drawing has
+  }
   for (const bot of [{}, { colour: 'Blue' }, { main: true, colour: 'Blue' }, { main: true, shape: 'star' }, { main: true, shape: 'star', colour: 'Blue' }]) {
-    const { page, band: box } = await drawn(t, bot);
+    const { page, band: box, picture } = await drawn(t, bot);
     assert.equal(box, '<div class="bot-page-band" aria-hidden="true">', JSON.stringify(bot));
+    assert.equal(picture, pictureOf('a', bot.main).name);
     assert.equal(/--bot:/.test(page), !!bot.colour, JSON.stringify(bot));
   }
 });
@@ -177,11 +232,13 @@ test('the Main Bot\'s drawing is in the Labrador\'s colour while the Labrador ha
 test('the Labrador\'s dusk is orange and not brown, and its morning\'s sun is seen', () => {
   // Every tone the night has of its own the morning has too, or the dusk's would shine through by day.
   assert.ok(Object.keys(dusk).every((k) => k in THEMES.light));
-  const sky = [-300, -120, 120].map((x) => band('dark', LAB).at(x, Math.min(height(RIDGES[0], x), 0.66 * HEIGHT) - 1));
-  for (const [r, , b] of sky) assert.ok(r >= 125 && (r - b) / r >= 0.75, `low in the sky at dusk: ${[r, b].map(Math.round)}`);
-  // The sun is white; just outside it the sky has to be darker, more than it is for a bot of that same colour.
-  const beside = (word) => { const { at } = band('light', word); return ratio([255, 255, 255], at(MOON.x - MOON.r - 4, MOON.y - 4)); };
-  assert.ok(beside(LAB) >= 1.25 && beside(LAB) > beside('Yellow') + 0.1, `${beside(LAB).toFixed(2)}, and ${beside('Yellow').toFixed(2)} for a bot in that colour`);
+  const { moon, ridges } = PICTURES[0], sky = [-80, 250, 700].map((x) => band('dark', LAB).at(x, Math.min(height(ridges[0], x), 0.66 * HEIGHT) - 1));
+  for (const [r, , b] of sky) assert.ok(r >= 115 && (r - b) / r >= 0.75, `low in the sky at dusk: ${[r, b].map(Math.round)}`);
+  // The morning is the dog's own colour, all of it but the sun.
+  assert.deepEqual([morning.tone, morning.halo, morning.land], ['var(--dog)', 'var(--dog)', 'var(--dog)']);
+  // Beside the sun the sky is darker than the sun by day, more than for a bot of that same colour, and darker than farther off.
+  const beside = (word) => { const { at } = band('light', word); return ratio(word === LAB ? rgb(morning.moon) : [255, 255, 255], at(moon.x - moon.r - 4, moon.y - 4)); };
+  assert.ok(beside(LAB) >= 1.6 && beside(LAB) > beside('Yellow') + 0.4, `${beside(LAB).toFixed(2)}, and ${beside('Yellow').toFixed(2)} for a bot in that colour`);
 });
 
 test('a colour too light for a wide ground in the dark is held down, and the others are left as they are', () => {

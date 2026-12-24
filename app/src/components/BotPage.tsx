@@ -15,6 +15,7 @@ import {Face} from './parts'
 import {Tooltip, useHover} from './tips'
 import {colourFill, heldDown, shapes} from './overlays/data'
 import {BotPageBand} from './BotPageBand'
+import {pictureOf} from './bandHills'
 import {MARK} from './mark'
 
 const TABS = ['General', 'Knowledge'] as const
@@ -74,7 +75,7 @@ export function BotPage({bot, name, bots, onLine, lineNote, said, shareRef, onSh
             {said}
           </span>
         </div>
-        <BotPageBand dog={dog} />
+        <BotPageBand picture={pictureOf(bot.id, bot.main)} dog={dog} />
         <div className="bot-page-body">
           <div className="bot-page-face" aria-hidden="true" style={{'--dog': colour ?? MARK.colour} as CSSProperties}>
             {/* The plain square leans, so it is drawn smaller than the box it fills; a picture fills it. */}
