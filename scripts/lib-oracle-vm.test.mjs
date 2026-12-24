@@ -21,7 +21,20 @@ function workspace(t) {
   t.after(() => rmSync(dir, { recursive: true, force: true }));
   return dir;
 }
+// On a busy machine a program can take far longer than 5 s to start. One that is ended for its time gave no answer, and says so.
+const RUN_MS = 120_000;
+function start(what, program, args, options, ms = RUN_MS) {
+  const result = spawnSync(program, args, { encoding: 'utf8', timeout: ms, ...options });
+  if (result.error?.code === 'ETIMEDOUT') assert.fail(`${what} ran out of time: it was not done after ${ms / 1000} s, so this says nothing about its answer (a busy machine?)`);
+  assert.ifError(result.error);
+  assert.equal(result.signal, null);
+  return result;
+}
 const script = (file, lines) => writeFileSync(file, ['#!/bin/sh', 'set -eu', ...lines, ''].join('\n'), { mode: 0o755 });
+
+test('a program that is ended for its time says so, and is not taken for a wrong answer', () => {
+  assert.throws(() => start('slow', process.execPath, ['-e', 'setInterval(() => {}, 1000)'], {}, 300), /^AssertionError.*: slow ran out of time: it was not done after 0\.3 s/);
+});
 
 const target = { type: 'page', url: 'about:blank', webSocketDebuggerUrl: 'ws://127.0.0.1:9222/devtools/page/fixture' };
 test('CDP discovery accepts a page and reports HTTP, JSON and connection failures', async (t) => {
@@ -270,8 +283,8 @@ test('board CLI refuses malformed or duplicate data and replaces a valid snapsho
   const board = join(dir, 'parity', 'board.json');
   writeFileSync(board, 'prior snapshot');
   script(join(dir, 'bin', 'bp'), ['printf "%s\\n" "$BOARD_FIXTURE"']);
-  const run = (payload) => spawnSync(process.execPath, [join(dir, 'scripts', 'board.mjs')], {
-    env: { PATH: join(dir, 'bin'), BOARD_FIXTURE: payload }, encoding: 'utf8', timeout: 5000,
+  const run = (payload) => start('board.mjs', process.execPath, [join(dir, 'scripts', 'board.mjs')], {
+    env: { PATH: join(dir, 'bin'), BOARD_FIXTURE: payload },
   });
   const row = { title: 'BarkBot S2 test', doc_id: 'task-2', lifecycle_status: 'open' };
   for (const [payload, error] of [
@@ -313,8 +326,8 @@ const gatePreload = `data:text/javascript,${encodeURIComponent(`
 // A private cache: Gate A makes .cache/gate-chrome-<port> and deletes it on exit, so a run against the repo's
 // .cache would take a real profile on that port with it (and race no-browser.test.mjs).
 function gate(t, file, ...args) {
-  return spawnSync(process.execPath, ['--import', gatePreload, source(file), ...args], {
-    env: { ...process.env, BARKBOT_TEST_CACHE_DIR: workspace(t) }, encoding: 'utf8', timeout: 5000,
+  return start(file, process.execPath, ['--import', gatePreload, source(file), ...args], {
+    env: { ...process.env, BARKBOT_TEST_CACHE_DIR: workspace(t) },
   });
 }
 
@@ -345,9 +358,9 @@ function vmFixture(t, enroll) {
     ...enroll,
   ]);
   script(join(bin, 'claude'), ['pwd > "$VM_FIXTURE/claude"']);
-  const run = () => spawnSync('/bin/bash', [source('vm/barkbot-owner-setup')], {
+  const run = () => start('barkbot-owner-setup', '/bin/bash', [source('vm/barkbot-owner-setup')], {
     env: { HOME: home, PATH: `${bin}:/usr/bin:/bin`, VM_FIXTURE: dir },
-    input: '  fixture-code \t\r\n', encoding: 'utf8', timeout: 5000,
+    input: '  fixture-code \t\r\n',
   });
   return { dir, home, run };
 }
