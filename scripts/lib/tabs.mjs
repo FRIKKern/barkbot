@@ -104,7 +104,7 @@ const transport = (by, open) => ({events: () => '/e', upload: async () => { awai
     if (a.s === 409) return {failed: 'The model was not confirmed.', kept: true, key}
     if (a.s === 429) return {failed: 'rate limit exceeded', kept: true, ...(key !== key0 && {key})}
     if (a.s === 502) return {unsure: '502', again: 'safe', key}
-    return {failed: 'This message was not sent (runtime unavailable).', ...(key !== key0 && {key})} } }})
+    return {failed: 'This message was not sent (runtime unavailable). Send it again when the computer is reachable.', ...(key !== key0 && {key})} } }})
 export const reset = () => { for (const t of W.tabs) t.open = false; W.dbs = {}; W.disk = {}; W.locks.clear(); W.pages.clear(); W.idbMode = () => 'ok'; W.lag.clear(); W.quota = () => false; W.late = null; W.nolocks = false; server.ms = server.slow = 0; Object.assign(server, {ran: [], asked: [], idem: new Map(), next: [], up: 0}) }
 export const EARLIER = `An earlier try had no answer, so ${NOANS}`
 /** A tab, as routes/index.tsx and Composer.tsx use the modules: one box. */

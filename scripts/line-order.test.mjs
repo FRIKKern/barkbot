@@ -1,11 +1,12 @@
 // The line over the message box, where two or more things are to be said at once (app/src/chat/outbox.ts): every reason stays, nothing is said twice, and
 // the order is the same: what became of these words and why, what was not kept, what other tabs did, and last to look in the conversation.
 import assert from 'node:assert/strict';
+import {readdirSync, readFileSync} from 'node:fs';
 import {test} from 'node:test';
 import {W, tab, writer, sleep, tick, reset, close} from './lib/tabs.mjs';
 
 const {o, conv} = await tab();
-const NOT = 'This message was not sent (runtime unavailable).', SLOW = 'This message was not sent: its conversation did not open in time.', AGAIN = 'Send it again.';
+const NOT = 'This message was not sent (runtime unavailable).', SLOW = 'This message was not sent: its conversation did not open in time.', AGAIN = 'Send it again.', WHEN = 'Send it again when the computer is reachable.';
 const NONE = 'This message had no answer from Barkpark, so it may have been sent', EARLIER = 'An earlier try had no answer, so it may have been sent';
 const LOOK = ': look in the conversation before sending it again.', SAFE = ', but sending it again is safe: it will not go twice.';
 const OTHER = 'Some of this was written in another tab.', LATER = 'A later version of this was sent.', FIRST = 'Look in the conversation before sending it.', THEN = 'Look in the conversation before sending it again.';
@@ -17,6 +18,11 @@ const PAIRS = [
   ['not sent, may have gone', o.asOne([NOT, `${EARLIER}${LOOK}`]), `${NOT} ${EARLIER}${LOOK}`],
   ['not sent: send again, may have gone', o.asOne([`${SLOW} ${AGAIN}`, `${EARLIER}${LOOK}`]), `${SLOW} ${EARLIER}${LOOK}`],
   ['not sent, again is safe', o.asOne([NOT, `${NONE}${SAFE}`]), `${NOT} ${NONE}${SAFE}`],
+  ['not sent: when it can be reached, may have gone', o.asOne([`${NOT} ${WHEN}`, `${EARLIER}${LOOK}`]), `${NOT} ${EARLIER}${LOOK}`],
+  ['not sent: when it can be reached, a later version', both(`${NOT} ${WHEN}`, o.LATER), `${NOT} ${LATER} ${FIRST}`],
+  ['a reason with no full stop, may have gone', o.asOne(['rate limit exceeded', `${EARLIER}${LOOK}`]), `rate limit exceeded. ${EARLIER}${LOOK}`],
+  ['a reason with no full stop, a later version', both('rate limit exceeded', o.LATER), `rate limit exceeded. ${LATER} ${FIRST}`],
+  ['a reason with no full stop, alone', o.asOne(['rate limit exceeded']), 'rate limit exceeded'],
   ['not sent, a later version', both(NOT, o.LATER), `${NOT} ${LATER} ${FIRST}`],
   ['not sent: send again, a later version', both(`${SLOW} ${AGAIN}`, o.LATER), `${SLOW} ${LATER} ${FIRST}`],
   ['not sent, another tab', both(NOT, o.OTHER_TABS), `${NOT} ${OTHER}`],
@@ -24,6 +30,7 @@ const PAIRS = [
   ['not sent, files', o.asOne([NOT, FILES]), `${NOT} ${FILES}`],
   ['two reasons', o.asOne([NOT, `${SLOW} ${AGAIN}`, NOT]), `${NOT} ${SLOW} ${AGAIN}`],
   ['may have gone, again is safe', o.asOne([`${EARLIER}${LOOK}`, `${NONE}${SAFE}`]), `${EARLIER}${LOOK}`],
+  ['again is safe, may have gone', o.asOne([`${NONE}${SAFE}`, `${EARLIER}${LOOK}`]), `${EARLIER}${LOOK}`],
   ['may have gone, a later version', both(`${NONE}${LOOK}`, o.LATER), `${NONE}. ${LATER} ${FIRST}`],
   ['may have gone, another tab', both(`${NONE}${LOOK}`, o.OTHER_TABS), `${NONE}. ${OTHER} ${THEN}`],
   ['may have gone, files', o.asOne([`${NONE}${LOOK}`, FILES]), `${NONE}. ${FILES} ${THEN}`],
@@ -45,6 +52,27 @@ for (const [what, got, line] of PAIRS) test(`${what}: "${line}"`, () => {
   assert.doesNotMatch(own, /another tab|later version/);
   assert.equal(times(own, 'ook in the conversation'), /may have been sent[.:]/.test(line) ? 1 : 0, own);
   assert.equal(o.asWritten(own), own);
+});
+// Every line of the app that says that something was not sent, as it stands in the source: a reason, one sentence, and after it only what ADVICE knows.
+const files = (dir) => readdirSync(dir, {withFileTypes: true}).flatMap((f) => (f.isDirectory() ? files(new URL(`${f.name}/`, dir)) : /\.tsx?$/.test(f.name) ? [new URL(f.name, dir)] : []));
+const strings = (source) => [...source.matchAll(/\/\*[^]*?\*\/|(?<![:'"`\w])\/\/[^\n]*|'((?:[^'\\\n]|\\.)*)'|"((?:[^"\\\n]|\\.)*)"|`((?:[^`\\]|\\.)*)`/g)].flatMap(([, a, b, c]) => a ?? b ?? c ?? []).map((x) => x.replace(/\\(.)/g, '$1'));
+const without = (line) => o.ADVICE.reduce((l, [advice]) => l.replaceAll(advice, ''), line).trim();
+const asks = (line) => /\b(send|sending|resend|enter|try|retry)\b[^.]*\b(again|once more|now|anew)\b|\bresend\b|\bsend\b[^.]*\balone\b/i.test(without(line));
+const UNSENT = /not sent|nothing was sent|not gone yet|nothing was done with it|not taken|cannot take/, DOUBT = '${MAY_HAVE_GONE}';
+/** What is wrong with a line that says that something was not sent, or null. */
+const wrong = (line) => (line.includes(DOUBT) ? null : asks(line) ? 'asks to send again' : /[.!?] +\S/.test(without(line).replace(/\$\{(?:[^{}]|\{[^}]*\})*\}/g, 'x').replace(/\([^)]*\)/g, '')) ? 'says more than its reason' : null);
+const LINES = files(new URL('../app/src/', import.meta.url)).flatMap((f) => strings(readFileSync(f, 'utf8'))).filter((l) => UNSENT.test(l) && / /.test(l));
+test('no line of the app that says that something was not sent has an advice that is not known', () => {
+  assert.ok(LINES.length >= 14, `${LINES.length} found`);
+  for (const l of LINES) assert.equal(wrong(l), null, l);
+  for (const [advice] of o.ADVICE) assert.ok(LINES.some((l) => l.includes(advice)), `no line says: ${advice}`);
+  // Controls: a new one is found, whatever its words.
+  for (const more of ['Send it again tomorrow.', 'Wait a little, then send it once more.', 'Press Enter now.', 'Have another go.']) assert.ok(wrong(`This message was not sent: \${why}. ${more}`), more);
+});
+test('each of them, beside «look in the conversation»: its reason stays, and nothing asks to send again', () => {
+  for (const l of LINES.filter((x) => !x.includes(DOUBT))) for (const got of [both(l, o.LATER), o.asOne([l, `${EARLIER}${LOOK}`]), o.asOne([`${EARLIER}${LOOK}`, l]), o.doubted({doubt: true}, l, `${EARLIER}${LOOK}`, (x) => x)]) {
+    assert.ok(got.startsWith(without(l)), got); assert.ok(!o.ADVICE.some(([advice]) => got.includes(advice)), got); assert.equal(times(got, 'ook in the conversation'), 1, got);
+  }
 });
 test('the words of the page itself are those of this table', () => {
   assert.deepEqual([conv.NO_ANSWER, conv.NO_ANSWER_SAFE, o.missing(['one.txt', 'two.txt'])], [`${NONE}${LOOK}`, `${NONE}${SAFE}`, ` ${FILES}`]);
@@ -73,7 +101,7 @@ for (const [end, own] of [['refuse', NOT], ['lost', `${NONE}.`], ['500', `${NONE
 test('two that come together, one with only a word of another tab: why the other was not sent stays', () => {
   const left = (id, text, line) => ({out: {id, text, items: [], at: 1}, held: {id, text, pictures: [], files: []}, line, whole: true, from: id});
   const join = (...lines) => o.join(lines.map((l, i) => left(`${i}`, `words ${i}`, l)), o.EMPTY, (l) => o.asWritten(conv.besideOthers(l))).line;
-  assert.equal(join(OTHER, NOT), NOT); assert.equal(join(NOT, OTHER), NOT);
+  assert.equal(join(OTHER, `${NOT} ${WHEN}`), `${NOT} ${WHEN}`); assert.equal(join(`${NOT} ${WHEN}`, `${NONE}${LOOK}`), `${NOT} ${NONE}${LOOK}`); assert.equal(join(NOT, OTHER), NOT);
   assert.equal(join(NOT, `${NONE}${SAFE}`), `${NOT} ${NONE}${LOOK}`);
   assert.equal(join(`${NONE}${LOOK}`, `${NOT} ${FILES}`), `${NOT} ${NONE}. ${FILES} ${THEN}`);
 });

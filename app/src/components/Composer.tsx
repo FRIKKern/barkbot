@@ -14,7 +14,7 @@ import {finding, toFind} from './toFind'
 import {addSent, sentList} from '../chat/sent-history'
 import {dictated} from '../chat/dictation-words'
 import {hush} from '../chat/speak'
-import {asOne, hadOf, holds, mayHaveGone, newId, next, type Draft, type Had, type Held, type Piece} from '../chat/outbox'
+import {asOne, withTabs, hadOf, holds, mayHaveGone, newId, next, type Draft, type Had, type Held, type Piece} from '../chat/outbox'
 
 export type {Picture, WaitingFile} from './Attachments'
 const PICTURE_TYPES = ['image/png', 'image/jpeg', 'image/gif', 'image/webp']
@@ -370,7 +370,7 @@ export function Composer({placeholder, onSend, disabled, waits, wordsOnly, lost,
     if (!el || !restored.draft) return
     // What stands there now is one draft, with a line of its own: it is said as it is till that is changed.
     const saySo = (text: string) => {
-      const still = saying.current, line = restored.line && asOne([restored.line, still && (beside?.(still) ?? still)])
+      const still = saying.current, both = restored.line && asOne([restored.line, still]), line = both && withTabs(beside?.(both) ?? both, [restored.line])
       if (line) say(line, comes(newId(), text, nextPictures, nextFiles).id)
     }
     // Each message in it keeps its time, so one that comes back later stands where it was sent, before what was typed since.

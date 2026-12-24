@@ -596,3 +596,11 @@ test('not sent, and those very words may have gone before: it is not said to sen
   await h.again({id: 'later', draft: text, line: `${SLOW} Send it again.`});
   assert.equal(h.line(), `${SLOW} ${EARLIER}`);
 });
+test('words typed before the kept draft is drawn: together they are a new message, so it is not said that sending it again is safe', async (t) => {
+  for (const [line, want] of [[SAFE, LOOK], [`${SAFE} ${OTHER}`, `This message had no answer from Barkpark, so it may have been sent. ${OTHER} Look in the conversation before sending it again.`]]) {
+    const h = await open(t);
+    await h.type('typed'); await h.restore({id: 'kept', draft: 'kept', line, pieces: [{text: 'kept', items: []}]});
+    assert.deepEqual([words(h.editor.innerText), h.line()], [['kept', 'typed'], want]);
+    await h.close();
+  }
+});

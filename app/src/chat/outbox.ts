@@ -342,7 +342,7 @@ const put = (o: Out, state: 'box' | 'back', line: string, apart?: boolean) => {
 }
 /** Why a message did not go this time, and that an earlier try of it may have (`earlier`), if so; also when why is said elsewhere ('').
  *  Its own key finds out nothing of a `doubt`, so beside one no line says that again is safe. */
-export const doubted = (o: Out, why: string | null, earlier: string, beside: Lines['beside']) => (why === null || (!o.doubt && !doubts(o.sends ?? []).length) ? why : mayHaveGone(why) ? (o.doubt ? beside(why) : why) : asWritten(`${why} ${earlier}`))
+export const doubted = (o: Out, why: string | null, earlier: string, beside: Lines['beside']) => (why === null || (!o.doubt && !doubts(o.sends ?? []).length) ? why : mayHaveGone(why) ? (o.doubt ? beside(why) : why) : asOne([why, earlier])!)
 /** Not sent: it is in a box of this page again (`apart`: the picture viewer's), with this line. */
 export const box = (o: Out, line: string, apart = false) => put(o, 'box', line, apart || undefined)
 /** Not sent, and its box is gone: it waits for its bot to be opened. */
@@ -450,11 +450,26 @@ const MAY = 'may have been sent.', LOOK = 'ook in the conversation before sendin
 // One order for all that a line says: what became of these words, and why; what was not kept; what other tabs did; and last, once, to look in the
 // conversation. `its`: the line with only the first two, and no word of looking. That it is to be sent again is not said beside that it is to be looked for.
 const its = (line: string) => [LATER, SENT_TOO, OTHER_TABS].reduce((l, x) => l.replaceAll(x, ''), line).replaceAll(`: l${LOOK}`, '.').replaceAll(`L${LOOK}`, '').replace(/ {2,}/g, ' ').trim()
-const noAgain = (line: string) => line.replace(/ Send it again(?: when you are back)?\./g, '')
+/** All that a line of the app may ask its person to do with words that did not go, and what is left of that beside «look in the conversation», where they may go
+ *  twice. A line with an advice that is not here is found by its test (line-order.test.mjs). */
+export const ADVICE: [advice: string, left: string][] = [
+  ['Send it again.', ''],
+  ['Send it again when you are back.', ''],
+  ['Send it again when the computer is reachable.', ''],
+  ['Press Enter again when it has.', ''],
+  ['Enroll one, then send it again.', 'Enroll one.'],
+  ['Listen again or reload the page, then send it again.', 'Listen again or reload the page.'],
+  ['A bot in its own folder needs a newer chat host: update barkpark-chat-host, then send again.', 'A bot in its own folder needs a newer chat host: update barkpark-chat-host.'],
+  ['Update its chat host, or send the words alone.', 'Update its chat host.'],
+  ['Reload to try again.', 'Reload the page.'],
+]
+const noAgain = (line: string) => ADVICE.reduce((l, [advice, left]) => l.replaceAll(` ${advice}`, left && ` ${left}`), line)
+/** One after the other, also a reason of Barkpark's that has no full stop. */
+const run = (all: (string | false | undefined)[]) => all.filter((x) => !!x).map((x, i, {length}) => (i < length - 1 && !/[.!?…]$/.test(x as string) ? `${x}.` : x)).join(' ')
 function inOrder(line: string, others: boolean, last?: string): string {
   const all = last ? line.replace(SAFE, MAY) : line, look = last ?? (all.includes(MAY) ? `L${LOOK}` : ''), own = look ? noAgain(all) : all
   if (!last && !others && own.endsWith(MAY)) return `${own.slice(0, -1)}: l${LOOK}`
-  return [own, others && OTHER_TABS, look].filter(Boolean).join(' ')
+  return run([own, others && OTHER_TABS, look])
 }
 /** A line without what is said of other tabs' words: that is so till its person writes. */
 export const asWritten = (line: string) => inOrder(its(line), false)
@@ -464,8 +479,8 @@ export const withTabs = (line: string | undefined, lines: (string | undefined)[]
 export function asOne(lines: (string | false | null | undefined)[]): string | undefined {
   const all = lines.filter((l) => !!l) as string[], parts = all.map((l) => its(l).split(NOT_KEPT).map((x) => x.trim()))
   const once = (some: (string | undefined)[]) => [...new Set(some)].filter((x) => !!x) as string[]
-  const may = parts.map(([why]) => why).find(mayHaveGone), whys = once(parts.map(([why]) => (may ? noAgain(why) : why))).filter((x) => !mayHaveGone(x) && !may?.includes(x))
-  return withTabs([...whys, may].filter(Boolean).join(' ') + missing(once(parts.map(([, names]) => names?.replace(/\.$/, '')))), all)
+  const doubt = parts.map(([why]) => why).filter(mayHaveGone), may = doubt.find((x) => x.includes(MAY)) ?? doubt[0], whys = once(parts.map(([why]) => (may ? noAgain(why) : why))).filter((x) => !mayHaveGone(x) && !may?.includes(x))
+  return withTabs(run([...whys, may, missing(once(parts.map(([, names]) => names?.replace(/\.$/, '')))).trim()]), all)
 }
 /** The line of a draft or message of which another tab had a later version. */
 export const olderLine = (line: string | undefined, how?: 'sent' | 'emptied' | 'gone') => withTabs(line, [line, how === 'sent' ? LATER : how === 'emptied' ? OTHER_TABS : ''])
@@ -522,7 +537,7 @@ export async function left(botId: string, session: string | null, lines: Lines, 
     mine.out.sends = sends
     mayBe(mine.out, held, line)
     says(mine, line)
-    return {out: mine.out, held, whole, line: olderLine((whole ? line : besides(line)) + lost, saidOf(botId, out.id, out.id)) ?? '', from}
+    return {out: mine.out, held, whole, line: olderLine(asOne([whole ? line : besides(line), lost]), saidOf(botId, out.id, out.id)) ?? '', from}
   }))
 }
 
