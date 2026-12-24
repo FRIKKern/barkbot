@@ -535,3 +535,25 @@ test('the bot may have got one; Send again, and the bot begins to work as it is 
   await h.turn('idle'); await h.pass(4000);
   await h.enter('two'); h.posts.at(-1).ok(refused); await h.see(); assert.equal(told(h), refused.failed);
 });
+
+// ── Either Send again, with no answer: its words are in no box, so nothing sends them again under their key ──
+const AGAINS = [['the bot may have got one', maybeGot], ['its run failed', (h) => runFails(h, 'one')]];
+for (const [first, begin] of AGAINS) {
+  for (const [what, lose] of [['no sure answer', (p) => p.ok(unsure)], ['its answer lost', (p) => p.lost()]]) test(`${first}; Send again, ${what}: the conversation says to look first, from the first drawing on, never that again is safe; the same words written once more go under another key`, async (t) => {
+    const h = await open(t), seen = new Set();
+    await begin(h); await pressed(h); const {key} = h.posts.at(-1);
+    lose(h.posts.at(-1));
+    for (let i = 0; i < 6; i++) seen.add((await h.see()).part('Transcript').error);
+    assert.deepEqual([...seen].filter(Boolean), [named('NO_ANSWER')]);
+    assert.deepEqual([h.box(), h.mine(), h.transcript().onRetry], ['', ['one'], undefined], 'not in the box, and no Send again');
+    await away(h); await back(h); assert.equal(told(h), named('NO_ANSWER'), 'also after a drop');
+    assert.equal(await h.enter('one'), true); assert.notEqual(h.posts.at(-1).key, key);
+  });
+  test(`${first}; Send again has no sure answer, and then a message from the box has none: over the box again is safe, and is, under its key`, async (t) => {
+    const h = await open(t);
+    await begin(h); await pressed(h); h.posts.at(-1).ok(unsure); await h.see();
+    await h.enter('two'); h.posts.at(-1).ok(unsure); await h.see();
+    assert.deepEqual([h.box(), h.line()], ['two', named('NO_ANSWER_SAFE')]);
+    const {key} = h.posts.at(-1); await h.enter('two'); assert.equal(h.posts.at(-1).key, key);
+  });
+}
