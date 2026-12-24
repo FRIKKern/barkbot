@@ -118,7 +118,7 @@ export async function keepWaiting(botId: string, pictures: Picture[], files: Wai
 }
 
 /** These are in no tab's box any more (own-draft.ts settle). */
-export async function letGoOf(botId: string, ids: string[]) {
+export async function letGoOf(botId: string, ids: string[]): Promise<boolean> {
   const not = <T extends {id?: string; loose?: true}>(all: T[]) => all.filter((x) => x.loose || !ids.includes(x.id ?? ''))
   let any = false
   const ok = await change(async (s) => {
@@ -127,6 +127,7 @@ export async function letGoOf(botId: string, ids: string[]) {
     put(s, botId, rest)
   })
   if (ok) markWaiting(botId, any)
+  return ok
 }
 
 // The same for a message on its way (outbox.ts), by its own id, never a bot's.
