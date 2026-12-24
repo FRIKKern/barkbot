@@ -46,6 +46,9 @@ const PASTED = 'The pasted text waits as a file'
 // A long paste into a box already holding four cannot wait as a file: it goes in as words instead.
 const PASTED_WORDS = 'The pasted text went in as words, as the message holds four pictures and files already'
 
+// A picture pasted before the page was live, whose bytes the page cannot read (one of another site).
+const PICTURE_UNREAD = 'The pasted picture could not be read'
+
 // Start voice input dictates with the browser's own speech recognition: words heard so far show in
 // Prompt as they come (interim), final ones stay. Each event carries every result of the session.
 type Recognizer = {
@@ -121,6 +124,18 @@ export type ComposerStart = ComposerDraft & {line?: string; focus?: boolean; sen
  *  still on the page, to take the draft back. */
 export type OnSend = (text: string, pictures: Picture[], files: WaitingFile[], at: {id: string; here: () => boolean; line?: string}) => Promise<string | null | void> | void
 
+// The server draws the box too, so it can be written in before the page is live. To React it is then not the box it drew: it would
+// throw it away, with the letters in it, and draw an empty one. Told that its inside is its own, it leaves the box and them alone.
+const OWN_INSIDE = {__html: ''}
+// Something else on the page can still make React draw all of it anew as it takes it over (the browser knows what the server did not,
+// an extension put something in). Then what stands in the server's box, which goes, is carried to the one that comes. Any later box is
+// marked as taken, on itself, so nothing is carried from one bot's box to another's, nor when a dev server swaps this file.
+const TAKEN = 'barkbotTaken'
+const serversBox = () => {
+  const there = typeof document === 'undefined' ? null : document.querySelector<HTMLElement>('.convo > .composer-wrap .prompt')
+  return there && !(TAKEN in there) ? there : null
+}
+
 /** The quiet line once what held the message is over. */
 const SEND_NOW = 'You can send this now.'
 
@@ -151,6 +166,12 @@ function toEnd(el: HTMLElement) {
   const sel = window.getSelection()
   sel?.selectAllChildren(el)
   sel?.collapseToEnd()
+}
+/** The caret in the last line itself, not beside it: it stays there also when words are put in before that line. */
+function inLastLine(el: HTMLElement) {
+  let at: Node = el
+  while (at.lastChild && at.lastChild.nodeName !== 'BR') at = at.lastChild
+  window.getSelection()?.collapse(at, at instanceof Text ? at.length : Math.max(0, at.childNodes.length - 1))
 }
 
 const bare = (t: string) => t.replace(/\s+/g, '') // words as a box and what it was filled with are compared
@@ -349,6 +370,29 @@ export function Composer({placeholder, onSend, disabled, waits, wordsOnly, lost,
     if (!el || !start?.draft || filled.current) return
     filled.current = true
     fillPrompt(el, start.draft, !!start.focus && !finding())
+  }, [])
+  // What was put in it before the page was live counts as typed now: kept, and after the words this browser had (`restored`). Nothing goes
+  // by itself: an Enter pressed that early made a line, as the browser does. Of a paste its plain words stay, as below (onPaste), and a
+  // picture waits with the message.
+  const [was] = useState(() => (wordsOnly ? null : serversBox()))
+  useLayoutEffect(() => {
+    const el = box.current
+    if (!el) return
+    Object.assign(el, {[TAKEN]: true})
+    if (start?.draft) return
+    const moved = !!was?.firstChild && was !== el && !el.firstChild
+    if (moved) el.append(...was.childNodes)
+    if (!el.firstChild) return
+    const text = read(el), styled = [...el.querySelectorAll('*')].some((x) => x.attributes.length || !/^(DIV|BR)$/.test(x.tagName))
+    // The box that went had the focus, and took it with it.
+    const focused = document.activeElement === el || (moved && document.activeElement === document.body && !finding())
+    const pasted = [...el.querySelectorAll('img')].map((x) => x.src).filter((src) => !text || /^(data|blob):/.test(src))
+    if (!text) el.replaceChildren()
+    else if (styled) el.replaceChildren(paragraph(text))
+    if (focused && (moved || styled)) toEnd(el), inLastLine(el)
+    setDraft(!!text)
+    setWords(text)
+    if (pasted.length) void Promise.all(pasted.map(async (src) => (await fetch(src)).blob())).then((all) => add(all.map((b) => new File([b], 'image.png', {type: b.type}))), () => setNote(PICTURE_UNREAD))
   }, [])
   // Browser storage answers after the box mounts. Keep the editor and any controls already in use.
   useLayoutEffect(() => {
@@ -922,6 +966,8 @@ export function Composer({placeholder, onSend, disabled, waits, wordsOnly, lost,
           dir="auto"
           contentEditable
           suppressContentEditableWarning
+          dangerouslySetInnerHTML={OWN_INSIDE}
+          suppressHydrationWarning
           spellCheck={spellCheck === false ? false : undefined}
           data-placeholder={placeholder}
           onInput={(e) => {
