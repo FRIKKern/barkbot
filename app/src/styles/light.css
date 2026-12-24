@@ -102,10 +102,13 @@
   --hill-1: 64%; --foot-1: 36%; --hill-2: 42%; --foot-2: 20%; --hill-3: 20%; --foot-3: 9%; --hill-4: 7%; --foot-4: 0%;
   --glow-1: 0.8; --glow-2: 0.44; --glow-3: 0.12;
   --slope-1: 0.42; --slope-2: 0.3; --slope-3: 0.14; --edge-1: 0.75; --edge-2: 0.45; --edge-3: 0.2; }
-/* The Labrador's: a warm morning, in its own colour. The sky is pale and fullest round the sun, so that the sun is a warm shape on it and
+/* Amber's, the Labrador's: a warm morning, in the colour as it is. The sky is pale and fullest round the sun, so that the sun is a warm shape on it and
    not a white spot. */
-:root[data-theme='light'] .bot-page-band[data-dog] { --tone: var(--dog); --halo: var(--dog); --moon: rgb(255 250 230); --land: var(--dog);
+:root[data-theme='light'] .bot-page-band[data-tone='amber'] { --tone: var(--amber); --halo: var(--amber); --moon: rgb(255 250 230); --land: var(--amber);
   --sky-1: 30%; --sky-2: 38%; --sky-3: 46%; --glow-1: 0.7; --glow-2: 0.42; --glow-3: 0.12; }
+/* Yellow: its white sun was hardly seen on it, so the sky is fullest round the sun there too. */
+:root[data-theme='light'] .bot-page-band[data-tone='yellow'] { --halo: var(--tone);
+  --sky-1: 50%; --sky-2: 50%; --sky-3: 48%; --glow-1: 0.8; --glow-2: 0.5; --glow-3: 0.14; }
 :root[data-theme='light'] .bot-page-face { --own: var(--bot, var(--face)); --rim: color-mix(in srgb, var(--own) 62%, rgb(0 0 0));
   filter: drop-shadow(1px 0 0 var(--rim)) drop-shadow(-1px 0 0 var(--rim)) drop-shadow(0 1px 0 var(--rim)) drop-shadow(0 -1px 0 var(--rim)) drop-shadow(2px 0 0 var(--bg)) drop-shadow(-2px 0 0 var(--bg)) drop-shadow(0 2px 0 var(--bg)) drop-shadow(0 -2px 0 var(--bg)); }
 :root[data-theme='light'] .bot-page-face:has(.mark) { --own: var(--dog); }

@@ -5,23 +5,24 @@ import type {CSSProperties} from 'react'
 import {MARK} from './mark'
 import {HEIGHT, REACH, line, slope, top, type Picture} from './bandHills'
 
-const tone = (part: string, colour = 'tone') => ({stopColor: `color-mix(in srgb, var(--${colour}) var(--${part}), var(--bg))`}) as CSSProperties
+const mixed = (part: string, colour = 'tone') => ({stopColor: `color-mix(in srgb, var(--${colour}) var(--${part}), var(--bg))`}) as CSSProperties
 const light = (strength: string | number, colour = 'moon') => ({stopColor: `var(--${colour})`, stopOpacity: strength}) as CSSProperties
 const all = {x: -REACH, width: 2 * REACH, height: HEIGHT}
 const own = (name: string) => `bot-page-${name}`
 const paint = (name: string) => `url(#${own(name)})`
 const LIT = [1, 2, 3]   // the nearest hill lies in the dark
 
-// `dog`: the Main Bot's Labrador in its own colour. `--dog` is for the drawing's tones only (bot-page.css, light.css).
-export function BotPageBand({picture: {name, moon, ridges}, dog}: {picture: Picture; dog?: boolean}) {
+// `tone`: amber (the Labrador in its own colour, and a bot in Amber, the same) or yellow. `--amber` is for the drawing's tones only
+// (bot-page.css, light.css): the page itself has no colour of the bot's while none is picked.
+export function BotPageBand({picture: {name, moon, ridges}, tone}: {picture: Picture; tone?: 'amber' | 'yellow'}) {
   return (
-    <div className="bot-page-band" aria-hidden="true" {...(dog && {'data-dog': '', style: {'--dog': MARK.colour} as CSSProperties})}>
+    <div className="bot-page-band" aria-hidden="true" data-tone={tone} style={tone === 'amber' ? ({'--amber': MARK.colour} as CSSProperties) : undefined}>
       <svg data-picture={name} viewBox={`${-REACH} 0 ${2 * REACH} ${HEIGHT}`} width={2 * REACH} height={HEIGHT} focusable="false">
         <defs>
           <linearGradient id={own('sky')} gradientUnits="userSpaceOnUse" x1="0" y1="0" x2="0" y2={HEIGHT}>
-            <stop offset="0" style={tone('sky-1')} />
-            <stop offset="0.32" style={tone('sky-2')} />
-            <stop offset="0.66" style={tone('sky-3')} />
+            <stop offset="0" style={mixed('sky-1')} />
+            <stop offset="0.32" style={mixed('sky-2')} />
+            <stop offset="0.66" style={mixed('sky-3')} />
           </linearGradient>
           <radialGradient id={own('glow')} gradientUnits="userSpaceOnUse" cx={moon.x} cy={moon.y} r={moon.glow}>
             <stop offset="0" style={light('var(--glow-1)', 'halo')} />
@@ -36,8 +37,8 @@ export function BotPageBand({picture: {name, moon, ridges}, dog}: {picture: Pict
           </radialGradient>
           {ridges.map((ridge, i) => (
             <linearGradient key={i} id={own(`hill-${i + 1}`)} gradientUnits="userSpaceOnUse" x1="0" y1={top(ridge)} x2="0" y2={HEIGHT}>
-              <stop offset="0" style={tone(`hill-${i + 1}`, i ? 'land' : 'tone')} />
-              <stop offset="1" style={tone(`foot-${i + 1}`, i ? 'land' : 'tone')} />
+              <stop offset="0" style={mixed(`hill-${i + 1}`, i ? 'land' : 'tone')} />
+              <stop offset="1" style={mixed(`foot-${i + 1}`, i ? 'land' : 'tone')} />
             </linearGradient>
           ))}
           {LIT.map((hill) => {

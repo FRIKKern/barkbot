@@ -23,9 +23,11 @@ const THEMES = {
   dark: { ...tokens(css('base.css'), ':root'), ...night },
   light: { ...tokens(css('base.css'), ':root'), ...tokens(css('light.css'), LIGHT), ...night, ...tokens(css('light.css'), `${LIGHT} .bot-page-band`) },
 };
-// The Main Bot's Labrador with no colour picked has tones of its own; what they leave out is as the others' (LAB: how it is asked for here).
-const LAB = 'the Labrador', dusk = tokens(css('bot-page.css'), '.bot-page-band[data-dog]'), morning = tokens(css('light.css'), `${LIGHT} .bot-page-band[data-dog]`);
-const DOG = { dark: { ...THEMES.dark, ...dusk }, light: { ...THEMES.light, ...morning } };
+// Amber, which the Main Bot's Labrador is with no colour picked, and Yellow have tones of their own; what those leave out is as the others'
+// (LAB: how the Labrador is asked for here; saved, Amber is Yellow and Yellow is Lemon, data.ts).
+const LAB = 'the Labrador', ownNight = (tone) => tokens(css('bot-page.css'), `.bot-page-band[data-tone='${tone}']`), ownDay = (tone) => tokens(css('light.css'), `${LIGHT} .bot-page-band[data-tone='${tone}']`);
+const dusk = ownNight('amber'), morning = ownDay('amber'), OWN = { [LAB]: 'amber', Yellow: 'amber', Lemon: 'yellow' };
+const TONED = Object.fromEntries(['amber', 'yellow'].map((tone) => [tone, { dark: { ...THEMES.dark, ...ownNight(tone) }, light: { ...THEMES.light, ...ownDay(tone) } }]));
 const rgb = (text) => /^rgb\((\d+)[, ]+(\d+)[, ]+(\d+)\)$/.exec(text).slice(1).map(Number);
 const mix = (a, b, part) => a.map((v, i) => v * part + b[i] * (1 - part));
 const lum = (c) => c.map((v) => v / 255).map((v) => (v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4)).reduce((n, v, i) => n + v * [0.2126, 0.7152, 0.0722][i], 0);
@@ -45,13 +47,13 @@ const height = (ridge, x) => {
 };
 
 /** The picture in a theme for a bot of that colour (none: no look): the colour drawn at a point. */
-function band(theme, word, { moon: MOON, ridges: RIDGES } = PICTURES[0]) {
-  const lab = word === LAB, t = (lab ? DOG : THEMES)[theme], ground = rgb(t.bg), part = (name) => parseFloat(t[name]) / (t[name].endsWith('%') ? 100 : 1);
+function band(theme, word, { moon: MOON, ridges: RIDGES } = PICTURES[0], plain = false) { // `plain`: without the tones of its own
+  const lab = word === LAB, toned = !plain && OWN[word], t = (toned ? TONED[toned] : THEMES)[theme], ground = rgb(t.bg), part = (name) => parseFloat(t[name]) / (t[name].endsWith('%') ? 100 : 1);
   const own = lab ? rgb(MARK.colour) : !word ? rgb(t.face) : word === 'Black' ? rgb(t.black) : rgb(colours.find(([c]) => c === word)[1]);
-  const wide = lab ? (t.tone === 'var(--dog)' ? own : rgb(t.tone)) : theme === 'dark' && word ? rgb(heldDown(colours.find(([c]) => c === word)[1])) : own;
-  const named = (name) => (/^var\(--(tone|dog)\)$/.test(t[name]) ? wide : t[name] === 'var(--moon)' ? moon : rgb(t[name]));
+  const wide = toned && t.tone.startsWith('rgb') ? rgb(t.tone) : toned ? own : theme === 'dark' && word ? rgb(heldDown(colours.find(([c]) => c === word)[1])) : own;
+  const named = (name) => (/^var\(--(tone|amber)\)$/.test(t[name]) ? wide : t[name] === 'var(--moon)' ? moon : rgb(t[name]));
   const tone = (name, of = wide) => mix(of, ground, part(name));
-  const moon = theme === 'dark' && !lab ? mix([255, 255, 255], wide, parseFloat(/rgb\(255 255 255\) (\d+)%/.exec(t.moon)[1]) / 100) : rgb(t.moon);
+  const moon = theme === 'dark' && !toned ? mix([255, 255, 255], wide, parseFloat(/rgb\(255 255 255\) (\d+)%/.exec(t.moon)[1]) / 100) : rgb(t.moon);
   const halo = named('halo'), land = named('land');
   const sky = [[0, tone('sky-1')], [0.32, tone('sky-2')], [0.66, tone('sky-3')]];
   const glow = [[0, part('glow-1')], [0.16, part('glow-2')], [0.45, part('glow-3')], [1, 0]];
@@ -182,7 +184,7 @@ test('in the dark the side of the bot towards the moon is lit, over the ring of 
   assert.ok(PICTURES.every(({ moon }) => moon.x > 0 && moon.y < HEIGHT), 'every moon is up to the right, as the light');
   const part = Number(/--lit: color-mix\(in srgb, rgb\(255 255 255\) (\d+)%, var\(--bot, var\(--face\)\)\)/.exec(face)[1]) / 100;
   for (const word of words.filter((w) => w !== LAB)) { const { own } = band('dark', word); assert.ok(lum(mix([255, 255, 255], own, part)) >= lum(own), word); }
-  assert.ok(lum(rgb(/\[data-dog\] \+ \.bot-page-body \.bot-page-face \{ --lit: (rgb\([^)]*\))/.exec(sheet)[1])) > lum(rgb(MARK.colour)));
+  assert.ok(lum(rgb(/\[data-tone='amber'\] \+ \.bot-page-body \.bot-page-face \{ --lit: (rgb\([^)]*\))/.exec(sheet)[1])) > lum(rgb(MARK.colour)));
 });
 
 test('the band melts into the page: along its foot it is the page\'s own ground, in every picture and both themes', () => {
@@ -213,12 +215,20 @@ async function drawn(t, bot) {
   const html = renderToStaticMarkup(createElement(BotPage, { name: 'A bot', bot: { id: 'a', name: 'A bot', ...bot } }));
   return { page: /<section[^>]*>/.exec(html)[0], band: /<div class="bot-page-band"[^>]*>/.exec(html)[0], picture: /data-picture="(\w+)"/.exec(html)[1] };
 }
+test('Amber\'s and Yellow\'s tones go to the bots in those colours, and to no other', async (t) => {
+  for (const main of [false, true]) for (const [word] of colours) {
+    const { band: box } = await drawn(t, { main, colour: word });
+    assert.equal(/data-tone="(\w+)"/.exec(box)?.[1], OWN[word], word);
+  }
+  assert.deepEqual(rgb(colours.find(([c]) => c === 'Yellow')[1]), rgb(MARK.colour)); // so that Amber is the Labrador's own
+});
+
 test('the Main Bot\'s drawing is in the Labrador\'s colour while the Labrador has its own; a picked colour or shape, and any other bot, is as it was', async (t) => {
   // A shape there is no drawing of is as none: the Labrador stands there then too (parts.tsx LooksFace).
   for (const bot of [{ main: true }, { main: true, shape: 'nosuch' }]) {
     const lab = await drawn(t, bot);
-    assert.match(lab.band, / data-dog=""/);
-    assert.ok(lab.band.includes(`style="--dog:${MARK.colour}"`), lab.band);
+    assert.match(lab.band, / data-tone="amber"/);
+    assert.ok(lab.band.includes(`style="--amber:${MARK.colour}"`), lab.band);
     assert.doesNotMatch(lab.page, /--bot/); // the page itself has no colour of the bot's: only the drawing has
   }
   for (const bot of [{}, { colour: 'Blue' }, { main: true, colour: 'Blue' }, { main: true, shape: 'star' }, { main: true, shape: 'star', colour: 'Blue' }]) {
@@ -229,16 +239,22 @@ test('the Main Bot\'s drawing is in the Labrador\'s colour while the Labrador ha
   }
 });
 
-test('the Labrador\'s dusk is orange and not brown, and its morning\'s sun is seen', () => {
-  // Every tone the night has of its own the morning has too, or the dusk's would shine through by day.
-  assert.ok(Object.keys(dusk).every((k) => k in THEMES.light));
-  const { moon, ridges } = PICTURES[0], sky = [-80, 250, 700].map((x) => band('dark', LAB).at(x, Math.min(height(ridges[0], x), 0.66 * HEIGHT) - 1));
-  for (const [r, , b] of sky) assert.ok(r >= 115 && (r - b) / r >= 0.75, `low in the sky at dusk: ${[r, b].map(Math.round)}`);
-  // The morning is the dog's own colour, all of it but the sun.
-  assert.deepEqual([morning.tone, morning.halo, morning.land], ['var(--dog)', 'var(--dog)', 'var(--dog)']);
-  // Beside the sun the sky is darker than the sun by day, more than for a bot of that same colour, and darker than farther off.
-  const beside = (word) => { const { at } = band('light', word); return ratio(word === LAB ? rgb(morning.moon) : [255, 255, 255], at(moon.x - moon.r - 4, moon.y - 4)); };
-  assert.ok(beside(LAB) >= 1.6 && beside(LAB) > beside('Yellow') + 0.4, `${beside(LAB).toFixed(2)}, and ${beside('Yellow').toFixed(2)} for a bot in that colour`);
+test('Amber\'s dusk is orange and Yellow\'s gold, neither olive nor brown, and by day their sun is seen', () => {
+  const { moon, ridges } = PICTURES[0], over = [-80, 250, 700], named = { Yellow: 'Amber', Lemon: 'Yellow' };
+  for (const [word, green] of [[LAB, 0.6], ['Yellow', 0.6], ['Lemon', 0.68]]) {
+    // What a tone leaves out by day would be the night's of the same rule: each it sets at night is set by day too, by its own rule or by all's.
+    assert.ok(Object.keys(ownNight(OWN[word])).every((k) => k in tokens(css('light.css'), `${LIGHT} .bot-page-band`)));
+    for (const x of over) {
+      const low = (plain) => band('dark', word === LAB ? 'Yellow' : word, PICTURES[0], plain).at(x, Math.min(height(ridges[0], x), 0.66 * HEIGHT) - 1), [r, g, b] = low(false), was = low(true);
+      assert.ok(r >= 115 && (r - b) / r >= 0.75 && g / r <= green && was[1] / was[0] > green, `${named[word] ?? word}, low in the sky: ${[r, g, b].map(Math.round)}, and ${was.map(Math.round)} without`);
+    }
+  }
+  // The morning is the bot's own colour, all of it but the sun.
+  assert.deepEqual([morning.tone, morning.halo, morning.land], ['var(--amber)', 'var(--amber)', 'var(--amber)']);
+  assert.deepEqual([THEMES.light.tone, THEMES.light.land, ownDay('yellow').tone, ownDay('yellow').halo], ['var(--bot, var(--face))', 'var(--tone)', undefined, 'var(--tone)']);
+  // Beside the sun the sky is darker than the sun by day, more than without a tone of its own.
+  const beside = (word, plain) => { const { at } = band('light', word, PICTURES[0], plain), sun = plain ? [255, 255, 255] : rgb(TONED[OWN[word]].light.moon); return ratio(sun, at(moon.x - moon.r - 4, moon.y - 4)); };
+  for (const [word, asked] of [['Yellow', 1.6], ['Lemon', 1.25]]) assert.ok(beside(word) >= asked && beside(word) > beside(word, true) + 0.15, `${named[word]}: ${beside(word).toFixed(2)}, and ${beside(word, true).toFixed(2)} without`);
 });
 
 test('a colour too light for a wide ground in the dark is held down, and the others are left as they are', () => {

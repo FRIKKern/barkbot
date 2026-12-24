@@ -55,6 +55,8 @@ export function BotPage({bot, name, bots, onLine, lineNote, said, shareRef, onSh
   const colour = colourFill(bot.colour)
   // Where the Labrador stands in its own colour, the drawing is in that colour too; a bot with another picture and none stays grey.
   const dog = bot.main && !colour && !(bot.shape && shapes[bot.shape])
+  // The two whose own colour went olive-brown at night have tones of their own. The dog's colour is Amber (saved as Yellow; data.ts).
+  const tone = dog || bot.colour === 'Yellow' ? 'amber' : bot.colour === 'Lemon' ? 'yellow' : undefined
   // `main` too, for the Main Bot's own picture where the face knows it (parts.tsx).
   const looks = {shape: bot.shape, colour: bot.colour, main: bot.main}
   return (
@@ -75,7 +77,7 @@ export function BotPage({bot, name, bots, onLine, lineNote, said, shareRef, onSh
             {said}
           </span>
         </div>
-        <BotPageBand picture={pictureOf(bot.id, bot.main)} dog={dog} />
+        <BotPageBand picture={pictureOf(bot.id, bot.main)} tone={tone} />
         <div className="bot-page-body">
           <div className="bot-page-face" aria-hidden="true" style={{'--dog': colour ?? MARK.colour} as CSSProperties}>
             {/* The plain square leans, so it is drawn smaller than the box it fills; a picture fills it. */}
