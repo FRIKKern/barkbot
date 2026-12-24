@@ -6,14 +6,16 @@
 // Not recorded on 1.11.1, so ours: it opens and closes at once; the Knowledge tab says plainly that there is
 // nothing behind it yet. The one-line description is BotLine.tsx. Said otherwise: BarkBot has no connectors, so the card says that. Share
 // shares the conversation, as ours always has, and its name, hint and answer say so: what 1.11.1's Share does
-// here was not recorded. The band is a plain surface in the bot's colour (0005).
+// here was not recorded. The band has a drawing of our own, in the bot's colour (0005).
 import {useEffect, useId, useRef, useState, type CSSProperties, type KeyboardEvent, type ReactNode, type RefObject} from 'react'
 import type {SceneBot} from './Shell'
 import {Icon} from './Composer'
 import {BotLine} from './BotLine'
 import {Face} from './parts'
 import {Tooltip, useHover} from './tips'
-import {colourFill} from './overlays/data'
+import {colourFill, heldDown, shapes} from './overlays/data'
+import {BotPageBand} from './BotPageBand'
+import {pictureOf} from './bandHills'
 import {MARK} from './mark'
 
 const TABS = ['General', 'Knowledge'] as const
@@ -51,10 +53,14 @@ export function BotPage({bot, name, bots, onLine, lineNote, said, shareRef, onSh
     tabs.current?.querySelectorAll<HTMLButtonElement>('[role=tab]')[to]?.focus()
   }
   const colour = colourFill(bot.colour)
+  // Where the Labrador stands in its own colour, the drawing is in that colour too; a bot with another picture and none stays grey.
+  const dog = bot.main && !colour && !(bot.shape && shapes[bot.shape])
+  // The two whose own colour went olive-brown at night have tones of their own. The dog's colour is Amber (saved as Yellow; data.ts).
+  const tone = dog || bot.colour === 'Yellow' ? 'amber' : bot.colour === 'Lemon' ? 'yellow' : undefined
   // `main` too, for the Main Bot's own picture where the face knows it (parts.tsx).
   const looks = {shape: bot.shape, colour: bot.colour, main: bot.main}
   return (
-    <section ref={page} className="bot-page" aria-label={`${name || 'Bot'} settings`} tabIndex={-1} style={colour ? ({'--bot': colour} as CSSProperties) : undefined}>
+    <section ref={page} className="bot-page" aria-label={`${name || 'Bot'} settings`} tabIndex={-1} style={colour ? ({'--bot': colour, '--bot-held': heldDown(colour)} as CSSProperties) : undefined}>
       <div className="bot-page-scroll">
         {bots}
         <div className="bot-page-acts">
@@ -71,7 +77,7 @@ export function BotPage({bot, name, bots, onLine, lineNote, said, shareRef, onSh
             {said}
           </span>
         </div>
-        <div className="bot-page-band" />
+        <BotPageBand picture={pictureOf(bot.id, bot.main)} tone={tone} />
         <div className="bot-page-body">
           <div className="bot-page-face" aria-hidden="true" style={{'--dog': colour ?? MARK.colour} as CSSProperties}>
             {/* The plain square leans, so it is drawn smaller than the box it fills; a picture fills it. */}

@@ -40,6 +40,13 @@ export function markWaiting(botId: string, on: boolean) {
   told.forEach((f) => f())
 }
 
+let behind = new Set<string>() // the bots a closed tab left words for that are in no box, as this page last looked (left-behind.ts)
+export function leftBehind(ids: string[]) {
+  if (ids.length === behind.size && ids.every((id) => behind.has(id))) return
+  behind = new Set(ids)
+  told.forEach((f) => f())
+}
+
 function hasWaiting(botId: string): boolean {
   try {
     return window.localStorage.getItem(waitingKey(botId)) !== null
@@ -59,7 +66,8 @@ function listen(f: () => void) {
   }
 }
 
+export const hasWords = (botId: string) => !!readWords(botId) || hasWaiting(botId) || behind.has(botId)
 /** Whether this bot has unsent words, or waiting pictures or files, kept; false on the server and before the first paint. */
 export function useHasWords(botId: string): boolean {
-  return useSyncExternalStore(listen, () => !!readWords(botId) || hasWaiting(botId), () => false)
+  return useSyncExternalStore(listen, () => hasWords(botId), () => false)
 }

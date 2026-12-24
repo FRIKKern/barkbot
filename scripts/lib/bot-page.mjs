@@ -6,6 +6,8 @@
 // place and draft come back is bot-page-live.mjs's (the live page).
 // Controls: before the press there is no page; the pointer off the gear leaves it 31; Escape with the page
 // closed still closes the panel.
+import { drawn, near as alike } from './drawn.mjs';
+
 const GEAR = 'aside.details button[aria-label="Bot settings"]';
 const PAGE = '.bot-page';
 
@@ -138,6 +140,25 @@ export async function botPage({ check, precondition, ev, open, base, until, wait
     const phone = await openPage();
     const wide = await ev((p) => { const e = document.querySelector(p); if (!e) return null; const r = e.getBoundingClientRect(); const s = e.querySelector('.bot-page-scroll'); return { box: [r.x, r.y, r.width, r.height], over: s.scrollWidth - s.clientWidth, out: [...e.querySelectorAll('button, h1, h2, p')].filter((x) => { const b = x.getBoundingClientRect(); return b.width > 1 && (b.left < 0 || b.right > innerWidth); }).map((x) => x.textContent.trim()) }; }, PAGE);
     check('at 390 the page covers the window, nothing on it is cut or runs past the side', phone.page && near(wide?.box, [0, 0, 390, 800], 0.5) && wide.over === 0 && wide.out.length === 0, wide);
+    // Bots, with the keyboard's ring and an unread dot (put in here: the scene has none), is painted over the band and not only
+    // pressed through it: the same pixels stand there with the band as without (control: beside the button they are others).
+    await key('Tab');
+    const bots = await at(ev, `${PAGE} .rail-toggle`);
+    const mark = await ev((p) => { const b = document.querySelector(`${p} .rail-toggle`); if (!b) return null; if (!b.querySelector('.bots-dot')) b.insertAdjacentHTML('beforeend', '<span class="bots-dot" data-put></span>'); const r = b.querySelector('.bots-dot').getBoundingClientRect(); return { dot: [r.x + r.width / 2, r.y + r.height / 2], focus: document.activeElement === b }; }, PAGE);
+    const see = drawn(page, ev);
+    const shown = async (seen) => { await ev((p, seen) => new Promise((ok) => { document.querySelector(`${p} .bot-page-band`).style.visibility = seen ? '' : 'hidden'; requestAnimationFrame(() => requestAnimationFrame(ok)); }), PAGE, seen); return see(0, 0, 90, 60); };
+    const withBand = await shown(true), without = await shown(false);
+    await shown(true);
+    await ev((p) => document.querySelector(`${p} .bots-dot[data-put]`)?.remove(), PAGE);
+    const [cx, cy] = bots ? mid(bots) : [NaN, NaN];
+    const points = withBand.flatMap((row, y) => row.map((_, x) => [x, y])), other = ([x, y]) => !alike(withBand[y][x], without[y][x], 3);
+    const under = points.filter(([x, y]) => Math.hypot(x + 0.5 - cx, y + 0.5 - cy) < 21).filter(other); // 18, and 3 to the ring's outside
+    const dot = mark && withBand[Math.floor(mark.dot[1])][Math.floor(mark.dot[0])], ringed = bots && withBand[Math.round(cy)][Math.floor(cx + 19.5)];
+    const beside = points.filter(([x]) => x >= 60).filter(other).length;
+    check('at 390 Bots is painted over the band: its disc, its dot and the keyboard\'s ring round it (control: the band is drawn beside it)', near(bots, [12, 12, 36, 36], 0.5) && !!mark?.focus && under.length === 0 && dot?.[2] > dot?.[0] + 100 && ringed?.[2] > ringed?.[0] + 100 && beside > 500, { bots, mark, under: under.length, at: under[0], dot, ringed, beside });
+    // The keyboard's focus is off Bots again, on the page as it was: left there, the list would open as for the keyboard, with the
+    // open bot's hint beside its tile, and the first Escape would hide that hint and not close the list (tips.tsx; rail-card.mjs).
+    await ev((p) => document.querySelector(p)?.focus({ preventScroll: true }), PAGE);
     // The list of bots is in reach from the page there too; Escape closes the list first, not the page.
     await press(`${PAGE} .rail-toggle`);
     await until(() => ev(() => { const r = document.querySelector('aside.rail')?.getBoundingClientRect(); return !!r && r.left === 0; }), 3000, 'the list of bots').catch(() => {});

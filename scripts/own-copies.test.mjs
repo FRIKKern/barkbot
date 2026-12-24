@@ -171,7 +171,7 @@ test('emptied, refused, or the same words written in both tabs and sent from one
   reset(); const a = await open(), b = await open(); await write(a, 'thanks'); await write(b, 'thanks'); await HOW.sent(b); assert.equal(a.says(), undefined);
 });
 test('a message that was refused stands in its box, and just that is sent from another tab: the line says so, once', async () => {
-  for (const [end, left] of [['refuse', 'This message was not sent (runtime unavailable). '], ['lost', '']]) {
+  for (const [end, left] of [['refuse', 'This message was not sent (runtime unavailable). '], ['lost', 'This message had no answer from Barkpark, so it may have been sent. ']]) {
     const { A, B } = await two('can you'); await A.send(end); await sleep(20); await shut(B); const C = await open(); assert.equal(C.m.box.text, 'can you');
     await write(C, 'can you please'); await write(C, 'can you'); await HOW.sent(C);
     assert.deepEqual([A.m.box.text, A.says()], ['can you', `${left}${SENT}`], end);

@@ -102,13 +102,14 @@ function place(all: Bubble[], seq: number, older: (x: Bubble) => boolean): numbe
 
 /** The person's message at `i` has just got its number. Another device's older one can stand under it: that came by its number while
  *  this one had none, under a card answered after this one was sent. Then this one goes under all that is older, as it is stored.
- *  Not if words of its own turn stand there: a question is never put under its answer. */
+ *  Not if words of its own turn stand there: a question is never put under its answer. What is stored before it is no answer to it,
+ *  whatever turn it has: a page that joins a turn in its middle takes a message sent since for the one that turn answers. */
 function under(all: Bubble[], i: number): Bubble[] {
   const mine = all[i], older = (x: Bubble) => x.seq !== undefined && x.seq < mine.seq!
   if (!person(mine) || !all.some((x, k) => k > i && person(x) && older(x))) return all
   let to = all.length - 1
   while (!older(all[to])) to--
-  if (all.slice(i + 1, to + 1).some((x) => mine.turn && x.turn === mine.turn)) return all
+  if (all.slice(i + 1, to + 1).some((x) => mine.turn && x.turn === mine.turn && !older(x))) return all
   return [...all.slice(0, i), ...all.slice(i + 1, to + 1), mine, ...all.slice(to + 1)]
 }
 
