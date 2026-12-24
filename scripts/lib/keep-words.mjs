@@ -32,7 +32,9 @@ export function hands({ ev, open, reload, base, until, wait, page, stub }) {
     drafts: [...document.querySelectorAll('.rail-main .rail-tile, .rail-list .rail-tile')].filter((t) => /Draft/.test(t.getAttribute('aria-label') + t.textContent)).map((t) => t.getAttribute('aria-label').split(', ')[0]),
   }));
   const settle = async (want, ms = 8000) => { await until(async () => want(await state()), ms, 'the page').catch(() => {}); return state(); };
-  const go = async (b) => { await open(`${base}/?bot=${b.id}`); await settle((s) => s.header === b.name, 15000); await wait(800); };
+  // The stand-in has a message a moment before the page has its answer, and till then the page asks «Leave site?». One that stays on its way is still a fault (left-dialog.mjs).
+  const idle = () => ev(() => { const e = new Event('beforeunload', { cancelable: true }); window.dispatchEvent(e); return !e.defaultPrevented; });
+  const go = async (b) => { await until(idle, 5000, 'nothing on its way').catch(() => {}); await open(`${base}/?bot=${b.id}`); await settle((s) => s.header === b.name, 15000); await wait(800); };
   const own = (b, s) => s.bot === b.id && s.header === b.name && (!b.says || s.said.includes(b.says));
   const pick = async (b, ms = 15000) => { await ev((n) => [...document.querySelectorAll('.rail-main .rail-tile, .rail-list .rail-tile')].find((x) => x.getAttribute('aria-label').split(', ')[0] === n)?.click(), b.name); const s = await settle((s) => own(b, s), ms); await wait(300); return s; };
   const attach = async (f, n) => {
