@@ -5,7 +5,8 @@
 //   the turn that answers it. A stored answer is ONE turn's: it claims what was heard of that turn, wherever a person's
 //   message or an answered card stands between, and only what was not heard is added, under it.
 //   What is not on the page goes in by its number (seq): under all that is older, above all whose own row is still to come.
-//   An answered card is a row like the others, and has its number.
+//   An answered card is a row like the others, and has its number: it is of the first answer stored after it, so it stands
+//   under every answer stored before it, and never under the words of one stored after its own.
 // Rows come in order, so a turn whose question has no row yet cannot own the answer that came.
 // In doubt the row is added whole: twice is better than not at all.
 import type {Bubble} from './useConversation'
@@ -71,14 +72,18 @@ export function closed(all: Bubble[], turn: number): Bubble[] {
 export const withHeard = (all: Bubble[], b: Bubble, turn: number): Bubble[] => [...all, {...b, turn}]
 
 /** Answered cards from their stored row `seq`: a card the page has gets the row's number, and any other stands where that
- *  number says, under what was heard live of its turn, above a later card. */
+ *  number says, under what was heard live of its turn, above a later card. No card stands above an answer stored before it:
+ *  one that does as its number comes goes under that answer. */
 export function withCards(all: Bubble[], cards: Bubble[], seq: number): Bubble[] {
-  const fresh = cards.filter((b) => !all.some((x) => x.key === b.key)).map((b) => ({...b, seq}))
-  const now = all.map((x) => (x.seq === undefined && cards.some((b) => b.key === x.key) ? {...x, seq} : x))
+  const last = (l: Bubble[]) => l.reduce((n, x, i) => (answer(x) && (x.seq ?? Infinity) < seq ? i : n), -1)
+  const its = (x: Bubble) => x.seq === undefined && cards.some((b) => b.key === x.key)
+  const up = all.filter((x, i) => its(x) && i < last(all))
+  const fresh = [...up, ...cards.filter((b) => !all.some((x) => x.key === b.key))].map((b) => ({...b, seq}))
+  const now = all.filter((x) => !up.includes(x)).map((x) => (its(x) ? {...x, seq} : x))
   // It is of the newest turn heard whose question is older than it.
   const of = heardIn(now).filter((t) => (now[t.asked ?? -1]?.seq ?? Infinity) < seq).at(-1)?.turn
-  const later = now.findIndex((x) => x.answered && x.seq === undefined)
-  const at = Math.min(place(now, seq, (x) => x.turn === of), later < 0 ? Infinity : later)
+  const later = now.findIndex((x, i) => x.answered && x.seq === undefined && i > last(now))
+  const at = Math.min(place(now, seq, (x) => !up.length && x.turn === of), later < 0 ? Infinity : later)
   return [...now.slice(0, at), ...fresh, ...now.slice(at)]
 }
 
@@ -141,14 +146,16 @@ function found(all: Bubble[], heard: Turn[], b: Row, running?: number): {t: Turn
   return null
 }
 
-/** Turn `turn`'s answer is row `seq`: a card stored before that is of no later turn, though it may have been put among the words
- *  of one. It goes above them. An answer stored before that row is no later one, whatever turn it was heard in: a turn that ended
- *  without a word leaves its question waiting, and the next row that comes is then taken for its answer. */
-function raised(all: Bubble[], seq: number, turn = Infinity): Bubble[] {
-  const at = all.findIndex((x) => answer(x) && (x.turn ?? 0) > turn && (x.seq ?? Infinity) > seq)
+/** The cards stored before row `seq` that stand under bubble `at` go above it. */
+function raised(all: Bubble[], seq: number, at: number): Bubble[] {
   const low = (x: Bubble, i: number) => at >= 0 && i > at && !!x.answered && (x.seq ?? Infinity) < seq
   return all.some(low) ? [...all.slice(0, at), ...all.filter(low), ...all.slice(at).filter((x, i) => !low(x, i + at))] : all
 }
+
+/** Turn `turn`'s answer is row `seq`: where the words of a later turn begin. A card stored before that row is of none, though it may
+ *  have been put among them. An answer stored before that row is no later one, whatever turn it was heard in: a turn that ended
+ *  without a word leaves its question waiting, and the next row that comes is then taken for its answer. */
+const after = (all: Bubble[], seq: number, turn = Infinity) => all.findIndex((x) => answer(x) && (x.turn ?? 0) > turn && (x.seq ?? Infinity) > seq)
 
 /** The bubbles with the stored row `b` in place: claiming the live bubbles it is, else added where it belongs. `running`:
  *  the turn being heard, whose answer is stored only when it is over: the row is not taken for its. */
@@ -156,6 +163,8 @@ export function withRow(all: Bubble[], b: Row, running?: number): Bubble[] {
   if (all.some((x) => x.seq === b.seq)) return all
   const fresh = (more: Partial<Bubble> = {}): Bubble => ({...b, key: `seq-${b.seq}`, ...more})
   const put = (to: Bubble[], at: number, x: Bubble) => [...to.slice(0, at), x, ...to.slice(at)]
+  // An answer nothing was heard of: every card stored before it stands above it.
+  const whole = (to: Bubble[], at: number, x: Bubble) => raised(put(to, at, x), b.seq, at)
   const want = flat(b.text)
   const its = holds(b), same = (x: Bubble) => flat(x.text) === want && holds(x) === its
   const heard = heardIn(all)
@@ -167,14 +176,16 @@ export function withRow(all: Bubble[], b: Row, running?: number): Bubble[] {
   }
   const got = found(all, heard, b, running)
   if (got) {
-    const {t, at, after} = got
-    const up = raised(all, b.seq, t.turn)
+    const {t, at, after: more} = got
+    // A card stored before an answer older than this one is not of this one: it goes above its words.
+    const before = all.reduce((n, x) => (answer(x) && (x.seq ?? Infinity) < b.seq ? Math.max(n, x.seq!) : n), 0)
+    const up = raised(raised(all, b.seq, after(all, b.seq, t.turn)), before, at[0])
     if (up !== all) return withRow(up, b, running)
     const mine = new Set(at)
     const now = all.map((x, k) => (mine.has(k) ? claim(b)(x) : x))
     let end = at.at(-1)! + 1
     while (now[end]?.answered) end++
-    return after.trim() ? put(now, end, fresh({text: after})) : now
+    return more.trim() ? put(now, end, fresh({text: more})) : now
   }
   // Nothing of it was heard. It answers the oldest stored message that has no answer: one no turn has taken, or one whose
   // turn said nothing here yet.
@@ -186,13 +197,13 @@ export function withRow(all: Bubble[], b: Row, running?: number): Bubble[] {
   const newer = heard.find((t) => t.turn !== undefined && (all[t.at[0]].whole || t.turn === running))?.at[0] ?? Infinity
   const above = (at: number) => Math.min(at, Math.max(newer, about + 1))
   // No message waits for it: then it is of a turn heard in part, whose words it does not begin with.
-  if (about < 0) return put(all, above(place(all, b.seq, () => true)), fresh())
+  if (about < 0) return whole(all, above(place(all, b.seq, () => true)), fresh())
   const turn = all[about].turn
   if (turn !== undefined) {
-    const up = raised(all, b.seq, turn)
-    return up !== all ? withRow(up, b, running) : put(all, above(place(all, b.seq, (x) => x.turn === turn)), fresh({turn}))
+    const up = raised(all, b.seq, after(all, b.seq, turn))
+    return up !== all ? withRow(up, b, running) : whole(all, above(place(all, b.seq, (x) => x.turn === turn)), fresh({turn}))
   }
   // Of messages nothing here has answered, all before this row are done with: a stopped turn leaves no answer.
   const now = all.map((x, i) => (waits(x, i) ? {...x, turn: 0} : x))
-  return put(now, above(place(now, b.seq, () => false)), fresh())
+  return whole(now, above(place(now, b.seq, () => false)), fresh())
 }
