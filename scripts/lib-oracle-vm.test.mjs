@@ -26,7 +26,8 @@ const RUN_MS = 120_000;
 function start(what, program, args, options, ms = RUN_MS) {
   const result = spawnSync(program, args, { encoding: 'utf8', timeout: ms, ...options });
   if (result.error?.code === 'ETIMEDOUT') assert.fail(`${what} ran out of time: it was not done after ${ms / 1000} s, so this says nothing about its answer (a busy machine?)`);
-  assert.ifError(result.error);
+  // EPIPE: the program ended before it had read its input, as one that refuses at once may do. Its exit code and words are the answer.
+  if (result.error?.code !== 'EPIPE') assert.ifError(result.error);
   assert.equal(result.signal, null);
   return result;
 }
