@@ -342,7 +342,7 @@ const put = (o: Out, state: 'box' | 'back', line: string, apart?: boolean) => {
 }
 /** Why a message did not go this time, and that an earlier try of it may have (`earlier`), if so; also when why is said elsewhere ('').
  *  Its own key finds out nothing of a `doubt`, so beside one no line says that again is safe. */
-export const doubted = (o: Out, why: string | null, earlier: string, beside: Lines['beside']) => (why === null || (!o.doubt && !doubts(o.sends ?? []).length) ? why : mayHaveGone(why) ? (o.doubt ? beside(why) : why) : `${why} ${earlier}`.trim())
+export const doubted = (o: Out, why: string | null, earlier: string, beside: Lines['beside']) => (why === null || (!o.doubt && !doubts(o.sends ?? []).length) ? why : mayHaveGone(why) ? (o.doubt ? beside(why) : why) : asWritten(`${why} ${earlier}`))
 /** Not sent: it is in a box of this page again (`apart`: the picture viewer's), with this line. */
 export const box = (o: Out, line: string, apart = false) => put(o, 'box', line, apart || undefined)
 /** Not sent, and its box is gone: it waits for its bot to be opened. */
@@ -444,24 +444,40 @@ export const inBox = (botId: string) => [...here.values()].filter(({out}) => out
 export const messages = (botId: string) => stored(botId)
 export const OTHER_TABS = 'Some of this was written in another tab.'
 export const LATER = 'A later version of this was sent. Look in the conversation before sending it.'
+const SENT_TOO = 'This was sent from another tab. Look in the conversation before sending it again.'
+const NOT_KEPT = 'Not kept, so add again: '
+const MAY = 'may have been sent.', LOOK = 'ook in the conversation before sending it again.', SAFE = /may have been sent, but [^.]*again is safe[^.]*\./
+// One order for all that a line says: what became of these words, and why; what was not kept; what other tabs did; and last, once, to look in the
+// conversation. `its`: the line with only the first two, and no word of looking. That it is to be sent again is not said beside that it is to be looked for.
+const its = (line: string) => [LATER, SENT_TOO, OTHER_TABS].reduce((l, x) => l.replaceAll(x, ''), line).replaceAll(`: l${LOOK}`, '.').replaceAll(`L${LOOK}`, '').replace(/ {2,}/g, ' ').trim()
+const noAgain = (line: string) => line.replace(/ Send it again(?: when you are back)?\./g, '')
+function inOrder(line: string, others: boolean, last?: string): string {
+  const all = last ? line.replace(SAFE, MAY) : line, look = last ?? (all.includes(MAY) ? `L${LOOK}` : ''), own = look ? noAgain(all) : all
+  if (!last && !others && own.endsWith(MAY)) return `${own.slice(0, -1)}: l${LOOK}`
+  return [own, others && OTHER_TABS, look].filter(Boolean).join(' ')
+}
 /** A line without what is said of other tabs' words: that is so till its person writes. */
-export const asWritten = (line: string) => line.replace(OTHER_TABS, '').replace(LATER, '').replace(/ {2,}/g, ' ').trim()
-/** That is said last, and once: of `lines` it is taken, the rest is `line`. */
-export const withTabs = (line: string | undefined, lines: (string | undefined)[], others = false) => [asWritten(line ?? ''), lines.some((l) => l?.includes(LATER)) && LATER, (others || lines.some((l) => l?.includes(OTHER_TABS))) && OTHER_TABS].filter(Boolean).join(' ') || undefined
+export const asWritten = (line: string) => inOrder(its(line), false)
+/** That is said after it, and once: of `lines` it is taken, the rest is `line`. */
+export const withTabs = (line: string | undefined, lines: (string | undefined)[], others = false) => inOrder(its(line ?? ''), others || lines.some((l) => l?.includes(OTHER_TABS)), lines.some((l) => l?.includes(LATER)) ? LATER : undefined) || undefined
+/** The lines of all that stands in one box, as one: each reason why something did not go, one that something may have gone, and all that was not kept. */
+export function asOne(lines: (string | false | null | undefined)[]): string | undefined {
+  const all = lines.filter((l) => !!l) as string[], parts = all.map((l) => its(l).split(NOT_KEPT).map((x) => x.trim()))
+  const once = (some: (string | undefined)[]) => [...new Set(some)].filter((x) => !!x) as string[]
+  const may = parts.map(([why]) => why).find(mayHaveGone), whys = once(parts.map(([why]) => (may ? noAgain(why) : why))).filter((x) => !mayHaveGone(x) && !may?.includes(x))
+  return withTabs([...whys, may].filter(Boolean).join(' ') + missing(once(parts.map(([, names]) => names?.replace(/\.$/, '')))), all)
+}
 /** The line of a draft or message of which another tab had a later version. */
 export const olderLine = (line: string | undefined, how?: 'sent' | 'emptied' | 'gone') => withTabs(line, [line, how === 'sent' ? LATER : how === 'emptied' ? OTHER_TABS : ''])
-const SENT_TOO = 'This was sent from another tab. Look in the conversation before sending it again.'
 /** The line over a box as it is drawn, with what other tabs have sent of just this draft since. It is not kept with the draft: what they said of it is
- *  (own-draft.ts), and that is of its id, so it goes as its person writes. A line that has them look in the conversation says enough. */
+ *  (own-draft.ts), and that is of its id, so it goes as its person writes. */
 export function sentToo(botId: string, id: string, line: string | null): string | null {
   const how = id ? (sentOf(botId, thisPage(), id) ?? sentOf(botId, id, id)) : undefined
-  const its = how === 'it' ? (line ?? '').replace(LATER, '') : (line ?? '')
-  if (!how || its.includes('ook in the conversation')) return line
-  return [how === 'it' && saysSafe(its) ? '' : its.trim(), how === 'it' ? SENT_TOO : LATER].filter(Boolean).join(' ')
+  return how ? inOrder(its(line ?? ''), !!line?.includes(OTHER_TABS), how === 'it' ? SENT_TOO : LATER) : line
 }
 const CLOSED = 'This message was not sent: the page was closed before it went. Send it again.'
 /** What to say of pictures and files that did not come back with their words: the page went before they were kept. */
-export const missing = (names: string[]) => (names.length ? ` Not kept, so add again: ${names.join(', ')}.` : '')
+export const missing = (names: string[]) => (names.length ? ` ${NOT_KEPT}${names.join(', ')}.` : '')
 
 /** This bot's messages that are not sent and in no open box, oldest first. `inBox`: the message the box starts with. One on
  *  its way, or in the box of another open tab, is not among them, unless it is the draft the tabs share (`draft`). `over`: its
@@ -496,7 +512,8 @@ export async function left(botId: string, session: string | null, lines: Lines, 
     // Without them it is another message. In another conversation, or a day later, no key makes it safe to send again.
     const whole = !lost, sends = out.sends ?? [], risk = session ? unsafe(sends, hashOf(session)) : doubts(sends)
     const may = out.doubt || doubts(sends).length, said = out.line ?? (may ? lines.maybe : CLOSED)
-    const line = may && !mayHaveGone(said) ? `${said} ${lines.maybe}` : out.doubt || risk.length ? lines.beside(said) : said
+    const besides = (l: string) => withTabs(lines.beside(l), [l]) ?? ''
+    const line = may && !mayHaveGone(said) ? asOne([said, lines.maybe])! : out.doubt || risk.length ? besides(said) : said
     const from = out.page
     // A box in another open tab keeps what is its own.
     if (out.state !== 'box' || !open(out)) Object.assign(out, {page: thisPage()})
@@ -505,8 +522,7 @@ export async function left(botId: string, session: string | null, lines: Lines, 
     mine.out.sends = sends
     mayBe(mine.out, held, line)
     says(mine, line)
-    const how = saidOf(botId, out.id, out.id), its = whole ? line : lines.beside(line)
-    return {out: mine.out, held, whole, line: (how ? olderLine(how === 'sent' && !mayHaveGone(its) ? '' : its, how)! : its) + lost, from}
+    return {out: mine.out, held, whole, line: olderLine((whole ? line : besides(line)) + lost, saidOf(botId, out.id, out.id)) ?? '', from}
   }))
 }
 
@@ -527,7 +543,7 @@ export function join(left: Left[], draft: Draft, beside: (line: string) => strin
   const empty = !own.text && !pictures.length && !files.length
   const single = come.length === 1 && empty
   const lines = [...come.map((l) => l.line), own.line].filter((l) => !!l) as string[]
-  const line = lines.find(mayHaveGone) ?? lines[0]
+  const line = asOne(lines)
   const same = single && come[0].whole
   const pieces = [...come.flatMap((l) => l.parts ?? [piece(l.held, l.out.at)]), ...(empty ? [] : own.pieces?.length && !itself ? own.pieces : [piece({...own, pictures, files}, own.at)])].sort((a, b) => (a.at ?? Infinity) - (b.at ?? Infinity) || 0)
   return {

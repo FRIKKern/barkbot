@@ -14,7 +14,7 @@ import {finding, toFind} from './toFind'
 import {addSent, sentList} from '../chat/sent-history'
 import {dictated} from '../chat/dictation-words'
 import {hush} from '../chat/speak'
-import {hadOf, holds, mayHaveGone, newId, next, type Draft, type Had, type Held, type Piece} from '../chat/outbox'
+import {asOne, hadOf, holds, mayHaveGone, newId, next, type Draft, type Had, type Held, type Piece} from '../chat/outbox'
 
 export type {Picture, WaitingFile} from './Attachments'
 const PICTURE_TYPES = ['image/png', 'image/jpeg', 'image/gif', 'image/webp']
@@ -228,7 +228,7 @@ export function Composer({placeholder, onSend, disabled, waits, wordsOnly, lost,
   saying.current = lineOf && own
   // What is known of the words that stand there (`lost`), beside a send's line that does not say it.
   const [found, setFound] = useState<ReturnType<Lost>>(null)
-  const withFound = (own: string | null, its = found) => [own, !mayHaveGone(own) && its?.line].filter(Boolean).join(' ') || null
+  const withFound = (own: string | null, its = found) => (!mayHaveGone(own) && its ? asOne([own, its.line]) : own) || null
   // What it holds with these words, as `lost` is asked of it.
   const long = files.flatMap((f) => pastedWords.get(f) ?? [])
   const hadWith = (words: string) => hadOf([words, ...long].join('\n'), [...pictures, ...files])
@@ -370,8 +370,8 @@ export function Composer({placeholder, onSend, disabled, waits, wordsOnly, lost,
     if (!el || !restored.draft) return
     // What stands there now is one draft, with a line of its own: it is said as it is till that is changed.
     const saySo = (text: string) => {
-      const still = [saying.current].find(mayHaveGone), line = [restored.line, still && !mayHaveGone(restored.line) ? beside?.(still) ?? still : ''].filter(Boolean).join(' ')
-      if (line && restored.line) say(line, comes(newId(), text, nextPictures, nextFiles).id)
+      const still = saying.current, line = restored.line && asOne([restored.line, still && (beside?.(still) ?? still)])
+      if (line) say(line, comes(newId(), text, nextPictures, nextFiles).id)
     }
     // Each message in it keeps its time, so one that comes back later stands where it was sent, before what was typed since.
     const made = (some: Piece[]) => some.filter((p) => p.text).map((p) => {
@@ -707,11 +707,10 @@ export function Composer({placeholder, onSend, disabled, waits, wordsOnly, lost,
     sel?.selectAllChildren(el)
     sel?.collapseToEnd()
   }
-  // A line about words now beside others. What may have gone is said for as long as they are there, whatever came after.
+  // A line about words now beside others: what the box says of those stays, and what may have gone is said for as long as they are there.
   // `before`: what the line said as these words were sent.
   const sayBeside = (why: string, before?: string | null) => {
-    const was = [saying.current, before].find(mayHaveGone), still = was && !mayHaveGone(why) ? was : ''
-    say([why, still].filter(Boolean).join(' ') || null, 'beside')
+    say(asOne([saying.current, why, mayHaveGone(before) && before]) ?? null, 'beside')
   }
   const cameBack = useRef<string | null>('') // what stood there as the last of them came back; null: with words of their own
   const putBack = ({id: was, text, pictures: pics, files: fs}: Held, n: number, why: string, before?: string | null): boolean => {

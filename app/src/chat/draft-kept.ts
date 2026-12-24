@@ -285,7 +285,7 @@ export const load = (botId: string, session: string | null, start: Draft | undef
     }
     // Pictures only another conversation has. A message the draft is of has let go of its own (`left`), and is found by its id.
     const away = left.some((l) => l.out.id === draft.id) ? [] : outbox.elsewhere(draft.pictures, session)
-    if (away.length) draft = {...draft, id: outbox.newId(), pictures: draft.pictures.filter((p) => !away.includes(p)), line: `${draft.line ? lines.beside(draft.line) : ''}${outbox.missing(away.map((p) => p.name))}`.trim()}
+    if (away.length) draft = {...draft, id: outbox.newId(), pictures: draft.pictures.filter((p) => !away.includes(p)), line: outbox.withTabs((draft.line ? lines.beside(draft.line) : '') + outbox.missing(away.map((p) => p.name)), [draft.line])}
     const came = [...left, ...was.left].filter((l) => l.out.id !== start?.id).sort((a, b) => a.out.at - b.out.at).map((l) => ({l, id: l.out.id, text: l.held.text, items: l.out.items.map((i) => i.id), bases: l.out.bases ?? was.bases.get(l.out.id), draft: !!l.out.draft}))
     // What the box has already stands as it is, and the rest beside it.
     const inIt = known && has(start) ? [{l: null, id: start.id, text: start.text, items: [...start.pictures, ...start.files].map((x) => x.id ?? x.name), bases: [...(bases.get(botId) ?? []), baseOf(start.id, start.text)], draft: false}] : []

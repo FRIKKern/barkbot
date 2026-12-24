@@ -573,3 +573,26 @@ test('the picture viewer: words that may have gone are taken out, others are wri
   const now = await h.close();
   assert.deepEqual([now.held.text, now.out.line], ['who drew it', '']);
 });
+// The line over what now stands beside what came back (outbox.ts asOne): every reason, once, whatever came first.
+const SLOW = 'This message was not sent: its conversation did not open in time.', OTHER = 'Some of this was written in another tab.';
+test('two that were not sent, for two reasons: both are said; for the same one: once', async (t) => {
+  for (const [first, second, line] of [[NOT, SLOW, `${NOT} ${SLOW}`], [NOT, NOT, NOT], [`${SLOW} Send it again.`, LOOK, `${SLOW} ${LOOK}`]]) {
+    const h = await open(t);
+    await h.ask('one'); await h.ask('two');
+    h.sent[0].no(first); await h.draw(); assert.equal(h.line(), first);
+    h.sent[1].no(second); await h.draw(); assert.equal(h.line(), line);
+    await h.close();
+  }
+});
+test('one that was not sent, and words of another tab that come beside it: why it was not sent stays', async (t) => {
+  const h = await open(t);
+  await h.ask('one'); h.sent[0].no(NOT); await h.draw(); assert.equal(h.line(), NOT);
+  await h.restore({id: 'their', draft: 'two', line: OTHER, pieces: [{text: 'two', items: []}]});
+  assert.deepEqual([words(h.editor.innerText), h.line()], [['one', 'two'], `${NOT} ${OTHER}`]);
+});
+test('not sent, and those very words may have gone before: it is not said to send them again and to look first', async (t) => {
+  const h = await open(t), text = 'can you please call Ada';
+  await h.ask(text); h.sent[0].no(LOOK); await h.draw();
+  await h.again({id: 'later', draft: text, line: `${SLOW} Send it again.`});
+  assert.equal(h.line(), `${SLOW} ${EARLIER}`);
+});

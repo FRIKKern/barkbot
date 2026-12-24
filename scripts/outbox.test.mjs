@@ -612,7 +612,7 @@ test('a message an earlier BarkBot had on its way when its page went: it is not 
     assert.equal(box.line, LOOK);
     const m = b.enter(ADA, box, 0);
     await go(b, m, S, async () => { m.parts = { refs: [] }; assert.equal(m.look, true); if (next === 'no answer') m.how = 'safe'; return 'Not sent.'; });
-    assert.equal(b.doubted(m, 'Not sent.', 'An earlier try may have been sent.', LINES.beside), 'Not sent. An earlier try may have been sent.', next);
+    assert.equal(b.doubted(m, 'Not sent.', 'An earlier try may have been sent.', LINES.beside), 'Not sent. An earlier try may have been sent: look in the conversation before sending it again.', next);
   }
 });
 test('a message that went, and this tab\'s storage has not heard: it does not come back when the page opens', async () => {
