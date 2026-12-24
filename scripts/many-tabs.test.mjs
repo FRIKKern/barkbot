@@ -133,8 +133,9 @@ for (const mode of Object.keys(MODES).filter((x) => !MODE || x === MODE)) test(`
 //  - `back`: a word that was deleted where it stood, and stands in a box again
 //  - `again`: a word that was sent and taken, or (`undone`) deleted in one tab while another showed it, and stands in a box at the end
 //    with no line over it (`SAID`), though nobody wrote on with it in the other tab; `againSaid`, `undoneSaid`: it came with such a line
+// In all kinds but `same` a tab that is opened again after it was closed is a new one. There it is that tab, loaded again, now and then with all the others in the same moment.
 // Without locks (plain http that is not localhost) a page says itself that it goes, or, now and then, has no moment for that.
-const WRITING = {'one tab': {tabs: 1}, 'two tabs': {tabs: 2}, 'three tabs': {tabs: 3}, 'tabs loaded again and again': {reload: true}, 'full storage': {full: true}, 'a store that is slow': {store: 'slow'}, 'a store that fails': {store: 'fail'}, 'one tab, full storage': {tabs: 1, full: true}, 'one tab, a store that is slow': {tabs: 1, store: 'slow'}, 'one tab, a store that fails': {tabs: 1, store: 'fail'}, 'one tab, no locks': {tabs: 1, reload: true, nolocks: true}, 'two tabs, no locks': {tabs: 2, reload: true, nolocks: true}};
+const WRITING = {'one tab': {tabs: 1}, 'two tabs': {tabs: 2}, 'three tabs': {tabs: 3}, 'tabs loaded again and again': {reload: true}, 'full storage': {full: true}, 'a store that is slow': {store: 'slow'}, 'a store that fails': {store: 'fail'}, 'one tab, full storage': {tabs: 1, full: true}, 'one tab, a store that is slow': {tabs: 1, store: 'slow'}, 'one tab, a store that fails': {tabs: 1, store: 'fail'}, 'one tab, no locks': {tabs: 1, reload: true, nolocks: true}, 'two tabs, no locks': {tabs: 2, reload: true, nolocks: true}, 'tabs that are loaded again and are themselves': {reload: true, same: true}};
 const COUNTS = ['gone', 'files', 'twice', 'back', 'again', 'undone', 'againSaid', 'undoneSaid', 'alone'];
 const SAID = /\S/;
 // (27 of a full storage since the refusal in lib/tabs.mjs is the app's whole sentence, which takes more of the room: the same app had 26 with a shorter one.)
@@ -142,7 +143,7 @@ const SAID = /\S/;
 // store more or less moves every delay after it. `alone` is asked instead: 0 of these 40, and about 1 in 100.
 // It goes up when a draft is not let go of. Not in DOUBLES: there the app does it in these 40 as well.
 const DOUBLES = ['full storage', 'one tab, no locks', 'two tabs, no locks'];
-const MOST = {'one tab': [0, 0, 0, 0, 0, 0], 'two tabs': [0, 0, 7, 0, 0, 0], 'three tabs': [0, 0, 18, 0, 0, 0], 'tabs loaded again and again': [0, 0, 7, 0, 0, 0], 'full storage': [27, 0, 7, 0, 0, 0], 'a store that is slow': [0, 9, 20, 1, 0, 1], 'a store that fails': [0, 10, 8, 0, 0, 0], 'one tab, full storage': [9, 0, 0, 0, 0, 0], 'one tab, a store that is slow': [0, 4, 0, 0, 0, 0], 'one tab, a store that fails': [0, 3, 0, 0, 0, 0], 'one tab, no locks': [0, 0, 2, 3, 0, 0], 'two tabs, no locks': [0, 0, 13, 4, 0, 0]}; // gone, files, twice, back, again, undone
+const MOST = {'one tab': [0, 0, 0, 0, 0, 0], 'two tabs': [0, 0, 7, 0, 0, 0], 'three tabs': [0, 0, 18, 0, 0, 0], 'tabs loaded again and again': [0, 0, 7, 0, 0, 0], 'full storage': [27, 0, 7, 0, 0, 0], 'a store that is slow': [0, 9, 20, 1, 0, 1], 'a store that fails': [0, 10, 8, 0, 0, 0], 'one tab, full storage': [9, 0, 0, 0, 0, 0], 'one tab, a store that is slow': [0, 4, 0, 0, 0, 0], 'one tab, a store that fails': [0, 3, 0, 0, 0, 0], 'one tab, no locks': [0, 0, 2, 3, 0, 0], 'two tabs, no locks': [0, 0, 13, 4, 0, 0], 'tabs that are loaded again and are themselves': [0, 0, 7, 0, 0, 0]}; // gone, files, twice, back, again, undone
 async function unsent(kind, seed) {
   reset(); queue = []; clock = 1_800_000_000_000; // how long a time is in writing counts where the storage is full
   const r = random(seed * 104729 + 7), pick = (a) => a[Math.floor(r() * a.length)], m = WRITING[kind], story = [];
@@ -172,13 +173,13 @@ async function unsent(kind, seed) {
   const byHand = new Map(), wrote = new Set(); // the drafts a person wrote, and the words they wrote on beside
   const touched = new Set(), of = (t, b) => `${t.n} ${b}`, all = (t) => [[t.m.bot, t.m.box], ...Object.entries(t.drafts).filter(([b]) => b !== t.m.bot)];
   let shut = [];
-  const shown = (bot) => { shut = shut.filter((x) => x.bot !== bot || clock - x.at < 60_000); }; // a page that had no moment to say that it went
-  const shuts = (t) => { filled(t); const at = m.nolocks && r() < 0.2 ? clock : -Infinity; close(t, at > 0); for (const [k, names] of going) if (k.t === t) { shut.push({bot: k.bot, names, at}); going.delete(k); } for (const [bot, b] of all(t)) if (touched.has(of(t, bot))) shut.push({bot, id: b.id, names: names(b), at}); };
+  const shown = (bot) => { if (m.same) return; /* what waits for its own tab is there still: `begins` takes away what came */ shut = shut.filter((x) => x.bot !== bot || clock - x.at < 60_000); }; // a page that had no moment to say that it went
+  const shuts = (t) => { filled(t); const at = m.nolocks && r() < 0.2 ? clock : -Infinity; close(t, at > 0); for (const [k, names] of going) if (k.t === t) { shut.push({bot: k.bot, names, at, ses: t.ses}); going.delete(k); } for (const [bot, b] of all(t)) if (touched.has(of(t, bot))) shut.push({bot, id: b.id, names: names(b), at, ses: t.ses}); };
   // Another tab only shows it, as it was read from here, or it is a draft this one began from: either is right.
   /** A box is filled as its bot is shown. What no other open tab shows is this tab's own; else it is that tab's, only shown here. */
-  const begins = (t) => { stood(t); shut = shut.filter((x) => x.bot !== t.m.bot || !x.names.every((w) => names(t.m.box).includes(w))); const k = of(t, t.m.bot), id = t.m.box.id, was = !!began.get(k)?.has(id); began.set(k, new Set([...(began.get(k) ?? []), id, ...(before.get(id) ?? [])])); if (was) return; if (open.some((x) => x !== t && (byHand.get(id) === x.n || boxes(x).some((b) => b.id === id)))) touched.delete(k); else touched.add(k); };
+  const begins = (t) => { stood(t); shut = shut.filter((x) => x.bot !== t.m.bot || !(x.names.every((w) => names(t.m.box).includes(w)) || (m.same && x.ses === t.ses))); const k = of(t, t.m.bot), id = t.m.box.id, was = !!began.get(k)?.has(id); began.set(k, new Set([...(began.get(k) ?? []), id, ...(before.get(id) ?? [])])); if (was) return; if (open.some((x) => x !== t && (byHand.get(id) === x.n || boxes(x).some((b) => b.id === id)))) touched.delete(k); else touched.add(k); };
   const remove = (t, gone) => { const from = began.get(of(t, t.m.bot)); for (const w of gone) if (shut.some((x) => !from?.has(x.id) && x.names.includes(w)) || open.some((x) => all(x).some(([bot, b]) => touched.has(of(x, bot)) && !from?.has(b.id) && names(b).includes(w)))) continue; else if (shut.some((x) => x.names.includes(w)) || open.some((x) => boxes(x).some((b) => names(b).includes(w)))) either.add(w); else if (!open.some((x) => boxes(x).some((b) => names(b).includes(w))) && ![...going.values()].some((n) => n.includes(w))) deleted.add(w); };
-  const start = async (bot) => { shown(bot); const t = await writer(bot); open.push(t); begins(t); say(`tab ${t.n} opened, ${bot}: ${JSON.stringify(t.m.box.text)} [${t.m.box.line ?? ''}]`); return t; };
+  const start = async (bot, ses) => { shown(bot); const t = await writer(bot, false, m.same ? ses : undefined); open.push(t); begins(t); say(`tab ${t.n} opened, ${bot}: ${JSON.stringify(t.m.box.text)} [${t.m.box.line ?? ''}]`); return t; };
   // Emptied, an exact copy of it that another tab still shows is that tab's no more, till its person writes on.
   const copies = (t, was) => { const from = began.get(of(t, t.m.bot)); for (const x of open) if (x !== t) for (const [bot, b] of all(x)) if (bot === t.m.bot && (b.id === was.id || from?.has(b.id)) && b.text === was.text && String(b.files.map((f) => f.id)) === String(was.files.map((f) => f.id))) touched.delete(of(x, bot)); };
   const step = async (t) => {
@@ -209,7 +210,10 @@ async function unsent(kind, seed) {
     if (!t) return;
     if (r() < (m.reload ? 0.3 : 0.08)) {
       const bot = t.m.bot; shuts(t); open.splice(open.indexOf(t), 1); met(); say(`tab ${t.n} closed`);
-      if (r() < 0.75 || !open.length) { await sleep(r() * 10); await start(bot); }
+      if (m.same && calm && r() < 0.5) {
+        const its = [t, ...open.splice(0)], now = []; for (const x of its) if (x !== t) shuts(x), say(`tab ${x.n} closed too`);
+        await sleep(r() * 10); await Promise.all(its.map(async (x, i) => { now[i] = await start(x.m.bot, x.ses); })); open.splice(0, open.length, ...now);
+      } else if (r() < 0.75 || !open.length) { await sleep(r() * 10); await start(bot, t.ses); }
     } else await step(t);
     look();
   };

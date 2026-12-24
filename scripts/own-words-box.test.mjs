@@ -35,7 +35,7 @@ async function tabs(t, n, plain) {
   assert.match(source, /^const beside = \(why: string\) => outbox\.asWritten\(besideOthers\(why\)\)$/m);
   assert.match(source, /<Composer [^\n]*sentToo=\{\(id, line\) => outbox\.sentToo\(chat\.botId, id, line\)\}/);
   assert.match(source, /<Composer [^\n]*restored=\{stored\} onRestored=\{\(\) => draftKept\.drawn\(chat\.botId\)\}/);
-  const p = await pages(t, {newId: () => all[0].o.newId(), sentList: () => [], idsOf: (a, b) => JSON.stringify([...a, ...b].map((y) => y.id ?? y.name))});
+  const p = await pages(t, {newId: () => all[0].o.newId(), sentList: () => [], fileSize: (n) => `${n}B`, idsOf: (a, b) => JSON.stringify([...a, ...b].map((y) => y.id ?? y.name))});
   document.createElement = () => new Paragraph(); document.hasFocus = () => false; window.matchMedia = () => ({matches: false});
   return all.map((x, i) => (i < plain ? told(x) : box(p, x)));
 }
@@ -48,6 +48,8 @@ function told(x) {
     type: async (text, files = []) => { holds = {...o.EMPTY, id: o.newId(), text, files}; o.changed('ada', holds.id, d.hold('ada', holds, LINES)); await sleep(3); },
     /** What it holds is sent and taken. */
     sent: () => { const {id, text} = holds, out = o.enter('ada', holds, 0); x.notes.note(id, 's', text, []); x.notes.took(id); d.hold('ada', o.EMPTY, LINES); o.drop(out); },
+    /** The same, but its page has not done with it: the message's row stands still. */
+    leaves: () => { const {id, text} = holds; o.enter('ada', holds, 0); d.moving('ada'); void d.hold('ada', o.EMPTY, LINES); x.notes.note(id, 's', text, []); x.notes.took(id); },
     close: () => close(x), get says() { return [holds.text, holds.line ?? null]; },
   };
 }
@@ -77,6 +79,7 @@ function box(p, x) {
     type: async (words) => { editor.innerText = words; v.all.find((y) => y.props?.className === 'prompt').props.onInput({currentTarget: editor, nativeEvent: {}}); await draw(); await sleep(3); },
     /** Every read of the store of files is held from here: what lets each go. */
     hold: () => { const reads = [], {open} = x.idb; x.idb.open = (name) => { const r = open(name); let its; Object.defineProperty(r, 'result', {get: () => its, set: (db) => { its = {...db, transaction: (...of) => { const tx = db.transaction(...of), {objectStore} = tx; tx.objectStore = () => { const s = objectStore(), {get} = s; s.get = (k) => { const q = get(k), asked = {get result() { return q.result; }}; q.onsuccess = () => reads.push(() => asked.onsuccess()); return asked; }; return s; }; return tx; }}; }}); return r; }; return reads; },
+    pick: async (file) => { v.all.find((y) => y.props?.type === 'file').props.onChange({target: {files: [file], value: ''}}); for (let i = 0; i < 6; i++) { await sleep(5); await draw(); } },
     get editor() { return editor; },
     get files() { return v.all.find((y) => y.type?.part === 'Attachments')?.props.files.map((f) => f.name) ?? []; },
     get says() { return [editor.innerText, v.all.find((y) => y.props?.role === 'alert')?.props.children ?? null]; },
@@ -143,4 +146,36 @@ test('only a file waits, the page is loaded again and every read of the store is
   await comes('the box, once the reads are let go', shown);
   assert.deepEqual(b.files, ['note.txt']); assert.equal(b.editor, box); assert.equal(document.activeElement, box); assert.deepEqual(moved, []);
   assert.deepEqual(b.says, ['', null]);
+});
+test('only a file waits and its tab is closed before the store has it: the box says that it is not kept, once, and is empty with the focus', async (t) => {
+  const [a, b, c] = await tabs(t, 3, 1);
+  await a.show(); W.idbMode = (mode) => (mode === 'readwrite' ? 'fail' : 'ok'); await a.type('', [{id: 'f', name: 'note.txt', size: '3B', data: 'bm8='}]); a.close(); W.idbMode = () => 'ok';
+  await b.show(); assert.deepEqual([b.files, b.says], [[], ['', 'Not kept, so add again: note.txt.']]);
+  b.close(); await c.show(); assert.deepEqual([c.files, c.says], [[], ['', null]], 'loaded again');
+  await c.type('words'); assert.deepEqual(c.says, ['words', null]);
+});
+test('a file alone was lost with its tab, and the bot is opened again in a tab that shows the words of another open one: the line comes beside them, and nothing names the file any more', async (t) => {
+  const [a, x, b] = await tabs(t, 3, 2);
+  await a.show(); await a.type('of an open tab'); await b.show(); assert.deepEqual(b.says, ['of an open tab', null]);
+  W.idbMode = (mode) => (mode === 'readwrite' ? 'fail' : 'ok'); await x.type('', [{id: 'f', name: 'note.txt', size: '3B', data: 'bm8='}]); x.close(); W.idbMode = () => 'ok';
+  await b.show('bo'); await b.show('ada'); assert.deepEqual([b.files, b.says], [[], ['of an open tab', 'Not kept, so add again: note.txt.']]);
+  assert.deepEqual(Object.keys(W.disk).filter((k) => k.startsWith('barkbot.own.') && W.disk[k].includes('note.txt') && JSON.parse(W.disk[k]).items.length), []); assert.deepEqual(a.says, ['of an open tab', null]);
+});
+for (const stores of [true, false]) test(`a file alone was lost, and is added again in the real box as the line asks: the line goes at once${stores ? ', and is not back when the page is loaded again' : '; the store refuses it once more, and the next page names it once'}`, async (t) => {
+  const {FileReader} = globalThis; t.after(() => { globalThis.FileReader = FileReader; });
+  globalThis.FileReader = class { readAsDataURL(f) { void f.arrayBuffer().then((b) => { this.result = `data:;base64,${Buffer.from(b).toString('base64')}`; this.onload(); }); } };
+  const [a, b, c] = await tabs(t, 3, 1), refuse = () => { W.idbMode = (mode) => (mode === 'readwrite' ? 'fail' : 'ok'); }, LOST = 'Not kept, so add again: note.txt.';
+  await a.show(); refuse(); await a.type('', [{id: 'f', name: 'note.txt', size: '3B', data: 'bm8='}]); a.close(); W.idbMode = () => 'ok';
+  await b.show(); assert.deepEqual([b.files, b.says], [[], ['', LOST]]); if (!stores) refuse();
+  await b.pick(new File(['no'], 'other.txt', {type: 'text/plain'})); assert.deepEqual([b.files, b.says], [['other.txt'], ['', LOST]], 'another file');
+  await b.pick(new File(['no!'], 'note.txt', {type: 'text/plain'})); assert.deepEqual([b.files, b.says], [['other.txt', 'note.txt'], ['', null]], 'added');
+  if (stores) await comes('both in the store', () => W.dbs['barkbot-waiting']?.all.get('ada')?.files.length === 2);
+  b.close(); W.idbMode = () => 'ok'; await c.show();
+  assert.deepEqual([c.files, c.says], stores ? [['other.txt', 'note.txt'], ['', null]] : [[], ['', 'Not kept, so add again: other.txt, note.txt.']], 'loaded again');
+});
+for (const words of ['', 'see this']) test(`${words ? 'words and a file are' : 'a file alone is'} sent and taken, and the tab goes before the store has moved the file: the real box says nothing, nor of the words typed next`, async (t) => {
+  const [a, b] = await tabs(t, 2, 1);
+  await a.show(); W.idbMode = (mode) => (mode === 'readwrite' ? 'fail' : 'ok'); await a.type(words, [{id: 'f', name: 'note.txt', size: '3B', data: 'bm8='}]);
+  a.leaves(); await tick(); a.close(); W.idbMode = () => 'ok';
+  await b.show(); assert.deepEqual([b.files, b.says], [[], ['', null]]); await b.type('quite new words'); assert.deepEqual(b.says, ['quite new words', null]);
 });

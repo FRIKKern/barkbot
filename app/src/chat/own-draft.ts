@@ -25,8 +25,9 @@ export const lessIfFull = <T extends {bases?: Base[]}>(o: T): T[] => {
 }
 /** `over`: the messages that came back to that box and stand in this, by their ids. `at`: when a person last wrote in it: opened, loaded again
  *  or joined with another it is as old as it was. `cuts`: of one joined of several and not changed since, when each was written and its length.
+ *  `doubt`: `line` is of its page's messages on their way, whose files stand in it till the store has moved them (draft-kept.ts write), and what else stands in it may have gone too.
  *  `beat`: when its page kept it, and `left`: its page said that it goes, both only in a browser without locks (outbox.ts). `older`: a later version of it was sent, or emptied, in another tab. */
-export type Own = {botId: string; page: string; id: string; text: string; items: {id: string; name: string}[]; line?: string; at: number; cuts?: [at: number, n: number][]; beat?: number; left?: true; bases?: Base[]; over?: string[]; older?: How}
+export type Own = {botId: string; page: string; id: string; text: string; items: {id: string; name: string}[]; line?: string; doubt?: true; at: number; cuts?: [at: number, n: number][]; beat?: number; left?: true; bases?: Base[]; over?: string[]; older?: How}
 const PREFIX = 'barkbot.own.'
 const keyOf = (o: Pick<Own, 'botId' | 'page'>) => `${PREFIX}${o.botId}.${o.page}`
 // What another tab says of a row, beside it and never in it: a tab may write a letter more in the same moment, and that stays. It is of
@@ -110,6 +111,12 @@ export function rows(botId?: string): Own[] {
 /** This row's words stand in another box now. `sure`: its page is known to be gone, and writes there no more. Else (a browser without locks) it may
  *  only be quiet: the row stays, unless it was an older version, which is said once. */
 export const takenOver = (o: Own, sure: boolean) => (sure ? remove(o) : o.older && sayOf(o.botId, o.page, o.id, 'gone'))
+/** The row of a page that is gone, without what went from it. */
+export function lessWent(o: Own) {
+  try {
+    if (parse(keyOf(o))?.id === o.id) window.localStorage.setItem(keyOf(o), JSON.stringify(o))
+  } catch {} // it stays as it was
+}
 /** What is let go of, of pages that are gone, leaves the storage. */
 export function tidy(botId: string, gone: (o: Own) => boolean) {
   try {
