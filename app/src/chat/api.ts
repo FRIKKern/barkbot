@@ -487,6 +487,15 @@ const AFTER_THE_KEY = new Set([
 const keyChecked = (e: BarkparkError, res: Response | undefined) =>
   res?.headers.get('idempotency-checked') === 'true' || res?.headers.get('idempotency-replay') === 'true' || AFTER_THE_KEY.has(e.code)
 
+/** What the page says of any other sure refusal: that this message was not sent, why, and what to do where that is known.
+ *  chat_unsupported has many causes and one message that is no words for a person (the folder's has a line of its own,
+ *  CANNOT_RUN_HERE); any other refusal keeps Barkpark's reason. */
+const notSent = (e: BarkparkError): string => {
+  if (e.status === 422 && e.code === 'chat_unsupported') return "This message was not sent: the bot's computer cannot run this conversation. Check that its chat host is set up and up to date, then send it again."
+  const said = `This message was not sent (${e.message.trim().replace(/\.$/, '')}).`
+  return e.status === 429 ? `${said} Wait a minute, then send it again.` : said
+}
+
 /** Whether Barkpark shows this conversation as made with a bot folder. A failed read: no. */
 async function askedForFolder(id: string): Promise<boolean> {
   try {
@@ -510,8 +519,8 @@ const SEND_MS = 60_000
  *  again without the folder: that would run the bot in the computer's shared root.
  *  Barkpark sends the turn on before it stores the user's message (chat_controller.ex
  *  create_message), so only an answer from before that is a sure no: a 4xx, or a 503 that the
- *  runtime could not take it (runtime_capacity, runtime_unavailable). That is `failed`, with
- *  Barkpark's words. Anything else may come after the turn went: a 500 or another 503 (storing it
+ *  runtime could not take it (runtime_capacity, runtime_unavailable). That is `failed`, a line that
+ *  says it was not sent, with Barkpark's reason (notSent). Anything else may come after the turn went: a 500 or another 503 (storing it
  *  failed), a gateway's 502 or 504, no answer at all. That is `unsure`. Neither is thrown, so the
  *  page can tell "Barkpark said no" from "it may have gone".
  *  `key` is the message's Idempotency-Key (Barkpark PR #26689, docs/api-v1.md): the same key with
@@ -576,7 +585,7 @@ export const sendMessage = createServerFn({method: 'POST'})
       // chat_unsupported is Barkpark's shared code (a revoked host, a provider not ready, …): it is
       // the folder only when this conversation asked for one; otherwise it goes on as any failure.
       if (e.status === 422 && e.code === 'chat_unsupported' && (await askedForFolder(data.id))) return {refused: 'chat_unsupported', ...under}
-      return {failed: e.message, ...(keyChecked(e, answer) ? {} : {kept: true}), ...under}
+      return {failed: notSent(e), ...(keyChecked(e, answer) ? {} : {kept: true}), ...under}
     }
     // A replay: it went before, once; this is that first answer again.
     return {accepted: true, key, ...(replay ? {replay} : {})}

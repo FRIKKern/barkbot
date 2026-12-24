@@ -480,6 +480,8 @@ export const ADVICE: [advice: string, left: string][] = [
   ['Send it again.', ''],
   ['Send it again when you are back.', ''],
   ['Send it again when the computer is reachable.', ''],
+  ['Wait a minute, then send it again.', ''],
+  ['Check that its chat host is set up and up to date, then send it again.', 'Check that its chat host is set up and up to date.'],
   ['Press Enter again when it has.', ''],
   ['Enroll one, then send it again.', 'Enroll one.'],
   ['Listen again or reload the page, then send it again.', 'Listen again or reload the page.'],
@@ -493,8 +495,9 @@ export const ADVICE: [advice: string, left: string][] = [
 const noAgain = (line: string) => ADVICE.reduce((l, [advice, left]) => l.replaceAll(` ${advice}`, left && ` ${left}`), line)
 /** Whether a line says to look in the conversation before the words are sent. */
 export const looks = (line?: string | null) => !!line?.includes('ook in the conversation before sending it')
-/** What any other line on the page says while the one over the box does (`looks`): its reason, and nothing that asks for them to be sent. */
-export const unasked = (line: string) => noAgain(` ${line}`).trim()
+/** What any other line on the page says while the one over the box does (`looks`): its reason, and nothing that asks for them to be sent.
+ *  An earlier try of them may have gone, so it says of this one only that it was not sent, never of the message. */
+export const unasked = (line: string) => noAgain(` ${line}`).trim().replace(/^This message was not sent(?=:| \()/, 'This time it was not sent')
 /** One after the other, also a reason of Barkpark's that has no full stop. */
 const run = (all: (string | false | undefined)[]) => all.filter((x) => !!x).map((x, i, {length}) => (i < length - 1 && !/[.!?…]$/.test(x as string) ? `${x}.` : x)).join(' ')
 function inOrder(line: string, others: boolean, last?: string): string {

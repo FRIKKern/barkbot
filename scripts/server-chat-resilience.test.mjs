@@ -1203,7 +1203,7 @@ test('chat mutation handlers distinguish malformed acknowledgments, proxy refusa
   assert.equal((await sendMessage(message)).again, 'safe');
   assert.ok('unsure' in await answerApproval(approval));
   response = () => refuse(422, 'rejected');
-  assert.deepEqual(await sendMessage(message), {failed: 'rejected', kept: true});
+  assert.deepEqual(await sendMessage(message), {failed: 'This message was not sent (rejected).', kept: true});
   await assert.rejects(answerApproval(approval), {message: 'rejected'});
   response = () => Response.json({accepted: true}, {status: 202, headers: {'idempotency-replay': 'true'}});
   assert.deepEqual(await sendMessage(message), {accepted: true, key: 'test-key', replay: true});
@@ -1232,11 +1232,28 @@ test('a send refused with 503 runtime_unavailable says it was not sent and to se
   assert.equal(posts, 1, 'a sure refusal is not sent again on its own');
   // Control: runtime_capacity is a sure no too, but says nothing about the computer coming back.
   response = () => refuse(503, 'runtime_capacity');
-  assert.deepEqual(await sendMessage(message), {failed: 'runtime_capacity'});
+  assert.deepEqual(await sendMessage(message), {failed: 'This message was not sent (runtime_capacity).'});
   // Control: storage_unavailable may come after the turn went, so it stays unsure, never a sure no.
   response = () => refuse(503, 'storage_unavailable');
   assert.deepEqual(await sendMessage(message), {unsure: 'storage_unavailable', again: 'look', key: 'test-key'});
   assert.equal(posts, 3);
+});
+
+for (const [what, status, code, message, line, more] of [
+  ['too many requests', 429, 'rate_limited', 'Too many requests', 'This message was not sent (Too many requests). Wait a minute, then send it again.', {kept: true}],
+  ["a computer that cannot run it", 422, 'chat_unsupported', "chat is not supported for this session's provider or operation", "This message was not sent: the bot's computer cannot run this conversation. Check that its chat host is set up and up to date, then send it again.", {}],
+  ['a refusal nobody here knows: its own reason stays, after ours', 418, 'something_new', 'The reason as Barkpark gives it.', 'This message was not sent (The reason as Barkpark gives it).', {kept: true}],
+]) test(`a send surely refused says that the message was not sent, why, and what to do: ${what}`, async (t) => {
+  let answer = () => Response.json({error: {code, message}}, {status}), posts = 0;
+  chatMutationUpstream(t, () => (posts++, answer()));
+  await knownSession();
+  const send = () => sendMessage({data: {id: SESSION, content: 'keep these words', key: 'test-key'}});
+  assert.deepEqual(await send(), {failed: line, ...more});
+  assert.equal(posts, 1, 'and it is not sent again on its own');
+  // Control: the same status from a gateway is no word of Barkpark's, and then nothing says that it was not sent.
+  answer = () => new Response('Gateway page', {status});
+  const got = await send();
+  assert.deepEqual([got.failed, typeof got.unsure], [undefined, 'string']);
 });
 
 // Which refusals say that Barkpark had looked at the message's key. Where each is given: Barkpark at 63c74711, api/lib/barkpark_web.

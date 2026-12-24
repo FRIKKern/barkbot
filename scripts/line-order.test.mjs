@@ -87,7 +87,9 @@ test('each of them, beside «look in the conversation»: its reason stays, and n
   }
 });
 test('in another place on the page, while the line over the box says to look: the same reason, and nothing that asks to send again', () => {
-  for (const l of LINES.filter((x) => !x.includes(DOUBT))) { const got = o.unasked(l); assert.ok(got.startsWith(without(l)), got); assert.ok(!o.ADVICE.some(([advice]) => got.includes(advice)), got); assert.equal(o.unasked(got), got); }
+  for (const l of LINES.filter((x) => !x.includes(DOUBT))) { const got = o.unasked(l); assert.ok(got.startsWith(without(l).replace(/^This message was not sent(?=:| \()/, 'This time it was not sent')), got); assert.ok(!o.ADVICE.some(([advice]) => got.includes(advice)), got); assert.equal(o.unasked(got), got); }
+  // An earlier try may have gone: only this one is said not to have been sent.
+  assert.equal(o.unasked(`${NOT} ${WHEN}`), 'This time it was not sent (runtime unavailable).');
   assert.deepEqual([o.unasked('Send it again.'), o.unasked('Ada is still answering. Send this after.')], ['', 'Ada is still answering.']);
   for (const [, got, line] of PAIRS) assert.equal(o.looks(got), times(line, 'ook in the conversation') > 0, line);
 });

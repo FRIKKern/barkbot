@@ -1,0 +1,151 @@
+// An answer to the bot that did not get there (app/src/chat/useConversation.ts): the line says so in the app's words, never the
+// browser's, stands no longer than it holds, and the card is there to be answered again. Node only: no browser, no Barkpark, no model.
+import assert from 'node:assert/strict';
+import {test} from 'node:test';
+import {keepPicks, readPicks} from '../app/src/chat/askPicks.ts';
+import {AT, harness} from './lib/conversation-hook.mjs';
+import {pages} from './lib/home-page.mjs';
+
+const LOST = 'The connection was lost, so your answer may not have reached the bot. If the card is still here when the connection is back, answer again.';
+const RECONNECTING = /^Reconnecting to the conversation/, MAY = /^Your answer may have reached the bot \(/;
+const lost = () => { throw new TypeError('Failed to fetch'); }; // what fetch does with no connection
+const STONE = {questions: [{question: 'Which stone?', multiSelect: false, options: [{label: 'flint'}, {label: 'slate'}]}]};
+
+/** The bot asks, Allow or Deny or a question, and `say` is what becomes of an answer. */
+async function asked(t, kind) {
+  t.mock.timers.enable({apis: ['setTimeout', 'Date'], now: Date.parse(AT)});
+  const got = [], p = {say: async () => ({answered: true})};
+  const take = (...x) => { got.push(x.slice(1)); return p.say(); };
+  const h = await harness(t, {auto: false, answer: async (...x) => take(...x), choose: async (...x) => take(...x)});
+  const main = () => h.streams.findLast((s) => s.onopen);
+  const say = (k, more = {}) => { main().dispatchEvent(new MessageEvent('runtime', {data: JSON.stringify({kind: k, ...more})})); return h.view(); };
+  const pass = (ms) => { for (let k = 0; k < ms; k += 20) { t.mock.timers.tick(20); h.view(); } return h.view(); };
+  const ask = (id) => say('approval_requested', {approval_id: id, native: kind === 'choice' ? {tool_name: 'AskUserQuestion', input: STONE} : {tool_name: 'Bash', input: {command: 'ls'}}});
+  Object.assign(p, {
+    h, got, tell: say, pass, ask, line: () => h.view().error,
+    /** The browser gives the stream up; so does the page, after five tries (`stop`). */
+    shut: () => { main().readyState = 2; main().onerror(); return h.view(); },
+    stop: () => { for (let i = 0; i < 6; i++) { p.shut(); pass(1000 * 2 ** i + 100); } return h.view(); },
+    up: () => { main().readyState = 1; main().onopen(); return h.view(); },
+    down: () => { main().readyState = 0; main().onerror(); return h.view(); },
+    press: async () => { const v = h.view(); await (kind === 'choice' ? v.choose({'Which stone?': 'slate'}) : v.answer('allow')); return h.view(); },
+    /** The bot's computer has an answer. */
+    over: () => say('control_completed', {native: {kind: 'control_completed', operation: 'answer_approval'}}),
+    open: () => { const a = h.view().ask; return a && [a.id, a.answering]; },
+  });
+  p.up(); h.fleet('blocked'); say('turn_started'); ask('ask-1');
+  assert.deepEqual(p.open(), ['ask-1', null], 'control: the bot asks');
+  return p;
+}
+
+for (const kind of ['leave', 'choice']) {
+  for (const [when, before] of [['is known to be away', 5000], ['is just lost, and the page does not know it yet', 0]]) test(`${kind}: answered while the connection ${when}: the line says so till it is back, the card stands, and the answer goes once`, async (t) => {
+    const p = await asked(t, kind);
+    if (before) p.down(), assert.match(p.pass(before).error, RECONNECTING, 'control');
+    p.say = lost;
+    await p.press();
+    assert.equal(p.line(), LOST);
+    if (!before) p.down();
+    assert.equal(p.pass(5000).error, LOST, 'it is not written over by the one that it reconnects');
+    assert.deepEqual(p.open(), ['ask-1', null], 'the card stands, and can be pressed');
+    p.up();
+    assert.equal(p.line(), null, 'back: the line goes by itself');
+    assert.equal(p.pass(5000).error, null);
+    assert.deepEqual(p.open(), ['ask-1', null], 'and the card still stands');
+    p.say = async () => ({answered: true}); p.got.length = 0;
+    await p.press(); await p.press();
+    assert.equal(p.got.length, 1, 'answered again, it goes once');
+    p.over(); assert.deepEqual([p.open(), p.line()], [null, null]);
+  });
+  test(`${kind}: the answer was lost on its way back, and the bot has it: the line goes with the card`, async (t) => {
+    const p = await asked(t, kind); p.say = lost;
+    await p.press(); assert.equal(p.line(), LOST);
+    p.over(); assert.deepEqual([p.open(), p.line(), p.pass(1000).error], [null, null, null]);
+  });
+  test(`${kind}: the bot has the answer before the page hears that its call was lost: nothing is said`, async (t) => {
+    const p = await asked(t, kind);
+    let no; p.say = () => new Promise((_, n) => { no = n; });
+    const sent = p.press(); await null; p.over();
+    no(new TypeError('Failed to fetch')); await sent;
+    assert.deepEqual([p.open(), p.line()], [null, null]);
+  });
+  test(`${kind}: one that may have reached the bot: that is said while its card stands, also after a drop, and goes with it`, async (t) => {
+    const p = await asked(t, kind); p.say = async () => ({unsure: 'Bad Gateway'});
+    await p.press(); assert.match(p.line(), MAY);
+    p.down(); assert.match(p.pass(3000).error, RECONNECTING); p.up(); assert.match(p.line(), MAY);
+    p.over(); assert.deepEqual([p.open(), p.line()], [null, null]);
+  });
+  test(`${kind}: the card goes while the connection is away: the line about it is not back with the connection`, async (t) => {
+    const p = await asked(t, kind); p.say = async () => ({unsure: 'Bad Gateway'});
+    await p.press(); p.down(); p.pass(3000); p.h.fleet('working'); p.h.fleet('idle'); p.up(); p.over();
+    assert.deepEqual([p.open(), p.line()], [null, null]);
+  });
+  test(`${kind}: another card takes its place: the line was of the one before, and goes`, async (t) => {
+    const p = await asked(t, kind); p.say = lost;
+    await p.press(); assert.equal(p.line(), LOST);
+    p.ask('ask-2'); assert.deepEqual([p.open(), p.line()], [['ask-2', null], null]);
+  });
+  test(`${kind}: refused for sure: that it did not reach the bot, and why, stays, also after a drop`, async (t) => {
+    const p = await asked(t, kind); p.say = async () => { throw new Error('this ask is not yours'); };
+    await p.press();
+    const line = 'Your answer did not reach the bot: this ask is not yours';
+    assert.equal(p.line(), line);
+    p.down(); p.pass(3000); p.up(); assert.equal(p.line(), line);
+    assert.deepEqual(p.open(), ['ask-1', null]);
+  });
+}
+
+// The conversation has stopped listening: only Listen again (beside that line), the tab shown again or a reload hears more.
+const STOPPED = 'The conversation stopped listening for replies. Listen again, or reload the page to hear them.';
+for (const kind of ['leave', 'choice']) for (const [what, answer, own] of [['is lost', lost, LOST], ['may have reached the bot', async () => ({unsure: 'Bad Gateway'}), MAY], ['is taken', async () => ({answered: true}), null]]) {
+  const stopped = async (t) => {
+    const p = await asked(t, kind), says = (line) => { const v = p.h.view(); assert.deepEqual([v.error, v.stopped, typeof v.listen], [line, true, 'function']); };
+    p.stop(); says(STOPPED);
+    p.say = answer; await p.press();
+    if (!own) says(STOPPED); else assert.match(p.line(), own === LOST ? /^The connection was lost/ : own), assert.equal(typeof p.h.view().listen, 'function');
+    p.h.fleet('working'); p.h.fleet('idle'); p.pass(1000);
+    assert.equal(p.open(), null, 'control: the card is gone');
+    says(STOPPED);
+    return {p, says};
+  };
+  test(`${kind}: the conversation has stopped listening, the answer ${what}, and the card goes: that it has stopped stands, with Listen again, and nothing once it listens`, async (t) => {
+    const {p} = await stopped(t);
+    p.h.view().listen(); assert.equal(p.line(), 'Listening for replies again…');
+    p.up(); const v = p.pass(3000);
+    assert.deepEqual([v.error, v.stopped, v.listen], [null, false, undefined]);
+  });
+  test(`${kind}: the same, and the tab is shown again: nothing old stands once it listens`, async (t) => {
+    const {p} = await stopped(t);
+    document.dispatchEvent(new Event('visibilitychange')); p.up();
+    const v = p.pass(3000); assert.deepEqual([v.error, v.stopped, v.listen], [null, false, undefined]);
+  });
+  test(`${kind}: the same, and Listen again fails: it says so, and is there still`, async (t) => {
+    const {p} = await stopped(t);
+    p.h.view().listen(); p.h.view(); p.shut();
+    const v = p.pass(1000); assert.match(v.error, /still not listening/); assert.equal(typeof v.listen, 'function');
+  });
+}
+for (const kind of ['leave', 'choice']) test(`${kind}: answered while Listen again's try is under way, and taken: it says that it tries, and then nothing`, async (t) => {
+  const p = await asked(t, kind); p.stop(); p.h.view().listen(); p.h.view();
+  await p.press(); assert.equal(p.line(), 'Listening for replies again…');
+  p.up(); assert.equal(p.pass(1000).error, null);
+});
+
+test('picks sent with Send that did not go are kept for a reload again; while they are on their way they are not', async (t) => {
+  const p = await pages(t, {keepPicks, readPicks, toBox: () => {}}), kept = new Map();
+  globalThis.window.sessionStorage = {getItem: (k) => kept.get(k) ?? null, setItem: (k, v) => void kept.set(k, v), removeItem: (k) => void kept.delete(k)};
+  const questions = ['Which bag?', 'Which shoes?'].map((question) => ({question, header: null, multi: false, options: [{label: 'red'}, {label: 'blue'}]}));
+  const said = [], props = {id: 'ask-1', sessionId: 's', bot: 'Ada', questions, locked: false, onChoose: (a) => said.push(a)};
+  const of = (v, name) => v.all.filter((x) => x.props?.className === name);
+  const on = (v) => of(v, 'ask-choice').map((x) => x.props['aria-pressed']);
+  let card = await p.mount('components/Cards.tsx');
+  of(card.draw(props), 'ask-choice')[1].props.onClick(); of(card.draw(), 'ask-choice')[2].props.onClick();
+  const PICKED = {'Which bag?': ['blue'], 'Which shoes?': ['red']};
+  card.draw(); assert.deepEqual(readPicks('ask-1', 's'), PICKED, 'control');
+  of(card.draw(), 'ask-allow')[0].props.onClick(); card.draw({locked: true});
+  assert.deepEqual([said, readPicks('ask-1', 's')], [[{'Which bag?': 'blue', 'Which shoes?': 'red'}], {}]);
+  card.draw({locked: false}); // it did not go: the card opens again
+  assert.deepEqual(readPicks('ask-1', 's'), PICKED);
+  (await import('react')).reset(); card = await p.mount('components/Cards.tsx');
+  assert.deepEqual(on(card.draw(props)), [false, true, true, false], 'loaded again, they stand there');
+});
