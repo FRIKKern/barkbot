@@ -254,9 +254,9 @@ export const SAFE_AGAIN = 'sending it again is safe: it will not go twice.'
 /** Barkpark gave no answer of its own, and the message has its key: the words stay, and sending
  *  them again as they are either sends them or finds they already went. */
 export const NO_ANSWER_SAFE = `This message had no answer from Barkpark, so it may have been sent, but ${SAFE_AGAIN}`
-/** The line once the box holds other words than the ones it is about (typed meanwhile, another
- *  message's, or an edit): Enter then sends other words, under another key, so a resend is no
- *  longer known to be safe, and the line says to look first, as before keys. */
+/** That again is safe is so only of words in a box with their key. Of any other the line says to look first, as before
+ *  keys: once the box holds other words than the ones it is about (typed meanwhile, another message's, or an edit), and
+ *  after Send again, whose words are in no box: whatever is sent then goes under another key. */
 export const besideOthers = (why: string) => why.replace(`it may have been sent, but ${SAFE_AGAIN}`, MAY_HAVE_GONE)
 export const CANNOT_TAKE_FILES = "The bot's computer cannot take this file yet, so nothing was sent. Update its chat host, or send the words alone."
 
@@ -1355,7 +1355,7 @@ export function useConversation(sessionId: string | null, transport: Transport =
     const files = (last.files ?? []).flatMap((f): Outgoing[] => (f.id ? [{data: '', name: f.name, id: f.id, file: true, size: f.size}] : []))
     let said = false
     const why = await send(last.text, [...pictures, ...files], () => ((said = true), false))
-    if (why) setError(why)
+    if (why) setError(besideOthers(why))
     if (why !== '' || said) return
     // The turn that began meanwhile has taken a failed run's line with it.
     if (line !== null) setError(line), setFailed(line)
