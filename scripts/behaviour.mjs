@@ -37,6 +37,7 @@ import { panelCurve } from './lib/panel-curve.mjs';
 import { interactions } from './lib/interactions.mjs';
 import { pageFocus } from './lib/page-focus.mjs';
 import { edgesLook } from './lib/edges-look.mjs';
+import { wordsHeight } from './lib/words-height.mjs';
 import { boxAndJump } from './lib/box-and-jump.mjs';
 import { messageRing } from './lib/message-ring.mjs';
 import { windowFocusHolds } from './lib/window-focus.mjs';
@@ -1453,6 +1454,10 @@ console.log("Behaviour · the bot list's line, the name's edge, the message butt
 if (want('edges-look')) await retry(() => edgesLook({ check, precondition, ev, open, base, until, wait, windowFocus, page }));
 console.log("Behaviour · the message box and Jump to latest: their edges, shade and place; the ground of the computer's picture");
 if (want('box-and-jump')) await retry(() => boxAndJump({ check, precondition, ev, open, base, until, wait, windowFocus, page }));
+
+// ── The row the words of a message and of a question card stand on, at 1x and 2x (lib/words-height.mjs) ──
+console.log("Behaviour · the words of a message stand on 1.11.1's row, on a screen of one pixel to a point and of two");
+if (want('words-height')) await retry(() => wordsHeight({ check, precondition, ev, open, base, page, until, freePort, own: (child, folder) => apart.push([child, folder]) }));
 
 // ── The panel's edge as 1.11.1 draws it, read from the screen (lib/panel-edge-look.mjs) ──
 console.log("Behaviour · the panel's edge is a line at rest and a lighter one under the pointer");
