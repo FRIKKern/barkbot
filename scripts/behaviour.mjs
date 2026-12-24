@@ -1652,7 +1652,7 @@ else {
   await until(async () => (await ev(() => document.querySelector('.composer-refused, .chat-error')?.textContent ?? null)) !== null, 10000, "the Main Bot's refused message to answer").catch(() => {}); await wait(300);
   const un = { heldFirst, box: await ev(() => document.querySelector('.prompt')?.innerText.trim() ?? null), quiet: await ev(() => document.querySelector('.convo > .composer-wrap .composer-quiet')?.textContent ?? null), refusedLine: await ev(() => document.querySelector('.composer-refused')?.textContent ?? null), errorLine: await ev(() => document.querySelector('.chat-error')?.textContent ?? null), sent: stub.sent.slice(un0).length, refused: stub.refused.slice(unRef0).length };
   stub.unsupported = false;
-  check("the Main Bot refused with Barkpark's shared chat_unsupported: the page says what Barkpark said, never the bot-folder line, and nothing is sent", un.refused === 1 && un.sent === 0 && !/folder|newer chat host/.test(`${un.refusedLine ?? ''} ${un.errorLine ?? ''}`) && /not supported/.test(un.errorLine ?? ''), un);
+  check("the Main Bot refused with Barkpark's shared chat_unsupported: the page says in plain words that it was not sent, never the bot-folder line, and nothing is sent", un.refused === 1 && un.sent === 0 && !/folder|newer chat host/.test(`${un.refusedLine ?? ''} ${un.errorLine ?? ''}`) && /was not sent: the bot's computer cannot run this conversation/.test(un.errorLine ?? ''), un);
   await ev(() => { const p = document.querySelector('.prompt'); p.replaceChildren(); p.dispatchEvent(new InputEvent('input', { bubbles: true })); });
   stub.prefs.set(KEY, rec('Renamed Later', HOST_ID, '00000000-0000-4000-8000-0000000000d9'));
   w0 = stub.writes.length; s = await showing('Renamed Later');
@@ -3266,7 +3266,7 @@ else {
     await until(() => stub.refused.length > r0, 8000, "Fen's message to be refused").catch(() => {}); await wait(1000);
     const kept2 = { prompt: await promptText(), line: await errLine(), refused: await refusedLine(), sent: stub.sent.slice(s0).length, shown: stub.refused.slice(r0).length };
     stub.noFolders = false; stub.failRefusedFolderRead = false; stub.failShow.clear();
-    check("a made bot's first message refused as chat_unsupported, whose folder read fails too: the words stay in the box and one plain line says what Barkpark said, never that it may have been sent; nothing is sent", kept2.prompt === 'hello fen' && /not supported/.test(kept2.line ?? '') && kept2.refused === null && kept2.sent === 0 && kept2.shown === 1 && !/may have been sent/.test(`${kept2.line} ${kept2.refused}`), kept2);
+    check("a made bot's first message refused as chat_unsupported, whose folder read fails too: the words stay in the box and one plain line says that it was not sent, never that it may have been; nothing is sent", kept2.prompt === 'hello fen' && /was not sent: the bot's computer cannot run this conversation/.test(kept2.line ?? '') && kept2.refused === null && kept2.sent === 0 && kept2.shown === 1 && !/may have been sent/.test(`${kept2.line} ${kept2.refused}`), kept2);
     await clearPrompt();
     // Barkpark takes a message and its answer is lost (the socket drops): it may have gone. The words
     // stay, and the one line says so, so one Enter does not send it twice without a word.

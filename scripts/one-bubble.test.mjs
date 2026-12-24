@@ -376,13 +376,17 @@ test('what the page tells its two boxes of words they hold: that they may have g
 
 // ── The conversation's own line, beside the one over the box (outbox.ts ADVICE) ──
 const NOT = 'This message was not sent (the computer is offline).', refused = {failed: `${NOT} Send it again when the computer is reachable.`};
+/** The same where an earlier try may have gone: only this one was surely not sent, and it says no more than that. */
+const thisTime = (line) => line.replace(/^This message was/, 'This time it was'), LEFT = thisTime(NOT);
 /** Every reason the conversation says why a message did not go, and what is left of it where the box says to look first. */
 const TOLD = [
-  [refused.failed, NOT],
-  ...['Barkpark did not open its conversation within 30 s', 'Barkpark did not make its conversation (Bad Gateway)', 'Barkpark did not confirm that Claude Opus answers here (Bad Gateway)'].map((why) => [`This message was not sent: ${why}. Send it again.`, `This message was not sent: ${why}.`]),
+  [refused.failed, LEFT],
+  ...['Barkpark did not open its conversation within 30 s', 'Barkpark did not make its conversation (Bad Gateway)', 'Barkpark did not confirm that Claude Opus answers here (Bad Gateway)'].map((why) => [`This message was not sent: ${why}. Send it again.`, `This time it was not sent: ${why}.`]),
   [named('NOT_OWN'), named('NOT_OWN').replace('Reload to try again.', 'Reload the page.')],
   [named('CANNOT_RUN_HERE'), named('CANNOT_RUN_HERE').replace(', then send again.', '.')],
   [named('CANNOT_TAKE_FILES'), named('CANNOT_TAKE_FILES').replace(', or send the words alone.', '.')],
+  ['This message was not sent (Too many requests). Wait a minute, then send it again.', 'This time it was not sent (Too many requests).'],
+  ["This message was not sent: the bot's computer cannot run this conversation. Check that its chat host is set up and up to date, then send it again.", "This time it was not sent: the bot's computer cannot run this conversation. Check that its chat host is set up and up to date."],
   ...['Too many requests.', 'rate limit exceeded', 'The computer is not there.'].map((why) => [why, why]),
 ];
 test('each reason the conversation gives, and then the box says to look first: the reason stays, nothing asks to send again, and that does not come back', async (t) => {
@@ -401,8 +405,8 @@ for (const [what, answer] of [['refused', refused], ['refused before its key was
   await h.enter('one'); const seen = new Set(); h.posts[1].ok(answer);
   for (let i = 0; i < 6; i++) seen.add((await h.see()).part('Transcript').error);
   assert.ok(h.line().endsWith('look in the conversation before sending it again.'), h.line());
-  assert.deepEqual([...seen].filter(Boolean), [NOT]);
-  h.clear(); await h.see(); assert.equal(h.transcript().error, NOT, 'the box emptied');
+  assert.deepEqual([...seen].filter(Boolean), [LEFT]);
+  h.clear(); await h.see(); assert.equal(h.transcript().error, LEFT, 'the box emptied');
   await h.enter('two'); h.posts[2].ok(refused); await h.see();
   assert.deepEqual([h.line(), h.transcript().error], ['', refused.failed], 'another message, refused for the same reason and never in doubt: it asks');
 });
@@ -416,7 +420,7 @@ test('words that may have gone wait for their conversation to open, and are refu
   const h = await open(t, {session: null});
   h.fill('one', named('EARLIER')); await h.enter('one'); await h.up(); h.posts[0].ok(refused); await h.see();
   assert.ok(h.line().endsWith('look in the conversation before sending it again.'), h.line());
-  assert.equal(h.transcript().error, NOT);
+  assert.equal(h.transcript().error, LEFT);
 });
 // What has left its advice out, and another line in its place meanwhile: the order is the box said to look, that line, the box emptied, and it stands again.
 const looking = async (h, is) => { (await h.see()).part('Composer').onLook(is); await h.see(); };
@@ -426,7 +430,7 @@ const RECONNECTING = /^Reconnecting to the conversation…/, STOPPED = /^The con
 const inDoubt = async (h, words = 'one') => {
   await h.enter(words); h.posts.at(-1).no(new Error('the line died')); await h.see();
   await h.enter(words); h.posts.at(-1).ok(refused); await h.see(); await looking(h, true);
-  assert.deepEqual([h.line().endsWith('look in the conversation before sending it again.'), told(h)], [true, NOT]);
+  assert.deepEqual([h.line().endsWith('look in the conversation before sending it again.'), told(h)], [true, LEFT]);
 };
 /** A message is taken, and its run fails: Send again is there. */
 const runFails = async (h, words) => {
@@ -446,10 +450,10 @@ for (const [what, over, heal] of [['is away for a while', away, back], ['stopped
     if (when === 'before') await empty();
     await over(h);
     if (when === 'while') await empty();
-    await heal(h); assert.equal(told(h), NOT);
+    await heal(h); assert.equal(told(h), LEFT);
     if (when === 'after') await empty();
-    assert.equal(told(h), NOT);
-    await over(h); await heal(h); assert.equal(told(h), NOT, 'and once more');
+    assert.equal(told(h), LEFT);
+    await over(h); await heal(h); assert.equal(told(h), LEFT, 'and once more');
   });
   test(`refused for sure, and the connection ${what}: it asks as before`, async (t) => {
     const h = await open(t);
@@ -464,16 +468,16 @@ test('one may have gone; two is taken, its run fails, and Send again is refused 
   await runFails(h, 'two'); await pressed(h); assert.equal(h.posts.at(-1).words, 'two');
   h.posts.at(-1).ok(refused); await h.see(); assert.equal(told(h), refused.failed);
   await away(h); await back(h); assert.equal(told(h), refused.failed);
-  await inDoubt(h, 'three'); h.clear(); await looking(h, false); assert.equal(told(h), NOT);
+  await inDoubt(h, 'three'); h.clear(); await looking(h, false); assert.equal(told(h), LEFT);
 });
 for (const press of [false, true]) test(`a first message that may have gone is refused, and then a run from another device fails; ${press ? 'Send again is pressed' : 'the next turn takes that line away'}: the first one's advice does not come back`, async (t) => {
   const h = await open(t, {session: null});
-  h.fill('one', named('EARLIER')); await h.enter('one'); await h.up(); h.posts[0].ok(refused); await h.see(); await looking(h, true); assert.equal(told(h), NOT);
+  h.fill('one', named('EARLIER')); await h.enter('one'); await h.up(); h.posts[0].ok(refused); await h.see(); await looking(h, true); assert.equal(told(h), LEFT);
   await h.row('user', 'theirs'); await h.turn('working');
   h.say('turn_failed', {message: 'it broke'}); await h.see({state: 'idle'}); await h.pass(4000);
   assert.ok(told(h).includes(FAILED), told(h));
   h.clear(); await looking(h, false);
-  if (!press) { await h.turn('working'); assert.equal(told(h), NOT); return; }
+  if (!press) { await h.turn('working'); assert.equal(told(h), LEFT); return; }
   await pressed(h); assert.equal(told(h), null, 'on its way: nothing of an earlier one');
   h.posts.at(-1).ok(refused); await h.see(); assert.equal(told(h), refused.failed);
 });
@@ -481,8 +485,8 @@ test('the picture viewer\'s box: its message may have gone and is refused; after
   const h = await open(t), at = (id) => ({id, here: () => true});
   const about = async (words, id, answer) => { const n = h.posts.length; void (await h.see()).part('Shell').onSendAbout(words, 'pic', 'image.png', at(id)); await h.see(); assert.equal(h.posts.length, n + 1); answer(h.posts.at(-1)); await h.see(); };
   await about('what is it', 'v-1', (p) => p.no(new Error('the line died')));
-  await about('what is it', 'v-1', (p) => p.ok(refused)); assert.equal(told(h), NOT);
-  await away(h); await back(h); assert.equal(told(h), NOT);
+  await about('what is it', 'v-1', (p) => p.ok(refused)); assert.equal(told(h), LEFT);
+  await away(h); await back(h); assert.equal(told(h), LEFT);
   await about('and this', 'v-2', (p) => p.ok(refused)); assert.equal(told(h), refused.failed);
 });
 
@@ -495,7 +499,7 @@ const maybeGot = async (h) => {
   assert.equal(told(h), NOT_GOT);
 };
 for (const [what, answer, left] of [
-  ['refused', refused, NOT], ['refused before its key was looked at', {...refused, kept: true}, NOT],
+  ['refused', refused, LEFT], ['refused before its key was looked at', {...refused, kept: true}, LEFT],
   ['this computer cannot run it', {refused: 'chat_unsupported'}, named('CANNOT_RUN_HERE').replace(', then send again.', '.')],
 ]) test(`the bot may have got one; Send again, ${what}: the conversation says why, from the first drawing on, and does not ask for it to be sent, also after a drop; the next, refused for sure, is asked for`, async (t) => {
   const h = await open(t), seen = new Set();
@@ -510,13 +514,13 @@ for (const [what, answer, left] of [
 test('the bot may have got one; Send again, and the connection is away as it is refused: the same', async (t) => {
   const h = await open(t);
   await maybeGot(h); await pressed(h); await away(h);
-  h.posts.at(-1).ok(refused); await h.see(); assert.equal(told(h), NOT);
-  await back(h); assert.equal(told(h), NOT);
+  h.posts.at(-1).ok(refused); await h.see(); assert.equal(told(h), LEFT);
+  await back(h); assert.equal(told(h), LEFT);
 });
 test('the bot may have got one; another bot and back, and Send again is refused: the same, and gone with the page', async (t) => {
   const h = await open(t);
   await maybeGot(h); await h.anew(); assert.equal(told(h), NOT_GOT);
-  await h.row('user', 'one'); await pressed(h); h.posts.at(-1).ok(refused); await h.see(); assert.equal(told(h), NOT);
+  await h.row('user', 'one'); await pressed(h); h.posts.at(-1).ok(refused); await h.see(); assert.equal(told(h), LEFT);
   await h.anew(); assert.equal(told(h), null);
 });
 test('the bot may have got one; Send again is taken: no line; its run fails, and Send again by that is refused for sure: it asks', async (t) => {

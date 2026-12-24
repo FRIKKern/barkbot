@@ -260,6 +260,13 @@ export const NO_ANSWER_SAFE = `This message had no answer from Barkpark, so it m
 export const besideOthers = (why: string) => why.replace(`it may have been sent, but ${SAFE_AGAIN}`, MAY_HAVE_GONE)
 export const CANNOT_TAKE_FILES = "The bot's computer cannot take this file yet, so nothing was sent. Update its chat host, or send the words alone."
 
+/** The conversation has given up listening, and Listen again's one try is under way. Each is said for as long as it is so, where no other line stands. */
+const STOPPED = 'The conversation stopped listening for replies. Listen again, or reload the page to hear them.'
+const TRYING = 'Listening for replies again…'
+/** The page's own call with an answer to the bot was lost (fetch rejects with a TypeError, "Failed to fetch"): nobody heard whether it got
+ *  there. Said till the conversation is listened to again, or its card goes. */
+export const ANSWER_LOST = 'The connection was lost, so your answer may not have reached the bot. If the card is still here when the connection is back, answer again.'
+
 /** What Barkpark called what goes with a message, and what its bubble shows of it. */
 export type Parts = {refs: AttachmentRef[]; images: string[]; imageNames: string[]; files: {id: string; name: string; size: string}[]}
 /** One message, the same for as long as it is not known to have gone or not: sent again, it goes under the same key with
@@ -520,10 +527,8 @@ export function useConversation(sessionId: string | null, transport: Transport =
     let gone = false
     let asleep = false // gave up: the browser coming back online, or the tab being shown, tries once more
     let pressed = false // the try under way is Listen again's
-    const STOPPED = 'The conversation stopped listening for replies. Listen again, or reload the page to hear them.'
     // Listen again's lines: while its one try is under way, and when that try was refused too. Each reads
     // differently from the one before it, so the alert says every outcome once.
-    const TRYING = 'Listening for replies again…'
     const STILL = 'The conversation is still not listening for replies. Listen again, or reload the page to hear them.'
     const deaf = (e: string | null) => e === STOPPED || e === STILL || e === TRYING || e === RECONNECTING
     // A drop not healed within 2 s says so; the next open puts back the line it covered (a run failure
@@ -554,7 +559,7 @@ export function useConversation(sessionId: string | null, transport: Transport =
         setStopped(false)
         const back = covered
         covered = null
-        setError((e) => (deaf(e) ? back : e))
+        setError((e) => (e === ANSWER_LOST ? null : deaf(e) ? back : e))
         if (pressed) (pressed = false), setTrying(false), setRelistened((n) => n + 1)
       }
       s.onerror = () => {
@@ -567,7 +572,7 @@ export function useConversation(sessionId: string | null, transport: Transport =
         if (!gone && started && !lost) (lost = true), expect()
         if (cutting || works) missed = !cutting // what comes after the next drop may be another turn's
         if (!gone) another(), unseen()
-        if (!gone && down === undefined) down = setTimeout(() => setError((e) => { if (!deaf(e)) covered = e; return RECONNECTING }), 2000)
+        if (!gone && down === undefined) down = setTimeout(() => setError((e) => { if (e === ANSWER_LOST) return e; if (!deaf(e)) covered = e; return RECONNECTING }), 2000)
         if (gone || s.readyState !== EventSource.CLOSED) return
         s.close()
         if (tries >= 5) {
@@ -1365,6 +1370,20 @@ export function useConversation(sessionId: string | null, transport: Transport =
   // One answer per ask: the buttons lock while it is on its way, and open again if it fails. Only
   // Barkpark's 4xx (thrown) is a sure no; an `unsure` answer may have reached the bot.
   const mayHaveReached = (why: string) => `Your answer may have reached the bot (${why}). Wait for the card to go before answering again.`
+  // Whether it got there is not known: said only while its card stands, for what became of it is known once the card goes.
+  const doubt = useRef<{id: string; line: string} | null>(null)
+  const inDoubt = useCallback((id: string, line: string) => {
+    if (card.current?.id !== id) return
+    doubt.current = {id, line}
+    setError(line)
+  }, [])
+  useEffect(() => {
+    if (error !== null && error === doubt.current?.line && ask?.id !== doubt.current.id) setError(null)
+  }, [ask, error])
+  const notReached = useCallback((id: string, e: unknown) => {
+    if (e instanceof TypeError) return inDoubt(id, ANSWER_LOST)
+    setError(`Your answer did not reach the bot: ${e instanceof Error ? e.message : String(e)}`)
+  }, [inDoubt])
   const answer = useCallback(
     async (decision: 'allow' | 'deny') => {
       if (!sessionId || !ask || ask.answering || !transport.answer) return
@@ -1378,11 +1397,11 @@ export function useConversation(sessionId: string | null, transport: Transport =
         const r = (await transport.answer(sessionId, id, decision)) as {unsure?: string} | undefined
         if (typeof r?.unsure !== 'string') return
         setAsk((a) => (a?.id === id ? {...a, answering: null} : a))
-        setError(mayHaveReached(r.unsure))
+        inDoubt(id, mayHaveReached(r.unsure))
       } catch (e) {
         if (answered.current?.id === id) answered.current = null
         setAsk((a) => (a?.id === id ? {...a, answering: null} : a))
-        setError(`Your answer did not reach the bot: ${e instanceof Error ? e.message : String(e)}`)
+        notReached(id, e)
       }
     },
     [sessionId, transport, ask],
@@ -1404,11 +1423,11 @@ export function useConversation(sessionId: string | null, transport: Transport =
         if (typeof r?.unsure !== 'string') return
         // It may have gone: the answered form stays ready, in case the bot confirms it.
         setAsk((a) => (a?.id === id ? {...a, answering: null} : a))
-        setError(mayHaveReached(r.unsure))
+        inDoubt(id, mayHaveReached(r.unsure))
       } catch (e) {
         if (answered.current?.id === id) answered.current = null
         setAsk((a) => (a?.id === id ? {...a, answering: null} : a))
-        setError(`Your answer did not reach the bot: ${e instanceof Error ? e.message : String(e)}`)
+        notReached(id, e)
       }
     },
     [sessionId, transport, ask],
@@ -1435,5 +1454,5 @@ export function useConversation(sessionId: string | null, transport: Transport =
   // Listen again: offered while the stream has given up; pressed, it stays (`trying`) until the try is answered.
   const listenAgain = useCallback(() => relisten.current?.(), [])
   const listen = stopped || trying ? listenAgain : undefined
-  return {bubbles, stored: known, tools, advisory, working, awaited, botState, error: maybeNotGot ? MAYBE_NOT_GOT : error, dismiss: maybeNotGot ? dismiss : undefined, ready, stopped, send, turn: botTurn, resting, retry, listen, trying, relistened, picture, ask: ask?.stored && botState !== 'blocked' && botState !== 'unknown' ? null : ask, answer, choose}
+  return {bubbles, stored: known, tools, advisory, working, awaited, botState, error: maybeNotGot ? MAYBE_NOT_GOT : error ?? (trying ? TRYING : stopped ? STOPPED : null), dismiss: maybeNotGot ? dismiss : undefined, ready, stopped, send, turn: botTurn, resting, retry, listen, trying, relistened, picture, ask: ask?.stored && botState !== 'blocked' && botState !== 'unknown' ? null : ask, answer, choose}
 }
