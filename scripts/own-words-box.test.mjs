@@ -82,6 +82,11 @@ function box(p, x) {
     /** Told that a message was taken, as the page does it (routes/index.tsx partFiles). */
     /** The box asks of its words too whether they may have gone, as the page has it do (`lost`). */
     asks: () => { x.asks = true; },
+    /** A file is taken out with its own button, and put back with the Undo beside it. */
+    takeOut: async (at = 0) => { const {files, onRemoveFile, onUndoable} = v.all.find((y) => y.type?.part === 'Attachments').props; onRemoveFile(at); onUndoable({file: files[at], at}); await draw(); await sleep(3); },
+    undo: async () => { v.all.find((y) => y.props?.children === 'Undo').props.onClick(); await draw(); await sleep(3); },
+    /** Words this box sent and no answer came for; they came back, and it was emptied. */
+    unheard: async (text) => { const out = o.enter('ada', {...o.EMPTY, id: o.newId(), text}, 0); x.notes.note(out.id, 's', text, []); o.box(out, LINES.maybe); o.changed('ada', '', d.hold('ada', o.EMPTY, LINES)); await sleep(3); },
     took: async () => { const its = d.wentWith?.('ada'); if (its) outer.part(its.files, its.line); await draw(); await sleep(3); },
     /** Every read of the store of files is held from here: what lets each go. */
     hold: () => { const reads = [], {open} = x.idb; x.idb.open = (name) => { const r = open(name); let its; Object.defineProperty(r, 'result', {get: () => its, set: (db) => { its = {...db, transaction: (...of) => { const tx = db.transaction(...of), {objectStore} = tx; tx.objectStore = () => { const s = objectStore(), {get} = s; s.get = (k) => { const q = get(k), asked = {get result() { return q.result; }}; q.onsuccess = () => reads.push(() => asked.onsuccess()); return asked; }; return s; }; return tx; }}; }}); return r; }; return reads; },
@@ -201,4 +206,46 @@ for (const typed of ['', 'and this']) test(`a file that is on its way from anoth
   done(); await tick(); await b.took();
   assert.deepEqual([b.files, b.says], [typed ? ['note.txt'] : [], [typed, null]]);
   if (typed) { await b.type('and this!'); assert.deepEqual([b.files, b.says], [['note.txt'], ['and this!', null]]); }
+});
+/** A file on its way from the first tab, whose store does not move it, shown with its doubt in the real box of the second; `done`: it is taken, and the box is told. */
+async function lentTo(t, n = 2, before) {
+  const [a, b, ...more] = await tabs(t, n, 1), F = {id: 'f', name: 'note.txt', size: '3B', data: 'bm8='};
+  b.asks(); more.forEach((c) => c.asks()); await before?.(b);
+  await a.show(); await a.type('', [F]); await comes('the file in the store', () => W.dbs['barkbot-waiting']?.all.get('ada')?.files.some((f) => f.id === 'f'));
+  W.idbMode = (what) => (what === 'readwrite' ? 'fail' : 'ok'); const took = a.goes(); await sleep(5);
+  await b.show(); assert.deepEqual(b.files, ['note.txt']); assert.match(b.says[1], MAY);
+  return {a, b, more, done: async () => { took(); await tick(); await b.took(); }};
+}
+const MAY = /may have been sent/;
+test('a file is taken out here, its message is taken, and Undo is pressed: the file is back with the line that it may have been sent, also when written on, taken out once more, and in the next tab', async (t) => {
+  const {a, b, more: [c], done} = await lentTo(t, 3);
+  await b.type('and this'); await b.takeOut(); assert.deepEqual([b.files, b.says[0]], [[], 'and this']);
+  await done(); assert.deepEqual([b.files, b.says], [[], ['and this', null]], 'no doubt of the words');
+  await b.undo(); assert.deepEqual([b.files, b.says[0]], [['note.txt'], 'and this']); assert.match(b.says[1] ?? '', MAY);
+  await b.type('and this!'); assert.match(b.says[1] ?? '', MAY);
+  await b.takeOut(); assert.deepEqual([b.files, b.says], [[], ['and this!', null]]); await b.undo(); assert.match(b.says[1] ?? '', MAY);
+  W.idbMode = () => 'ok'; await b.type('and this, too'); await sleep(20); b.close(); a.close(); await tick();
+  await c.show(); assert.deepEqual([c.files, c.says[0]], [['note.txt'], 'and this, too']); assert.match(c.says[1] ?? '', MAY);
+});
+test('the same with nothing beside the file, and with Undo pressed before its message is taken: never there with no line', async (t) => {
+  const {b, done} = await lentTo(t);
+  await b.takeOut(); assert.deepEqual([b.files, b.says], [[], ['', null]]); await done(); await b.undo(); assert.deepEqual(b.files, ['note.txt']); assert.match(b.says[1] ?? '', MAY);
+});
+test('Undo before the message is taken: the file leaves with it as it would have', async (t) => {
+  const {b, done} = await lentTo(t);
+  await b.type('and this'); await b.takeOut(); await b.undo(); assert.deepEqual(b.files, ['note.txt']); assert.match(b.says[1] ?? '', MAY);
+  await done(); assert.deepEqual([b.files, b.says], [[], ['and this', null]]);
+});
+test('a file of one\'s own is taken out, another tab\'s message is taken, and Undo is pressed: no line comes with it', async (t) => {
+  const {FileReader} = globalThis; t.after(() => { globalThis.FileReader = FileReader; });
+  globalThis.FileReader = class { readAsDataURL(f) { void f.arrayBuffer().then((b) => { this.result = `data:;base64,${Buffer.from(b).toString('base64')}`; this.onload(); }); } };
+  const {b, done} = await lentTo(t);
+  await b.type('and this'); await b.pick(new File(['mine'], 'mine.txt', {type: 'text/plain'})); await b.takeOut(1); await done(); assert.deepEqual([b.files, b.says], [[], ['and this', null]]);
+  await b.undo(); assert.deepEqual([b.files, b.says], [['mine.txt'], ['and this', null]]);
+});
+test('words of one\'s own that may have gone are typed again beside the file, which is taken out: its message is taken, and the words are still said to be in doubt', async (t) => {
+  const {b, done} = await lentTo(t, 2, (b) => b.unheard('call Ada at nine'));
+  await b.type('call Ada at nine'); await b.takeOut(); assert.match(b.says[1] ?? '', MAY);
+  await done(); assert.deepEqual([b.files, b.says[0]], [[], 'call Ada at nine']); assert.match(b.says[1] ?? '', MAY);
+  await b.type('quite other words'); assert.deepEqual(b.says, ['quite other words', null]);
 });

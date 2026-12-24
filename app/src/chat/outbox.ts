@@ -11,7 +11,7 @@
 import type {Picture, WaitingFile} from '../components/Attachments'
 import type {Message} from './useConversation'
 import {newId} from './new-id'
-import {elsewhere as inOther, exactly, forget, justOf, keep, lessIfFull, letNote, older, remove, rowOf, rows, saidOf, sayIn, sentIt, sentOf, settle, unlet, unsay, type Base, type Own} from './own-draft'
+import {elsewhere as inOther, exactly, forget, justOf, keep, lessIfFull, letNote, older, remove, rowOf, rows, saidOf, sayIn, sentIt, sentOf, settle, stillIn, unlet, unsay, type Base, type Own} from './own-draft'
 import {bodyOf, hashOf, lighten, noted, notedAt, others, taken, tookAll, unsettled, writtenFrom} from './sent-notes'
 import {sentList} from './sent-history'
 import {comesBack, knows, starts, wasThis} from './this-tab'
@@ -253,10 +253,11 @@ async function move(mine: Mine) {
   if (ok) unlet(out.botId, out.items.map((i) => i.id).filter((id) => !stay.has(id)))
   return ok
 }
-/** These files left this page's box, or went: noted before the store has let go of them. Not one that stands in another tab's box or in a message that did not go. */
+/** These files left this page's box, or went: noted before the store has let go of them. Not one that stands in another tab's box or in a message that did not go:
+ *  one that a row has only with a message that was taken (own-draft.ts `with`) went, also while its tab has not heard of it yet. */
 export function letGoing(botId: string, ids: string[], page = thisPage()) {
   if (!ids.length) return
-  const stay = new Set([...rows(botId).filter((o) => o.page !== page), ...stored(botId).filter((o) => !(o.state === 'box' && isMine(o) && !o.apart)), ...unkept(botId).map((m) => m.out)].flatMap((o) => o.items.map((i) => i.id)))
+  const stay = new Set([...rows(botId).filter((o) => o.page !== page).map(stillIn), ...stored(botId).filter((o) => !(o.state === 'box' && isMine(o) && !o.apart)), ...unkept(botId).map((m) => m.out)].flatMap((o) => o.items.map((i) => i.id)))
   for (const id of ids) if (!stay.has(id)) letNote(botId, id)
 }
 /** A message leaves a box: kept before anything is sent, in the same moment the box is emptied. The one that came back
