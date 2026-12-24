@@ -69,14 +69,18 @@ const read = (s: IDBObjectStore, key: string) =>
     r.onerror = () => ok(clean(null))
   })
 
-async function get(key: string): Promise<Waiting | null> {
+/** null: none are kept. undefined: the store cannot be read. */
+async function get(key: string): Promise<Waiting | null | undefined> {
   try {
     const d = await db()
-    if (!d) return null
-    const w = await read(d.transaction(STORE, 'readonly').objectStore(STORE), key)
-    return some(w) ? w : null
+    if (!d) return undefined
+    return await new Promise((ok) => {
+      const r = d.transaction(STORE, 'readonly').objectStore(STORE).get(key)
+      r.onsuccess = () => { const w = clean(r.result); ok(some(w) ? w : null) }
+      r.onerror = () => ok(undefined)
+    })
   } catch {
-    return null
+    return undefined
   }
 }
 
@@ -98,8 +102,8 @@ async function change(f: (s: IDBObjectStore) => void | Promise<void>, name = DB)
   }
 }
 
-/** This bot's waiting pictures and files, or null when none are kept or the store cannot be read. */
-export const readWaiting = (botId: string): Promise<Waiting | null> => get(botId)
+/** This bot's waiting pictures and files: null when none are kept, undefined when the store cannot be read. */
+export const readWaiting = (botId: string): Promise<Waiting | null | undefined> => get(botId)
 
 /** Keeps what waits in this bot's box now; an empty box forgets what was kept. `mine`: every one this page's box has had:
  *  one that is not among them is another tab's, and stays. Answers whether the store did. */
@@ -132,7 +136,7 @@ export async function letGoOf(botId: string, ids: string[]): Promise<boolean> {
 
 // The same for a message on its way (outbox.ts), by its own id, never a bot's.
 const outKey = (id: string) => `out:${id}`
-export const readOut = (id: string): Promise<Waiting | null> => get(outKey(id))
+export const readOut = (id: string): Promise<Waiting | null | undefined> => get(outKey(id))
 export const forgetOut = (id: string): Promise<boolean> => change((s) => put(s, outKey(id), {pictures: [], files: []}))
 export const keepOut = (id: string, pictures: Picture[], files: WaitingFile[]): Promise<boolean> => change((s) => put(s, outKey(id), {pictures, files}))
 // What a message's tries have come to (outbox.ts), by its id: no words, only its send key and how it went. Here and not in

@@ -14,7 +14,7 @@ import {finding, toFind} from './toFind'
 import {addSent, sentList} from '../chat/sent-history'
 import {dictated} from '../chat/dictation-words'
 import {hush} from '../chat/speak'
-import {asOne, withTabs, hadOf, holds, looks, mayHaveGone, unasked, newId, next, type Draft, type Had, type Held, type Piece} from '../chat/outbox'
+import {addedAgain, asOne, withTabs, hadOf, holds, looks, mayHaveGone, unasked, newId, next, type Draft, type Had, type Held, type Piece} from '../chat/outbox'
 
 export type {Picture, WaitingFile} from './Attachments'
 const PICTURE_TYPES = ['image/png', 'image/jpeg', 'image/gif', 'image/webp']
@@ -575,6 +575,9 @@ export function Composer({placeholder, onSend, disabled, waits, wordsOnly, lost,
           continue
         }
         held.current++ // counted now: another read landing before the box is drawn again sees it
+        // The line may ask for it, as one that was not kept: it is here now.
+        const asks = addedAgain(saying.current, f.name)
+        if (asks !== (saying.current || undefined)) say(asks ?? null, 'beside')
         if (picture) setPictures((now) => [...now, {id: newId(), name: f.name, data, src: `data:${f.type};base64,${data}`}])
         else {
           const file: WaitingFile = {id: newId(), name: f.name, size: fileSize(f.size), data}
