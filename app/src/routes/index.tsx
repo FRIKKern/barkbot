@@ -24,8 +24,8 @@ import {inOrder} from '../chat/in-order'
 import {focusAfterSaved, renamer, renameWords, type RenameNote} from '../chat/rename-again'
 import {checkForUpdate, updateWords} from '../chat/version'
 import {setTabIcon} from '../chat/tab-icon'
+import {watchLeft} from '../chat/left-behind'
 import * as draftKept from '../chat/draft-kept'
-import {markWaiting} from '../chat/drafts'
 import * as outbox from '../chat/outbox'
 import type {Draft, Held} from '../chat/outbox'
 import {prune, takenIn, took} from '../chat/sent-notes'
@@ -193,7 +193,6 @@ function LoadedPage({data}: {data: PageData}) {
   }
   useEffect(() => {
     prune()
-    void outbox.waitingFor().then((ids) => ids.forEach((id) => id !== openBox.current?.botId && markWaiting(id, true)))
     const on = (e: StorageEvent) => {
       const id = outbox.goingIn(e) ?? takenIn(e)
       if (id) leave(id)
@@ -201,6 +200,7 @@ function LoadedPage({data}: {data: PageData}) {
     window.addEventListener('storage', on)
     return () => window.removeEventListener('storage', on)
   }, [])
+  useEffect(() => watchLeft(botId), [botId])
   // Bots that are not open and halt to ask (the fleet stream says blocked: a question or an
   // Allow/Deny): their tiles say Waiting for you until they are idle or working again. The open
   // bot's own ask shows on its page (Home's notifyAsk), so it is never in this list.
