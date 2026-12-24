@@ -68,11 +68,16 @@ export const taken = (id: string) => !!read(id)?.ok
 export const writtenFrom = (id: string, of: {id: string; to?: number}[], just: string) => void from.set(id, {of: of.map(({id, to}) => (to ? [id, to] : [id])), just})
 /** The messages that were taken, with the boxes they were written in. */
 export const tookAll = () => all().flatMap(([id, n]) => (n.ok ? [{id, at: n.at, of: n.of ?? [], just: n.just}] : []))
-/** A full store: what those that were taken say of their boxes goes, before any words do. Answers whether there was any. */
+export const LET = 'barkbot.let.' // a file that left its box (own-draft.ts letNote)
+/** A full store: what those that were taken say of their boxes goes, before any words do, and so do the notes of files that left theirs: one may come back. Answers whether there was any. */
 export function lighten(): boolean {
   const all = tookAll().filter((x) => x.just)
   for (const {id} of all) write(id, {...read(id)!, of: undefined, just: undefined})
-  return all.length > 0
+  let any = all.length > 0
+  try {
+    for (const k of Object.keys(window.localStorage)) if (k.startsWith(LET)) window.localStorage.removeItem(k), (any = true)
+  } catch {}
+  return any
 }
 export const noted = (id: string) => !!read(id)
 /** When it was first sent, if it was. */

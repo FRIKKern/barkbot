@@ -128,16 +128,21 @@ for (const mode of Object.keys(MODES).filter((x) => !MODE || x === MODE)) test(`
 // to another bot and back, loads the page again and closes it. Each word is written once, so it can be found again. In the end
 // all tabs are closed and one is opened. Counted:
 //  - `gone`: a word never sent and never deleted, that is in no bot's box then; `files`: the same of files
-//  - `twice`: a word that stands two times in one box, at any time
+//  - `twice`: a word that stands two times in one box, at any time. Two tabs that both wrote on with it have a draft each, and both are kept: most of these
+//  - `alone`: the same of a word that no two tabs had in drafts of their own at the same time: here it is the app that doubled it
 //  - `back`: a word that was deleted where it stood, and stands in a box again
 //  - `again`: a word that was sent and taken, or (`undone`) deleted in one tab while another showed it, and stands in a box at the end
 //    with no line over it (`SAID`), though nobody wrote on with it in the other tab; `againSaid`, `undoneSaid`: it came with such a line
 // Without locks (plain http that is not localhost) a page says itself that it goes, or, now and then, has no moment for that.
 const WRITING = {'one tab': {tabs: 1}, 'two tabs': {tabs: 2}, 'three tabs': {tabs: 3}, 'tabs loaded again and again': {reload: true}, 'full storage': {full: true}, 'a store that is slow': {store: 'slow'}, 'a store that fails': {store: 'fail'}, 'one tab, full storage': {tabs: 1, full: true}, 'one tab, a store that is slow': {tabs: 1, store: 'slow'}, 'one tab, a store that fails': {tabs: 1, store: 'fail'}, 'one tab, no locks': {tabs: 1, reload: true, nolocks: true}, 'two tabs, no locks': {tabs: 2, reload: true, nolocks: true}};
-const COUNTS = ['gone', 'files', 'twice', 'back', 'again', 'undone', 'againSaid', 'undoneSaid'];
+const COUNTS = ['gone', 'files', 'twice', 'back', 'again', 'undone', 'againSaid', 'undoneSaid', 'alone'];
 const SAID = /\S/;
 // (27 of a full storage since the refusal in lib/tabs.mjs is the app's whole sentence, which takes more of the room: the same app had 26 with a shorter one.)
-const MOST = {'one tab': [0, 0, 0, 0, 0, 0], 'two tabs': [0, 0, 7, 0, 0, 0], 'three tabs': [0, 0, 18, 0, 0, 0], 'tabs loaded again and again': [0, 0, 7, 0, 0, 0], 'full storage': [27, 0, 7, 0, 0, 0], 'a store that is slow': [0, 9, 7, 1, 0, 1], 'a store that fails': [0, 10, 8, 0, 0, 0], 'one tab, full storage': [9, 0, 0, 0, 0, 0], 'one tab, a store that is slow': [0, 4, 0, 0, 0, 0], 'one tab, a store that fails': [0, 3, 0, 0, 0, 0], 'one tab, no locks': [0, 0, 2, 3, 0, 0], 'two tabs, no locks': [0, 0, 13, 4, 0, 0]}; // gone, files, twice, back, again, undone
+// Where the store is slow `twice` may be 20, only to catch a great change: 7, as it was, is the lowest of 30 times 40 orders of the same app (7 to 18, 10 or 11 as a rule), and one write to the
+// store more or less moves every delay after it. `alone` is asked instead: 0 of these 40, and about 1 in 100.
+// It goes up when a draft is not let go of. Not in DOUBLES: there the app does it in these 40 as well.
+const DOUBLES = ['full storage', 'one tab, no locks', 'two tabs, no locks'];
+const MOST = {'one tab': [0, 0, 0, 0, 0, 0], 'two tabs': [0, 0, 7, 0, 0, 0], 'three tabs': [0, 0, 18, 0, 0, 0], 'tabs loaded again and again': [0, 0, 7, 0, 0, 0], 'full storage': [27, 0, 7, 0, 0, 0], 'a store that is slow': [0, 9, 20, 1, 0, 1], 'a store that fails': [0, 10, 8, 0, 0, 0], 'one tab, full storage': [9, 0, 0, 0, 0, 0], 'one tab, a store that is slow': [0, 4, 0, 0, 0, 0], 'one tab, a store that fails': [0, 3, 0, 0, 0, 0], 'one tab, no locks': [0, 0, 2, 3, 0, 0], 'two tabs, no locks': [0, 0, 13, 4, 0, 0]}; // gone, files, twice, back, again, undone
 async function unsent(kind, seed) {
   reset(); queue = []; clock = 1_800_000_000_000; // how long a time is in writing counts where the storage is full
   const r = random(seed * 104729 + 7), pick = (a) => a[Math.floor(r() * a.length)], m = WRITING[kind], story = [];
@@ -158,7 +163,9 @@ async function unsent(kind, seed) {
   const silent = new Set(), told = new Set(), stood = (t) => { const went = took(); for (const w of names(t.m.box)) if ((went.has(w) || deleted.has(w)) && !wrote.has(w)) { const said = SAID.test(says(t, t.m.bot, t.m.box)); (said ? wrote : silent).add(w); if (said) told.add(w); } };
   const took = () => new Set(server.ran.filter((x) => x.by.end === 'ok').flatMap((x) => [...names({text: x.content, files: []}), ...x.by.names])), says = (t, bot, b) => `${b.line ?? ''} ${t.lost(bot, b)}`;
 
-  const look = () => { open.forEach(filled); for (const t of open) before.set(t.m.box.id, new Set([...(before.get(t.m.box.id) ?? []), ...(began.get(`${t.n} ${t.m.bot}`) ?? [])])); for (const t of open) for (const b of boxes(t)) { const all = names(b); all.forEach((w, i) => { if (all.indexOf(w) !== i) twice.add(w); if (deleted.has(w)) back.add(w); }); } };
+  // The words that two tabs had in drafts of their own at the same time, or one tab and one that was closed and has left its draft.
+  const both = new Set(), met = () => { const its = [...shut.map((x) => [x.bot, x.names]), ...open.flatMap((t) => all(t).filter(([bot]) => touched.has(of(t, bot))).map(([bot, b]) => [bot, names(b)]))]; its.forEach(([bot, a], i) => its.slice(i + 1).forEach(([b2, b]) => { if (bot === b2) for (const w of a) if (b.includes(w)) both.add(w); })); };
+  const look = () => { met(); open.forEach(filled); for (const t of open) before.set(t.m.box.id, new Set([...(before.get(t.m.box.id) ?? []), ...(began.get(`${t.n} ${t.m.bot}`) ?? [])])); for (const t of open) for (const b of boxes(t)) { const all = names(b); all.forEach((w, i) => { if (all.indexOf(w) !== i) twice.add(w); if (deleted.has(w)) back.add(w); }); } };
   const going = new Map();
   /** Deleted, if it stood nowhere else: in another tab, or in a message on its way, it is still there. */
   // What a person has changed, by tab and bot; and what closed tabs had of that, till its bot is opened.
@@ -201,7 +208,7 @@ async function unsent(kind, seed) {
     const t = open[at];
     if (!t) return;
     if (r() < (m.reload ? 0.3 : 0.08)) {
-      const bot = t.m.bot; shuts(t); open.splice(open.indexOf(t), 1); say(`tab ${t.n} closed`);
+      const bot = t.m.bot; shuts(t); open.splice(open.indexOf(t), 1); met(); say(`tab ${t.n} closed`);
       if (r() < 0.75 || !open.length) { await sleep(r() * 10); await start(bot); }
     } else await step(t);
     look();
@@ -221,7 +228,7 @@ async function unsent(kind, seed) {
   const lines = new Map([[t.m.bot, t.m.box], ...Object.entries(t.drafts).filter(([b]) => b !== t.m.bot)].flatMap(([bot, b]) => names(b).map((w) => [w, SAID.test(says(t, bot, b))])));
   const stands = (all, said) => [...all].filter((w) => lines.get(w) === said && !wrote.has(w)), off = new Set([...deleted, ...either].filter((w) => !went.has(w)));
   const unsent = [...written.keys()].filter((w) => !deleted.has(w) && !went.has(w) && !either.has(w));
-  return {story, calm, left: unsent.filter((w) => !file(w)).length, leftFiles: unsent.filter(file).length, gone: gone.filter((w) => !file(w)), files: gone.filter(file), twice: [...twice], back: [...back], again: stands(took(), false), againSaid: [...new Set([...stands(took(), true), ...told])].filter((w) => went.has(w)), undone: stands(off, false), undoneSaid: [...new Set([...stands(off, true), ...told])].filter((w) => !went.has(w)), n: written.size};
+  return {story, calm, left: unsent.filter((w) => !file(w)).length, leftFiles: unsent.filter(file).length, gone: gone.filter((w) => !file(w)), files: gone.filter(file), twice: [...twice], alone: [...twice].filter((w) => !both.has(w)), back: [...back], again: stands(took(), false), againSaid: [...new Set([...stands(took(), true), ...told])].filter((w) => went.has(w)), undone: stands(off, false), undoneSaid: [...new Set([...stands(off, true), ...told])].filter((w) => !went.has(w)), n: written.size};
 }
 for (const kind of Object.keys(WRITING).filter((x) => !MODE || `words, ${x}` === MODE)) test(`words, ${kind}: ${SEED ? `seed ${SEED}` : `${RUNS} orders`}`, async (t) => {
   const sum = {}; let n = 0, all = 0, files = 0;
@@ -234,5 +241,5 @@ for (const kind of Object.keys(WRITING).filter((x) => !MODE || `words, ${x}` ===
   }
   t.diagnostic(`${kind}: ${n} orders, ${all} unsent words, ${files} files; ${JSON.stringify(sum)}`);
   // The first 40 orders are always the same: no more of them than when this was written.
-  if (!SEED && +RUNS === 40 && +FROM === 1) for (const [i, what] of COUNTS.slice(0, 6).entries()) assert.ok((sum[what]?.orders ?? 0) <= (MOST[kind]?.[i] ?? 0), `${what}: ${sum[what]?.orders} orders, seeds ${sum[what]?.seeds}`);
+  if (!SEED && +RUNS === 40 && +FROM === 1) for (const [what, most] of [...COUNTS.slice(0, 6).map((x, i) => [x, MOST[kind]?.[i] ?? 0]), ['alone', DOUBLES.includes(kind) ? Infinity : 0]]) assert.ok((sum[what]?.orders ?? 0) <= most, `${what}: ${sum[what]?.orders} orders, seeds ${sum[what]?.seeds}`);
 });

@@ -2,7 +2,7 @@
 // words, id and line are one write, so what a person has written in one tab stays whatever another writes. It is there for as long
 // as the box holds something. A page that is gone leaves its rows: they come into the box the next time their bot is opened
 // (draft-kept.ts load). The draft all tabs share (drafts.ts) is what a tab with nothing of its own begins with.
-import {hashOf, lighten} from './sent-notes'
+import {hashOf, LET, lighten} from './sent-notes'
 
 /** What a draft began from: a draft or message read from what the browser keeps, by its id, and its words as length and hash. */
 export type Base = {id: string; n: number; h: string; to?: number}
@@ -65,6 +65,26 @@ export function unsay(botId: string, of: string) {
   try {
     window.localStorage.removeItem(oldKey(botId, of))
   } catch {}
+}
+// A file that left a box or went with a message, till the store of files has let go of it too (waiting-kept.ts): that takes a while, and a tab closed
+// before it leaves the file there. One note a file, so two tabs never write over each other's. A list that names the file always counts for more.
+export function letNote(botId: string, id: string) {
+  try {
+    window.localStorage.setItem(`${LET}${botId}.${id}`, '1')
+  } catch {} // no room: it may come back
+}
+/** It stands in a box again, or the store has let go of it. */
+export function unlet(botId: string, ids: Iterable<string>) {
+  try {
+    for (const id of ids) if (window.localStorage.getItem(`${LET}${botId}.${id}`) !== null) window.localStorage.removeItem(`${LET}${botId}.${id}`)
+  } catch {}
+}
+export function letIn(botId: string): string[] {
+  try {
+    return Object.keys(window.localStorage).filter((k) => k.startsWith(`${LET}${botId}.`)).map((k) => k.slice(LET.length + botId.length + 1))
+  } catch {
+    return []
+  }
 }
 const parse = (k: string): Own | null => {
   try {

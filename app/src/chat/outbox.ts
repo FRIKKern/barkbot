@@ -11,7 +11,7 @@
 import type {Picture, WaitingFile} from '../components/Attachments'
 import type {Message} from './useConversation'
 import {newId} from './new-id'
-import {elsewhere as inOther, exactly, forget, justOf, keep, lessIfFull, older, remove, rowOf, rows, saidOf, sayIn, sentIt, sentOf, settle, unsay, type Base, type Own} from './own-draft'
+import {elsewhere as inOther, exactly, forget, justOf, keep, lessIfFull, letNote, older, remove, rowOf, rows, saidOf, sayIn, sentIt, sentOf, settle, unlet, unsay, type Base, type Own} from './own-draft'
 import {bodyOf, hashOf, lighten, noted, notedAt, others, taken, tookAll, unsettled, writtenFrom} from './sent-notes'
 import {sentList} from './sent-history'
 import {again, bare as plain, doubts, follow, forOld, fromOld, union, unsafe, went, type Try} from './tries'
@@ -40,7 +40,7 @@ const keyOf = (o: Pick<Out, 'botId' | 'id'>) => `${PREFIX}${o.botId}.${o.id}`
 /** `words`, `files`: whether this browser's storage has them, so the draft may let them go. `told`: which of its tries this
  *  page's person has read that they may have gone, and whether it said that again is safe. `blind`: they were told that this
  *  page cannot see other tabs'. `stood`: since when it stands in a box here. `now`: the try that is on its way from here. `sent`: it left a box of this page. */
-type Mine = {sent?: true; out: Out; held: Held; words: boolean; files: boolean; told: Map<string, 'safe' | 'look'>; blind?: string; stood?: number; now?: Try; moving?: Promise<void>}
+type Mine = {sent?: true; out: Out; held: Held; words: boolean; files: boolean; told: Map<string, 'safe' | 'look'>; blind?: string; stood?: number; now?: Try; moving?: Promise<void>; stay?: Set<string>}
 const here = new Map<string, Mine>()
 const told = new Set<() => void>()
 const tell = () => told.forEach((f) => f())
@@ -225,8 +225,19 @@ function add(out: Out, held: Held, apart: boolean): Mine {
   // Its own tab's draft of it says the same, and may have the last room there is.
   mine.words = write(out) || (rowOf(out.botId, out.page)?.id === out.id && (remove(out), write(out)))
   if (mine.words) forget(out.botId, out.id, out.page)
-  if (!mine.files) mine.moving = (apart ? keepOut(out.id, held.pictures, held.files) : moveOut(out.botId, out.id, held.pictures, held.files, inOther(out.botId, out.page))).then((ok) => void ((mine.files = ok), (mine.moving = undefined)))
+  if (!mine.files) mine.moving = (apart ? keepOut(out.id, held.pictures, held.files) : move(mine)).then((ok) => void ((mine.files = ok), (mine.moving = undefined)))
   return mine
+}
+async function move(mine: Mine) {
+  const {out, held} = mine, stay = (mine.stay = inOther(out.botId, out.page)), ok = await moveOut(out.botId, out.id, held.pictures, held.files, stay)
+  if (ok) unlet(out.botId, out.items.map((i) => i.id).filter((id) => !stay.has(id)))
+  return ok
+}
+/** These files left this page's box, or went: noted before the store has let go of them. Not one that stands in another tab's box or in a message that did not go. */
+export function letGoing(botId: string, ids: string[], page = thisPage()) {
+  if (!ids.length) return
+  const stay = new Set([...rows(botId).filter((o) => o.page !== page), ...stored(botId).filter((o) => !(o.state === 'box' && isMine(o) && !o.apart)), ...unkept(botId).map((m) => m.out)].flatMap((o) => o.items.map((i) => i.id)))
+  for (const id of ids) if (!stay.has(id)) letNote(botId, id)
 }
 /** A message leaves a box: kept before anything is sent, in the same moment the box is emptied. The one that came back
  *  to that box goes on as it was, with all that is known of its tries. 'taken': it went already, from another tab.
@@ -356,10 +367,14 @@ export const box = (o: Out, line: string, apart = false) => put(o, 'box', line, 
 export const back = (o: Out, line: string) => put(o, 'back', line)
 /** It was taken, or it is nobody's any more. */
 export function drop(o: Out) {
+  const from = o.page, its = here.get(o.id), moved = its?.files && ((id: string) => !its.stay?.has(id)) // what stood in another tab's box then was left there
   here.delete(o.id)
   erase(o)
   forget(o.botId, o.id, thisPage())
-  if (taken(o.id) || went(o.sends ?? [])) copies(o.botId, o, o.bases ?? [], 'sent')
+  if (taken(o.id) || went(o.sends ?? [])) {
+    copies(o.botId, o, o.bases ?? [], 'sent')
+    letGoing(o.botId, o.items.map((i) => i.id).filter((id) => !moved || !moved(id)), from)
+  }
   tell()
 }
 /** What a draft in this page's box began from. */
@@ -385,7 +400,7 @@ export const sentHere = (id: string) => (!!here.get(id)?.sent && here.get(id)!.o
 export function copies(botId: string, was: Pick<Out, 'id' | 'text' | 'items'>, from: Base[], how: 'sent' | 'emptied') {
   const {files, not} = settle(botId, thisPage(), was, from, how)
   for (const o of not) void isGone(o).then((gone) => gone && sayIn(o, was, how))
-  if (files.length && how === 'sent') void letGoOf(botId, files) // of what is emptied the box itself lets go
+  if (files.length && how === 'sent') void letGoOf(botId, files).then((ok) => ok && unlet(botId, files)) // of what is emptied the box itself lets go
   const its = (o: Out) => (exactly(o, was) ? erase(o) : older(botId, o.id, how))
   for (const o of from.length ? stored(botId) : []) if (o.state === 'box' && o.page !== page && !o.apart && from.some((b) => b.id === o.id)) {
     // One that was not sent stays in the box of an open tab, though it is taken out of this one.
