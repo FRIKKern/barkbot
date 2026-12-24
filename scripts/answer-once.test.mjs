@@ -677,10 +677,11 @@ async function story(t, seed, crosses) {
 // 357 is always told: it alone shows that a turn answers no message of another device's. 478 is one where an answer's row comes
 // before its own words, and 2951 one where a whole answer comes in when the next has begun. In 689 and 2276 the rest of an answer
 // is read late, in 1167 its two parts come just apart, and in 1866 a message stands under it. In 3244, 3692, 3727, 6874 and
-// 7558 a card is put among another answer's words, and in 6376 a whole turn with cards in it is never heard. Each story is told
+// 7558 a card is put among another answer's words, and in 6376 a whole turn with cards in it is never heard. In 3380 the row of
+// an answer heard long before comes in the drop of the next, and in 3475 a turn is joined in its middle, before its first word. Each story is told
 // twice: with messages held while the bot works, as the page does, and with every one sent at once, as one does that crosses the
 // beginning of a turn.
-const seeds = ONE === null ? [...new Set([...Array.from({length: RUNS}, (_, i) => i + 1), 357, 478, 689, 1167, 1866, 2276, 2951, 3244, 3692, 3727, 6376, 6874, 7558])] : [ONE];
+const seeds = ONE === null ? [...new Set([...Array.from({length: RUNS}, (_, i) => i + 1), 357, 478, 689, 1167, 1866, 2276, 2951, 3244, 3380, 3475, 3692, 3727, 6376, 6874, 7558])] : [ONE];
 for (const crosses of [false, true]) for (const seed of seeds) test(`story ${seed}${crosses ? ', with messages that cross' : ''}`, async (t) => {
   t.mock.timers.enable({apis: ['setTimeout', 'Date'], now: Date.parse(AT)});
   await story(t, seed, crosses);

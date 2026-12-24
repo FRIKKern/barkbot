@@ -667,7 +667,7 @@ export function useConversation(sessionId: string | null, transport: Transport =
         if (asked?.back && !asked.row && asked.words === flat(words ?? '') && !asked.like--) asked.row = seq
       }
       if (seq > top && role === 'assistant') {
-        answer = true
+        if (!wholes.delete(flat(words ?? ''))) answer = true
         replied = seq
         setError((e) => (e === NOT_READ ? null : e))
         if (bot.current === 'idle') alive() // the turn that may have stopped ended well after all
@@ -823,8 +823,13 @@ export function useConversation(sessionId: string | null, transport: Transport =
     let rowed = false // a row has come since
     let asked = false // the rows were asked for once more since
     let late: ReturnType<typeof setTimeout> | undefined
+    // What was heard whole of the turns before, and is in no row yet: a row that says just that is theirs, and not the answer waited for.
+    let wholes = new Set<string>()
     const expect = () => {
       answer = false
+      const by = new Map<number, string>()
+      for (const b of said.current) if (b.role === 'assistant' && !b.answered && b.whole && b.turn && b.seq === undefined) by.set(b.turn, (by.get(b.turn) ?? '') + flat(b.text))
+      wholes = new Set(by.values())
       mine = said.current.filter((b) => b.role === 'user' && !b.answered && b.seq === undefined).map((b) => ({key: b.key, words: flat(b.text)}))
       owed = (asks ? 0 : 1) + more
       more = 0
@@ -1003,7 +1008,9 @@ export function useConversation(sessionId: string | null, transport: Transport =
     on('runtime', (e) => {
       const ev = JSON.parse((e as MessageEvent).data) as Frame
       if (import.meta.env.DEV) console.debug('[runtime]', ev.kind)
+      const inside = ACTS.has(ev.kind) && !started
       if (ACTS.has(ev.kind)) hears(), joined(true)
+      if (inside && ev.kind !== 'approval_requested') resume() // its line is up from here: its first word may be a while, and with no line the last reply would be told as new
       switch (ev.kind) {
         case 'session_started': // the first sign of a turn
           if (heard.current.sentAt) heard.current.sentAt = Date.now()
