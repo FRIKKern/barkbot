@@ -2,7 +2,7 @@
 // sends nothing; focus stays in Prompt after a send. While there is a draft the voice-chat
 // button turns into send (scale .5 -> 1, 200 ms, measured). What waits to go with the message
 // sits inside the box above the words (Attachments.tsx; oracle 1.0.3, oracle-*-waiting).
-import {useEffect, useLayoutEffect, useRef, useState, type ReactNode} from 'react'
+import {useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type ReactNode} from 'react'
 import {Keys, Tooltip, useHover} from './tips'
 import {Attachments, type Picture, type Removed, type WaitingFile} from './Attachments'
 import {DropZone} from './DropZone'
@@ -163,7 +163,10 @@ const rubbed = (was: string, now: string) => {
 const pastedWords = new WeakMap<WaitingFile, string>() // the words of a long paste, which wait as a file: `bare`, so that they are stripped once and not at each key
 /** Whether what the box holds may have gone before (outbox.ts lost), or holds one of `drafts`: the line then; `kept`: with the draft, as only this page knows it. */
 export type Lost = (now: Had, drafts: Had[]) => {line: string; kept: boolean} | null
-/** `beside`: the line a send's line becomes while the box holds anything but what that send was
+const otherTabs = (f: () => void) => (window.addEventListener('storage', f), () => window.removeEventListener('storage', f))
+/** `sentToo`: the line with what other tabs have sent of the message `id`, which stands here still (outbox.ts).
+ *  `onRestored`: what the browser had kept (`restored`) is in the box now, and not before.
+ *  `beside`: the line a send's line becomes while the box holds anything but what that send was
  *  (its words, pictures and files, exactly): Enter would then send something else.
  *  `onDraft`: told what the box holds when it goes (another bot picked), or null if it is empty.
  *  `onHolds`: told all it holds, with its id and line, each time that changes (id '' once sent or emptied).
@@ -173,7 +176,7 @@ export type Lost = (now: Had, drafts: Had[]) => {line: string; kept: boolean} | 
 // `waits`: why it sends nothing now (`disabled`), said when Enter is pressed and gone when that is over.
 // `stays`: asked at Enter: why what is in it stays there for now, if so (chat/bot-busy.ts); '' when nothing holds it and it would not go all the same.
 // `wordsOnly` (the picture viewer's box): it sends words alone, so it takes no picture or file.
-export function Composer({placeholder, onSend, disabled, waits, wordsOnly, lost, start, restored, beside, about, onBox, onDraft, onHolds, stays, sendWithCmd, spellCheck, lang, onVoiceChat, voiceChat, historyKey = ''}: {placeholder: string; onSend?: OnSend; disabled?: boolean; waits?: string; wordsOnly?: boolean; lost?: Lost; start?: ComposerStart; restored?: ComposerDraft; beside?: (why: string) => string; about?: string; onBox?: (box: Box | null) => void; onDraft?: (draft: ComposerStart | null) => void; stays?: () => string | null; onHolds?: (held: Draft) => void; sendWithCmd?: boolean; spellCheck?: boolean; lang?: string; onVoiceChat?: () => void; voiceChat?: boolean; historyKey?: string}) {
+export function Composer({placeholder, onSend, disabled, waits, wordsOnly, lost, sentToo, start, restored, onRestored, beside, about, onBox, onDraft, onHolds, stays, sendWithCmd, spellCheck, lang, onVoiceChat, voiceChat, historyKey = ''}: {placeholder: string; onSend?: OnSend; disabled?: boolean; waits?: string; wordsOnly?: boolean; lost?: Lost; sentToo?: (id: string, line: string | null) => string | null; start?: ComposerStart; restored?: ComposerDraft; onRestored?: () => void; beside?: (why: string) => string; about?: string; onBox?: (box: Box | null) => void; onDraft?: (draft: ComposerStart | null) => void; stays?: () => string | null; onHolds?: (held: Draft) => void; sendWithCmd?: boolean; spellCheck?: boolean; lang?: string; onVoiceChat?: () => void; voiceChat?: boolean; historyKey?: string}) {
   const box = useRef<HTMLDivElement>(null)
   const chooser = useRef<HTMLInputElement>(null)
   const [draft, setDraft] = useState(!!start?.draft)
@@ -230,6 +233,7 @@ export function Composer({placeholder, onSend, disabled, waits, wordsOnly, lost,
   const long = files.flatMap((f) => pastedWords.get(f) ?? [])
   const hadWith = (words: string) => hadOf([words, ...long].join('\n'), [...pictures, ...files])
   const said = withFound(own)
+  const drawn = useSyncExternalStore(otherTabs, () => (sentToo ? sentToo(id, said) : said), () => said)
   // A send's line goes with the words when the box goes, and is there again with them.
   const line = (!empty && (found?.kept ? said : saying.current)) || undefined
   holding.current.line = line
@@ -312,7 +316,7 @@ export function Composer({placeholder, onSend, disabled, waits, wordsOnly, lost,
   // four at most, still saying what it said before, and Enter sends nothing until some are taken out.
   const tooMany = pictures.length + files.length > MAX_ATTACHMENTS
   // Four at most (once, if the note does not say it already), then the pick's note, then the send's line.
-  const shown = [tooMany && !note?.includes(FOUR_AT_MOST) ? FOUR_AT_MOST : null, voiceLine, note, said].filter(Boolean).join('. ') || null
+  const shown = [tooMany && !note?.includes(FOUR_AT_MOST) ? FOUR_AT_MOST : null, voiceLine, note, drawn].filter(Boolean).join('. ') || null
   // Each send's number is its time (outbox.ts). What comes back unsent goes after what came back from an earlier send and
   // before what came back from a later one, so two sends on their way at once read back in the order
   // they were sent, whichever answer comes first; what was typed or attached since stays after them.
@@ -345,6 +349,7 @@ export function Composer({placeholder, onSend, disabled, waits, wordsOnly, lost,
   // Browser storage answers after the box mounts. Keep the editor and any controls already in use.
   useLayoutEffect(() => {
     if (!restored) return
+    onRestored?.()
     const parts = restored.pieces ?? []
     for (const x of [...(restored.pictures ?? []), ...(restored.files ?? [])]) {
       const at = parts.find((p) => p.items.includes(x.id ?? x.name))?.at

@@ -27,7 +27,8 @@ const joined = new Map<string, Written & {text: string}>() // what a box in use 
 const bare = (t: string) => t.replace(/\s+/g, '')
 const oneOf = (all: Base[]) => all.filter((b, i) => all.findIndex((x) => x.id === b.id) === i).slice(-KEPT)
 const seen = new Map<string, string>() // another open tab's draft, shown here too: it is this page's own once it is changed
-type Taken = {rows: Own[]; outs: Out[]}
+/** `waits`: a box in use has not got them yet (`drawn`), so they are not let go of: the messages among them, and what is to be done then. */
+type Taken = {rows: Own[]; outs: Out[]; waits?: {left: Left[]; then: () => void}}
 const taking = new Map<string, Taken>() // other pages' drafts that are in the box: let go of once this page has them
 const idsOf = (h: Pick<Draft, 'pictures' | 'files'>) => JSON.stringify([...h.pictures, ...h.files].map((x) => x.id ?? x.name))
 const just = (h: Pick<Draft, 'text' | 'pictures' | 'files'>) => hashOf(h.text + idsOf(h))
@@ -98,7 +99,7 @@ const beganFrom = (botId: string, back: Out[]) => oneOf([...back.flatMap((o) => 
 /** Keeps what this bot's box holds as this page's own, or that it holds nothing. Answers whether the browser has it.
  *  `back`: the messages that came back to that box and stand in it. */
 function own(botId: string, d: Draft, back: Out[] = outbox.inBox(botId)): boolean {
-  const page = outbox.thisPage(), began = beganFrom(botId, back), from = began.filter((b) => b.id !== d.id), t = taking.get(botId)
+  const page = outbox.thisPage(), began = beganFrom(botId, back), from = began.filter((b) => b.id !== d.id), its = taking.get(botId), t = its?.waits ? undefined : its
   if (outbox.isKept(d)) remove({botId, page}) // its row as a message says it
   else if (has(d)) {
     if (seen.get(botId) === d.id) return false
@@ -116,7 +117,7 @@ function own(botId: string, d: Draft, back: Out[] = outbox.inBox(botId)): boolea
   if (has(d)) bases.set(botId, began)
   else bases.delete(botId)
   seen.delete(botId)
-  taking.delete(botId)
+  if (t) taking.delete(botId)
   t?.rows.forEach((o) => takenOver(o, outbox.surelyGone(o)))
   t?.outs.forEach(outbox.drop)
   return true
@@ -251,7 +252,9 @@ export const load = (botId: string, session: string | null, start: Draft | undef
   loading.set(botId, me)
   me.found = new Promise<Draft | null>((show, no) => outbox.alone(`draft.${botId}`, async () => {
     // In the box already, of a browser that had no room to keep them as this page's own.
-    const inBox = (known && taking.get(botId)?.rows) || []
+    const earlier = taking.get(botId), inBox = (known && !earlier?.waits && earlier?.rows) || []
+    // Its bot was left before they were drawn: they wait for it again.
+    for (const l of earlier?.waits?.left ?? []) if (outbox.find(l.out.id)?.out.state === 'box') outbox.back(l.out, l.line)
     const open = await outbox.pagesOpen()
     tidy(botId, (o) => !open(o) && outbox.surelyGone(o))
     const was = await ownLeft(botId, session, lines, open, inBox)
@@ -297,12 +300,13 @@ export const load = (botId: string, session: string | null, start: Draft | undef
     const pieces = all.pieces?.filter((p) => p.text) ?? [], at = Math.max(0, all.at ?? 0, ...(all.pieces ?? []).map((p) => p.at ?? 0)) || undefined
     const when = (all: Piece[], at?: number): Written => ({at, ...(all.length > 1 && all.every((p) => p.at) && {cuts: all.map((p) => [p.at!, p.text.length])})})
     if (!me.open()) return show(null)
-    if (has(all)) bases.set(botId, oneOf([...(known ? bases.get(botId) ?? [] : []), ...both.flatMap((b) => [...(b.bases ?? []), baseOf(b.id, b.l.held.text)]), ...(its?.bases ?? []), baseOf(all.id, all.text)]))
+    const any = has(all), inUse = known && any
+    const began = () => void bases.set(botId, oneOf([...(known ? bases.get(botId) ?? [] : []), ...both.flatMap((b) => [...(b.bases ?? []), baseOf(b.id, b.l.held.text)]), ...(its?.bases ?? []), baseOf(all.id, all.text)]))
+    if (any && !known) began()
     // An older version that comes beside a later one is said once, also if its page may not be gone (own-draft.ts takenOver).
     const asOlder = (o: Own): Own => (both.some((b) => b.id === o.id) && [...inIt, ...came].some((y) => y.bases?.some((b) => b.id === o.id)) ? {...o, older: o.older ?? 'emptied'} : o)
-    if (was.rows.length || was.outs.length) taking.set(botId, {rows: [...inBox, ...was.rows.map(asOlder)], outs: was.outs})
+    if (was.rows.length || was.outs.length || inUse) taking.set(botId, {rows: [...inBox, ...was.rows.map(asOlder)], outs: was.outs, ...(inUse && {waits: {left, then: began}})})
     else if (!known) taking.delete(botId)
-    const any = has(all)
     if (known) {
       // Beside what the box has: the box tells what it all became, and only then are the messages let go.
       for (const l of left) outbox.box(l.out, l.line)
@@ -342,6 +346,12 @@ export const load = (botId: string, session: string | null, start: Draft | undef
     await Promise.race([kept, new Promise((r) => setTimeout(r, STUCK_MS))])
   }).catch(no)).finally(() => loading.get(botId) === me && loading.delete(botId))
   return me.found
+}
+/** What was found for a box in use has been drawn in it: from here it counts as shown. */
+export function drawn(botId: string) {
+  const t = taking.get(botId)
+  t?.waits?.then()
+  if (t) delete t.waits
 }
 /** The box has what `load` found: from here what it holds is what is kept, also what was typed before that. */
 export function placed(botId: string, lines: Lines) {

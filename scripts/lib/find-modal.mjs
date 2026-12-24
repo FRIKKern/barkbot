@@ -4,6 +4,13 @@
 // inside the stand-in's open conversation (behaviour.mjs, beside text-reader.mjs).
 import { createHash } from 'node:crypto';
 
+/** In the page: whether the open reader hears its keys. It is drawn before it does: it makes the page behind inert and starts to
+ *  listen in one go, a moment later, and leaves Command+F alone until its text is there (TextFile.tsx). */
+export const readerHears = () => {
+  const reader = document.querySelector('[role="dialog"].text-reader');
+  return !!reader?.querySelector('.reader-text') && [...document.body.children].some((c) => c !== reader && c.hasAttribute('inert'));
+};
+
 export async function findModal({ check, precondition, ev, open, base, until, stub, page, click, session }) {
   const NOTE = Buffer.from('oak line\nsecond line\n');
   const id = createHash('sha256').update(NOTE).digest('hex');
@@ -25,7 +32,8 @@ export async function findModal({ check, precondition, ev, open, base, until, st
 
   const at = await card();
   if (at) await click(...at);
-  await until(async () => (await read()).reader, 8000, 'the reader to open').catch(() => {});
+  let hears = false;
+  await until(async () => (hears = await ev(readerHears)), 15000, 'the reader to hear its keys').catch(() => {});
   await press('f', 'KeyF', 70, modifiers);
   await until(async () => { const s = await read(); return s.keys === 1 && s.find; }, 3000, 'the key to arrive and the reader find').catch(() => {});
   const over = await read();
@@ -34,7 +42,7 @@ export async function findModal({ check, precondition, ev, open, base, until, st
   await until(async () => (await read()).bar, 1000, 'a find bar').catch(() => {});
   const after = await read();
   check('open a sent text file, Command+F: FindBar leaves the key, the reader\'s find opens and no .find-bar exists, also after Close',
-    over.reader && over.keys === 1 && over.prevented === false && over.find && !over.bar && !after.reader && !after.bar, { over, after });
+    over.reader && over.keys === 1 && over.prevented === false && over.find && !over.bar && !after.reader && !after.bar, { hears, over, after });
 
   await press('f', 'KeyF', 70, modifiers);
   await until(async () => (await read()).bar, 3000, 'the find bar').catch(() => {});

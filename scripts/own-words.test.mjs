@@ -77,6 +77,8 @@ test('what several began from: once if words were added before or after, both wh
   assert.deepEqual(stand(of('y', 'call Ada today about the letter at six'), of('z', 'call Bea today about the letter')), ['call Ada today about the letter at six', 'call Bea today about the letter']);
   assert.deepEqual(stand(of('y', 'call Ada today about the letter at six'), of('z', 'call Ada today about the letters')), ['call Ada today about the letter at six', 'call Ada today about the letters'], 'no word is cut in two');
   assert.deepEqual(stand({ ...x, draft: false }, of('y', 'call Ada today about the letter at six')), ['call Ada today about the letter', 'at six'], 'a message keeps its line');
+  const each = [['p', 'q'], ['q', 'p']].map(([id, from]) => ({ id, text: x.text, items: [], draft: true, bases: [baseOf(from, x.text)] }));
+  assert.deepEqual(once(each).map((y) => y.id), ['q'], 'two that hold each other: the later stands, never none');
   assert.deepEqual(once([of('y', '', { items: ['f', 'g'] }), of('z', 'words', { items: ['g', 'h'] })]).map((y) => y.items), [['f', 'g'], ['h']]);
 });
 test('a file in two tabs, taken out in one or sent from it: the other tab has it still when it is closed', async () => {

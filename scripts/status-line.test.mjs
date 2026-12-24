@@ -78,7 +78,7 @@ test('the transcript\'s status says statusLine, timed from when the conversation
   const status = src.slice(src.indexOf('className="sr-status"'), src.indexOf('</div>', src.indexOf('className="sr-status"')));
   assert.match(src, /const status = statusLine\(bot, \{ask, working, bubbles, live, openedAt: m\.at, turned: m\.turned, awaited, old: m\.old\}\)/);
   assert.match(status, /<span key=\{spoken\.reply\}>\{spoken\.words\}<\/span>/);
-  assert.match(src, /if \(ask \|\| \(working && !working\.leaving && !working\.ended\)\) m\.turned = true/);
+  assert.match(src, /remember\(m, \{ask, working, bubbles\}\)/);
 });
 
 // The transcript as it is drawn (Transcript.tsx), alone: what is said out of sight, and Jump to latest's dot.
@@ -132,6 +132,14 @@ test('a question from another device, stored before the answer and drawn below i
   const q = { key: 'seq-3', role: 'user', text: 'and pears', seq: 3 }, theirs = { key: 'seq-4', role: 'user', text: 'and plums', seq: 4 };
   assert.equal(line([...old, q, { key: 'seq-5', role: 'assistant', text: 'Soft.', seq: 5, at: after }, theirs], { turned: true }), 'Ada replied');
   assert.equal(line([...old, { ...q, seq: 5 }], { turned: true }), '', 'one asked after it waits for its own');
+});
+test('a message that crossed stands under an answer heard to its end, and has no turn: the answer is told, once; one read from before the page was opened is not', async (t) => {
+  const h = await drawn(t), told = { key: 'local-3', role: 'assistant', text: 'Pears are soft.' }, said = [];
+  const all = [...old, told, mine];
+  for (const [b, w] of [[old, working], [all, working], [all, null], [all.map((x) => (x === told ? { ...x, whole: true } : x)), null]]) { h.draw(b, w); said.push(h.status()); }
+  assert.deepEqual(said, ['Ada is working', 'Ada is working', '', 'Ada replied']);
+  const g = await drawn(t);
+  g.draw(old, working); g.draw(old); assert.equal(g.status(), '', 'the turn it saw said nothing: the old answer is no news');
 });
 test('an answered card is no reply: what the bot said above it is', () => {
   const card = { key: 'decided-a', role: 'assistant', text: '', answered: { question: 'run', letter: '', label: '', decision: 'allow' } };

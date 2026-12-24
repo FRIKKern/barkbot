@@ -15,6 +15,7 @@ import {gotNoTurn, runFailure} from './run-failure'
 import {newId} from './new-id'
 import {note, took, unnote} from './sent-notes'
 import {storedRows, type StoredWord} from './stored-known'
+import {lastReply} from './status-line'
 import {begun, closed, flat, withCards, withHeard, withRow} from './stored-row'
 import type {ToolUse} from './turns'
 
@@ -669,6 +670,7 @@ export function useConversation(sessionId: string | null, transport: Transport =
         setError((e) => (e === NOT_READ ? null : e))
         if (bot.current === 'idle') alive() // the turn that may have stopped ended well after all
         else if (person > cutAt) unsay() // the answer to a later message than that turn's
+        if (!started && !lost && atWork()) setAwaited((unsure = true)) // of a turn this page knows nothing of, and maybe only its first part
       }
       if (seq > top) (top = seq), (newest = role)
       rowed = true
@@ -692,16 +694,20 @@ export function useConversation(sessionId: string | null, transport: Transport =
       const shut = () => {
         clearTimeout(asking)
         more.close()
-        // All rows were read once more, an answer is the newest of them, and the bot is idle: no other answer is to come, however
-        // many questions the page had counted in the drop.
-        if (any && done && answer && newest === 'assistant' && bot.current === 'idle') return arrived()
-        if (any || replied > from) return
+        // All rows were read once more, and the bot is idle: no other answer is to come, however many questions the page had
+        // counted in the drop. Words that are in no row even so are no answer: that turn was stopped. Not idle: read again when it is.
+        if (any && done && !atWork() && lastReply(said.current)?.seq !== undefined) return arrived()
+        if (any && done) unsure = true
+        if (any || (replied > from && !done)) return
         if (tried < 5) asking = setTimeout(() => rows(tried + 1, from), 1000 * 2 ** tried)
         else tell(NOT_READ)
       }
       const wait = (ms: number) => (clearTimeout(asking), (asking = setTimeout(shut, ms)))
       wait(10_000)
-      more.onerror = () => { if (more.readyState === EventSource.CLOSED) shut() }
+      more.onerror = () => {
+        any = false // cut off: not all were read
+        if (more.readyState === EventSource.CLOSED) shut()
+      }
       more.addEventListener('message', (e) => {
         any = true
         wait(4000)
@@ -798,7 +804,8 @@ export function useConversation(sessionId: string | null, transport: Transport =
     let lost = false // the stream dropped in this turn and has heard nothing of it since
     let done = false // that turn is over: what the bot says next is another turn's
     let short = false // and it did not end well
-    let unsure = false // its answer so far is on the page, and nothing has said yet that it ended well
+    let unsure = false // its answer so far is on the page, and nothing has said yet that it ended well: when the bot is idle, the rows are read once more
+    const atWork = () => bot.current !== null && bot.current !== 'idle' // or called unknown
     let lives = false // a message got no turn of its own, so one runs: only idle ends it
     // The person's messages whose rows come before the answer: those on the page not stored yet,
     // and how many are not on it (another tab's, and those of turns begun and ended unheard).
@@ -873,7 +880,7 @@ export function useConversation(sessionId: string | null, transport: Transport =
       finish()
       draw() // the answer first, then the word that it is there
       if (again) rows(0, -1) // the answer is here: no more tries, and no word of it
-      setAwaited((unsure = cut)) // of one that may have stopped, or lives, that is no word that the bot has replied
+      setAwaited((unsure = cut || atWork())) // of one that may have stopped, or lives, that is no word that the bot has replied
       end()
       if (cut) cutShort()
     }
@@ -881,22 +888,28 @@ export function useConversation(sessionId: string | null, transport: Transport =
     const ends = (well: boolean) => {
       alive()
       works = false
-      const [half, there, none, counted, of] = [tail, landed(), !started, lost, turn.current]
+      const [half, none, counted, of] = [tail || unsure || (done && !started), !started, lost, turn.current] // or its end was known, and the rows are being read
       if (!half && !none) setNow((all) => closed(all, of)), setError((e) => (e === NOT_READ ? null : e)) // that was of an earlier answer
       before = question() ?? before
       finish()
       setAsk(null)
       turned().endedAt = Date.now()
       if (!well) owedOf(sessionId).began = 0
-      if (half || none) rows() // none: nothing of it was heard but its end, or its failure: what it had said is stored
-      if (half && !there) {
-        lost = done = asked = true
-        rowed = false
-        opened = Date.now()
-        if (!counted) expect() // counted at the drop: rows heard since are not drawn yet, and would count as owed
-        setAwaited(true)
-      } else setAwaited(false)
+      if (half) reread(counted)
+      else {
+        if (none) rows() // nothing of it was heard but its end, or its failure: what it had said is stored
+        setAwaited(false)
+      }
       end()
+    }
+    // A turn is over, and what is on the page of its answer may be a part: all of it is stored, so the rows are read once more.
+    const reread = (counted = false) => {
+      lost = done = asked = true
+      rows()
+      unsure = rowed = false
+      opened = Date.now()
+      if (!counted) expect() // counted at the drop: rows heard since are not drawn yet, and would count as owed
+      setAwaited(true)
     }
     // Another turn, begun while the stream is down: its start is not heard, so its line is put up here.
     const another = () => {
@@ -936,8 +949,7 @@ export function useConversation(sessionId: string | null, transport: Transport =
         // Idle, and no turn runs as far as the page knows: a card kept from one it took for over goes, and its row says how it was answered.
         if (s === 'idle' && !started && card.current && !card.current.stored) setAsk(null), rows(0, -1)
         // And the turn that may have stopped ended well: that word goes, and what is stored since is asked for.
-        if (s === 'idle') cutting && rows(0, cutAt), alive(), unheard()
-        if (s === 'idle' && unsure) (unsure = false), setAwaited(false)
+        if (s === 'idle') unsure ? reread() : cutting && rows(0, cutAt), alive(), unheard()
       }
       unseen()
     }
