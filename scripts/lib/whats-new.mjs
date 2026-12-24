@@ -1,9 +1,9 @@
-// Settings > Updates' notes mark opens What's new on the live page: the subjects of the newest
-// commits in this build, newest first (app/vite.config.ts reads them from git at build). Before
+// Settings > Updates' notes mark opens What's new on the live page: what the newest changes to the
+// app in this build did, newest first (app/running-build.ts reads them from git; scripts/running-build.test.mjs has which). Before
 // this the mark was a dead icon. A second press closes the list, and so does Escape, which leaves
 // Settings open and the focus on the mark. Control: the oracle-settings-updates scene keeps the
 // plain captured mark, no button.
-import { execFileSync } from 'node:child_process';
+import { readBuild } from '../../app/running-build.ts';
 
 export async function whatsNew({ check, precondition, ev, open, base, click, key, wait, until, stub, host }) {
   const clickOn = async (sel) => {
@@ -25,7 +25,7 @@ export async function whatsNew({ check, precondition, ev, open, base, click, key
       focused: !!b && document.activeElement === b,
     };
   }, MARK);
-  const newest = execFileSync('git', ['log', '-1', '--format=%s'], { encoding: 'utf8' }).trim();
+  const newest = readBuild()?.changes?.[0] ?? '';
 
   stub.hosts = host(true);
   await open(`${base}/`);
@@ -53,7 +53,7 @@ export async function whatsNew({ check, precondition, ev, open, base, click, key
   await until(async () => (await read()).head === 'Updates', 15000, 'the oracle-settings-updates scene').catch(() => {});
   const gate = { ...(await read()), plain: await ev(() => !!document.querySelector('.overlay [role=dialog] span.set-notes')) };
 
-  check(`pressing Updates' notes mark opens What's new, newest first: its first row is this checkout's newest commit ('${newest}'), at most 12 rows`, opened.expanded === 'true' && opened.rows?.[0] === newest && opened.rows.length <= 12, { opened, newest });
+  check(`pressing Updates' notes mark opens What's new, newest first: its first row is what the newest change to the app in this checkout did ('${newest}'), at most 12 rows`, opened.expanded === 'true' && opened.rows?.[0] === newest && opened.rows.length <= 12, { opened, newest });
   check("Escape closes What's new, Settings stays open on Updates, and the focus is on the mark", escaped.rows === null && escaped.expanded === 'false' && escaped.head === 'Updates' && escaped.focused, escaped);
   check("a second press on the mark closes What's new (control: the press before it opened it again)", again.rows?.[0] === newest && pressed.rows === null && pressed.expanded === 'false', { again, pressed });
   check('control: the oracle-settings-updates scene keeps the captured notes mark, no button', gate.head === 'Updates' && !gate.mark && gate.plain, gate);
