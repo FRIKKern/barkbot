@@ -244,7 +244,7 @@ async function write(botId: string, lines: Lines, first = false, back?: Out[]): 
   await outbox.moved(botId)
   const all = whole()
   // Written since, from another tab or this one, the id is that draft's: without it those words would be a second draft, beside the tab's own.
-  if (idsOf(all) !== idsOf(words)) theirs || idRow(botId) !== stood || keepId(botId, {...all, text: words.text}), !first && ownNow(all)
+  if (idsOf(all) !== idsOf(words)) theirs || idRow(botId) !== stood || keepId(botId, {...all, text: words.text, only: words.only}), !first && ownNow(all)
   if (wrote.get(botId) === idsOf(all)) return ok
   // In another tab's box, also as a message that came back to it, a file is that tab's.
   // One that waits to be drawn may not have been moved to its own place yet; that it waits is known here also if the browser did not take that word.

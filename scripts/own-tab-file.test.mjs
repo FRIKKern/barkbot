@@ -111,3 +111,10 @@ test('taken out with no room to note it, and put back: it is there when the page
 test('a file that was never sent gets no line that it may have been, in this tab or the next', async () => {
   const { A, answer } = await onItsWay('works'); await away(A); A.write('mine', [FILE('own')]); await sleep(20); await anew(A); sees(A, 'mine', ['own']); await answer('refuse'); assert.doesNotMatch(A.says(), DOUBT); const B = await nextTab(A); assert.deepEqual(ids(B).sort(), ['f', 'own']); assert.doesNotMatch(B.says() ?? '', DOUBT);
 });
+for (const mine of [[], [FILE('own')]]) test(`words typed${mine.length ? ', and a file added,' : ''} while the store is still busy with the message, the page drawn anew, and the store then refuses: the words stand there, and in the next tab`, async () => {
+  reset(); const A = await open(); A.write('see this', [FILE()]); await sleep(8); let writes = 0; W.idbMode = (what, _t, name) => (what === 'readwrite' && name === 'barkbot-waiting' ? (writes++ ? 'fail' : { late: 80 }) : 'ok');
+  void A.kept.keepWaiting('bo', [], [FILE('x')], new Set()); await sleep(1); let answer; server.next = [() => new Promise((ok) => { answer = ok; })];
+  const sent = A.send(); await sleep(3); A.write('my next words', mine); await sleep(5); await anew(A); await until(() => answer, 'asked'); answer('ok'); await sent; await sleep(20);
+  // The file added was never in a store: no page could have it.
+  assert.equal(A.m.box.text, 'my next words'); assert.equal((await nextTab(A)).m.box.text, 'my next words');
+});
