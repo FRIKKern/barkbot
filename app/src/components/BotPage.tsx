@@ -13,7 +13,7 @@ import {Icon} from './Composer'
 import {BotLine} from './BotLine'
 import {Face} from './parts'
 import {Tooltip, useHover} from './tips'
-import {colourFill, heldDown} from './overlays/data'
+import {colourFill, heldDown, shapes} from './overlays/data'
 import {BotPageBand} from './BotPageBand'
 import {MARK} from './mark'
 
@@ -52,6 +52,8 @@ export function BotPage({bot, name, bots, onLine, lineNote, said, shareRef, onSh
     tabs.current?.querySelectorAll<HTMLButtonElement>('[role=tab]')[to]?.focus()
   }
   const colour = colourFill(bot.colour)
+  // Where the Labrador stands in its own colour, the drawing is in that colour too; a bot with another picture and none stays grey.
+  const dog = bot.main && !colour && !(bot.shape && shapes[bot.shape])
   // `main` too, for the Main Bot's own picture where the face knows it (parts.tsx).
   const looks = {shape: bot.shape, colour: bot.colour, main: bot.main}
   return (
@@ -72,7 +74,7 @@ export function BotPage({bot, name, bots, onLine, lineNote, said, shareRef, onSh
             {said}
           </span>
         </div>
-        <BotPageBand />
+        <BotPageBand dog={dog} />
         <div className="bot-page-body">
           <div className="bot-page-face" aria-hidden="true" style={{'--dog': colour ?? MARK.colour} as CSSProperties}>
             {/* The plain square leans, so it is drawn smaller than the box it fills; a picture fills it. */}

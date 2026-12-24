@@ -18,6 +18,10 @@ body:has(.bot-page) .away { z-index: 12; }
   --hill-1: 56%; --foot-1: 26%; --hill-2: 31%; --foot-2: 13%; --hill-3: 12%; --foot-3: 8%; --hill-4: 7%; --foot-4: 3%;
   --glow-1: 0.5; --glow-2: 0.26; --glow-3: 0.09;
   --slope-1: 0.36; --slope-2: 0.13; --slope-3: 0.03; --edge-1: 0.62; --edge-2: 0.22; --edge-3: 0.05; }
+/* The Labrador's own (the Main Bot with no colour picked): a warm dusk. Its orange held down as the others are went olive-brown, so
+   the tone is a step redder, the light golden, and the sky glows low down and is dark at the top. By day: light.css. */
+.bot-page-band[data-dog] { --tone: rgb(226 108 14); --moon: rgb(255 198 122);
+  --sky-1: 13%; --sky-2: 40%; --sky-3: 90%; --hill-1: 52%; --foot-1: 22%; --glow-2: 0.24; --glow-3: 0.07; }
 .bot-page-band svg { display: block; position: absolute; top: 0; left: 50%; margin-left: -4096px; }
 /* The dot on Bots stands half outside the button, where it read down to 1.1:1 on the morning's sky: here it has the button's ground round it. */
 .bot-page .bots-dot { box-shadow: 0 0 0 1.5px var(--bg-raised); }

@@ -2,6 +2,7 @@
 // (bandHills.ts has it in numbers). Nothing in it is said, pressed or moved. No words lie on it; Share and X have a ground of
 // their own. With forced colours it is not drawn (bot-page.css).
 import type {CSSProperties} from 'react'
+import {MARK} from './mark'
 import {HEIGHT, MOON, REACH, RIDGES, line, slope, top} from './bandHills'
 
 const tone = (part: string) => ({stopColor: `color-mix(in srgb, var(--tone) var(--${part}), var(--bg))`}) as CSSProperties
@@ -11,9 +12,10 @@ const own = (name: string) => `bot-page-${name}`
 const paint = (name: string) => `url(#${own(name)})`
 const LIT = [1, 2, 3]   // the nearest hill lies in the dark
 
-export function BotPageBand() {
+// `dog`: the Main Bot's Labrador in its own colour. `--dog` is for the drawing's tones only (bot-page.css, light.css).
+export function BotPageBand({dog}: {dog?: boolean}) {
   return (
-    <div className="bot-page-band" aria-hidden="true">
+    <div className="bot-page-band" aria-hidden="true" {...(dog && {'data-dog': '', style: {'--dog': MARK.colour} as CSSProperties})}>
       <svg viewBox={`${-REACH} 0 ${2 * REACH} ${HEIGHT}`} width={2 * REACH} height={HEIGHT} focusable="false">
         <defs>
           <linearGradient id={own('sky')} gradientUnits="userSpaceOnUse" x1="0" y1="0" x2="0" y2={HEIGHT}>
