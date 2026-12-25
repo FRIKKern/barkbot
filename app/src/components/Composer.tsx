@@ -237,6 +237,12 @@ export function Composer({placeholder, onSend, disabled, waits, wordsOnly, lost,
   const [arriving, drawArriving] = useState<Picture[]>([])
   const stillRead = useRef<Picture[]>([])
   const setArriving = (next: Picture[]) => drawArriving((stillRead.current = next))
+  // One of them taken out by its person: its read is waited for no more (take), however long it goes on.
+  const letGo = useRef(new WeakMap<Picture, () => void>())
+  const takeOut = (gone: Picture) => {
+    setArriving(stillRead.current.filter((x) => x !== gone))
+    letGo.current.get(gone)?.()
+  }
   const [refused, setRefused] = useState<string | null>(start?.line ?? null)
   // The box's words as a send takes them.
   const [words, setWords] = useState(start?.draft?.trim() ?? '')
@@ -605,13 +611,17 @@ export function Composer({placeholder, onSend, disabled, waits, wordsOnly, lost,
     let room = MAX_ATTACHMENTS - held.current - stillRead.current.length
     const tiles = picked.map((f): Picture | null => (shownRead(f) && room-- > 0 ? {id: newId(), name: f.name, data: ''} : null))
     if (tiles.some(Boolean)) setArriving([...stillRead.current, ...tiles.filter((x) => x !== null)])
+    let lastOut = false
     try {
-      await take(picked, tiles, pasted)
+      lastOut = await take(picked, tiles, pasted)
     } finally {
       if (tiles.some(Boolean)) setArriving(stillRead.current.filter((x) => !tiles.includes(x)))
       setReads(--reading.current)
+      // The last thing an Enter waited for was taken out, not read: nothing goes by itself. What is written stays till the next Enter.
+      if (lastOut && !reading.current) setSendAfterReads(null)
     }
   }
+  /** Answers whether the last of them it waited for was taken out while it was read. */
   const take = async (picked: File[], tiles: (Picture | null)[], pasted = false) => {
     // Each file is added when it is read, to what the box holds then, never to a copy taken before
     // (that would put back a picture that went meanwhile: task-9b801b838c6f4078). The four-at-most
@@ -647,19 +657,24 @@ export function Composer({placeholder, onSend, disabled, waits, wordsOnly, lost,
     let tile: Picture | null = null
     const done = () => { if (tile) setArriving(stillRead.current.filter((x) => x !== tile)) }
     const out = () => !!tile && !stillRead.current.includes(tile)
+    let lastOut = false
     for (let [i, f] of picked.entries()) {
       done()
       tile = tiles[i]
       if (out()) continue
       of = f
+      lastOut = false
+      // Nothing here is waited for longer than the picture is there: `null` then.
+      const its = tile, taken = its && new Promise<null>((ok) => letGo.current.set(its, () => ok(null)))
+      const unlessOut = <T,>(work: Promise<T>) => (taken ? Promise.race([work, taken]) : work)
       // An SVG waits as a PNG drawing of it (chat/svg-picture.ts); one that cannot be drawn is refused below.
-      const drawn = f.type === 'image/svg+xml' ? await svgPicture(f) : null
+      const drawn = f.type === 'image/svg+xml' ? await unlessOut(svgPicture(f)) : null
       if (drawn) f = drawn
       const picture = PICTURE_TYPES.includes(f.type)
       // A PNG, JPEG or WebP over 3 MB is redrawn smaller to fit; a GIF, or one that cannot be drawn, is still refused.
-      const smaller = picture && f.size > MAX_BYTES ? await shrink(f, MAX_BYTES) : null
+      const smaller = picture && f.size > MAX_BYTES ? await unlessOut(shrink(f, MAX_BYTES)) : null
       if (smaller) f = smaller
-      if (out()) continue
+      if ((lastOut = out())) continue
       if (!picture && f.type.startsWith('image/')) refuse('picture', f.name)
       else if (!picture && !FILE_TYPES.test(f.type) && !isTextName(f.name)) refuse('kind', f.name)
       else if (f.size > MAX_BYTES) refuse('big', f.name)
@@ -669,16 +684,16 @@ export function Composer({placeholder, onSend, disabled, waits, wordsOnly, lost,
       else {
         // A read that fails (the file went, or cannot be opened) is said by name, with the pick's other
         // refusals; the rest of the pick is still added (task-f50dffe109dfda73).
-        let data: string, long = ''
+        let data = '', long = ''
         try {
-          data = await base64(f)
+          data = (await unlessOut(base64(f))) ?? ''
           if (pasted) long = await f.text()
-          if (picture && !(await draws(`data:${f.type};base64,${data}`))) throw new Error('not a picture that can be drawn')
+          if (picture && !out() && (await unlessOut(draws(`data:${f.type};base64,${data}`))) === false) throw new Error('not a picture that can be drawn')
         } catch {
-          if (!out()) refuse('unread', f.name)
+          if (!(lastOut = out())) refuse('unread', f.name)
           continue
         }
-        if (out()) continue
+        if ((lastOut = out())) continue
         if (full()) {
           refuse('four', f.name, true)
           continue
@@ -706,6 +721,7 @@ export function Composer({placeholder, onSend, disabled, waits, wordsOnly, lost,
       }
     }
     done()
+    return lastOut
   }
   // A second press or leaving Prompt stops listening and keeps what was heard (late final words still
   // land); Enter or a send aborts it, so nothing heard after lands in the emptied box.
@@ -1091,9 +1107,9 @@ export function Composer({placeholder, onSend, disabled, waits, wordsOnly, lost,
     void submit()
   }, [])
   const waiting = pictures.length > 0 || files.length > 0 || arriving.length > 0
-  // The box moves to its new height; the picture viewer's stays as it was.
+  // The words stand beside the buttons or over them, and the box moves to its new height; the picture viewer's is there at once.
   const outer = useRef<HTMLDivElement>(null)
-  useBoxMoves(outer, !wordsOnly)
+  useBoxMoves(outer, box, !wordsOnly)
   // When Shift+Command+V was pressed in Prompt (the paste it makes follows its keydown), else null.
   const plainPaste = useRef<number | null>(null)
   return (
@@ -1133,7 +1149,7 @@ export function Composer({placeholder, onSend, disabled, waits, wordsOnly, lost,
           if (dropped.length) { e.preventDefault(); void add(dropped) }
         }}
       >
-        {waiting && <Attachments pictures={pictures} arriving={arriving} files={files} onRemoveArriving={(i) => setArriving(stillRead.current.filter((x) => x !== arriving[i]))} onRemovePicture={(i) => setPictures((all) => all.filter((_, j) => j !== i))} onRemoveFile={(i) => setFiles((all) => all.filter((_, j) => j !== i))} onUndoable={undoable} />}
+        {waiting && <Attachments pictures={pictures} arriving={arriving} files={files} onRemoveArriving={(i) => takeOut(arriving[i])} onRemovePicture={(i) => setPictures((all) => all.filter((_, j) => j !== i))} onRemoveFile={(i) => setFiles((all) => all.filter((_, j) => j !== i))} onUndoable={undoable} />}
         <Round label="Composer actions" area="act" popup="menu">
           <Icon d="M8 2v12M2 8h12" />
         </Round>

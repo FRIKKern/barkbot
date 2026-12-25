@@ -311,6 +311,18 @@ test('… and still in sight where the jump was stopped: nothing moves', async (
   p.next(); p.frames(60);
   assert.deepEqual([p.inSight(), p.at(), p.made, p.told], [true, 1200, [1000], [false]]);
 });
+test('a match behind the Find bar is not in sight: it is brought out from under it, and the first message can always be', async () => {
+  const hooks = registerHooks({ resolve: (from, context, next) => (context.parentURL?.includes('/reveal.ts') ? next(asData('export const standOn = () => {}'), context) : next(from, context)) });
+  const { inSight } = await import(`${new URL('src/components/reveal.ts', app)}?${Math.random()}`); hooks.deregister();
+  const css = (name) => readFileSync(new URL(`src/styles/${name}`, app), 'utf8'), bar = /^\.find-bar \{.*$/m.exec(css('convo.css'))[0], foot = [/top: (\d+)px/, /height: (\d+)px/].reduce((sum, x) => sum + +x.exec(bar)[1], 0);
+  assert.equal(foot, 96);
+  const log = { getBoundingClientRect: () => ({ top: 0, bottom: 720 }) }, at = (top) => inSight(log, { getBoundingClientRect: () => ({ top, bottom: top + 20 }) });
+  for (let top = 0; top < foot; top++) assert.equal(at(top), false, `${top} down lies behind the bar, all of it or some`);
+  assert.equal(at(foot + 4), true);
+  // At its top the conversation has the time row (28, and 10 under it) over the first message, whose words begin 2 and 7 further down.
+  const first = +/^\.transcript \{.*?padding: (\d+)px/m.exec(css('transcript.css'))[1] + 28 + 10 + 2 + 7;
+  assert.equal(at(first), true, `the first words stand ${first} down there`);
+});
 for (const [ms, made] of [[1000, [1000, CENTRED]], [2000, [1000]]]) test(`… and an answer that is still being written keeps the conversation moving for ${ms} ms: ${made[1] ? 'then the match is brought into sight' : 'too late, nobody is moved any more'}`, async (t) => {
   const p = await jumped(t, { ahead: 600 });
   p.next(); p.frames(3); for (let n = 0; n < ms / 16; n++) { p.move(1); p.frames(1); } p.frames(60);

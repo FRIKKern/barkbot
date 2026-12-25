@@ -48,6 +48,11 @@
 .composer.waiting { height: auto; border-radius: 18px; padding: calc(8.5px - var(--edge)) calc(8px - var(--edge)); row-gap: 6px; grid-template-areas: 'list list list list' 'prompt prompt prompt prompt' 'act . mic send'; }
 .composer.waiting .prompt { margin: 0 4px; }
 .composer.waiting .round { margin-top: 3px; }
+/* Words that do not fit beside the buttons on one line stand over them, across the box (components/boxWords.ts). Recorded: 76 high with
+   one long line (1.0.3), 96 with two (1.2.3), and with a file waiting words 9 over buttons that stand 8.5 over the foot. So 10.5 is left over
+   the words. The corners, 18, and the words 12 in are as with a file; how high it may grow is not recorded: as before, 40% of the window. */
+.composer[data-over]:not(.waiting) { border-radius: 18px; padding: calc(10.5px - var(--edge)) calc(8px - var(--edge)) calc(8.5px - var(--edge)); row-gap: 9px; grid-template-areas: 'prompt prompt prompt prompt' 'act . mic send'; }
+.composer[data-over]:not(.waiting) .prompt { margin: 0 4px; max-height: max(40vh - 56px, 2 * (var(--text) + 5px)); }
 /* However high the box, its buttons stand at its foot, 8 from the edge, as recorded on 1.0.3: in a box of 76 the send arrow's
    middle is 22.5 over the foot (traces/2026-11-14-ask-leave.json, 721.5 of 744), as with a file waiting there and on 1.2.3. */
 .composer > .round { align-self: end; }

@@ -207,6 +207,56 @@ test('in a high box the buttons stand at its foot, as recorded on 1.0.3; the wor
   assert.ok(Math.abs(744 - (top + high / 2) - (8 + 28 / 2)) <= 1, `the arrow's middle is ${744 - (top + high / 2)} over the foot`);
 });
 
+// A message box as a browser lays it out: `wide` is how wide its words are on one line, `lines` how many a person made. The + and the
+// microphone stand 491 apart, so 475 beside them and 575 over them, as at 1042.
+function laidOut(t, wide, lines = 1) {
+  const node = {}, seen = { caret: 0 };
+  const box = { dataset: {}, cls: ['composer'], classList: { contains: (c) => box.cls.includes(c) },
+    querySelector: (s) => ({ getBoundingClientRect: () => (s === '.round-act' ? { left: 112, right: 140 } : { left: 631, right: 659 }) }) };
+  const words = { wide, lines, text: 'words', get firstChild() { return words.text === null ? null : node; }, get textContent() { return words.text; }, childNodes: [], contains: () => (seen.caret++, false),
+    get scrollHeight() { const room = 'over' in box.dataset || box.cls.includes('waiting') ? 575 : 475; return 20 * Math.max(words.lines, Math.ceil(words.wide / room)); } };
+  const was = Object.fromEntries(['document', 'NodeFilter', 'getComputedStyle', 'getSelection'].map((k) => [k, globalThis[k]]));
+  Object.assign(globalThis, { NodeFilter: { SHOW_TEXT: 4 }, getComputedStyle: () => ({ lineHeight: '20px', columnGap: '8px' }), getSelection: () => ({ focusNode: node }),
+    document: { activeElement: words, createTreeWalker: () => { let i = 0; return { currentNode: node, nextNode: () => i++ === 0 }; }, createRange: () => ({ selectNodeContents() {}, getBoundingClientRect: () => ({ left: 116, right: 116 + words.wide, width: words.wide }) }) } });
+  t.after(() => Object.assign(globalThis, was));
+  return { box, words, seen, get over() { return 'over' in box.dataset; } };
+}
+
+test('words that do not fit beside the buttons stand over them, and the room beside decides both ways: at no width do they go to and fro', async (t) => {
+  const { placeWords } = await import('../app/src/components/boxWords.ts');
+  const at = laidOut(t, 100), place = (wide, lines = 1) => { Object.assign(at.words, { wide, lines }); placeWords(at.box, at.words); return at.over; };
+  assert.equal(place(100), false, 'one short line');
+  assert.equal(place(475), false, 'just as wide as the room');
+  assert.equal(at.seen.caret, 0, 'nothing moved, so the caret is let be');
+  assert.equal(place(476), true, 'one more');
+  assert.equal(at.seen.caret, 1, 'they moved: the caret is brought into sight');
+  assert.equal(place(560), true, 'on one line over the buttons, but it would not fit beside them');
+  assert.equal(place(1000), true, 'two lines');
+  assert.equal(place(470), false, 'and back');
+  assert.equal(place(60, 2), true, 'a line made by hand');
+  for (let wide = 465; wide < 485; wide += 0.25) for (const from of [100, 1000]) {
+    place(from); const first = place(wide);
+    for (let i = 0; i < 4; i++) assert.equal(place(wide), first, `${wide}, coming from ${from}`);
+  }
+  place(1000); at.box.cls.push('waiting'); assert.equal(place(1000), false, 'a file waits: that has its own place for them');
+  at.box.cls.pop(); assert.equal(place(1000), true, 'taken out');
+  at.words.text = ' '; assert.equal(place(0, 2), false, 'lines with nothing in them');
+  at.words.text = null; assert.equal(place(900), false, 'an empty box, however long the name in it');
+});
+
+test('with its words over the buttons the box is as high as recorded, 76 with one line and 96 with two, and as wide inside as with a file waiting', () => {
+  const at = { width: 1042 }, over = [el('composer', { 'data-over': '' })], words = [...over, el('prompt')], file = [el('composer waiting')];
+  const [top, foot] = [0, 2].map((i) => parseFloat(/calc\(([\d.]+)px/.exec(value('padding', over, at).split(/ (?=calc)/)[i])[1])), gap = parseFloat(value('row-gap', over, at));
+  const box = (lines) => top + lines * 20 + gap + 28 + foot;
+  const real = (v, name) => JSON.parse(read(`fixtures/oracle-${v}/traces/${name}.json`)).animations.find((a) => a.name === 'height' && a.keyframes).keyframes.at(-1).height;
+  assert.deepEqual([box(1), box(2)].map((h) => `${h}px`), [real('1.0.3', '2026-11-14-ask-leave'), real('1.2.3', '2026-11-19-ask-choice')]);
+  for (const [prop, a, b] of [['border-radius', over, file], ['margin', words, [...file, el('prompt')]]]) assert.equal(value(prop, a, at), value(prop, b, at), prop);
+  assert.match(value('grid-template-areas', over, at), /^'prompt prompt prompt prompt' 'act \. mic send'$/);
+  assert.equal(value('padding', [el('composer waiting', { 'data-over': '' })], at), value('padding', file, at), 'a file waiting: as before');
+  assert.equal(value('row-gap', [el('composer')], at), null, 'one line: as before');
+  assert.equal(value('border-radius', [el('viewer-compose'), ...over], at), '22px', "the picture viewer's panel is 26 round, 4 out from it");
+});
+
 test('a long draft in a window made lower or higher: the next letter does not send the box back to move again', (t) => {
   const { box, pass, heights } = stand(t), moves = boxMoves();
   globalThis.innerHeight = 760; t.after(() => { delete globalThis.innerHeight; });
@@ -276,6 +326,18 @@ test("the message box is asked at every drawing, and moves; the picture viewer's
   c.draw({ wordsOnly: false }); pass(2000);
   box.tall = 56; box.type();
   assert.deepEqual(heights(), [['44px', '56px']]);
+  // The words are put in their place first, and the box moves once, to the height it has then; the viewer's words are placed too.
+  for (const wordsOnly of [false, true]) {
+    (await import('react')).reset(); Object.assign(box, { runs: [], heard: [], dataset: {}, classList: { contains: () => false } });
+    const words = { firstChild: {}, textContent: 'two lines', scrollHeight: 20, contains: () => false };
+    Object.defineProperty(box, 'tall', { configurable: true, get: () => ('over' in box.dataset ? 96 : words.scrollHeight + 24) });
+    globalThis.getComputedStyle = (e) => (e === words ? { lineHeight: '20px' } : { borderTopLeftRadius: box.corner });
+    const d = await p.mount('components/Composer.tsx'), all = d.draw({ ...at, wordsOnly }).all;
+    all.find((x) => x.props?.className === 'composer').props.ref.current = box; all.find((x) => x.props?.className === 'prompt').props.ref.current = words;
+    d.draw({ historyKey: 'b' }); d.draw(); pass(2000);
+    words.scrollHeight = 40; d.draw();
+    assert.deepEqual(['over' in box.dataset, heights()], [true, wordsOnly ? [] : [['44px', '96px']]]);
+  }
 });
 
 test('an answered question closes from the open card to the answered one, 178 to 96, as recorded', async (t) => {

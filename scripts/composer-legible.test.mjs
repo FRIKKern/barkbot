@@ -212,12 +212,35 @@ test("a window is no higher than the screen that is seen: a phone's toolbars tak
   assert.match(block(css('voice.css'), '.voice-picker')['--foot'], /100dvh/);
 });
 
-test('a phone, which has no Command+F, opens Find from the panel: beside the gear, where Library has Search, and nowhere wider', () => {
+test('a phone, which has no Command+F, opens Find from the panel: beside the gear, where Library has Search; so does a tablet held upright, and nothing wider', () => {
   const at = (w) => inWidth('phone.css', '.close.convo-find', w);
+  const touch = rules(css('phone.css'), (m) => /hover: none/.test(m)).filter(([s]) => s === '.close.convo-find').at(-1)[1];
+  assert.deepEqual([touch.display, touch.left, touch.right], ['grid', at(390).left, 'auto']);
+  assert.match(css('phone.css'), /@media \(max-width: 791\.98px\) and \(hover: none\) \{ \.close\.convo-find/, 'only where the panel lies over the conversation, and with nothing to hover with');
   assert.deepEqual([320, 390, 599].map((w) => [at(w).display, at(w).left, at(w).right]), Array(3).fill(['grid', block(css('library.css'), '.close.lib-search').left, 'auto']));
   assert.ok(rules(css('phone.css')).some(([s, d]) => s.split(', ').includes('.close.convo-find') && d.display === 'none'), 'from 600 up it is not drawn');
   const tsx = readFileSync(new URL('../app/src/components/Details.tsx', import.meta.url), 'utf8');
   assert.match(tsx, /className="close convo-find"\s+aria-label="Find in conversation"\s+onClick=\{\(\) => \{\s+onClose\?\.\(\)\s+window\.dispatchEvent\(new Event\(FIND_EVENT\)\)/, 'the sheet goes first');
+});
+
+test('on a touch screen every field a person writes in has letters of 16 or more, in a line and a row as high as before; with a mouse nothing changes', () => {
+  const files = [...readFileSync(new URL('../app/src/styles.css', import.meta.url), 'utf8').matchAll(/@import '\.\/styles\/([\w-]+\.css)'/g)].map(([, f]) => f); // in the order they weigh
+  const of = (selector, media) => Object.assign({}, ...files.flatMap((f) => rules(css(f), media).filter(([s]) => s.split(', ').includes(selector)).map(([, d]) => d)));
+  const touch = (m) => /pointer: coarse/.test(m), mouse = () => false;
+  for (const field of ['.find-field', '.lib-search-field', '.new-bot-name', '.bot-page-line', '.switcher-field', '.set-search input', '.ca-search input']) {
+    const t = of(field, touch), m = of(field, mouse);
+    assert.equal(t['font-size'], '16px', field);
+    assert.deepEqual([t.height, t['line-height'], t.padding], [m.height, m['line-height'], m.padding], field);
+    assert.notEqual(m['font-size'], '16px', `${field} with a mouse`);
+  }
+  assert.deepEqual([of('.prompt', touch), of('.prompt', mouse)].map((d) => [d['font-size'], d['line-height']]), [['max(16px, var(--text) - 1px)', 'calc(var(--text) + 5px)'], ['calc(var(--text) - 1px)', 'calc(var(--text) + 5px)']]);
+  assert.ok(parseFloat(of('.who-name', mouse)['font-size']) >= 16);
+});
+
+test("the picture viewer's box stands over a phone's home bar, and the picture's room is less by as much", () => {
+  const its = (selector) => block(css('viewer.css'), selector), bar = 'env(safe-area-inset-bottom, 0px)';
+  assert.equal(its('.viewer-composer').bottom, `calc(8px + ${bar})`);
+  assert.equal(its('.viewer')['--under'], `calc(var(--box) + 22px + ${bar})`);
 });
 
 test('the message box is 44 tall on a screen of one pixel to a point and of two, whatever its edge is drawn as', () => {
@@ -298,9 +321,9 @@ test('Connect apps on a phone: the first app is met above the middle, the filter
     return head + over + 24 + (twoLines ? 2 + 24 : 0) + under + px(at('.ca-tools', w)['margin-top']) + 32 + 8 + 32 + px(at('.ca-tools', w).gap)
       + lines * 28 + (lines - 1) * gap + px(at('.ca-sections', w)['margin-top'] ?? at('.ca-sections', w).margin) + 34 + px(at('.ca-grid', w)['margin-top']);
   };
-  assert.ok(top(390) <= 292, `390: ${top(390)}, and it was 285 before the answers got their air`);
+  assert.ok(top(390) <= 298, `390: ${top(390)}, and it was 290 before the line under More got more air under it than over it`);
   assert.ok(top(390) <= 666 / 2, `390: the first app is ${top(390)} down of 666`);
-  assert.ok(top(320) <= 350, `320: ${top(320)}`);
+  assert.ok(top(320) <= 358, `320: ${top(320)}`);
   assert.equal(at('.connect-apps .ca-head', 390).display, 'none');
   const title = at('.ca-title', 390);
   assert.deepEqual([title.position, title.top, title['--ground'], title.background], ['sticky', '0', 'var(--bg-raised)', 'var(--bg-raised)'], 'the title covers what scrolls under it');
@@ -327,7 +350,7 @@ test('Connect apps on a phone: Your plugins, More and View all answer under what
     const foot = parseFloat(at('.ca-title', w).padding.split(' ')[2]) - 2, up = parseFloat(at('.ca-note-near', w).bottom);
     assert.ok(up >= 2 && foot - up - 13 >= 3, `Your plugins: ${foot - up - 13} over the line, ${up} under it`);
     const down = parseFloat(/100% \+ (\d+)px/.exec(at('.ca-cats > .ca-note-near', w).top)[1]), room = parseFloat(at('.ca-sections', w)['margin-top']) + 7;
-    assert.ok(down >= 4 && room - down - 13 >= 4, `More: ${down} over the line, ${room - down - 13} under it`);
+    assert.ok(down >= 4 && room - down - 13 >= 2 * down, `More: ${down} over the line, ${room - down - 13} under it: it belongs to the filters, not to the title under it`);
   }
 });
 

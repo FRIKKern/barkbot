@@ -113,7 +113,7 @@
   .ca-plugins { gap: 6px; padding-right: 4px; }
   .ca-tools { margin-top: 0; gap: 8px; }
   .ca-cats { position: relative; gap: 6px; }
-  .ca-sections { margin-top: 14px; gap: 16px; }
+  .ca-sections { margin-top: 20px; gap: 16px; } /* room for the line under More: it stands nearer the filters than the next title */
   .ca-sec-head { position: relative; }
   .ca-grid { margin-top: 4px; }
   /* Your plugins, More or View all pressed: the line stands under it with air on both sides, in room that is there already, so nothing moves. */

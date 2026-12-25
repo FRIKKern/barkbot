@@ -24,3 +24,11 @@
 @media (max-width: 599.98px) and (prefers-reduced-motion: reduce) { .rail, .app[data-rail-open] .rail, .rail-scrim, .app[data-rail-open] .rail-scrim { transition: none; } }
 /* There the panel is a sheet over the whole window: no line at the window's own edge until it is used. */
 @media (max-width: 599.98px) { .details-edge:not(:hover, :active, :focus-visible)::after { background: transparent; } }
+/* Nor is there a Command+F on a tablet held upright, where the panel lies over the conversation too: the same button, at the same place. */
+@media (max-width: 791.98px) and (hover: none) { .close.convo-find { display: grid; right: auto; left: 56px; } }
+/* On a touch screen the letters a person writes are at least 16: under that iPhone's Safari can zoom the page in as a field is pressed.
+   Each field keeps its height and its line's. (The Bot name is 17 everywhere.) */
+@media (pointer: coarse) {
+  .prompt { font-size: max(16px, var(--text) - 1px); }
+  .find-field, .lib-search-field, .new-bot-name, .bot-page-line, .switcher-field, .set-search input, .ca-search input { font-size: 16px; }
+}

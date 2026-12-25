@@ -594,3 +594,56 @@ test('no place is shown for what is refused before it is read, nor for a fifth',
   assert.deepEqual(shows(me), ['4.png']);
   await me.lands(); await me.draw(); assert.deepEqual([shows(me), me.names], [[], ['4.png', '1.txt', '2.txt', '3.txt']]);
 });
+// Taken out while it is read, a picture is waited for no more: neither by an Enter already pressed nor by the next one.
+test('Enter on a lone picture being read, it is taken out, and new words begun: they are not sent as the read ends, but by the next Enter', async (t) => {
+  for (const how of ['ok', 'no', null]) { // null: the read never ends
+    const me = await box(t);
+    await me.pick(file('a.png', 'image/png')); await me.enter(); await me.draw(); assert.equal(me.busy, true);
+    me.waits.onRemoveArriving(0); await me.soon(); await me.draw(); me.is([]);
+    await me.type('half a sen'); if (how) await me.lands(how); await me.draw(); me.is([], 'half a sen');
+    await me.type('half a sentence, whole'); await me.enter(); await me.draw(); me.is([['half a sentence, whole', []]]);
+    await me.leave();
+  }
+});
+test('Enter with words and a picture being read, and it is taken out: the words stay till the next Enter, which sends them at once', async (t) => {
+  const me = await box(t);
+  await me.type('see this'); await me.pick(file('a.png', 'image/png')); await me.enter(); await me.draw();
+  me.waits.onRemoveArriving(0); await me.soon(); await me.draw(); me.is([], 'see this');
+  await me.enter(); await me.draw(); me.is([['see this', []]]);
+});
+test('one of two is taken out after Enter: the other goes with its message, whichever it was, in one pick or two', async (t) => {
+  for (const at of [0, 1]) for (const picks of [1, 2]) {
+    const me = await box(t), two = [file('a.png', 'image/png'), file('b.png', 'image/png')], left = ['b.png', 'a.png'][at];
+    await me.type('see this');
+    if (picks === 1) await me.pick(...two); else for (const f of two) await me.pick(f);
+    await me.enter(); await me.draw();
+    me.waits.onRemoveArriving(at); await me.soon(); await me.draw();
+    assert.deepEqual([shows(me), me.busy, me.sent.length], [[left], true, 0], `${left} is waited for`);
+    const read = me.reads.findIndex((r) => r.name === left); me.reads.splice(0, read); await me.lands(); await me.draw();
+    me.is([['see this', [left]]]);
+    await me.leave();
+  }
+});
+test('a file still being read holds the message as before, though the picture picked with it is taken out', async (t) => {
+  const me = await box(t);
+  await me.type('see this'); await me.pick(file('a.png', 'image/png'), file('b.txt')); await me.enter(); await me.draw();
+  me.waits.onRemoveArriving(0); await me.soon(); await me.draw(); assert.deepEqual([me.busy, me.sent.length], [true, 0]);
+  me.reads.shift(); await me.lands(); await me.draw(); me.is([['see this', ['b.txt']]]);
+});
+test('one was read, and the last one waited for is taken out: all that is there stays till the next Enter', async (t) => {
+  const me = await box(t);
+  await me.type('see this'); await me.pick(file('a.png', 'image/png'), file('b.png', 'image/png')); await me.enter(); await me.draw();
+  await me.lands(); await me.draw(); assert.equal(me.sent.length, 0);
+  me.waits.onRemoveArriving(0); await me.soon(); await me.draw(); me.is([], 'see this', ['a.png']);
+  await me.enter(); await me.draw(); me.is([['see this', ['a.png']]]);
+});
+test('a drawing or a large picture that is never done holds nothing either, once it is taken out', async (t) => {
+  const never = () => new Promise(() => {});
+  for (const [given, f] of [[{svgPicture: never}, file('a.svg', 'image/svg+xml')], [{shrink: never}, new File(['x'.repeat(LARGE)], 'a.png', {type: 'image/png'})]]) {
+    const me = await box(t, {given});
+    await me.type('see this'); await me.pick(f); assert.deepEqual(shows(me), [f.name]); await me.enter(); await me.draw();
+    me.waits.onRemoveArriving(0); await me.soon(); await me.draw(); me.is([], 'see this');
+    await me.enter(); await me.draw(); me.is([['see this', []]]);
+    await me.leave();
+  }
+});
