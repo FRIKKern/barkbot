@@ -110,6 +110,54 @@ test('sent on from the other tab, with an answer that never came: it is a messag
   const { answer } = await onItsWay(), B = await open(); B.write('from here'); await tick(); await B.send('500'); doubts(B, 'from here', ['f']); await answer('ok'); doubts(B, 'from here', ['f']);
 });
 
+/** What every tab wrote and was told has come to all of them, however late; then all go, the store works again, and a new tab is opened. */
+const nextTab = async (...all) => { await sleep(40); for (const t of all) close(t); W.late = null; W.idbMode = () => 'ok'; W.quota = () => false; await tick(); return open(); };
+const LATE = () => 2; // tabs that hear of each other a little late, as those of a browser do
+for (const last of ['sent', 'emptied']) test(`two tabs that let go of it a moment apart, and each still sees it in the other: with both boxes empty (${last}) it is not there in a new tab`, async () => {
+  const { A, answer } = await onItsWay(), B = await open(); B.write('typed here'); await sleep(10); W.late = LATE; await answer('ok'); await sleep(20); sees(B, 'typed here', []);
+  if (last === 'sent') await B.send('ok'); else B.write('', []); sees(await nextTab(A, B), '', []);
+});
+for (const how of ['refuses', 'is slow']) test(`the same with three tabs, of which one only showed it, and a store that ${how}`, async () => {
+  const { A, answer } = await onItsWay(), D = await open(), B = await open(), C = await open(); B.write('in B'); C.write('in C'); await sleep(10); W.late = LATE;
+  if (how === 'is slow') W.idbMode = (what) => (what === 'readwrite' ? { late: 20 } : 'ok');
+  await answer('ok'); await sleep(60); for (const t of [B, C, D]) assert.deepEqual(ids(t), []);
+  B.write('', []); await sleep(60); C.write('', []); sees(await nextTab(A, B, C, D), '', []);
+});
+test('three tabs: one is closed before the answer, one was only written in: the next tab has the closed one\'s words, and no file', async () => {
+  const { A, answer } = await onItsWay(), B = await open(), C = await open(); B.write('in B'); C.write('in C'); await sleep(10); close(B); await answer('ok'); sees(C, 'in C', []);
+  C.write('', []); const D = await nextTab(A, C); assert.deepEqual([D.m.box.text, ids(D)], ['in B', []]); assert.doesNotMatch(D.says() ?? '', DOUBT);
+});
+for (const words of ['', 'see this']) test(`kept by a BarkBot that wrote no id beside its draft, never sent${words && ', with words'}: it is there, and nothing is said of it`, async () => {
+  reset(); const A = await open(); A.write(words, [FILE()]); await inStore('f'); close(A); for (const k of Object.keys(W.disk)) if (/^barkbot\.(own|draftid)\./.test(k)) delete W.disk[k]; sees(await open(), words, ['f']);
+});
+test('refused, so it is back in its own tab, and another tab is emptied: a new tab does not say of the file that it may have been sent', async () => {
+  reset(); const A = await open(); A.write('see this', [FILE()]); await inStore('f'); server.next = ['refuse']; await A.send(); await sleep(20); const B = await open(); B.write('in B', []); await sleep(20); B.write('', []); await sleep(20); const C = await open();
+  assert.deepEqual([A.m.box.text, ids(A)], ['see this', ['f']]); assert.doesNotMatch(C.says() ?? '', DOUBT);
+});
+test('a file whose tab had no room to say that it stands there, never sent: a new tab shows it with no line', async () => {
+  reset(); const A = await open(); W.quota = (k) => /^barkbot\.(own|draftid)\./.test(k); A.write('', [FILE()]); await inStore('f'); sees(await nextTab(A), '', ['f']);
+});
+test('a file kept for a box whose words are another\'s by now, never sent: it is there, and nothing is said of it', async () => {
+  reset(); const A = await open(); A.write('see this', [FILE()]); await inStore('f'); close(A); for (const k of Object.keys(W.disk)) if (k.startsWith('barkbot.own.')) delete W.disk[k]; W.disk['barkbot.draftid.ada'] = JSON.stringify({ id: 'x', of: 'y' }); sees(await open(), 'see this', ['f']);
+});
+test('its person takes the file out just as its message is taken in the other tab: it is not there in a new tab', async () => {
+  const { A, answer } = await onItsWay(), B = await open(); B.write('typed here'); await sleep(10); W.late = LATE; const done = answer('ok'); await until(() => server.idem.size, 'taken'); B.write('typed here', []); await done; B.write('', []); sees(await nextTab(A, B), '', []);
+});
+test('a third tab sent the file on, and what came of that is not known: it is kept with that message and its line, though the first one was taken', async () => {
+  const { A, answer } = await onItsWay(), B = await open(), C = await open(); B.write('typed here'); C.write('from C'); await sleep(10); await C.send('500'); doubts(C, 'from C', ['f']); W.late = LATE;
+  await answer('ok'); await sleep(20); B.write('', []); doubts(C, 'from C', ['f']); doubts(await nextTab(A, B, C), 'from C', ['f']);
+});
+test('it was not taken: a file let go of in one tab is still there, with its line, from the other', async () => {
+  const { A, answer } = await onItsWay(), B = await open(); B.write('typed here'); await sleep(10); W.late = LATE; const done = answer('500'); B.write('typed here', []); await done; B.write('', []); doubts(await nextTab(A, B), 'see this', ['f']);
+});
+test('not known to be taken, and its own tab lets go of it: it is not noted as gone while another tab has it, and stays there with its line', async () => {
+  const { A, answer } = await onItsWay(), B = await open(); B.write('typed here'); await sleep(10); await answer('500'); A.write('', []); await sleep(10);
+  assert.equal(W.disk['barkbot.let.ada.f'], undefined); doubts(B, 'typed here', ['f']); const C = await nextTab(A, B); doubts(C, 'typed here', ['f']);
+});
+test('one tab: a file sent and taken while the store refuses is not there when it is opened again', async () => {
+  const { A, answer } = await onItsWay(); await answer('ok'); sees(await nextTab(A), '', []);
+});
+
 const PICTURE = (name = 'cat.png', of = 'older') => ({ id: name, name, data: '', ref: name, of }), THERE = 'Left in its own conversation: cat.png.';
 const LINES = { maybe: '', beside: (x) => x };
 const holds = async (t, text, pictures, files = []) => { t.m.box = { id: t.o.newId(), text, pictures, files }; await t.d.hold('ada', { ...t.m.box }, LINES); await sleep(5); };

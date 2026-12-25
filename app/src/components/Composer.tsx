@@ -284,6 +284,8 @@ export function Composer({placeholder, onSend, disabled, waits, wordsOnly, lost,
   // if more than a word: put back, it says so too. Not if other words were pasted over the whole of it, or a
   // message came back with such a line, before that: then those are the draft.
   const whole = useRef<Had[]>([])
+  const went = useRef(new Set<string>()) // files that left with another tab's message (`part`): an Undo puts one back with that doubt
+  const [asks, setAsks] = useState(0) // asked again with nothing changed: a line that said it is gone
   const stood = useRef<Had | null>(null)
   useLayoutEffect(() => {
     const was = stood.current, unsure = mayHaveGone(saying.current)
@@ -292,7 +294,7 @@ export function Composer({placeholder, onSend, disabled, waits, wordsOnly, lost,
     setFound(its ? {...its, kept: its.kept || !!long.length} : null)
     if (!now) return void (lineOf && say(null))
     if (unsure) whole.current = [was && whole.current[0] && rubbed(was.text, now.text) ? whole.current[0] : now, ...(/\s/.test(words) ? [now] : [])]
-  }, [id])
+  }, [id, asks])
   // Why the last pick was not all taken (a file refused, four at most). It is said beside a send's
   // line, never in its place: after a send with no answer that line is the only word that it may have
   // gone (task-e1fc137f265fbe22).
@@ -336,6 +338,8 @@ export function Composer({placeholder, onSend, disabled, waits, wordsOnly, lost,
     if (document.activeElement?.closest('.composer-undo')) box.current?.focus()
     if (held.current >= MAX_ATTACHMENTS) return setNote(FOUR_AT_MOST)
     held.current++
+    const item = 'picture' in r ? r.picture : r.file
+    if (went.current.has(item.id ?? '')) whole.current = [...whole.current, hadOf('', [item])]
     const put = <T,>(now: T[], x: T) => [...now.slice(0, r.at), x, ...now.slice(r.at)]
     if ('picture' in r) setPictures((now) => put(now, r.picture))
     else setFiles((now) => put(now, r.file))
@@ -910,9 +914,11 @@ export function Composer({placeholder, onSend, disabled, waits, wordsOnly, lost,
     },
     part: (gone, doubt) => {
       const not = <T extends {id?: string}>(now: T[]) => now.filter((x) => !gone.includes(x.id ?? ''))
+      gone.forEach((x) => went.current.add(x))
       setPictures(not)
       setFiles(not)
       if (!doubt) return
+      setAsks((n) => n + 1)
       whole.current = []
       if (saying.current) say(noDoubt(saying.current) ?? null, 'beside')
     },

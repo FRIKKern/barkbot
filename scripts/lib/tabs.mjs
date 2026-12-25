@@ -74,6 +74,8 @@ function nav(tab) { return {locks: {
     return new Promise((ok, no) => { q.push({tab, run: () => { Promise.resolve().then(f).then(ok, no).finally(() => W.free(name, tab)) }}); if (q.length === 1) setImmediate(() => q[0]?.run()) }) },
   query: async () => ({held: [...W.pages].map(([name]) => ({name}))}),
 }} }
+/** A browser that has locks and refuses them. */
+const refused = () => ({locks: {request: async () => { throw new Error('SecurityError') }, query: async () => ({held: []})}})
 W.free = (name, tab) => { const q = W.locks.get(name); if (!q?.length || q[0].tab !== tab) return; q.shift(); if (q.length) setImmediate(() => q[0]?.run()) }
 /** A page goes, and says so to itself first; `killed`: it had no moment for that, as on a phone. */
 export const close = (tab, killed) => { if (tab.open && !killed) tab.fire('pagehide', {}); tab.open = false; for (const [k, t] of W.pages) if (t === tab) W.pages.delete(k); for (const [name, q] of W.locks) { const mine = q[0]?.tab === tab; const rest = q.filter((x) => x.tab !== tab); W.locks.set(name, rest); if (mine && rest.length) setImmediate(() => rest[0].run()) } }
@@ -113,7 +115,7 @@ export const EARLIER = `An earlier try had no answer, so ${NOANS}`
 /** A tab, as routes/index.tsx and Composer.tsx use the modules: one box. `ses`: what the tab had for itself (`t.ses` of its page before: it is loaded again); none: a new tab. */
 export async function tab(session = 's', from, old = false, ses = new Map()) {
   const n = W.tabs.length, t = {n, old, ses, open: true, inbox: [], own: new Map(), heard: [], listens: []}
-  W.tabs.push(t); t.ls = ls(t); t.ss = ss(t); t.idb = idb(t); t.nav = W.nolocks ? {} : nav(t) // plain http that is not localhost has no locks
+  W.tabs.push(t); t.ls = ls(t); t.ss = ss(t); t.idb = idb(t); t.nav = W.nolocks === 'refused' ? refused() : W.nolocks ? {} : nav(t) // plain http that is not localhost has no locks
   t.on = (kind, f) => void t.listens.push([kind, f]); t.fire = (kind, e) => { for (const [k, f] of t.listens) if (k === kind) f(e) }
   const src = from ?? W.tabs.filter((x) => x.open && x !== t).at(-1); if (src) for (const k of Object.keys(src.ls)) t.ls[k] = src.ls[k]
   W.loading = true // no clock runs meanwhile

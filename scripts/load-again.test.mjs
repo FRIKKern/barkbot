@@ -506,3 +506,20 @@ test('code that fails as it is loaded, for a reason outside it: few tries, each 
   assert.deepEqual(tab.told, ['load again']);
   tab.close();
 });
+
+for (const [what, answer] of [['fails', "{ throw new Error('made-up'); }"], ['never answers', 'new Promise(() => {})']]) {
+  test(`being told that a package may have come ${what}: the server still tries, and the page comes back`, { timeout: 120_000 }, async (t) => {
+    const at = await rig(t, undefined, undefined, (files) => {
+      writeFileSync(join(files.dir, 'away'), '');
+      files.add('src/chat/outbox.ts', `\nif (typeof window === 'undefined' && process.getBuiltinModule('node:fs').existsSync(${JSON.stringify(join(files.dir, 'away'))})) throw new Error('away');\n`);
+      files.write('vite.config.ts', files.read('vite.config.ts').replace('viteReact(), loadAgain()', `viteReact(), loadAgain(), {name: 'made-up', watchChange: () => ${answer}}`));
+    }), tab = new Tab(at);
+    assert.match(at.read('vite.config.ts'), /name: 'made-up'/);
+    await tab.load();
+    small(tab);
+    await wait(3000);
+    rmSync(join(at.dir, 'away'));
+    assert.ok(await back(tab, 40_000), 'it comes back by itself');
+    tab.close();
+  });
+}
