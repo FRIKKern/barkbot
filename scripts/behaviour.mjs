@@ -344,6 +344,7 @@ import { viewerCopyKey } from './lib/viewer-copy-key.mjs';
 import { viewerCopyRefused } from './lib/viewer-copy-refused.mjs';
 import { viewerLines } from './lib/viewer-lines.mjs';
 import { viewerBoxSettings } from './lib/viewer-box-settings.mjs';
+import { viewerReload } from './lib/viewer-reload.mjs';
 import { viewerPhoneName } from './lib/viewer-phone-name.mjs';
 import { zoomMiddle } from './lib/zoom-middle.mjs';
 import { viewerDragPan } from './lib/viewer-drag-pan.mjs';
@@ -2888,6 +2889,7 @@ else {
   if (want('viewer-copy-key')) await retry(() => viewerCopyKey({ check, precondition, ev, open, base, until, key, stub, click, session: SESSION }));
   if (want('viewer-lines')) await retry(() => viewerLines({ check, precondition, ev, open, base, until, wait, key, stub, click, session: SESSION, page }));
   if (want('viewer-box-settings')) await retry(() => viewerBoxSettings({ check, precondition, ev, open, base, until, key, stub, click, session: SESSION, page }));
+  if (want('viewer-reload')) await retry(() => viewerReload({ check, precondition, ev, open, reload: reloadPage, base, until, wait, stub, click, session: SESSION, page }));
   if (want('picture-viewer')) await retry(() => pictureLongName({ check, precondition, ev, open, base, until, key, stub, click, session: SESSION }));
   if (want('picture-viewer')) await retry(() => pictureNoName({ check, precondition, ev, open, base, until, key, stub, click, session: SESSION }));
   if (want('tile-names')) await retry(() => tileNames({ check, precondition, ev, open, base, until, stub, session: SESSION, page }));

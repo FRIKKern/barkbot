@@ -1,0 +1,187 @@
+// Words typed in the box under an open picture are there after the page is loaded again, by hand or by itself as the code is switched: in the bot's own box,
+// just as closing the viewer puts them there. The real routes/index.tsx, Viewer.tsx and Composer.tsx, with no browser (lib/viewer-page.mjs).
+import assert from 'node:assert/strict';
+import {test} from 'node:test';
+import {W, reset, server, sleep} from './lib/tabs.mjs';
+import {pace, person} from './lib/viewer-page.mjs';
+
+const Q = 'what is this drawn on', MORE = `${Q}, and by whom`, P = 'north.png north', D = 'to the bot';
+const MAY = /may have been sent.*look in the conversation/i, REFUSED = /was not sent/;
+const lines = (x) => x.text.split('\n').filter(Boolean).sort();
+const used = () => Object.entries(W.disk).reduce((n, [k, v]) => n + k.length + v.length, 0);
+/** The storage takes no more than this many letters over what it has now. */
+const full = (left) => { const most = used() + left; W.quota = (k, v) => used() - (k in W.disk ? k.length + W.disk[k].length : 0) + k.length + String(v).length > most; };
+const outs = () => Object.keys(W.disk).filter((k) => k.startsWith('barkbot.out.'));
+const start = async (draft) => { const me = await person(); if (draft) await me.type(draft); return me; };
+/** The bot's box holds just these lines, with these pictures. */
+const has = (me, words, pictures = [P], line = null) => {
+  assert.deepEqual(lines(me.box), [...words].sort());
+  assert.deepEqual(me.box.pictures, pictures);
+  if (line instanceof RegExp) assert.match(me.box.line ?? '', line); else assert.equal(me.box.line, line);
+};
+const STORES = {
+  'a store of files that works': () => {},
+  'a slow one': () => { W.idbMode = (mode) => (mode === 'readwrite' ? {late: 40} : 'ok'); },
+  'one that refuses': () => { W.idbMode = (mode) => (mode === 'readwrite' ? 'fail' : 'ok'); },
+  'a nearly full storage': () => full(6000),
+};
+for (const [store, set] of Object.entries(STORES)) {
+  const none = store === 'one that refuses', pics = none ? [] : [P], said = none ? /^Not kept, so add again: north\.png\.$/ : null;
+  const it = (name, f) => test(`${name}; ${store}`, async () => { reset(); pace.ms = store === 'a slow one' ? 60 : 0; try { await f(); } finally { pace.ms = 0; } });
+  for (const killed of [false, true]) it(`typed under a picture, and the page is loaded again${killed ? ' with no moment to say so' : ''}: the bot has the words once, beside its own`, async () => {
+    let me = await start(D); set();
+    await me.look(['north', 'south']); await me.ask(Q);
+    assert.deepEqual([me.box.text, me.box.pictures, me.viewer], [D, [], {text: Q, line: null}], 'the bot\'s own box is as it was');
+    await me.rest(60); me = await me.again(killed);
+    assert.equal(me.viewer, null); has(me, [D, Q], pics, said);
+    me = await me.again(); has(me, [D, Q], pics, said);
+  });
+  it('sent from the viewer and taken: nothing is left, and nothing comes back', async () => {
+    let me = await start(D); set();
+    await me.look(['north']); await me.ask(Q); await me.send();
+    assert.equal(server.ran.length, 1); assert.deepEqual(outs(), []);
+    me = await me.again(); has(me, [D], []);
+  });
+  it('emptied by hand: it stays empty', async () => {
+    let me = await start(D); set();
+    await me.look(['north']); await me.ask(Q); await me.ask('');
+    assert.deepEqual(outs(), []);
+    me = await me.again(); has(me, [D], []);
+  });
+  it('closed after typing, and loaded again: once, as closed', async () => {
+    let me = await start(D); set();
+    await me.look(['north']); await me.ask(Q); await me.shut();
+    has(me, [D, Q]); await me.rest(60); me = await me.again(); has(me, [D, Q], pics, said);
+  });
+  it('two pictures after each other: the words are about the one that is open, once', async () => {
+    let me = await start(D); set();
+    await me.look(['north', 'south']); await me.ask(Q); await me.step(1);
+    assert.equal(outs().length, 1); await me.rest(60); me = await me.again();
+    has(me, [D, Q], none ? [] : ['south.png south'], none ? /south\.png/ : null);
+  });
+  it('two bots: each has its own', async () => {
+    let me = await start(D); set();
+    await me.look(['north']); await me.ask(Q); await me.open('bo'); await me.look(['south']); await me.ask('and this one');
+    await me.rest(60); me = await me.again();
+    has(me, ['and this one'], none ? [] : ['south.png south'], none ? /south\.png/ : null);
+    await me.open('ada'); has(me, [D, Q], pics, said);
+  });
+  it('two tabs: each one\'s words come to its own', async () => {
+    let a = await start(), b = await person(); set();
+    await a.look(['north']); await b.look(['south']); await a.ask(Q); await b.ask('and this one');
+    await a.rest(60); a = await a.again(); has(a, [Q], pics, said);
+    assert.equal(b.viewer.text, 'and this one');
+    b = await b.again(); has(b, ['and this one'], none ? [] : ['south.png south'], none ? /south\.png/ : null);
+    a = await a.again(); has(a, [Q], pics, said);
+  });
+  for (const [how, line] of [['refuse', REFUSED], ['lost', MAY]]) {
+    const back = async () => { const me = await start(D); set(); await me.look(['north']); await me.ask(Q); server.next = [how]; await me.send(); assert.equal(me.viewer.text, Q, 'it came back'); return me; };
+    const says = none ? (how === 'lost' ? MAY : /add again: north\.png/) : line;
+    it(`${how === 'lost' ? 'no answer' : 'refused'}, and written on with: the longer words, once, with the line`, async () => {
+      let me = await back(); await me.ask(MORE); assert.equal(outs().length, 1);
+      await me.rest(60); me = await me.again(); has(me, [D, MORE], pics, says);
+    });
+    it(`${how === 'lost' ? 'no answer' : 'refused'}, written on with, and shortened to what it was: that, once`, async () => {
+      let me = await back(); await me.ask(MORE); await me.ask(Q);
+      await me.rest(60); me = await me.again(); has(me, [D, Q], pics, says);
+    });
+    it(`${how === 'lost' ? 'no answer' : 'refused'}, written on with, and emptied: nothing`, async () => {
+      let me = await back(); await me.ask(MORE); await me.ask('');
+      me = await me.again(); has(me, [D], []);
+    });
+    it(`${how === 'lost' ? 'no answer' : 'refused'}, written on with, and closed: as the load gives it`, async () => {
+      const me = await back(); await me.ask(MORE); await me.shut(); has(me, [D, MORE], [P], line);
+    });
+    it(`${how === 'lost' ? 'no answer' : 'refused'}, and emptied at once: nothing`, async () => {
+      let me = await back(); await me.ask(''); me = await me.again(); has(me, [D], []);
+    });
+  }
+}
+test('refused, and there is no room for the longer words: the older ones stay', async () => {
+  reset(); let me = await start(); await me.look(['north']); await me.ask(Q); server.next = ['refuse']; await me.send();
+  full(60); await me.ask(MORE); W.quota = () => false;
+  me = await me.again(); has(me, [Q], [P], REFUSED);
+});
+test('refused, and the page is killed between the two writes: both, never none', async () => {
+  reset(); let me = await start(); const other = await person({bot: 'bo'});
+  await me.look(['north']); await me.ask(Q); server.next = ['refuse']; await me.send();
+  const {push} = other.t.inbox; let cut = false;
+  other.t.inbox.push = function (e) { const o = e.key.startsWith('barkbot.out.') && e.newValue ? JSON.parse(e.newValue) : null; if (o?.text === MORE && o.state === 'box') cut = true, me.gone(true); return push.call(this, e); };
+  await me.ask(MORE, true); assert.ok(cut);
+  me = await person({ses: me.t.ses}); assert.ok(me.box.text.includes(MORE)); assert.ok(lines(me.box).includes(Q));
+});
+test('two that came back about two pictures, and written on with: a load and a close give the same pictures', async () => {
+  for (const load of [true, false]) {
+    reset(); let me = await start(); await me.look(['north', 'south']); server.next = ['refuse', 'refuse'];
+    await me.ask('one of them'); await me.send(); await me.step(1); await me.ask('the other'); await me.send();
+    assert.equal(me.viewer.text, 'the other'); await me.ask('the other, and more');
+    if (load) me = await me.again(); else await me.shut();
+    assert.deepEqual([...me.box.pictures].sort(), [P, 'south.png south']); assert.equal(me.box.text, 'the other, and more');
+  }
+});
+test('one that came back about a picture, written on with at the next one: a load and a close give the picture that is open', async () => {
+  for (const load of [true, false]) {
+    reset(); let me = await start(); await me.look(['north', 'south']); server.next = ['refuse'];
+    await me.ask(Q); await me.send(); await me.step(1); await me.ask(MORE);
+    if (load) me = await me.again(); else await me.shut();
+    has(me, [MORE], ['south.png south'], REFUSED);
+  }
+});
+test('a nearly full storage, and a message of the bot\'s own box is refused while the viewer has words: it is there after a load', async () => {
+  const LONG = `${D} ${'and more of it '.repeat(12)}`.trim();
+  for (let left = 0; left < 3000; left += 150) {
+    reset(); let me = await start(LONG); await me.look(['north']); let no; server.next = [() => new Promise((ok) => { no = () => ok('refuse'); })];
+    await me.enter(); full(left); await me.ask(`${Q} ${'and so on '.repeat(20)}`); no(); await me.rest(20);
+    me = await me.again(); assert.ok(me.box.text.includes(LONG), `${left} letters left: ${me.box.text}`);
+  }
+});
+test('Enter with no room for one row more: the message has its row at once, as it is on its way', async () => {
+  for (let left = 0; left < 700; left += 50) {
+    reset(); let me = await start(); await me.look(['north']); await me.ask(Q);
+    full(left); server.ms = 60; await me.send(false);
+    assert.equal(outs().length, 1, `${left} letters left`); await me.rest();
+    W.quota = () => false; me = await me.again(true); has(me, [Q], [P], MAY);
+  }
+});
+test('a nearly full storage: whatever room there is, the bot\'s own draft is there after a load', async () => {
+  for (let left = 0; left < 4800; left += 160) {
+    reset(); let me = await start(D); full(left);
+    await me.look(['north']); await me.ask(Q); await me.ask(MORE);
+    me = await me.again(); assert.ok(lines(me.box).includes(D), `${left} letters left: ${me.box.text}`);
+    me = await me.again(); assert.ok(lines(me.box).includes(D), `${left} letters left, once more: ${me.box.text}`);
+  }
+});
+test('a letter more is as few writes as in the bot\'s own box, and none to the store of files', async () => {
+  reset(); const me = await start(D); await me.look(['north']); await me.ask(Q); await me.rest(20);
+  let writes = 0, files = 0; W.quota = () => (writes++, false); W.log = () => files++;
+  await me.ask(`${Q}?`); const viewer = writes; assert.equal(files, 0);
+  writes = 0; await me.shut(); await me.rest(20); writes = 0; await me.type(`${me.box.text}?`); W.log = undefined;
+  assert.ok(viewer <= writes, `${viewer} there, ${writes} here`);
+});
+// The line is not asked for here: a page without locks says of every message that waits beside a draft that it was written in another tab, as before this.
+test('no locks (plain http from another machine): loaded again, the words are there once', async () => {
+  for (const how of [true, 'refused']) { reset(); W.nolocks = how; let me = await start(D); await me.look(['north']); await me.ask(Q); me = await me.again(); has(me, [D, Q], [P], me.box.line); }
+});
+for (const how of ['refuse', 'lost']) test(`no locks, ${how === 'lost' ? 'no answer' : 'refused'}: written on, only the longer words are there after a load, and no picture is asked for; emptied, nothing is`, async () => {
+  for (const locks of [true, 'refused']) for (const now of [MORE, '']) {
+    reset(); W.nolocks = locks; let me = await start(D);
+    await me.look(['north']); await me.ask(Q); server.next = [how]; await me.send(); await me.ask(now);
+    for (let i = 0; i < 2; i++) { me = await me.again(); has(me, now ? [D, MORE] : [D], now ? [P] : [], me.box.line); assert.doesNotMatch(me.box.line ?? '', /add again/); }
+    if (now) assert.match(me.box.line ?? '', how === 'lost' ? MAY : REFUSED);
+  }
+});
+test('no locks: the page is left and shown again by the browser\'s back, and then sent, emptied or written on: the older words do not come back', async () => {
+  for (const locks of [true, 'refused']) for (const then of ['sent', 'emptied', 'written on']) {
+    reset(); W.nolocks = locks; let me = await start(D); await me.look(['north']); await me.ask(Q);
+    me.t.fire('pagehide', {persisted: true}); await me.rest(5); me.t.fire('pageshow', {persisted: true}); await me.rest(5);
+    if (then === 'sent') { await me.send(); assert.equal(server.ran.length, 1); } else await me.ask(then === 'emptied' ? '' : MORE);
+    me = await me.again(); has(me, then === 'written on' ? [D, MORE] : [D], then === 'written on' ? [P] : [], me.box.line);
+  }
+});
+test('no locks: refused while the browser had no room for it, and there is room again as the page goes: the words are there after a load', async () => {
+  for (const locks of [true, 'refused']) {
+    reset(); W.nolocks = locks; let me = await start(D); await me.look(['north']); await me.ask(Q);
+    W.quota = () => true; server.next = ['refuse']; await me.send(); assert.deepEqual(outs(), []); W.quota = () => false;
+    me = await me.again(); assert.deepEqual(lines(me.box), [D, Q].sort());
+  }
+});

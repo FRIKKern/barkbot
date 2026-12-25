@@ -35,6 +35,7 @@ const hidden = new Map<string, {of: string; items: Own['items']; line?: string}[
 let hears = false
 const mayBe = (o: Out) => outbox.mayHaveGone(o.line) || outbox.doubtful(o)
 const parted = new Map<string, Set<string>>() // the files that are leaving a bot's box, as their message was taken (`wentWith`)
+const alike = new Map<string, Own[]>() // what other tabs had that was just the same as a bot's box was here, as that was emptied: theirs still
 const undrawn = new Set<string>() // the bots for whose empty box something was found, and is this page's own, and it is not drawn yet
 /** `waits`: the box has not got them yet, so they are not let go of; what is to be done once it has (`drawn`). */
 type Taken = {rows: Own[]; outs: Out[]; waits?: () => void}
@@ -405,7 +406,10 @@ export function hold(botId: string, d: Draft, lines: Lines): Promise<boolean> {
   else if (lent.get(botId)?.sole && outbox.inBox(botId).some(outbox.doubtful)) lent.get(botId)!.sole = false
   // Sent, its place is empty, and what is written there next began from nothing.
   if (was && was.id !== d.id && outbox.sentHere(was.id)) bases.delete(botId)
-  // Emptied, it goes from other tabs as well (own-draft.ts settle).
+  // Put back as it was (Undo), it is the draft again that another tab has too: it is to stand once in the next one, and to go from there if it is sent.
+  const back = d.text && !(was && has(was)) ? (alike.get(botId) ?? []).filter((o) => o.text === d.text && rows(botId).some((x) => x.id === o.id)) : []
+  if (back.length) bases.set(botId, oneOf([...(bases.get(botId) ?? []), ...back.map((o) => baseOf(o.id, o.text))]))
+  // Emptied, it goes from tabs that are closed as well (own-draft.ts settle).
   const emptied = was && has(was) && !has(d) && !outbox.sentHere(was.id) ? beganFrom(botId, outbox.inBox(botId)) : null
   // Joined with what was found, it is as old as it was. Anything else its person has written.
   if (was?.id !== d.id) written.set(botId, its && bare(its.text) === bare(d.text) ? {at: its.at, ...(its.text === d.text && {cuts: its.cuts})} : {at: outbox.find(d.id)?.out.at ?? outbox.next()}), joined.delete(botId)
@@ -414,7 +418,8 @@ export function hold(botId: string, d: Draft, lines: Lines): Promise<boolean> {
   if (early) own(botId, d) // what is typed before the kept draft is read
   const kept = early ? Promise.resolve(false) : write(botId, lines)
   // Now that its own place is empty, a full store has room to say it.
-  if (emptied) outbox.copies(botId, {...was!, items: [...was!.pictures, ...was!.files].map((x) => ({id: x.id ?? x.name, name: x.name}))}, emptied, 'emptied')
+  const same = emptied && outbox.copies(botId, {...was!, items: [...was!.pictures, ...was!.files].map((x) => ({id: x.id ?? x.name, name: x.name}))}, emptied, 'emptied')
+  if (same?.length) alike.set(botId, same)
   // Taken into the box again, the note goes (`write`).
   if (was) outbox.letGoing(botId, idList(was).filter((id) => !idList(d).includes(id)))
   return kept
