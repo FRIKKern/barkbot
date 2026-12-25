@@ -130,20 +130,25 @@ for (const mode of Object.keys(MODES).filter((x) => !MODE || x === MODE)) test(`
 //  - `gone`: a word never sent and never deleted, that is in no bot's box then; `files`: the same of files
 //  - `twice`: a word that stands two times in one box, at any time. Two tabs that both wrote on with it have a draft each, and both are kept: most of these
 //  - `alone`: the same of a word that no two tabs had in drafts of their own at the same time: here it is the app that doubled it
+//  - `unsaid` and `twiceUnsaid`: the same of `files` and `twice`, and no line over the box ever told its person of it. These are the hard rule: none, whatever else moves
 //  - `back`: a word that was deleted where it stood, and stands in a box again
 //  - `again`: a word that was sent and taken, or (`undone`) deleted in one tab while another showed it, and stands in a box at the end
 //    with no line over it (`SAID`), though nobody wrote on with it in the other tab; `againSaid`, `undoneSaid`: it came with such a line
 // In all kinds but `same` a tab that is opened again after it was closed is a new one. There it is that tab, loaded again, now and then with all the others in the same moment.
 // Without locks (plain http that is not localhost) a page says itself that it goes, or, now and then, has no moment for that.
 const WRITING = {'one tab': {tabs: 1}, 'two tabs': {tabs: 2}, 'three tabs': {tabs: 3}, 'tabs loaded again and again': {reload: true}, 'full storage': {full: true}, 'a store that is slow': {store: 'slow'}, 'a store that fails': {store: 'fail'}, 'one tab, full storage': {tabs: 1, full: true}, 'one tab, a store that is slow': {tabs: 1, store: 'slow'}, 'one tab, a store that fails': {tabs: 1, store: 'fail'}, 'one tab, no locks': {tabs: 1, reload: true, nolocks: true}, 'two tabs, no locks': {tabs: 2, reload: true, nolocks: true}, 'tabs that are loaded again and are themselves': {reload: true, same: true}};
-const COUNTS = ['gone', 'files', 'twice', 'back', 'again', 'undone', 'againSaid', 'undoneSaid', 'alone'];
+const COUNTS = ['gone', 'files', 'twice', 'back', 'again', 'undone', 'againSaid', 'undoneSaid', 'alone', 'unsaid', 'twiceUnsaid', 'knownFault'];
 const SAID = /\S/;
 // (27 of a full storage since the refusal in lib/tabs.mjs is the app's whole sentence, which takes more of the room: the same app had 26 with a shorter one.)
-// Where the store is slow `twice` may be 20, only to catch a great change: 7, as it was, is the lowest of 30 times 40 orders of the same app (7 to 18, 10 or 11 as a rule), and one write to the
-// store more or less moves every delay after it. `alone` is asked instead: 0 of these 40, and about 1 in 100.
+// Where a store is slow or fails, `files` and `twice` are only to catch a great change. Person and delays draw from one row of random numbers, so one write to the store more or less makes other
+// orders of these 40. Measured 25 Dec 2026 in 50 times 40 orders (seeds 1 to 2000), of main 6485c7d8 and of 938c2253, the lowest and the highest of the 40:
+//   slow:  files 3 to 14 and 3 to 14 (431 and 433 of the 2000), twice 6 to 18 and 6 to 18 (495 and 490)
+//   fails: files 4 to 15 and 4 to 15 (477 and 477), twice 5 to 14 and 5 to 14 (474 and 469)
+// The limits are the highest there. Asked for instead, with 0 of these 40: `alone` (about 1 in 100 where the store is slow), and `unsaid` and `twiceUnsaid`. Not those two where the storage is full:
+// there the app does it (words twice with no line in 1 to 5 of 40). `knownFault` is in 3 of the 2000 where the store is slow, never 2 in 40.
 // It goes up when a draft is not let go of. Not in DOUBLES: there the app does it in these 40 as well.
 const DOUBLES = ['full storage', 'one tab, no locks', 'two tabs, no locks'];
-const MOST = {'one tab': [0, 0, 0, 0, 0, 0], 'two tabs': [0, 0, 7, 0, 0, 0], 'three tabs': [0, 0, 18, 0, 0, 0], 'tabs loaded again and again': [0, 0, 7, 0, 0, 0], 'full storage': [27, 0, 7, 0, 0, 0], 'a store that is slow': [0, 9, 20, 1, 0, 1], 'a store that fails': [0, 10, 8, 0, 0, 0], 'one tab, full storage': [9, 0, 0, 0, 0, 0], 'one tab, a store that is slow': [0, 4, 0, 0, 0, 0], 'one tab, a store that fails': [0, 3, 0, 0, 0, 0], 'one tab, no locks': [0, 0, 2, 3, 0, 0], 'two tabs, no locks': [0, 0, 13, 4, 0, 0], 'tabs that are loaded again and are themselves': [0, 0, 7, 0, 0, 0]}; // gone, files, twice, back, again, undone
+const MOST = {'one tab': [0, 0, 0, 0, 0, 0], 'two tabs': [0, 0, 7, 0, 0, 0], 'three tabs': [0, 0, 18, 0, 0, 0], 'tabs loaded again and again': [0, 0, 7, 0, 0, 0], 'full storage': [27, 0, 7, 0, 0, 0], 'a store that is slow': [0, 14, 20, 1, 0, 1], 'a store that fails': [0, 15, 14, 0, 0, 0], 'one tab, full storage': [9, 0, 0, 0, 0, 0], 'one tab, a store that is slow': [0, 4, 0, 0, 0, 0], 'one tab, a store that fails': [0, 3, 0, 0, 0, 0], 'one tab, no locks': [0, 0, 2, 3, 0, 0], 'two tabs, no locks': [0, 0, 13, 4, 0, 0], 'tabs that are loaded again and are themselves': [0, 0, 7, 0, 0, 0]}; // gone, files, twice, back, again, undone
 async function unsent(kind, seed) {
   reset(); queue = []; clock = 1_800_000_000_000; // how long a time is in writing counts where the storage is full
   const r = random(seed * 104729 + 7), pick = (a) => a[Math.floor(r() * a.length)], m = WRITING[kind], story = [];
@@ -166,7 +171,12 @@ async function unsent(kind, seed) {
 
   // The words that two tabs had in drafts of their own at the same time, or one tab and one that was closed and has left its draft.
   const both = new Set(), met = () => { const its = [...shut.map((x) => [x.bot, x.names]), ...open.flatMap((t) => all(t).filter(([bot]) => touched.has(of(t, bot))).map(([bot, b]) => [bot, names(b)]))]; its.forEach(([bot, a], i) => its.slice(i + 1).forEach(([b2, b]) => { if (bot === b2) for (const w of a) if (b.includes(w)) both.add(w); })); };
-  const look = () => { met(); open.forEach(filled); for (const t of open) before.set(t.m.box.id, new Set([...(before.get(t.m.box.id) ?? []), ...(began.get(`${t.n} ${t.m.bot}`) ?? [])])); for (const t of open) for (const b of boxes(t)) { const all = names(b); all.forEach((w, i) => { if (all.indexOf(w) !== i) twice.add(w); if (deleted.has(w)) back.add(w); }); } };
+  // The files that a line over their bot's box has told of: one asks for them again, or it says that the message they went with may have been sent, or was not.
+  const asked = new Set(), tried = new Map(), hears = ([bot, {line = ''}]) => { for (const [all] of line.matchAll(/add again: .*/g)) for (const f of all.match(/n\d+\.txt/g) ?? []) asked.add(f); if (/may have been sent|not sent/.test(line)) for (const [f, x] of tried) if (x.bot === bot) asked.add(f); };
+  const storeHad = new Set(), closed = new Map(); // the files the store has taken, and when each tab closed
+  W.log = (t, rows) => { if (t.open) for (const x of rows.values()) for (const f of x?.files ?? []) storeHad.add(f.name); };
+  const toldTwice = new Set(); // twice in a box that has a line over it
+  const look = () => { met(); open.forEach(filled); for (const t of open) all(t).forEach(hears); for (const t of open) before.set(t.m.box.id, new Set([...(before.get(t.m.box.id) ?? []), ...(began.get(`${t.n} ${t.m.bot}`) ?? [])])); for (const t of open) for (const b of boxes(t)) { const all = names(b); all.forEach((w, i) => { if (all.indexOf(w) !== i) twice.add(w), SAID.test(says(t, b === t.m.box ? t.m.bot : Object.keys(t.drafts).find((x) => t.drafts[x] === b), b)) && toldTwice.add(w); if (deleted.has(w)) back.add(w); }); } };
   const going = new Map();
   /** Deleted, if it stood nowhere else: in another tab, or in a message on its way, it is still there. */
   // What a person has changed, by tab and bot; and what closed tabs had of that, till its bot is opened.
@@ -174,16 +184,16 @@ async function unsent(kind, seed) {
   const touched = new Set(), of = (t, b) => `${t.n} ${b}`, all = (t) => [[t.m.bot, t.m.box], ...Object.entries(t.drafts).filter(([b]) => b !== t.m.bot)];
   let shut = [];
   const shown = (bot) => { if (m.same) return; /* what waits for its own tab is there still: `begins` takes away what came */ shut = shut.filter((x) => x.bot !== bot || clock - x.at < 60_000); }; // a page that had no moment to say that it went
-  const shuts = (t) => { filled(t); const at = m.nolocks && r() < 0.2 ? clock : -Infinity; close(t, at > 0); for (const [k, names] of going) if (k.t === t) { shut.push({bot: k.bot, names, at, ses: t.ses}); going.delete(k); } for (const [bot, b] of all(t)) if (touched.has(of(t, bot))) shut.push({bot, id: b.id, names: names(b), at, ses: t.ses}); };
+  const shuts = (t) => { filled(t); const at = m.nolocks && r() < 0.2 ? clock : -Infinity; close(t, at > 0); closed.set(t.n, clock); for (const [k, names] of going) if (k.t === t) { shut.push({bot: k.bot, names, at, ses: t.ses}); going.delete(k); } for (const [bot, b] of all(t)) if (touched.has(of(t, bot))) shut.push({bot, id: b.id, names: names(b), at, ses: t.ses}); };
   // Another tab only shows it, as it was read from here, or it is a draft this one began from: either is right.
   /** A box is filled as its bot is shown. What no other open tab shows is this tab's own; else it is that tab's, only shown here. */
   const begins = (t) => { stood(t); shut = shut.filter((x) => x.bot !== t.m.bot || !(x.names.every((w) => names(t.m.box).includes(w)) || (m.same && x.ses === t.ses))); const k = of(t, t.m.bot), id = t.m.box.id, was = !!began.get(k)?.has(id); began.set(k, new Set([...(began.get(k) ?? []), id, ...(before.get(id) ?? [])])); if (was) return; if (open.some((x) => x !== t && (byHand.get(id) === x.n || boxes(x).some((b) => b.id === id)))) touched.delete(k); else touched.add(k); };
   const remove = (t, gone) => { const from = began.get(of(t, t.m.bot)); for (const w of gone) if (shut.some((x) => !from?.has(x.id) && x.names.includes(w)) || open.some((x) => all(x).some(([bot, b]) => touched.has(of(x, bot)) && !from?.has(b.id) && names(b).includes(w)))) continue; else if (shut.some((x) => x.names.includes(w)) || open.some((x) => boxes(x).some((b) => names(b).includes(w)))) either.add(w); else if (!open.some((x) => boxes(x).some((b) => names(b).includes(w))) && ![...going.values()].some((n) => n.includes(w))) deleted.add(w); };
-  const start = async (bot, ses) => { shown(bot); const t = await writer(bot, false, m.same ? ses : undefined); open.push(t); begins(t); say(`tab ${t.n} opened, ${bot}: ${JSON.stringify(t.m.box.text)} [${t.m.box.line ?? ''}]`); return t; };
+  const start = async (bot, ses) => { shown(bot); const t = await writer(bot, false, m.same ? ses : undefined); open.push(t); begins(t); hears([bot, t.m.box]); say(`tab ${t.n} opened, ${bot}: ${JSON.stringify(t.m.box.text)} [${t.m.box.line ?? ''}]`); return t; };
   // Emptied, an exact copy of it that another tab still shows is that tab's no more, till its person writes on.
   const copies = (t, was) => { const from = began.get(of(t, t.m.bot)); for (const x of open) if (x !== t) for (const [bot, b] of all(x)) if (bot === t.m.bot && (b.id === was.id || from?.has(b.id)) && b.text === was.text && String(b.files.map((f) => f.id)) === String(was.files.map((f) => f.id))) touched.delete(of(x, bot)); };
   const step = async (t) => {
-    filled(t);
+    filled(t); all(t).forEach(hears);
     const x = r(), box = t.m.box, has = names(box), of = box.text.split(' ').filter(Boolean);
     const mine = () => { touched.add(`${t.n} ${t.m.bot}`); names(t.m.box).forEach((w) => either.delete(w)); };
     const write = (...all) => { t.write(...all); byHand.set(t.m.box.id, t.n); const went = sent(); for (const w of names(t.m.box)) if (!silent.has(w) && (went.has(w) || [...going].some(([k, n]) => k.t !== t && n.includes(w)))) wrote.add(w); };
@@ -194,7 +204,7 @@ async function unsent(kind, seed) {
     else if (x < 0.57) { if (box.files.length > 3) return; const w = `n${++words}.txt`; written.set(w, clock); mine(); write(box.text, [...box.files, {id: `f${seed}-${words}`, name: w, size: '3B', data: 'bm8='}]); say(`tab ${t.n} ${t.m.bot} adds ${w}`); }
     else if (x < 0.63) { if (of.length < 2) return; const i = Math.floor(r() * of.length); const cut = of[i].match(/w\d+\./g) ?? []; mine(); write(of.filter((_, j) => j !== i).join(' ')); remove(t, cut); say(`tab ${t.n} ${t.m.bot} deletes ${cut}`); }
     else if (x < 0.69) { if (!has.length) return; mine(); write('', []); copies(t, box); remove(t, has); say(`tab ${t.n} ${t.m.bot} empties its box of ${has}`); }
-    else if (x < 0.84) { if (!has.length) return; for (const w of has) if (theirs(w)) wrote.add(w); const end = pick(ENDS), k = {t, bot: t.m.bot}; going.set(k, has); say(`tab ${t.n} ${t.m.bot} sends ${has}, ${end}`); const n = server.ran.length; mine(); const p = t.send(end).finally(() => { going.delete(k); say(`tab ${t.n} ${end}: ${JSON.stringify(t.m.box.text)} [${t.m.box.line ?? ''}]`); }); void n; if (calm || r() < 0.5) await Promise.race([p, sleep(200)]); }
+    else if (x < 0.84) { if (!has.length) return; for (const w of has) if (theirs(w)) wrote.add(w); const end = pick(ENDS), k = {t, bot: t.m.bot}; going.set(k, has); for (const w of has) if (w.endsWith('.txt')) tried.set(w, {bot: k.bot, tab: t.n}); say(`tab ${t.n} ${t.m.bot} sends ${has}, ${end}`); const n = server.ran.length; mine(); const p = t.send(end).finally(() => { going.delete(k); say(`tab ${t.n} ${end}: ${JSON.stringify(t.m.box.text)} [${t.m.box.line ?? ''}]`); }); void n; if (calm || r() < 0.5) await Promise.race([p, sleep(200)]); }
     else { const to = t.m.bot === 'ada' ? 'bo' : 'ada'; shown(to); const p = t.show(to); if (calm || r() < 0.7) await Promise.race([p, sleep(3000)]); if (!t.open) return; begins(t); say(`tab ${t.n} goes to ${to}: ${JSON.stringify(t.m.box.text)} [${t.m.box.line ?? ''}]`); }
   };
   const first = await start('ada');
@@ -221,18 +231,22 @@ async function unsent(kind, seed) {
   else await Promise.all(Array.from({length: n}, async (_, at) => { for (let i = 0; i < 5; i++) { await sleep(r() * 60 + (r() < 0.2 ? 150 : 0)); await act(at % Math.max(1, open.length)); } }));
   await sleep(r() < 0.5 ? r() * 50 : 3000); look();
   const last = open.map((t) => `${t.n} ${t.m.bot} ${JSON.stringify(t.m.box.text)}`);
-  for (const t of open.splice(0)) close(t);
+  for (const t of open.splice(0)) close(t), closed.set(t.n, clock);
   say(`all closed: ${last.join('; ')}`);
   await sleep(3000); clock += 120_000;
-  const t = await start('ada'); await sleep(50); await t.show('bo'); await sleep(50); filled(t); await t.show('ada'); await sleep(50); look();
+  const t = await start('ada'); await sleep(50); await t.show('bo'); await sleep(50); filled(t); hears([t.m.bot, t.m.box]); const bo = t.m.box.line; await t.show('ada'); await sleep(50); look(); all(t).forEach(hears);
   const seen = new Set(boxes(t).flatMap(names)), went = sent();
   const gone = [...written.keys()].filter((w) => !deleted.has(w) && !either.has(w) && !went.has(w) && !seen.has(w));
-  say(`then: ada ${JSON.stringify(t.m.box.text)}, bo ${JSON.stringify(t.drafts.bo?.text ?? '')}; gone ${gone}; twice ${[...twice]}; back ${[...back]} [${t.m.box.line ?? ''}] [${t.drafts.bo?.line ?? ''}]`);
-  const file = (w) => w.endsWith('.txt');
+  say(`then: ada ${JSON.stringify(t.m.box.text)}, bo ${JSON.stringify(t.drafts.bo?.text ?? '')}; gone ${gone}; twice ${[...twice]}; back ${[...back]} [${t.m.box.line ?? ''}] [${t.drafts.bo?.line ?? bo ?? ''}]`);
+  const file = (w) => w.endsWith('.txt'), silentFiles = gone.filter((w) => file(w) && !asked.has(w));
+  // KNOWN FAULT, a job of its own (SEEN-IN-CODE.md of BB-1TIL1-ROD-1356; app/src/chat/outbox.ts `left`, its `gone`), and nothing wider: the store is slow, the file was sent, and the tab that sent it
+  // closed before the store had it, within two of the store's writes (one before it, and its own) of the moment it was picked.
+  // Its silence was no slip: bfcf38b0 chose it («If it may have gone, nothing is said»). Since then it is decided that it is to be said, as it is where words stand beside the file.
+  const knownFault = silentFiles.filter((w) => m.store === 'slow' && tried.has(w) && !storeHad.has(w) && closed.get(tried.get(w).tab) - written.get(w) <= 2 * 2500);
   const lines = new Map([[t.m.bot, t.m.box], ...Object.entries(t.drafts).filter(([b]) => b !== t.m.bot)].flatMap(([bot, b]) => names(b).map((w) => [w, SAID.test(says(t, bot, b))])));
   const stands = (all, said) => [...all].filter((w) => lines.get(w) === said && !wrote.has(w)), off = new Set([...deleted, ...either].filter((w) => !went.has(w)));
   const unsent = [...written.keys()].filter((w) => !deleted.has(w) && !went.has(w) && !either.has(w));
-  return {story, calm, left: unsent.filter((w) => !file(w)).length, leftFiles: unsent.filter(file).length, gone: gone.filter((w) => !file(w)), files: gone.filter(file), twice: [...twice], alone: [...twice].filter((w) => !both.has(w)), back: [...back], again: stands(took(), false), againSaid: [...new Set([...stands(took(), true), ...told])].filter((w) => went.has(w)), undone: stands(off, false), undoneSaid: [...new Set([...stands(off, true), ...told])].filter((w) => !went.has(w)), n: written.size};
+  return {story, calm, left: unsent.filter((w) => !file(w)).length, leftFiles: unsent.filter(file).length, gone: gone.filter((w) => !file(w)), files: gone.filter(file), unsaid: silentFiles.filter((w) => !knownFault.includes(w)), knownFault, twice: [...twice], twiceUnsaid: [...twice].filter((w) => !toldTwice.has(w)), alone: [...twice].filter((w) => !both.has(w)), back: [...back], again: stands(took(), false), againSaid: [...new Set([...stands(took(), true), ...told])].filter((w) => went.has(w)), undone: stands(off, false), undoneSaid: [...new Set([...stands(off, true), ...told])].filter((w) => !went.has(w)), n: written.size};
 }
 for (const kind of Object.keys(WRITING).filter((x) => !MODE || `words, ${x}` === MODE)) test(`words, ${kind}: ${SEED ? `seed ${SEED}` : `${RUNS} orders`}`, async (t) => {
   const sum = {}; let n = 0, all = 0, files = 0;
@@ -244,6 +258,20 @@ for (const kind of Object.keys(WRITING).filter((x) => !MODE || `words, ${x}` ===
     if (SEED) t.diagnostic(got.story.join('\n'));
   }
   t.diagnostic(`${kind}: ${n} orders, ${all} unsent words, ${files} files; ${JSON.stringify(sum)}`);
-  // The first 40 orders are always the same: no more of them than when this was written.
-  if (!SEED && +RUNS === 40 && +FROM === 1) for (const [what, most] of [...COUNTS.slice(0, 6).map((x, i) => [x, MOST[kind]?.[i] ?? 0]), ['alone', DOUBLES.includes(kind) ? Infinity : 0]]) assert.ok((sum[what]?.orders ?? 0) <= most, `${what}: ${sum[what]?.orders} orders, seeds ${sum[what]?.seeds}`);
+  // The first 40 orders are always the same, as long as the app does the same: no more of them than when this was written.
+  if (!SEED && +RUNS === 40 && +FROM === 1) for (const [what, most] of [...COUNTS.slice(0, 6).map((x, i) => [x, MOST[kind]?.[i] ?? 0]), ['alone', DOUBLES.includes(kind) ? Infinity : 0], ...['unsaid', 'twiceUnsaid'].map((x) => [x, WRITING[kind].full ? Infinity : 0]), ['knownFault', 1]]) assert.ok((sum[what]?.orders ?? 0) <= most, `${what}: ${sum[what]?.orders} orders, seeds ${sum[what]?.seeds}`);
+});
+// The three of seeds 1 to 2000 that met the known fault, on main 6485c7d8 and on 938c2253 alike. Mended, they are to be asked for with 0 as `unsaid` is, and the exception above goes.
+if (!SEED && !MODE) test('KNOWN FAULT: a file that was sent, and its tab closed before a slow store had it, is gone with no word of it; no other file is', async (t) => {
+  let met = 0; const other = [];
+  for (const seed of [662, 814, 1564]) { let got; await run(unsent('a store that is slow', seed).then((x) => (got = x))); met += got.knownFault.length; other.push(...got.unsaid); }
+  // Its nearest neighbour is no part of it: the same file, sent alone, and the tab goes once the store has it. It comes back, with its line.
+  let back; await run((async () => {
+    reset(); queue = []; W.log = undefined; W.idbMode = (what) => (what === 'readwrite' ? {late: 2500} : 'ok'); server.next = [() => new Promise(() => {})];
+    const a = await writer('bo'); await sleep(50); a.write('', [{id: 'f1', name: 'n1.txt', size: '3B', data: 'bm8='}]); await sleep(300); void a.send(); await sleep(6000); close(a); await sleep(9000);
+    const b = await writer('bo'); await sleep(50); back = b.m.box;
+  })());
+  assert.deepEqual(back.files.map((f) => f.name), ['n1.txt']); assert.match(back.line ?? '', MAY);
+  t.diagnostic(`KNOWN FAULT met ${met} times in 3 orders: SEEN-IN-CODE.md of BB-1TIL1-ROD-1356`);
+  assert.deepEqual(other, []); assert.ok(met <= 3, `${met}`);
 });
