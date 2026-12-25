@@ -32,6 +32,7 @@ const lent = new Map<string, {by: By[]; sole: boolean}>()
 const alone = new Map<string, string>() // the draft whose doubt is only of messages its files are with (`stored`): it is `sole` if the box gets just that
 /** The files `stored` did not show, as they stand in the box of another open tab: by the message they are with. */
 const hidden = new Map<string, {of: string; items: Own['items']; line?: string; out?: boolean}[]>()
+const nowhere = new Set<string>() // the messages of which nothing is left, the store has no file of them: their line says so, and nothing is left behind for the next tab to say it again
 let hears = false
 const mayBe = (o: Out) => outbox.mayHaveGone(o.line) || outbox.doubtful(o)
 const parted = new Map<string, Set<string>>() // the files that are leaving a bot's box, as their message was taken (`wentWith`)
@@ -192,7 +193,7 @@ const LEFT = 'gone' // as outbox.ts says it of a message whose page went: a row 
  *  later tab, as no list names it. So it is left in a row of its own, with its line, for the next box.
  *  Not one this page's box has had since: what became of it there is its person's own word. */
 function leaveIt(botId: string) {
-  const its = hidden.get(botId)
+  const its = hidden.get(botId)?.filter((x) => !nowhere.has(x.of))
   if (!its?.length) return
   const named = new Set([...rows(botId), ...outbox.messages(botId).filter((o) => !o.apart)].flatMap((o) => o.items.map((i) => i.id))), out = new Set(letIn(botId))
   const still = its.map((x) => ({...x, items: x.items.filter((i) => !out.has(i.id) && !mine.get(botId)?.has(i.id))})), lone = still.flatMap((x) => { const items = x.out ? [] : x.items.filter((i) => !named.has(i.id)); return items.length ? [{...x, items}] : [] })
@@ -668,6 +669,7 @@ export const load = (botId: string, session: string | null, given: Draft | undef
     all.line = outbox.withTabs(all.line && known && has(start) ? lines.beside(all.line) : all.line, [all.line, ...come.map((l) => l.line), draft.line], come.some((l) => l.out.draft) && (new Set(come.map((l) => l.from)).size > 1 || (known && has(start))))
     // Drafts and messages of which nothing is left: their pages went before the store had their files. Only their lines are left to say.
     const none = come.filter((l) => l.gone && !has(l.held)), lost = outbox.asOne([...none, ...within, ...told].map((l) => l.line)), empty = none.filter((l) => !l.out.draft && outbox.isMine(l.out))
+    for (const l of empty) nowhere.add(l.out.id)
     if (lost && has(all)) all.line = outbox.withTabs(outbox.asOne([all.line, lines.beside(lost)]), [all.line, lost])
     if (stood) all.pieces = all.pieces?.map((p) => (p.at && p.at > stood ? {...p, after: true} : p))
     const pieces = all.pieces?.filter((p) => p.text) ?? [], at = Math.max(0, all.at ?? 0, ...(all.pieces ?? []).map((p) => p.at ?? 0)) || undefined
