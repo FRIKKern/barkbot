@@ -41,10 +41,13 @@ const scrollKeys = ['ArrowUp', 'ArrowDown', 'PageUp', 'PageDown', 'Home', 'End',
 
 export const cancelCentering = (box: HTMLElement) => centering.get(box)?.()
 
+/** The bar's foot, 96 down (convo.css .find-bar: 60 and 36), and a little air: a match higher up can lie behind it, which until now was
+ *  taken for in sight. The first message starts lower than this when the conversation is at its top, so every match can be shown. */
+const UNDER_BAR = 100
 /** Whether a match stands in sight as far as the page knows, with room for the bar over it and the composer under it. */
 export function inSight(box: HTMLElement, target: HTMLElement | Range) {
   const r = target.getBoundingClientRect(), view = box.getBoundingClientRect()
-  return r.top >= view.top + 60 && r.bottom <= view.bottom - 80
+  return r.top >= view.top + UNDER_BAR && r.bottom <= view.bottom - 80
 }
 
 /** Center a row or match in the transcript, then let its newly visible neighbors lay out.

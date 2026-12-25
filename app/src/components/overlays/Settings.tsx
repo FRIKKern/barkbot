@@ -405,6 +405,22 @@ export function Settings({page, seen, computerName, computer, online, bots, pref
     document.addEventListener('keydown', onKey)
     return () => document.removeEventListener('keydown', onKey)
   }, [live])
+  // A window made too narrow to draw the field takes the focus from it. Wide again, the field has it back, the caret where it stood
+  // (the words are in `query`), unless something else has the focus by then.
+  const writing = useRef(false)
+  useEffect(() => {
+    if (!live) return
+    const sized = () => {
+      const el = field.current, has = document.activeElement
+      if (!writing.current || !el || has === el || !el.getClientRects().length) return
+      if (has && has !== document.body) return void (writing.current = false)
+      const {selectionStart, selectionEnd, selectionDirection} = el
+      el.focus({preventScroll: true})
+      el.setSelectionRange(selectionStart, selectionEnd, selectionDirection ?? undefined)
+    }
+    window.addEventListener('resize', sized)
+    return () => window.removeEventListener('resize', sized)
+  }, [live])
   const searchKey = (e: KeyboardEvent<HTMLInputElement>) => {
     if (e.nativeEvent.isComposing || e.altKey || e.ctrlKey || e.metaKey) return
     if (e.key === 'Escape') {
@@ -449,6 +465,9 @@ export function Settings({page, seen, computerName, computer, online, bots, pref
                     setAt(0)
                   }}
                   onKeyDown={searchKey}
+                  onFocus={() => (writing.current = true)}
+                  // Not left by its person if it is not drawn, or if the whole window lost the focus.
+                  onBlur={(e) => { if (e.currentTarget.getClientRects().length && document.activeElement !== e.currentTarget) writing.current = false }}
                 />
                 <span role="status" aria-live="polite" className="sr-only set-count">{said}</span>
               </div>

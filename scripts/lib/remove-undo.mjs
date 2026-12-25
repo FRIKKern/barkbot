@@ -17,7 +17,7 @@ export async function removeUndo({ check, precondition, ev, open, base, until, w
   const seen = () => ev(() => {
     const w = document.querySelector('.convo > .composer-wrap');
     return {
-      waiting: [...w.querySelectorAll('.attach-file, .attach-pic:not([data-read=reading])')].map((x) => x.getAttribute('aria-label')),
+      waiting: [...w.querySelectorAll('.attach-file:not([data-read=reading]), .attach-pic:not([data-read=reading])')].map((x) => x.getAttribute('aria-label')),
       line: w.querySelector('.composer-undo')?.textContent.trim() ?? null,
     };
   });

@@ -206,6 +206,14 @@ a.library-item { text-decoration: none; }
    36, so their ink is 18 here). The Labrador's eyes and nose are light and would be mixed up with the pencil: they go while it shows. */
 .who-face:is(:hover, [data-editing]) { --eye: rgb(18 18 18); }
 .who-face:hover .mark > :last-child, .who-face[data-editing] .mark > :last-child { opacity: 0; }
+/* A touch screen has no pointer to light it, so there the pencil always shows that the picture can be pressed: small, on a round of
+   its own at the picture's lower corner, and the picture is never darkened, also not by a press that stays as a hover. Ours. */
+@media (hover: none) {
+  .who-pencil { left: 42px; top: 42px; width: 20px; height: 20px; border-radius: 9999px; background: var(--bg-raised); box-shadow: 0 0 0 2px var(--bg); color: var(--ink-66); }
+  .who-pencil .icon { width: 12px; height: 12px; opacity: 1; }
+  .who-face:is(:hover, [data-editing]) { --eye: rgb(8 8 8); }
+  .who-face:is(:hover, [data-editing]) > :is(.face, .face-looks), .who-face:is(:hover, [data-editing]) .mark > :last-child { opacity: 1; }
+}
 .lib-download { right: auto; left: 56px; } /* Download all, beside Search (ours: not on the oracle) */
 /* .library-getting: Download all's Getting n of N while it gathers (Details.tsx). */
 .library-note, .library-getting { margin: 0 0 8px; padding: 0 16px; font-size: 13px; line-height: 18px; color: var(--ink-54); }

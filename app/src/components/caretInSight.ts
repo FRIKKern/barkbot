@@ -19,10 +19,14 @@ function caret(at: Selection, box: HTMLElement): {top: number; bottom: number} |
   return null
 }
 
-export function caretInSight(box: HTMLElement) {
+/** Where the caret is drawn in `box`; null where it is not in it. */
+export function caretIn(box: HTMLElement) {
   const at = globalThis.getSelection?.()
-  if (!at?.focusNode || !box.contains(at.focusNode)) return
-  const line = caret(at, box)
+  return at?.focusNode && box.contains(at.focusNode) ? caret(at, box) : null
+}
+
+export function caretInSight(box: HTMLElement) {
+  const line = caretIn(box)
   if (!line) return
   const {top, bottom} = box.getBoundingClientRect()
   if (line.bottom + ROOM > bottom) box.scrollTop += line.bottom + ROOM - bottom
