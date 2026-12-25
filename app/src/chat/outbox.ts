@@ -185,7 +185,7 @@ function write(o: Out): boolean {
     }
   }
   const last = () => set(all.at(-1)!)
-  return all.some(set) || (lighten() && last()) || beforeMark(o.botId, last)
+  return all.some(set) || (lighten() && last()) || beforeMark(last)
 }
 /** Its row goes from the storage; this page has the message still, if it had it. */
 function erase(o: Out) {

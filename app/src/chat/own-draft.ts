@@ -201,7 +201,7 @@ export function keep(o: Own): boolean {
   lighten()
   for (const x of rows()) if (x.page === o.page && x.botId !== o.botId && lessIfFull(x)[1]) set(lessIfFull(x)[1])
   const last = () => set(lessIfFull(o).at(-1)!)
-  if (last() || beforeMark(o.botId, last)) return true
+  if (last() || beforeMark(last)) return true
   remove(o)
   return false
 }
