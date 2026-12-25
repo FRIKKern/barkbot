@@ -1023,7 +1023,8 @@ function Home({opened, openBox, onReturn, chat, described, previews, previewTime
   const cameAbout = useRef<{out: outbox.Out; held: Held}[]>([]) // the messages that came back to that box, whether or not their words stand there still (outbox.ts viewerLeft)
   // Without locks another tab can have taken what was kept, under its id, as this one was quiet. Once just those words went with just that picture, it is told
   // that they did, as it is of a message of the bot's own box: it lets go of them, if it has not changed them since.
-  const wereAbout = useRef<{id: string; text: string; of: string}[]>([])
+  // `on`: written on after a pause, before it was heard whether another tab has it: that tab is told as well if what went has all of those words.
+  const wereAbout = useRef<{id: string; text: string; of: string; on?: boolean}[]>([])
   const refs = (all: {id?: string; ref?: string}[]) => String(all.map((x) => x.ref ?? x.id))
   /** The draft the tabs share (drafts.ts) can be just that too: left there, a later tab would read it as new words. The other tab may stand at another bot, and not write it. */
   const sharedGoes = (x: {id: string; text: string}) => {
@@ -1031,7 +1032,7 @@ function Home({opened, openBox, onReturn, chat, described, previews, previewTime
       if (readWords(chat.botId) === x.text && JSON.parse(window.localStorage.getItem(`barkbot.draftid.${chat.botId}`) ?? '{}').id === x.id) keepWords(chat.botId, '')
     } catch {}
   }
-  const justAbout = ({text, pictures, files}: Held) => wereAbout.current.filter((x) => x.text === text && x.of === refs([...pictures, ...files]))
+  const justAbout = ({text, pictures, files}: Held) => wereAbout.current.filter((x) => (x.text === text || (x.on && text.includes(x.text))) && x.of === refs([...pictures, ...files]))
   /** `kept`: those that a page before this one knew of, as it sent the message and it did not go. */
   const wentAbout = (out: KeptAs, held: Held) => {
     const its = justAbout(held)
@@ -1087,21 +1088,25 @@ function Home({opened, openBox, onReturn, chat, described, previews, previewTime
     const line = besideOthers(lines.find(outbox.mayHaveGone) ?? lines[0] ?? ''), of = (p: Picture) => p.ref ?? p.id
     const pictures = [...(came.length > 1 ? came.flatMap(({held}) => held.pictures) : []), about(id, called)].filter((p, i, all) => all.findIndex((x) => of(x) === of(p)) === i)
     const its = keptAbout.current ? outbox.find(keptAbout.current) : undefined
-    // The same row as long as it is about the same picture: a letter more is one write, and none to the store of files.
-    const on = its && String(its.held.pictures.map(of)) === String(pictures.map(of)) && outbox.storedOne(its.out)?.page === outbox.thisPage() ? its : undefined
     // The bot's own box may be written anew with these words in it, beside the rows there are: they never cost it its own.
-    const own = rowOf(chat.botId, outbox.thisPage())
-    if (!(on && text.length <= on.held.text.length) && !room(2 * (own ? JSON.stringify(own).length : 0) + 4 * JSON.stringify(text).length + 2000)) return
+    const own = rowOf(chat.botId, outbox.thisPage()), fits = () => room(2 * (own ? JSON.stringify(own).length : 0) + 4 * JSON.stringify(text).length + 2000)
+    // The same row as long as it is about the same picture: a letter more is one write, and none to the store of files. Not after a pause without locks: another tab
+    // may have it, and send it and let go of it, before this one hears of that. With no room for a row beside it, it is that one still.
+    const last = its && String(its.held.pictures.map(of)) === String(pictures.map(of)) && outbox.storedOne(its.out)?.page === outbox.thisPage() ? its : undefined
+    const on = last && outbox.mayBeTaken(last.out) && fits() ? undefined : last
+    if (!(on && text.length <= on.held.text.length) && !fits()) return
     if (on) {
       on.held.text = text
       Object.assign(on.out, {text, line, at: outbox.next()})
       outbox.save(on.out)
     } else {
+      const were = wereAbout.current.length
       const made = instead(() => {
         const out = outbox.enter(chat.botId, {id: outbox.newId(), text, pictures, files: []}, 0, true)
         return out === 'taken' ? null : (outbox.box(out, line, true), out.id)
       })
       keptAbout.current = made
+      if (last && wereAbout.current[were]) wereAbout.current[were].on = true
     }
     if (outbox.find(keptAbout.current ?? '')?.words) cameGo(line)
   }

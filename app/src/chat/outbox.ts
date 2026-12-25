@@ -118,6 +118,9 @@ const OLD_MS = 60_000, BEAT_MS = 20_000
 type OfPage = Pick<Out, 'page' | 'at' | 'beat' | 'was'> & Pick<Own, 'left'>
 const lately = (o: OfPage) => o.page !== GONE && !o.left && Math.abs(Date.now() - (o.beat ?? o.at)) < OLD_MS
 const GONE = 'gone'
+/** Whether another tab may have taken this row of this page by now, as it was quiet, also if this page has not heard of it: what is written then goes to a row of its own.
+ *  Some seconds before another tab takes it (`lately`), as that may read it a moment late. */
+export const mayBeTaken = (o: OfPage) => unlocked && Math.abs(Date.now() - (o.beat ?? o.at)) > OLD_MS - 10_000
 const ownLeft = (left: true | undefined) => { for (const o of rows()) if (o.page === page) keep({...o, left}) } // undefined: the page is shown again as it was
 // Written on in the viewer's box, or emptied there: its row is gone for good, and is not written again as the page goes.
 const over = new Set<string>()
@@ -133,7 +136,10 @@ export async function pagesOpen(): Promise<(o: OfPage) => boolean> {
     return (o) => o.page === page || (!wasThis(o.page) && lately(o))
   }
 }
-const leftAlone = new Set<string>() // the drafts of other tabs that were emptied in this one: they come here no more till their tab is known to be gone
+// The drafts of other tabs that were emptied in this one: they come here no more till their tab is known to be gone. Not once one was sent from there and no answer is known: then
+// it is a message that may have gone, and if its tab says nothing more of it, this one does.
+const leftAlone = new Set<string>()
+const onItsWay = (o: object) => 'state' in o && o.state === 'going'
 /** The same, of what is to come into a box: another tab that is loaded again as this one is counts as open, till it is back or was closed (this-tab.ts). */
 export async function pagesKept(): Promise<(o: OfPage) => boolean> {
   const open = await pagesOpen(), me = thisPage(), all = () => [...rows(), ...stored()]
@@ -141,7 +147,7 @@ export async function pagesKept(): Promise<(o: OfPage) => boolean> {
   for (const p of knows(me, open, !unlocked, () => [...new Set(all().filter((o) => !open(o)).map((o) => ('was' in o && o.was) || o.page))])) if (all().some((o) => o.page === p)) hold(p)
   return (o) => {
     const its = o.was ?? o.page
-    return open(o) || ('id' in o && leftAlone.has(`${o.page}.${o.id}`) && !surelyGone(o)) || (!wasThis(its) && its !== GONE && comesBack(its))
+    return open(o) || ('id' in o && leftAlone.has(`${o.page}.${o.id}`) && !onItsWay(o) && !surelyGone(o)) || (!wasThis(its) && its !== GONE && comesBack(its))
   }
 }
 /** Whether the page that has this is known to be gone: by its lock, or its own word where there are none, never by age. */
