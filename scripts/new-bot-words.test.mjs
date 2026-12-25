@@ -12,10 +12,10 @@ import {pages} from './lib/home-page.mjs';
 
 const app = new URL('../app/', import.meta.url), src = (f) => new URL(`src/${f}`, app).href;
 const {transformWithOxc} = await import(pathToFileURL(createRequire(new URL('package.json', app)).resolve('vite')).href);
-const DIALOG = src('components/overlays/NewBotDialog.tsx'), UNSURE = src('chat/create-unsure.ts'), DRAFT = src('chat/new-bot-draft.ts');
+const DIALOG = src('components/overlays/NewBotDialog.tsx'), UNSURE = src('chat/create-unsure.ts'), DRAFT = src('chat/new-bot-draft.ts'), NOTES = `${src('chat/sent-notes.ts')}?its`;
 const code = {};
 // Read here, so that lib/tabs.mjs does not take their storage for a tab's own.
-for (const url of [DIALOG, UNSURE, DRAFT]) code[url] = (await transformWithOxc(readFileSync(new URL(url), 'utf8'), url.split('/').pop(), {jsx: {runtime: 'automatic'}})).code;
+for (const url of [DIALOG, UNSURE, DRAFT, NOTES]) code[url] = (await transformWithOxc(readFileSync(new URL(url), 'utf8'), url.split('/').pop().split('?')[0], {jsx: {runtime: 'automatic'}})).code;
 const js = (s) => 'data:text/javascript,' + encodeURIComponent(s);
 const FOR_DIALOG = {'../Composer': 'export const Icon = () => null', '../parts': `export {blankName} from '${src('components/blankName.ts')}'; export const fit = () => undefined`};
 
@@ -53,9 +53,10 @@ async function browser(t) {
         if (FOR_DIALOG[name]) return next(js(FOR_DIALOG[name]), c);
         if (name.startsWith('.')) return next(`${name}.ts${/new-bot-draft/.test(name) ? new URL(c.parentURL).search : ''}`, c);
       }
+      if (c.parentURL?.startsWith(DRAFT) && name === './sent-notes') return {url: NOTES, shortCircuit: true}; // as `putIn` writes to the same storage
       return next(name, c);
     },
-    load(url, c, next) { const js = code[url.split('?')[0]]; return js ? {format: 'module', shortCircuit: true, source: js} : next(url, c); },
+    load(url, c, next) { const js = code[url] ?? code[url.split('?')[0]]; return js ? {format: 'module', shortCircuit: true, source: js} : next(url, c); },
   });
   t.after(() => hooks.deregister());
   document.createElement = () => new Paragraph(); document.hasFocus = () => false; window.matchMedia = () => ({matches: false});
