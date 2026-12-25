@@ -108,7 +108,7 @@ export function onto(state, diffs) {
       els[i].box = [x + by[0], y + by[1], w, near(state.elements[i].box, of) ? h + grow : h];
     }
     for (const u of parts('unplaced')) { zone = u.zone; for (const { i } of popup(state.elements, u.of)) els[i].unplaced = true; }
-    for (const w of parts('whole')) list = { ...w, seen: w.seen[id] };
+    for (const w of parts('whole')) list = { ...w, names: withOwn(w), seen: w.seen[id] };
     // A name the list changes counts in every state it stands in, also one that does not score it: the Voice row's
     // new «Helix» is the first of that name, so the voice's own card is the second.
     if (state.changed) for (const x of inDiff(d, 'edits')) if (x.text && !x.states.includes(id) && map.has(x.key)) els[map.get(x.key).i].text = x.text;
@@ -173,6 +173,8 @@ const addedIn = (d, state) => (state.changed ? [] : (d.added || []).filter((x) =
 const painted = ({ box, key }, state) => (key ? namedElements(state).filter((c) => c.key === key) : boxElements(state)).some(({ e }) => near([e.box[0], e.box[1], e.box[0] + e.box[2], e.box[1] + e.box[3]], [box[0], box[1], box[0] + box[2], box[1] + box[3]]));
 const probesIn = (d, state) => (state.changed ? [] : inDiff(d, 'probes').filter((p) => p.states.includes(short(state))));
 
+/** The names our list must hold: the captures', with each row of our `own` right after the one it names. */
+export const withOwn = ({ names, own = [] }) => own.reduce((all, { name, after }) => all.toSpliced(all.indexOf(after) + 1, 0, name), names);
 // The rows of a list in a state, in page order, each with its name.
 const rowsOf = (state, row) => state.elements.filter((e) => e.role === row).map((e) => ({ e, name: innerText(state.elements, e) ?? '' }));
 /** A list read whole: ours holds the same names, in the same order, and no others, and the row the capture shows is in sight, in every box that scrolls it and in the window. Ours is read whole (collect.mjs `whole`). */
@@ -293,7 +295,9 @@ export function listProblems(states, list = DIFFERENCES) {
         } else if (!popup(s.elements, x.of).length) say(`${what}: not in ${id}`);
       }
       // The captures together show every name on the list, so none is made up.
-      if (part === 'whole') { const got = new Set(x.states.flatMap((id) => (byId.has(id) ? rowsOf(byId.get(id), x.row).map((r) => r.name) : []))); for (const n of x.names) if (!got.has(n)) say(`${what}: no capture shows ${n}`); }
+      if (part === 'whole') { const got = new Set(x.states.flatMap((id) => (byId.has(id) ? rowsOf(byId.get(id), x.row).map((r) => r.name) : []))); for (const n of x.names) if (!got.has(n)) say(`${what}: no capture shows ${n}`);
+        // A row of ours is named as ours, and never one the captures have.
+        for (const o of x.own ?? []) { if (!o.why || !x.names.includes(o.after)) say(`${what}: say why ${o.name} is ours, and after which row`); if (got.has(o.name)) say(`${what}: ${o.name} is in the captures: it is not ours`); } }
       // No difference beyond Gate A's tolerance is no entry; and no state that scores the case may be left out.
       if (part === 'edits' && !x.text && !x.look && near([x.now[0], x.now[1], x.now[0] + x.now[2], x.now[1] + x.now[3]], [x.was[0], x.was[1], x.was[0] + x.was[2], x.was[1] + x.was[3]])) say(`${x.key}: now is within 1 of was: no difference, remove it`);
     }

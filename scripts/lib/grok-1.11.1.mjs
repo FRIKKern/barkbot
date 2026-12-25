@@ -17,7 +17,8 @@
 //   inside   { of, by, grow, states } everything in the pop-up whose box is `of` moves by `by`
 //   added    [what, box, states, case] 1.11.1 draws it and 1.3.0 does not; ours must have it at that place: a word by its case, else a painted box
 //   whole    { role, row, names, seen }  a list read whole from our page, also where it is scrolled out of sight: every
-//            name, in order, and no other; `seen` says for each state which row must be in sight
+//            name, in order, and no other; `seen` says for each state which row must be in sight. `own`: { name, after, why }, a row
+//            the captures do not have and we add on purpose; `names` stays what they show
 //   column   { widest, at: { state: { was, now } } }  the conversation's column, [x, width]: every row in it goes along, the bot's
 //            by its left edge and your own by its right. `at` must hold every state whose column was wider, and no other
 //   probes   what Gate A had no case for: { name, kind, area, was, now }, read by place, since the names
@@ -194,7 +195,8 @@ export const DIFFERENCES = [
     unplaced: [{ of: [785.5, 146.5, 230.9, 360], zone: [716, 0, 324, 760], states: LISTS }],
     // The move takes the picker's first cards out of the window; and a list in an unknown place can lie partly outside it.
     whole: [
-      { role: 'listbox', row: 'option', names: LANGUAGES, seen: { 'language-picker': 'Auto-detect', 'language-picker-end': 'Vietnamese' } },
+      { role: 'listbox', row: 'option', names: LANGUAGES, seen: { 'language-picker': 'Auto-detect', 'language-picker-end': 'Vietnamese' },
+        own: [{ name: 'Norwegian', after: 'Korean', why: 'the real app has none: ours, for those who speak and are read to in Norwegian' }] },
       { role: 'radiogroup', row: 'radio', names: VOICES, seen: { 'voice-picker': 'Helix', 'voice-picker-start': 'Altair', 'voice-picker-end': 'Zenith' } },
     ],
   },

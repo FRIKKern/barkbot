@@ -146,15 +146,17 @@ export function sentences(words: string) {
   return words.split(/(?<=[.!?…])\s+|\n+/).map((x) => x.trim()).filter(Boolean)
 }
 
+// A tag's language alone. Norwegian is nb on some computers and the older no on others: one language here.
+const base = (tag: string) => tag.toLowerCase().split(/[-_]/)[0].replace(/^no$/, 'nb')
+const voicesIn = (s: SpeechSynthesis, tag: string) => s.getVoices().filter((v) => base(v.lang) === base(tag))
+
 // A voice name is spoken by the computer's own speech voice (N4): each name takes the system voice at
 // its index among the voices in `tag`'s language (a BCP-47 tag; none, or none of that language on this
 // computer, counts the page's), so a name always sounds the same on one computer for one language,
 // in the Voice dialog's preview and in voice chat alike.
 export function systemVoice(s: SpeechSynthesis, name: string, tag?: string) {
-  const all = s.getVoices()
-  const of = (lang: string) => all.filter((v) => v.lang.toLowerCase().split(/[-_]/)[0] === lang.toLowerCase().split('-')[0])
-  const tagged = tag ? of(tag) : []
-  const own = tagged.length ? tagged : of(document.documentElement.lang || navigator.language || 'en')
+  const tagged = tag ? voicesIn(s, tag) : []
+  const own = tagged.length ? tagged : voicesIn(s, document.documentElement.lang || navigator.language || 'en')
   return own.length ? own[voices.findIndex(([n]) => n === name) % own.length] : null
 }
 
@@ -198,6 +200,28 @@ export function scriptTag(words: string): string | undefined {
   return scripts.find(([re]) => most(re))?.[1]
 }
 
+// Auto-detect: Norwegian has no script of its own, so it is told by its everyday words. OWN (and any word with gj, kj,
+// øy or sjon, or ending in -het) are words Danish and Swedish mostly write otherwise; SHARED (and any word with æ, ø or å) are Danish too, and few of
+// them English (so not for, at, men); OTHER are Danish, Swedish or Icelandic.
+const set = (words: string) => new Set(words.split(' '))
+const OWN = set('hva meg deg seg noe noen mye nå mellom uten ble bli etter opp hei dere veldig takk spørsmål trenger nei enn bruke bruker tilbake fram frem å uke uken ta tar gi gir lenge siste neste annet annen ut mot ferdig bruk sier kva noko frå korleis')
+const SHARED = set('jeg og ikke det er til som med har kan du vi av hvis eller vil skal var bare hvor hvordan hvorfor fordi')
+const OTHER = set('af hvad igen bliv blive gør gøre kører efter mig dig sig noget nogle nogen meget mellem uden blev bliver hej op tak nej och att inte jag från vad hur till')
+const ENGLISH = set('the and of you this that with are your')
+/** Whether `words` are clearly Norwegian: a fifth of them everyday Norwegian ones, two at least and more than twice
+ *  the English ones, and more of them only Norwegian than of the neighbours'. With none of either (a line that could
+ *  be Danish) a browser set to Norwegian decides. In doubt: no. */
+export function norwegian(words: string, browser: readonly string[] = navigator.languages ?? []) {
+  const all = words.normalize('NFC').toLowerCase().match(/\p{L}+/gu) ?? []
+  const count = (of: (w: string) => boolean) => all.filter(of).length
+  const other = count((w) => OTHER.has(w) || /[äöðþ]/.test(w))
+  const mine = (w: string) => OWN.has(w) || /[gk]j|øy|sjon|..het(en)?$/.test(w)
+  const own = count(mine)
+  const known = count((w) => !OTHER.has(w) && (mine(w) || SHARED.has(w) || /[æøå]/.test(w)))
+  if (known < 2 || known * 5 < all.length || known <= 2 * count((w) => ENGLISH.has(w))) return false
+  return own > other || (!own && !other && browser.some((l) => /^(no|nb|nn)\b/i.test(l)))
+}
+
 // Chrome lists no voices until its first voiceschanged: wait for it (a second at most) so the first
 // thing spoken after a load takes the same voice as every later one.
 export function voicesReady(s: SpeechSynthesis) {
@@ -216,29 +240,31 @@ export function voicesReady(s: SpeechSynthesis) {
 let hushes = 0
 
 /** Queues `text` (markdown) to be read aloud, one utterance per sentence, at `rate` (0.5-2);
- *  `lang` a BCP-47 tag, none (Auto-detect) takes the words' script's language (scriptTag) or keeps the
- *  browser's; `voice` a voice name (Helix), spoken by its system voice in that language, none keeps the
- *  browser's. Chrome cuts one long utterance short. */
+ *  `lang` a BCP-47 tag, none (Auto-detect) takes the words' script's language (scriptTag), Norwegian for words
+ *  clearly Norwegian (norwegian) when this computer has a voice for it, or keeps the browser's;
+ *  `voice` a voice name (Helix), spoken by its system voice in that language, none keeps the browser's. Chrome cuts one long utterance short. */
 export function speak(text: string, rate: number, lang?: string, voice?: string) {
   const s = api()
   if (!s) return
   const plain = plainWords(text)
-  const tag = lang || scriptTag(plain)
+  const told = lang || scriptTag(plain)
   const said: SpeechSynthesisUtterance[] = []
   for (const words of sentences(plain)) {
     try {
       const u = new SpeechSynthesisUtterance(words)
       u.rate = rate
-      if (tag) u.lang = tag
       said.push(u)
     } catch {}
   }
   const at = hushes
   const go = () => {
     if (at !== hushes) return
+    // Asked here, not before: which voices the computer has is known only now.
+    const tag = told || (voicesIn(s, 'nb').length && norwegian(plain) ? 'nb-NO' : undefined)
     const v = voice ? systemVoice(s, voice, tag) : null
     for (const u of said) {
       try {
+        if (tag) u.lang = tag
         if (v) u.voice = v
         s.speak(u)
       } catch {}

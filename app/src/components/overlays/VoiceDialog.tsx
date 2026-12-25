@@ -58,6 +58,7 @@ const greetings: Record<string, (name: string) => string> = {
   it: (n) => `Ciao, sono ${n}.`,
   ja: (n) => `こんにちは、${n}です。`,
   ko: (n) => `안녕하세요, 저는 ${n}입니다.`,
+  nb: (n) => `Hei, jeg er ${n}.`,
   pl: (n) => `Cześć, jestem ${n}.`,
   pt: (n) => `Olá, eu sou ${n}.`,
   ru: (n) => `Привет, я ${n}.`,
