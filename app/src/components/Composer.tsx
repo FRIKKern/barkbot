@@ -312,6 +312,8 @@ export function Composer({placeholder, onSend, disabled, waits, wordsOnly, lost,
   // line, never in its place: after a send with no answer that line is the only word that it may have
   // gone (task-e1fc137f265fbe22).
   const [note, setNote] = useState<string | null>(null)
+  // `waits`, once Enter was pressed and sent nothing for it. Of its own, beside the note: neither is written over the other.
+  const [heldUp, setHeldUp] = useState<string | null>(null)
   // Dictation: the recognizer listening now, and why it could not listen (no recognizer, no microphone).
   const recognizer = useRef<Recognizer | null>(null)
   const [listening, setListening] = useState(false)
@@ -325,7 +327,8 @@ export function Composer({placeholder, onSend, disabled, waits, wordsOnly, lost,
   // button busy) and goes once the last read lands, with what it added. Before, the words went alone
   // and the file landed after in the emptied box.
   const [reads, setReads] = useState(0)
-  const [sendAfterReads, setSendAfterReads] = useState<object | null>(null) // a new one each time, so one that has to wait once more is answered too
+  // A new one each time, so one that has to wait once more is answered too. `over`: the line that `stayed` till then, if one did: of the message before.
+  const [sendAfterReads, setSendAfterReads] = useState<{over: string | null} | null>(null)
   const stayed = useRef<string | null>(null) // the line of a file that did not go with the message sent just now: said till its person writes, adds or sends
   const unsay = () => {
     stayed.current = null
@@ -371,8 +374,8 @@ export function Composer({placeholder, onSend, disabled, waits, wordsOnly, lost,
   // box can hold more than four (task-724aa2a5a9b5e5cf). None is dropped: the line says a message takes
   // four at most, still saying what it said before, and Enter sends nothing until some are taken out.
   const tooMany = pictures.length + files.length > MAX_ATTACHMENTS
-  // Four at most (once, if the note does not say it already), then the pick's note, then the send's line.
-  const shown = [tooMany && !note?.includes(FOUR_AT_MOST) ? FOUR_AT_MOST : null, voiceLine, beneath(note), drawn].filter(Boolean).join('. ') || null
+  // Four at most (once, if the note does not say it already), then the pick's note, why it can't send now, then the send's line.
+  const shown = [tooMany && !note?.includes(FOUR_AT_MOST) ? FOUR_AT_MOST : null, voiceLine, beneath(note), beneath(heldUp), drawn].filter(Boolean).join('. ') || null
   // Each send's number is its time (outbox.ts). What comes back unsent goes after what came back from an earlier send and
   // before what came back from a later one, so two sends on their way at once read back in the order
   // they were sent, whichever answer comes first; what was typed or attached since stays after them.
@@ -595,7 +598,12 @@ export function Composer({placeholder, onSend, disabled, waits, wordsOnly, lost,
     // What was refused already as these were picked, and the one of them that is taken now, as it was picked.
     const known = new Set([...refusals.current.values()].flat())
     let of: File
-    const refuse = (r: Reason, name: string) => {
+    // `tried`: it was read, and refused all the same.
+    const refuse = (r: Reason, name: string, tried = false) => {
+      // The very same file refused before for another reason: this one takes the place of that. But "four at most" is said before a file
+      // is read: what was found in reading it, or its name, is then as true as it was. And it stays itself while the box is full.
+      const still = (was: Reason) => was === r || was === 'smaller' || was === 'pasted' || (was === 'four' ? full() : r === 'four' && !tried && (was === 'unread' || was === 'name'))
+      if (r !== 'smaller' && r !== 'pasted') refusals.current = new Map([...refusals.current].map(([was, n]) => [was, still(was) ? n : n.filter((x) => !sameFile(x.of, of))] as const).filter(([, n]) => n.length))
       // The same file picked again while the first pick is still read is named once (task-efe912c50389b7a0): noteOf.
       refusals.current.set(r, [...(refusals.current.get(r) ?? []), {name, of}])
       undrawn.current = true // the line is not there to be read yet
@@ -639,7 +647,7 @@ export function Composer({placeholder, onSend, disabled, waits, wordsOnly, lost,
           continue
         }
         if (full()) {
-          refuse('four', f.name)
+          refuse('four', f.name, true)
           continue
         }
         held.current++ // counted now: another read landing before the box is drawn again sees it
@@ -985,15 +993,18 @@ export function Composer({placeholder, onSend, disabled, waits, wordsOnly, lost,
     sayQuiet(() => all() && (asked.current?.() ?? (all() !== was ? null : off.current || held.current > MAX_ATTACHMENTS ? '' : SEND_NOW)))
   }
   // `waited`: pressed before, while a file was read or not drawn yet, and sent now that it is.
-  const submit = async (waited = false) => {
+  const submit = async (waited?: {over: string | null}) => {
     const el = box.current
     if (awaits.current) return // the first half of it is not here yet
     if (el && onSend && !disabled && (read(el) || held.current) && stays?.()) return sayStays()
     stopVoice('abort')
-    if (disabled && waits && el && (read(el) || pictures.length || files.length)) setNote(waits)
+    if (disabled && waits && el && (read(el) || pictures.length || files.length)) {
+      wrote() // of the message before, and read: this Enter is the next one's
+      setHeldUp(waits)
+    }
     if (!el || !onSend || disabled) return
     // Read, but not drawn yet, is as being read: what is drawn next has it, or why it was refused.
-    if (reading.current || undrawn.current) return setSendAfterReads({})
+    if (reading.current || undrawn.current) return setSendAfterReads({over: stayed.current})
     const text = read(el)
     if (!text && !pictures.length && !files.length) return
     if (pictures.length + files.length > MAX_ATTACHMENTS) return // the line already says why
@@ -1015,8 +1026,9 @@ export function Composer({placeholder, onSend, disabled, waits, wordsOnly, lost,
     holding.current = {} // and the box can go before that: this is sent, and no draft of it any more
     setWords('')
     say(null)
-    // Why a file did not go with it was not there to be read as Enter was pressed: it stays. What is said of one that went is over.
-    if (waited) {
+    // Why a file did not go with it was not there to be read as Enter was pressed: it stays. What is said of one that went is over,
+    // and what was there to be read then: of the message before.
+    if (waited && !(waited.over && waited.over === stayed.current)) {
       for (const went of ['pasted', 'smaller'] as const) refusals.current.delete(went)
       setNote((stayed.current = noteOf(refusals.current) || null))
     } else unsay()
@@ -1030,11 +1042,11 @@ export function Composer({placeholder, onSend, disabled, waits, wordsOnly, lost,
     putBack({id: at.id, text, pictures: sent.pictures, files: sent.files}, n, why, before)
     if (!why && asked.current?.()) sayStays()
   }
-  useEffect(() => () => setNote((n) => (n === waits ? null : n)), [waits])
+  useEffect(() => () => setHeldUp(null), [waits])
   useEffect(() => {
     if (!sendAfterReads || reads) return
     setSendAfterReads(null)
-    void submit(true)
+    void submit(sendAfterReads)
   }, [sendAfterReads, reads])
   // A start that says send: its words go through the same submit as Enter, once (StrictMode runs
   // this twice), so a send that fails puts them back in the box with its line.
