@@ -26,6 +26,20 @@ export const hashOf = (data: string) => {
 /** What a message says, words and Barkpark's ids for its pictures and files, as one hash: spaces do not count. */
 export const bodyOf = (text: string, refs: string[]) => hashOf(JSON.stringify([text.replace(/\s+/g, ' ').trim(), [...refs].sort()]))
 
+/** `barkbot.part.<bot>`: what of its messages stands in what was written on in other tabs (own-draft.ts sayPart). It is only for a line, so it is the first
+ *  to give way: a write that the browser has no room for is tried again without any of it. Every write of words goes this way. */
+export const PART = 'barkbot.part.'
+export function putIn(key: string, value: string) {
+  try {
+    window.localStorage.setItem(key, value)
+  } catch (e) {
+    const all = Object.keys(window.localStorage).filter((k) => k.startsWith(PART))
+    if (!all.length) throw e
+    for (const k of all) window.localStorage.removeItem(k)
+    window.localStorage.setItem(key, value)
+  }
+}
+
 const read = (id: string): Note | null => {
   try {
     const n = JSON.parse(window.localStorage.getItem(PREFIX + id) ?? 'null') as Note | null
@@ -37,7 +51,7 @@ const write = (id: string, n: Note) => {
   here.set(id, n)
   // With no room for all of it: without what is said for other tabs.
   for (const x of n.of ? [n, {...n, of: undefined, just: undefined}] : [n]) try {
-    return window.localStorage.setItem(PREFIX + id, JSON.stringify(x))
+    return putIn(PREFIX + id, JSON.stringify(x))
   } catch {}
 }
 const all = (): [string, Note][] => {
@@ -98,6 +112,7 @@ export function prune() {
   for (const [id, n] of all()) if (Date.now() - n.at >= DAY_MS) unnote(id)
   try {
     for (const k of Object.keys(window.localStorage)) {
+      if (k.startsWith(PART) && !window.localStorage.getItem(k)!.match(/"at":\d+/g)?.some((at) => Date.now() - Number(at.slice(5)) < DAY_MS)) window.localStorage.removeItem(k)
       if (!k.startsWith('barkbot.key.')) continue
       try {
         const e = JSON.parse(window.localStorage.getItem(k) ?? '') as {sessionId?: unknown; content?: unknown; at?: unknown}

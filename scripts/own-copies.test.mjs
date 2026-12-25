@@ -184,8 +184,8 @@ test('a message that was refused stands in its box, and a later version of it is
   const { A, B } = await two('can you'); await A.send('refuse'); await sleep(20); await shut(B); const C = await open(); await write(C, 'can you please'); await HOW.sent(C);
   assert.deepEqual([A.m.box.text, A.says()], ['can you', `${NOT}${LATER}`]);
 });
-test('a message that was refused was written from what another tab has: that tab sends the same, and the line says so; sent as something else, it says nothing', async () => {
-  for (const [b, line] of [['can you', `${NOT}${SENT}`], ['can you call', `${NOT}${AGAIN}`]]) {
+test('a message that was refused was written from what another tab has: that tab sends the same, and the line says so; sent as something else, it says that some of it was sent', async () => {
+  for (const [b, line] of [['can you', `${NOT}${SENT}`], ['can you call', `${NOT}Some of this was sent already. Look in the conversation before sending it.`]]) {
     const { A, B } = await two('can you', 'can you please'); await write(B, b); await B.send('refuse'); await sleep(20); assert.equal(B.says(), `${NOT}${AGAIN}`); await HOW.sent(A);
     assert.deepEqual([B.m.box.text, B.says()], [b, line]); await B.show('bo'); await B.show('ada'); await sleep(5); assert.deepEqual([B.m.box.text, B.says()], [b, line]);
     await shut(A, B); const last = await open(); assert.equal(last.m.box.text, b, 'it stays, also when all are closed'); assert.equal(last.says()?.includes(SENT) ?? false, line.includes(SENT));

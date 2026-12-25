@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { W, server, writer, sleep, tick, reset, close } from './lib/tabs.mjs';
 
-const IT = 'This was sent from another tab. Look in the conversation before sending it again.', LATER = 'A later version of this was sent. Look in the conversation before sending it.';
+const IT = 'This was sent from another tab. Look in the conversation before sending it again.', LATER = 'A later version of this was sent. Look in the conversation before sending it.', PART = 'Some of this was sent already. Look in the conversation before sending it.';
 const FILE = (name) => ({ id: name, name, size: '3B', data: 'bm8=' });
 const open = async (bot) => { const t = await writer(bot); await tick(); return t; };
 const write = async (t, words, files) => { t.write(words, files); await sleep(3); };
@@ -60,7 +60,7 @@ test('sent from the tab that showed it, unchanged or written on: it says nothing
 });
 test('one tab shows an earlier draft of the box than another: what goes from the later one is later than the earlier, and never the other way', async () => {
   const { A, B } = await shown(); await write(A, 'can you please'); const C = await open(); sees(C, 'can you please'); await send(C); sees(B, 'can you', LATER);
-  const two = await shown(); await write(two.A, 'can you please'); const D = await open(); sees(D, 'can you please'); await send(two.B); sees(D, 'can you please'); // the earlier one went
+  const two = await shown(); await write(two.A, 'can you please'); const D = await open(); sees(D, 'can you please'); await send(two.B); sees(D, 'can you please', PART); // the earlier one went: no version of it, but some of it
   const three = await shown(); await write(three.A, 'can you please'); const E = await open(); await write(three.B, 'can you call'); await send(three.B); sees(E, 'can you please'); // two that part ways
   await write(three.A, 'can you please do'); await send(three.A); sees(E, 'can you please', LATER);
 });

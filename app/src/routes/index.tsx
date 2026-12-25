@@ -30,7 +30,7 @@ import * as outbox from '../chat/outbox'
 import {rowOf} from '../chat/own-draft'
 import {keepWords, readWords} from '../chat/drafts'
 import type {Draft, Held} from '../chat/outbox'
-import {prune, takenIn, took} from '../chat/sent-notes'
+import {prune, putIn, takenIn, took} from '../chat/sent-notes'
 import {pruneTries} from '../chat/waiting-kept'
 import {useKeptUnread} from '../chat/unread-kept'
 import {focusAfterVoiceSaved, voiceSaver, voiceWords, type VoiceNote} from '../chat/voice-again'
@@ -366,7 +366,7 @@ type Parked = {outgoing: Outgoing[]; done: (why: string | null) => void; out: ou
 /** Whether the storage all tabs share has room for so many letters more. */
 function room(letters: number): boolean {
   try {
-    window.localStorage.setItem('barkbot.room', ' '.repeat(letters))
+    putIn('barkbot.room', ' '.repeat(letters))
     window.localStorage.removeItem('barkbot.room')
     return true
   } catch {
@@ -436,6 +436,7 @@ function Home({opened, openBox, onReturn, chat, described, previews, previewTime
   // Messages sent before this page of the bot was up, whose answers are still coming.
   const [since] = useState(outbox.mark)
   const stillOut = useSyncExternalStore(outbox.listen, () => outbox.going(chat.botId, since) > 0, () => false)
+  useSyncExternalStore(outbox.listen, () => outbox.partHere(chat.botId), () => false) // the line over the box is drawn again once what it says is so no more, or is
   const pendingPick = useRef<string | null>(null)
   const gaveUp = useRef(false)
   // The messages that had to wait, until each is over. One of them at most waits still (`next`): only that one may be sent,

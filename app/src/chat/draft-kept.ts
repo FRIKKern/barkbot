@@ -7,7 +7,7 @@ import * as outbox from './outbox'
 import type {Draft, Left, Lines, Out, Piece} from './outbox'
 import {keepWords, markWaiting, readWords} from './drafts'
 import {baseOf, elsewhere, goesOn, inLater, justOf, keep, lessWent, letIn, move, once, passed, remove, rowOf, rows, saidOf, takenOver, thread, tidy, unlet, unsay, wordsOf, type Base, type By, type Own} from './own-draft'
-import {before, hashOf, noted, notedAt, taken} from './sent-notes'
+import {before, hashOf, noted, notedAt, putIn, taken} from './sent-notes'
 import {boxIs, thisToo, wasEmpty} from './this-tab'
 import {keepWaiting, readOut, readWaiting} from './waiting-kept'
 
@@ -55,7 +55,7 @@ const idRow = (botId: string) => {
 const backTo = (botId: string, was: string | null) => {
   try {
     if (was === null) window.localStorage.removeItem(idKey(botId))
-    else window.localStorage.setItem(idKey(botId), was)
+    else putIn(idKey(botId), was)
   } catch {}
 }
 const keptId = (botId: string): {id?: unknown; of?: unknown; line?: unknown; page?: unknown; at?: unknown} | null => {
@@ -74,7 +74,7 @@ const had = (botId: string, d: Pick<Draft, 'pictures' | 'files'>) => {
 /** `only`: nothing stands in it but messages on their way (`carries`). */
 function keepId(botId: string, d: Draft & {only?: boolean}): boolean {
   try {
-    if (has(d)) window.localStorage.setItem(idKey(botId), JSON.stringify({id: d.id, of: just(d), line: d.line, page: outbox.thisPage(), at: written.get(botId)?.at}))
+    if (has(d)) putIn(idKey(botId), JSON.stringify({id: d.id, of: just(d), line: d.line, page: outbox.thisPage(), at: written.get(botId)?.at}))
     else window.localStorage.removeItem(idKey(botId))
     ours.set(botId, d.id)
     if (d.only) carries.set(botId, {id: d.id, text: d.text})

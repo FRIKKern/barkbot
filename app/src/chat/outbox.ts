@@ -12,8 +12,8 @@ import type {Picture, WaitingFile} from '../components/Attachments'
 import type {Message} from './useConversation'
 import {beforeMark} from './drafts'
 import {newId} from './new-id'
-import {added, baseOf, elsewhere as inOther, exactly, forget, justOf, keep, lessIfFull, letIn, letNote, older, remove, rowOf, rows, saidOf, sayIn, sentIt, sentOf, settle, stillIn, unlet, unsay, type Base, type Own} from './own-draft'
-import {bodyOf, hashOf, lighten, noted, notedAt, others, taken, tookAll, unsettled, writtenFrom} from './sent-notes'
+import {added, baseOf, elsewhere as inOther, exactly, forget, justOf, keep, lessIfFull, letIn, letNote, older, partIn, partsOf, remove, rowOf, rows, saidOf, sayIn, sayPart, sentIt, sentOf, settle, stillIn, unlet, unsay, type Base, type Own} from './own-draft'
+import {bodyOf, hashOf, lighten, noted, notedAt, others, putIn, taken, tookAll, unsettled, writtenFrom} from './sent-notes'
 import {sentList} from './sent-history'
 import {comesBack, knows, starts, wasThis} from './this-tab'
 import {again, bare as plain, doubts, follow, forOld, fromOld, union, unsafe, went, type Try} from './tries'
@@ -179,7 +179,7 @@ function write(o: Out): boolean {
   o.sends = known(o)
   const all = lessIfFull(o), set = (x: Out) => {
     try {
-      window.localStorage.setItem(keyOf(o), JSON.stringify(forOld(x)))
+      putIn(keyOf(o), JSON.stringify(forOld(x)))
       return true
     } catch {
       return false
@@ -448,6 +448,8 @@ export function copies(botId: string, was: Pick<Out, 'id' | 'text' | 'items'>, f
   if (how === 'sent') for (const o of from.length ? stored(botId) : []) if (o.state === 'back' && o.page !== page && from.some((b) => b.id === o.id)) exactly(o, was) ? sentIt(botId, o.id) : older(botId, o.id, how)
   // Or it began from what was sent, and is just that again (settle asks the same): it stays, and is told.
   if (how === 'sent') for (const o of stored(botId)) if (o.state !== 'going' && o.page !== page && !o.apart && o.bases?.some((b) => b.id === was.id) && exactly(o, was)) sentIt(botId, o.id)
+  // Or it was written on from the same, and has some of it.
+  if (how === 'sent') sayPart(botId, was, from, [...rows(botId), ...stored(botId).filter((o) => !o.apart && !taken(o.id))].filter((o) => o.page !== page))
   return same
 }
 /** The picture viewer closed with `left` in its box: words that stand there go to the bot's own box, sent or not. Its messages that were not sent are one for that box: the one
@@ -492,6 +494,7 @@ export function changed(botId: string, id: string, kept: Promise<boolean>, these
       if (now && ((now.was ?? now.page) === thisPage() || (now.state === 'box' && !open(now) && surelyGone(now) && standsHere(now)))) erase(now)
     }
   })
+  if (partsOf(botId).length) tell() // the line of the open box is drawn by what it holds now (partHere)
 }
 /** Another tab has this one now: it is not this page's to show. */
 export const letGo = (id: string) => { if (here.get(id) && here.get(id)!.out.state !== 'going') here.delete(id) }
@@ -529,6 +532,7 @@ export const messages = (botId: string) => stored(botId)
 export const OTHER_TABS = 'Some of this was written in another tab.'
 export const LATER = 'A later version of this was sent. Look in the conversation before sending it.'
 const SENT_TOO = 'This was sent from another tab. Look in the conversation before sending it again.'
+const PART_SENT = 'Some of this was sent already. Look in the conversation before sending it.'
 const NOT_KEPT = 'Not kept, so add again: ', THERE = 'Left in its own conversation: '
 const MAY = 'may have been sent.', LOOK = 'ook in the conversation before sending it again.', SAFE = /may have been sent, but [^.]*again is safe[^.]*\./
 // One order for all that a line says: what became of these words, and why; what was not kept; what other tabs did; and last, once, to look in the
@@ -588,7 +592,13 @@ export const olderLine = (line: string | undefined, how?: 'sent' | 'emptied' | '
  *  (own-draft.ts), and that is of its id, so it goes as its person writes. */
 export function sentToo(botId: string, id: string, line: string | null): string | null {
   const how = id ? (sentOf(botId, thisPage(), id) ?? sentOf(botId, id, id) ?? sentSeen(botId, id)) : undefined
-  return how ? inOrder(its(line ?? ''), !!line?.includes(OTHER_TABS), how === 'it' ? SENT_TOO : LATER) : line
+  return how ? inOrder(its(line ?? ''), !!line?.includes(OTHER_TABS), how === 'it' ? SENT_TOO : LATER) : id && !line?.includes(LATER) && partHere(botId, id) ? inOrder(its(line ?? ''), !!line?.includes(OTHER_TABS), PART_SENT) : line
+}
+/** Whether some of what this page's box holds was sent from another tab since it was written on from there: of what is kept with this id, or else of this page's own as it was kept last. */
+export function partHere(botId: string, id?: string): boolean {
+  if (!partsOf(botId).length) return false
+  const o = (id && (rows(botId).find((x) => x.id === id) ?? storedOne({botId, id}))) || rowOf(botId, thisPage())
+  return !!o && partIn(botId, o)
 }
 /** A line in three: what stands before the names of what was not kept (or is in another conversation, `THERE`), those names, and what is said after them (`inOrder`). */
 function inThree(line: string, what = NOT_KEPT): [before: string, names: string, after: string] | null {

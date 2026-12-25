@@ -3,7 +3,7 @@
 // as the box holds something. A page that is gone leaves its rows: they come into the box the next time their bot is opened
 // (draft-kept.ts load). The draft all tabs share (drafts.ts) is what a tab with nothing of its own begins with.
 import {beforeMark} from './drafts'
-import {hashOf, LET, lighten, taken} from './sent-notes'
+import {hashOf, LET, lighten, PART, putIn, taken} from './sent-notes'
 
 /** What a draft began from: a draft or message read from what the browser keeps, by its id, and its words as length and hash. */
 export type Base = {id: string; n: number; h: string; to?: number}
@@ -60,7 +60,7 @@ function sayOf(botId: string, of: string, id: string, how: How | 'gone', sent = 
   const was = saidOf(botId, of, id)
   if (was === 'gone' || was === how || (was === 'sent' && how === 'emptied')) return true
   try {
-    window.localStorage.setItem(oldKey(botId, of), JSON.stringify({id, how, ...(sent && {sent})}))
+    putIn(oldKey(botId, of), JSON.stringify({id, how, ...(sent && {sent})}))
     return true
   } catch {
     return false // no room: it stays, in doubt
@@ -76,7 +76,7 @@ export function unsay(botId: string, of: string) {
 const unnoted = new Set<string>() // those there was no room to note: this page knows it for as long as it is open
 export function letNote(botId: string, id: string) {
   try {
-    window.localStorage.setItem(`${LET}${botId}.${id}`, '1')
+    putIn(`${LET}${botId}.${id}`, '1')
   } catch {
     unnoted.add(`${botId}.${id}`) // it may come back in the next page
   }
@@ -126,7 +126,7 @@ export const takenOver = (o: Own, sure: boolean) => (sure ? remove(o) : o.older 
 /** The row of a page that is gone, without what went from it. */
 export function lessWent(o: Own) {
   try {
-    if (parse(keyOf(o))?.id === o.id) window.localStorage.setItem(keyOf(o), JSON.stringify(o))
+    if (parse(keyOf(o))?.id === o.id) putIn(keyOf(o), JSON.stringify(o))
   } catch {} // it stays as it was
 }
 /** What is let go of, of pages that are gone, leaves the storage. */
@@ -165,13 +165,50 @@ export function settle(botId: string, page: string, was: What, bases: Base[], ho
   if (gone.size) for (const o of rows(botId)) o.items.forEach((i) => gone.delete(i.id))
   return {files: [...gone], not}
 }
+type Part = {id: string; at: number; of: string[]; w: [n: number, h: string, first: string][]; f: string[]}
+const FIRST = 12, DAY_MS = 24 * 3600 * 1000
+/** The words of this length and hash as they stand whole in a text, a mark after them or not. `first`: the hash of their first letters, so a long text is not hashed at each word. */
+function wordsIn(text: string, n: number, h: string, first?: string): string | null {
+  for (let at = 0; n && at + n <= text.length; at++) {
+    if ((at && !/\s/.test(text[at - 1])) || !/^[,.;:!?…)]*(\s|$)/.test(text.slice(at + n))) continue
+    const its = text.slice(at, at + n)
+    if ((!first || hashOf(its.slice(0, FIRST)) === first) && hashOf(its) === h) return its
+  }
+  return null
+}
+export function partsOf(botId: string): Part[] {
+  try {
+    const all: unknown = JSON.parse(window.localStorage.getItem(PART + botId) ?? '[]')
+    return Array.isArray(all) ? (all as Part[]).filter((p) => Date.now() - p.at < DAY_MS) : []
+  } catch {
+    return []
+  }
+}
+/** This was sent and taken, and some of it stands in what was written on in other tabs (`others`): all its words, a file of it, or the words both began from, if those are
+ *  long enough to be no accident. Noted beside them, by what they are of: no draft is changed or let go of by it. One that has just what was sent, or that it began from, is told by `settle`. */
+export function sayPart(botId: string, was: What, bases: Base[], others: (What & {bases?: Base[]})[]) {
+  const from = new Set([was.id, ...bases.map((b) => b.id)]), f = was.items.map((i) => i.id), of = new Set(from), w = new Map<string, Part['w'][number]>()
+  for (const o of others) {
+    if (!o.bases?.some((b) => from.has(b.id))) continue
+    const all = [baseOf(was.id, was.text), ...wordsOf([...bases, ...o.bases]).filter((b) => b.n >= LONG).sort((a, b) => b.n - a.n)]
+    const b = all.find((b) => wordsIn(o.text, b.n, b.h) !== null && wordsIn(was.text, b.n, b.h) !== null)
+    if (b) w.set(b.h, [b.n, b.h, hashOf(wordsIn(was.text, b.n, b.h)!.slice(0, FIRST))])
+    if (b || o.items.some((i) => f.includes(i.id))) of.add(o.id)
+  }
+  if (of.size > from.size) try { // not of those it began from alone
+    window.localStorage.setItem(PART + botId, JSON.stringify([...partsOf(botId).filter((p) => p.id !== was.id).slice(-7), {id: was.id, at: Date.now(), of: [...of], w: [...w.values()], f}]))
+  } catch {} // no room: nothing is said
+}
+/** Whether something that was sent from another tab stands in this, that was written on from there. It is asked of what stands there now: taken out, nothing is said of it. */
+export const partIn = (botId: string, o: Pick<Own, 'id' | 'text' | 'items' | 'bases'>) =>
+  partsOf(botId).some((p) => [o.id, ...(o.bases ?? []).map((b) => b.id)].some((id) => p.of.includes(id)) && (o.items.some((i) => p.f.includes(i.id)) || p.w.some(([n, h, first]) => wordsIn(o.text, n, h, first) !== null)))
 /** The same said in the row itself, of a page that writes there no more. */
 export function sayIn(o: Own, was: What, how: How) {
   const now = parse(keyOf(o))
   if (now?.id !== o.id) return
   if (exactly(o, was)) return remove(o)
   try {
-    window.localStorage.setItem(keyOf(o), JSON.stringify({...now, bases: undefined, cuts: undefined, older: how}))
+    putIn(keyOf(o), JSON.stringify({...now, bases: undefined, cuts: undefined, older: how}))
   } catch {}
 }
 /** The same of a message that came back to another tab's box (outbox.ts). */
@@ -190,7 +227,7 @@ export function remove(o: Pick<Own, 'botId' | 'page'>) {
 export function keep(o: Own): boolean {
   const set = (x: Own) => {
     try {
-      window.localStorage.setItem(keyOf(x), JSON.stringify(x))
+      putIn(keyOf(x), JSON.stringify(x))
       return true
     } catch {
       return false
@@ -210,7 +247,7 @@ export function move(o: Own, to: Own) {
   if (keep(to)) return remove(o)
   try {
     const k = keyOf(o)
-    window.localStorage.setItem(k, window.localStorage.getItem(k)!)
+    putIn(k, window.localStorage.getItem(k)!)
   } catch {
     return
   }

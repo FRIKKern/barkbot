@@ -4,6 +4,7 @@
 // a small barkbot.waiting.<id> flag here, so a bot holding only a picture is marked too. Blocked
 // storage changes nothing: the words are then kept for the page's life only, and no tile is marked.
 import {useSyncExternalStore} from 'react'
+import {putIn} from './sent-notes'
 
 export const wordsKey = (botId: string) => `barkbot.draft.${botId}`
 export const waitingKey = (botId: string) => `barkbot.waiting.${botId}`
@@ -21,7 +22,7 @@ export function readWords(botId: string): string | null {
 export function keepWords(botId: string, words: string): boolean {
   const set = () => {
     try {
-      if (words) window.localStorage.setItem(wordsKey(botId), words)
+      if (words) putIn(wordsKey(botId), words)
       else window.localStorage.removeItem(wordsKey(botId))
       return true
     } catch {
@@ -36,7 +37,7 @@ export function keepWords(botId: string, words: string): boolean {
 /** Marks (or unmarks) this bot as holding waiting pictures or files; waiting-kept.ts calls it. */
 export function markWaiting(botId: string, on: boolean) {
   try {
-    if (on) window.localStorage.setItem(waitingKey(botId), '1')
+    if (on) putIn(waitingKey(botId), '1')
     else window.localStorage.removeItem(waitingKey(botId))
   } catch {
     return
