@@ -80,6 +80,11 @@ test("a bot's name too long for the empty box ends in three dots on its one line
   assert.deepEqual(['content', 'display', 'overflow', 'white-space', 'text-overflow'].map(says), ['attr(data-placeholder)', 'block', 'hidden', 'nowrap', 'ellipsis']);
 });
 
+test('the red line over the box has the page\'s own ground behind it, so that no message is read through it, and is as wide as before', () => {
+  const red = block(composer, '.convo > .composer-wrap .composer-refused');
+  assert.deepEqual([red.background, red['box-shadow'], red.padding, red.margin], ['var(--bg)', '-10px 0 var(--bg), 10px 0 var(--bg)', undefined, undefined]);
+});
+
 test("the words on a file's card read at 4.5:1 also where its shimmer is brightest", () => {
   for (const [name, theme] of THEMES) {
     const card = over(colour(theme['--wash-10'], theme), colour(value('.attach-file-box', 'background-color', theme), theme));
