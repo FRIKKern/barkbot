@@ -227,7 +227,8 @@ test('the same, and the message is taken in any moment while its bot is being op
 });
 
 test('the message has a row of its own, and there is no room for the last word of it: the second tab has as much room for its words as before', async () => {
-  for (const end of ['closed', '500']) for (const free of [600, 700, 800, 1000, 1200]) {
+  // 671: 968 letters in all, the least that held B's words before tab 1's file was kept too. The mark of a bot with files (barkbot.waiting) gives them its place.
+  for (const end of ['closed', '500']) for (const free of [671, 680, 691, 700, 800, 1000, 1200]) {
     reset(); const A = await open(); await write(A, 'mmmmmmmm', [ONE]); const B = await open(); await write(B, '', []); W.idbMode = (what, _t, name) => (what === 'readwrite' && name === 'barkbot-waiting' ? 'fail' : 'ok'); const max = used(W.disk) + free; W.quota = (k, v) => used(W.disk) - (k in W.disk ? k.length + W.disk[k].length : 0) + k.length + String(v).length > max; let answer; server.next = [() => new Promise((ok) => { answer = ok; })]; const p = A.send(); for (let i = 0; i < 500 && !answer; i++) await sleep(2); await quiet();
     await away(A); await write(B, 'typed in B'); if (end === '500') answer(end), await p, await quiet(); works(); await shut(A, B); const t = await open(); await quiet(); for (const x of ['mmmmmmmm', 'typed in B']) assert.ok(t.m.box.text.includes(x), `${end}, room ${free}: ${t.m.box.text}`); assert.match(t.says(), MAY);
   }

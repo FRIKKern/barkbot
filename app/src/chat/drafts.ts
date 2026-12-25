@@ -19,12 +19,16 @@ export function readWords(botId: string): string | null {
 
 /** Answers whether the browser kept them. */
 export function keepWords(botId: string, words: string): boolean {
-  try {
-    if (words) window.localStorage.setItem(wordsKey(botId), words)
-    else window.localStorage.removeItem(wordsKey(botId))
-  } catch {
-    return false
+  const set = () => {
+    try {
+      if (words) window.localStorage.setItem(wordsKey(botId), words)
+      else window.localStorage.removeItem(wordsKey(botId))
+      return true
+    } catch {
+      return false
+    }
   }
+  if (!set() && !beforeMark(set)) return false
   told.forEach((f) => f())
   return true
 }
@@ -38,6 +42,19 @@ export function markWaiting(botId: string, on: boolean) {
     return
   }
   told.forEach((f) => f())
+}
+
+/** The browser had no room for words: the marks of all bots give them their place, and each stands again if there is room for it. Answers whether `set` kept them. */
+export function beforeMark(set: () => boolean): boolean {
+  let marks: string[] = []
+  try {
+    marks = Object.keys(window.localStorage).filter((k) => k.startsWith(waitingKey(''))).map((k) => k.slice(waitingKey('').length))
+  } catch {}
+  if (!marks.length) return false
+  for (const id of marks) markWaiting(id, false)
+  const kept = set()
+  for (const id of marks) markWaiting(id, true)
+  return kept
 }
 
 let behind = new Set<string>() // the bots a closed tab left words for that are in no box, as this page last looked (left-behind.ts)
