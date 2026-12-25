@@ -116,6 +116,21 @@ test('clearly Norwegian, in any browser; and what is not, also in a Norwegian br
   assert.deepEqual(NOT.filter((x) => app.norwegian(app.plainWords(x), ['nb-NO', 'nn', 'en'])), []);
 });
 
+test('an English line with a Norwegian name in it is not Norwegian: the letters of a name do not decide alone', () => {
+  const lines = ['Ask Kjersti Sjøberg.', 'Kjell Bjørnstad called.', 'Message from Øystein Kjærvik today.', 'Done. Øyvind Gjerde has it now.', 'Call Bjørn Åsgård at noon.'];
+  for (const l of ['en-US', 'nb-NO']) assert.deepEqual(lines.filter((x) => app.norwegian(app.plainWords(x), [l, 'en'])), [], l);
+  assert.deepEqual(read(lines[0], { list: [ENGLISH, ['Nora', 'nb-NO']] }), [['en-US', '']], 'and the English voice reads it');
+  assert.equal(app.norwegian('Spør Kjersti Sjøberg, hun har det.', ['en-US']), true, 'a Norwegian line with the same name is');
+});
+
+test('a short Norwegian answer with none of the listed words is Norwegian by the letters of its ordinary words', () => {
+  const any = ['Kjør testene på nytt.', 'Kjør på!', 'Kjøkkenet må gjøres rent først.', 'Bygget går gjennom på første forsøk.'];
+  const home = ['Prøv på nytt.', 'Lørdag går fint.', 'Tre møter på tirsdag.'];
+  for (const l of ['en-US', 'nb-NO']) assert.deepEqual(any.filter((x) => !app.norwegian(app.plainWords(x), [l, 'en'])), [], l);
+  assert.deepEqual(home.filter((x) => !app.norwegian(app.plainWords(x), ['nb-NO', 'en'])), []);
+  assert.deepEqual(home.filter((x) => app.norwegian(app.plainWords(x), ['en-US'])), [], 'could be Danish: another browser leaves it');
+});
+
 test('a line that could be Danish: a browser set to Norwegian decides, another leaves it as before', () => {
   for (const x of ['Ja, det er klart.', 'Jeg har skrevet det til Kari.']) {
     for (const l of ['nb-NO', 'no', 'nn-NO']) assert.equal(app.norwegian(x, ['en-US', l]), true, `${x} ${l}`);

@@ -209,10 +209,13 @@ const SHARED = set('jeg og ikke det er til som med har kan du vi av hvis eller v
 const OTHER = set('af hvad igen bliv blive gør gøre kører efter mig dig sig noget nogle nogen meget mellem uden blev bliver hej op tak nej och att inte jag från vad hur till')
 const ENGLISH = set('the and of you this that with are your')
 /** Whether `words` are clearly Norwegian: a fifth of them everyday Norwegian ones, two at least and more than twice
- *  the English ones, and more of them only Norwegian than of the neighbours'. With none of either (a line that could
+ *  the English ones, one at least a word of the lists or one with the letters and a small first letter (a name has
+ *  them too: Kjersti Sjøberg), and more of them only Norwegian than of the neighbours'. With none of either (a line that could
  *  be Danish) a browser set to Norwegian decides. In doubt: no. */
 export function norwegian(words: string, browser: readonly string[] = navigator.languages ?? []) {
-  const all = words.normalize('NFC').toLowerCase().match(/\p{L}+/gu) ?? []
+  const written = words.normalize('NFC').match(/\p{L}+/gu) ?? []
+  const all = written.map((w) => w.toLowerCase())
+  if (!all.some((w, i) => OWN.has(w) || SHARED.has(w) || (w === written[i] && /[æøå]|[gk]j|sjon/.test(w)))) return false
   const count = (of: (w: string) => boolean) => all.filter(of).length
   const other = count((w) => OTHER.has(w) || /[äöðþ]/.test(w))
   const mine = (w: string) => OWN.has(w) || /[gk]j|øy|sjon|..het(en)?$/.test(w)
