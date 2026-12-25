@@ -1,59 +1,72 @@
-# Parity: the next five
+# What still differs from Grok Bot 1.11.1
 
-Ranked 2026-12-16 on main `9af96e70`, against the stored Gate A records in [`parity/gate-a/`](../parity/gate-a/) (3017/3049 cases over 54 states) and the item files in [`parity/items/`](../parity/items/). Written by hand; [PARITY.md](PARITY.md) is the generated list of every item: 18 of 44 done, 23 partial, 3 open (C1, N2, V2).
+BarkBot is built to look and work like Grok Bot, the real app. This page says where you would still notice a difference, what you meet first at the top. Read in BarkBot's code on 25 December 2026. Barkpark is the server BarkBot talks to. Numbers such as 1.3.0 are older versions of Grok Bot, and "not recorded" means that we have no picture or measurement of it. "The owner" is the person who decides for BarkBot.
 
-## Since the last ranking (2026-12-12, `0f69b324`)
+```
++- 1 the window ---------------------------------------+
+| bots |  conversation                 |  right panel  |
+|      |  the bot's message   4        |  Suggested  9 |
+|      |  what it is doing    2        |  Computer  10 |
+|   11 |                               |  Voice chat   |
+| you  |  +---------------------+      |               |
+| 5 6 7|  | + 9   message 3   8 |      |               |
++-----------------------------------------------------+
+```
+The numbers are the rows of the table.
 
-- **F1, F3 and F9 are done** (#989). Their only gap was a 1.2.3 note; every state they name passes on the 1.3.0 records.
-- **#983, #984 and #987 are merged**, so no parity work is waiting in an open PR. F8, F14 and F4 stay partial; what each still lacks is below.
-- **The stored records moved under the same total.** `7da418f6` re-recorded oracle-settings-computer (112 → 113, with #984's "Computer · Online now" passing) and oracle-settings (130 → 129). Three cases now fail on purpose: the off switches' track (Read texts, Send texts, Send with ⌘↵) reads 3:1 for WCAG 1.4.11 (#1025).
-- **oracle-get-mobile's record is older than #983.** It was recorded on 2026-12-12 (#986). #983 merged on 2026-12-13 and draws a stand-in at both missing boxes, the app's mark and the QR code. The record still reads 90/92, because no Gate A run has re-recorded it since.
+## What you meet, first things first
 
-## How they are ranked
-
-1. **The owner's daily journeys first:** J01–J04, J07, J08 and J11 ([JOURNEYS.md](../JOURNEYS.md)).
-2. **Then a small, honest change:** copied from a capture or a trace, nothing guessed. A look-only capture ranks above one that needs the owner's sends or a stopped computer.
-3. **Then the number of Gate A cases won.**
-
-**No Gate A case is left to win on a daily journey.** Each of the 32 cases that fail in the stored records falls under one of these:
-
-| Kind | States | Cases |
-|---|---|---|
-| The six 1.2.3 send states waiting for a recapture: the `header@88` extra in each, choice-answered's card#1 parts | ask-choice, choice-answered, file-sent, file-waiting, pictures-sent, pictures-waiting | 7 |
-| 0013's time row (the stand-in face) | file-sent, pictures-sent, pictures-waiting | 3 |
-| H4, a product difference: the pictures-waiting alert; Updates' version, 1.3.0 and "You're up to date" | pictures-waiting, settings-updates | 4 |
-| Accepted: F10's main-720 file card, A2's picture-viewer offset, F8's separators, F14's Bot's computer card | main-720, picture-viewer, picture-viewer-rest, account-menu, settings-computer | 9 |
-| WCAG 1.4.11, on purpose: the off switches' track | settings-computer, settings | 3 |
-| Off the daily journeys: F8's Weekly usage width (2), F11's Calendar "27" (1), N5's tablet shape svg (1) | account-menu, connect-apps, new-bot-dialog | 4 |
-| F8's mark and QR code: the record is older than #983 | get-mobile | 2 |
-
-So ties on rule 3 are all 0. The table below says what each item wins instead.
-
-## The five
-
-| # | Item | Journey | What is left | Blocker | Wins |
+| # | What | In Grok Bot | In BarkBot | Why | Waits for |
 |---|---|---|---|---|---|
-| 1 | A1 File size past bytes | J07 | Every file the owner attaches that is over 1 KB shows a size we guessed. Bytes read "25B", as on the oracle. KB and MB are written the same way, but nobody has seen them (`app/src/chat/useConversation.ts` fileSize; behaviour pins only "24B"). The composer's waiting card shows the size, so this needs no send. | A capture, look only. Put a file over 1 KB and one over 1 MB in the oracle's composer without sending. | A new state's cases, then one function and one behaviour rule |
-| 2 | F5 Sidebar toggle | J02 | The top bar's sidebar toggle shows on hover. No capture holds it, so it is not built. | A capture: a look-only hover of the oracle's top bar. | A new hover state's cases, then one button and its hover rule |
-| 3 | A2 Arrow keys between pictures | J08 | The picture viewer has no arrow keys, because none were traced. | A look-only key trace on the oracle's picture viewer. | Behaviour rules from the trace; 0 Gate A cases |
-| 4 | F4 Waking and working | J04 | Asleep breathes and its z's rise (#987). Unreachable's look is ours. Working is read from the fleet stream in our look. Waking up is not built. The 0.79.3 traces show the panel saying "Waking up…" once, at 6332.8 ms in `traces/2026-11-08-create-oracle.json`, after a new bot's first reply. In `-say-hi.json` the panel reads only Unreachable (3032 ms) and Asleep (4625 ms). "Working" appears only in the rail's label ("Oracle, Working") and, in `-storage.json`, in the "Oracle is working" status, never on the card. | A Barkpark host state for *waking*, plus 1.3.0 captures of the card waking, unreachable and working. Those need the computer stopped and started, and a send for working (the owner's). | New states' cases; then the waking look |
-| 5 | Q2 Several questions and pick-several | J11 | Several questions, pick-several and a choice's hover are not captured, so their look is ours. A pick-several question has no answered card, live or after a reload (`useConversation.ts` answeredCards). | Sends on the oracle (the owner's). | New states' cases |
+| 1 | The window | An app of its own | A web page. It carries what Chrome and Edge ask for to install it in a window of its own, and Safari to add it to the Dock | BarkBot runs in a browser | Nothing more to build: you install it once. It has not been tried beside the real window |
+| 2 | The bot's own words for what it is doing, such as "Explaining ocean tides" | Came after about 2.4 seconds in an older version, 0.79.3 | The moving mark, the tool it uses and "Typing…" are shown. The bot's own words came 6 to 12 seconds after the message when measured in November, usually after the answer had begun, and are then left out | Barkpark sends them late | Barkpark |
+| 3 | Enter while the bot is answering | Not recorded | Nothing is sent. Your words stay in the box, and a line says "… is still answering. Send this after." | Barkpark cannot hold a message until the bot is done | Barkpark |
+| 4 | Pointing at the bot's message | React, Reply, More | Reply and More | There is nowhere to save a reaction, and a button must not look as if it works. So React is left out until it works | Barkpark |
+| 5 | Your picture, bottom left | Had a blue dot when it was recorded | No such dot. Ours comes only when a bot you have hidden has news | What it means on 1.11.1 is not known. On 1.0.3 a dot there was named "New update available" | The owner |
+| 6 | The menu on your picture | Not recorded on 1.11.1 | The seven rows of 1.3.0. Weekly usage shows a dash for its figure. That row, Upgrade plan, Add account and Log out only say "not in BarkBot yet" | Which rows 1.11.1 has is not recorded | The owner, for the names of the rows |
+| 7 | You, in Settings | Your name, e-mail and picture (1.3.0) | Grey bars and a plain figure | Where they should come from is not chosen | The owner, for name and picture |
+| 8 | Voice chat, the button in the message box | Not recorded | Reads the bot's answers aloud with your computer's own voices. You still type or dictate | Built without a recording | A recording |
+| 9 | Create a routine, Teach a task, connecting an app, a bot's Knowledge, and Generate and Upload for its picture | All of them are there. What a press leads to is not recorded, except that apps can be connected (1.3.0) | They are there too, but a press or the page says that it is not in BarkBot yet, or that the app can't be connected yet | What acts outside the page waits for a decision ([0005](decisions/0005-recreate-first.md)) | A decision, then a recording |
+| 10 | The bot's computer, starting | "Waking up…" in 0.79.3 | Never says so. It says Asleep, Working, Waiting for you or Unreachable | Barkpark does not tell us that it is starting | Barkpark, then a recording |
+| 11 | The edge of the bot list | 1.3.0 had a "Resize sidebar" handle | The list has one width | Not built, and not tried on 1.11.1 | A recording |
+| 12 | The rest of Settings | Pages and choices that were there in 1.3.0, and Microphone in 0.79.3. What they do is not recorded | Vault and Usage & billing hold only a line, "not in BarkBot yet". Approvals, Execution on this computer, Add rule, Microphone, and the switches for texts and traffic say the same when pressed | What acts outside the page waits for a decision ([0005](decisions/0005-recreate-first.md)) | A decision, then a recording |
 
-Items 1–3 each need only a look-only capture or trace on the oracle (rule O1). Items 4 and 5 need the owner.
+The New Bot window no longer has a "First message" box: Grok Bot has none.
 
-## Partial on a daily journey, with nothing left to build
+## What nobody has compared
 
-These three are partial, but none of their item files names a gap that a capture or a change here would close:
+Here BarkBot may be the same or not. Where it had to be something, it is our own guess.
 
-- **T2 Transcript (J01).** The misses left are 0013's time row (an `outOfScope` of the item) and #295's ruling on the width spacers.
-- **T4 Composer (J01).** Its evidence names nothing missing.
-- **F10 Every captured width (J02).** Its gate still quotes the 1.2.3 counts. On the 1.3.0 records every width state passes except oracle-main-720 at 53/55, which is the accepted file card. The 12 states are main-720 to main-2000, turn-1040 and panel-closed.
+- **While the bot answers,** and the Send button, on 1.11.1. Only older versions are recorded. BarkBot has no Stop button, as 1.0.3 had none ([0012](decisions/0012-j05-out-of-phase-1.md)).
+- **Not recorded open on 1.11.1:** Settings, the menu on your picture and its Support menu, Connect apps, the Library, the list of languages, a bot's Knowledge, and the field for its description.
+- **No press recorded on 1.11.1:** React, Reply, Share, Create a routine, Hide, the microphone, voice chat, the bot's computer, Teach a task, and the arrow by the bot's words under a large picture.
+- **Never seen in any version:**
+  - the card where the bot asks for permission (1.0.3 did not ask when we tried)
+  - a question where you pick several answers, before and after you answer
+  - the size of a file over 1 KB: "12KB" and "1.2MB" are written as we think
+  - two bots on the same voice in the Voice window
+  - a new bot's first greeting, and the line that says it got a new name: BarkBot has neither
+  - a Library with something in it: ours lists the pictures, files and web pages of the conversation
+- **The light theme,** windows narrower than 720 pixels, the shape of the mouse pointer, and exactly how things move.
+- **The newest parts of BarkBot, beside Grok Bot:** BarkBot in its own window, More in the right panel, all the bots' pictures in the Voice window, and the answered card for several choices.
+- **The list of every control,** [`parity/interactions.json`](../parity/interactions.json), is old: some differences in it are mended. Run `npm run interactions` before you quote it.
 
-Moving any of them to done, or rewriting the notes, needs a review, as F1, F3 and F9 did in #989.
+## Different on purpose
 
-## Next in line (off the daily journeys)
+| What | Why | Where it is decided or written down |
+|---|---|---|
+| In the right panel our own cards, Notifications, Open work and Turns, are folded under one line, More | Grok Bot has three cards: Suggested, Computer and Voice chat. Ours are useful, but should not stand among them | Decided. [`Details.tsx`](../app/src/components/Details.tsx) |
+| The bots' faces, the shapes and the logos are our own drawings, and the main bot is a Labrador | The real art is not ours to copy | [0005](decisions/0005-recreate-first.md), [the mark](brand/mark/README.md) |
+| Another font, so some words are 2 to 4 pixels wider | The real font is not ours to copy | [0005](decisions/0005-recreate-first.md), [0013](decisions/0013-time-row-stand-in-font.md) |
+| Our own landscape at the top of a bot's page | The same | [0005](decisions/0005-recreate-first.md), [`BotPage.tsx`](../app/src/components/BotPage.tsx) |
+| Stronger grey words in the message box, a stronger edge round the chosen voice, a stronger ring round the chosen shape and colour, and switches you can see when they are off | The real ones are too faint for many to see | [The recording](../fixtures/oracle-1.11.1/interactions.json), items N4, N5 and F12 in [PARITY.md](PARITY.md), [`gate-kept.mjs`](../scripts/lib/gate-kept.mjs) |
+| Tab stops at one message, not at all of them. Alt with the up or down arrow goes to the others | Grok Bot stops at every message and each of its buttons, so a hundred messages take hundreds of presses | Item N2 in [PARITY.md](PARITY.md) |
+| A sent picture's menu has Copy as well as Download | An addition of ours | [`grok-1.11.1.mjs`](../scripts/lib/grok-1.11.1.mjs) |
+| Under a question the message box says "Choose an answer above" | In BarkBot you answer with the choices. In 1.0.3 the box said "Type your answer, or talk about something else" | Item Q2 in [PARITY.md](PARITY.md) |
+| At most four files in a message | Barkpark's limit | [`Composer.tsx`](../app/src/components/Composer.tsx) |
 
-- **Q3 A pull request's state, J13.** It needs a GitHub read on the server (token code, so a review) and a capture of Activity with open work (sends).
-- **Q1 Approval card, J10.** It works, and its look is ours. The oracle did not ask (1.0.3). This needs the owner's decision: set the oracle to Always Ask and allow a send to capture its card, or accept our look.
-- **A3 Library list, J09.** The oracle's Library was only captured empty. It needs a capture after its bot has saved something (a send).
-- **N1 First-run greeting and "Renamed to …", J12.** Neither was ever captured. It needs a new bot's first run on the oracle as a Gate B trace (the owner's sends).
+## The measured part
+
+A test compares BarkBot with 54 recorded screens. In the stored results 3123 of 3149 checks pass, and [`gate-kept.mjs`](../scripts/lib/gate-kept.mjs) gives the reason for each of the other 26. The screens are from 1.3.0, six of them from 1.2.3, and what was seen to be different on 1.11.1 is laid over them ([0014](decisions/0014-baseline-grok-1.11.1.md)). So a pass does not say that 1.11.1 was looked at.
+
+[PARITY.md](PARITY.md) lists every part and its state. This page is written by hand: when a difference goes away, take its line out.
