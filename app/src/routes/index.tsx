@@ -27,7 +27,7 @@ import {setTabIcon} from '../chat/tab-icon'
 import {watchLeft} from '../chat/left-behind'
 import * as draftKept from '../chat/draft-kept'
 import * as outbox from '../chat/outbox'
-import {rowOf} from '../chat/own-draft'
+import {heed, notKept, rowOf} from '../chat/own-draft'
 import {keepWords, readWords} from '../chat/drafts'
 import type {Draft, Held} from '../chat/outbox'
 import {prune, putIn, takenIn, took} from '../chat/sent-notes'
@@ -1049,7 +1049,7 @@ function Home({opened, openBox, onReturn, chat, described, previews, previewTime
   const cameGo = (line?: string) => {
     for (const {out} of cameAbout.current) if (outbox.find(out.id)?.out === out && out.state === 'box' && out.apart && (line === undefined || outbox.mayHaveGone(line) || !(outbox.doubtful(out) || outbox.mayHaveGone(out.line)))) outbox.wroteOn(out)
   }
-  const aboutHolds = (text: string, said: string | undefined, id: string, called: string, message: string) => {
+  const keepAbout = (text: string, said: string | undefined, id: string, called: string, message: string) => {
     const came = cameAbout.current
     if (!text) {
       // Emptied by hand, and not as they go: what is written next is other words, also if they are the same.
@@ -1081,6 +1081,12 @@ function Home({opened, openBox, onReturn, chat, described, previews, previewTime
     }
     if (outbox.find(keptAbout.current ?? '')?.words) cameGo(line)
   }
+  const [aboutUnkept, setAboutUnkept] = useState(false)
+  const aboutHolds: typeof keepAbout = (text, said, id, called, message) => {
+    keepAbout(text, said, id, called, message)
+    const out = cameAbout.current.find((x) => x.out.id === message)?.out ?? outbox.find(keptAbout.current ?? '')?.out
+    setAboutUnkept(!!text && (!out || outbox.storedOne(out)?.text !== text))
+  }
   const sendAbout = !chat.host || waiting || leaving ? undefined : (text: string, id: string, called: string, at: {id: string; here: () => boolean}) =>
     instead(() => send({id: at.id, text, pictures: [about(id, called)], files: []}, at, true))
   // The viewer closed with a message in its box that was not sent: it goes to the bot's own box, with its picture.
@@ -1093,8 +1099,9 @@ function Home({opened, openBox, onReturn, chat, described, previews, previewTime
   // scene, so the open bot carries the name it has now, not the one the page was read with.
   // The picture viewer's box (inside Shell) follows the same settings as Prompt below.
   const waits = waiting ? ONE_AT_A_TIME : undefined
+  const unkept = useSyncExternalStore(heed, () => notKept(chat.botId), () => false)
   return (
-    <ComposerSettings.Provider value={{sendWithCmd: prefs.sendWithCmdEnter, spellCheck: prefs.spellCheck, lang: languageTags[voice.language], waits, stays, lost}}>
+    <ComposerSettings.Provider value={{sendWithCmd: prefs.sendWithCmdEnter, spellCheck: prefs.spellCheck, lang: languageTags[voice.language], waits, stays, lost, unkept: aboutUnkept}}>
     <Shell
       scene={{bots: chat.bots.map((b) => (b.id === chat.botId ? {...b, name} : b)), active: chat.botId, panelOpen: true, computer, seen: chat.host ? seen : null, computerName: chat.host?.name ?? null, voice, previews: openLine ? {...previews, [chat.botId]: openLine} : previews, previewTimes: openLine && openLast?.at ? {...previewTimes, [chat.botId]: openLast.at} : previewTimes, prefs, onPref, address: typeof location === 'undefined' ? undefined : location.origin}}
       keepWidth
@@ -1127,7 +1134,7 @@ function Home({opened, openBox, onReturn, chat, described, previews, previewTime
           </div>
         )
       }
-      composer={<Composer stays={stays} lost={lost} sentToo={(id, line) => outbox.sentToo(chat.botId, id, line)} placeholder={placeholderFor(name, convo.ask)} onSend={(text, pictures, files, at) => send({id: at.id, text, pictures, files}, at)} disabled={!chat.host || !!waiting || leaving} waits={waits} start={start} restored={stored} onRestored={() => draftKept.drawn(chat.botId)} looked={looked} onBox={(box) => (openBox.current = box && {botId: chat.botId, box})} onDraft={(d) => onDraft(chat.botId, d)} onHolds={holds} onLook={setLook} historyKey={chat.botId} beside={beside} sendWithCmd={prefs.sendWithCmdEnter} spellCheck={prefs.spellCheck} lang={languageTags[voice.language]} onVoiceChat={toggleVoiceChat} voiceChat={voiceChat} />}
+      composer={<Composer stays={stays} lost={lost} unkept={unkept} sentToo={(id, line) => outbox.sentToo(chat.botId, id, line)} placeholder={placeholderFor(name, convo.ask)} onSend={(text, pictures, files, at) => send({id: at.id, text, pictures, files}, at)} disabled={!chat.host || !!waiting || leaving} waits={waits} start={start} restored={stored} onRestored={() => draftKept.drawn(chat.botId)} looked={looked} onBox={(box) => (openBox.current = box && {botId: chat.botId, box})} onDraft={(d) => onDraft(chat.botId, d)} onHolds={holds} onLook={setLook} historyKey={chat.botId} beside={beside} sendWithCmd={prefs.sendWithCmdEnter} spellCheck={prefs.spellCheck} lang={languageTags[voice.language]} onVoiceChat={toggleVoiceChat} voiceChat={voiceChat} />}
     />
     </ComposerSettings.Provider>
   )

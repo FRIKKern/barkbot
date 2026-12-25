@@ -192,7 +192,10 @@ const pastedWords = new WeakMap<WaitingFile, string>() // the words of a long pa
 /** Whether what the box holds may have gone before (outbox.ts lost), or holds one of `drafts`: the line then; `kept`: with the draft, as only this page knows it. */
 export type Lost = (now: Had, drafts: Had[]) => {line: string; kept: boolean} | null
 const otherTabs = (f: () => void) => (window.addEventListener('storage', f), () => window.removeEventListener('storage', f))
-/** `sentToo`: the line with what other tabs have sent of the message `id`, which stands here still (outbox.ts).
+const CANT_KEEP = "This browser can't keep what you write."
+const SEND_FIRST = 'Send it before you load the page again.'
+/** `unkept`: the words that stand here are not in the browser's storage.
+ *  `sentToo`: the line with what other tabs have sent of the message `id`, which stands here still (outbox.ts).
  *  `onRestored`: what the browser had kept (`restored`) is in the box now, and not before.
  *  `beside`: the line a send's line becomes while the box holds anything but what that send was
  *  (its words, pictures and files, exactly): Enter would then send something else.
@@ -205,7 +208,7 @@ const otherTabs = (f: () => void) => (window.addEventListener('storage', f), () 
 // `waits`: why it sends nothing now (`disabled`), said when Enter is pressed and gone when that is over.
 // `stays`: asked at Enter: why what is in it stays there for now, if so (chat/bot-busy.ts); '' when nothing holds it and it would not go all the same.
 // `wordsOnly` (the picture viewer's box): it sends words alone, so it takes no picture or file.
-export function Composer({placeholder, onSend, disabled, waits, wordsOnly, lost, sentToo, start, restored, onRestored, looked, beside, about, onBox, onDraft, onHolds, onLook, stays, sendWithCmd, spellCheck, lang, onVoiceChat, voiceChat, historyKey = ''}: {placeholder: string; onSend?: OnSend; disabled?: boolean; waits?: string; wordsOnly?: boolean; lost?: Lost; sentToo?: (id: string, line: string | null) => string | null; start?: ComposerStart; restored?: ComposerDraft; onRestored?: () => void; looked?: boolean; beside?: (why: string) => string; about?: string; onBox?: (box: Box | null) => void; onDraft?: (draft: ComposerStart | null) => void; stays?: () => string | null; onHolds?: (held: Draft) => void; onLook?: (look: boolean) => void; sendWithCmd?: boolean; spellCheck?: boolean; lang?: string; onVoiceChat?: () => void; voiceChat?: boolean; historyKey?: string}) {
+export function Composer({placeholder, onSend, disabled, waits, wordsOnly, unkept, lost, sentToo, start, restored, onRestored, looked, beside, about, onBox, onDraft, onHolds, onLook, stays, sendWithCmd, spellCheck, lang, onVoiceChat, voiceChat, historyKey = ''}: {placeholder: string; onSend?: OnSend; disabled?: boolean; waits?: string; wordsOnly?: boolean; unkept?: boolean; lost?: Lost; sentToo?: (id: string, line: string | null) => string | null; start?: ComposerStart; restored?: ComposerDraft; onRestored?: () => void; looked?: boolean; beside?: (why: string) => string; about?: string; onBox?: (box: Box | null) => void; onDraft?: (draft: ComposerStart | null) => void; stays?: () => string | null; onHolds?: (held: Draft) => void; onLook?: (look: boolean) => void; sendWithCmd?: boolean; spellCheck?: boolean; lang?: string; onVoiceChat?: () => void; voiceChat?: boolean; historyKey?: string}) {
   const box = useRef<HTMLDivElement>(null)
   const chooser = useRef<HTMLInputElement>(null)
   const [draft, setDraft] = useState(!!start?.draft)
@@ -375,7 +378,9 @@ export function Composer({placeholder, onSend, disabled, waits, wordsOnly, lost,
   // four at most, still saying what it said before, and Enter sends nothing until some are taken out.
   const tooMany = pictures.length + files.length > MAX_ATTACHMENTS
   // Four at most (once, if the note does not say it already), then the pick's note, why it can't send now, then the send's line.
-  const shown = [tooMany && !note?.includes(FOUR_AT_MOST) ? FOUR_AT_MOST : null, voiceLine, beneath(note), beneath(heldUp), drawn].filter(Boolean).join('. ') || null
+  const others = [tooMany && !note?.includes(FOUR_AT_MOST) ? FOUR_AT_MOST : null, voiceLine, beneath(note), beneath(heldUp), drawn].filter(Boolean).join('. ') || null
+  // Last, that the words would go with the page. It asks for them to be sent only if no other line says to look first.
+  const shown = unkept && words ? [others && (/[.!?…]$/.test(others) ? others : `${others}.`), CANT_KEEP, !look && SEND_FIRST].filter(Boolean).join(' ') : others
   // Each send's number is its time (outbox.ts). What comes back unsent goes after what came back from an earlier send and
   // before what came back from a later one, so two sends on their way at once read back in the order
   // they were sent, whichever answer comes first; what was typed or attached since stays after them.

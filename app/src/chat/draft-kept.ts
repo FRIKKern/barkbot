@@ -6,7 +6,7 @@
 import * as outbox from './outbox'
 import type {Draft, Left, Lines, Out, Piece} from './outbox'
 import {keepWords, markWaiting, readWords} from './drafts'
-import {baseOf, elsewhere, goesOn, inLater, justOf, keep, lessWent, letIn, move, once, passed, remove, rowOf, rows, saidOf, takenOver, thread, tidy, unlet, unsay, wordsOf, type Base, type By, type Own} from './own-draft'
+import {baseOf, elsewhere, goesOn, inLater, justOf, keep, lessWent, letIn, move, once, passed, remove, rowOf, rows, saidOf, sayKept, takenOver, thread, tidy, unlet, unsay, wordsOf, type Base, type By, type Own} from './own-draft'
 import {before, hashOf, noted, notedAt, putIn, taken} from './sent-notes'
 import {boxIs, thisToo, wasEmpty} from './this-tab'
 import {keepWaiting, readOut, readWaiting} from './waiting-kept'
@@ -291,6 +291,26 @@ function onlyOwn(botId: string, d: Draft) {
 const turns = new Map<string, {asked: string; kept: Promise<boolean>}>() // the last write of each bot's files, till the store answers
 /** Whether the words of a message on its way from here stand in this page's row only. One that has a row of its own, also as it was before the last word of it, names its files there too: this page's row is let go of, as others need the room. */
 const onlyHere = (botId: string) => outbox.unkept(botId).some((m) => !m.words && outbox.storedOne(m.out)?.text !== m.out.text)
+const inLines = (t: string) => `\n${t.split('\n').map((x) => x.trim()).filter(Boolean).join('\n')}\n`
+/** Whether the words in this bot's box are in the storage, whole or in the parts they came in: this page's row and those it was filled from, the draft all tabs share, and
+ *  the messages that stand in it. It only reads. */
+function stands(botId: string): boolean {
+  const d = now.get(botId)
+  if (!d?.text || seen.get(botId)?.id === d.id) return true
+  const from = [outbox.thisPage(), ...(taking.get(botId)?.rows.map((o) => o.page) ?? [])]
+  const all = [...rows(botId).filter((o) => from.includes(o.page)).map((o) => o.text), readWords(botId) ?? '', ...outbox.inBox(botId).map((o) => outbox.storedOne(o)?.text ?? '')].map(inLines).filter((t) => t.trim()).sort((a, b) => b.length - a.length)
+  let left = inLines(d.text)
+  if (all.some((t) => t.includes(left))) return true
+  for (const t of all) left = left.replace(t, () => '\n')
+  return !left.trim()
+}
+let minds = false
+/** Another tab may write over the only place that has them. */
+function mind() {
+  if (minds) return
+  minds = true
+  window.addEventListener?.('storage', (e) => { for (const id of read) if (now.get(id)?.text && (e.key === null || e.key === `barkbot.draft.${id}` || ['own', 'out'].some((x) => e.key!.startsWith(`barkbot.${x}.${id}.`)))) sayKept(id, stands(id)) })
+}
 /** Writes what this bot's box holds, and with it what of its messages on their way the browser could not keep apart. */
 async function write(botId: string, lines: Lines, first = false, back?: Out[]): Promise<boolean> {
   // What stands in it is another open tab's, only shown here (`seen`): that tab writes it, and this one only what its own messages have.
@@ -332,10 +352,12 @@ async function write(botId: string, lines: Lines, first = false, back?: Out[]): 
   if (shared && !theirs) shares.set(botId, words.text)
   if (!shared) backTo(botId, idWas) // no room for the words: the older ones there keep their id
   const ok = shared || mine, stood = idRow(botId)
+  mind()
+  sayKept(botId, ok || stands(botId))
   await outbox.moved(botId)
   const all = whole()
   // Written since, from another tab or this one, the id is that draft's: without it those words would be a second draft, beside the tab's own.
-  if (idsOf(all) !== idsOf(words)) theirs || idRow(botId) !== stood || keepId(botId, {...all, text: words.text, only: words.only}), !first && ownNow(all) && !theirs && onlyOwn(botId, all)
+  if (idsOf(all) !== idsOf(words)) theirs || idRow(botId) !== stood || keepId(botId, {...all, text: words.text, only: words.only}), !first && ownNow(all) && !theirs && onlyOwn(botId, all), sayKept(botId, stands(botId))
   if (wrote.get(botId) === idsOf(all)) return ok
   // In another tab's box, also as a message that came back to it, a file is that tab's.
   // One that waits to be drawn may not have been moved to its own place yet; that it waits is known here also if the browser did not take that word.
@@ -429,7 +451,7 @@ export const again = (botId: string, lines: Lines) => void (read.has(botId) && w
 /** This message is not this page's to keep any more: another tab has it, or it went. */
 export function letGo(id: string) {
   for (const [botId, d] of now) if (d.id === id) {
-    now.set(botId, outbox.EMPTY), boxIs(botId, true)
+    now.set(botId, outbox.EMPTY), boxIs(botId, true), sayKept(botId, true)
     // What is written next began from nothing: that message is another tab's, and stays.
     bases.delete(botId), seen.delete(botId)
     if (rows(botId).some((o) => o.page === outbox.thisPage() && o.id === id)) own(botId, outbox.EMPTY)

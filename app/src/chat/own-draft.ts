@@ -139,6 +139,16 @@ export function tidy(botId: string, gone: (o: Own) => boolean) {
     }
   } catch {}
 }
+const loose = new Set<string>() // the bots whose box holds words that are in no place of the storage (draft-kept.ts says so)
+const heeds = new Set<() => void>()
+export const notKept = (botId: string) => loose.has(botId)
+export const heed = (f: () => void) => (heeds.add(f), () => void heeds.delete(f))
+export function sayKept(botId: string, kept: boolean) {
+  if (kept !== loose.has(botId)) return
+  if (kept) loose.delete(botId)
+  else loose.add(botId)
+  heeds.forEach((f) => f())
+}
 type What = {id: string; text: string; items: {id: string}[]}
 const sameIds = (a: {id: string}[], b: {id: string}[]) => a.length === b.length && a.every((x) => b.some((y) => y.id === x.id))
 /** Whether this copy is just what that was, words and files. */
