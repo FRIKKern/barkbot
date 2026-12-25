@@ -11,7 +11,7 @@
 import type {Picture, WaitingFile} from '../components/Attachments'
 import type {Message} from './useConversation'
 import {newId} from './new-id'
-import {added, baseOf, elsewhere as inOther, exactly, forget, justOf, keep, lessIfFull, letNote, older, remove, rowOf, rows, saidOf, sayIn, sentIt, sentOf, settle, stillIn, unlet, unsay, type Base, type Own} from './own-draft'
+import {added, baseOf, elsewhere as inOther, exactly, forget, justOf, keep, lessIfFull, letIn, letNote, older, remove, rowOf, rows, saidOf, sayIn, sentIt, sentOf, settle, stillIn, unlet, unsay, type Base, type Own} from './own-draft'
 import {bodyOf, hashOf, lighten, noted, notedAt, others, taken, tookAll, unsettled, writtenFrom} from './sent-notes'
 import {sentList} from './sent-history'
 import {comesBack, knows, starts, wasThis} from './this-tab'
@@ -418,10 +418,19 @@ function sentSeen(botId: string, id: string) {
 }
 /** Whether this left a box of this page as a message, and did not come back to one. */
 export const sentHere = (id: string) => (!!here.get(id)?.sent && here.get(id)!.out.state === 'going') || taken(id)
-/** This was sent and taken, or its box was emptied: what other tabs have of it (own-draft.ts settle), in a box or as a message that came back to one. */
-export function copies(botId: string, was: Pick<Out, 'id' | 'text' | 'items'>, from: Base[], how: 'sent' | 'emptied') {
-  const {files, not} = settle(botId, thisPage(), was, from, how)
-  for (const o of not) void isGone(o).then((gone) => gone && sayIn(o, was, how))
+/** This was sent and taken, or its box was emptied: what other tabs have of it (own-draft.ts settle), in a box or as a message that came back to one.
+ *  Answers the drafts that are just what was emptied: each is its tab's still, unless that is gone. */
+export function copies(botId: string, was: Pick<Out, 'id' | 'text' | 'items'>, from: Base[], how: 'sent' | 'emptied'): Own[] {
+  const {files, not} = settle(botId, thisPage(), was, from, how), same = how === 'emptied' ? not.filter((o) => exactly(o, was)) : []
+  for (const o of not) void isGone(o).then((gone) => {
+    if (!gone) return
+    sayIn(o, was, how)
+    // Its files stayed for it as this box let go of them. Not one that stands anywhere again, also here.
+    const ids = same.includes(o) ? o.items.map((i) => i.id) : []
+    letGoing(botId, ids, '')
+    const its = ids.length ? letIn(botId).filter((id) => ids.includes(id)) : []
+    if (its.length) void letGoOf(botId, its).then((ok) => ok && unlet(botId, its))
+  })
   if (files.length && how === 'sent') void letGoOf(botId, files).then((ok) => ok && unlet(botId, files)) // of what is emptied the box itself lets go
   const its = (o: Out) => (exactly(o, was) ? erase(o) : older(botId, o.id, how))
   for (const o of from.length ? stored(botId) : []) if (o.state === 'box' && o.page !== page && !o.apart && from.some((b) => b.id === o.id)) {
@@ -433,6 +442,7 @@ export function copies(botId: string, was: Pick<Out, 'id' | 'text' | 'items'>, f
   if (how === 'sent') for (const o of from.length ? stored(botId) : []) if (o.state === 'back' && o.page !== page && from.some((b) => b.id === o.id)) exactly(o, was) ? sentIt(botId, o.id) : older(botId, o.id, how)
   // Or it began from what was sent, and is just that again (settle asks the same): it stays, and is told.
   if (how === 'sent') for (const o of stored(botId)) if (o.state !== 'going' && o.page !== page && !o.apart && o.bases?.some((b) => b.id === was.id) && exactly(o, was)) sentIt(botId, o.id)
+  return same
 }
 /** The picture viewer closed with `left` in its box: words that stand there go to the bot's own box, sent or not. Its messages that were not sent are one for that box: the one
  *  that stands there untouched, or all that stands there now, once, with each picture it was about; else there is none. Its line: what is told of any whose words stand there (a

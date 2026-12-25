@@ -144,17 +144,22 @@ const sameIds = (a: {id: string}[], b: {id: string}[]) => a.length === b.length 
 export const exactly = (o: What, was: What) => o.text === was.text && sameIds(o.items, was.items)
 /** The same as one hash, for what is kept with no words. */
 export const justOf = (o: Omit<What, 'id'>) => hashOf(o.text + JSON.stringify(o.items.map((i) => i.id).sort()))
-/** This draft was sent and taken, or its box was emptied, in `page`. Another tab's copy of it goes only if it is exactly that; one that it
+/** This draft was sent and taken, or its box was emptied, in `page`. Another tab's copy of it goes only if it is exactly that, and was sent: emptied, it stands in that
+ *  tab still, and is answered with nothing said of it (`not`), to go if its page is gone. One that it
  *  began from, and that is something else, stays as an older version. One that its person has changed since has another id: nothing is said
  *  of it. Nor of words that were written twice, not read from the other tab. Answers the files that so are in no tab's box, and what there was
- *  no room to say. */
+ *  no room to say, or is not known yet. */
 export function settle(botId: string, page: string, was: What, bases: Base[], how: How): {files: string[]; not: Own[]} {
   const from = new Set([was.id, ...bases.map((b) => b.id)]), gone = new Set<string>(), not: Own[] = []
   for (const o of rows(botId)) {
     if (o.page === page || !(from.has(o.id) || o.bases?.some((b) => b.id === was.id))) continue
     const same = exactly(o, was)
+    if (same && how === 'emptied') {
+      not.push(o)
+      continue
+    }
     if (same) o.items.forEach((i) => gone.add(i.id))
-    if ((same || from.has(o.id)) && !sayOf(botId, o.page, o.id, same ? 'gone' : how, same && how === 'sent')) not.push(o)
+    if ((same || from.has(o.id)) && !sayOf(botId, o.page, o.id, same ? 'gone' : how, same)) not.push(o)
   }
   if (gone.size) for (const o of rows(botId)) o.items.forEach((i) => gone.delete(i.id))
   return {files: [...gone], not}

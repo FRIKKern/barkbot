@@ -1,5 +1,5 @@
 // The same draft in two tabs, sent or emptied in one of them (app/src/chat/own-draft.ts `settle`): the other tab's copy is let go of
-// only if it is exactly what was sent or emptied. One letter more, also one written in the same moment, and it stays. An older version of
+// only if it is exactly what was sent. Emptied, it stays with a tab that is open (open-tab-emptied.test.mjs). One letter more, also one written in the same moment, and it stays. An older version of
 // it stays too, and its line says so. On lib/tabs.mjs's `writer`: the real modules, a box for each tab.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
@@ -20,13 +20,13 @@ const stored = async (name, has = true) => { const is = () => !!W.dbs['barkbot-w
 const after = async (A, B) => { await shut(A); const again = await open(), its = box(again); await shut(again, B); const last = await open(); assert.deepEqual(box(last), its, 'closed and opened once more'); return its; };
 
 for (const [how, done] of Object.entries(HOW)) {
-  test(`${how}: a copy that is exactly it goes, and its tab's screen is left as it is`, async () => {
+  test(`${how}: a copy that is exactly it ${how === 'sent' ? 'goes' : 'stays with its tab, which is open'}, and its tab's screen is left as it is`, async () => {
     for (const b of [undefined, 'can you, no']) {
       const { A, B } = await two('can you', b);
       if (b) await write(B, 'can you');
       await done(B);
       if (how === 'emptied' || b) assert.equal(A.m.box.text, 'can you');
-      assert.deepEqual(await after(A, B), ['', undefined], b ? 'corrected and corrected back' : 'as it was read');
+      assert.deepEqual(await after(A, B), [how === 'sent' ? '' : 'can you', undefined], b ? 'corrected and corrected back' : 'as it was read');
     }
   });
   test(`${how}: one letter more in the other tab, and it stays whole`, async () => {
@@ -52,14 +52,14 @@ for (const [how, done] of Object.entries(HOW)) {
       assert.deepEqual(box(c), [`${a}, more`, undefined]);
     }
   });
-  test(`${how}: a file more in the other tab, and it stays; the same file in both goes with it`, async () => {
+  test(`${how}: a file more in the other tab, and it stays; the same file in both goes with it, if it was sent`, async () => {
     const { A, B } = await two('see this', undefined, [FILE('one.txt')]);
     await write(A, 'see this', [...A.m.box.files, FILE('two.txt')]); await done(B); await shut(A);
     const c = await open(); assert.deepEqual([c.m.box.text, c.m.box.files.map((f) => f.name), c.m.box.line || undefined], ['see this', ['one.txt', 'two.txt'], undefined]);
     const less = await two('see this', undefined, [FILE('one.txt')]); await write(less.B, 'see this', []); await done(less.B); await sleep(20); await shut(less.A, less.B);
     const l = await open(); assert.deepEqual([l.m.box.text, l.m.box.files.map((f) => f.name), l.m.box.line], ['see this', ['one.txt'], how === 'sent' ? LATER : OTHER], 'a file less in what was sent');
-    const same = await two('see this', 'see this one', [FILE('one.txt')]); await write(same.B, 'see this'); await done(same.B); await stored('one.txt', false); await shut(same.A, same.B);
-    const d = await open(); assert.deepEqual([d.m.box.text, d.m.box.files], ['', []]);
+    const same = await two('see this', 'see this one', [FILE('one.txt')]); await write(same.B, 'see this'); await done(same.B); if (how === 'sent') await stored('one.txt', false); else await sleep(20); await shut(same.A, same.B);
+    const d = await open(); assert.deepEqual([d.m.box.text, d.m.box.files.map((f) => f.name)], how === 'sent' ? ['', []] : ['see this', ['one.txt']]);
   });
 }
 test('the tab that sent the later version, the other one closed: the line is true there too, and names no other tab as the one that sent', async () => {
