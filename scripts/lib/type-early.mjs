@@ -20,12 +20,14 @@ export async function typeEarly(rule) {
   const { state, settle, go, write, clear, forget } = hands(rule);
   const live = () => ev(() => { const p = document.querySelector('.prompt'); return !!p && Object.keys(p).some((k) => k.startsWith('__reactProps$')); });
   const bare = (t) => (t ?? '').replace(/\s+/g, ' ').trim();
-  let holding = false, held = [];
-  page.on('Fetch.requestPaused', ({ requestId }) => { if (holding) held.push(requestId); else page.send('Fetch.continueRequest', { requestId }).catch(() => {}); });
+  // cdp.mjs has no way to take a listener off, and the rules after this one have listeners of their own (updates-check.mjs, the
+  // computer goes away): this one answers only while its own Fetch.enable stands. Else it lets go what they are holding.
+  let armed = false, holding = false, held = [];
+  page.on('Fetch.requestPaused', ({ requestId }) => { if (!armed) return; if (holding) held.push(requestId); else page.send('Fetch.continueRequest', { requestId }).catch(() => {}); });
   // Loaded again, with the box there and no script run; `f` is done in it, and then the page may go on.
   const early = async (f) => {
     await ev(() => { window.__before = true; });
-    holding = true; held = [];
+    armed = holding = true; held = [];
     await page.send('Fetch.enable', { patterns: [{ urlPattern: '*', resourceType: 'Script' }] });
     try {
       await leave(() => page.send('Page.reload', {})); // it waits for Chrome's answer only, not for a script held back
@@ -40,6 +42,7 @@ export async function typeEarly(rule) {
       holding = false;
       for (const requestId of held.splice(0)) await page.send('Fetch.continueRequest', { requestId }).catch(() => {});
       await page.send('Fetch.disable');
+      armed = false;
       await until(live, 30000, 'React to own the box');
     }
   };
