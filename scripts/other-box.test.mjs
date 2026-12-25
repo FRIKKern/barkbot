@@ -102,7 +102,7 @@ for (const [locks, nolocks] of Object.entries(LOCKS)) for (const how of STORES) 
   test(`the storage is nearly full as Enter is pressed, and words are typed right after: loaded again they stand once, and so does the message, ${locks}, a store that ${how}`, async () => {
     for (const other of [false, true]) for (const more of [230, 260, 280, 300, 420, 600]) {
       fresh(nolocks); const B = other && (await open(new Map(), 'bo')), A = await open(); A.write('see this', [FILE()]); await until(() => W.dbs[wait]?.all.get('ada')?.files.length, 'in the store'); await sleep(5);
-      store(how); room(A, more); let go; server.next = [() => new Promise((r) => (go = r))]; void A.send(); await tick(3); A.write('and this', []); await settled(how);
+      store(how); room(A, more); let go; server.next = [() => new Promise((r) => (go = r))]; void A.send(); await tick(3); A.write('and this', []); await settled(how); await until(() => go, 'the server was asked');
       close(A); if (B) close(B); await tick(); W.quota = () => false; store('works'); const A2 = await open(A.ses); assert.deepEqual([times(A2, 'see this'), times(A2, 'and this'), A2.m.box.files.length], [1, 1, 1], `room for ${more}`); assert.ok(A2.says()?.includes('may have been sent'));
       if (B) { const B2 = await open(B.ses); await B2.show('ada'); assert.ok(times(B2, 'and this') <= 1); }
       go?.('drop');

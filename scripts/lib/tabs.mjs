@@ -168,6 +168,8 @@ export async function writer(bot = 'ada', old = false, ses) {
   t.lost = (bot, b) => (o.lost?.(bot, `s-${bot}`, o.hadOf(b.text, b.files), []) ? EARLIER : '')
   /** The line over the box as it is drawn, with what other tabs have sent of the draft since (Composer.tsx `sentToo`). */
   t.says = () => (o.sentToo ? o.sentToo(t.m.bot, t.m.box.id, t.m.box.line ?? null) : t.m.box.line) || undefined
+  /** What is said over a box in use as something is found for it: its line and the one found, as one (Composer.tsx `saySo`). */
+  const saySo = (found, still) => (found && o.withTabs(beside(o.asOne([found, still])), [found])) || still
   /** `drawn` false: the bot is left before what was found for it is drawn. */
   t.show = async (bot, drawn = true) => {
     const was = t.m
@@ -177,8 +179,8 @@ export async function writer(bot = 'ada', old = false, ses) {
     if (!m.alive || !t.open) return
     if (!drawn) return d.placed(bot, LINES)
     // Only a line: the box holds the same message still, with its id (Composer.tsx `sayBeside`), and tells of it only if that line is new.
-    if (found && has(m.box) && !found.text && !found.files.length) { const line = beside(o.asOne([m.box.line, found.line]) ?? '') || undefined; d.placed(bot, LINES); d.drawn?.(bot); await sleep(); if (line !== m.box.line) m.box = {...m.box, line}, hold(m) }
-    else if (found && has(m.box)) { const b = m.box; const parts = found.pieces ?? [{text: found.text}], later = b.text === (start?.text ?? '') ? parts.filter((p) => p.after) : []; m.box = {...empty(), id: o.newId(), text: [...parts.filter((p) => !later.includes(p)).map((p) => p.text), b.text, ...later.map((p) => p.text)].filter(Boolean).join('\n'), files: [...found.files, ...b.files], line: found.line ?? b.line }; d.placed(bot, LINES); d.drawn?.(bot); await sleep(); hold(m) }
+    if (found && has(m.box) && !found.text && !found.files.length) { const line = saySo(found.line, m.box.line); d.placed(bot, LINES); d.drawn?.(bot); await sleep(); if (line !== m.box.line) m.box = {...m.box, line}, hold(m) }
+    else if (found && has(m.box)) { const b = m.box; const parts = found.pieces ?? [{text: found.text}], later = b.text === (start?.text ?? '') ? parts.filter((p) => p.after) : []; m.box = {...empty(), id: o.newId(), text: [...parts.filter((p) => !later.includes(p)).map((p) => p.text), b.text, ...later.map((p) => p.text)].filter(Boolean).join('\n'), files: [...found.files, ...b.files], line: saySo(found.line, b.line) }; d.placed(bot, LINES); d.drawn?.(bot); await sleep(); hold(m) }
     else { if (found) m.box = {id: found.id, text: found.text, pictures: found.pictures, files: found.files, line: found.line}; d.placed(bot, LINES); d.drawn?.(bot) }
     part() // taken while it was read and drawn
   }
