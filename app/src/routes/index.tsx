@@ -28,6 +28,7 @@ import {watchLeft} from '../chat/left-behind'
 import * as draftKept from '../chat/draft-kept'
 import * as outbox from '../chat/outbox'
 import {rowOf} from '../chat/own-draft'
+import {keepWords, readWords} from '../chat/drafts'
 import type {Draft, Held} from '../chat/outbox'
 import {prune, takenIn, took} from '../chat/sent-notes'
 import {pruneTries} from '../chat/waiting-kept'
@@ -748,6 +749,7 @@ function Home({opened, openBox, onReturn, chat, described, previews, previewTime
       gone()
       const only = outbox.unkept(chat.botId).some((m) => m.out === out) // its words are in the kept draft still
       outbox.drop(out)
+      wentAbout(held)
       if (only) draftKept.again(chat.botId, LINES)
       return null
     }
@@ -1012,11 +1014,27 @@ function Home({opened, openBox, onReturn, chat, described, previews, previewTime
   // finds just what closing the viewer gives (`aboutLeft`). Only for that: sending and closing go as if it was never there (`instead`).
   const keptAbout = useRef<string | null>(null) // its id, which nothing is ever sent under
   const cameAbout = useRef<{out: outbox.Out; held: Held}[]>([]) // the messages that came back to that box, whether or not their words stand there still (outbox.ts viewerLeft)
+  // Without locks another tab can have taken what was kept, under its id, as this one was quiet. Once just those words went with just that picture, it is told
+  // that they did, as it is of a message of the bot's own box: it lets go of them, if it has not changed them since.
+  const wereAbout = useRef<{id: string; text: string; of: string}[]>([])
+  const refs = (all: {id?: string; ref?: string}[]) => String(all.map((x) => x.ref ?? x.id))
+  /** The draft the tabs share (drafts.ts) can be just that too: left there, a later tab would read it as new words. The other tab may stand at another bot, and not write it. */
+  const sharedGoes = (x: {id: string; text: string}) => {
+    try {
+      if (readWords(chat.botId) === x.text && JSON.parse(window.localStorage.getItem(`barkbot.draftid.${chat.botId}`) ?? '{}').id === x.id) keepWords(chat.botId, '')
+    } catch {}
+  }
+  const wentAbout = ({text, pictures, files}: Held) => {
+    const same = (x: {text: string; of: string}) => x.text === text && x.of === refs([...pictures, ...files])
+    for (const x of wereAbout.current.filter(same)) took(x.id), sharedGoes(x)
+    wereAbout.current = wereAbout.current.filter((x) => !same(x))
+  }
   /** `f` writes what takes its place, and then it goes. With no room for both it goes first: what comes is no longer than it was. */
   const instead = <T,>(f: () => T): T => {
     const its = keptAbout.current ? outbox.find(keptAbout.current)?.out : undefined
     keptAbout.current = null
     if (!its) return f()
+    if (outbox.noLocks()) wereAbout.current.push({id: its.id, text: its.text, of: refs(its.items)})
     // Without locks a page that was quiet can lose it to another tab: then it is that tab's.
     // One this page marked as it was left (`was`), and was then shown again, is its own still.
     const row = outbox.storedOne(its), mine = !row || (row.was ?? row.page) === its.page, both = room(JSON.stringify(its).length + 1000)
@@ -1032,7 +1050,13 @@ function Home({opened, openBox, onReturn, chat, described, previews, previewTime
   }
   const aboutHolds = (text: string, said: string | undefined, id: string, called: string, message: string) => {
     const came = cameAbout.current
-    if (!text) return instead(cameGo)
+    if (!text) {
+      // Emptied by hand, and not as they go: what is written next is other words, also if they are the same.
+      const byHand = keptAbout.current || came.some(({out}) => outbox.storedOne(out))
+      instead(cameGo)
+      if (byHand) wereAbout.current = []
+      return
+    }
     if (came.some(({out}) => out.id === message)) return instead(() => {}) // just one that came back: it is kept already
     const bare = (t: string) => t.replace(/\s+/g, ''), lines = [said, ...came.filter(({out}) => bare(text).includes(bare(out.text))).map(({out}) => out.line)].filter((l) => !!l) as string[]
     const line = besideOthers(lines.find(outbox.mayHaveGone) ?? lines[0] ?? ''), of = (p: Picture) => p.ref ?? p.id

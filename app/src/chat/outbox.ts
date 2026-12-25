@@ -133,6 +133,7 @@ export async function pagesOpen(): Promise<(o: OfPage) => boolean> {
     return (o) => o.page === page || (!wasThis(o.page) && lately(o))
   }
 }
+const leftAlone = new Set<string>() // the drafts of other tabs that were emptied in this one: they come here no more till their tab is known to be gone
 /** The same, of what is to come into a box: another tab that is loaded again as this one is counts as open, till it is back or was closed (this-tab.ts). */
 export async function pagesKept(): Promise<(o: OfPage) => boolean> {
   const open = await pagesOpen(), me = thisPage(), all = () => [...rows(), ...stored()]
@@ -140,7 +141,7 @@ export async function pagesKept(): Promise<(o: OfPage) => boolean> {
   for (const p of knows(me, open, !unlocked, () => [...new Set(all().filter((o) => !open(o)).map((o) => ('was' in o && o.was) || o.page))])) if (all().some((o) => o.page === p)) hold(p)
   return (o) => {
     const its = o.was ?? o.page
-    return open(o) || (!wasThis(its) && its !== GONE && comesBack(its))
+    return open(o) || ('id' in o && leftAlone.has(`${o.page}.${o.id}`) && !surelyGone(o)) || (!wasThis(its) && its !== GONE && comesBack(its))
   }
 }
 /** Whether the page that has this is known to be gone: by its lock, or its own word where there are none, never by age. */
@@ -428,7 +429,7 @@ export const sentHere = (id: string) => (!!here.get(id)?.sent && here.get(id)!.o
 export function copies(botId: string, was: Pick<Out, 'id' | 'text' | 'items'>, from: Base[], how: 'sent' | 'emptied'): Own[] {
   const {files, not} = settle(botId, thisPage(), was, from, how), same = how === 'emptied' ? not.filter((o) => exactly(o, was)) : []
   for (const o of not) void isGone(o).then((gone) => {
-    if (!gone) return
+    if (!gone) return void (same.includes(o) && leftAlone.add(`${o.page}.${o.id}`))
     sayIn(o, was, how)
     // Its files stayed for it as this box let go of them. Not one that stands anywhere again, also here.
     const ids = same.includes(o) ? o.items.map((i) => i.id) : []
@@ -676,7 +677,7 @@ export async function left(botId: string, session: string | null, lines: Lines, 
     const may = out.doubt || doubts(sends).length, said = out.line ?? (may ? lines.maybe : CLOSED)
     const besides = (l: string) => withTabs(lines.beside(l), [l]) ?? ''
     const line = may && !mayHaveGone(said) ? asOne([said, lines.maybe])! : out.doubt || risk.length ? besides(said) : said
-    const from = out.page
+    const from = out.was ?? out.page // a page that said it goes is still the one its draft's row names
     const shut = isMine(out) || (!open(out) && surelyGone(out)) // asked before it is taken over: an open tab, also one that is only quiet, still has its files
     if (!shut && !out.text && !has.length) return [] // nothing of it is here: it stays that tab's, with its line
     // A box in another open tab keeps what is its own.
