@@ -6,10 +6,10 @@
 import * as outbox from './outbox'
 import type {Draft, Left, Lines, Out, Piece} from './outbox'
 import {keepWords, markWaiting, readWords} from './drafts'
-import {baseOf, elsewhere, goesOn, inLater, justOf, keep, lessWent, letIn, move, once, passed, remove, rowOf, rows, saidOf, sayKept, takenOver, thread, tidy, unlet, unsay, wordsOf, type Base, type By, type Own} from './own-draft'
+import {baseOf, boxes, elsewhere, goesOn, holdsAll, inLater, justOf, keep, lessWent, letIn, markCame, move, noCame, once, passed, readCame, remove, rowOf, rows, saidOf, sayCame, sayKept, takenOver, thread, tidy, unlet, unsay, wordsOf, type Base, type By, type Own} from './own-draft'
 import {before, hashOf, noted, notedAt, putIn, taken} from './sent-notes'
 import {boxIs, thisToo, wasEmpty} from './this-tab'
-import {keepWaiting, readOut, readWaiting} from './waiting-kept'
+import {keepWaiting, letGoOf, readOut, readWaiting} from './waiting-kept'
 
 const STUCK_MS = 2000
 const KEPT = 8
@@ -46,6 +46,7 @@ const idList = (h: Pick<Draft, 'pictures' | 'files'>) => [...h.pictures, ...h.fi
 const idsOf = (h: Pick<Draft, 'pictures' | 'files'>) => JSON.stringify(idList(h))
 const just = (h: Pick<Draft, 'text' | 'pictures' | 'files'>) => hashOf(h.text + idsOf(h))
 const has = (h: Draft) => !!(h.text || h.pictures.length || h.files.length)
+boxes((botId) => idList(now.get(botId) ?? outbox.EMPTY))
 
 const idRow = (botId: string) => {
   try {
@@ -128,6 +129,9 @@ function hide(botId: string, its: {of: string; items: Own['items']; line?: strin
   if (its.length && !hears) (hears = true), window.addEventListener?.('storage', (e) => { if (e.newValue === null && e.key?.startsWith('barkbot.out.')) for (const id of [...hidden.keys()]) leaveIt(id) })
   hidden.set(botId, [...(hidden.get(botId) ?? []).filter((x) => !its.some((y) => y.of === x.of)), ...its])
 }
+/** A file that was let go of (`left`) and is found all the same, as its tab had no room to list it, says so while it stands in a box (outbox.ts `TOOK_OUT`). */
+const cameBack = (botId: string, d: {pictures: Loosely[]; files: Loosely[]}, left: Set<string>) => markCame(botId, [...d.pictures, ...d.files].flatMap((x) => (x.loose && x.id && left.has(x.id) ? [x.id] : [])))
+type Loosely = {id?: string; loose?: true}
 /** The draft as the browser keeps it, with its own id while it is just what that was written with. */
 async function stored(botId: string, lines: Lines): Promise<Draft> {
   const w = await readWaiting(botId)
@@ -173,6 +177,7 @@ async function stored(botId: string, lines: Lines): Promise<Draft> {
     if (by.length) lent.set(botId, {by: by.map((o): By => [o.id, o.items.map((i) => i.id)]), sole: false}), alone.set(botId, id)
   }
   const fresh = {...d, id, line: says}
+  cameBack(botId, d, left)
   keepId(botId, fresh) // so the next tab reads the same one
   return fresh
 }
@@ -393,6 +398,7 @@ async function write(botId: string, lines: Lines, first = false, back?: Out[]): 
   if (!shared) backTo(botId, idWas) // no room for the words: the older ones there keep their id
   const ok = shared || mine, stood = idRow(botId)
   mind()
+  sayCame(botId, idList(words)) // after the words: they come first where there is little room
   sayKept(botId, ok || stands(botId))
   await outbox.moved(botId)
   const all = whole()
@@ -412,7 +418,8 @@ async function write(botId: string, lines: Lines, first = false, back?: Out[]): 
   if (turns.get(botId) !== turn) return answer && ok
   turns.delete(botId)
   if (!answer) return false
-  unlet(botId, can.filter((id) => !its.includes(id)))
+  const away = can.filter((id) => !its.includes(id))
+  unlet(botId, away), noCame(botId, away)
   // A message of it that waits to be opened is a draft too, though its box holds nothing.
   if (outbox.cameBack(botId)) markWaiting(botId, true)
   wrote.set(botId, idsOf(all))
@@ -499,6 +506,9 @@ export function hold(botId: string, d: Draft, lines: Lines): Promise<boolean> {
       if (items.some((id) => here.includes(id)) || (m && (m.page !== o.page || m.state !== 'box' || m.id === its.id))) continue
       if (m) outbox.drop(m)
       outbox.letGoing(botId, items)
+      // The store lets go of them too, else the bot's tile says Draft with nothing there. Not of one whose tab had no room to list it: it is not known whose it is, and its note stays for the line (`cameBack`).
+      const away = letIn(botId).filter((id) => items.includes(id))
+      if (away.length) void letGoOf(botId, away)
     }
   })
   // Taken into the box again, the note goes (`write`).
@@ -559,7 +569,12 @@ export const load = (botId: string, session: string | null, given: Draft | undef
     const earlier = taking.get(botId), inBox = (filled && !earlier?.waits && earlier?.rows) || []
     const open = await outbox.pagesKept(), stays = !filled && wasEmpty(botId) // loaded again: an empty box shows no other open tab's draft
     tidy(botId, (o) => !open(o) && outbox.surelyGone(o))
-    const was = await ownLeft(botId, session, lines, open, inBox)
+    const was = await ownLeft(botId, session, lines, open, inBox), marks = readCame(botId)
+    // One that is in no box and no message any more is marked no longer.
+    if (marks.length) void was.store().then((w) => {
+      const all = new Set([...(w === undefined ? marks : w ? idList(w) : []), ...idList(now.get(botId) ?? outbox.EMPTY), ...[...rows(botId), ...outbox.messages(botId)].flatMap((o) => o.items.map((i) => i.id))])
+      noCame(botId, marks.filter((id) => !all.has(id)))
+    })
     // The draft the tabs share is some tab's own as a rule. One that is open has it still: shown here too if nothing else is.
     had(botId, {pictures: [], files: letIn(botId).map((id) => ({id, name: '', size: ''}))}) // let go of with the next write, if they are in no box
     const hadWas = new Set(mine.get(botId)), whose = () => {
@@ -591,8 +606,9 @@ export const load = (botId: string, session: string | null, given: Draft | undef
       const w = await was.store(), listed = new Set(rows(botId).flatMap((o) => o.items.map((i) => i.id)))
       const loose = <T extends {id?: string; loose?: true}>(all: T[] = []) => all.filter((x) => x.loose && !listed.has(x.id ?? ''))
       const more = {...outbox.EMPTY, id: outbox.newId(), pictures: loose(w?.pictures), files: loose(w?.files)}
-      if (has(more)) draft = more
+      if (has(more)) draft = more, cameBack(botId, more, new Set(letIn(botId)))
     }
+    readCame(botId) // also what another tab marked while this was read
     // Pictures only another conversation has. A message the draft is of has let go of its own (`left`), and is found by its id.
     const away = left.some((l) => l.out.id === draft.id) ? [] : outbox.elsewhere(draft.pictures, session)
     if (away.length) draft = {...draft, id: outbox.newId(), pictures: draft.pictures.filter((p) => !away.includes(p)), line: outbox.withTabs(outbox.asOne([draft.line && lines.beside(draft.line), outbox.leftThere(away.map((p) => p.name))]), [draft.line])}
@@ -622,6 +638,10 @@ export const load = (botId: string, session: string | null, given: Draft | undef
       for (const l of waits) if (outbox.isMine(l.out)) outbox.back(l.out, l.line)
       left = left.filter((l) => !waits.includes(l)), came = came.filter((b) => !waits.includes(b.l))
     }
+    // What the tabs share is of a tab that had no room for its row, and all of it, files too, stands in one of these that has its line as well, and is kept so: it is said there, once.
+    // With a line that none of these has, both stand: there may be no room to keep it there, and twice is better than a lost doubt.
+    const shared = {id: draft.id, text: draft.text, items: idList(draft)}
+    if (has(draft) && !came.some((b) => b.id === draft.id) && came.some((b) => holdsAll(b, shared) && shared.items.every((i) => b.has.includes(i)) && outbox.asOne([b.l.line, draft.line]) === outbox.asOne([b.l.line]))) draft = outbox.EMPTY
     const stood = known && has(start) ? written.get(botId)?.at : undefined // when what the box has was written
     // Sent with no answer, or refused, and written on with in another tab: it stands in what was written there, with its line.
     // Beside words that stand there already a line is said without what it tells of other tabs (`beside`).

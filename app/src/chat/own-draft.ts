@@ -97,6 +97,42 @@ export function letIn(botId: string): string[] {
     return own
   }
 }
+// A file that was let go of somewhere and is found all the same, as its tab had no room to list it (draft-kept.ts `stored`): its line is said for as long as it stands in a box, so it
+// is marked by itself and not in a draft's line. In the store as well, under the name of those notes: they give way to words together (sent-notes.ts lighten), and no list of a bot's notes has it.
+const CAME = `${LET}*`, came = new Map<string, Set<string>>()
+let inBox: (botId: string) => string[] = () => []
+/** `f`: the files in a bot's box here, by their ids. */
+export const boxes = (f: typeof inBox) => void (inBox = f)
+/** Whether any file of this bot is marked here. */
+export const anyCame = (botId: string) => !!came.get(botId)?.size
+/** Whether a file that came back so stands in this bot's box now. */
+export const cameHere = (botId: string) => anyCame(botId) && inBox(botId).some((id) => came.get(botId)!.has(id))
+/** These came back so. With no room for it this page knows it, and says it with a later write (`sayCame`). */
+export function markCame(botId: string, ids: string[]) {
+  if (ids.length) came.set(botId, new Set([...(came.get(botId) ?? []), ...ids])), sayCame(botId, ids)
+}
+/** Those of these that are marked, also one that was taken out and put back (Undo), are so in the store too. */
+export function sayCame(botId: string, ids: string[]) {
+  if (anyCame(botId)) try {
+    for (const id of ids) if (came.get(botId)!.has(id) && window.localStorage.getItem(`${CAME}${botId}.${id}`) === null) putIn(`${CAME}${botId}.${id}`, '1')
+  } catch {}
+}
+/** The store has let go of these: a next page is told nothing of them. This one may put one back. */
+export function noCame(botId: string, ids: string[]) {
+  if (anyCame(botId)) try {
+    for (const id of ids) window.localStorage.removeItem(`${CAME}${botId}.${id}`)
+  } catch {}
+}
+/** Those the store marks are known here from now. Answers which. */
+export function readCame(botId: string): string[] {
+  try {
+    const its = Object.keys(window.localStorage).filter((k) => k.startsWith(`${CAME}${botId}.`)).map((k) => k.slice(CAME.length + botId.length + 1))
+    if (its.length) came.set(botId, new Set([...(came.get(botId) ?? []), ...its]))
+    return its
+  } catch {
+    return []
+  }
+}
 const parse = (k: string): Own | null => {
   try {
     const o = JSON.parse(window.localStorage.getItem(k) ?? 'null') as Own | null
@@ -280,9 +316,11 @@ export function added(text: string, b: Base): string | null {
 }
 
 type Version = {id: string; text: string; items: string[]; bases?: Base[]}
-/** Whether this later draft still holds all of the older one: its words whole, a mark after them or not, and every file. */
-function holdsAll(y: Version, x: Version): boolean {
-  if (!y.bases?.some((b) => b.id === x.id) || !x.items.every((i) => y.items.includes(i))) return false
+/** Whether this later draft still holds all of the older one: its words whole, a mark after them or not, and every file. It is known to be of it by its id. With no id that says so
+ *  (a tab that had no room to say what its box has was read by another) it is only the same words beside the same files: what one of two has more than the other may have been taken out there. */
+export function holdsAll(y: Version, x: Version): boolean {
+  if (!x.items.every((i) => y.items.includes(i))) return false
+  if (!y.bases?.some((b) => b.id === x.id)) return !!x.text && x.items.length > 0 && y.text === x.text && y.items.length === x.items.length
   for (let at = y.text.indexOf(x.text); at >= 0; at = x.text ? y.text.indexOf(x.text, at + 1) : -1)
     if (!x.text || ((!at || /\s/.test(y.text[at - 1])) && /^[,.;:!?…)]*(\s|$)/.test(y.text.slice(at + x.text.length)))) return true
   return false
