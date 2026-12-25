@@ -76,9 +76,10 @@ test('no line of the app that says that something was not sent has an advice tha
   for (const more of ['Send it again tomorrow.', 'Wait a little, then send it once more.', 'Press Enter now.', 'Have another go.']) assert.ok(wrong(`This message was not sent: \${why}. ${more}`), more);
 });
 // The quiet line and the conversation's too: «Press Send again» alone is of a button of its own, for the message before.
+// «Send it before…» is Composer.tsx's own, for words the browser can't keep, and it is not said where another line says to look first (not-kept.test.mjs).
 test('no line of the app asks for the words in the box to be sent in a way that is not known', () => {
   const send = (l) => /\bsend\b[^.]*\b(again|after|now|later|then)\b|\benter again\b/i.test(without(l.replace(/\$\{(?:[^{}]|\{[^}]*\})*\}/g, 'x')));
-  assert.deepEqual([...new Set(SAID.map(({line}) => line).filter(send))], ['Press Send again after.']);
+  assert.deepEqual([...new Set(SAID.map(({line}) => line).filter(send))], ['Send it before you load the page again.', 'Press Send again after.']);
   for (const more of ['Ada is done. Send this now.', 'Then send it after a while.', 'Press Enter again.']) assert.ok(send(more), more); // controls
 });
 test('each of them, beside «look in the conversation»: its reason stays, and nothing asks to send again', () => {
