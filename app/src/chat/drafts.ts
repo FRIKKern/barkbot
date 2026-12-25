@@ -40,6 +40,15 @@ export function markWaiting(botId: string, on: boolean) {
   told.forEach((f) => f())
 }
 
+/** The browser had no room for this bot's words: the mark gives them its place, and stands again if there is room for both. Answers whether `set` kept them. */
+export function beforeMark(botId: string, set: () => boolean): boolean {
+  if (!hasWaiting(botId)) return false
+  markWaiting(botId, false)
+  const kept = set()
+  markWaiting(botId, true)
+  return kept
+}
+
 let behind = new Set<string>() // the bots a closed tab left words for that are in no box, as this page last looked (left-behind.ts)
 export function leftBehind(ids: string[]) {
   if (ids.length === behind.size && ids.every((id) => behind.has(id))) return

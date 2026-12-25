@@ -10,6 +10,7 @@
 // In doubt, keep. A stored row says nothing of our ids, so it clears a message only when it can be no other's (`sure`).
 import type {Picture, WaitingFile} from '../components/Attachments'
 import type {Message} from './useConversation'
+import {beforeMark} from './drafts'
 import {newId} from './new-id'
 import {added, baseOf, elsewhere as inOther, exactly, forget, justOf, keep, lessIfFull, letIn, letNote, older, remove, rowOf, rows, saidOf, sayIn, sentIt, sentOf, settle, stillIn, unlet, unsay, type Base, type Own} from './own-draft'
 import {bodyOf, hashOf, lighten, noted, notedAt, others, taken, tookAll, unsettled, writtenFrom} from './sent-notes'
@@ -183,7 +184,8 @@ function write(o: Out): boolean {
       return false
     }
   }
-  return all.some(set) || (lighten() && set(all.at(-1)!))
+  const last = () => set(all.at(-1)!)
+  return all.some(set) || (lighten() && last()) || beforeMark(o.botId, last)
 }
 /** Its row goes from the storage; this page has the message still, if it had it. */
 function erase(o: Out) {

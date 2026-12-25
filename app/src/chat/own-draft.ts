@@ -2,6 +2,7 @@
 // words, id and line are one write, so what a person has written in one tab stays whatever another writes. It is there for as long
 // as the box holds something. A page that is gone leaves its rows: they come into the box the next time their bot is opened
 // (draft-kept.ts load). The draft all tabs share (drafts.ts) is what a tab with nothing of its own begins with.
+import {beforeMark} from './drafts'
 import {hashOf, LET, lighten, taken} from './sent-notes'
 
 /** What a draft began from: a draft or message read from what the browser keeps, by its id, and its words as length and hash. */
@@ -199,7 +200,8 @@ export function keep(o: Own): boolean {
   // This page's rows of other bots give theirs up as well, and the notes.
   lighten()
   for (const x of rows()) if (x.page === o.page && x.botId !== o.botId && lessIfFull(x)[1]) set(lessIfFull(x)[1])
-  if (set(lessIfFull(o).at(-1)!)) return true
+  const last = () => set(lessIfFull(o).at(-1)!)
+  if (last() || beforeMark(o.botId, last)) return true
   remove(o)
   return false
 }
