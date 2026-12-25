@@ -172,6 +172,7 @@ import { previewCutGraphemes } from './lib/preview-cut-graphemes.mjs';
 import { otherBotNotify } from './lib/other-bot-notify.mjs';
 import { botMute } from './lib/bot-mute.mjs';
 import { botAlertsMaster } from './lib/bot-alerts-master.mjs';
+import { panelMore, moreStartsOpen } from './lib/panel-more.mjs';
 import { awayCard } from './lib/away-card.mjs';
 import { awayCardStale } from './lib/away-card-stale.mjs';
 import { awayCardReload } from './lib/away-card-reload.mjs';
@@ -948,6 +949,9 @@ async function connect(target) {
 }
 const page = await connect();
 const ev = (f, ...a) => page.evaluate(f, ...a);
+// The panel's Notifications, Open work and Turns lie folded under More (Details.tsx): every page starts with it open, for
+// the rules that press on them. Only panel-more's starts as a person's first time does.
+const moreLine = await moreStartsOpen(page);
 
 let failed = 0, ran = 0;
 // A rule file's run is an attempt (retry, below): its failed checks are held until it is known whether a
@@ -2104,6 +2108,8 @@ else {
   if (want('bot-mute')) await retry(() => botMute({ check, precondition, ev, open, base, until, wait, live, flip, stub, click, tileOf, main: 'BarkBot', first: { name: 'Ada', id: ADA, session: SA }, second: { name: 'Bea', id: BEA, session: SB } }));
   // With Settings' Desktop notifications off Ada's Desktop alerts for this bot reads off, cannot be pressed and says Off for every bot in Settings; control: turned back on in Settings, it reads on with no line (bot-alerts-master.mjs).
   if (want('bot-alerts-master')) await retry(() => botAlertsMaster({ check, precondition, ev, open, base, until, wait, live, stub, click, bot: { name: 'Ada', id: ADA } }));
+  // Under Voice chat one line, More, closed the first time: a press opens Notifications, Open work and Turns, and it stays as left over a reload; closed, it says Notifications off for a bot whose alerts are (panel-more.mjs).
+  if (want('panel-more')) await retry(() => panelMore({ check, precondition, ev, open, reload: reloadPage, base, until, wait, live, click, key, page, moreLine, bot: { name: 'Ada', id: ADA } }));
   // Bea renamed Ada, BarkBot open without focus: both Adas end a turn, two notifications with different tags; a second reply from one replaces its first; a click on each opens its own bot (notify-same-name.mjs).
   if (want('notify-same-name')) await retry(() => notifySameName({ check, precondition, ev, open, base, until, wait, live, flip, stub, click, tileOf, main: 'BarkBot', first: { name: 'Ada', id: ADA, session: SA }, second: { name: 'Bea', id: BEA, session: SB } }));
   // Ada open, Bea ends a turn: focused, or away one minute, no card; away 2 min (clock advanced), While you were away names Bea as replied, and its button opens her (away-card.mjs).

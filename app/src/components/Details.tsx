@@ -1,12 +1,12 @@
 // The details panel (aside "Conversation details", 720..1040): the bot, its tabs, and the
-// Activity cards: Suggested, Computer, Voice chat, Notifications (live page: this bot's desktop alerts), Open work (the pull requests the bot linked), and Turns (chat/turns.ts). Library lists the conversation's pictures,
+// Activity cards: Suggested, Computer and Voice chat, as the real app's, and under one line, More, our own three: Notifications (live page: this bot's desktop alerts), Open work (the pull requests the bot linked), and Turns (chat/turns.ts). Library lists the conversation's pictures,
 // files and the web pages the bot linked (newest first, by name) or its empty state, and has a Search button in its header (1.3.0)
 // and, while it holds a picture or file, Download all (one zip of those the kind filter shows, chat/zip.ts).
 // Grok 1.2.3 (decision 0010): Suggested holds Create a routine only (Add to Slack is gone).
 // Grok 1.11.1 (decision 0014): Voice chat is one row, Voice, a button reading the voice's name that opens
 // the Voice window: speed, voices and language in one place.
 import {createPortal} from 'react-dom'
-import {useCallback, useContext, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type MouseEvent, type PointerEvent, type RefObject, type CSSProperties} from 'react'
+import {useCallback, useContext, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type KeyboardEvent, type MouseEvent, type PointerEvent, type RefObject, type CSSProperties, type ReactNode} from 'react'
 import type {Scene} from './Shell'
 import type {Bubble} from '../chat/useConversation'
 import type {StoredWord} from '../chat/stored-known'
@@ -27,7 +27,9 @@ import {Tooltip, useHover} from './tips'
 import {BotAlerts} from './BotAlerts'
 import {Turns} from './Turns'
 import {useLocalDay} from './useLocalDay'
-import type {ToolUse} from '../chat/turns'
+import {turns, type ToolUse} from '../chat/turns'
+import {useMuted, useMuteNotes} from '../chat/mute'
+import {useNotifyPermission} from '../chat/notify'
 
 // A gate scene passes no bubbles: one empty list, so Library's items are read once there too.
 const NONE: Bubble[] = []
@@ -210,6 +212,15 @@ export function Details({scene, name, between, onRename, onClose, covered, onGea
     if (e.key === 'ArrowUp' && at === 0) field.current?.focus()
     else all[Math.max(0, Math.min(all.length - 1, at + (e.key === 'ArrowDown' ? 1 : -1)))]?.focus()
   }
+  // The live page only: it saves prefs. `notify` is Settings' switch for every bot.
+  const alerts = !!scene.onPref && !!active
+  const notify = scene.prefs?.notify ?? true
+  // A choice of alerts this browser did not keep opens More, for this page only: the rail's menu sends the person to the
+  // Notifications card for the reason (TileMenu.tsx), and its Try again is there.
+  const unkept = useMuteNotes().some((n) => n.item === active) && alerts
+  useEffect(() => {
+    if (unkept) setMore(true, false)
+  }, [active, unkept])
   return (
     <aside className="details" aria-label="Conversation details" inert={!scene.panelOpen || covered}>
       {/* Replace the message, keeping its live region, so identical results can be announced again. */}
@@ -437,37 +448,101 @@ export function Details({scene, name, between, onRename, onClose, covered, onGea
                 <VoicePick voice={scene.voice.voice} open={scene.overlay === 'voice-picker' || scene.overlay === 'language-picker'} />
               </Section>
             )}
-            {/* The live page only (it saves prefs; a gate scene keeps the captured cards). */}
-            {scene.onPref && active && <BotAlerts id={active} notify={scene.prefs?.notify ?? true} />}
-            {(() => {
-              // The pull requests, issues and commits the bot linked here, newest first; none, no card (a gate scene passes no bubbles).
-              const work = openWork(bubbles)
-              if (work.length === 0) return null
-              // Past five, the rest fold behind a last row: "Show N more", and "Show less" once open.
-              const all = !!allWork[active]
-              const shown = all ? work : work.slice(0, 5)
-              return (
-                <Section title="Open work">
-                  {shown.map((w) => (
-                    <Row key={w.key} icon={<Icon d={w.kind === 'commit' ? 'M1.5 8h4M10.5 8h4M5.5 8a2.5 2.5 0 1 0 5 0a2.5 2.5 0 1 0-5 0' : 'M4.5 3v10M11.5 9v4M4.5 3a1.5 1.5 0 1 1 0 .01M11.5 9V6a2 2 0 0 0-2-2H7'} />} label={w.label} href={w.href} after={<ShowIn name={w.label} bubble={w.bubble} />} />
-                  ))}
-                  {work.length > 5 && (
-                    <li>
-                      <button className="row work-more" aria-expanded={all} onClick={() => setAllWork((m) => ({...m, [active]: !all}))}>
-                        <span className="row-label">
-                          <span>{all ? 'Show less' : `Show ${work.length - 5} more`}</span>
-                        </span>
-                      </button>
-                    </li>
-                  )}
-                </Section>
-              )
-            })()}
-            <Turns bubbles={bubbles} tools={tools} working={working} />
+            {/* Our own cards, folded together. A gate scene has none of them, so it has no line. */}
+            <More id={active} alerts={alerts} notify={notify} any={() => alerts || openWork(bubbles).length > 0 || turns(bubbles, tools, undefined, working, 0).total > 0}>
+              {() => (
+                <>
+                  {/* The live page only (it saves prefs; a gate scene keeps the captured cards). */}
+                  {alerts && <BotAlerts id={active} notify={notify} />}
+                  {(() => {
+                    // The pull requests, issues and commits the bot linked here, newest first; none, no card (a gate scene passes no bubbles).
+                    const work = openWork(bubbles)
+                    if (work.length === 0) return null
+                    // Past five, the rest fold behind a last row: "Show N more", and "Show less" once open.
+                    const all = !!allWork[active]
+                    const shown = all ? work : work.slice(0, 5)
+                    return (
+                      <Section title="Open work">
+                        {shown.map((w) => (
+                          <Row key={w.key} icon={<Icon d={w.kind === 'commit' ? 'M1.5 8h4M10.5 8h4M5.5 8a2.5 2.5 0 1 0 5 0a2.5 2.5 0 1 0-5 0' : 'M4.5 3v10M11.5 9v4M4.5 3a1.5 1.5 0 1 1 0 .01M11.5 9V6a2 2 0 0 0-2-2H7'} />} label={w.label} href={w.href} after={<ShowIn name={w.label} bubble={w.bubble} />} />
+                        ))}
+                        {work.length > 5 && (
+                          <li>
+                            <button className="row work-more" aria-expanded={all} onClick={() => setAllWork((m) => ({...m, [active]: !all}))}>
+                              <span className="row-label">
+                                <span>{all ? 'Show less' : `Show ${work.length - 5} more`}</span>
+                              </span>
+                            </button>
+                          </li>
+                        )}
+                      </Section>
+                    )
+                  })()}
+                  <Turns bubbles={bubbles} tools={tools} working={working} />
+                </>
+              )}
+            </More>
           </div>
         )}
       </div>
     </aside>
+  )
+}
+
+// More: whether the line stands open, one choice for every bot, kept in this browser. A browser that keeps nothing
+// holds it for the page's life.
+const MORE_KEY = 'barkbot.panelMore'
+let moreNow: boolean | undefined
+const moreTold = new Set<() => void>()
+const moreOpen = (): boolean => {
+  if (moreNow === undefined) {
+    try {
+      moreNow = window.localStorage.getItem(MORE_KEY) === 'open'
+    } catch {
+      moreNow = false
+    }
+  }
+  return moreNow
+}
+const hearMore = (f: () => void) => {
+  moreTold.add(f)
+  return () => void moreTold.delete(f)
+}
+function setMore(open: boolean, keep: boolean) {
+  moreNow = open
+  if (keep) {
+    try {
+      window.localStorage.setItem(MORE_KEY, open ? 'open' : 'closed')
+    } catch {}
+  }
+  moreTold.forEach((f) => f())
+}
+
+// The line over our own cards (the real app has none of them): closed until it is pressed, and nothing at all with no
+// card under it. Closed, it says when this bot's notifications are off, or a person would wonder why nothing is heard.
+function More({id, alerts, notify, any, children}: {id: string; alerts: boolean; notify: boolean; any: () => boolean; children: () => ReactNode}) {
+  const open = useSyncExternalStore(hearMore, moreOpen, () => false)
+  const [perm] = useNotifyPermission()
+  const muted = useMuted().includes(id)
+  if (!any()) return null
+  const quiet = open || !alerts ? null : !notify || muted ? 'Notifications off' : perm === 'denied' ? 'Notifications blocked' : null
+  return (
+    <>
+      <ul className="card">
+        <li>
+          <button className="row more-row" aria-expanded={open} onClick={() => setMore(!open, true)}>
+            <span className="row-label">
+              <span>More</span>
+              {quiet && <span className="more-quiet">{quiet}</span>}
+            </span>
+            <span className="row-chevron">
+              <Icon d="M4 6l4 4 4-4" />
+            </span>
+          </button>
+        </li>
+      </ul>
+      {open && children()}
+    </>
   )
 }
 

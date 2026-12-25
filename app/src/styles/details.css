@@ -81,6 +81,12 @@ a.row { color: inherit; text-decoration: none; }
 .row.turn { height: auto; padding: 7px 12px; }
 .row.turn .row-label > * { display: block; overflow: hidden; text-overflow: ellipsis; }
 .turn-words, .turn-tools { color: var(--ink-66); }
+/* More, the line over our own cards (Details.tsx More; the real app has neither). Its quiet words stand at the row's right,
+   and under More where the panel is too narrow for both (208 at 720): never cut. */
+.more-row { height: auto; min-height: 36px; padding-block: 8px; }
+.more-row > .row-label { display: flex; flex-wrap: wrap; justify-content: space-between; column-gap: 10px; }
+.more-quiet { color: var(--ink-66); }
+.more-row[aria-expanded='true'] .icon { transform: rotate(180deg); }
 .computer-text > span { display: block; }
 .computer { width: 100%; height: 52px; display: flex; align-items: center; justify-content: space-between; padding: 0 8px; border-radius: 8px; text-align: left; }
 .computer-text { flex: 1; display: flex; flex-direction: column; }
