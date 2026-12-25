@@ -118,7 +118,10 @@ type OfPage = Pick<Out, 'page' | 'at' | 'beat' | 'was'> & Pick<Own, 'left'>
 const lately = (o: OfPage) => o.page !== GONE && !o.left && Math.abs(Date.now() - (o.beat ?? o.at)) < OLD_MS
 const GONE = 'gone'
 const ownLeft = (left: true | undefined) => { for (const o of rows()) if (o.page === page) keep({...o, left}) } // undefined: the page is shown again as it was
-const leaving = () => { ownLeft(true); for (const {out} of here.values()) if (out.page === page) write({...out, page: GONE, was: page}) || write({...out, page: GONE}) }
+// Written on in the viewer's box, or emptied there: its row is gone for good, and is not written again as the page goes.
+const over = new Set<string>()
+export const wroteOn = (o: Out) => { over.add(o.id); erase(o) }
+const leaving = () => { ownLeft(true); for (const {out} of here.values()) if (out.page === page && !(over.has(out.id) && !storedOne(out))) write({...out, page: GONE, was: page}) || write({...out, page: GONE}) }
 export async function pagesOpen(): Promise<(o: OfPage) => boolean> {
   thisPage() // asked for first, so a refusal is known here
   try {
@@ -183,7 +186,7 @@ function write(o: Out): boolean {
   return all.some(set) || (lighten() && set(all.at(-1)!))
 }
 /** Its row goes from the storage; this page has the message still, if it had it. */
-export function erase(o: Out) {
+function erase(o: Out) {
   try {
     window.localStorage.removeItem(keyOf(o))
   } catch {}

@@ -1013,7 +1013,8 @@ function Home({opened, openBox, onReturn, chat, described, previews, previewTime
     keptAbout.current = null
     if (!its) return f()
     // Without locks a page that was quiet can lose it to another tab: then it is that tab's.
-    const mine = (outbox.storedOne(its)?.page ?? its.page) === its.page, both = room(JSON.stringify(its).length + 1000)
+    // One this page marked as it was left (`was`), and was then shown again, is its own still.
+    const row = outbox.storedOne(its), mine = !row || (row.was ?? row.page) === its.page, both = room(JSON.stringify(its).length + 1000)
     if (mine && !both) outbox.drop(its)
     else outbox.letGo(its.id)
     const got = f()
@@ -1022,7 +1023,7 @@ function Home({opened, openBox, onReturn, chat, described, previews, previewTime
   }
   /** The rows of those that came back go, if they stand there still: what is written there now is kept, or it is empty. In doubt one stays, and is said twice. */
   const cameGo = (line?: string) => {
-    for (const {out} of cameAbout.current) if (outbox.find(out.id)?.out === out && out.state === 'box' && out.apart && (line === undefined || outbox.mayHaveGone(line) || !(outbox.doubtful(out) || outbox.mayHaveGone(out.line)))) outbox.erase(out)
+    for (const {out} of cameAbout.current) if (outbox.find(out.id)?.out === out && out.state === 'box' && out.apart && (line === undefined || outbox.mayHaveGone(line) || !(outbox.doubtful(out) || outbox.mayHaveGone(out.line)))) outbox.wroteOn(out)
   }
   const aboutHolds = (text: string, said: string | undefined, id: string, called: string, message: string) => {
     const came = cameAbout.current

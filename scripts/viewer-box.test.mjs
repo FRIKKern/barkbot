@@ -162,3 +162,26 @@ test('a letter more is as few writes as in the bot\'s own box, and none to the s
 test('no locks (plain http from another machine): loaded again, the words are there once', async () => {
   for (const how of [true, 'refused']) { reset(); W.nolocks = how; let me = await start(D); await me.look(['north']); await me.ask(Q); me = await me.again(); has(me, [D, Q], [P], me.box.line); }
 });
+for (const how of ['refuse', 'lost']) test(`no locks, ${how === 'lost' ? 'no answer' : 'refused'}: written on, only the longer words are there after a load, and no picture is asked for; emptied, nothing is`, async () => {
+  for (const locks of [true, 'refused']) for (const now of [MORE, '']) {
+    reset(); W.nolocks = locks; let me = await start(D);
+    await me.look(['north']); await me.ask(Q); server.next = [how]; await me.send(); await me.ask(now);
+    for (let i = 0; i < 2; i++) { me = await me.again(); has(me, now ? [D, MORE] : [D], now ? [P] : [], me.box.line); assert.doesNotMatch(me.box.line ?? '', /add again/); }
+    if (now) assert.match(me.box.line ?? '', how === 'lost' ? MAY : REFUSED);
+  }
+});
+test('no locks: the page is left and shown again by the browser\'s back, and then sent, emptied or written on: the older words do not come back', async () => {
+  for (const locks of [true, 'refused']) for (const then of ['sent', 'emptied', 'written on']) {
+    reset(); W.nolocks = locks; let me = await start(D); await me.look(['north']); await me.ask(Q);
+    me.t.fire('pagehide', {persisted: true}); await me.rest(5); me.t.fire('pageshow', {persisted: true}); await me.rest(5);
+    if (then === 'sent') { await me.send(); assert.equal(server.ran.length, 1); } else await me.ask(then === 'emptied' ? '' : MORE);
+    me = await me.again(); has(me, then === 'written on' ? [D, MORE] : [D], then === 'written on' ? [P] : [], me.box.line);
+  }
+});
+test('no locks: refused while the browser had no room for it, and there is room again as the page goes: the words are there after a load', async () => {
+  for (const locks of [true, 'refused']) {
+    reset(); W.nolocks = locks; let me = await start(D); await me.look(['north']); await me.ask(Q);
+    W.quota = () => true; server.next = ['refuse']; await me.send(); assert.deepEqual(outs(), []); W.quota = () => false;
+    me = await me.again(); assert.deepEqual(lines(me.box), [D, Q].sort());
+  }
+});
