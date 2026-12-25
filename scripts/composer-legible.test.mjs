@@ -220,3 +220,67 @@ test('A sent file on a phone takes the room its message\'s actions leave, and th
   const action = rules(transcript).find(([s, d]) => s === '.msg-action' && d.width)?.[1].width;
   assert.ok(2 * parseFloat(action) + 2 + 6 <= 64, `two actions of ${action}, 2 apart and 6 from the card, have their room`);
 });
+
+// ── Rows of words beside a button or a switch, in a small window ──
+/** What a stylesheet says of a selector in a window this wide: every rule outside @media, and those whose max-width reaches it. */
+const inWidth = (file, selector, width) => Object.assign({}, ...rules(css(file), (m) => /max-width/.test(m) && width <= parseFloat(/max-width: ([\d.]+)px/.exec(m)[1])).filter(([s]) => s.split(/,(?![^(]*\))/).map((x) => x.trim()).includes(selector)).map(([, d]) => d));
+
+test('Connect apps: one app to a row where two leave no room for a name, and the longest name is whole or on two lines', () => {
+  const cols = (w) => /repeat\(2,/.test(inWidth('views.css', '.ca-grid', w)['grid-template-columns']) ? 2 : 1;
+  assert.deepEqual([320, 390, 600, 700, 720, 1040].map(cols), [1, 1, 1, 1, 2, 2]);
+  // Picture 40, 10, the name, 12, Connect 96.9, and 12 at each end; the list goes 12 past the page's side on both.
+  const room = (w) => { const side = parseFloat(inWidth('views.css', '.ca-body', w)['padding-inline'] ?? '32'), page = Math.min(900, w - 32) - 2 - 2 * side + 24; return (cols(w) === 2 ? (page - 8) / 2 : page) - 24 - 50 - 12 - 96.9; };
+  const LONGEST = 104, WORD = 67; // Google Calendar; Reminders, the longest that has no space (13/18 at 500, in our font)
+  for (const w of [390, 480, 600, 700, 701, 720]) assert.ok(room(w) >= LONGEST, `${w}: ${room(w).toFixed(1)} for the name`);
+  for (const w of [320, 359, 360]) {
+    assert.ok(room(w) >= WORD, `${w}: ${room(w).toFixed(1)} for a word`);
+    for (const name of ['.ca-name > span > span', '.ca-open-mac .ca-name > span:not(.ca-desc)']) assert.equal(inWidth('views.css', name, w)['white-space'], 'normal', `${w}: ${name}`);
+  }
+});
+
+test('Connect apps on a phone: the search has the row to itself and its words are whole; Your plugins is never laid over the title', () => {
+  const at = (selector, w) => inWidth('views.css', selector, w);
+  assert.deepEqual([at('.ca-search', 390).flex, at('.ca-search-row', 390)['flex-wrap'], at('.ca-search-row', 390).height], ['1 0 100%', 'wrap', 'auto']);
+  assert.deepEqual([at('.ca-search', 720).flex, at('.ca-search-row', 720).height, at('.ca-search', 390).height, at('.ca-templates', 390).height], ['1', '32px', '32px', '32px'], 'as captured from 600 up');
+  // "Search across apps and skills" is 200.5 in our font; 41 goes to the edges, the glass and what is round them.
+  for (const w of [320, 360, 390]) { const side = parseFloat(at('.ca-body', w)['padding-inline'] ?? '32'); assert.ok(w - 34 - 2 * side - 41 >= 200.5, `${w}: ${w - 75 - 2 * side}`); }
+  assert.deepEqual([at('.ca-plugins-wrap', 390).position, at('.ca-title', 390)['flex-wrap'], at('.ca-title', 390).height], ['static', 'wrap', 'auto']);
+  assert.equal(at('.ca-plugins-wrap', 720).position, 'absolute');
+  assert.equal(at('.ca-templates-menu', 320)['max-width'], '100%', 'the list of templates stays in the window');
+});
+
+test('every row with a switch: the words keep clear of it, take the lines they need, and the row grows', () => {
+  // The rows a switch stands in, read off the components, so a new one is asked for here.
+  const from = (file) => readFileSync(new URL(`../app/src/components/${file}`, import.meta.url), 'utf8');
+  assert.match(from('BotAlerts.tsx'), /<li className="pick">\s*<span className="pick-label">[^]*?className="set-switch"/);
+  assert.match(from('overlays/RailBots.tsx'), /<div className="set-row">\s*<div className="set-label">\s*<Face[^]*?<span>\{b\.name\}<\/span>[^]*?className="set-switch"/);
+  const rows = { '.pick:has(> .set-switch)': ['details.css', 30], '.set-row': ['settings.css', 48], '.set-row.short': ['settings.css', 40], '.set-drow': ['settings.css', 58], '.set-prow': ['settings.css', 56] };
+  for (const [row, [file, tall]] of Object.entries(rows)) for (const w of [320, 720, 1040]) {
+    const own = inWidth(file, row, w), d = row === '.set-row.short' ? { ...inWidth(file, '.set-row', w), ...own } : own;
+    assert.ok([undefined, 'auto'].includes(d.height) && parseFloat(d['min-height']) === tall, `${row} at ${w}: one line is ${tall}, and it may grow (${d.height}, ${d['min-height']})`);
+    assert.ok(parseFloat(d.gap) >= 12, `${row} at ${w}: gap ${d.gap}`);
+    // One line of 18, or the switch's 20, inside the row's own room above and below: no taller than it was.
+    const pad = parseFloat(d['padding-block'] ?? d.padding);
+    assert.ok(pad > 0 && 20 + 2 * pad <= tall, `${row}: ${pad} over and under`);
+  }
+  const label = inWidth('details.css', '.pick:has(> .set-switch) > .pick-label', 720);
+  assert.deepEqual([label['white-space'], label.overflow], ['normal', 'visible']);
+  const name = says(".set-label:has(> [class*='face']) > span:last-child");
+  assert.deepEqual([name['min-width'], name['overflow-wrap']], ['0', 'anywhere'], 'a bot\'s name with no space breaks before the switch');
+});
+
+test('Settings: Add rule and Copy keep their words on a line, and what is beside them takes more', () => {
+  const rule = says('.set-rule > div', true), head = says('.set-rule-head', true), line = says('.set-rule p', true);
+  assert.deepEqual([rule.height, rule['min-height'], rule.gap, head.height, head['min-height'], line.height, line['min-height']], [undefined, '34px', '12px', undefined, '16px', undefined, '16px'], 'one line stands as captured: 16, 2 and 16 are 34');
+  assert.equal(says('.set-rule > div > div:last-child').flex, 'none');
+  assert.equal(says('.set-device-hint button').flex, 'none');
+});
+
+test('Settings on a phone 360 wide: Small, Default and Large stand on one line, their words as large as before', () => {
+  const at = (w) => { const pill = { padding: '0 12px', ...inWidth('settings.css', '.set-sizes .pill', w) }; return { gap: parseFloat(inWidth('settings.css', '.set-sizes', w).gap), side: parseFloat(pill.padding.split(' ')[1]), size: pill['font-size'] }; };
+  // The words are 34.2, 45.3 and 35.7 in our font; a phone's card leaves its width less 183.
+  for (const w of [360, 375, 390, 430]) { const { gap, side } = at(w), need = 34.2 + 45.3 + 35.7 + 6 * side + 2 * gap; assert.ok(need <= w - 183, `${w}: ${need.toFixed(1)} in ${w - 183}`); }
+  for (const w of [360, 390, 1040]) assert.equal(at(w).size, '13px');
+  assert.deepEqual([at(390), at(1040)].map(({ gap, side }) => [gap, side]), [[6, 12], [6, 12]], 'and from 390 as before');
+  assert.match(css('overlays.css'), /\.pill \{ height: 32px; padding: 0 12px;/);
+});

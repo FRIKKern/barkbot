@@ -92,6 +92,21 @@
    width; a longer label (Location's Open settings) widens it. */
 .ca-connect > span { display: flex; justify-content: center; min-width: 74.9px; }
 .ca-connect > span > span { display: flex; align-items: center; }
+/* Side by side a name needs 104 (Google Calendar) beside its picture and Connect: under 700 two columns have less, and on a phone
+   they had none. So one app to a row there (ours, not recorded). */
+@media (max-width: 700px) { .ca-grid { grid-template-columns: minmax(0, 1fr); } }
+/* A phone (under 600, phone.css): the search has a row of its own, so its words are read whole, with Bot templates under it; Your plugins
+   goes under the title where it has no room beside it; and a name takes two lines before it is shortened. */
+@media (max-width: 599.98px) {
+  .ca-title { height: auto; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; }
+  .ca-plugins-wrap { position: static; margin: -2px 0 -2px -4px; }
+  .ca-search-row { height: auto; flex-wrap: wrap; }
+  .ca-search { flex: 1 0 100%; height: 32px; }
+  .ca-templates { height: 32px; }
+  .ca-templates-menu { max-width: 100%; }
+  .ca-name > span > span, .ca-open-mac .ca-name > span:not(.ca-desc) { white-space: normal; }
+}
+@media (max-width: 359.98px) { .ca-body { padding-inline: 20px; } }
 
 /* ── Avatar editor: under the avatar, centred on it ── */
 /* --at: 6 under the avatar, wherever the panel is scrolled to, and higher in a low window (Views.tsx). */

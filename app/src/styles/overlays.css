@@ -56,6 +56,9 @@
 /* With no room to the right (submenu.ts) it lies on the account menu's rows, of its own ground: the preview card's edge and
    shade (base.css) part the two. Light has them always (light.css). */
 .support-menu[data-over] { z-index: 1; box-shadow: inset 0 0 0 1px var(--wash-10), 0 0 0 1px var(--wash-10), 0 10px 20px -3px rgb(0 0 0 / 0.45), 0 4px 6px -4px rgb(0 0 0 / 0.45); }
+/* In a small window the account menu lies on the conversation's cards, of its own ground (31 on 31, 1:1), so there it and Support have the
+   + menu's edge in dark too. On 1.11.1 neither was recorded; the older captures end before any menu's shade has come. */
+@media (max-width: 791.98px) { .account-menu, .support-menu { box-shadow: inset 0 0 0 1px var(--wash-10), 0 0 0 1px var(--wash-10), 0 10px 20px -3px rgb(0 0 0 / 0.45), 0 4px 6px -4px rgb(0 0 0 / 0.45); } }
 /* Forced colours drop the shadows. */
 @media (forced-colors: active) { .support-menu[data-over] { outline: 1px solid CanvasText; } }
 

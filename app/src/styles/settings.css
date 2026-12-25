@@ -74,12 +74,13 @@
 .set-copy .icon { width: 14px; height: 14px; }
 .set-actions { display: flex; gap: 8px; }
 .set-actions .pill { box-shadow: var(--wash-04) 0 0 0 0.5px inset; }
-/* The words keep 12 clear of the control: on a phone a long label takes two lines, never the switch's place. */
-.set-row { height: 48px; padding: 0 14px; display: flex; align-items: center; justify-content: space-between; gap: 12px; }
-.set-row.short { height: 40px; }
+/* The words keep 12 clear of the control: on a phone a long label takes the lines it needs, never the switch's place, and the row grows with it. */
+.set-row { min-height: 48px; padding: 6px 14px; display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.set-row.short { min-height: 40px; padding-block: 2px; }
 .set-row > div { display: flex; align-items: center; }
 .set-label { min-height: 20px; display: flex; align-items: center; gap: 6px; }
 .set-label:has(> [class*='face']) { gap: 10px; } /* Bots in the rail: a face leans out of its square, so the name stands as far off as a row's words from its icon */
+.set-label:has(> [class*='face']) > span:last-child { min-width: 0; overflow-wrap: anywhere; } /* a bot's name is a person's own: a long word breaks */
 .set-label > span:first-child { display: block; line-height: 18px; letter-spacing: 0.195px; }
 .set-label > span:first-child bdi { letter-spacing: 0.195px; }
 .set-select { height: 28px; display: flex; align-items: center; gap: 4px; padding: 0 5px 0 7px; border: 1px solid var(--wash-04); border-radius: 10px; letter-spacing: -0.08px; }
@@ -141,14 +142,15 @@
 .set-device.with-hint, .set-device.with-hint > div { height: auto; }
 .set-device-hint { margin-top: 6px; display: flex; align-items: center; gap: 8px; color: var(--ink-66); line-height: 18px; letter-spacing: 0.195px; }
 .set-device-hint code { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12px; }
-.set-device-hint button { height: 24px; padding: 0 8px; border-radius: 9999px; background: var(--wash-04); font-size: 12px; line-height: 16px; letter-spacing: 0.12px; }
+.set-device-hint button { flex: none; height: 24px; padding: 0 8px; border-radius: 9999px; background: var(--wash-04); font-size: 12px; line-height: 16px; letter-spacing: 0.12px; }
 .set-danger { height: 30px; padding: 0 12px; border-radius: 9999px; background: rgb(207 43 53); line-height: 18px; letter-spacing: 0.195px; }
 .set-danger > span { display: block; }
 .set-rules { display: flex; flex-direction: column; gap: 24px; }
-.set-rule > div { height: 34px; padding-left: 14px; display: flex; align-items: flex-end; justify-content: space-between; }
-.set-rule-head { height: 16px; display: flex; align-items: center; gap: 6px; }
+.set-rule > div { min-height: 34px; padding-left: 14px; display: flex; align-items: flex-end; justify-content: space-between; gap: 12px; }
+.set-rule > div > div:last-child { flex: none; } /* Add rule keeps its line; the words beside it take two on a phone */
+.set-rule-head { min-height: 16px; display: flex; align-items: center; gap: 6px; }
 .set-rule h3 { margin: 0; font-size: 12px; font-weight: 425; line-height: 16px; letter-spacing: 0.12px; color: var(--ink-66); }
-.set-rule p { margin: 2px 0 0; height: 16px; display: flex; align-items: center; color: var(--ink-54); font-size: 12px; line-height: 16px; letter-spacing: 0.12px; }
+.set-rule p { margin: 2px 0 0; min-height: 16px; display: flex; align-items: center; color: var(--ink-54); font-size: 12px; line-height: 16px; letter-spacing: 0.12px; }
 .set-add { height: 24px; padding: 0 8px; border-radius: 9999px; background: var(--wash-04); font-size: 12px; line-height: 16px; letter-spacing: 0.12px; }
 .set-add > span { display: block; }
 .set-uptodate { display: block; color: var(--ink-66); line-height: 18px; letter-spacing: 0.195px; overflow-wrap: anywhere; }
@@ -183,6 +185,8 @@
 .set-sizes { display: flex; gap: 6px; }
 .set-sizes .pill { height: 28px; font-size: 13px; line-height: 18px; }
 .set-sizes .pill[aria-checked='true'] { background: var(--ink); color: var(--bg); }
+/* The three need 199 side by side; a phone 360 wide has 177, so there they stand closer, their words as large as before. */
+@media (max-width: 389.98px) { .set-sizes { gap: 4px; } .set-sizes .pill { padding: 0 8px; } }
 /* A phone (under 600, phone.css): at 390 a card has 207 for a row, less than these need side by side. The account's
    buttons go under the person, Text size's and the Microphone's controls under their label, and the lists of Execution
    on this computer and Approvals, and the buttons of the Computer, Permissions and Updates pages, under their words. */

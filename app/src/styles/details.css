@@ -133,6 +133,8 @@ a.row { color: inherit; text-decoration: none; }
 /* Reduced motion: one still frame of the same stagger (each z held at its own delay), nothing moves. */
 @media (prefers-reduced-motion: reduce) { .sleeper-face, .sleeper-z { animation-play-state: paused; } }
 .pick { height: 30px; display: flex; align-items: center; justify-content: space-between; padding: 0 3px 0 8px; font-size: 13px; line-height: 18px; letter-spacing: 0.195px; }
+.pick:has(> .set-switch) { height: auto; min-height: 30px; padding-block: 5px; gap: 12px; } /* a switch: its words keep 12 from it and take a line more, as Settings' rows; one line is 30 as Voice */
+.pick:has(> .set-switch) > .pick-label { overflow: visible; white-space: normal; }
 .pick-value { height: 24px; display: flex; align-items: center; gap: 4px; padding: 0 4px 0 6px; border-radius: 8px; border: 1px solid var(--wash-04); letter-spacing: -0.08px; }
 .pick-value .icon { width: 10px; height: 10px; stroke-width: 1.7; color: var(--ink-64); }
 /* 1.2.3: the chevron is full ink while its picker is open (i 230, oracle-voice-picker; i 244, -language-picker). */
