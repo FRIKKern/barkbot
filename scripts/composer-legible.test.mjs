@@ -185,6 +185,41 @@ test('Settings: Copy email address takes a press of 24 at least round the 20 dra
   assert.ok(pad <= parseFloat(says('.set-email').gap), 'the address stands further away than the press goes');
 });
 
+test('small words and switches take a press of 24 at least, and look as before', () => {
+  for (const [file, selector, press, high] of [
+    ['views.css', '.ca-viewall', '.ca-viewall::after', 20], ['views.css', '.avatar-reset', '.avatar-reset::after', 22], ['views.css', '.ca-elsewhere', '.ca-elsewhere::after', null],
+    ['settings.css', '.set-switch', '.set-switch::after', 20], ['voice.css', '.slider-track', '.slider-track::before', 20],
+    ['transcript.css', '.chat-retry', '.chat-retry:not(.kept-again)::after', null], ['composer.css', '.composer-undo button', '.composer-undo button::after', null],
+  ]) {
+    const one = (s) => Object.assign({}, ...rules(css(file)).filter(([h]) => h.split(', ').includes(s)).map(([, d]) => d)), drawn = one(selector), round = one(press);
+    if (high) assert.equal(drawn.height, `${high}px`, `${selector} is drawn as before`);
+    assert.deepEqual([drawn.position, round.position, round.content], ['relative', 'absolute', "''"], selector);
+    const tall = (high ?? 18) - 2 * parseFloat(round.inset);
+    assert.ok(tall >= 24, `${selector}: a press of ${tall}`);
+  }
+  // Undo's line cuts what goes outside it: the press stays in the room it has there.
+  assert.ok(parseFloat(block(composer, '.composer-undo').padding) >= -parseFloat(block(composer, '.composer-undo button::after').inset));
+});
+
+test("the line under Mark up's bar stays 16 inside the window whatever its length", () => {
+  const said = block(css('viewer.css'), '.markup-said');
+  assert.deepEqual([said.left, said.transform, said.width, said['max-width'], said['overflow-wrap']], ['50%', 'translateX(-50%)', 'max-content', 'calc(100% - 32px)', 'anywhere']); // without max-content it would be half the window wide
+  assert.equal(said['white-space'], undefined, 'it may take another line');
+});
+
+test("a window is no higher than the screen that is seen: a phone's toolbars take of 100vh", () => {
+  for (const [file, selector] of [['overlays.css', '.dialog'], ['overlays.css', '.shortcuts'], ['views.css', '.view'], ['mobile.css', '.mobile']]) assert.equal(block(css(file), selector)['max-height'], 'calc(100dvh - 32px)', selector);
+  assert.match(block(css('voice.css'), '.voice-picker')['--foot'], /100dvh/);
+});
+
+test('a phone, which has no Command+F, opens Find from the panel: beside the gear, where Library has Search, and nowhere wider', () => {
+  const at = (w) => inWidth('phone.css', '.close.convo-find', w);
+  assert.deepEqual([320, 390, 599].map((w) => [at(w).display, at(w).left, at(w).right]), Array(3).fill(['grid', block(css('library.css'), '.close.lib-search').left, 'auto']));
+  assert.ok(rules(css('phone.css')).some(([s, d]) => s.split(', ').includes('.close.convo-find') && d.display === 'none'), 'from 600 up it is not drawn');
+  const tsx = readFileSync(new URL('../app/src/components/Details.tsx', import.meta.url), 'utf8');
+  assert.match(tsx, /className="close convo-find"\s+aria-label="Find in conversation"\s+onClick=\{\(\) => \{\s+onClose\?\.\(\)\s+window\.dispatchEvent\(new Event\(FIND_EVENT\)\)/, 'the sheet goes first');
+});
+
 test('the message box is 44 tall on a screen of one pixel to a point and of two, whatever its edge is drawn as', () => {
   const at = (media) => Object.assign({}, ...rules(composer, media).filter(([s]) => s === '.composer').map(([, d]) => d));
   const one = at(() => false), two = at((m) => /min-resolution: 2dppx/.test(m));
@@ -263,6 +298,7 @@ test('Connect apps on a phone: the first app is met above the middle, the filter
     return head + over + 24 + (twoLines ? 2 + 24 : 0) + under + px(at('.ca-tools', w)['margin-top']) + 32 + 8 + 32 + px(at('.ca-tools', w).gap)
       + lines * 28 + (lines - 1) * gap + px(at('.ca-sections', w)['margin-top'] ?? at('.ca-sections', w).margin) + 34 + px(at('.ca-grid', w)['margin-top']);
   };
+  assert.ok(top(390) <= 292, `390: ${top(390)}, and it was 285 before the answers got their air`);
   assert.ok(top(390) <= 666 / 2, `390: the first app is ${top(390)} down of 666`);
   assert.ok(top(320) <= 350, `320: ${top(320)}`);
   assert.equal(at('.connect-apps .ca-head', 390).display, 'none');
@@ -287,7 +323,11 @@ test('Connect apps on a phone: Your plugins, More and View all answer under what
     assert.equal(at('.ca-note-view', w)['clip-path'], 'inset(50%)', 'the title row\'s own is not seen as well');
     for (const holder of ['.ca-title', '.ca-cats', '.ca-sec-head']) assert.match(at(holder, w).position ?? '', /relative|sticky/, holder);
     assert.equal(at('.ca-note', w).position, 'absolute', 'nothing moves for it');
-    assert.ok(parseFloat(at('.ca-title', w).padding.split(' ')[2]) >= 14 && parseFloat(at('.ca-sections', w)['margin-top']) + 7 >= 16, 'a line of 13 has its room');
+    // Air over and under a line of 13. Your plugins goes 2 into the title's foot; a section's title has 7 over it.
+    const foot = parseFloat(at('.ca-title', w).padding.split(' ')[2]) - 2, up = parseFloat(at('.ca-note-near', w).bottom);
+    assert.ok(up >= 2 && foot - up - 13 >= 3, `Your plugins: ${foot - up - 13} over the line, ${up} under it`);
+    const down = parseFloat(/100% \+ (\d+)px/.exec(at('.ca-cats > .ca-note-near', w).top)[1]), room = parseFloat(at('.ca-sections', w)['margin-top']) + 7;
+    assert.ok(down >= 4 && room - down - 13 >= 4, `More: ${down} over the line, ${room - down - 13} under it`);
   }
 });
 

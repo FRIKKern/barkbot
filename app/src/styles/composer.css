@@ -28,7 +28,9 @@
 .composer-quiet:not(:empty) { padding: 5px 10px; border-radius: 9px; background: var(--bg); --ground: var(--bg); font-size: 13px; line-height: 18px; text-align: center; color: var(--ink-66); }
 .composer-quiet:empty { min-height: 0; animation: none; /* nothing to scroll, and an animation of scroll() never ends */ }
 .composer-undo { flex-shrink: 0; margin: 0 -5px; padding: 5px; /* room for its button's ring */ font-size: 13px; line-height: 18px; color: var(--ink-66); }
-.composer-undo button { pointer-events: auto; font: inherit; color: var(--ink); background: none; border: 0; padding: 0 4px; text-decoration: underline; cursor: pointer; }
+.composer-undo button { pointer-events: auto; font: inherit; color: var(--ink); background: none; border: 0; padding: 0 4px; text-decoration: underline; cursor: pointer; position: relative; }
+/* A press of 28 round the 18 of the word, in the room the line has for its ring. */
+.composer-undo button::after { content: ''; position: absolute; inset: -5px 0; }
 /* A long draft grows the box with its words (one line keeps it 44: 8, the border counted, 28 and 8) up to
    about 40% of the window; past that Prompt scrolls, the caret kept in view. */
 /* One row: the + (28), the words, the mic, the voice button, 8 apart and 8 in from the box's own edge, its border
@@ -46,6 +48,9 @@
 .composer.waiting { height: auto; border-radius: 18px; padding: calc(8.5px - var(--edge)) calc(8px - var(--edge)); row-gap: 6px; grid-template-areas: 'list list list list' 'prompt prompt prompt prompt' 'act . mic send'; }
 .composer.waiting .prompt { margin: 0 4px; }
 .composer.waiting .round { margin-top: 3px; }
+/* However high the box, its buttons stand at its foot, 8 from the edge, as recorded on 1.0.3: in a box of 76 the send arrow's
+   middle is 22.5 over the foot (traces/2026-11-14-ask-leave.json, 721.5 of 744), as with a file waiting there and on 1.2.3. */
+.composer > .round { align-self: end; }
 .prompt p { margin: 0; }
 /* More than fit one row (a third file) wrap to a second row inside the box, never out of sight past its edge. */
 /* 4 in and 4 out again: it cuts what it holds, and the keyboard's ring needs the room. */

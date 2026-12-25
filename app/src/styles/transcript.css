@@ -247,7 +247,9 @@
 .chat-acts { display: inline-block; white-space: nowrap; }
 .chat-acts > .chat-retry:first-child { margin-left: 0; }
 .chat-acts > .chat-retry + .chat-retry { margin-left: 12px; }
-.chat-retry { margin-left: 8px; padding: 0; font-size: 13px; line-height: 18px; color: var(--ink); text-decoration: underline; }
+.chat-retry { position: relative; margin-left: 8px; padding: 0; font-size: 13px; line-height: 18px; color: var(--ink); text-decoration: underline; }
+/* A press of 26 round the 18 of the words; a Try again in a card has its own room (details.css .kept-again). */
+.chat-retry:not(.kept-again)::after { content: ''; position: absolute; inset: -4px 0; }
 /* Its ring at full ink: 2 px, over 3:1 on the page in both themes. Listen again's try under way keeps its words at full contrast (the line says it is trying). */
 .chat-retry:focus-visible { outline: 2px solid var(--ink-90); outline-offset: 2px; }
 /* Listen again's, a rename's and a description's Try again, while their try runs (chat/rename-again.ts). */

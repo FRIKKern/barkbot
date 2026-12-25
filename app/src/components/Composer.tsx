@@ -5,6 +5,7 @@
 import {useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type ReactNode} from 'react'
 import {Keys, Tooltip, useHover} from './tips'
 import {useBoxMoves} from './useBoxMoves'
+import {caretInSight} from './caretInSight'
 import {Attachments, type Picture, type Removed, type WaitingFile} from './Attachments'
 import {DropZone} from './DropZone'
 import {fileSize} from '../chat/useConversation'
@@ -1182,12 +1183,15 @@ export function Composer({placeholder, onSend, disabled, waits, wordsOnly, lost,
               // A box already holding four would refuse the file and lose the words: they go in as words.
               if (held.current >= MAX_ATTACHMENTS) {
                 document.execCommand('insertText', false, text)
+                caretInSight(e.currentTarget)
                 return setNote(PASTED_WORDS)
               }
               void add([new File([text], PASTED_NAME, {type: 'text/plain'})], true)
               return
             }
-            if (text) document.execCommand('insertText', false, text)
+            if (!text) return
+            document.execCommand('insertText', false, text)
+            caretInSight(e.currentTarget)
           }}
           onKeyDown={(e) => {
             plainPaste.current = (e.metaKey || e.ctrlKey) && e.shiftKey && !e.altKey && (e.code === 'KeyV' || e.key.toLowerCase() === 'v') ? performance.now() : null

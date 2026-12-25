@@ -225,11 +225,18 @@ async function bar(t, texts, given = {}) {
   const key = (k) => win.dispatchEvent(Object.assign(new Event('keydown', { cancelable: true }), { key: k, metaKey: true }));
   const settle = () => { for (let i = 0; i < 4; i++) v = draw(); };
   return {
-    shows, settle, open: () => { key('f'); v = draw(); }, type: (value) => { v('find-field').onChange({ target: { value } }); v = draw(); },
+    shows, settle, button: () => { win.dispatchEvent(new Event('barkbot:find')); v = draw(); }, open: () => { key('f'); v = draw(); }, type: (value) => { v('find-field').onChange({ target: { value } }); v = draw(); },
     enter: (shiftKey = false) => { v('find-field').onKeyDown({ key: 'Enter', shiftKey, nativeEvent: {}, preventDefault() {} }); settle(); },
     close: () => { v('find-close').onClick(); settle(); }, says: () => [v('find-field')?.value, v('find-count')?.children],
   };
 }
+test('Find opens with no key too, from the button a phone has in the panel, and searches as ever', async (t) => {
+  const b = await bar(t, ['an oak', 'no tree']);
+  assert.equal(b.says()[0], undefined, 'control: it is shut');
+  b.button(); b.type('oak'); b.settle();
+  assert.deepEqual([b.says(), b.shows], [['oak', '1 of 1'], ['an oak']]);
+});
+
 test('new words in Find never stand beside the count of the ones before, in any drawing', async (t) => {
   const b = await bar(t, ['Is oak hard?', 'Yes, an oak floor lasts. Pine is soft.']);
   b.open(); b.settle();

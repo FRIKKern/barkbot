@@ -168,6 +168,45 @@ test('drawn again on its way it goes on; another line on its way starts from whe
   assert.deepEqual([box.runs[0].playState, heights()[1]], ['idle', ['51px', '84px']]);
 });
 
+// The browser's own rules for an animation (Web Animations): one played anew waits for the next frame before it goes on, one given
+// the time it began does not.
+test('a page drawn in every frame, as while a fast answer comes, does not hold the box: it is there in its 300 ms', (t) => {
+  const { box, pass } = stand(t), moves = boxMoves();
+  let clock = 1000;
+  globalThis.document = { timeline: { get currentTime() { return clock; } } };
+  t.after(() => { delete globalThis.document; });
+  moves(box); pass(2000);
+  let start = null, held = null, state = 'idle';
+  const run = {
+    get startTime() { return start; }, set startTime(v) { start = v; held = null; state = 'running'; },
+    get currentTime() { return state === 'idle' ? null : start === null ? held : clock - start; }, set currentTime(v) { if (start === null) held = v; else start = clock - v; },
+    get playState() { return state !== 'idle' && run.currentTime >= MS ? 'finished' : state; },
+    cancel() { start = held = null; state = 'idle'; }, play() { state = 'running'; held ??= 0; start = null; },
+  };
+  let begun = 0;
+  box.animate = () => { begun++; run.play(); return run; };
+  Object.defineProperty(box, 'runs', { get: () => [{ playState: run.playState }] });
+  box.tall = 136; box.shown = 60; moves(box);
+  const seen = [];
+  for (let ms = 0; ms < 400 && run.playState === 'running'; ms += 16) {
+    clock += 16; if (start === null && held !== null) { start = clock - held; held = null; } // the frame: what waited goes on
+    seen.push(run.currentTime); moves(box); moves(box); // drawn twice in one frame too
+  }
+  assert.equal(begun, 1);
+  assert.ok(seen.every((v, i) => !i || v > seen[i - 1]), `it stands still: ${seen.slice(0, 6)}`);
+  assert.ok(seen.at(-1) >= MS && seen.length <= Math.ceil(MS / 16) + 2, `${seen.at(-1)} of ${MS} ms after ${seen.length} frames`);
+});
+
+test('in a high box the buttons stand at its foot, as recorded on 1.0.3; the words keep the middle of one line', () => {
+  for (const waiting of ['', ' waiting']) for (const area of ['act', 'mic', 'send']) assert.equal(value('align-self', [el(`composer${waiting}`), el(`round round-${area}`)], { width: 1042 }), 'end');
+  assert.equal(value('align-self', [el('composer'), el('prompt')], { width: 1042 }), null);
+  // The recording: the arrow as it comes in, in a box on its way to 76 whose foot is at 744.
+  const { animations } = JSON.parse(read('fixtures/oracle-1.0.3/traces/2026-11-14-ask-leave.json'));
+  const box = animations.find((a) => a.name === 'height' && a.keyframes).target.box, [, top, , high] = animations.find((a) => a.target?.tag === 'i' && a.target.data?.includes('iconName')).target.box;
+  assert.equal(box[1] + box[3], 744);
+  assert.ok(Math.abs(744 - (top + high / 2) - (8 + 28 / 2)) <= 1, `the arrow's middle is ${744 - (top + high / 2)} over the foot`);
+});
+
 test('a long draft in a window made lower or higher: the next letter does not send the box back to move again', (t) => {
   const { box, pass, heights } = stand(t), moves = boxMoves();
   globalThis.innerHeight = 760; t.after(() => { delete globalThis.innerHeight; });
@@ -176,6 +215,30 @@ test('a long draft in a window made lower or higher: the next letter does not se
   assert.deepEqual(heights(), []);
   box.tall = 218; moves(box);
   assert.deepEqual(heights(), [['200px', '218px']], 'control: a line after it moves');
+});
+
+test('after a paste the caret is in sight: the box scrolls as far as the caret needs and no further, up or down, and nothing else does', async (t) => {
+  const { caretInSight } = await import('../app/src/components/caretInSight.ts');
+  // A box of 100 on the screen, 20 to a line, its caret on line `n`; `empty`: a line with no letters, whose break has the place.
+  const at = (n, from, { empty = false, inside = true } = {}) => {
+    const box = { scrollTop: from, childNodes: [1], contains: () => inside, getBoundingClientRect: () => ({ top: 200, bottom: 300 }) };
+    const line = () => ({ top: 200 + n * 20 - box.scrollTop + 2, bottom: 200 + n * 20 - box.scrollTop + 18, height: 16 });
+    const node = empty ? { nodeType: 1, childNodes: [{ nodeType: 1, getBoundingClientRect: line }] } : { nodeType: 3, childNodes: [] };
+    globalThis.getSelection = () => ({ focusNode: node, focusOffset: 0 });
+    globalThis.document = { createRange: () => ({ setStart() {}, collapse() {}, getBoundingClientRect: () => (empty ? { top: 0, bottom: 0, height: 0 } : line()) }) };
+    caretInSight(box);
+    return box.scrollTop;
+  };
+  t.after(() => { delete globalThis.getSelection; delete globalThis.document; });
+  assert.equal(at(29, 0), 501, 'the last of thirty lines: at the foot');
+  assert.equal(at(14, 0), 201, 'in the middle: only as far as the caret');
+  assert.equal(at(2, 0), 0, 'in sight already: nothing moves');
+  assert.equal(at(3, 200), 59, 'over the top: up to it');
+  assert.equal(at(29, 0, { empty: true }), 501, 'on an empty line');
+  assert.equal(at(29, 0, { inside: false }), 0, 'a caret somewhere else is let be');
+  // Both places where a paste puts words in ask for it, right after the words are in.
+  const paste = /onPaste=\{[\s\S]*?onKeyDown=/.exec(read('app/src/components/Composer.tsx'))[0];
+  assert.deepEqual([paste.match(/execCommand\('insertText'/g).length, paste.match(/execCommand\('insertText', false, text\)\s+caretInSight\(e\.currentTarget\)/g)?.length], [2, 2]);
 });
 
 test('it does not move for a letter, for a window made narrower, for a kept draft as the page comes, nor with reduced motion', (t) => {

@@ -2,6 +2,9 @@
 // for the Enter after that would send what stands there. Only the person's own step does: a press in the box, Tab, Jump to latest
 // from it. scripts/find-open.test.mjs goes through the sources and holds that every other way asks here first.
 
+/** Opens Find with no key (a phone has none): the panel's button sends it, FindBar.tsx hears it. */
+export const FIND_EVENT = 'barkbot:find'
+
 const fieldOf = (page: Document) => {
   const field = page.querySelector<HTMLInputElement>('.find-bar .find-field')
   return field && !field.closest('[inert]') ? field : null

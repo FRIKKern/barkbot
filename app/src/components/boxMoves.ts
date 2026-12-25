@@ -46,11 +46,17 @@ export function boxMoves(): (el: HTMLElement | null) => void {
     if (!el || typeof el.animate !== 'function') return
     const going = run && run.playState !== 'finished' && run.playState !== 'idle' ? run : null
     const from = going ? look(el) : was, at = going?.currentTime ?? null, aim = was
+    // When it began, by the page's clock; one that has not been drawn yet begins now.
+    const now = globalThis.document?.timeline?.currentTime ?? null
+    const start = going?.startTime ?? (now === null || at === null ? null : Number(now) - Number(at))
     run?.cancel()
     was = look(el)
     if (going && aim?.height === was.height && aim.width === was.width) { // drawn again on its way there: it goes on
       going.play()
-      going.currentTime = at
+      // Set to where it was, it would wait for the next frame to go on, and a page drawn in every frame (a fast answer) would
+      // hold it still. Set to when it began, it loses nothing.
+      if (start === null) going.currentTime = at
+      else going.startTime = start
       return
     }
     run = null

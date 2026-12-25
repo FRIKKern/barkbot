@@ -37,5 +37,36 @@ export async function longDraft({ check, precondition, ev, open, base, page, wai
     long.composer.height > 44 && long.composer.height < long.window * 0.45 &&
     long.scrollHeight > long.clientHeight + 20 && long.scrollTop + long.clientHeight >= long.scrollHeight - 2, long);
   await clearPrompt();
+
+  // The page's own paste event goes through Composer.tsx onPaste, which Input.insertText above goes round. Read in the first
+  // frame after the paste, while the box still moves, and again at rest.
+  const pasted = (text) => ev(async (text) => {
+    const p = document.querySelector('main .prompt'), d = new DataTransfer(), log = document.querySelector('.transcript');
+    const was = { log: log?.scrollTop, page: scrollY };
+    d.setData('text/plain', text);
+    p.dispatchEvent(new ClipboardEvent('paste', { clipboardData: d, bubbles: true, cancelable: true }));
+    const look = () => {
+      const s = getSelection(), g = document.createRange(); g.setStart(s.focusNode, s.focusOffset); g.collapse(true);
+      const r = g.getBoundingClientRect(), b = p.getBoundingClientRect();
+      return { seen: r.height > 0 && r.top >= b.top - 0.5 && r.bottom <= b.bottom + 0.5, toEnd: p.scrollHeight - p.clientHeight - p.scrollTop, before: s.focusNode.data?.slice(0, s.focusOffset).split('\n').pop() };
+    };
+    await new Promise((ok) => requestAnimationFrame(ok));
+    const first = look();
+    await new Promise((ok) => setTimeout(ok, 600));
+    return { first, rest: look(), lines: p.innerText.split('\n').filter((l) => l.trim()).length, still: log?.scrollTop === was.log && scrollY === was.page };
+  }, text);
+  await ev(() => document.querySelector('main .prompt')?.focus());
+  const atEnd = await pasted(Array.from({ length: 30 }, (_, i) => `line ${i + 1} of a long pasted draft`).join('\n'));
+  check('30 lines pasted with the page\'s own paste: the caret, at the end of the last line, is in sight from the first frame and at rest, and nothing but the box scrolls',
+    atEnd.lines === 30 && atEnd.first.seen && atEnd.rest.seen && atEnd.rest.toEnd <= 4 && atEnd.rest.before === 'line 30 of a long pasted draft' && atEnd.still, atEnd);
+  await ev(() => {
+    const p = document.querySelector('main .prompt'), walk = document.createTreeWalker(p, NodeFilter.SHOW_TEXT);
+    while (walk.nextNode()) if (walk.currentNode.data.includes('line 12 of')) break;
+    getSelection().collapse(walk.currentNode, walk.currentNode.data.indexOf('line 12 of')); p.scrollTop = 0;
+  });
+  const middle = await pasted('one more line, by Luna\n'.repeat(20) + 'and the last of them ');
+  check('20 lines pasted in the middle of a long draft: the caret is in sight after the last of them, and the box does not go to the end of the draft',
+    middle.lines === 50 && middle.first.seen && middle.rest.seen && middle.rest.toEnd > 60 && middle.still, middle);
+  await clearPrompt();
   stub.sessions = []; freshStore();
 }

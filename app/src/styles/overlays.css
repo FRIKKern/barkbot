@@ -93,9 +93,11 @@
    round one. 10 is what fits inside that curve 6 in, on whichever row has the focus. */
 .language-picker .option:focus-visible { border-radius: 10px; }
 
+/* The windows' height is the visible screen's (dvh), as the app's (base.css): 100vh is a phone's with its toolbars away, so their
+   top and foot, Close and Create among them, stood outside what is seen. */
 /* ── Create new Bot: 440 wide (New Bot itself 524 tall: below), centred, 70% black scrim; a narrower or shorter window (a phone) keeps it 16 pt in, the name and looks scrolling ── */
 .scrim { position: fixed; inset: 0; z-index: 30; background: rgb(0 0 0 / 0.698); }
-.dialog { --ground: var(--bg-raised); position: fixed; z-index: 31; left: 50%; top: 50%; transform: translate(-50%, -50%); width: 440px; max-width: calc(100vw - 32px); max-height: calc(100vh - 32px); display: flex; flex-direction: column; background: var(--bg-raised); border: 0.5px solid var(--wash-10); border-radius: 14px; font-size: 13px; letter-spacing: normal; color: var(--ink); }
+.dialog { --ground: var(--bg-raised); position: fixed; z-index: 31; left: 50%; top: 50%; transform: translate(-50%, -50%); width: 440px; max-width: calc(100vw - 32px); max-height: calc(100vh - 32px); max-height: calc(100dvh - 32px); display: flex; flex-direction: column; background: var(--bg-raised); border: 0.5px solid var(--wash-10); border-radius: 14px; font-size: 13px; letter-spacing: normal; color: var(--ink); }
 /* 1.2.3: 64% ink on 18 pt lines (0.79.3: 66%, normal). */
 .dialog-close { position: absolute; top: 10px; right: 10px; width: 32px; height: 32px; border-radius: 9999px; display: grid; place-items: center; color: var(--ink-64); line-height: 18px; }
 .dialog-close .icon { width: 14px; height: 14px; }
@@ -176,7 +178,7 @@
 /* A menu, list or dialog that holds focus itself shows no ring (the oracle's capture has none). */
 .menu:focus, .dialog:focus, .view:focus, .listbox:focus { outline: none; }
 /* ── Keyboard shortcuts (ours; Command+/): centred over the scrim as Get mobile is (mobile.css), a list of keys by where they work ── */
-.shortcuts { --ground: var(--bg); position: fixed; z-index: 31; left: 50%; top: 50%; transform: translate(-50%, -50%); width: 440px; max-width: calc(100vw - 32px); max-height: calc(100vh - 32px); background: var(--bg); border-radius: 14px; font-size: 13px; line-height: 18px; color: var(--ink); display: flex; flex-direction: column; }
+.shortcuts { --ground: var(--bg); position: fixed; z-index: 31; left: 50%; top: 50%; transform: translate(-50%, -50%); width: 440px; max-width: calc(100vw - 32px); max-height: calc(100vh - 32px); max-height: calc(100dvh - 32px); background: var(--bg); border-radius: 14px; font-size: 13px; line-height: 18px; color: var(--ink); display: flex; flex-direction: column; }
 .shortcuts:focus { outline: none; }
 .shortcuts h2 { flex: none; margin: 0; padding: 18px 48px 10px 20px; font-size: 15px; font-weight: 500; line-height: 20px; letter-spacing: 0.15px; }
 .shortcuts-body { overflow-y: auto; padding: 0 20px 18px; }
