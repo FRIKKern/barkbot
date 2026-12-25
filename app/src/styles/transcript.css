@@ -141,6 +141,10 @@
 .file-stack > .msg-actions { position: absolute; top: calc(50% - 12px); }
 .turn-user .file-stack > .msg-actions { right: clamp(220px, 50%, 354px); }
 .turn-assistant .file-stack > .msg-actions { left: clamp(220px, 50%, 354px); }
+@media (max-width: 599.98px) {
+  .turn-user .file-stack > .msg-actions { right: clamp(220px, 100% - 64px, 280px); }
+  .turn-assistant .file-stack > .msg-actions { left: clamp(220px, 100% - 64px, 280px); }
+}
 .turn.has-actions:is(:hover, :focus-visible, :has(:focus-visible), [data-reached], [data-menu]) .msg-actions:not(.pic-actions),
 .tile:is(:hover, :has(:focus-visible), [data-menu]) .pic-actions { opacity: 1; pointer-events: auto; }
 @media (hover: none) { .turn.has-actions:focus-within .msg-actions { opacity: 1; pointer-events: auto; } }
@@ -254,7 +258,7 @@
 /* The speaker's name is for screen readers only: unselectable, so a copy across bubbles takes the words alone. */
 .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; user-select: none; }
 /* Placed on the page itself, one below the window's foot makes the page higher than the window, and Down then moves everything
-   (scripts/lib/page-still.mjs). So what scrolls holds its own (.column, .rail-list), the rail has its at
+   (scripts/lib/page-still.mjs). So what scrolls holds its own (.column, .rail-list, .set-body), the rail has its at
    its top, and one last in <body> (a portal, said.ts) is held to the window. */
 body > .sr-only { position: fixed; top: 0; left: 0; }
 /* The conversation's live status, out of sight at the window's corner as the oracle's (1.0.3: div 290 at -1,-1, 1 x 1; its span in 16 pt type). */

@@ -36,7 +36,9 @@
 .set-head h2 { margin: 0; padding-right: 1.5px; font-size: 17px; font-weight: 500; line-height: 24px; letter-spacing: 0.17px; }
 .set-info { width: 16px; height: 16px; flex: none; display: grid; place-items: center; color: var(--ink-64); }
 .set-info .icon { width: 12px; height: 12px; }
-.set-body { padding: 22px 32px 32px; display: flex; flex-direction: column; gap: 28px; }
+/* It holds its words for a screen reader alone, the Microphone Test's answer (transcript.css .sr-only), so they scroll with the page's list.
+   With no holder here they stood in .set-page, outside the list: the whole window then had room to scroll, and moved, Close and the sections with it. */
+.set-body { position: relative; padding: 22px 32px 32px; display: flex; flex-direction: column; gap: 28px; }
 .set-empty { margin: 0; font-size: 13px; line-height: 20px; color: var(--ink-66); }
 .set-promo { padding: 16px; display: flex; justify-content: space-between; border-radius: 12px; box-shadow: var(--wash-04) 0 0 0 1px; }
 .set-promo-text { width: 340px; }
@@ -117,7 +119,7 @@
 .set-prow { min-height: 56px; padding: 10px 14px; display: flex; align-items: center; justify-content: space-between; gap: 20px; }
 .set-prow > div:first-child { min-width: 0; }
 .set-prow > div:nth-child(2) { flex: none; display: flex; }
-.set-plabel { height: 18px; }
+.set-plabel { min-height: 18px; } /* a label that takes two lines (a phone 360 wide) moves the line under it down */
 .set-plabel > span { display: block; width: fit-content; line-height: 18px; letter-spacing: 0.195px; }
 .set-device { min-height: 57.5px; padding-left: 14px; display: flex; align-items: center; }
 .set-device-icon { width: 18px; height: 18px; flex: none; display: grid; place-items: center; color: var(--ink-66); }

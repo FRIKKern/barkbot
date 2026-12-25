@@ -194,3 +194,29 @@ test('the message box is 44 tall on a screen of one pixel to a point and of two,
   const button = parseFloat(block(composer, '.round').height);
   for (const { '--edge': edge } of [one, two]) assert.equal(2 * parseFloat(edge) + 2 * (8 - parseFloat(edge)) + button, 44);
 });
+
+test('Settings: the words for a screen reader alone scroll with the page\'s list, so the window round it has nothing to scroll', () => {
+  // Out of the flow, they belong to the nearest holder with a place of its own: .set-page is one, outside the list. Without .set-body as one
+  // they stood below the window's foot there, and landing on them (a screen reader, a search in the page) moved Close and the sections away.
+  assert.match(source('MicTest.tsx'), /className="sr-only set-mic-said" role="status"/, 'the Microphone Test\'s answer is such words');
+  assert.equal(says('.set-page').position, 'relative');
+  assert.match(source('Settings.tsx'), /<div className="view-scroll">\s*<div ref=\{body\} className="set-body">/, 'the list is right round .set-body');
+  assert.equal(says('.set-body', true).position, 'relative');
+});
+
+test('Settings on a phone: a plain row\'s label that takes two lines moves the line under it down', () => {
+  const { height, 'min-height': least } = says('.set-plabel', true);
+  assert.deepEqual([height, least], [undefined, '18px'], 'one line is 18 as captured, and it may grow');
+});
+
+test('A sent file on a phone takes the room its message\'s actions leave, and they stand at its edge; wider, it is as captured', () => {
+  const cards = css('cards.css'), transcript = css('transcript.css');
+  const at = (text, selector, prop, phone) => rules(text, (m) => phone && /max-width: 599\.98px/.test(m)).filter(([s, d]) => s === selector && d[prop] !== undefined).at(-1)?.[1][prop];
+  for (const [phone, wide] of [[false, 'clamp(220px, 50%, 354px)'], [true, 'clamp(220px, 100% - 64px, 280px)']]) {
+    assert.equal(at(cards, '.file-card', 'width', phone), wide);
+    assert.equal(at(transcript, '.turn-user .file-stack > .msg-actions', 'right', phone), wide, 'your own: at the card\'s left edge');
+    assert.equal(at(transcript, '.turn-assistant .file-stack > .msg-actions', 'left', phone), wide, 'the bot\'s: at its right edge');
+  }
+  const action = rules(transcript).find(([s, d]) => s === '.msg-action' && d.width)?.[1].width;
+  assert.ok(2 * parseFloat(action) + 2 + 6 <= 64, `two actions of ${action}, 2 apart and 6 from the card, have their room`);
+});

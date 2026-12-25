@@ -60,6 +60,9 @@
    the page mark (40), 10, the name and size (the rest: 172 at 300, 14/20 at 500 over 13/18 in 66%
    ink, 1 apart, centred), 10, a 36 slot for its actions. */
 .file-card { width: clamp(220px, 50%, 354px); border-radius: 22px; }
+/* A phone (under 600, phone.css; nothing captured there): half the column cut most names. The card takes what its message's
+   actions leave (64: transcript.css .file-stack > .msg-actions stand at its edge, by the same width), up to 280. */
+@media (max-width: 599.98px) { .file-card { width: clamp(220px, 100% - 64px, 280px); } }
 .file-box { border-radius: 22px; background-color: rgb(37, 37, 37); box-shadow: rgba(245, 245, 245, 0.12) 0 0 0 0.5px, rgba(245, 245, 245, 0) 0 1px 4px 0, rgba(245, 245, 245, 0) 0 6px 12px 0; }
 .file-body { height: 72px; padding: 16px; display: flex; align-items: center; gap: 10px; }
 .file-text { flex: 1; min-width: 0; height: 40px; display: flex; flex-direction: column; justify-content: center; gap: 1px; }
