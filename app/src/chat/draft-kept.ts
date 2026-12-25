@@ -97,16 +97,34 @@ function theirWords(botId: string, id: unknown): boolean {
 }
 /** Whether nothing stands in it. */
 const blank = (o: Own) => !o.text && !o.items.length
-/** What a full or slow store had not moved with a message stood in its page's own row as well (`write`), and went with that; so did what the row says of it. */
+let surelyOpen: Awaited<ReturnType<typeof outbox.pagesOpen>> = () => false // as this page last asked, by the locks (`ownLeft`)
+/** The files that stand in this row only as they are with a message its own page sent, and that another tab has by now, in its box or with a message, and is surely open. */
+function inOtherBox(o: Own): Set<string> {
+  const sent = new Set((o.with ?? []).flatMap(([m, files]) => (o.sent?.includes(m) ? files : [])))
+  if (!sent.size || outbox.noLocks()) return new Set()
+  const at = (x: {page: string}) => x.page !== o.page && surelyOpen(x as Out), its = rows(o.botId)
+  const there = new Set([...its.filter(at), ...outbox.messages(o.botId).filter((m) => at(m) && !m.apart && !its.some((x) => x.page === m.page))].flatMap((x) => x.items.map((i) => i.id)))
+  return new Set([...sent].filter((id) => there.has(id)))
+}
+/** What a full or slow store had not moved with a message stood in its page's own row as well (`write`), and went with that; so did what the row says of it.
+ *  The same once another open tab has it. And one that was surely refused gives the row no doubt. */
 function rest(o: Own): Own {
-  const over = (o.with ?? []).filter(([m]) => taken(m) || goes(m)), by = (o.with ?? []).filter((b) => !over.includes(b))
-  const its = new Set([...went(o.botId, o.page), ...over.flatMap(([, files]) => files)]), items = o.items.filter((i) => !its.has(i.id))
-  if (items.length === o.items.length && !over.length) return o
-  return {...o, items, line: o.doubt || by.length ? o.line : over.length ? outbox.noDoubt(o.line) : undefined, doubt: by.length ? o.doubt : undefined, with: by.length ? by : undefined}
+  const away = inOtherBox(o), all = outbox.messages(o.botId)
+  const over = (o.with ?? []).filter(([m, files]) => taken(m) || goes(m) || (files.length > 0 && files.every((id) => away.has(id)))), by = (o.with ?? []).filter((b) => !over.includes(b))
+  const its = new Set([...went(o.botId, o.page), ...away, ...over.flatMap(([, files]) => files)]), items = o.items.filter((i) => !its.has(i.id))
+  const sure = by.length > 0 && by.every(([id]) => all.some((m) => m.id === id && m.state !== 'going' && !mayBe(m) && !noted(id)))
+  if (items.length === o.items.length && !over.length && !(sure && outbox.mayHaveGone(o.line))) return o
+  return {...o, items, line: o.doubt || (by.length && !sure) ? o.line : over.length || by.length ? outbox.noDoubt(o.line) : undefined, doubt: by.length ? o.doubt : undefined, with: by.length ? by : undefined}
+}
+/** These are not shown here, as they stand in another open tab: not this page's to let go of, and it is known whose they are, for when no list names them any more (`leaveIt`). */
+function hide(botId: string, its: {of: string; items: Own['items']; line?: string}[]) {
+  for (const x of its) for (const i of x.items) mine.get(botId)?.delete(i.id)
+  // Asked at once as that tab lets go of a message: nothing may be written here before this page is closed.
+  if (its.length && !hears) (hears = true), window.addEventListener?.('storage', (e) => { if (e.newValue === null && e.key?.startsWith('barkbot.out.')) for (const id of [...hidden.keys()]) leaveIt(id) })
+  hidden.set(botId, [...(hidden.get(botId) ?? []).filter((x) => !its.some((y) => y.of === x.of)), ...its])
 }
 /** The draft as the browser keeps it, with its own id while it is just what that was written with. */
 async function stored(botId: string, lines: Lines): Promise<Draft> {
-  hidden.delete(botId)
   const w = await readWaiting(botId)
   const n = keptId(botId)
   // The store has those of every tab: what is in another draft's box is not this one's.
@@ -137,12 +155,8 @@ async function stored(botId: string, lines: Lines): Promise<Draft> {
     const names = (o: Out) => o.items.some((i) => idList(d).includes(i.id)), all = outbox.messages(botId).filter((o) => !o.apart && names(o)), open = await outbox.pagesOpen()
     const there = filesOf(all.filter((o) => !outbox.isMine(o) && !outbox.noLocks() && open(o) && !rows(botId).some((r) => r.page === o.page)))
     const not = <T extends {id?: string}>(some: T[]) => some.filter((x) => !there.has(x.id ?? ''))
-    // Not shown here, so not this page's to let go of; and it is known whose they are, for when no list names them any more (`leaveIt`).
-    for (const id of idList(d)) if (there.has(id)) mine.get(botId)?.delete(id)
     const away = [...d.pictures, ...d.files].map((x) => ({id: x.id ?? x.name, name: x.name})).filter((x) => there.has(x.id))
-    // Asked at once as that tab lets go of a message: nothing may be written here before this page is closed.
-    if (there.size && !hears) (hears = true), window.addEventListener?.('storage', (e) => { if (e.newValue === null && e.key?.startsWith('barkbot.out.')) for (const id of [...hidden.keys()]) leaveIt(id) })
-    hidden.set(botId, all.flatMap((o) => { const items = away.filter((x) => o.items.some((i) => i.id === x.id)); return items.length ? [{of: o.id, items, line: mayBe(o) ? lines.beside(lines.maybe) : undefined}] : [] }))
+    hide(botId, all.flatMap((o) => { const items = away.filter((x) => o.items.some((i) => i.id === x.id)); return items.length ? [{of: o.id, items, line: mayBe(o) ? lines.beside(lines.maybe) : undefined}] : [] }))
     d.pictures = not(d.pictures), d.files = not(d.files)
     if (!has(d)) return d
     const by = all.filter(names)
@@ -197,7 +211,7 @@ function own(botId: string, d: Draft & Pick<Own, 'doubt' | 'with'>, back: Out[] 
       if (last && saidOf(botId, page, last.id) === 'gone') moving(botId)
       if (!last || saidOf(botId, page, last.id)) unsay(botId, page)
     }
-    const row: Own = {botId, page, id: d.id, text: d.text, items: [...d.pictures, ...d.files].map((x) => ({id: x.id ?? x.name, name: x.name})), line: d.line, ...((d.doubt || (theirs && !theirs.sole)) && {doubt: true as const}), ...(by.length && {with: by}), at: when.at ?? outbox.next(), ...(outbox.noLocks() && {beat: Date.now()}), ...(when.cuts && {cuts: when.cuts}), ...(from.length && {bases: from}), ...(back.length && {over: back.map((o) => o.id)})}
+    const row: Own = {botId, page, id: d.id, text: d.text, items: [...d.pictures, ...d.files].map((x) => ({id: x.id ?? x.name, name: x.name})), line: d.line, ...((d.doubt || (theirs && !theirs.sole)) && {doubt: true as const}), ...(by.length && {with: by}), ...(d.with?.length && {sent: d.with.map(([m]) => m)}), at: when.at ?? outbox.next(), ...(outbox.noLocks() && {beat: Date.now()}), ...(when.cuts && {cuts: when.cuts}), ...(from.length && {bases: from}), ...(back.length && {over: back.map((o) => o.id)})}
     // Those it holds the words of may have the last room there is.
     const old = t?.rows.filter(outbox.surelyGone) ?? []
     if (!keep(row) && !(old.length && (old.forEach(remove), keep(row) || (old.forEach(keep), false)))) return false
@@ -213,7 +227,10 @@ function own(botId: string, d: Draft & Pick<Own, 'doubt' | 'with'>, back: Out[] 
 }
 /** The drafts of pages that are gone, and those of their messages (`outs`) that stand in them. */
 async function ownLeft(botId: string, session: string | null, lines: Lines, open: (o: Own) => boolean, inBox: Own[]): Promise<{left: Left[]; bases: Map<string, Base[]>; over: (o: Out) => boolean; read: (o: Own) => Promise<Left>; store: () => ReturnType<typeof readWaiting>} & Taken> {
+  surelyOpen = await outbox.pagesOpen()
   const all = rows(botId).filter((o) => o.page !== outbox.thisPage()).flatMap((o) => {
+    const away = inOtherBox(o), shows = idList(now.get(botId) ?? outbox.EMPTY) // what the box has already is its own
+    if (away.size) hide(botId, (o.with ?? []).flatMap(([of, files]) => { const items = o.items.filter((i) => away.has(i.id) && files.includes(i.id) && !shows.includes(i.id)), m = outbox.storedOne({botId, id: of}); return items.length ? [{of, items, line: !m || m.state === 'going' || mayBe(m) ? lines.beside(lines.maybe) : undefined}] : [] }))
     const its = rest(o), sure = outbox.surelyGone(o)
     if (its === o || open(o)) return [its]
     // Written so at once: the message's row goes as this page reads it (outbox.ts left), and no later page could tell.
@@ -483,6 +500,8 @@ export const load = (botId: string, session: string | null, start: Draft | undef
     const both = once([...inIt, ...came.filter((b) => !within.includes(b.l))]).flatMap((b) => (b.l ? [{...b, l: b.l, text: inAny.some((x) => x.l === b.l) ? b.l.held.text : b.text}] : []))
     const only = <T extends {id?: string; name: string}>(all: T[], items: string[]) => all.filter((x) => items.includes(x.id ?? x.name))
     const come = both.map(({l, text, items, cut}) => (cut ? {...l, parts: undefined, held: {...l.held, text, pictures: only(l.held.pictures, items), files: only(l.held.files, items)}, whole: false} : l))
+    // Only of those that are shown or said here: one that is left out would take another's names with it.
+    outbox.eachNamed(come.flatMap((l, i) => (l.out.draft && (l.gone || has(l.held)) ? [{l, of: [l.out.id, ...l.out.items.map((x) => x.id), ...(both[i].bases ?? []).map((b) => b.id)]}] : [])))
     const {merged: made, ...all} = outbox.join(come, draft, lines.beside), merged = [...made.filter((o) => !o.draft), ...within.map((l) => l.out)]
     // The box's line is said as it stands here, till its person writes (index.tsx `beside`).
     all.line = outbox.withTabs(all.line && known && has(start) ? lines.beside(all.line) : all.line, [all.line, ...come.map((l) => l.line), draft.line], come.some((l) => l.out.draft) && (new Set(come.map((l) => l.from)).size > 1 || (known && has(start))))

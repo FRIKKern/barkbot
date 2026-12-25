@@ -583,14 +583,30 @@ function inThree(line: string, what = NOT_KEPT): [before: string, names: string,
 }
 /** The line, and these were not kept either. Two of one name are two: each is to be added again. `there`: pictures of another conversation. */
 export function notKept(line: string, names: string[], there: string[] = []): string {
-  if (there.length) line = asOne([line, leftThere(there)])!
+  if (there.length) line = asOne([line, leftThere(there.map(called))])!
   if (!names.length) return line
   const its = inThree(line)
-  return asOne([its ? run([its[0], its[2]]) : line, missing([...(its?.[1] ? [its[1]] : []), ...names])]) ?? ''
+  return asOne([its ? run([its[0], its[2]]) : line, missing([...(its?.[1] ? [its[1]] : []), ...names.map(called)])]) ?? ''
+}
+/** A name as it stands in a line, where ', ' is between two of them: one with that in it has a space that does not break there, and looks the same. */
+const called = (name: string) => name.replaceAll(', ', ',\u00a0')
+/** Drafts of several tabs that each lost a file of one name: a line says the same words once (`asOne`), so the last of them asks for all of those. Not of two that come from one draft
+ *  (`of`: what each is, has and began from), as that may be one file; nor by one that another began from, as that may go with its line. */
+export function eachNamed(all: {l: Left; of: string[]}[]) {
+  for (const [i, x] of all.entries()) {
+    const its = inThree(x.l.line)?.[1].split(', ') ?? []
+    const to = all.slice(i + 1).find((y) => !y.of.some((id) => x.of.includes(id)) && !all.some((z) => z !== y && z.of.includes(y.l.out.id)) && inThree(y.l.line)?.[1].split(', ').some((n) => its.includes(n)))
+    if (!to) continue
+    const [before, , after] = inThree(x.l.line)!
+    x.l.line = run([before, after])
+    to.l.line = notKept(to.l.line, its)
+  }
 }
 /** The line once its person has added a file with this name: it asks for that no more, or, of two with that name, for one. */
 export function addedAgain(line: string | null | undefined, name: string): string | undefined {
-  return (line && (without(line, name, NOT_KEPT) ?? without(line, name, THERE) ?? line)) || undefined
+  // As it is written now, and as an earlier BarkBot wrote it.
+  const one = (what: string) => without(line!, called(name), what) ?? without(line!, name, what)
+  return (line && (one(NOT_KEPT) ?? one(THERE) ?? line)) || undefined
 }
 /** Null: that name does not stand there. */
 function without(line: string, name: string, what: string): string | null {
@@ -638,7 +654,7 @@ export async function left(botId: string, session: string | null, lines: Lines, 
     const pictures = of(w?.pictures, waiting?.pictures), away = elsewhere(pictures, session)
     const held: Held = {id: out.id, text: out.text, pictures: pictures.filter((p) => !away.includes(p)), files: of(w?.files, waiting?.files)}
     const has = itemsOf(held)
-    const lost = missing(out.items.filter((i) => !has.some((x) => x.id === i.id) && !away.some((p) => p.id === i.id)).map((i) => i.name)), there = leftThere(away.map((p) => p.name))
+    const lost = missing(out.items.filter((i) => !has.some((x) => x.id === i.id) && !away.some((p) => p.id === i.id)).map((i) => called(i.name))), there = leftThere(away.map((p) => called(p.name)))
     // Without them it is another message. In another conversation, or a day later, no key makes it safe to send again.
     const whole = !lost && !there, sends = out.sends ?? [], risk = session ? unsafe(sends, hashOf(session)) : doubts(sends)
     const may = out.doubt || doubts(sends).length, said = out.line ?? (may ? lines.maybe : CLOSED)
