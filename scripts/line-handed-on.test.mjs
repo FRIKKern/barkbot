@@ -234,11 +234,13 @@ test('the message has a row of its own, and there is no room for the last word o
   }
 });
 
-// A file once.
+// A file once. The tab goes when the store has the file that was picked again, and if it has not in 500 looks the test is red: before that it is not kept, and the next tab says so (many-tabs.test.mjs, `unsaid`).
+const stored = (id) => [...(W.dbs['barkbot-waiting']?.all ?? [])].some(([key, x]) => key === 'ada' && x?.files?.some((f) => f.id === id));
 for (const store of Object.keys(STORES)) test(`the store ${store} as tab 1 sends, and it writes on in tab 3's draft with the same file: the file stands once`, async () => {
   for (const end of ['closed', 'killed', 'ok']) for (const more of store === 'refuses' ? [[]] : [[], [{ ...ONE, id: 'again' }]]) { // one it refuses is nowhere
     reset(); const one = await open(); await write(one, 'w4.', [ONE]); const three = await open(); await write(three, 'w4. w5.'); W.idbMode = (what, t, name) => (what === 'readwrite' && t.n === one.n && name === 'barkbot-waiting' ? (store === 'refuses' ? 'fail' : store === 'works' ? 'ok' : { late: 100 }) : 'ok');
     let answer; server.next = [() => new Promise((ok) => { answer = ok; })]; const p = one.send(); await sleep(10); await one.show('bo'); await one.show('ada'); assert.equal(one.m.box.text, 'w4. w5.', 'control: it shows tab 3\'s'); one.write('w4. w5. w6.', [...one.m.box.files, ...more]); await sleep(10);
+    for (const f of more) { for (let i = 0; i < 500 && !stored(f.id); i++) await sleep(2); assert.ok(stored(f.id), `control: ${f.id} is in the store as the tab goes`); }
     if (end === 'ok') { for (let i = 0; i < 500 && !answer; i++) await sleep(2); answer(end); await p; await quiet(); } close(one, end === 'killed'); close(three, end === 'killed'); await tick(); works(); await quiet();
     const t = await open(); await quiet(); const has = t.m.box.files.map((f) => f.id); assert.ok(t.m.box.text.includes('w4. w5. w6.'), end); assert.equal(has.length, new Set(has).size, `${end}: ${has}`); if (end !== 'ok') assert.ok(has.includes('one.txt'), end); for (const f of more) assert.ok(has.includes(f.id), end);
   }
