@@ -254,8 +254,11 @@ export function Composer({placeholder, onSend, disabled, waits, wordsOnly, lost,
   // The Enter that waited as one was taken out, with none landed since: it is over once all is read, in whichever pick the others were, and
   // what is written stays till the next Enter. One refused is nothing to send for.
   const over = useRef<object | null>(null)
+  // The Enter that waited as one was taken out, and as one that stood there was refused: with both, it is over also if others landed.
+  const lessOne = useRef<object | null>(null)
+  const failed = useRef<object | null>(null)
   const takeOut = (gone: Arriving) => {
-    if (enter.current) over.current = enter.current
+    if (enter.current) over.current = lessOne.current = enter.current
     if (!stillRead.current.includes(gone)) return takeLanded(gone)
     setArriving(stillRead.current.filter((x) => x !== gone))
     letGo.current.get(gone)?.()
@@ -382,7 +385,7 @@ export function Composer({placeholder, onSend, disabled, waits, wordsOnly, lost,
   const [reads, setReads] = useState(0)
   // A new one each time, so one that has to wait once more is answered too. `over`: the line that `stayed` till then, if one did: of the message before.
   const [sendAfterReads, setSendAfterReads] = useState<{over: string | null} | null>(null)
-  const stands = useRef(new WeakSet<Arriving>()) // being read as an Undo took the last room: each is kept all the same, as what comes back unsent is
+  const stands = useRef(new WeakSet<Arriving>()) // being read as an Undo or a message that came back took the last room: each is kept all the same, as what comes back unsent is
   const enter = useRef(sendAfterReads) // the Enter that waits, as drawn last
   enter.current = sendAfterReads
   const stayed = useRef<string | null>(null) // the line of a file that did not go with the message sent just now: said till its person writes, adds or sends
@@ -411,6 +414,7 @@ export function Composer({placeholder, onSend, disabled, waits, wordsOnly, lost,
   }, [removed])
   const undoable = (r: Removed) => {
     typedSince.current = false
+    lessOne.current = enter.current
     setRemoved(r)
   }
   const undoRemove = () => {
@@ -656,7 +660,8 @@ export function Composer({placeholder, onSend, disabled, waits, wordsOnly, lost,
     } finally {
       if (tiles.some(Boolean)) setArriving(stillRead.current.filter((x) => !tiles.includes(x)))
       setReads(--reading.current)
-      if (!reading.current && over.current && over.current === enter.current) setSendAfterReads(null)
+      const its = enter.current
+      if (!reading.current && its && (over.current === its || (lessOne.current === its && failed.current === its))) setSendAfterReads(null)
     }
   }
   const shows = (tiles: (Arriving | null)[]) => {
@@ -676,8 +681,9 @@ export function Composer({placeholder, onSend, disabled, waits, wordsOnly, lost,
     const refuse = (r: Reason, name: string, tried = false) => {
       // The very same file refused before for another reason: this one takes the place of that. But "four at most" is said before a file
       // is read: what was found in reading it, or its name, is then as true as it was. And it stays itself while the box is full.
-      const still = (was: Reason) => was === r || was === 'smaller' || was === 'pasted' || (was === 'four' ? full() : r === 'four' && !tried && (was === 'unread' || was === 'name' || was === 'picture' || was === 'big'))
+      const still = (was: Reason) => was === r || was === 'smaller' || was === 'pasted' || (was === 'four' ? held.current >= MAX_ATTACHMENTS : r === 'four' && !tried && (was === 'unread' || was === 'name' || was === 'picture' || was === 'big'))
       if (r !== 'smaller' && r !== 'pasted') refusals.current = new Map([...refusals.current].map(([was, n]) => [was, still(was) ? n : n.filter((x) => !sameFile(x.of, of))] as const).filter(([, n]) => n.length))
+      if (tile && r !== 'smaller' && r !== 'pasted') failed.current = enter.current
       // The same file picked again while the first pick is still read is named once (task-efe912c50389b7a0): noteOf.
       refusals.current.set(r, [...(refusals.current.get(r) ?? []), {name, of}])
       undrawn.current = true // the line is not there to be read yet
@@ -962,6 +968,7 @@ export function Composer({placeholder, onSend, disabled, waits, wordsOnly, lost,
       say(why || null, was)
     }
     held.current += pics.length + fs.length // before it is drawn: another send's may come back in the same moment
+    if (held.current + stillRead.current.length > MAX_ATTACHMENTS) for (const x of stillRead.current) stands.current.add(x)
     if (pics.length) setPictures((now) => back(now, pics, n))
     if (fs.length) setFiles((now) => back(now, fs, n))
     // What the box tells of when it goes before it is drawn again, with the line as it would be drawn.

@@ -432,18 +432,18 @@ test('after a send that waited, a letter does not take away that there was no ro
 // The line says only what is true at that moment: no reason that has passed, and none written over by one that matters less.
 const LINE = (name, why) => `${name} ${why}`, UNREAD = 'could not be read', LARGE = 3_000_001;
 const held = (...names) => ({id: names.join(), text: '', pictures: [], files: names.map((n) => ({id: n, name: n, size: '1B', data: 'x'}))});
-/** A message that comes back takes the room of one that is being read: that one is then the fifth. */
+/** A message comes back, also where there is no room for it beside what is being read. */
 const comes = async (me, ...names) => { me.again(held(...names), '', 1); await me.draw(); };
 /** Two wait and b.txt is being read; a.txt could not be read, is picked again, and a third comes back. */
 const again = async (t) => { const me = await box(t), a = old('a.txt', 1); await me.has(...four().slice(0, 2)); await me.pick(file('b.txt')); await me.pick(a); await next(me, 'a.txt', 'no'); assert.equal(me.line, LINE('a.txt', UNREAD)); await me.pick(a); await comes(me, '3.txt'); return me; };
-test('could not be read, picked again and read this time, but it is the fifth: the line says four at most, and no more that it could not be read', async (t) => {
+test('could not be read, picked again and read this time, and a message that came back makes it the fifth: it stands, and the line says four at most, and no more that it could not be read', async (t) => {
   const me = await again(t);
-  await next(me, 'b.txt'); await next(me, 'a.txt'); me.is([], '', ['3.txt', '1.txt', '2.txt', 'b.txt'], FOUR);
+  await next(me, 'b.txt'); await next(me, 'a.txt'); me.is([], '', ['3.txt', '1.txt', '2.txt', 'b.txt', 'a.txt'], FOUR);
 });
 test('the same, with another that could not be read: that one is named still', async (t) => {
   const me = await box(t), a = old('a.txt', 1);
   await me.has(file('1.txt')); await me.pick(file('b.txt')); await me.pick(a, old('c.txt', 1)); await next(me, 'a.txt', 'no'); await next(me, 'c.txt', 'no'); assert.equal(me.line, 'a.txt and c.txt could not be read');
-  await me.pick(a); await comes(me, '3.txt', '4.txt'); await next(me, 'b.txt'); await next(me, 'a.txt'); assert.equal(me.line, `c.txt could not be read. ${FOUR}`);
+  await me.pick(a); await comes(me, '3.txt', '4.txt'); await next(me, 'b.txt'); await next(me, 'a.txt'); assert.equal(me.line, `${FOUR}. c.txt could not be read`);
 });
 test('could not be read, and picked again when the box is full: it is not read then, so both are said', async (t) => {
   const me = await box(t), a = old('a.txt', 1);
@@ -466,7 +466,7 @@ test('the fifth, picked again when there is room, and it can not be read: only t
 test('another file of the same name is the fifth: the one that could not be read is named still', async (t) => {
   const me = await box(t);
   await me.has(...four().slice(0, 2)); await me.pick(file('b.txt')); await me.pick(old('a.txt', 1)); await next(me, 'a.txt', 'no');
-  await me.pick(old('a.txt', 2)); await comes(me, '3.txt'); await next(me, 'b.txt'); await next(me, 'a.txt'); assert.equal(me.line, `a.txt could not be read. ${FOUR}`);
+  await comes(me, '3.txt'); await me.pick(old('a.txt', 2)); await next(me, 'b.txt'); assert.equal(me.line, `a.txt could not be read. ${FOUR}`);
 });
 test('a picture made smaller, and the same one again as the fifth: what is said of the first stays', async (t) => {
   const me = await box(t), a = new File(['x'.repeat(LARGE)], 'a.png', {type: 'image/png', lastModified: 1});
@@ -530,21 +530,22 @@ test('a new pick after such a line, refused while Enter waits: that line is new,
 const WHY = {
   reading: {there: [file('1.txt')], pick: (n) => old(n, 1), no: true, line: (n) => (n.length > 1 ? 'a.txt and c.txt could not be read' : 'a.txt could not be read')},
   size: {there: [file('1.txt')], pick: (n) => new File(['x'.repeat(LARGE)], n, {type: 'text/plain'}), line: (n) => (n.length > 1 ? 'a.txt and c.txt are over 3 MB' : 'a.txt is over 3 MB')},
-  'the fifth': {there: four(), pick: (n) => old(n, 1), line: () => FOUR},
+  'the fifth': {there: four().slice(0, 3), pick: (n) => old(n, 1), line: () => FOUR}, // slow.txt is the fourth
 };
 const SINCE = {typed: (me) => me.type('more'), quoted: (me) => LATER['a quote'](me), dictated: (me) => LATER['dictated words'](me), undone: async (me) => { await me.out(0); await me.undo(); }};
 for (const [why, w] of Object.entries(WHY)) for (const [what, does] of Object.entries(SINCE)) test(`refused for ${why}, ${what} since, and Enter that can not send: each is said once, and nothing is lost or sent`, async (t) => {
   for (const names of [['a.txt'], ['a.txt', 'c.txt']]) for (const picks of names.length > 1 ? [1, 2] : [1]) for (const late of w.no ? [false, true] : [false]) {
     const me = await box(t, {start: {draft: 'see'}}), both = w.line(names), one = [names, picks, late].join(' ');
     const refused = async () => { if (w.no) for (const n of names) await next(me, n, 'no'); assert.ok(me.line.startsWith(both), one); };
-    await me.has(...w.there); await me.pick(file('slow.txt')); // read all the while, so what two picks refused is said together
+    await me.has(...w.there); await me.pick(file('slow.txt')); // has a place, and is read all the while, so what two picks refused is said together
     if (picks > 1) for (const n of names) await me.pick(w.pick(n)); else await me.pick(...names.map(w.pick));
     if (!late) await refused();
     await does(me); const words = me.editor.innerText, there = me.names;
     if (!late) assert.equal(me.line, both, one);
     await me.draw(OFF); await me.enter(); await me.draw(); if (late) await refused();
     assert.equal(me.line, `${both}. ${WAITS}`, one);
-    await me.draw(ON); assert.equal(me.line, both, one); assert.deepEqual([me.editor.innerText, me.names, me.sent.length], [words, there, 0], one); await me.leave();
+    await me.draw(ON); assert.equal(me.line, both, one); assert.deepEqual([me.editor.innerText, me.names, me.sent.length], [words, there, 0], one);
+    assert.deepEqual(me.reads.map((r) => r.name), ['slow.txt'], `${one}: it is being read still`); await me.leave();
   }
 });
 
@@ -828,4 +829,32 @@ test('three in one pick, Enter, the first is read, the last is taken out and the
   await next(me, 'a.txt'); remove(me, 'c.txt'); await me.soon(); await me.draw(); await next(me, 'b.txt', 'no');
   me.is([], 'see this', ['a.txt'], 'b.txt could not be read');
   await me.enter(); await me.draw(); me.is([['see this', ['a.txt']]]);
+});
+test('a message comes back unsent while a new one is read, and there is no room for both: the new one stays, the line says four at most at once, and Enter sends nothing till one is out', async (t) => {
+  for (const [a, , type] of TWO) for (const early of [true, false]) {
+    const me = await box(t);
+    await me.type('see'); await me.has(...four().slice(0, 2)); await me.pick(file(a, type));
+    if (early) { await me.enter(); await me.draw(); }
+    await comes(me, 'old1', 'old2'); assert.deepEqual([shows(me), me.names.length, me.line], [[a], 4, FOUR]);
+    await me.lands(); await me.draw(); const all = me.names; assert.deepEqual([all.length, all.includes(a)], [5, true]); me.is([], 'see', all, FOUR);
+    await me.enter(); await me.draw(); me.is([], 'see', all, FOUR);
+    remove(me, 'old1'); await me.draw(); const left = all.filter((x) => x !== 'old1'); me.is([], 'see', left);
+    await me.enter(); await me.draw(); me.is([['see', left]]); await me.leave();
+  }
+});
+test('three, Enter, and one is taken out, one read and one can not be read, in any order: all stays till the next Enter', async (t) => {
+  const DOES = {out: async (me) => { remove(me, 'a.txt'); await me.soon(); await me.draw(); }, read: (me) => next(me, 'b.txt'), not: (me) => next(me, 'c.txt', 'no')};
+  for (const order of ['out read not', 'out not read', 'read out not', 'read not out', 'not out read', 'not read out']) {
+    const me = await box(t);
+    await me.type('see this'); for (const n of ['a.txt', 'b.txt', 'c.txt']) await me.pick(file(n)); await me.enter(); await me.draw();
+    for (const what of order.split(' ')) { assert.deepEqual([me.busy, me.sent.length], [true, 0], order); await DOES[what](me); }
+    assert.equal(me.sent.length, 0, order); me.is([], 'see this', ['b.txt'], 'c.txt could not be read');
+    await me.enter(); await me.draw(); me.is([['see this', ['b.txt']]]); await me.leave();
+  }
+});
+test('two, Enter, one is read and then taken out, and the other can not be read: the words stay till the next Enter', async (t) => {
+  const me = await box(t);
+  await me.type('see this'); await me.pick(file('a.txt')); await me.pick(file('b.txt')); await me.enter(); await me.draw();
+  await next(me, 'a.txt'); remove(me, 'a.txt'); await me.draw(); await next(me, 'b.txt', 'no'); me.is([], 'see this', [], 'b.txt could not be read');
+  await me.enter(); await me.draw(); me.is([['see this', []]]);
 });
