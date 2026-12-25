@@ -206,8 +206,13 @@ export function Composer({placeholder, onSend, disabled, waits, wordsOnly, lost,
   const box = useRef<HTMLDivElement>(null)
   const chooser = useRef<HTMLInputElement>(null)
   const [draft, setDraft] = useState(!!start?.draft)
-  const [pictures, setPictures] = useState<Picture[]>(start?.pictures ?? [])
-  const [files, setFiles] = useState<WaitingFile[]>(start?.files ?? [])
+  const [pictures, drawPictures] = useState<Picture[]>(start?.pictures ?? [])
+  const [files, drawFiles] = useState<WaitingFile[]>(start?.files ?? [])
+  // What waits in the box has changed since it was drawn: `pictures` and `files` are then not all it holds, and nothing is sent of them.
+  const undrawn = useRef(false)
+  undrawn.current = false
+  const setPictures: typeof drawPictures = (next) => ((undrawn.current = true), drawPictures(next))
+  const setFiles: typeof drawFiles = (next) => ((undrawn.current = true), drawFiles(next))
   // How many wait in the box: as last drawn, plus any read that landed since (add counts it at once).
   const held = useRef(0)
   held.current = pictures.length + files.length
@@ -243,9 +248,14 @@ export function Composer({placeholder, onSend, disabled, waits, wordsOnly, lost,
   holding.current = {id, draft: words, pictures, files}
   const tell = useRef(onDraft)
   tell.current = onDraft
+  // A file read, or a send, since it was drawn: what it holds then is in `holding`, and not told yet (onHolds).
+  const untold = useRef(false)
+  untold.current = false
   useEffect(
     () => () => {
-      const {id, draft: d, pictures: p = [], files: f = [], line} = holding.current
+      const {id = '', draft: d, pictures: p = [], files: f = [], line} = holding.current
+      // It goes before a change is drawn: that is told as it would have been then.
+      if (untold.current) tellHolds.current?.({id, text: d ?? '', pictures: p, files: f, line})
       tell.current?.(d || p.length || f.length ? {id, draft: d || undefined, pictures: p, files: f, line} : null)
     },
     [],
@@ -312,8 +322,10 @@ export function Composer({placeholder, onSend, disabled, waits, wordsOnly, lost,
   // button busy) and goes once the last read lands, with what it added. Before, the words went alone
   // and the file landed after in the emptied box.
   const [reads, setReads] = useState(0)
-  const [sendAfterReads, setSendAfterReads] = useState(false)
+  const [sendAfterReads, setSendAfterReads] = useState<object | null>(null) // a new one each time, so one that has to wait once more is answered too
+  const stayed = useRef(false) // it is of a file that did not go with the message sent just now: said till its person writes, adds or sends
   const unsay = () => {
+    stayed.current = false
     refusals.current = new Map()
     setNote(null)
   }
@@ -573,6 +585,7 @@ export function Composer({placeholder, onSend, disabled, waits, wordsOnly, lost,
       // The same file picked again while the first pick is still read is named once (task-efe912c50389b7a0).
       const named = refusals.current.get(r) ?? []
       if (!named.includes(name)) refusals.current.set(r, [...named, name])
+      undrawn.current = true // the line is not there to be read yet
       setNote(noteOf(refusals.current))
     }
     for (let f of picked) {
@@ -608,10 +621,17 @@ export function Composer({placeholder, onSend, disabled, waits, wordsOnly, lost,
         // The line may ask for it, as one that was not kept: it is here now.
         const asks = addedAgain(saying.current, f.name)
         if (asks !== (saying.current || undefined)) say(asks ?? null, 'beside')
-        if (picture) setPictures((now) => [...now, {id: newId(), name: f.name, data, src: `data:${f.type};base64,${data}`}])
-        else {
+        // What the box tells of when it goes before it is drawn again: another message than it was, with this in it.
+        const {pictures: p = [], files: fs = [], line: its} = holding.current, still = addedAgain(its, f.name)
+        const holds = (more: ComposerStart) => ((untold.current = true), holding.current = {...holding.current, id: newId(), line: still && (beside?.(still) ?? still), ...more})
+        if (picture) {
+          const one: Picture = {id: newId(), name: f.name, data, src: `data:${f.type};base64,${data}`}
+          holds({pictures: [...p, one]})
+          setPictures((now) => [...now, one])
+        } else {
           const file: WaitingFile = {id: newId(), name: f.name, size: fileSize(f.size), data}
           if (long) pastedWords.set(file, bare(long))
+          holds({files: [...fs, file]})
           setFiles((now) => [...now, file])
         }
         if (smaller) refuse('smaller', f.name)
@@ -936,14 +956,16 @@ export function Composer({placeholder, onSend, disabled, waits, wordsOnly, lost,
     const all = () => (box.current && (read(box.current) || held.current) ? `${held.current} ${read(box.current)}` : null), was = all()
     sayQuiet(() => all() && (asked.current?.() ?? (all() !== was ? null : off.current || held.current > MAX_ATTACHMENTS ? '' : SEND_NOW)))
   }
-  const submit = async () => {
+  // `waited`: pressed before, while a file was read or not drawn yet, and sent now that it is.
+  const submit = async (waited = false) => {
     const el = box.current
     if (awaits.current) return // the first half of it is not here yet
     if (el && onSend && !disabled && (read(el) || held.current) && stays?.()) return sayStays()
     stopVoice('abort')
     if (disabled && waits && el && (read(el) || pictures.length || files.length)) setNote(waits)
     if (!el || !onSend || disabled) return
-    if (reading.current) return setSendAfterReads(true)
+    // Read, but not drawn yet, is as being read: what is drawn next has it, or why it was refused.
+    if (reading.current || undrawn.current) return setSendAfterReads({})
     const text = read(el)
     if (!text && !pictures.length && !files.length) return
     if (pictures.length + files.length > MAX_ATTACHMENTS) return // the line already says why
@@ -961,9 +983,16 @@ export function Composer({placeholder, onSend, disabled, waits, wordsOnly, lost,
     setPictures([])
     setFiles([])
     held.current = 0 // an answer can come before the box is drawn again
+    untold.current = true
+    holding.current = {} // and the box can go before that: this is sent, and no draft of it any more
     setWords('')
     say(null)
-    unsay()
+    // Why a file did not go with it was not there to be read as Enter was pressed: it stays. What is said of one that went is over.
+    if (waited) {
+      for (const went of ['pasted', 'smaller'] as const) refusals.current.delete(went)
+      setNote(noteOf(refusals.current) || null)
+      stayed.current = true
+    } else unsay()
     setRemoved(null)
     // Not a person's Enter or press always: a start sends by itself, and so does a message whose files were still being read.
     if (!finding() || el.closest('.composer')?.contains(document.activeElement)) el.focus()
@@ -977,8 +1006,8 @@ export function Composer({placeholder, onSend, disabled, waits, wordsOnly, lost,
   useEffect(() => () => setNote((n) => (n === waits ? null : n)), [waits])
   useEffect(() => {
     if (!sendAfterReads || reads) return
-    setSendAfterReads(false)
-    void submit()
+    setSendAfterReads(null)
+    void submit(true)
   }, [sendAfterReads, reads])
   // A start that says send: its words go through the same submit as Enter, once (StrictMode runs
   // this twice), so a send that fails puts them back in the box with its line.
@@ -1051,6 +1080,7 @@ export function Composer({placeholder, onSend, disabled, waits, wordsOnly, lost,
             // An emptied box keeps a stray <br>: clear it so the placeholder comes back.
             if (!el.innerText.trim() && !awaits.current) el.replaceChildren()
             typedSince.current = true
+            if (stayed.current) unsay()
             setDraft(!!el.innerText.trim())
             setWords(read(el))
           }}
@@ -1145,7 +1175,7 @@ export function Composer({placeholder, onSend, disabled, waits, wordsOnly, lost,
         </Round>
         {/* "Send message" while there is something to send (0.79.3 traces: the label flips at 35 ms; 1.0.3 the same).
             Start voice chat (`onVoiceChat`) turns reading the bot's replies aloud on and off; `voiceChat`: on. */}
-        <Round label={ready ? 'Send message' : 'Start voice chat'} area="send" tip={ready ? undefined : 'Start voice chat'} voice pressed={!ready && voiceChat ? true : undefined} busy={sendAfterReads} onClick={ready ? submit : onVoiceChat}>
+        <Round label={ready ? 'Send message' : 'Start voice chat'} area="send" tip={ready ? undefined : 'Start voice chat'} voice pressed={!ready && voiceChat ? true : undefined} busy={!!sendAfterReads} onClick={ready ? () => void submit() : onVoiceChat}>
           <span className={`swap${ready ? ' on' : ''}`}>
             <Icon className="voice-waves" d="M1.5 6v4M4.75 2v12M8 5v6M11.25 2v12M14.5 6v4" />
             <Icon className="send-arrow" d="M8 13V3M3.5 7.5L8 3l4.5 4.5" />
