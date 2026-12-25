@@ -685,7 +685,7 @@ export function join(left: Left[], draft: Draft, beside: (line: string) => strin
   const own: Draft = itself ? {...(whole ? draft : {...(just ? itself.held : draft), id: newId()}), line: just ? itself.line : beside(itself.line), pieces: [piece(just ? itself.held : draft, itself.out.at)], at: itself.out.at} : draft
   const come = left.filter((l) => l !== itself && (l.held.text || l.held.pictures.length || l.held.files.length))
   if (!come.length) return {...own, merged: itself && !whole ? [itself.out] : []}
-  const theirs = new Set(come.flatMap((l) => l.out.items.map((i) => i.id)))
+  const theirs = new Set(come.flatMap((l) => itemsOf(l.held).map((i) => i.id)))
   const not = <T extends {id?: string}>(all: T[]) => all.filter((x) => !theirs.has(x.id ?? ''))
   const pictures = not(own.pictures), files = not(own.files)
   const empty = !own.text && !pictures.length && !files.length

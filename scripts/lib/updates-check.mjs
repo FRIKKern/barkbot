@@ -3,9 +3,9 @@
 // date"; with the version call's answer rewritten in the browser to another build (DevTools Fetch,
 // response stage) it reads "A newer BarkBot is running (abc1234)" with Reload, and Reload reloads
 // the page. Before this the button did nothing and the line was a grey bar.
-// Runs before the computer-goes-away block: that block's Fetch.requestPaused listener passes every
-// paused request once it is done, and cdp.mjs has no way to take a listener off. This one only acts
-// while armed, and is disarmed however its step ends, so a retry or a later Fetch user is not touched.
+// cdp.mjs has no way to take a listener off, so every Fetch.requestPaused listener of the rules acts only
+// while its own rule is at it (type-early.test.mjs holds them to that). This one only acts while armed, and
+// is disarmed however its step ends, so a retry or a later Fetch user is not touched.
 import { PINNED_VERSION } from './pinned-version.mjs';
 
 const SAID = '#barkbot-said'; // the body's region; while Settings is open its own [data-said] region speaks (components/said.ts)
