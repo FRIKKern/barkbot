@@ -100,13 +100,13 @@ export function letIn(botId: string): string[] {
 // A file that was let go of somewhere and is found all the same, as its tab had no room to list it (draft-kept.ts `stored`): its line is said for as long as it stands in a box, so it
 // is marked by itself and not in a draft's line. In the store as well, under the name of those notes: they give way to words together (sent-notes.ts lighten), and no list of a bot's notes has it.
 const CAME = `${LET}*`, came = new Map<string, Set<string>>()
-let inBox: (botId: string) => string[] = () => []
-/** `f`: the files in a bot's box here, by their ids. */
+let inBox: (botId: string) => What | undefined = () => undefined
+/** `f`: what stands in a bot's box here, kept or not. */
 export const boxes = (f: typeof inBox) => void (inBox = f)
 /** Whether any file of this bot is marked here. */
 export const anyCame = (botId: string) => !!came.get(botId)?.size
 /** Whether a file that came back so stands in this bot's box now. */
-export const cameHere = (botId: string) => anyCame(botId) && inBox(botId).some((id) => came.get(botId)!.has(id))
+export const cameHere = (botId: string) => anyCame(botId) && !!inBox(botId)?.items.some((i) => came.get(botId)!.has(i.id))
 /** These came back so. With no room for it this page knows it, and says it with a later write (`sayCame`). */
 export function markCame(botId: string, ids: string[]) {
   if (ids.length) came.set(botId, new Set([...(came.get(botId) ?? []), ...ids])), sayCame(botId, ids)
@@ -245,9 +245,21 @@ export function sayPart(botId: string, was: What, bases: Base[], others: (What &
     window.localStorage.setItem(PART + botId, JSON.stringify([...partsOf(botId).filter((p) => p.id !== was.id).slice(-7), {id: was.id, at: Date.now(), of: [...of], w: [...w.values()], f}]))
   } catch {} // no room: nothing is said
 }
+// Those this page has said so of. Their note is the first to go from a full browser (sent-notes.ts `putIn`), and what was sent is sent all the same.
+const told = new Map<string, Part[]>()
+/** The notes of this bot, and those this page knows with no note any more. */
+export function partsHere(botId: string): Part[] {
+  const all = partsOf(botId), its = told.get(botId)
+  return its ? [...its.filter((p) => Date.now() - p.at < DAY_MS && !all.some((x) => x.id === p.id)), ...all] : all
+}
 /** Whether something that was sent from another tab stands in this, that was written on from there. It is asked of what stands there now: taken out, nothing is said of it. */
-export const partIn = (botId: string, o: Pick<Own, 'id' | 'text' | 'items' | 'bases'>) =>
-  partsOf(botId).some((p) => [o.id, ...(o.bases ?? []).map((b) => b.id)].some((id) => p.of.includes(id)) && (o.items.some((i) => p.f.includes(i.id)) || p.w.some(([n, h, first]) => wordsIn(o.text, n, h, first) !== null)))
+export function partIn(botId: string, o: What & {bases?: Base[]}) {
+  const all = partsHere(botId), its = all.filter((p) => [o.id, ...(o.bases ?? []).map((b) => b.id)].some((id) => p.of.includes(id)) && (o.items.some((i) => p.f.includes(i.id)) || p.w.some(([n, h, first]) => wordsIn(o.text, n, h, first) !== null)))
+  if (its.length) told.set(botId, all.filter((p) => its.includes(p) || told.get(botId)?.some((x) => x.id === p.id)).slice(-8))
+  return its.length > 0
+}
+/** What stands in this page's box, for when the browser has no row of it. */
+export const boxHere = (botId: string) => inBox(botId)
 /** The same said in the row itself, of a page that writes there no more. */
 export function sayIn(o: Own, was: What, how: How) {
   const now = parse(keyOf(o))

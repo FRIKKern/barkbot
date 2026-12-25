@@ -12,7 +12,7 @@ import type {Picture, WaitingFile} from '../components/Attachments'
 import type {Message} from './useConversation'
 import {beforeMark} from './drafts'
 import {newId} from './new-id'
-import {added, anyCame, baseOf, cameHere, elsewhere as inOther, exactly, forget, justOf, keep, lessIfFull, letIn, letNote, older, partIn, partsOf, remove, rowOf, rows, saidOf, sayIn, sayPart, sentIt, sentOf, settle, stillIn, unlet, unsay, type Base, type Own} from './own-draft'
+import {added, anyCame, baseOf, boxHere, cameHere, elsewhere as inOther, exactly, forget, justOf, keep, lessIfFull, letIn, letNote, older, partIn, partsHere, remove, rowOf, rows, saidOf, sayIn, sayPart, sentIt, sentOf, settle, stillIn, unlet, unsay, type Base, type Own} from './own-draft'
 import {bodyOf, hashOf, lighten, noted, notedAt, others, putIn, taken, tookAll, unsettled, writtenFrom} from './sent-notes'
 import {sentList} from './sent-history'
 import {comesBack, knows, starts, wasThis} from './this-tab'
@@ -500,7 +500,7 @@ export function changed(botId: string, id: string, kept: Promise<boolean>, these
       if (now && ((now.was ?? now.page) === thisPage() || (now.state === 'box' && !open(now) && surelyGone(now) && standsHere(now)))) erase(now)
     }
   })
-  if (partsOf(botId).length || anyCame(botId)) tell() // the line of the open box is drawn by what it holds now (partHere)
+  if (partsHere(botId).length || anyCame(botId)) tell() // the line of the open box is drawn by what it holds now (partHere)
 }
 /** Another tab has this one now: it is not this page's to show. */
 export const letGo = (id: string) => { if (here.get(id) && here.get(id)!.out.state !== 'going') here.delete(id) }
@@ -608,9 +608,9 @@ export function sentToo(botId: string, id: string, line: string | null): string 
  *  With no id, as the page asks it to draw the line over the box again: or has a file that came back (`TOOK_OUT`). */
 export function partHere(botId: string, id?: string): boolean {
   if (!id && cameHere(botId)) return true
-  if (!partsOf(botId).length) return false
-  const o = (id && (rows(botId).find((x) => x.id === id) ?? storedOne({botId, id}))) || rowOf(botId, thisPage())
-  return !!o && partIn(botId, o)
+  if (!partsHere(botId).length) return false
+  const o = (id && (rows(botId).find((x) => x.id === id) ?? storedOne({botId, id}))) || rowOf(botId, thisPage()), its = o ? undefined : boxHere(botId) // no room for a row: as it stands in the box
+  return o ? partIn(botId, o) : !!its && partIn(botId, {...its, bases: bases.get(botId)})
 }
 /** A line in three: what stands before the names of what was not kept (or is in another conversation, `THERE`), those names, and what is said after them (`inOrder`). */
 function inThree(line: string, what = NOT_KEPT): [before: string, names: string, after: string] | null {

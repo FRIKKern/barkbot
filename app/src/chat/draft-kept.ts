@@ -6,7 +6,7 @@
 import * as outbox from './outbox'
 import type {Draft, Left, Lines, Out, Piece} from './outbox'
 import {keepWords, markWaiting, readWords} from './drafts'
-import {baseOf, boxes, elsewhere, goesOn, holdsAll, inLater, justOf, keep, lessWent, letIn, markCame, move, noCame, once, passed, readCame, remove, rowOf, rows, saidOf, sayCame, sayKept, takenOver, thread, tidy, unlet, unsay, wordsOf, type Base, type By, type Own} from './own-draft'
+import {baseOf, boxes, elsewhere, goesOn, holdsAll, inLater, justOf, keep, lessWent, letIn, markCame, move, noCame, once, passed, readCame, remove, rowOf, rows, saidOf, sayCame, sayKept, sentOf, takenOver, thread, tidy, unlet, unsay, wordsOf, type Base, type By, type Own} from './own-draft'
 import {before, hashOf, noted, notedAt, putIn, taken} from './sent-notes'
 import {boxIs, thisToo, wasEmpty} from './this-tab'
 import {keepWaiting, letGoOf, readOut, readWaiting} from './waiting-kept'
@@ -46,7 +46,7 @@ const idList = (h: Pick<Draft, 'pictures' | 'files'>) => [...h.pictures, ...h.fi
 const idsOf = (h: Pick<Draft, 'pictures' | 'files'>) => JSON.stringify(idList(h))
 const just = (h: Pick<Draft, 'text' | 'pictures' | 'files'>) => hashOf(h.text + idsOf(h))
 const has = (h: Draft) => !!(h.text || h.pictures.length || h.files.length)
-boxes((botId) => idList(now.get(botId) ?? outbox.EMPTY))
+boxes((botId) => { const d = now.get(botId); return d && {id: d.id, text: d.text, items: idList(d).map((id) => ({id}))} })
 
 const idRow = (botId: string) => {
   try {
@@ -330,7 +330,8 @@ const turns = new Map<string, {asked: string; kept: Promise<boolean>}>() // the 
 const onlyHere = (botId: string) => outbox.unkept(botId).some((m) => !m.words && outbox.storedOne(m.out)?.text !== m.out.text)
 const inLines = (t: string) => `\n${t.split('\n').map((x) => x.trim()).filter(Boolean).join('\n')}\n`
 /** Whether the words in this bot's box are in the storage, whole or in the parts they came in: this page's row and those it was filled from, the draft all tabs share, and
- *  the messages that stand in it. It only reads. */
+ *  the messages that stand in it. Or in no place any more, as just this was sent from another tab, and taken: they are in the conversation. Not if they only went from
+ *  this page's row with no word that they were sent. It only reads. */
 function stands(botId: string): boolean {
   const d = now.get(botId)
   if (!d?.text || seen.get(botId)?.id === d.id) return true
@@ -339,7 +340,7 @@ function stands(botId: string): boolean {
   let left = inLines(d.text)
   if (all.some((t) => t.includes(left))) return true
   for (const t of all) left = left.replace(t, () => '\n')
-  return !left.trim()
+  return !left.trim() || [outbox.thisPage(), d.id].some((of) => sentOf(botId, of, d.id) === 'it')
 }
 /** Whether what stands in the draft all tabs share is another tab's, or a closed one's: this page neither wrote it nor read it. It may stand there only, so it is not
  *  this page's to empty. Its words tell, as there may have been no room for its id; with no words, that. */
