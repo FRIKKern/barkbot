@@ -10,6 +10,15 @@
 .turn-card { padding: 14px 0 2px; display: flex; }
 .turn-card + .turn { padding-top: 10px; }
 .turn-ask { margin-bottom: 8px; }
+/* What comes in with the messages moves as they do, on 1.2.3 (its motion was not measured again on 1.11.1). A question's row
+   slides 12 up in 240 ms while its card fades in from 0.985 of its size in 320 (fixtures/oracle-1.2.3/traces/
+   2026-11-19-ask-choice.json); a sent file's row slides as its words do (-file-2.json), and the pictures' with it (theirs was
+   not caught). A row far up, met by scrolling, stands still, as its bubble does (transcript.css). The answered card closes
+   from the open one's height (boxMoves.ts). */
+.turn-ask, .turn:not(.far) > :is(.file-stack, .picture-tiles) { animation: bubble-in 240ms cubic-bezier(0.23, 1, 0.32, 1); }
+.turn-ask > .ask > .qcard-box { animation: card-in 320ms cubic-bezier(0.22, 1, 0.36, 1); }
+@keyframes card-in { from { opacity: 0; transform: scale(0.985); } }
+@media (prefers-reduced-motion: reduce) { .turn-ask, .turn:not(.far) > :is(.file-stack, .picture-tiles), .turn-ask > .ask > .qcard-box { animation: none; } }
 
 /* The question card: 480 wide (80% of the column), rgb 31 on the pane, radius 24, a 0.5 ring. */
 .qcard { width: min(80%, 560px, calc(100% - 82px)); border-radius: 24px; }

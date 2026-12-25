@@ -17,7 +17,7 @@ export async function longDraft({ check, precondition, ev, open, base, page, wai
       scrollHeight: p.scrollHeight, clientHeight: p.clientHeight, scrollTop: p.scrollTop,
     };
   });
-  const paste = async (text) => { await ev(() => document.querySelector('main .prompt')?.focus()); await page.send('Input.insertText', { text }); await wait(300); };
+  const paste = async (text) => { await ev(() => document.querySelector('main .prompt')?.focus()); await page.send('Input.insertText', { text }); await wait(600); }; // the box is 300 ms on its way (app/src/components/boxMoves.ts)
 
   stub.hosts = host(true); stub.fleet = null; stub.rows = []; freshStore(); stub.sessions = [session(SID)]; stub.failShow.clear(); stub.opened = [];
   await open(`${base}/`); await until(() => stub.opened.includes(SID), 15000, 'the conversation to open').catch(() => {}); await wait(800); await clearPrompt();

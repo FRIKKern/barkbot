@@ -4,6 +4,7 @@
 // sits inside the box above the words (Attachments.tsx; oracle 1.0.3, oracle-*-waiting).
 import {useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type ReactNode} from 'react'
 import {Keys, Tooltip, useHover} from './tips'
+import {useBoxMoves} from './useBoxMoves'
 import {Attachments, type Picture, type Removed, type WaitingFile} from './Attachments'
 import {DropZone} from './DropZone'
 import {fileSize} from '../chat/useConversation'
@@ -1057,6 +1058,9 @@ export function Composer({placeholder, onSend, disabled, waits, wordsOnly, lost,
     void submit()
   }, [])
   const waiting = pictures.length > 0 || files.length > 0
+  // The box moves to its new height; the picture viewer's stays as it was.
+  const outer = useRef<HTMLDivElement>(null)
+  useBoxMoves(outer, !wordsOnly)
   // When Shift+Command+V was pressed in Prompt (the paste it makes follows its keydown), else null.
   const plainPaste = useRef<number | null>(null)
   return (
@@ -1087,6 +1091,7 @@ export function Composer({placeholder, onSend, disabled, waits, wordsOnly, lost,
       )}
       <input ref={chooser} type="file" accept={[...PICTURE_TYPES, 'image/svg+xml', 'text/*', 'application/pdf', '.pdf', ...TEXT_EXTENSIONS.map((x) => `.${x}`)].join(',')} multiple hidden onChange={(e) => { void add([...(e.target.files ?? [])]); e.target.value = '' }} />
       <div
+        ref={outer}
         className={`composer${waiting ? ' waiting' : ''}`}
         // A picture or file dropped on the box waits as a picked one does.
         onDragOver={(e) => { if (e.dataTransfer.types.includes('Files')) e.preventDefault() }}

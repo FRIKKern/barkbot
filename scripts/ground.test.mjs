@@ -25,7 +25,7 @@ const NO_GROUND = {
     .slider-wash | .slider-fill | .slider-stop | .slider-stop[data-past] | .file-box | .on-its-way`,
   'a hint or a preview: the pointer only': '.tip | .preview',
   'a field: it shows its focus itself': '.set-search | .ca-search | .new-bot .new-bot-name',
-  'behind what has the controls, never under one': '.scrim | .switcher-scrim | .app[data-rail-open] .rail-scrim | .drop-zone',
+  'behind what has the controls, never under one': '.scrim | .switcher-scrim | .rail-scrim | .drop-zone',
   "the page: --ground's own start, on :root": 'html, body',
 };
 const listed = new Map(Object.entries(NO_GROUND).flatMap(([why, list]) => list.split(/\n|\|/).map((s) => s.trim()).filter(Boolean).map((s) => [s, why])));

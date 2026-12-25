@@ -1,0 +1,223 @@
+// What moves in the app when a person opens, closes, sends or answers, held to the recordings where there is one. Node only: the
+// stylesheets are read as a browser would weigh them for one element (which rule wins, by media, weight and order), and the
+// box's own movement (app/src/components/boxMoves.ts) is run on a stand-in element. How it looks is the film strips' and
+// scripts/lib/panel-curve.mjs's.
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { test } from 'node:test';
+import { boxMoves, moveFrom, MS, PANEL, SPRING } from '../app/src/components/boxMoves.ts';
+import { pages } from './lib/home-page.mjs';
+
+const read = (p) => readFileSync(new URL(`../${p}`, import.meta.url), 'utf8');
+const recorded = (name, is) => JSON.parse(read(`fixtures/oracle-1.2.3/traces/2026-11-19-${name}.json`)).animations.find((a) => a.keyframes && is(a));
+
+// The stylesheets, in the order styles.css names them: every rule with the media it holds in.
+const rules = [];
+for (const [, file] of read('app/src/styles.css').matchAll(/@import '\.\/(styles\/[\w-]+\.css)'/g)) {
+  const css = read(`app/src/${file}`).replace(/\/\*[\s\S]*?\*\//g, '');
+  const walk = (text, media) => {
+    for (let i = 0; i < text.length;) {
+      const open = text.indexOf('{', i);
+      if (open < 0) return;
+      let deep = 1, end = open + 1;
+      for (; deep; end++) deep += text[end] === '{' ? 1 : text[end] === '}' ? -1 : 0;
+      const head = text.slice(i, open).replace(/@[\w-]+ [^;{]*;/g, '').trim(), body = text.slice(open + 1, end - 1);
+      if (head.startsWith('@media')) walk(body, [...media, head.slice(6).trim()]);
+      else if (!head.startsWith('@')) rules.push({ media, head, body });
+      i = end;
+    }
+  };
+  walk(css, []);
+}
+const parts = (s, by) => { const out = ['']; let deep = 0; for (const c of s) { deep += c === '(' ? 1 : c === ')' ? -1 : 0; if (c === by && !deep) out.push(''); else out[out.length - 1] += c; } return out.map((x) => x.trim()).filter(Boolean); };
+const holds = (media, { width, reduce }) => media.split(' and ').every((q) => {
+  const [, k, v] = /^\(([\w-]+): ([^)]+)\)$/.exec(q.trim()) ?? [];
+  if (k === 'max-width') return width <= parseFloat(v);
+  if (k === 'min-width') return width >= parseFloat(v);
+  if (k === 'prefers-reduced-motion') return v === (reduce ? 'reduce' : 'no-preference');
+  return q.trim() === 'screen';
+});
+// One element's part of a selector: null where it does not match, else its weight.
+function weigh(part, el) {
+  let sum = 0, rest = part;
+  for (const [whole, kind, list] of part.matchAll(/:(not|is)\(((?:[^()]|\([^()]*\))*)\)/g)) {
+    const all = parts(list, ',').map((x) => [x, weigh(x, el)]), hit = all.filter(([, w]) => w !== null);
+    if (kind === 'not' ? hit.length : !hit.length) return null;
+    sum += Math.max(...(kind === 'not' ? all.map(([x]) => (x.match(/[.[:]/g) ?? []).length * 10) : hit.map(([, w]) => w)));
+    rest = rest.replace(whole, '');
+  }
+  if (rest.includes(':')) return null; // a state nobody is in here
+  for (const [, name, , value] of rest.matchAll(/\[([\w-]+)(='([^']*)')?\]/g)) { if (!(name in el.attrs) || (value !== undefined && el.attrs[name] !== value)) return null; sum += 10; }
+  for (const [, c] of rest.replace(/\[[^\]]*\]/g, '').matchAll(/\.([\w-]+)/g)) { if (!el.cls.includes(c)) return null; sum += 10; }
+  return /^[a-z*]/.test(rest) ? null : sum;
+}
+// `chain`: the element last, what it stands in before it.
+function match(selector, chain) {
+  const steps = parts(selector.replace(/\s*>\s*/g, ' >'), ' ');
+  if (/[+~]/.test(selector)) return null;
+  const go = (i, j) => {
+    const child = steps[i].startsWith('>'), w = weigh(steps[i].replace('>', ''), chain[j]);
+    if (w === null) return null;
+    if (i === 0) return w;
+    for (let k = j - 1; k >= 0; k--) { const up = go(i - 1, k); if (up !== null) return up + w; if (child) return null; }
+    return null;
+  };
+  return go(steps.length - 1, chain.length - 1);
+}
+/** The value that wins for `prop` on the last of `chain`. */
+function value(prop, chain, at) {
+  let best = null;
+  for (const r of rules) {
+    if (!r.media.every((m) => holds(m, at))) continue;
+    const said = [...r.body.matchAll(/(?:^|;)\s*([\w-]+):\s*([^;]+)/g)].filter(([, p]) => p === prop).at(-1)?.[2].trim();
+    if (!said) continue;
+    for (const s of parts(r.head, ',')) { const w = match(s, chain); if (w !== null && (!best || w >= best.w)) best = { w, said }; }
+  }
+  return best?.said ?? null;
+}
+const el = (cls, attrs = {}) => ({ cls: cls.split(' '), attrs });
+const app = (attrs) => el('app', attrs);
+
+const OPEN = { 'data-panel': 'open', 'data-narrow-open': '' }, SHUT = { 'data-panel': 'closed' };
+const SLIDE = 'width 300ms var(--ease-panel), visibility 0s';
+test('the details panel closes as it opens, 300 ms on the recorded curve, also in a window of 600 to 791; not as the window itself is made narrower, nor with reduced motion', () => {
+  const panel = (attrs, at) => value('transition', [app(attrs), el('details')], at);
+  assert.equal(value('--ease-panel', [el('x')], { width: 1042 }) ?? /--ease-panel: ([^;]+);/.exec(read('app/src/styles/base.css'))[1], PANEL);
+  for (const width of [1042, 720, 600]) {
+    assert.equal(panel({ 'data-panel': 'open', ...(width < 792 && OPEN) }, { width }), SLIDE, `open at ${width}`);
+    assert.equal(panel(SHUT, { width }), `${SLIDE} 300ms`, `closed at ${width}`);
+    assert.equal(panel(SHUT, { width, reduce: true }), 'none', `reduced motion at ${width}`);
+    assert.equal(panel({ ...SHUT, 'data-sizing': '' }, { width }), 'none', `the window drawn past the line at ${width}`);
+  }
+  assert.deepEqual(['width', 'visibility', 'transition'].map((p) => value(p, [app({ 'data-panel': 'open' }), el('details')], { width: 720 })), ['0', 'hidden', 'none'], 'before the page knows its window: no panel, at once');
+  assert.match(read('app/src/components/Shell.tsx'), /if \(isNarrow\(\)\) atOnce\(\)/, 'Shell says so as the window passes the line');
+  for (const attrs of [OPEN, SHUT]) assert.equal(panel(attrs, { width: 390 }), 'none', "a phone's sheet comes and goes at once");
+});
+
+test("the phone's list and what dims behind it come and go together, and neither takes a press on its way out", () => {
+  const at = { width: 390 }, one = (cls, attrs, p, m = at) => value(p, [app(attrs), el(cls)], m), LIST = { 'data-rail-open': '' };
+  const time = (cls, attrs) => one(cls, attrs, 'transition').replace(/^(transform|opacity) /, '');
+  for (const attrs of [LIST, {}]) assert.equal(time('rail-scrim', attrs), time('rail', attrs));
+  assert.equal(time('rail-scrim', {}), '300ms var(--ease-panel), visibility 0s 300ms', 'drawn till it is clear');
+  assert.deepEqual([one('rail-scrim', LIST, 'opacity'), one('rail-scrim', {}, 'opacity')], ['1', '0']);
+  for (const cls of ['rail', 'rail-scrim']) {
+    assert.deepEqual([one(cls, LIST, 'pointer-events'), one(cls, {}, 'pointer-events')], ['auto', 'none'], cls);
+    assert.equal(one(cls, LIST, 'transition', { ...at, reduce: true }), 'none'); assert.equal(one(cls, {}, 'transition', { ...at, reduce: true }), 'none');
+  }
+  assert.equal(one('rail-scrim', LIST, 'display', { width: 1042 }), 'none', 'control: no backdrop in a wide window');
+});
+
+test('a question, and the files and pictures of a message, come in as recorded on 1.2.3; far up and with reduced motion they stand', () => {
+  const at = { width: 1042 }, moves = (chain, m = at) => value('animation', chain, m);
+  const row = recorded('file-2', (a) => a.target?.box?.[3] === 72 && a.timing.duration === 240), card = recorded('ask-choice', (a) => a.target?.tag === 'section' && a.timing.duration === 320);
+  const said = (name, a) => `${name} ${a.timing.duration}ms ${a.keyframes[0].easing}`;
+  for (const cls of ['file-stack', 'picture-tiles']) {
+    assert.equal(moves([el('turn turn-attached'), el(cls)]), said('bubble-in', row), cls);
+    assert.equal(moves([el('turn turn-attached far'), el(cls)]), null, `${cls}, far up`);
+    assert.equal(moves([el('turn turn-attached'), el(cls)], { ...at, reduce: true }), 'none');
+  }
+  const ask = [el('turn turn-card turn-ask'), el('ask qcard'), el('qcard-box')];
+  assert.equal(moves(ask.slice(0, 1)), said('bubble-in', row));
+  assert.equal(moves(ask), said('card-in', card));
+  assert.equal(moves([ask[0], el('qcard'), ask[2]]), null, 'the answered card is no new one');
+  for (const n of [1, 3]) assert.equal(moves(ask.slice(0, n), { ...at, reduce: true }), 'none');
+  assert.match(read('app/src/styles/cards.css'), /@keyframes card-in \{ from \{ opacity: 0; transform: scale\(0\.985\); \} \}/);
+  assert.deepEqual([card.keyframes[0].opacity, card.keyframes[0].transform], ['0', 'scale(0.985)']);
+});
+
+// A box: `tall` is the height its words give it; while it moves it is drawn at `shown`.
+function stand(t, { reduce = false } = {}) {
+  let now = 5000;
+  t.mock.method(performance, 'now', () => now);
+  globalThis.matchMedia = () => ({ matches: reduce });
+  globalThis.getComputedStyle = (e) => ({ borderTopLeftRadius: e.corner });
+  t.after(() => { delete globalThis.matchMedia; delete globalThis.getComputedStyle; });
+  const box = {
+    tall: 44, width: 600, corner: '22px', shown: null, runs: [], heard: [],
+    addEventListener: (type, f) => box.heard.push([type, f]), removeEventListener: (type, f) => { box.heard = box.heard.filter(([, x]) => x !== f); },
+    type: () => box.heard.forEach(([type, f]) => type === 'input' && f()),
+    getBoundingClientRect: () => ({ width: box.width, height: box.runs.at(-1)?.playState === 'running' ? box.shown : box.tall }),
+    animate: (frames, timing) => { const a = { frames, timing, playState: 'running', currentTime: 0, cancel: () => { a.playState = 'idle'; a.currentTime = null; }, play: () => { a.playState = 'running'; } }; box.runs.push(a); return a; },
+  };
+  return { box, pass: (ms) => { now += ms; }, heights: () => box.runs.map((a) => a.frames.map((f) => f.height)) };
+}
+
+test('the message box moves to its new height in 300 ms on the recorded spring, its corners with it, both ways', (t) => {
+  const { box, pass, heights } = stand(t), moves = boxMoves();
+  moves(box); pass(2000);
+  Object.assign(box, { tall: 136, corner: '18px' }); moves(box);
+  const real = recorded('file-waiting-2', (a) => a.name === 'height');
+  assert.deepEqual(box.runs[0].timing, { duration: real.timing.duration, easing: real.timing.easing });
+  assert.deepEqual([SPRING, MS], [real.timing.easing, 300]);
+  assert.deepEqual(heights(), [real.keyframes.map((k) => k.height)]);
+  assert.deepEqual(box.runs[0].frames.map((f) => [f.borderRadius, f.overflow, f.alignContent]), [['22px', 'clip', 'end'], ['18px', 'clip', 'end']]);
+  box.runs[0].playState = 'finished';
+  Object.assign(box, { tall: 44, corner: '22px' }); moves(box);
+  assert.deepEqual(heights()[1], ['136px', '44px']);
+});
+
+test('drawn again on its way it goes on; another line on its way starts from where it is drawn', (t) => {
+  const { box, pass, heights } = stand(t), moves = boxMoves();
+  moves(box); pass(2000);
+  box.tall = 64; moves(box);
+  box.shown = 51; box.runs[0].currentTime = 90; moves(box);
+  assert.deepEqual([box.runs.length, box.runs[0].playState, box.runs[0].currentTime], [1, 'running', 90]);
+  box.tall = 84; moves(box);
+  assert.deepEqual([box.runs[0].playState, heights()[1]], ['idle', ['51px', '84px']]);
+});
+
+test('it does not move for a letter, for a window made narrower, for a kept draft as the page comes, nor with reduced motion', (t) => {
+  const { box, pass } = stand(t), moves = boxMoves();
+  moves(box); pass(300); box.tall = 64; moves(box);
+  assert.equal(box.runs.length, 0, 'a kept draft');
+  pass(2000); moves(box);
+  Object.assign(box, { tall: 84, width: 400 }); moves(box);
+  assert.equal(box.runs.length, 0, 'a letter, a window');
+  box.tall = 104; moves(box);
+  assert.equal(box.runs.length, 1, 'control');
+  const calm = stand(t, { reduce: true }), other = boxMoves();
+  other(calm.box); calm.pass(2000); calm.box.tall = 64; other(calm.box);
+  assert.equal(calm.box.runs.length, 0);
+});
+
+test("the message box is asked at every drawing, and moves; the picture viewer's does not", async (t) => {
+  const real = {}, { box, pass, heights } = stand(t);
+  const p = await pages(t, { useBoxMoves: (...x) => real.useBoxMoves(...x) });
+  Object.assign(real, await import('../app/src/components/useBoxMoves.ts?moves'));
+  const drawn = async (more) => {
+    (await import('react')).reset(); Object.assign(box, { tall: 44, runs: [] });
+    const c = await p.mount('components/Composer.tsx'), props = { placeholder: 'Message Ada', onSend: () => {}, ...more };
+    c.draw(props).all.find((x) => x.props?.className === 'composer').props.ref.current = box;
+    c.draw(); pass(2000);
+    box.tall = 64; c.draw();
+    return heights();
+  };
+  assert.deepEqual(await drawn({}), [['44px', '64px']]);
+  assert.deepEqual(await drawn({ wordsOnly: true }), []);
+  // A new line at the end: the words are the same, so nothing is drawn, only typed.
+  (await import('react')).reset(); Object.assign(box, { tall: 44, runs: [], heard: [] });
+  const c = await p.mount('components/Composer.tsx'), at = { placeholder: 'Message Ada', onSend: () => {} };
+  c.draw({ ...at, wordsOnly: true }).all.find((x) => x.props?.className === 'composer').props.ref.current = box;
+  c.draw({ wordsOnly: false }); pass(2000);
+  box.tall = 56; box.type();
+  assert.deepEqual(heights(), [['44px', '56px']]);
+});
+
+test('an answered question closes from the open card to the answered one, 178 to 96, as recorded', async (t) => {
+  const real = recorded('choose-b', (a) => a.type === 'WebAnimation');
+  assert.deepEqual([real.timing.duration, real.timing.easing, real.keyframes.map((k) => k.height)], [MS, PANEL, ['178px', '96px']]);
+  const calls = [], p = await pages(t, { PANEL, moveFrom: (el, from, curve) => calls.push([el, from.height, curve]), toBox: () => {}, readPicks: () => ({}), keepPicks: () => {} });
+  const card = await p.mount('components/Cards.tsx'), props = { id: 'a', sessionId: 's', bot: 'Luna', locked: false, onChoose: () => {}, questions: [{ question: 'Which tree?', header: null, multi: false, options: [{ label: 'maple' }, { label: 'cedar' }] }] };
+  const all = card.draw(props).all, answered = {}, turn = { querySelector: () => answered };
+  const open = { closest: () => turn, getBoundingClientRect: () => ({ height: 178 }) };
+  all.find((x) => x.props?.className === 'ask qcard').props.ref.current = { querySelector: () => open, closest: () => null };
+  assert.equal(calls.length, 0);
+  all.filter((x) => x.props?.className === 'ask-choice')[1].props.onClick();
+  card.draw({ locked: true });
+  assert.deepEqual(calls, [[answered, 178, PANEL]]);
+  card.draw();
+  assert.equal(calls.length, 1, 'once');
+  const { box } = stand(t); box.tall = 96;
+  moveFrom(box, { height: 178 }, PANEL);
+  assert.deepEqual(box.runs[0].frames, [{ height: '178px', overflow: 'clip' }, { height: '96px', overflow: 'clip' }]);
+});
