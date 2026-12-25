@@ -94,8 +94,11 @@ const REASONS = {
   name: ['has a name that cannot be sent: no / or \\, no control or invisible format characters, 255 bytes at most', 'have names that cannot be sent: no / or \\, no control or invisible format characters, 255 bytes at most'],
 } as const
 type Reason = keyof typeof REASONS | 'four' | 'pasted'
-const listed = (n: string[]) => (n.length > 1 ? `${n.slice(0, -1).join(', ')} and ${n.at(-1)}` : n[0])
-const noteOf = (refused: Map<Reason, string[]>) => [...refused].map(([r, n]) => (r === 'four' ? FOUR_AT_MOST : r === 'pasted' ? PASTED : `${listed(n)} ${REASONS[r][n.length > 1 ? 1 : 0]}`)).join('. ')
+const listed = (n: readonly string[]) => (n.length > 1 ? `${n.slice(0, -1).join(', ')} and ${n.at(-1)}` : n[0])
+/** One refused: as the line names it (each name once), and the file as it was picked. */
+type Refused = {name: string; of: File}
+const sameFile = (a: File, b: File) => a.name === b.name && a.size === b.size && a.lastModified === b.lastModified
+const noteOf = (refused: Map<Reason, Refused[]>) => [...refused].map(([r, all]) => [r, [...new Set(all.map((x) => x.name))]] as const).map(([r, n]) => (r === 'four' ? FOUR_AT_MOST : r === 'pasted' ? PASTED : `${listed(n)} ${REASONS[r][n.length > 1 ? 1 : 0]}`)).join('. ')
 
 const base64 = (f: File) =>
   new Promise<string>((ok, no) => {
@@ -316,18 +319,26 @@ export function Composer({placeholder, onSend, disabled, waits, wordsOnly, lost,
   // The refusals the note names, kept across picks still being read: a late refusal of an earlier
   // pick joins the later pick's, never writes over it, and a pick that starts while another is read
   // keeps what that one refused already. `reading`: how many picks are being read now.
-  const refusals = useRef(new Map<Reason, string[]>())
+  const refusals = useRef(new Map<Reason, Refused[]>())
   const reading = useRef(0)
   // The same count, drawn: a send pressed while a pick is still read waits (`sendAfterReads`, the Send
   // button busy) and goes once the last read lands, with what it added. Before, the words went alone
   // and the file landed after in the emptied box.
   const [reads, setReads] = useState(0)
   const [sendAfterReads, setSendAfterReads] = useState<object | null>(null) // a new one each time, so one that has to wait once more is answered too
-  const stayed = useRef(false) // it is of a file that did not go with the message sent just now: said till its person writes, adds or sends
+  const stayed = useRef<string | null>(null) // the line of a file that did not go with the message sent just now: said till its person writes, adds or sends
   const unsay = () => {
-    stayed.current = false
+    stayed.current = null
     refusals.current = new Map()
     setNote(null)
+  }
+  // New words by any way (typed, a quote, dictated, Up) take that line away, and no other that is said since.
+  const wrote = () => {
+    const line = stayed.current
+    if (!line) return
+    stayed.current = null
+    refusals.current = new Map()
+    setNote((now) => (now === line ? null : now))
   }
   // The waiting item last taken out: 'Removed <name>' with an Undo for 5 s, until a send or another
   // remove (which takes its place). Undo, or Command+Z in Prompt with no typing since the remove, puts
@@ -348,7 +359,7 @@ export function Composer({placeholder, onSend, disabled, waits, wordsOnly, lost,
     if (!r) return
     setRemoved(null)
     if (document.activeElement?.closest('.composer-undo')) box.current?.focus()
-    if (held.current >= MAX_ATTACHMENTS) return setNote(FOUR_AT_MOST)
+    if (held.current >= MAX_ATTACHMENTS) return wrote(), setNote(FOUR_AT_MOST)
     held.current++
     const item = 'picture' in r ? r.picture : r.file
     if (went.current.has(item.id ?? '')) whole.current = [...whole.current, hadOf('', [item])]
@@ -581,14 +592,28 @@ export function Composer({placeholder, onSend, disabled, waits, wordsOnly, lost,
     // (that would put back a picture that went meanwhile: task-9b801b838c6f4078). The four-at-most
     // limit is counted then too, so two reads at once cannot make five.
     const full = () => held.current >= MAX_ATTACHMENTS
+    // What was refused already as these were picked, and the one of them that is taken now, as it was picked.
+    const known = new Set([...refusals.current.values()].flat())
+    let of: File
     const refuse = (r: Reason, name: string) => {
-      // The same file picked again while the first pick is still read is named once (task-efe912c50389b7a0).
-      const named = refusals.current.get(r) ?? []
-      if (!named.includes(name)) refusals.current.set(r, [...named, name])
+      // The same file picked again while the first pick is still read is named once (task-efe912c50389b7a0): noteOf.
+      refusals.current.set(r, [...(refusals.current.get(r) ?? []), {name, of}])
       undrawn.current = true // the line is not there to be read yet
       setNote(noteOf(refusals.current))
     }
+    // It was refused, picked again, and is in the box now: the line is not of it any more. Another file of its name keeps its line:
+    // one refused since this pick, and all of them if it can't be told which of them this is.
+    const landed = () => {
+      const all = [...refusals.current].flatMap(([r, n]) => (r === 'pasted' || r === 'smaller' ? [] : n)).filter((x) => known.has(x) && x.of.name === of.name)
+      const its = all.every((x) => sameFile(x.of, all[0].of)) ? all : all.filter((x) => sameFile(x.of, of))
+      if (!its.length) return
+      const was = noteOf(refusals.current)
+      refusals.current = new Map([...refusals.current].map(([r, n]) => [r, n.filter((x) => !its.includes(x))] as const).filter(([, n]) => n.length))
+      const now = noteOf(refusals.current) || null
+      setNote((line) => (line === was ? now : line))
+    }
     for (let f of picked) {
+      of = f
       // An SVG waits as a PNG drawing of it (chat/svg-picture.ts); one that cannot be drawn is refused below.
       const drawn = f.type === 'image/svg+xml' ? await svgPicture(f) : null
       if (drawn) f = drawn
@@ -634,6 +659,7 @@ export function Composer({placeholder, onSend, disabled, waits, wordsOnly, lost,
           holds({files: [...fs, file]})
           setFiles((now) => [...now, file])
         }
+        landed()
         if (smaller) refuse('smaller', f.name)
         if (pasted) refuse('pasted', f.name)
       }
@@ -725,6 +751,7 @@ export function Composer({placeholder, onSend, disabled, waits, wordsOnly, lost,
       answer.append(document.createElement('br'))
       if (el.innerText.trim()) el.append(quote, answer)
       else el.replaceChildren(quote, answer)
+      wrote()
       setDraft(true)
       setWords(read(el))
       el.focus()
@@ -780,6 +807,7 @@ export function Composer({placeholder, onSend, disabled, waits, wordsOnly, lost,
         else p.replaceChildren(document.createElement('br'))
       })
       after.splice(more.length).forEach((p) => p.remove())
+      if (heard) wrote()
       setDraft(!!el.innerText.trim())
       setWords(read(el))
     }
@@ -990,8 +1018,7 @@ export function Composer({placeholder, onSend, disabled, waits, wordsOnly, lost,
     // Why a file did not go with it was not there to be read as Enter was pressed: it stays. What is said of one that went is over.
     if (waited) {
       for (const went of ['pasted', 'smaller'] as const) refusals.current.delete(went)
-      setNote(noteOf(refusals.current) || null)
-      stayed.current = true
+      setNote((stayed.current = noteOf(refusals.current) || null))
     } else unsay()
     setRemoved(null)
     // Not a person's Enter or press always: a start sends by itself, and so does a message whose files were still being read.
@@ -1080,7 +1107,7 @@ export function Composer({placeholder, onSend, disabled, waits, wordsOnly, lost,
             // An emptied box keeps a stray <br>: clear it so the placeholder comes back.
             if (!el.innerText.trim() && !awaits.current) el.replaceChildren()
             typedSince.current = true
-            if (stayed.current) unsay()
+            wrote()
             setDraft(!!el.innerText.trim())
             setWords(read(el))
           }}
@@ -1147,6 +1174,7 @@ export function Composer({placeholder, onSend, disabled, waits, wordsOnly, lost,
               e.preventDefault()
               const next = walking ? at + (up ? -1 : 1) : list.length - 1
               if (next < 0) return
+              wrote()
               place.current = next < list.length ? next : null
               if (place.current === null) el.replaceChildren()
               else {
