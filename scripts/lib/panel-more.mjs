@@ -2,11 +2,19 @@
 // lie under it, and the real app (Grok Bot 1.11.1) has none of them. Closed the first time; a press opens it, by mouse or
 // by keyboard with the focus staying on it; a reload keeps it as it was left. Closed with the bot's desktop alerts off it
 // says Notifications off, in the panel's narrowest place (208 wide, at 720) too, uncut; open it says nothing.
-// Control: with the alerts on the closed line reads More alone.
+// Control: with the alerts on the closed line reads More alone. A headless Chrome blocks notifications, and the line would
+// truly say Notifications blocked: a stub Notification, granted, stands in every page of this rule (as in bot-alerts-master.mjs).
 const KEY = 'barkbot.panelMore';
 const LINE = 'aside.details .more-row';
 const SWITCH = '.set-switch[aria-label="Desktop alerts for this bot"]';
 const SOURCE = `try { if (localStorage.getItem('${KEY}') === null) localStorage.setItem('${KEY}', 'open'); } catch {}`;
+
+const GRANTED = `(() => {
+  class Note { close() {} }
+  Note.permission = 'granted';
+  Note.requestPermission = () => Promise.resolve('granted');
+  Object.defineProperty(window, 'Notification', { configurable: true, writable: true, value: Note });
+})();`;
 
 /** Every page of the run starts with the line open, unless it was folded; `off` and `on` for the rule below. */
 export async function moreStartsOpen(page) {
@@ -44,7 +52,9 @@ export async function panelMore({ check, precondition, ev, open, reload, base, u
   const forget = () => ev((k) => { try { localStorage.removeItem(k); localStorage.removeItem('barkbot.mutedBots'); } catch {} }, KEY);
 
   await moreLine.off();
+  let granted = null;
   try {
+    granted = (await page.send('Page.addScriptToEvaluateOnNewDocument', { source: GRANTED })).identifier;
     await open(`${base}/?bot=${bot.id}`);
     await forget();
     await reload();
@@ -81,6 +91,7 @@ export async function panelMore({ check, precondition, ev, open, reload, base, u
   } finally {
     await page.send('Emulation.clearDeviceMetricsOverride', {}).catch(() => {});
     await forget().catch(() => {});
+    if (granted) await page.send('Page.removeScriptToEvaluateOnNewDocument', { identifier: granted }).catch(() => {});
     await moreLine.on();
   }
 }
