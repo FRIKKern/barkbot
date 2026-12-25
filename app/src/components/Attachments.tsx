@@ -60,21 +60,23 @@ function Waiting({picture: p, reading, onOpen, onRemove}: {picture: Picture; rea
 /** A waiting item just taken out, and where it was, so an Undo can put it back there. */
 export type Removed = {picture: Picture; at: number} | {file: WaitingFile; at: number}
 
-/** `arriving`: pictures and files being read now. The pictures stand after those that wait; a file stands where it will when it is
- *  read, before the one at `place` of those that wait. */
-export function Attachments({pictures, arriving = [], files, place, onRemoveArriving, onRemovePicture, onRemoveFile, onUndoable}: {pictures: Picture[]; arriving?: Arriving[]; files: WaitingFile[]; place?: (id?: string) => number; onRemoveArriving?: (i: number) => void; onRemovePicture: (i: number) => void; onRemoveFile: (i: number) => void; onUndoable?: (r: Removed) => void}) {
+/** `arriving`: pictures and files being read now. Each stands where it will when it is read: before the one at `place` of those of its
+ *  kind that wait (`among`; left out: the files). The buttons answer by place in the lists they were drawn from. */
+export function Attachments({pictures, arriving = [], files, place, onRemoveArriving, onRemovePicture, onRemoveFile, onUndoable}: {pictures: Picture[]; arriving?: Arriving[]; files: WaitingFile[]; place?: (id?: string, among?: Arriving[]) => number; onRemoveArriving?: (i: number) => void; onRemovePicture: (i: number) => void; onRemoveFile: (i: number) => void; onUndoable?: (r: Removed) => void}) {
   // A press on a waiting picture opens the viewer on the waiting pictures at that one, from their
   // data URLs, by place; nothing is sent or removed, and closing gives focus back to the thumbnail.
   const view = useContext(OpenViewer)
   const open = (i: number, from: HTMLElement) =>
     view?.({ids: pictures.map((_, j) => String(j)), names: pictures.map((p) => p.name), at: i, picture: (id) => pictures[Number(id)]?.src ?? null, from, waiting: true})
   // Every card in its order: what is read stands as it stood while it was (the same place, name and size), and only then opens.
-  const reading = arriving.filter(isFile), arrivingPictures = arriving.filter((x): x is Picture => !isFile(x))
-  const spot = reading.map((f) => place?.(f.id) ?? files.length)
-  const cards = [...files, null].flatMap((f, i) => [...reading.filter((_, j) => spot[j] === i).map((x) => ({file: x, at: arriving.indexOf(x), read: false})), ...(f ? [{file: f, at: i, read: true}] : [])])
+  const inOrder = <T extends Arriving>(waiting: T[], reading: T[]) => {
+    const spot = reading.map((x) => place?.(x.id, waiting) ?? waiting.length)
+    return [...waiting, null].flatMap((x, i) => [...reading.filter((_, j) => spot[j] === i).map((r) => ({item: r, at: arriving.indexOf(r), read: false})), ...(x ? [{item: x, at: i, read: true}] : [])])
+  }
+  const cards = inOrder(files, arriving.filter(isFile)), tiles = inOrder(pictures, arriving.filter((x): x is Picture => !isFile(x)))
   // Two waiting files of one name read numbered, as their cards will once sent (fileNumbers.ts);
   // the remove button and the open keep the name as picked.
-  const shown = numberSame(cards.map((c) => c.file))
+  const shown = numberSame(cards.map((c) => c.item))
   // A remove pressed from the keyboard (its button had focus) leaves the focus on the next waiting
   // item's remove button, the one before when it was the last, or in Prompt when none is left; a
   // pointer press never takes focus (mousedown is prevented), so Prompt keeps it.
@@ -99,7 +101,7 @@ export function Attachments({pictures, arriving = [], files, place, onRemoveArri
   }
   return (
     <div className="composer-attachments" role="list" aria-label="Attachments" ref={row}>
-      {cards.map(({file: f, at, read}, i) => (
+      {cards.map(({item: f, at, read}, i) => (
         <div className="attach-file" role="listitem" aria-label={shown[i].name} data-read={read ? undefined : 'reading'} key={`f-${f.name}-${i}`}>
           <section className="attach-file-box">
             <button className="attach-file-open" aria-label={`Open ${shown[i].name}`} aria-busy={!read || undefined} onMouseDown={(e) => e.preventDefault()} onClick={() => f.data && openWaiting(f.name, f.data)}>
@@ -122,10 +124,10 @@ export function Attachments({pictures, arriving = [], files, place, onRemoveArri
         </div>
       ))}
       {/* One row of both, so that a picture keeps its place, and its shimmer, as it is read. */}
-      {[...pictures, ...arrivingPictures].map((p, i) => i >= pictures.length ? (
-        <Waiting key={`p-${p.id ?? p.name}-${i}`} picture={p} reading onRemove={(e) => remove(e, () => onRemoveArriving?.(arriving.indexOf(p)))} />
+      {tiles.map(({item: p, at, read}, i) => !read ? (
+        <Waiting key={`p-${p.id ?? p.name}-${i}`} picture={p} reading onRemove={(e) => remove(e, () => onRemoveArriving?.(at))} />
       ) : (
-        <Waiting key={`p-${p.id ?? p.name}-${i}`} picture={p} onOpen={view && p.src ? (e) => open(i, e.currentTarget) : undefined} onRemove={(e) => remove(e, () => onRemovePicture(i), {picture: p, at: i})} />
+        <Waiting key={`p-${p.id ?? p.name}-${i}`} picture={p} onOpen={view && p.src ? (e) => open(at, e.currentTarget) : undefined} onRemove={(e) => remove(e, () => onRemovePicture(at), {picture: p, at})} />
       ))}
     </div>
   )

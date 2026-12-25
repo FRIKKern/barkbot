@@ -27,8 +27,15 @@
 /* Nor is there a Command+F on a tablet held upright, where the panel lies over the conversation too: the same button, at the same place. */
 @media (max-width: 791.98px) and (hover: none) { .close.convo-find { display: grid; right: auto; left: 56px; } }
 /* Where the panel would be narrower than its three buttons need (the gear, Find and Close: 36 each, 8 apart, 12 from its edges), it keeps
-   that much and the conversation gives way, 364 wide at least. */
-@media (min-width: 600px) and (max-width: 659.98px) and (hover: none) { .app { --panel: 148px; } }
+   that much and the conversation gives way, 364 wide at least. With a mouse too, where Find has no button: a card's words need it. */
+@media (min-width: 600px) and (max-width: 659.98px) { .app { --panel: 148px; } }
+/* In that panel the Suggested card has 116, and up to 720 less than its words need beside each other (720's 208 is captured): its title's
+   Hide ends at the card's own edge, 8 clear of the title at least, and Create a routine takes two lines where one is too short. */
+@media (min-width: 600px) and (max-width: 719.98px) {
+  .section-title > .section-hide { right: -6px; }
+  .section:has(.section-hide) .row { height: auto; min-height: 36px; padding: 6px 4px 6px 12px; }
+  .section:has(.section-hide) .row-label { white-space: normal; }
+}
 /* On a touch screen the letters a person writes are at least 16: under that iPhone's Safari can zoom the page in as a field is pressed.
    Each field keeps its height and its line's. (The Bot name is 17 everywhere.) */
 @media (pointer: coarse) {

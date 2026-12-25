@@ -418,6 +418,11 @@ test('the tile shimmers until its picture can be seen, however that ends; one fr
     there.img.props[ends]();
     assert.deepEqual([drawn(after).read, drawn(after).busy], ['read', undefined], ends);
   }
+  // Two of them, the last one read first: each keeps its tile and its spot, and answers for itself.
+  const two = { ...one, id: 'b', name: 'moon.png' }, spots = (props) => items({ place: () => 0, ...props }).map((x) => [x.key, x.props.picture.id, !!x.props.reading]);
+  const [both, half] = [spots({ arriving: [one, two] }), spots({ arriving: [one], pictures: [{ ...two, data: 'AA' }] })];
+  assert.deepEqual([both.map((x) => x[0]), half.map((x) => x.slice(1))], [half.map((x) => x[0]), [['a', true], ['b', false]]]);
+  items({ arriving: [one], pictures: [two], place: () => 0 })[0].props.onRemove({ currentTarget: {} }); assert.deepEqual(gone, [0]);
   reset();
   const still = drawn(draft);
   assert.deepEqual([still.read, still.busy, still.img.props.onLoad], [undefined, undefined, undefined]);

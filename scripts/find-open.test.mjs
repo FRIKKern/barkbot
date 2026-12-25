@@ -194,6 +194,21 @@ test('Settings with words in its search field still has every section, for a win
   assert.equal(draw({})('set-nav')['data-searching'], undefined, 'a gate scene has no field');
 });
 
+test('Settings made too narrow to draw its search field, and wide again: the field has its focus, its words and its caret back, unless its person went elsewhere', async (t) => {
+  const p = page(t, { find: false, behind: true }), draw = await mount(t, 'overlays/Settings'), live = { onPref() {} };
+  const input = () => [draw(live)('set-search').children].flat().find((x) => x?.type === 'input').props;
+  let drawn = true;
+  input().onChange({ target: { value: 'spell' } });
+  const field = (input().ref.current = new El({ selectionStart: 2, selectionEnd: 4, selectionDirection: 'backward', setSelectionRange(...x) { this.caret = x; }, getClientRects: () => (drawn ? [{}] : []) }));
+  const sized = (wide) => { drawn = wide; p.win.dispatchEvent(new Event('resize')); };
+  const enters = () => { field.focus(); input().onFocus?.({ currentTarget: field }); }, leaves = (to) => { document.activeElement = to; input().onBlur?.({ currentTarget: field }); };
+  enters(); sized(false); leaves(document.body); assert.equal(document.activeElement, document.body, 'it is not drawn');
+  sized(true); assert.deepEqual([document.activeElement === field, field.caret, input().value], [true, [2, 4, 'backward'], 'spell']);
+  const tab = new El();
+  sized(false); leaves(document.body); tab.focus(); sized(true); assert.equal(document.activeElement, tab, 'a section was pressed meanwhile');
+  enters(); leaves(document.body); sized(false); sized(true); assert.equal(document.activeElement, document.body, 'it was left before');
+});
+
 // ── A letter typed where no field is ──
 for (const [what, find, to] of [['with Find open', {}, 'Find'], ['with no Find', { find: false }, 'Prompt']]) test(`a letter typed on a message or a button ${what} goes to ${to}, and Enter there goes nowhere`, async (t) => {
   const p = page(t, find), draw = await mount(t, 'Composer', { sentList: () => [], newId: () => 'n', read: () => '' });

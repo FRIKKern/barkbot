@@ -20,7 +20,8 @@ export async function waitingFileOpen({ check, precondition, ev, open, base, unt
     waiting: [...document.querySelectorAll('.convo > .composer-wrap .attach-file:not([data-read=reading])')].map((x) => x.getAttribute('aria-label')),
     at: (() => { const b = document.querySelector('.convo > .composer-wrap button[aria-label="Open note.txt"]'); if (!b) return null; const r = b.getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; })(),
   }));
-  await until(async () => (await seen()).at, 5000, 'the note.txt card').catch(() => {});
+  // Its Open button is there before the file is read: read is when it waits.
+  await until(async () => (await seen()).waiting.length, 5000, 'the note.txt card, read').catch(() => {});
   const s = await seen();
   precondition('a picked note.txt waits in the composer as a file card with an Open note.txt button', s.at && JSON.stringify(s.waiting) === '["note.txt"]', { s });
   if (!s.at) return;

@@ -243,11 +243,26 @@ test('a phone, which has no Command+F, opens Find from the panel: beside the gea
   assert.match(css('phone.css'), /@media \(max-width: 791\.98px\) and \(hover: none\) \{ \.close\.convo-find/, 'only where the panel lies over the conversation, and with nothing to hover with');
   assert.deepEqual([320, 390, 599].map((w) => [at(w).display, at(w).left, at(w).right]), Array(3).fill(['grid', block(css('library.css'), '.close.lib-search').left, 'auto']));
   assert.ok(rules(css('phone.css')).some(([s, d]) => s.split(', ').includes('.close.convo-find') && d.display === 'none'), 'from 600 up it is not drawn');
-  // Between 600 and 792 the panel has what the rail (88) and the conversation (424) leave, and on a touch screen never less than the gear, Find and Close need.
-  const panel = (w) => { const set = rules(css('phone.css'), (m) => /hover: none/.test(m) && w >= parseFloat(/min-width: ([\d.]+)px/.exec(m)?.[1] ?? '0') && w <= parseFloat(/max-width: ([\d.]+)px/.exec(m)?.[1] ?? 'Infinity')).filter(([s, d]) => s === '.app' && d['--panel']).at(-1)?.[1]['--panel']; return set ? parseFloat(set) : w - 88 - 424; };
+  // Between 600 and 792 the panel has what the rail (88) and the conversation (424) leave, and never less than the gear, Find and Close need.
+  const panel = (w) => { const set = rules(css('phone.css'), (m) => /-width/.test(m) && w >= parseFloat(/min-width: ([\d.]+)px/.exec(m)?.[1] ?? '0') && w <= parseFloat(/max-width: ([\d.]+)px/.exec(m)?.[1] ?? 'Infinity')).filter(([s, d]) => s === '.app' && d['--panel']).at(-1)?.[1]['--panel']; return set ? parseFloat(set) : w - 88 - 424; };
   for (const w of [600, 620, 651, 659, 660, 720, 791]) assert.ok(panel(w) - 12 - 36 >= parseFloat(touch.left) + 36 + 8, `${w}: the panel is ${panel(w)} wide, and Find lies under Close`);
   const tsx = readFileSync(new URL('../app/src/components/Details.tsx', import.meta.url), 'utf8');
   assert.match(tsx, /className="close convo-find"\s+aria-label="Find in conversation"\s+onClick=\{\(\) => \{\s+onClose\?\.\(\)\s+window\.dispatchEvent\(new Event\(FIND_EVENT\)\)/, 'the sheet goes first');
+});
+
+test("in a window 600 to 792 wide, with a finger or a mouse, the panel's Hide stands clear of Suggested and Create a routine is whole; at 720 and wider, and on a phone, all is as it was", () => {
+  const at = (w, part) => Object.assign({}, ...rules(css('phone.css'), (m) => /-width/.test(m) && !/hover|pointer|reduce/.test(m) && w >= parseFloat(/min-width: ([\d.]+)px/.exec(m)?.[1] ?? '0') && w <= parseFloat(/max-width: ([\d.]+)px/.exec(m)?.[1] ?? 'Infinity')).filter(([s]) => s === part).map(([, d]) => d));
+  const HIDE = '.section-title > .section-hide', ROW = '.section:has(.section-hide) .row', LABEL = '.section:has(.section-hide) .row-label';
+  const SUGGESTED = 68, WORD = 27, CREATE_A = 54, WHOLE = 106; // as drawn in our font: 13/18, and 12/16 for Hide
+  for (const w of [600, 620, 659, 660, 671, 700, 719, 720, 750, 791]) {
+    const panel = parseFloat(at(w, '.app')['--panel'] ?? w - 88 - 424), card = panel - 2 * 16, row = at(w, ROW), [, right, , left] = (row.padding ?? '0 12 0 12').split(' ').map(parseFloat);
+    assert.ok(card - parseFloat(at(w, HIDE).right ?? '6') - 6 - WORD - (12 + SUGGESTED) >= 8, `${w}: Hide is clear of Suggested`); // 6: Hide's own padding; 12: the title's
+    const room = card - 1 - 2 * 4 - left - 16 - 10 - right, folds = at(w, LABEL)['white-space'] === 'normal' && row.height === 'auto';
+    assert.ok(room >= (folds ? CREATE_A : WHOLE), `${w}: Create a routine has ${room}`);
+    if (folds) assert.equal(row['min-height'], '36px', 'no lower than before');
+  }
+  for (const w of [390, 599, 720, 791, 792, 1042]) for (const part of [HIDE, ROW, LABEL]) assert.deepEqual(at(w, part), {}, `${w}: ${part}`);
+  assert.deepEqual([600, 659, 660, 720].map((w) => at(w, '.app')['--panel']), ['148px', '148px', undefined, undefined]);
 });
 
 test('on a touch screen every field a person writes in has letters of 16 or more, in a line and a row as high as before; with a mouse nothing changes', () => {
