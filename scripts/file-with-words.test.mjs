@@ -134,3 +134,13 @@ test('short words are cut only beside the box they stand in: not beside a messag
   const m = { id: 'm', text: 'w4.', items: [], has: [], draft: false }, y = { id: 'y', text: 'w4. w5.', items: [], has: [], draft: true, bases: [baseOf('m', 'w4.')] }, said = (...all) => once(all).map((b) => b.text);
   assert.deepEqual(said({ ...m, l: null }, y), ['w4.', 'w5.']); assert.deepEqual(said({ ...m, l: {} }, y), ['w4.', 'w4. w5.']); assert.deepEqual(said({ ...m, l: null }, { ...y, bases: [baseOf('other', 'w4.')] }), ['w4.', 'w4. w5.']); assert.deepEqual(said({ ...m, l: null, text: 'w4' }, y), ['w4', 'w4. w5.']);
 });
+// The box is sent while its bot is being read, and its tab is closed before the answer: the older message waits, and has its file in the next tab.
+for (const how of ['500', 'refuse']) for (const [name, lock] of Object.entries(LOCKS)) test(`${name}: "w4. w5." is sent in the moment its bot is opened (A's "w4.": ${how}), and its tab is closed before the answer: the file is in the next tab, once`, async () => {
+  for (const turns of [0, 4]) for (const ms of [2, 60]) {
+    locks(lock); const A = await open(); A.write('w4.', [FILE()]); await inStore('f'); await sleep(10); const B = await open(); B.write('w4. w5.'); await sleep(10); await A.send(how); await sleep(10); await B.show('bo'); await shut(A);
+    server.ms = 1000; void B.show('ada'); for (let i = 0; i < turns; i++) await new Promise((r) => setImmediate(r));
+    void B.send('ok'); await sleep(ms); close(B); server.ms = 0; await sleep(15);
+    const D = await open(); await until(() => ids(D).includes('f'), `the file is back, turns ${turns}, ${ms} ms`); await sleep(20);
+    assert.deepEqual(ids(D), ['f']); assert.match(D.m.box.text, /w4\. w5\./); assert.doesNotMatch(D.says() ?? '', /Not kept/); await shut(D);
+  }
+});
