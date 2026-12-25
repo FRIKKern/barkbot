@@ -21,6 +21,7 @@ registerHooks({ resolve(name, context, next) {
   if (name === './waiting-kept') return next('data:text/javascript,' + encodeURIComponent(KEPT), context);
   if (name === './drafts') return next('data:text/javascript,' + encodeURIComponent(`const k = (b) => 'barkbot.draft.' + b
 export const markWaiting = (b, on) => void globalThis.__marks.set(b, on)
+export const beforeMark = () => false // its marks take no room here: line-handed-on.test.mjs has the real one
 export const readWords = (b) => window.localStorage.getItem(k(b)), keepWords = (b, w) => { try { w ? window.localStorage.setItem(k(b), w) : window.localStorage.removeItem(k(b)); return true } catch { return false } }`), context);
   // Each page is its own set of modules: ?page= goes on to what they import.
   if (context.parentURL?.includes('/app/src/chat/') && name.startsWith('./')) return next(`${name}.ts${new URL(context.parentURL).search}`, context);
