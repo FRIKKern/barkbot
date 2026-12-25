@@ -1,6 +1,6 @@
 // Connect apps' Bot templates (app/src/components/overlays/ConnectApps.tsx): a press opens a short list
-// of starting bots; a pick gives way to Create new Bot filled in with that bot's name and First message,
-// and nothing is made until Create, which sends the First message to the new bot (the stand-in).
+// of starting bots; a pick gives way to Create new Bot filled in with that bot's name, and nothing is
+// made until Create; then the bot's opening words lie unsent in its Prompt, and Enter sends them once (the stand-in).
 // Control: the list closed without a pick (Escape, a second press) leaves Connect apps open and no dialog.
 // Before, the row had no handler and a press did nothing.
 // The live page against the stand-in Barkpark, loaded here so a second run starts the same.
@@ -11,7 +11,8 @@ export async function botTemplates({ check, precondition, ev, stub, open, base, 
     open: document.querySelector('.overlay')?.getAttribute('data-overlay') ?? null,
     list: [...document.querySelectorAll('.ca-templates-menu [role=menuitem] .ca-template-name')].map((n) => n.textContent.trim()),
     name: document.querySelector('.dialog.new-bot .new-bot-name')?.value ?? null,
-    first: document.querySelector('.dialog.new-bot .new-bot-first')?.value ?? null,
+    boxes: document.querySelectorAll('.dialog.new-bot :is(textarea, input)').length,
+    prompt: document.querySelector('.prompt')?.innerText.trim() ?? null,
   }));
   const tap = async (sel) => {
     const at = await ev((s) => { const r = document.querySelector(s)?.getBoundingClientRect(); return r ? [r.x + r.width / 2, r.y + r.height / 2] : null; }, sel);
@@ -46,13 +47,17 @@ export async function botTemplates({ check, precondition, ev, stub, open, base, 
   await tap('.ca-templates-menu [role=menuitem]');
   await until(async () => (await look()).open === 'new-bot-dialog', 5000, 'Create new Bot').catch(() => {}); await wait(200);
   const filled = await look();
-  check('picking the first Bot template opens Create new Bot with its name and First message, and makes nothing yet',
-    filled.open === 'new-bot-dialog' && filled.name === PLANNER.name && filled.first === PLANNER.first && stub.writes.length === writes0 && stub.made.length === made0, { filled, writes: stub.writes.slice(writes0) });
+  check('picking the first Bot template opens Create new Bot with its name, the name its only box, and makes nothing yet',
+    filled.open === 'new-bot-dialog' && filled.name === PLANNER.name && filled.boxes === 1 && stub.writes.length === writes0 && stub.made.length === made0, { filled, writes: stub.writes.slice(writes0) });
 
   await press('Create');
-  await until(() => stub.sent.length > sent0, 15000, "Planner's first message").catch(() => {});
-  await until(async () => (await live()).header === PLANNER.name, 10000, 'Planner to open').catch(() => {}); await wait(300);
-  const made = { header: (await live()).header, open: await dialog(), sent: stub.sent.slice(sent0).map((m) => m.content) };
-  check("Create makes the template's bot, opens it, and sends its First message to the stand-in once",
-    made.header === PLANNER.name && !made.open && JSON.stringify(made.sent) === JSON.stringify([PLANNER.first]), made);
+  await until(async () => (await live()).header === PLANNER.name && (await look()).prompt === PLANNER.first, 15000, 'Planner to open with its words').catch(() => {}); await wait(1500);
+  const made = { header: (await live()).header, open: await dialog(), prompt: (await look()).prompt, sent: stub.sent.slice(sent0).map((m) => m.content) };
+  check("Create makes the template's bot, opens it, and its opening words lie in Prompt, unsent",
+    made.header === PLANNER.name && !made.open && made.prompt === PLANNER.first && made.sent.length === 0, made);
+
+  await ev(() => document.querySelector('.prompt')?.focus()); await key('Enter');
+  await until(() => stub.sent.length > sent0, 15000, "Planner's first message").catch(() => {}); await wait(500);
+  const gone = { prompt: (await look()).prompt, sent: stub.sent.slice(sent0).map((m) => m.content) };
+  check('Enter then sends exactly those words, once', gone.prompt === '' && JSON.stringify(gone.sent) === JSON.stringify([PLANNER.first]), gone);
 }

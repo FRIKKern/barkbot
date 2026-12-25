@@ -103,7 +103,7 @@
 .new-bot-preview { align-self: center; width: 84px; height: 84px; display: grid; place-items: center; }
 /* Create new Bot as Grok 1.11.1 has it (film-newbot, ±2; 1.3.0's was one flat card with its buttons at the right): the page's
    ground, so that the field and the looks stand on it; the title in the middle; a label over each; two buttons that share
-   the width. First message and the computer's line are ours. Its body scrolls; the title and the buttons stay. */
+   the width. The computer's line is ours. Its body scrolls; the title and the buttons stay. */
 .dialog.new-bot { --ground: var(--bg); background: var(--bg); }
 .new-bot .dialog-close { top: 16.5px; right: 17.5px; }
 .new-bot .dialog-head { height: 65.5px; padding: 21.5px 16px; }
@@ -114,7 +114,6 @@
 .new-bot-preview + .new-bot-label { margin: 2px 0 5px; }
 .new-bot .new-bot-name { height: 38px; padding: 0 16px; border: 1px solid var(--wash-10); border-radius: 12px; background: var(--bg-raised); }
 .new-bot-name::placeholder { color: var(--ink-64); opacity: 1; }
-.new-bot .new-bot-first { margin-top: 8px; padding: 9px 16px; border: 1px solid var(--wash-10); border-radius: 12px; background: var(--bg-raised); }
 .new-bot .new-bot-same { margin: 4px 16px 0; }
 .new-bot .new-bot-computer { margin: 8px 16px 0; }
 .new-bot .dialog-foot { flex-wrap: wrap; border-top: 0; padding: 16px 16px 15.5px; }
@@ -124,9 +123,6 @@
 /* Its colour is a fill of its own, as its eyes': a `color` would become the system's in forced colours, and the eyes would not. */
 .shape { overflow: visible; fill: var(--shape); }
 .new-bot-name { height: 35px; width: 100%; padding: 0 12px; border: 0.5px solid var(--wash-10); border-radius: 8px; font-size: 13px; line-height: 18px; outline: none; }
-/* The First message (ours): two lines, growing to four, then it scrolls. */
-.new-bot-first { width: 100%; min-height: 53px; max-height: 89px; padding: 8px 12px; border: 0.5px solid var(--wash-10); border-radius: 8px; background: none; color: inherit; font: inherit; font-size: 13px; line-height: 18px; letter-spacing: inherit; resize: none; field-sizing: content; overflow-y: auto; outline: none; }
-.new-bot-first::placeholder { color: var(--ink-64); }
 /* A typed name another bot already has: a quiet line under the field (ours; the oracle has none). */
 .new-bot-same { margin-top: -8px; font-size: 12px; line-height: 16px; color: var(--ink-64); }
 /* The computer the bot will run on, and whether it is unreachable now: a quiet line above Create (ours). */

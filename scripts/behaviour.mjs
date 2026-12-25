@@ -1827,7 +1827,7 @@ else {
   if (want('create-computer')) await createComputer({ check, precondition, ev, stub, host, ids, until, wait, key, openDialog, typeName, press, dialog });
   if (want('new-bot-draft')) await newBotDraft({ check, precondition, ev, stub, until, wait, key, openDialog, typeName, press, dialog });
   if (want('create-first')) await createFirst({ check, precondition, ev, stub, page, live, until, wait, key, openDialog, typeName, press, dialog, reload: reloadPage });
-  // Connect apps' Bot templates: a pick fills Create new Bot, and Create sends its First message (bot-templates.mjs).
+  // Connect apps' Bot templates: a pick fills Create new Bot, and its opening words lie unsent in the new bot's Prompt (bot-templates.mjs).
   if (want('bot-templates')) await retry(() => botTemplates({ check, precondition, ev, stub, open, base, live, click, until, wait, key, press, dialog }));
   if (want('quiet-stream')) await quietStream({ check, stub, ev, page, live, until, wait, key, openDialog, typeName, press });
   wanted = createSection;

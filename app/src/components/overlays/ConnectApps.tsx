@@ -12,8 +12,8 @@
 // nothing yet (0005) and a scene may only show what the live page can draw.
 //
 // Bot templates (ours): a press opens a short list of starting bots under it (a menu; the overlay host
-// walks its rows); a pick fills Create new Bot with the bot's name and First message (onTemplate) and
-// makes nothing. Escape, a second press or a click elsewhere closes the list, the view open.
+// walks its rows); a pick fills Create new Bot with the bot's name (onTemplate) and makes
+// nothing; after Create its opening words (`first`) lie unsent in the new bot's Prompt. Escape, a second press or a click elsewhere closes the list, the view open.
 import {useEffect, useRef, useState, type KeyboardEvent} from 'react'
 import {Icon} from '../Composer'
 import {appCategories, appSections, filterSections, labelledConnect, pluginAvatars, type App} from './data'

@@ -40,8 +40,8 @@ import {colourFill, knobOn} from './data'
 // Settings (account menu > Settings) gave it to Connect apps, focused before the menu opened.
 type Open = {name: string; trigger?: HTMLElement; back?: HTMLElement | null; before?: HTMLElement | null}
 /** Create in the New Bot dialog: makes the bot; the dialog closes once it is made. `retry`: the id of
- *  a bot whose record write got no answer (CreateRetry), which this Create finishes. `first`: the
- *  First message, sent to the new bot as it opens (never to the server function that makes it). */
+ *  a bot whose record write got no answer (CreateRetry), which this Create finishes. `first`: words
+ *  that lie unsent in the new bot's Prompt as it opens (never to the server function that makes it). */
 export type CreateBot = (b: {name: string; shape: string; colour: string; retry?: string; first?: string}) => Promise<void>
 /** A pick in the Voice window: 'voice-picker' (the voice), 'voice-speed' or 'language-picker', and the value. */
 export type Choose = (overlay: string, value: string | number) => void

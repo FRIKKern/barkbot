@@ -1,5 +1,5 @@
 // Create new Bot's half-made bot survives a reload (app/src/chat/new-bot-draft.ts). Before, the name,
-// looks and First message lived in a module variable only, so a reload opened the dialog empty. Each
+// looks and words lived in a module variable only, so a reload opened the dialog empty. Each
 // "page" here is a fresh import of the module over one shared localStorage, so a reload, and a second
 // tab, are a second import. Node only: no browser.
 import assert from 'node:assert/strict';
@@ -35,7 +35,7 @@ function browser({ blocked = false } = {}) {
 const ROBO = { name: 'Robo', shape: 'star', colour: 'Red', first: 'Say hi to the team' };
 const live = { live: true };
 
-test('a reload opens Create new Bot on the name, looks and First message typed before it', async () => {
+test('a reload opens Create new Bot on the name and looks typed before it, with its words', async () => {
   const data = browser();
   const before = await page();
   assert.equal(before.openDraft(true), before.BLANK, 'a fresh browser opens blank');
@@ -85,35 +85,44 @@ test('a Create that lands forgets the kept draft only if it is the bot just made
   assert.equal(reloaded.openDraft(true), reloaded.BLANK);
 });
 
-test('a Create with no answer keeps no browser copy, so a reload never offers to make that bot twice', async () => {
+test('a Create with no answer keeps only the words in the browser, so a reload never offers to make that bot twice', async () => {
   const data = browser();
   const p = await page();
   p.keepDraft(ROBO, live);
   p.doubtDraft();
-  assert.ok(!data.has(p.NEW_BOT_KEY));
-  p.keepDraft({ first: 'still typing' }, { live: true, unsure: true });
-  assert.ok(!data.has(p.NEW_BOT_KEY), 'an unsure dialog keeps nothing in the browser');
-  assert.equal(p.openDraft(true).first, 'still typing', 'the page still holds it, as before');
+  const left = { ...p.BLANK, first: ROBO.first };
+  assert.deepEqual(JSON.parse(data.get(p.NEW_BOT_KEY)), left);
+  p.keepDraft({ name: 'Robot' }, { live: true, unsure: true });
+  assert.deepEqual(JSON.parse(data.get(p.NEW_BOT_KEY)), left, 'an unsure dialog keeps no name in the browser');
+  assert.equal(p.openDraft(true).name, 'Robot', 'the page still holds it, as before');
   const reloaded = await page();
-  assert.equal(reloaded.openDraft(true), reloaded.BLANK);
+  assert.deepEqual(reloaded.openDraft(true), left);
+  assert.ok(reloaded.wordsOnly(left) && !reloaded.wordsOnly(ROBO) && !reloaded.wordsOnly(reloaded.BLANK));
+  // It was made after all (a second Create finished it): the words went with it.
+  p.madeDraft();
+  assert.ok(!data.has(p.NEW_BOT_KEY));
+  // With no words nothing is kept.
+  const q = await page();
+  q.keepDraft({ ...ROBO, first: '' }, live);
+  q.doubtDraft();
+  assert.ok(!data.has(q.NEW_BOT_KEY));
 });
 
 test('a reload while a Create is in flight never offers that bot again; a Create that is refused keeps it again', async () => {
   const data = browser();
   const p = await page();
   p.keepDraft(ROBO, live);
-  // Create pressed: sent, no answer yet (the bot may be made). Typing on while it reads Creating… keeps nothing.
+  // Create pressed: sent, no answer yet (the bot may be made). Typing on while it reads Creating… keeps no name.
   p.doubtDraft();
-  p.keepDraft({ first: 'Say hi' }, { live: true, unsure: true });
-  assert.ok(!data.has(p.NEW_BOT_KEY), 'nothing kept while the Create is in flight');
+  p.keepDraft({ name: 'Rob' }, { live: true, unsure: true });
   const reloaded = await page();
-  assert.equal(reloaded.openDraft(true), reloaded.BLANK, 'a reload mid-Create opens empty');
+  assert.deepEqual(reloaded.openDraft(true), { ...reloaded.BLANK, first: ROBO.first }, 'a reload mid-Create opens with no name, the words kept');
   // Barkpark says it was not made: kept again, as typed since.
   p.keepDraft({}, live);
-  assert.deepEqual(JSON.parse(data.get(p.NEW_BOT_KEY)), { ...ROBO, first: 'Say hi' });
+  assert.deepEqual(JSON.parse(data.get(p.NEW_BOT_KEY)), { ...ROBO, name: 'Rob' });
 });
 
-test('looks alone, or a cleared name and First message, keep nothing', async () => {
+test('looks alone, or a cleared name with no words, keep nothing', async () => {
   const data = browser();
   const p = await page();
   p.keepDraft({ shape: 'star', colour: 'Red' }, live);
@@ -134,7 +143,7 @@ test('a kept value that is not a half-made bot opens blank', async () => {
   }
 });
 
-test('a kept shape or colour the dialog does not offer opens on the usual one, the name and First message kept', async () => {
+test('a kept shape or colour the dialog does not offer opens on the usual one, the name and words kept', async () => {
   // Before, the dialog opened on the unknown look: no swatch picked, no preview, and Create refused
   // it ('that shape is not one of the shapes'), so the kept bot could not be made as it opened.
   const data = browser();
