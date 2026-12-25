@@ -124,3 +124,122 @@ for (const locks of NONE) {
     const A = await start(locks); await A.type(Q); off += MIN; const B = await start(locks); await B.type(''); await B.rest(20); A.gone(true); await B.open('bo'); off += 25 * HOUR; await B.open('ada'); holds(B, [Q]); B.gone();
   });
 }
+
+// ── The other tab sends them first ──
+const stands = (me, text, why) => assert.equal(me.viewer?.text, text, why);
+/** Under the picture nothing stands as unsent, the picture is open still, and it does not come back. */
+const left = async (A, ran = 1) => {
+  stands(A, '', 'nothing stands under the picture'); assert.equal(A.viewer.line, null); await A.send(); await A.rest(15); assert.equal(server.ran.length, ran, 'nothing more is sent');
+  const A2 = await again(A); holds(A2, [], 'loaded'); assert.deepEqual(A2.box.pictures, []); A2.gone(); off += 25 * HOUR; const E = await person(); await E.rest(10); holds(E, [], 'a day later'); E.gone();
+};
+/** They stay under the picture, and are there when the tab is loaded again. */
+const stay = async (A, text) => { stands(A, text); const A2 = await again(A); assert.ok(words(A2).includes(text), 'loaded'); assert.deepEqual(A2.box.pictures.length, 1); A2.gone(); };
+/** An answer that is given when the test says so. */
+const waits = () => { let go; const it = new Promise((ok) => { go = ok; }); server.next = [() => it]; return go; };
+/** The tab is left and kept as it was, hears of nothing meanwhile, and is shown again. */
+const away = async (me, f) => { me.t.fire('pagehide', {persisted: true}); W.lag.add(me.t); await f(); W.lag.delete(me.t); me.t.inbox = []; for (const k of Object.keys(me.t.ls)) delete me.t.ls[k]; Object.assign(me.t.ls, W.disk); me.t.fire('pageshow', {persisted: true}); await me.rest(15); };
+for (const locks of NONE) {
+  test(`sent from the other tab and taken: they leave the box under the picture, which stays open; ${locks}`, async () => { const {A, B} = await taken(locks); await B.enter(); await settled(A, B); B.gone(); await left(A); });
+  test(`the same, and other words are written there then: they are sent, as ever; ${locks}`, async () => {
+    const {A, B} = await taken(locks); await B.enter(); await settled(A, B); await A.ask(MORE); await A.send(); await settled(A, B); assert.deepEqual(server.ran.map((x) => x.content), [Q, MORE]); holds(A, []); holds(B, []); A.gone(); B.gone();
+  });
+  test(`the same, with a draft in the first tab's own box: that stays; ${locks}`, async () => {
+    const A = await start(locks); await A.look(['north']); await A.ask(Q); off += MIN; const B = await start(locks); await A.type(D); await B.enter(); await settled(A, B); stands(A, ''); holds(A, [D]); A.gone(); B.gone();
+  });
+  test(`refused in the other tab: they stay; then taken: they go; ${locks}`, async () => {
+    const {A, B} = await taken(locks); server.next = ['refuse']; await B.enter(); await settled(A, B); stands(A, Q, 'refused'); await B.enter(); await settled(A, B); B.gone(); await left(A);
+  });
+  test(`refused in the other tab, and it is closed: they stay; ${locks}`, async () => { const {A, B} = await taken(locks); server.next = ['refuse']; await B.enter(); await settled(A, B); B.gone(); stands(A, Q); const A2 = await again(A); await A2.open('bo'); off += MIN; await A2.open('ada'); holds(A2, [Q]); assert.equal(A2.box.pictures.length, 1); A2.gone(); });
+  test(`no answer in the other tab: they stay; found out later: they go; ${locks}`, async () => {
+    const {A, B} = await taken(locks); server.next = ['lost']; await B.enter(); await settled(A, B); stands(A, Q, 'not known'); await B.enter(); await settled(A, B); assert.equal(server.ran.length, 1); B.gone(); await left(A);
+  });
+  for (const how of ['ok', 'refuse', 'lost']) test(`the answer comes late (${how}); ${locks}`, async () => {
+    const {A, B} = await taken(locks), go = waits(); await B.enter(false); await settled(A, B); stands(A, Q, 'on its way'); off += MIN; go(how); await settled(A, B); B.gone(); if (how === 'ok') await left(A); else stands(A, Q), A.gone();
+  });
+  test(`three tabs: they leave the first and the third; ${locks}`, async () => {
+    const {A, B} = await taken(locks); off += MIN; const C = await start(locks); await B.enter(); await settled(A, B, C); holds(C, []); B.gone(); C.gone(); await left(A);
+  });
+  test(`the other tab is a copy of the first: they go; ${locks}`, async () => {
+    const A = await start(locks); await A.look(['north']); await A.ask(Q); off += MIN; const B = await start(locks, new Map(A.t.ses)); holds(B, [Q]); await B.enter(); await settled(A, B); B.gone(); await left(A);
+  });
+  test(`the first tab is hidden as they go; ${locks}`, async () => { const {A, B} = await taken(locks); A.t.doc.hidden = true; await B.enter(); await settled(A, B); A.t.doc.hidden = false; await A.rest(15); B.gone(); await left(A); });
+  test(`the first tab was left as they went, and is shown again; ${locks}`, async () => { const {A, B} = await taken(locks); await away(A, async () => { await B.enter(); await B.rest(15); }); B.gone(); await left(A); });
+  test(`the first tab was left, and they were refused: they stand there still; ${locks}`, async () => { const {A, B} = await taken(locks); await away(A, async () => { server.next = ['refuse']; await B.enter(); await B.rest(15); }); stands(A, Q); A.gone(); B.gone(); });
+  for (const killed of [false, true]) test(`the first tab is ${killed ? 'killed' : 'loaded'} before they go: nothing is left in it; ${locks}`, async () => {
+    const {A, B} = await taken(locks), A2 = await again(A, killed); await B.enter(); await settled(A2, B); holds(A2, []); B.gone(); const A3 = await again(A2); holds(A3, []); A3.gone(); assert.equal(server.ran.length, 1);
+  });
+  test(`written on under the picture: that stays; ${locks}`, async () => { const {A, B} = await taken(locks); await A.ask(MORE); await B.enter(); await settled(A, B); B.gone(); await stay(A, MORE); });
+  test(`written on and back to just the same: its own by then, they stay; ${locks}`, async () => { const {A, B} = await taken(locks); await A.ask(MORE); await A.ask(Q); await B.enter(); await settled(A, B); B.gone(); await stay(A, Q); });
+  test(`emptied, and the same written anew: they stay; ${locks}`, async () => { const {A, B} = await taken(locks); await A.ask(''); await A.ask(Q); await B.enter(); await settled(A, B); B.gone(); await stay(A, Q); });
+  test(`written on, and the box has not told of it yet: that stays; ${locks}`, async () => {
+    const {A, B} = await taken(locks), its = A.t.root.out.find((x) => x.props?.className === 'prompt' && x.in.includes('Viewer')).node; its.innerText = MORE; await B.enter(); await settled(A, B); assert.equal(its.innerText, MORE); A.gone(); B.gone();
+  });
+  test(`the same words, now about the next picture: they stay; ${locks}`, async () => {
+    const A = await start(locks); await A.look(['north', 'south']); await A.ask(Q); off += MIN; const B = await start(locks); await A.step(1); if (A.viewer.text !== Q) await A.ask(Q); await B.enter(); await settled(A, B); stands(A, Q); A.gone(); B.gone();
+  });
+  test(`written on in the other tab, and sent: they stay; ${locks}`, async () => { const {A, B} = await taken(locks); await B.type(MORE); await B.enter(); await settled(A, B); assert.equal(server.ran.length, 1); stands(A, Q); A.gone(); B.gone(); });
+  test(`the same words typed in both tabs: they stay; ${locks}`, async () => {
+    const A = await start(locks), B = await start(locks); await A.look(['north']); await A.ask(Q); await B.look(['north']); await B.ask(Q); await B.send(); await settled(A, B); stands(A, Q); A.gone(); B.gone();
+  });
+  test(`written on under the picture before this tab has heard that the other has them: that stays; ${locks}`, async () => {
+    const A = await start(locks); await A.look(['north']); await A.ask(Q); off += MIN; W.lag.add(A.t); const B = await start(locks); holds(B, [Q]); await A.ask(MORE); W.lag.delete(A.t); await B.enter(); W.deliver(A.t); await settled(A, B); assert.deepEqual(server.ran.map((x) => x.content), [Q]); stands(A, MORE); await A.send(); await settled(A, B); assert.deepEqual(server.ran.map((x) => x.content), [Q, MORE]); A.gone(); B.gone();
+  });
+  test(`sent from the other tab with a picture more than the open one: they stay; ${locks}`, async () => {
+    const A = await start(locks); await A.look(['north', 'south']); await A.ask(Q); server.next = ['refuse']; await A.send(); await A.step(1); if (A.viewer.text !== Q) await A.ask(Q); server.next = ['refuse']; await A.send(); await A.ask(MORE);
+    off += MIN; const B = await start(locks); holds(B, [MORE]); assert.equal(B.box.pictures.length, 2); await B.enter(); await settled(A, B); assert.equal(server.ran.length, 1); stands(A, MORE); A.gone(); B.gone();
+  });
+  test(`refused here first, and then sent from the other tab: they go; ${locks}`, async () => {
+    const {A, B} = await taken(locks); server.next = ['refuse']; await A.send(); await settled(A, B); assert.match(A.viewer.line ?? A.box.line ?? 'was not sent', REFUSED); stands(A, Q); await B.enter(); await settled(A, B); B.gone(); await left(A);
+  });
+  test(`refused here, and only then does the other tab get them, and sends them: they go; ${locks}`, async () => {
+    const A = await start(locks); await A.look(['north']); await A.ask(Q); server.next = ['refuse']; await A.send(); off += MIN; const B = await start(locks); holds(B, [Q]); await B.enter(); await settled(A, B); assert.equal(server.ran.length, 1); B.gone(); await left(A);
+  });
+  test(`on its way from both; the other's is taken, and this one is refused: they do not come back; ${locks}`, async () => {
+    const {A, B} = await taken(locks), go = waits(); await A.send(false); await A.rest(15); await B.enter(); await settled(A, B); go('refuse'); await settled(A, B); assert.equal(server.ran.length, 1); B.gone(); await left(A);
+  });
+}
+
+// ── Refused, loaded, and sent again ──
+const written = (f) => { const all = []; W.quota = (k, v) => { all.push(String(v)); return f?.(k, String(v)) ?? false; }; return all; };
+for (const locks of NONE) {
+  const loaded = async (killed, first = ['refuse']) => { const {A, B} = await taken(locks); server.next = first; await A.send(); await settled(A, B); const A2 = await again(A, killed); holds(A2, [Q]); return {A: A2, B}; };
+  test(`refused, killed, loaded, and taken: they leave the other tab; ${locks}`, async () => { const {A, B} = await loaded(true); await A.enter(); await settled(A, B); assert.equal(server.ran.length, 1); holds(A, []); holds(B, []); A.gone(); B.gone(); });
+  test(`refused, loaded, and taken: they leave the other tab; ${locks}`, async () => { const {A, B} = await loaded(false); holds(B, [Q]); await A.enter(); await settled(A, B); holds(A, []); A.gone(); await nothing(B); });
+  test(`the viewer is closed, refused from the bot's box, loaded, and taken: the same; ${locks}`, async () => {
+    const {A, B} = await taken(locks); await A.shut(); server.next = ['refuse']; await A.enter(); await settled(A, B); holds(A, [Q]); const A2 = await again(A); await A2.enter(); await settled(A2, B); holds(A2, []); A2.gone(); await nothing(B);
+  });
+  test(`refused, loaded, refused, loaded, and taken: the same; ${locks}`, async () => {
+    let {A, B} = await loaded(false); server.next = ['refuse']; await A.enter(); await settled(A, B); holds(B, [Q]); A = await again(A); await A.enter(); await settled(A, B); A.gone(); await nothing(B);
+  });
+  test(`no answer, loaded, and found out: the same; ${locks}`, async () => { const {A, B} = await loaded(false, ['lost']); holds(B, [Q]); await A.enter(); await settled(A, B); assert.equal(server.ran.length, 1); A.gone(); await nothing(B); });
+  test(`no answer, loaded, and it stands in the conversation: the same; ${locks}`, async () => {
+    const {A, B} = await loaded(false, ['lost']); A.t.convo = {...A.t.convo, bubbles: [{key: 'x', role: 'user', text: Q, seq: 5, at: new Date(Date.now()).toISOString(), images: ['north']}]}; A.t.root.soon(); await settled(A, B); holds(A, [], 'it went'); A.gone(); await nothing(B);
+  });
+  test(`three tabs: the same; ${locks}`, async () => { const {A, B} = await taken(locks); off += MIN; const C = await start(locks); holds(C, [Q]); server.next = ['refuse']; await A.send(); await settled(A, B, C); const A2 = await again(A); await A2.enter(); await settled(A2, B, C); A2.gone(); holds(C, []); C.gone(); await nothing(B); });
+  test(`the other tab is at another bot: the same; ${locks}`, async () => { const {A, B} = await loaded(false); await B.open('bo'); await A.enter(); await settled(A, B); A.gone(); await B.open('ada'); await nothing(B); });
+  test(`refused, loaded, and refused again: they stay in both; ${locks}`, async () => { const {A, B} = await loaded(false); server.next = ['refuse']; await A.enter(); await settled(A, B); holds(A, [Q]); holds(B, [Q]); A.gone(); B.gone(); });
+  test(`written on in the other tab: that stays; ${locks}`, async () => { const {A, B} = await loaded(false); await B.type(MORE); await A.enter(); await settled(A, B); holds(B, [MORE]); A.gone(); B.gone(); });
+  for (const back of [false, true]) test(`loaded, and written on${back ? ' and back' : ''} before it is sent: the other tab keeps what it has; ${locks}`, async () => {
+    const {A, B} = await loaded(false); await A.type(MORE); if (back) await A.type(Q); await A.enter(); await settled(A, B); holds(B, [Q]); assert.equal(B.box.pictures.length, 1); A.gone(); B.gone();
+  });
+  test(`a row of an earlier BarkBot, which does not say it: read as before; ${locks}`, async () => {
+    const {A, B} = await taken(locks); server.next = ['refuse']; await A.send(); await settled(A, B); A.gone();
+    for (const [k, v] of Object.entries(W.disk)) if (k.startsWith('barkbot.out.') && v.includes('"kept"')) { const {kept, ...o} = JSON.parse(v); assert.equal(kept.length, 1); W.disk[k] = JSON.stringify(o); }
+    const A2 = await person({ses: A.t.ses}); await A2.rest(10); holds(A2, [Q]); await A2.enter(); await settled(A2, B); assert.equal(server.ran.length, 1); holds(A2, []); holds(B, [Q]); A2.gone(); B.gone();
+  });
+  test(`the store is nearly full: the row does not say it, and no word is lost; ${locks}`, async () => {
+    const {A, B} = await taken(locks), all = written((_, v) => v.length > 2300); server.next = ['refuse']; await A.send(); await settled(A, B); assert.ok(all.some((v) => v.length > 2300), 'it was asked'); assert.ok(!all.some((v) => v.includes('"kept"')));
+    const A2 = await again(A); holds(A2, [Q]); await A2.enter(); await settled(A2, B); assert.equal(server.ran.length, 1); A2.gone(); B.gone();
+  });
+  test(`what it costs: one id in the row of a message sent from under a picture, and none elsewhere; ${locks}`, async () => {
+    const all = written(), A = await start(locks); await A.type(D); server.next = ['refuse']; await A.enter(); assert.ok(!all.some((v) => v.includes('"kept"')), 'its own box'); await A.look(['north']); await A.ask(Q); server.next = ['refuse']; await A.send();
+    const its = all.filter((v) => v.includes('"kept"')).map((v) => JSON.parse(v)); assert.ok(its.length); for (const o of its) assert.equal(`,"kept":${JSON.stringify(o.kept)}`.length, 48); A.gone();
+  });
+}
+test('with locks: the box under a picture is not asked to let go, whatever the notes say', async () => {
+  const A = await start('with locks'); await A.look(['north']); await A.ask(Q); const B = await start('with locks'), id = JSON.parse(Object.entries(W.disk).find(([k]) => k.startsWith('barkbot.out.ada.'))[1]).id; B.t.notes.note(id, 's-ada', Q, ['north']); B.t.notes.took(id); await settled(A, B); stands(A, Q); A.gone(); B.gone();
+});
+test('with locks: nothing of it is written, refused, loaded and taken', async () => {
+  const all = written(); let A = await start('with locks'); await A.look(['north']); await A.ask(Q); off += MIN; const B = await start('with locks'); holds(B, []); server.next = ['refuse']; await A.send(); await settled(A, B); stands(A, Q);
+  A = await again(A); holds(A, [Q]); await A.enter(); await settled(A, B); assert.ok(!all.some((v) => v.includes('"kept"'))); assert.equal(Object.keys(W.disk).filter((k) => k.startsWith('barkbot.went.')).length, 1); A.gone(); await nothing(B);
+});

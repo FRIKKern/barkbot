@@ -30,7 +30,7 @@ import * as outbox from '../chat/outbox'
 import {heed, notKept, rowOf} from '../chat/own-draft'
 import {keepWords, readWords} from '../chat/drafts'
 import type {Draft, Held} from '../chat/outbox'
-import {prune, putIn, takenIn, took} from '../chat/sent-notes'
+import {prune, putIn, takenIn, took, tookJust} from '../chat/sent-notes'
 import {pruneTries} from '../chat/waiting-kept'
 import {useKeptUnread} from '../chat/unread-kept'
 import {focusAfterVoiceSaved, voiceSaver, voiceWords, type VoiceNote} from '../chat/voice-again'
@@ -40,6 +40,8 @@ import {useFleet} from '../chat/useFleet'
 import {heldBy} from '../chat/bot-busy'
 import {endedFleetTurns} from '../chat/fleet-state'
 
+/** A message with the ids its words were kept under, as they were written in the picture viewer: another tab may have them so. */
+type KeptAs = outbox.Out & {kept?: string[]}
 // The channel a Settings flip is posted on, so the other open tabs apply it too.
 const PREFS_CHANNEL = 'barkbot.settings'
 
@@ -738,6 +740,9 @@ function Home({opened, openBox, onReturn, chat, described, previews, previewTime
     if (out === 'taken') return null
     at.id = out.id
     if (apart) cameAbout.current = cameAbout.current.filter((x) => x.out.id !== out.id)
+    // Written with its row as it goes, where there is room: they are never to cost it its words.
+    const its = justAbout(held).map((x) => x.id)
+    if (its.length && room(2 * JSON.stringify(out).length + 2000)) (out as KeptAs).kept = its
     if (out.items.length && !apart) draftKept.moving(chat.botId)
     const told = {why: ''}
     const {pictures, files} = held
@@ -750,7 +755,7 @@ function Home({opened, openBox, onReturn, chat, described, previews, previewTime
       gone()
       const only = outbox.unkept(chat.botId).some((m) => m.out === out) // its words are in the kept draft still
       outbox.drop(out)
-      wentAbout(held)
+      wentAbout(out, held)
       if (only) draftKept.again(chat.botId, LINES)
       return null
     }
@@ -851,10 +856,11 @@ function Home({opened, openBox, onReturn, chat, described, previews, previewTime
   useEffect(() => {
     // After the box is drawn with what this browser had kept: it is looked in to be emptied.
     const t = setTimeout(() => {
-      const out = outbox.find(holdsId.current)?.out
-      if (!out || out.state !== 'box' || !outbox.sure(out, convo.bubbles, sessionId) || !openBox.current?.box.take(out.id)) return
+      const {out, held} = outbox.find(holdsId.current) ?? {}
+      if (!out || !held || out.state !== 'box' || !outbox.sure(out, convo.bubbles, sessionId) || !openBox.current?.box.take(out.id)) return
       took(out.id)
       outbox.drop(out)
+      wentAbout(out, held)
       holds(outbox.EMPTY)
     })
     return () => clearTimeout(t)
@@ -1025,11 +1031,29 @@ function Home({opened, openBox, onReturn, chat, described, previews, previewTime
       if (readWords(chat.botId) === x.text && JSON.parse(window.localStorage.getItem(`barkbot.draftid.${chat.botId}`) ?? '{}').id === x.id) keepWords(chat.botId, '')
     } catch {}
   }
-  const wentAbout = ({text, pictures, files}: Held) => {
-    const same = (x: {text: string; of: string}) => x.text === text && x.of === refs([...pictures, ...files])
-    for (const x of wereAbout.current.filter(same)) took(x.id), sharedGoes(x)
-    wereAbout.current = wereAbout.current.filter((x) => !same(x))
+  const justAbout = ({text, pictures, files}: Held) => wereAbout.current.filter((x) => x.text === text && x.of === refs([...pictures, ...files]))
+  /** `kept`: those that a page before this one knew of, as it sent the message and it did not go. */
+  const wentAbout = (out: KeptAs, held: Held) => {
+    const its = justAbout(held)
+    for (const x of [...its, ...(out.kept ?? []).map((id) => ({id, text: held.text}))]) took(x.id), sharedGoes(x)
+    wereAbout.current = wereAbout.current.filter((x) => !its.includes(x))
   }
+  // The other way round: the other tab sends them first. What stands in the viewer's box, as the message it is there (another one with each change), and
+  // every id it was kept under as that. Once one of those was taken, with just these words and this picture, they leave the box; the picture stays open.
+  const aboutBox = useRef<Box | null>(null)
+  const standsAbout = useRef<{message: string; ids: string[]; text: string; of: string} | null>(null)
+  const goesAbout = () => {
+    const its = standsAbout.current
+    if (!its || !outbox.noLocks() || !its.ids.some((id) => tookJust(id, its.text, [its.of]))) return
+    // The box looks itself whether it holds just that message still, and else keeps what stands there. It does not tell that it is empty (Composer.tsx take).
+    if (aboutBox.current?.take(its.message)) aboutHolds('', undefined, its.of, '', '')
+  }
+  useEffect(() => {
+    const heard = (e: StorageEvent) => { if (takenIn(e)) goesAbout() }
+    window.addEventListener('storage', heard)
+    window.addEventListener('pageshow', goesAbout) // left and shown again, it was told nothing meanwhile
+    return () => { window.removeEventListener('storage', heard); window.removeEventListener('pageshow', goesAbout) }
+  }, [])
   /** `f` writes what takes its place, and then it goes. With no room for both it goes first: what comes is no longer than it was. */
   const instead = <T,>(f: () => T): T => {
     const its = keptAbout.current ? outbox.find(keptAbout.current)?.out : undefined
@@ -1087,6 +1111,14 @@ function Home({opened, openBox, onReturn, chat, described, previews, previewTime
     const out = cameAbout.current.find((x) => x.out.id === message)?.out ?? outbox.find(keptAbout.current ?? '')?.out
     setAboutUnkept(!!text && (!out || outbox.storedOne(out)?.text !== text))
   }
+  const holdsAbout = (...now: Parameters<typeof aboutHolds>) => {
+    aboutHolds(...now)
+    const [text, , of, , message] = now
+    if (!text) return // sent, it can come back as the same message
+    if (standsAbout.current?.message !== message) standsAbout.current = {message, ids: [message], text, of}
+    if (keptAbout.current) standsAbout.current.ids.push(keptAbout.current)
+    goesAbout() // it came back, and meanwhile the other tab's was taken
+  }
   const sendAbout = !chat.host || waiting || leaving ? undefined : (text: string, id: string, called: string, at: {id: string; here: () => boolean}) =>
     instead(() => send({id: at.id, text, pictures: [about(id, called)], files: []}, at, true))
   // The viewer closed with a message in its box that was not sent: it goes to the bot's own box, with its picture.
@@ -1101,7 +1133,7 @@ function Home({opened, openBox, onReturn, chat, described, previews, previewTime
   const waits = waiting ? ONE_AT_A_TIME : undefined
   const unkept = useSyncExternalStore(heed, () => notKept(chat.botId), () => false)
   return (
-    <ComposerSettings.Provider value={{sendWithCmd: prefs.sendWithCmdEnter, spellCheck: prefs.spellCheck, lang: languageTags[voice.language], waits, stays, lost, unkept: aboutUnkept}}>
+    <ComposerSettings.Provider value={{sendWithCmd: prefs.sendWithCmdEnter, spellCheck: prefs.spellCheck, lang: languageTags[voice.language], waits, stays, lost, unkept: aboutUnkept, onBox: (box) => void (aboutBox.current = box)}}>
     <Shell
       scene={{bots: chat.bots.map((b) => (b.id === chat.botId ? {...b, name} : b)), active: chat.botId, panelOpen: true, computer, seen: chat.host ? seen : null, computerName: chat.host?.name ?? null, voice, previews: openLine ? {...previews, [chat.botId]: openLine} : previews, previewTimes: openLine && openLast?.at ? {...previewTimes, [chat.botId]: openLast.at} : previewTimes, prefs, onPref, address: typeof location === 'undefined' ? undefined : location.origin}}
       keepWidth
@@ -1119,7 +1151,7 @@ function Home({opened, openBox, onReturn, chat, described, previews, previewTime
       library={leaving ? undefined : {bubbles: convo.bubbles, stored: convo.stored, picture: convo.picture, tools: convo.tools, working: !!convo.working && !convo.working.ended}}
       onSendAbout={sendAbout}
       onAboutLeft={aboutLeft}
-      onAboutHolds={aboutHolds}
+      onAboutHolds={holdsAbout}
       transcript={
         leaving ? (
           <div className="transcript" />

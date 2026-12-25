@@ -78,6 +78,8 @@ export function unnote(id: string) {
 /** Barkpark has it. */
 export const took = (id: string) => write(id, {...(read(id) ?? {s: '', at: Date.now(), h: ''}), ok: 1})
 export const taken = (id: string) => !!read(id)?.ok
+/** The same, and it said just this: the tab that asks may have written on in what it kept, before it heard that another tab has it. */
+export const tookJust = (id: string, text: string, refs: string[]) => taken(id) && read(id)!.h === bodyOf(text, refs)
 /** The boxes this message was written in: noted with it as it goes. */
 export const writtenFrom = (id: string, of: {id: string; to?: number}[], just: string) => void from.set(id, {of: of.map(({id, to}) => (to ? [id, to] : [id])), just})
 /** The messages that were taken, with the boxes they were written in. */
