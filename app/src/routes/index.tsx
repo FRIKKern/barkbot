@@ -27,6 +27,7 @@ import {setTabIcon} from '../chat/tab-icon'
 import {watchLeft} from '../chat/left-behind'
 import * as draftKept from '../chat/draft-kept'
 import * as outbox from '../chat/outbox'
+import {rowOf} from '../chat/own-draft'
 import type {Draft, Held} from '../chat/outbox'
 import {prune, takenIn, took} from '../chat/sent-notes'
 import {pruneTries} from '../chat/waiting-kept'
@@ -361,6 +362,16 @@ const EARLIER = `An earlier try had no answer, so ${MAY_HAVE_GONE}`
 /** A message that waits for its conversation's stream. `done` answers the box that sent it. */
 type Parked = {outgoing: Outgoing[]; done: (why: string | null) => void; out: outbox.Out; held: Held; told: {why: string}; shown: Shown}
 
+/** Whether the storage all tabs share has room for so many letters more. */
+function room(letters: number): boolean {
+  try {
+    window.localStorage.setItem('barkbot.room', ' '.repeat(letters))
+    window.localStorage.removeItem('barkbot.room')
+    return true
+  } catch {
+    return false
+  }
+}
 const asDraft = (d: ComposerDraft): Draft => ({id: d.id ?? '', text: d.draft?.trim() ?? '', pictures: d.pictures ?? [], files: d.files ?? [], line: d.line})
 const asStart = ({id, text, pictures, files, line, pieces}: Draft): ComposerDraft => ({id, draft: text || undefined, pictures, files, line, pieces})
 
@@ -719,6 +730,7 @@ function Home({opened, openBox, onReturn, chat, described, previews, previewTime
     const out = outbox.enter(chat.botId, held, Math.max(0, ...convo.bubbles.map((b) => b.seq ?? 0)), apart, at.line)
     if (out === 'taken') return null
     at.id = out.id
+    if (apart) cameAbout.current = cameAbout.current.filter((x) => x.out.id !== out.id)
     if (out.items.length && !apart) draftKept.moving(chat.botId)
     const told = {why: ''}
     const {pictures, files} = held
@@ -737,7 +749,7 @@ function Home({opened, openBox, onReturn, chat, described, previews, previewTime
     const line = why || told.why
     // In one drawing with its words coming back to the box (Composer's putBack, right after this): never both, never neither.
     flushSync(gone)
-    if (at.here()) outbox.box(out, line, apart)
+    if (at.here()) outbox.box(out, line, apart), apart && cameAbout.current.push({out, held})
     else onReturn(out, held, line)
     return why
   }
@@ -991,10 +1003,59 @@ function Home({opened, openBox, onReturn, chat, described, previews, previewTime
   // The picture viewer's box: its words go as one message with the open picture, by its id, through
   // the same send (and its lines); not while the main box could not send either.
   const about = (id: string, called: string): Picture => ({id: outbox.newId(), name: called, data: '', ref: id, of: sessionId ?? undefined, src: convo.picture(id) ?? undefined})
-  const sendAbout = !chat.host || waiting || leaving ? undefined : (text: string, id: string, called: string, at: {id: string; here: () => boolean}) => send({id: at.id, text, pictures: [about(id, called)], files: []}, at, true)
+  // What stands in that box is kept as it is written, as one more message of it that was not sent, so a page that is loaded again, where nothing closes,
+  // finds just what closing the viewer gives (`aboutLeft`). Only for that: sending and closing go as if it was never there (`instead`).
+  const keptAbout = useRef<string | null>(null) // its id, which nothing is ever sent under
+  const cameAbout = useRef<{out: outbox.Out; held: Held}[]>([]) // the messages that came back to that box, whether or not their words stand there still (outbox.ts viewerLeft)
+  /** `f` writes what takes its place, and then it goes. With no room for both it goes first: what comes is no longer than it was. */
+  const instead = <T,>(f: () => T): T => {
+    const its = keptAbout.current ? outbox.find(keptAbout.current)?.out : undefined
+    keptAbout.current = null
+    if (!its) return f()
+    // Without locks a page that was quiet can lose it to another tab: then it is that tab's.
+    const mine = (outbox.storedOne(its)?.page ?? its.page) === its.page, both = room(JSON.stringify(its).length + 1000)
+    if (mine && !both) outbox.drop(its)
+    else outbox.letGo(its.id)
+    const got = f()
+    if (mine && both) outbox.drop(its)
+    return got
+  }
+  /** The rows of those that came back go, if they stand there still: what is written there now is kept, or it is empty. In doubt one stays, and is said twice. */
+  const cameGo = (line?: string) => {
+    for (const {out} of cameAbout.current) if (outbox.find(out.id)?.out === out && out.state === 'box' && out.apart && (line === undefined || outbox.mayHaveGone(line) || !(outbox.doubtful(out) || outbox.mayHaveGone(out.line)))) outbox.erase(out)
+  }
+  const aboutHolds = (text: string, said: string | undefined, id: string, called: string, message: string) => {
+    const came = cameAbout.current
+    if (!text) return instead(cameGo)
+    if (came.some(({out}) => out.id === message)) return instead(() => {}) // just one that came back: it is kept already
+    const bare = (t: string) => t.replace(/\s+/g, ''), lines = [said, ...came.filter(({out}) => bare(text).includes(bare(out.text))).map(({out}) => out.line)].filter((l) => !!l) as string[]
+    const line = besideOthers(lines.find(outbox.mayHaveGone) ?? lines[0] ?? ''), of = (p: Picture) => p.ref ?? p.id
+    const pictures = [...(came.length > 1 ? came.flatMap(({held}) => held.pictures) : []), about(id, called)].filter((p, i, all) => all.findIndex((x) => of(x) === of(p)) === i)
+    const its = keptAbout.current ? outbox.find(keptAbout.current) : undefined
+    // The same row as long as it is about the same picture: a letter more is one write, and none to the store of files.
+    const on = its && String(its.held.pictures.map(of)) === String(pictures.map(of)) && outbox.storedOne(its.out)?.page === outbox.thisPage() ? its : undefined
+    // The bot's own box may be written anew with these words in it, beside the rows there are: they never cost it its own.
+    const own = rowOf(chat.botId, outbox.thisPage())
+    if (!(on && text.length <= on.held.text.length) && !room(2 * (own ? JSON.stringify(own).length : 0) + 4 * JSON.stringify(text).length + 2000)) return
+    if (on) {
+      on.held.text = text
+      Object.assign(on.out, {text, line, at: outbox.next()})
+      outbox.save(on.out)
+    } else {
+      const made = instead(() => {
+        const out = outbox.enter(chat.botId, {id: outbox.newId(), text, pictures, files: []}, 0, true)
+        return out === 'taken' ? null : (outbox.box(out, line, true), out.id)
+      })
+      keptAbout.current = made
+    }
+    if (outbox.find(keptAbout.current ?? '')?.words) cameGo(line)
+  }
+  const sendAbout = !chat.host || waiting || leaving ? undefined : (text: string, id: string, called: string, at: {id: string; here: () => boolean}) =>
+    instead(() => send({id: at.id, text, pictures: [about(id, called)], files: []}, at, true))
   // The viewer closed with a message in its box that was not sent: it goes to the bot's own box, with its picture.
   const aboutLeft = (left: ComposerDraft | null, id: string, called: string) => {
-    const now = outbox.viewerLeft(chat.botId, left && asDraft(left), about(id, called), besideOthers)
+    cameAbout.current = []
+    const now = instead(() => outbox.viewerLeft(chat.botId, left && asDraft(left), about(id, called), besideOthers))
     if (now) onReturn(now.out, now.held, now.out.line ?? left?.line ?? '')
   }
   // The overlays (Settings' Bots in the rail, Create new Bot's same-name line) read the bots from the
@@ -1020,6 +1081,7 @@ function Home({opened, openBox, onReturn, chat, described, previews, previewTime
       library={leaving ? undefined : {bubbles: convo.bubbles, stored: convo.stored, picture: convo.picture, tools: convo.tools, working: !!convo.working && !convo.working.ended}}
       onSendAbout={sendAbout}
       onAboutLeft={aboutLeft}
+      onAboutHolds={aboutHolds}
       transcript={
         leaving ? (
           <div className="transcript" />

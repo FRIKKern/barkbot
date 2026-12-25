@@ -182,7 +182,8 @@ function write(o: Out): boolean {
   }
   return all.some(set) || (lighten() && set(all.at(-1)!))
 }
-function erase(o: Out) {
+/** Its row goes from the storage; this page has the message still, if it had it. */
+export function erase(o: Out) {
   try {
     window.localStorage.removeItem(keyOf(o))
   } catch {}
