@@ -11,7 +11,7 @@
 import type {Picture, WaitingFile} from '../components/Attachments'
 import type {Message} from './useConversation'
 import {newId} from './new-id'
-import {elsewhere as inOther, exactly, forget, justOf, keep, lessIfFull, letNote, older, remove, rowOf, rows, saidOf, sayIn, sentIt, sentOf, settle, stillIn, unlet, unsay, type Base, type Own} from './own-draft'
+import {added, baseOf, elsewhere as inOther, exactly, forget, justOf, keep, lessIfFull, letNote, older, remove, rowOf, rows, saidOf, sayIn, sentIt, sentOf, settle, stillIn, unlet, unsay, type Base, type Own} from './own-draft'
 import {bodyOf, hashOf, lighten, noted, notedAt, others, taken, tookAll, unsettled, writtenFrom} from './sent-notes'
 import {sentList} from './sent-history'
 import {comesBack, knows, starts, wasThis} from './this-tab'
@@ -428,8 +428,10 @@ export function copies(botId: string, was: Pick<Out, 'id' | 'text' | 'items'>, f
     if (how === 'sent') its(o), exactly(o, was) && sentIt(botId, o.id)
     else void isGone(o).then((gone) => gone && storedOne(o)?.page === o.page && its(o))
   }
+  // One that waits for its bot to be opened stays, whatever was sent, and is told.
+  if (how === 'sent') for (const o of from.length ? stored(botId) : []) if (o.state === 'back' && o.page !== page && from.some((b) => b.id === o.id)) exactly(o, was) ? sentIt(botId, o.id) : older(botId, o.id, how)
   // Or it began from what was sent, and is just that again (settle asks the same): it stays, and is told.
-  if (how === 'sent') for (const o of stored(botId)) if (o.state === 'box' && o.page !== page && !o.apart && o.bases?.some((b) => b.id === was.id) && exactly(o, was)) sentIt(botId, o.id)
+  if (how === 'sent') for (const o of stored(botId)) if (o.state !== 'going' && o.page !== page && !o.apart && o.bases?.some((b) => b.id === was.id) && exactly(o, was)) sentIt(botId, o.id)
 }
 /** The picture viewer closed with `left` in its box: words that stand there go to the bot's own box, sent or not. Its messages that were not sent are one for that box: the one
  *  that stands there untouched, or all that stands there now, once, with each picture it was about; else there is none. Its line: what is told of any whose words stand there (a
@@ -448,6 +450,11 @@ export function viewerLeft(botId: string, left: Draft | null, picture: Picture, 
   for (const m of all) if (m !== now) drop(m.out)
   return now
 }
+/** Whether all words and files of this message stand in what the browser keeps of this page's box. */
+const standsHere = (o: Out) => {
+  const own = rowOf(o.botId, thisPage())
+  return !!own && (!o.text || added(own.text, baseOf(o.id, o.text)) !== null) && o.items.every(({id}) => own.items.some((i) => i.id === id))
+}
 /** The bot's box holds `id` now. A message this page had in it and that is no longer it is only the draft's, once that is kept.
  *  `these`: the only ones `kept` can have. */
 export function changed(botId: string, id: string, kept: Promise<boolean>, these?: Out[]) {
@@ -463,9 +470,9 @@ export function changed(botId: string, id: string, kept: Promise<boolean>, these
       if (here.get(o.id)?.out === o && o.state === 'box') here.delete(o.id)
       const now = storedOne(o)
       if (!now) unsay(o.botId, o.id)
-      // In the box of another open tab it is that tab's still.
+      // In another tab's box it is that tab's still. It goes only if that writes no more, and all of it stands in this one.
       // Its row may still say that it is on its way: a full store did not take the later word.
-      if (now && (now.page === thisPage() || (now.state === 'box' && !open(now)))) erase(now)
+      if (now && ((now.was ?? now.page) === thisPage() || (now.state === 'box' && !open(now) && surelyGone(now) && standsHere(now)))) erase(now)
     }
   })
 }
