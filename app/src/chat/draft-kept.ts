@@ -29,6 +29,11 @@ const bare = (t: string) => t.replace(/\s+/g, '')
 const oneOf = (all: Base[]) => [true, false].flatMap((words) => all.filter((b, i) => !!b.h === words && all.findIndex((x) => x.id === b.id) === i).slice(-KEPT))
 /** The files in a bot's box that came from another tab with a message still on its way there (own-draft.ts `with`). `sole`: the box's doubt is of those messages only. */
 const lent = new Map<string, {by: By[]; sole: boolean}>()
+const alone = new Map<string, string>() // the draft whose doubt is only of messages its files are with (`stored`): it is `sole` if the box gets just that
+/** The files `stored` did not show, as they stand in the box of another open tab: by the message they are with. */
+const hidden = new Map<string, {of: string; items: Own['items']; line?: string}[]>()
+let hears = false
+const mayBe = (o: Out) => outbox.mayHaveGone(o.line) || outbox.doubtful(o)
 const parted = new Map<string, Set<string>>() // the files that are leaving a bot's box, as their message was taken (`wentWith`)
 const undrawn = new Set<string>() // the bots for whose empty box something was found, and is this page's own, and it is not drawn yet
 /** `waits`: the box has not got them yet, so they are not let go of; what is to be done once it has (`drawn`). */
@@ -101,6 +106,7 @@ function rest(o: Own): Own {
 }
 /** The draft as the browser keeps it, with its own id while it is just what that was written with. */
 async function stored(botId: string, lines: Lines): Promise<Draft> {
+  hidden.delete(botId)
   const w = await readWaiting(botId)
   const n = keptId(botId)
   // The store has those of every tab: what is in another draft's box is not this one's.
@@ -123,7 +129,28 @@ async function stored(botId: string, lines: Lines): Promise<Draft> {
   if (out && n?.of === just({...d, ...out})) return had(botId, {...d, ...out}), ours.set(botId, n.id as string), {...d, ...out, id: n.id as string, line, at}
   // Words, id and files are three writes, so another tab's may stand between them. A message that says just this and may have
   // gone gives its doubt, never its id: two messages can say the same.
-  const fresh = {...d, id: outbox.newId(), line: outbox.mayHaveGone(line) ? line : outbox.inDoubt(botId, d.text) ? lines.beside(lines.maybe) : undefined}
+  const id = outbox.newId()
+  let says = outbox.mayHaveGone(line) ? line : outbox.inDoubt(botId, d.text) ? lines.beside(lines.maybe) : undefined
+  if (!says) {
+    // With nothing said, a file that a message still has is that message's. In the box of a tab that is surely open it stands there, with its line. Else, or if
+    // that tab's own row says what its box has, and not this, it is shown here too, with the line if the message may have gone.
+    const names = (o: Out) => o.items.some((i) => idList(d).includes(i.id)), all = outbox.messages(botId).filter((o) => !o.apart && names(o)), open = await outbox.pagesOpen()
+    const there = filesOf(all.filter((o) => !outbox.isMine(o) && !outbox.noLocks() && open(o) && !rows(botId).some((r) => r.page === o.page)))
+    const not = <T extends {id?: string}>(some: T[]) => some.filter((x) => !there.has(x.id ?? ''))
+    // Not shown here, so not this page's to let go of; and it is known whose they are, for when no list names them any more (`leaveIt`).
+    for (const id of idList(d)) if (there.has(id)) mine.get(botId)?.delete(id)
+    const away = [...d.pictures, ...d.files].map((x) => ({id: x.id ?? x.name, name: x.name})).filter((x) => there.has(x.id))
+    // Asked at once as that tab lets go of a message: nothing may be written here before this page is closed.
+    if (there.size && !hears) (hears = true), window.addEventListener?.('storage', (e) => { if (e.newValue === null && e.key?.startsWith('barkbot.out.')) for (const id of [...hidden.keys()]) leaveIt(id) })
+    hidden.set(botId, all.flatMap((o) => { const items = away.filter((x) => o.items.some((i) => i.id === x.id)); return items.length ? [{of: o.id, items, line: mayBe(o) ? lines.beside(lines.maybe) : undefined}] : [] }))
+    d.pictures = not(d.pictures), d.files = not(d.files)
+    if (!has(d)) return d
+    const by = all.filter(names)
+    if (by.some(mayBe)) says = lines.beside(lines.maybe)
+    // Once that message is taken, the file and the line leave (`wentWith`).
+    if (by.length) lent.set(botId, {by: by.map((o): By => [o.id, o.items.map((i) => i.id)]), sole: false}), alone.set(botId, id)
+  }
+  const fresh = {...d, id, line: says}
   keepId(botId, fresh) // so the next tab reads the same one
   return fresh
 }
@@ -133,9 +160,33 @@ const beganFrom = (botId: string, back: Out[], id?: string) => {
   const its = bases.get(botId) ?? [], fresh = back.filter((o) => !its.some((b) => b.id === o.id)), all = oneOf([...back.flatMap((o) => [...wordsOf(o.bases ?? []), baseOf(o.id, o.text)]), ...fresh.flatMap((o) => o.bases ?? []), ...its])
   return fresh.some((o) => o.id !== id) ? wordsOf(all) : all
 }
+const LEFT = 'gone' // as outbox.ts says it of a message whose page went: a row no tab has, that comes into the next box
+/** A file this page did not show, that its tab has let go of with no word of it (no room, or the store did not give it the file): what this page writes hides it from every
+ *  later tab, as no list names it. So it is left in a row of its own, with its line, for the next box.
+ *  Not one this page's box has had since: what became of it there is its person's own word. */
+function leaveIt(botId: string) {
+  const its = hidden.get(botId)
+  if (!its?.length) return
+  const named = new Set([...rows(botId), ...outbox.messages(botId).filter((o) => !o.apart)].flatMap((o) => o.items.map((i) => i.id))), out = new Set(letIn(botId))
+  const still = its.map((x) => ({...x, items: x.items.filter((i) => !out.has(i.id) && !mine.get(botId)?.has(i.id))})), lone = still.flatMap((x) => { const items = x.items.filter((i) => !named.has(i.id)); return items.length ? [{...x, items}] : [] })
+  hidden.set(botId, still.map((x) => ({...x, items: x.items.filter((i) => named.has(i.id))})).filter((x) => x.items.length))
+  if (!lone.length) return
+  const was = rowOf(botId, LEFT), row: Own = {botId, page: LEFT, id: outbox.newId(), text: '', items: [...(was?.items ?? []), ...lone.flatMap((x) => x.items)], line: was?.line ?? lone.find((x) => x.line)?.line, with: [...(was?.with ?? []), ...lone.map((x): By => [x.of, x.items.map((i) => i.id)])], at: outbox.next(), left: true}
+  if (!keep(row)) return was && keep(was), void hidden.set(botId, [...(hidden.get(botId) ?? []), ...lone]) // no room: asked again with the next write
+  // One its person took out there is in the store no more, or soon: nothing is said of it.
+  const look = () => void readWaiting(botId).then((w) => {
+    if (w === undefined || rowOf(botId, LEFT)?.id !== row.id) return
+    const items = row.items.filter((i) => [...(w?.pictures ?? []), ...(w?.files ?? [])].some((x) => x.id === i.id))
+    if (!items.length) remove(row)
+    else if (items.length < row.items.length) lessWent({...row, items})
+  })
+  look(), setTimeout(look, STUCK_MS)
+}
 /** Keeps what this bot's box holds as this page's own, or that it holds nothing. Answers whether the browser has it.
  *  `back`: the messages that came back to that box and stand in it. */
 function own(botId: string, d: Draft & Pick<Own, 'doubt' | 'with'>, back: Out[] = outbox.inBox(botId)): boolean {
+  if (alone.get(botId) === d.id && lent.has(botId)) lent.get(botId)!.sole = true
+  alone.delete(botId)
   const page = outbox.thisPage(), known = beganFrom(botId, back, d.id), began = known.some((b) => goesOn(b, page)) ? known : [...known, thread(outbox.newId(), page)], from = began.filter((b) => b.id !== d.id), its = taking.get(botId), t = its?.waits ? undefined : its, theirs = lent.get(botId), by = [...(d.with ?? []), ...(theirs?.by ?? [])]
   if (outbox.isKept(d)) remove({botId, page}) // its row as a message says it
   else if (has(d)) {
@@ -157,6 +208,7 @@ function own(botId: string, d: Draft & Pick<Own, 'doubt' | 'with'>, back: Out[] 
   if (t) taking.delete(botId)
   t?.rows.forEach((o) => takenOver(o, outbox.surelyGone(o)))
   t?.outs.forEach(outbox.drop)
+  leaveIt(botId)
   return true
 }
 /** The drafts of pages that are gone, and those of their messages (`outs`) that stand in them. */
