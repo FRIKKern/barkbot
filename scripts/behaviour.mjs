@@ -2656,19 +2656,21 @@ else {
   // An answered question after a reload (task-189078c39ac04e2d): Barkpark's stored question row
   // keeps the chosen answers (metadata.answers, Barkpark #28852), so the card is back answered, in
   // its place between the message and the reply, its chosen row alone. The pick-several question has
-  // no card, as live. When the stream opens again its rows come again: still one card.
+  // its own card under it, a row for each choice; Barkpark stores those as one string, joined with
+  // ', ' in the order pressed, and the card has the question's order. When the stream opens again its rows come again: still one card each.
   stub.rows = [{ seq: 1, role: 'user', source_markdown: 'pick a fruit', metadata: {} },
-    { seq: 2, role: 'question', source_markdown: 'AskUserQuestion', metadata: { request_id: 'q-9', tool_name: 'AskUserQuestion', approval_status: 'allowed', input: { questions: [{ question: 'Which fruit?', multiSelect: false, options: [{ label: 'apple' }, { label: 'pear' }, { label: 'plum' }] }, { question: 'Which days?', multiSelect: true, options: ['Mon', 'Tue'] }] }, answers: { 'Which fruit?': 'plum', 'Which days?': ['Mon'] } } },
+    { seq: 2, role: 'question', source_markdown: 'AskUserQuestion', metadata: { request_id: 'q-9', tool_name: 'AskUserQuestion', approval_status: 'allowed', input: { questions: [{ question: 'Which fruit?', multiSelect: false, options: [{ label: 'apple' }, { label: 'pear' }, { label: 'plum' }] }, { question: 'Which days?', multiSelect: true, options: ['Mon', 'Tue', 'Wed'] }] }, answers: { 'Which fruit?': 'plum', 'Which days?': 'Wed, Mon' } } },
     { seq: 3, role: 'assistant', source_markdown: 'Plum it is.', metadata: {} }];
   stub.fleet = 'idle';
   await open(`${base}/`);
   await until(async () => (await kept()).length > 0, 10000, 'the answered card after the reload').catch(() => {}); await wait(500);
   const placed = () => ev(() => { const all = [...document.querySelectorAll('.bubble, .turn-card [aria-label="Your answer"]')]; const at = (f) => all.findIndex(f); return [at((e) => e.textContent.includes('pick a fruit')), at((e) => e.matches('[aria-label="Your answer"]')), at((e) => e.textContent.includes('Plum it is.'))]; });
   const k9 = await kept(), p9 = await placed();
+  const d9 = await ev(() => [...([...document.querySelectorAll('.turn-card [aria-label="Your answer"]')][1]?.querySelectorAll('.qcard-row') ?? [])].map((r) => `${r.querySelector('.ask-letter')?.textContent} ${r.querySelector('.ask-label')?.textContent}`).join('|'));
   stub.streams.forEach((r) => r.destroy());
   await until(() => stub.streams.length > 0, 10000, 'the stream to open again').catch(() => {}); await wait(1500);
   const again9 = await kept();
-  check('a reload after a question was answered: its card is back answered, C plum alone, between the message and the reply; the pick-several one has none; the stream opening again adds no second card (control: no choices to press)', k9.length === 1 && k9[0].q === 'Which fruit?' && k9[0].letter === 'C' && k9[0].label === 'plum' && k9[0].rows === 1 && p9[0] >= 0 && p9[0] < p9[1] && p9[1] < p9[2] && again9.length === 1 && (await choices()).length === 0, { k9, p9, again9 });
+  check('a reload after a question was answered: its card is back answered, C plum alone, between the message and the reply; the pick-several one is back under it, A Mon and C Wed; the stream opening again adds no further card (control: no choices to press)', k9.length === 2 && k9[0].q === 'Which fruit?' && k9[0].letter === 'C' && k9[0].label === 'plum' && k9[0].rows === 1 && k9[1].q === 'Which days?' && k9[1].rows === 2 && d9 === 'A Mon|C Wed' && p9[0] >= 0 && p9[0] < p9[1] && p9[1] < p9[2] && again9.length === 2 && (await choices()).length === 0, { k9, d9, p9, again9 });
 
   // A refused conversation stream opens again (lib/stream-reopen.mjs).
   if (want('stream-reopen')) await retry(() => streamReopen({ check, stub, ev, open, base, until, wait, page, key }));

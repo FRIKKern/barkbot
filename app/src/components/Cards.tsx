@@ -7,7 +7,7 @@ import {OpenViewer} from './Viewer'
 import {TextFile} from './TextFile'
 import {Inline} from './Transcript'
 import {toBox} from './toFind'
-import type {Answers, Question} from '../chat/useConversation'
+import type {Answers, PickedRow, Question} from '../chat/useConversation'
 import {keepPicks, readPicks} from '../chat/askPicks'
 
 const LETTERS = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'
@@ -45,9 +45,11 @@ function Choice({letter, label, note, picked}: {letter: string; label: string; n
 }
 
 /** An answered question: the question dimmed, only the chosen row, its square filled (oracle-choice-answered).
+ *  With `picks`, a question where several could be picked: a row for each, in its order (not read on the oracle: the
+ *  same card); a row with no letter is words, shown as written.
  *  With `decision`, an Allow or Deny answered: one row, "You allowed: run a command", the first line of
  *  its detail muted under it (not read on the oracle: its ask card leaves once answered). */
-export function AnsweredCard({question, letter, label, decision, detail}: {question: string; letter: string; label: string; decision?: 'allow' | 'deny'; detail?: string | null}) {
+export function AnsweredCard({question, letter, label, picks, decision, detail}: {question: string; letter: string; label: string; picks?: PickedRow[]; decision?: 'allow' | 'deny'; detail?: string | null}) {
   if (decision) {
     const said = `You ${decision === 'allow' ? 'allowed' : 'denied'}: ${question}`
     return (
@@ -63,10 +65,18 @@ export function AnsweredCard({question, letter, label, decision, detail}: {quest
     <div className="qcard" role="group" aria-label={question}>
       <section className="qcard-box">
         <Head question={question} answered />
-        <div className="qcard-rows" role="group" aria-label="Your answer">
-          <div className="qcard-row">
-            <Choice letter={letter} label={label} picked />
-          </div>
+        <div className={`qcard-rows${picks ? ' several' : ''}`} role="group" aria-label="Your answer">
+          {(picks ?? [{letter, label}]).map((p) => (
+            <div className="qcard-row" key={p.label}>
+              {p.letter === null ? (
+                <span className="ask-choice-text">
+                  <span className="ask-label as-written">{p.label}</span>
+                </span>
+              ) : (
+                <Choice letter={p.letter} label={p.label} picked />
+              )}
+            </div>
+          ))}
         </div>
       </section>
     </div>
