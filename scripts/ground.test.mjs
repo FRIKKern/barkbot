@@ -20,7 +20,7 @@ const NO_GROUND = {
     .tip-key | .preview-face | .bot-page-plug | .qcard-tag | .ask-letter | .ask-letter.picked | .page-sheet | .page-line | .tile-more | .find-mark | .find-mark.find-current | .thumb
     .library-thumb | .mobile-code | .ca-art.mobile-mark | .ca-art.mobile-code-art | .shape-on | .shortcuts kbd | .bots-dot | .face | .rail-rule | .me | .unread | .rail-draft
     .rail-hint | .rail-waiting | .rail-muted | .ca-art.set-art | .ca-art.set-logo | .set-avatar | .ca-art.set-photo-art | .set-switch > span | .set-mic-meter | .set-mic-meter > span
-    .set-dot | .set-dot.on | .bubble-text .task-box[data-done] | .bubble-text code | .work-tilt | .work-label | .diff-del | .diff-add | .jump-dot | .viewer-zoom
+    .set-dot | .set-dot.on | .set-dot:not(.on) | .bubble-text .task-box[data-done] | .bubble-text code | .work-tilt | .work-label | .diff-del | .diff-add | .jump-dot | .viewer-zoom
     .viewer-stage img, .viewer-thumb img | .ph | .ca-stack > span | .ca-stack > span > span | .ca-art | .ca-art-dark | .ca-tile | .ca-rem > span > span:last-child
     .slider-wash | .slider-fill | .slider-stop | .slider-stop[data-past] | .file-box | .on-its-way`,
   'a hint or a preview: the pointer only': '.tip | .preview',

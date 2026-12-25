@@ -25,7 +25,7 @@ export function MicTest({onPick, note}: {onPick: () => void; note: ReactNode}) {
 
   return (
     <>
-      <SettingRow label="Microphone">
+      <SettingRow label="Microphone" stack>
         <span className="set-mic-controls">
           <Select label="Microphone" value={name ? `System Default (${name})` : 'System Default'} onPress={onPick} />
           <button

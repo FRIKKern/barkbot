@@ -191,7 +191,8 @@ export function ConnectApps({onClose, today, onTemplate}: {onClose?: () => void;
                       </span>
                     ))}
                   </span>
-                  <Bar w={71.3} />
+                  {/* A gate scene (`today`) keeps the captured length; the live page says what the button is. */}
+                  {today ? <Bar w={71.3} /> : <span>Your plugins</span>}
                   <Icon d="M6 4l4 4-4 4" />
                 </button>
               </div>

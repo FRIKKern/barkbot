@@ -45,7 +45,7 @@ export async function updatesCheck({ check, precondition, ev, open, base, click,
 
   // Up to date: the server runs the page's own (pinned) build.
   const before = await updates();
-  precondition('Settings > Updates opened on the live page, its line a placeholder before Check for updates', before.head === 'Updates' && before.bar, before);
+  precondition('Settings > Updates opened on the live page, its line Not checked yet before Check for updates', before.head === 'Updates' && before.status === 'Not checked yet' && !before.bar, before);
   await press();
   await until(async () => /up to date/.test((await read()).status ?? ''), 10000, 'the check to answer').catch(() => {});
   const same = await read();
