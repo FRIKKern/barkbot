@@ -3,13 +3,14 @@
 // The owner's name, e-mail, photo and promo copy are lengths only in the fixtures, so they show as
 // plain placeholders of the captured size, never text. Vault and Usage & billing are never captured
 // (O2): their tabs show their own heading and one plain line that they are not in BarkBot yet.
-import {useContext, useEffect, useId, useRef, useState, type KeyboardEvent} from 'react'
+import {useContext, useEffect, useId, useRef, useState, type CSSProperties, type KeyboardEvent} from 'react'
 import {Icon} from '../Composer'
 import {settingsSections} from './data'
 import {SETTINGS, fit} from './fit'
 import {askToNotify, useNotifyPermission} from '../../chat/notify'
 import {Bar, GroupHead, PlainRow, SceneText, Select, SettingRow, Switch, SwitchState, chevronDown, info, x} from './SettingsParts'
 import {MicTest} from './MicTest'
+import {inView} from './Menus'
 import {RailBots} from './RailBots'
 import {arrange, useRailOrder} from '../../chat/railOrder'
 import {pages, type PageProps} from './SettingsPages'
@@ -198,7 +199,26 @@ const promoLogos = [
 ]
 const photoArt = [0.5, 0.5, 43, 43]
 
+// General's buttons with nothing behind them yet: a press shows '<control> is not in BarkBot yet' in a polite
+// status line under it, as the Computer page's Update and Reset do; the next such press moves it, and
+// leaving the page clears it. Nothing else happens: no sign-in or sign-out, and nothing on the clipboard.
+function useNotYet() {
+  const [noted, setNoted] = useState<string | null>(null)
+  const dead = (name: string) => () => setNoted(name)
+  // A div, not a p: the promo's own p rules would restyle it.
+  const note = (names: string[], style?: CSSProperties) =>
+    noted !== null && names.includes(noted) && (
+      <div key={noted} ref={inView} className="set-note" role="status" aria-live="polite" style={style}>
+        {`${noted} is not in BarkBot yet`}
+      </div>
+    )
+  return {dead, note}
+}
+const ACCENT = 'Choosing an accent'
+const LANGUAGE = "Choosing the app's language"
+
 function GeneralPage({live, bots}: PageProps) {
+  const {dead, note} = useNotYet()
   return (
     <>
       <section className="set-promo">
@@ -217,9 +237,10 @@ function GeneralPage({live, bots}: PageProps) {
               </p>
             )}
           </div>
-          <button className="set-cta">
+          <button className="set-cta" onClick={dead('Get started')}>
             <span>Get started</span>
           </button>
+          {note(['Get started'], {margin: '8px 0 0', padding: 0})}
         </div>
         <div className="set-promo-art" aria-hidden="true">
           <Art box={promoArt} className="set-art" />
@@ -237,8 +258,8 @@ function GeneralPage({live, bots}: PageProps) {
         <div className="set-card">
           <div className="set-account">
             <div className="set-who">
-              {/* The owner's photo is theirs (O2): a plain person at the photo's captured box. Look only. */}
-              <button aria-label="Change profile photo" className="set-photo">
+              {/* The owner's photo is theirs (O2): a plain person at the photo's captured box. */}
+              <button aria-label="Change profile photo" className="set-photo" onClick={dead('Change profile photo')}>
                 <span className="set-avatar">
                   <Art box={photoArt} className="set-photo-art person" />
                 </span>
@@ -253,21 +274,22 @@ function GeneralPage({live, bots}: PageProps) {
                       <Bar w={109} />
                     </bdi>
                   </span>
-                  <button aria-label="Copy email address" className="set-copy">
+                  <button aria-label="Copy email address" className="set-copy" onClick={dead('Copy email address')}>
                     <Icon d="M5.5 5.5h7v7h-7zM3.5 10.5v-7h7" />
                   </button>
                 </span>
               </div>
             </div>
             <div className="set-actions">
-              <button className="pill">
+              <button className="pill" onClick={dead('Add account')}>
                 <span style={fit(SETTINGS, 'Add account')}>Add account</span>
               </button>
-              <button className="pill">
+              <button className="pill" onClick={dead('Sign out')}>
                 <span>Sign out</span>
               </button>
             </div>
           </div>
+          {note(['Change profile photo', 'Copy email address', 'Add account', 'Sign out'])}
         </div>
       </section>
       <section>
@@ -278,14 +300,19 @@ function GeneralPage({live, bots}: PageProps) {
             {live ? <ThemeSelect /> : <Select label="Theme" value="Follow system" />}
           </SettingRow>
           <SettingRow label="Accent">
-            <Select label="Accent" value="Bot color" />
+            {/* Select acts only with options: the press is heard on a holder that draws no box of its own. */}
+            <span style={{display: 'contents'}} onClick={dead(ACCENT)}>
+              <Select label="Accent" value="Bot color" />
+            </span>
           </SettingRow>
+          {note([ACCENT])}
           <SettingRow label="Language">
-            <button aria-label="Language, Follow system" className="set-select">
+            <button aria-label="Language, Follow system" className="set-select" onClick={dead(LANGUAGE)}>
               <span>Follow system</span>
               {chevronDown}
             </button>
           </SettingRow>
+          {note([LANGUAGE])}
           {/* The live page only: a gate scene keeps the captured rows. */}
           {live && <TextSizeRow />}
           <SettingRow label="Check spelling while typing" short>
