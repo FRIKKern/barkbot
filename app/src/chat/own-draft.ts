@@ -240,14 +240,14 @@ export function inLater<T extends Version & {l: {whole: boolean} | null; takes?:
   return all.filter((x) => !x.draft && x.l?.whole && all.some((y) => (y.draft || y.takes) && stand.has(y.id) && holdsAll(y, x) && x.items.every((i) => y.has.includes(i))))
 }
 
-/** What is to stand in one box, oldest first: words that several of them began from stand once if they are long enough to be no accident, and so does a file. A draft that a later one began
+/** What is to stand in one box, oldest first: words that several of them began from stand once if they are long enough to be no accident, or stand in the box as they were (its `l` is null) and this one goes on from there, by its id, and has all of it, and so does a file. A draft that a later one began
  *  from goes if all of it is in the later one. Else it stays whole, as an older version. */
-export function once<T extends {id: string; text: string; items: string[]; bases?: Base[]; draft: boolean}>(all: T[]): (T & {cut?: true})[] {
+export function once<T extends {id: string; text: string; items: string[]; bases?: Base[]; draft: boolean; l?: unknown}>(all: T[]): (T & {cut?: true})[] {
   const out: (T & {cut?: true})[] = []
   const stand = all.filter((x) => !(x.draft && all.some((y, i) => y !== x && holdsAll(y, x) && !(i < all.indexOf(x) && holdsAll(x, y)))))
   for (const x of stand) {
     const before = stand.slice(0, stand.indexOf(x))
-    const shared = before.flatMap((y) => [...(x.bases ?? []), ...(y.bases ?? [])].filter((b) => b.n >= LONG && added(y.text, b) !== null && added(x.text, b) !== null)).sort((a, b) => b.n - a.n)[0]
+    const shared = before.flatMap((y) => [...(x.bases ?? []), ...(y.bases ?? [])].filter((b) => (b.n >= LONG || (y.l === null && b.id === y.id && holdsAll(x, y) && x.text.startsWith(y.text) && /^(\s|$)/.test(x.text.slice(y.text.length)))) && added(y.text, b) !== null && added(x.text, b) !== null)).sort((a, b) => b.n - a.n)[0]
     const text = shared ? added(x.text, shared)! : x.text, items = x.items.filter((i) => !before.some((y) => y.items.includes(i)))
     if (text === x.text && items.length === x.items.length) out.push(x)
     else if (text || items.length || !x.draft) out.push({...x, text, items, cut: true})
