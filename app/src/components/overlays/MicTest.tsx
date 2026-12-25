@@ -4,11 +4,12 @@
 // given the microphone, then System Default (<the input's name>); refused, it stays System Default.
 // Stop ends it at once. Every track is stopped and the audio graph closed when it ends, on Stop and
 // when Settings closes. A gate scene keeps the captured row. The run itself is micRun.ts.
-import {useEffect, useRef, useState} from 'react'
+// The list opens nothing yet: a press on it is General's (`onPick`), which says so in `note`, under the row.
+import {useEffect, useRef, useState, type ReactNode} from 'react'
 import {Select, SettingRow} from './SettingsParts'
 import {MIC_IDLE, LISTENING, heldKey, micRun, type MicRun, type MicSaid, type MicView} from './micRun'
 
-export function MicTest() {
+export function MicTest({onPick, note}: {onPick: () => void; note: ReactNode}) {
   const [view, setView] = useState<MicView>(MIC_IDLE)
   const [said, setSaid] = useState<MicSaid>(null)
   const run = useRef<MicRun | null>(null)
@@ -26,7 +27,7 @@ export function MicTest() {
     <>
       <SettingRow label="Microphone">
         <span className="set-mic-controls">
-          <Select label="Microphone" value={name ? `System Default (${name})` : 'System Default'} />
+          <Select label="Microphone" value={name ? `System Default (${name})` : 'System Default'} onPress={onPick} />
           <button
             className="pill set-pill"
             onKeyDown={(e) => {
@@ -38,6 +39,7 @@ export function MicTest() {
           </button>
         </span>
       </SettingRow>
+      {note}
       {/* The status region is on the page before its words, so a screen reader hears the first one
           too (a region that mounts with its words is often not read). Each message is its own keyed
           span, so the same answer twice is said twice. WCAG 4.1.3: an addition the oracle has no

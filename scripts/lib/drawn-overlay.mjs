@@ -30,6 +30,7 @@ const REAL = /\/chat\/(theme|text-size)$/, AWAY = /^\.\/(VoiceDialog|NewBotDialo
 const GIVEN = {
   arrange: (bots) => bots, useNotifyPermission: () => ['granted', () => {}], useHidden: () => [], useHiddenNotes: () => [], filler: (n) => 'x'.repeat(n),
   ATTACH_EVENT: 'attach', copyText: async () => (globalThis.__drawing.acts.push('clipboard'), true), askToNotify: async () => {},
+  checkForUpdate: async () => (globalThis.__drawing.acts.push('asked for the build'), {state: 'current'}),
 };
 let graphs = 0;
 

@@ -1,6 +1,6 @@
 // Settings shows the live page's own facts, not the capture's (task-e222689d60f2564b): Computer
 // says when Barkpark last heard from the bot's computer (its last_seen_at), Updates says the app's
-// own build, and a flipped switch stays flipped across a tab change. Before this, the page read
+// own build, and a flipped switch that steers something (Automatic updates) stays flipped across a tab change. Before this, the page read
 // "Last opened 13 minutes ago" and "Version 1.2.3" whatever the computer and build were.
 // The live page (/) against the stand-in Barkpark; Settings is opened from the account menu.
 import { PINNED_VERSION } from './pinned-version.mjs';
@@ -29,7 +29,7 @@ export async function settingsLive({ check, precondition, ev, open, base, click,
       title: d?.querySelector('.set-device-state')?.getAttribute('title') ?? null,
       version: d?.querySelector('.set-label bdi')?.textContent ?? null,
       status: d?.querySelector('.set-uptodate')?.textContent ?? null,
-      readTexts: d?.querySelector('[role=switch][aria-label="Read texts"]')?.getAttribute('aria-checked') ?? null,
+      auto: d?.querySelector('[role=switch][aria-label="Automatic updates"]')?.getAttribute('aria-checked') ?? null,
     };
   });
   // The computer is off, so its row says when it was last opened (an online one reads Online now,
@@ -49,14 +49,16 @@ export async function settingsLive({ check, precondition, ev, open, base, click,
   check("Settings > Computer on the live page says when Barkpark last heard from the computer: last_seen_at 2 hours ago reads 'Unreachable · Last opened 2 hours ago', never the capture's 13 minutes", two.device === 'Unreachable · Last opened 2 hours ago', two);
 
   // A flipped switch stays flipped when its page is left and opened again.
-  const before = two.readTexts;
-  await clickOn('.overlay [role=switch][aria-label="Read texts"]');
-  const flipped = (await read()).readTexts;
+  const AUTO = '.overlay [role=switch][aria-label="Automatic updates"]';
   await tab('Updates');
-  const updates = await read();
+  const updates = await read(), before = updates.auto;
+  await clickOn(AUTO);
+  const flipped = (await read()).auto;
   await tab('Computer');
-  const back = (await read()).readTexts;
-  check('a switch flipped on one Settings page is still flipped after another tab and back (control: Read texts was off and the click turned it on)', before === 'false' && flipped === 'true' && back === 'true', { before, flipped, back });
+  await tab('Updates');
+  const back = (await read()).auto;
+  await clickOn(AUTO); // as it was, for what comes after
+  check('a switch flipped on one Settings page is still flipped after another tab and back (control: Automatic updates was on and the click turned it off)', before === 'true' && flipped === 'false' && back === 'false', { before, flipped, back });
 
   // Updates shows this build, and claims nothing it cannot know.
   // The app runs with BARKBOT_VERSION pinned (behaviour.mjs), so the page must show that value.

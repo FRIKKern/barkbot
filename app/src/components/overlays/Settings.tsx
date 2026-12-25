@@ -3,14 +3,13 @@
 // The owner's name, e-mail, photo and promo copy are lengths only in the fixtures, so they show as
 // plain placeholders of the captured size, never text. Vault and Usage & billing are never captured
 // (O2): their tabs show their own heading and one plain line that they are not in BarkBot yet.
-import {useContext, useEffect, useId, useRef, useState, type CSSProperties, type KeyboardEvent} from 'react'
+import {useContext, useEffect, useId, useRef, useState, type KeyboardEvent} from 'react'
 import {Icon} from '../Composer'
 import {settingsSections} from './data'
 import {SETTINGS, fit} from './fit'
 import {askToNotify, useNotifyPermission} from '../../chat/notify'
-import {Bar, GroupHead, PlainRow, SceneText, Select, SettingRow, Switch, SwitchState, chevronDown, info, x} from './SettingsParts'
+import {Bar, GroupHead, PlainRow, SceneText, Select, SettingRow, Switch, SwitchState, chevronDown, info, useNotYet, x} from './SettingsParts'
 import {MicTest} from './MicTest'
-import {inView} from './Menus'
 import {RailBots} from './RailBots'
 import {arrange, useRailOrder} from '../../chat/railOrder'
 import {pages, type PageProps} from './SettingsPages'
@@ -22,7 +21,7 @@ import {THEMES, followTheme, pickTheme, readTheme, type Theme} from '../../chat/
 import {TEXT_SIZES, pickTextSize, readTextSize, type TextSize} from '../../chat/text-size'
 
 // The switches that act (General's, Updates' Automatic updates), by label: their positions are the account's kept ones (prefs) and
-// a flip saves one (onPref). The rest only flip, for the dialog's life.
+// a flip saves one (onPref). The Computer page's three steer nothing, so they do not flip (SettingsPages.tsx).
 const kept: Record<string, keyof Prefs> = {'Send with ⌘↵': 'sendWithCmdEnter', 'Check spelling while typing': 'spellCheck', 'Desktop notifications': 'notify', 'Automatic updates': 'autoUpdates'}
 
 // Desktop notifications (live page only, below the captured view): on, a reply or ask heard while
@@ -199,23 +198,11 @@ const promoLogos = [
 ]
 const photoArt = [0.5, 0.5, 43, 43]
 
-// General's buttons with nothing behind them yet: a press shows '<control> is not in BarkBot yet' in a polite
-// status line under it, as the Computer page's Update and Reset do; the next such press moves it, and
-// leaving the page clears it. Nothing else happens: no sign-in or sign-out, and nothing on the clipboard.
-function useNotYet() {
-  const [noted, setNoted] = useState<string | null>(null)
-  const dead = (name: string) => () => setNoted(name)
-  // A div, not a p: the promo's own p rules would restyle it.
-  const note = (names: string[], style?: CSSProperties) =>
-    noted !== null && names.includes(noted) && (
-      <div key={noted} ref={inView} className="set-note" role="status" aria-live="polite" style={style}>
-        {`${noted} is not in BarkBot yet`}
-      </div>
-    )
-  return {dead, note}
-}
+// General's buttons with nothing behind them yet say so (useNotYet, SettingsParts.tsx). Nothing else
+// happens: no sign-in or sign-out, and nothing on the clipboard.
 const ACCENT = 'Choosing an accent'
 const LANGUAGE = "Choosing the app's language"
+const MICROPHONE = 'Choosing a microphone'
 
 function GeneralPage({live, bots}: PageProps) {
   const {dead, note} = useNotYet()
@@ -329,11 +316,14 @@ function GeneralPage({live, bots}: PageProps) {
         <div className="set-card">
           {/* The live page adds Test (MicTest); a gate scene keeps the captured row. */}
           {live ? (
-            <MicTest />
+            <MicTest onPick={dead(MICROPHONE)} note={note([MICROPHONE])} />
           ) : (
-            <SettingRow label="Microphone">
-              <Select label="Microphone" value="System Default" />
-            </SettingRow>
+            <>
+              <SettingRow label="Microphone">
+                <Select label="Microphone" value="System Default" onPress={dead(MICROPHONE)} />
+              </SettingRow>
+              {note([MICROPHONE])}
+            </>
           )}
           {live && <NotifyRow />}
         </div>
