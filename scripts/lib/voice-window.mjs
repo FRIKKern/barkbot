@@ -1,7 +1,7 @@
 // Voice in one place, as Grok Bot 1.11.1 has it (decision 0014, scripts/lib/grok-1.11.1.mjs voice-row): the
 // panel has one row, Voice, reading the voice's name, and a press on it opens one window with three parts:
 // Speed (a track with seven stops, filled up to its thumb, and its value), the voices (two to a row, a name,
-// two words and Play on each, the bot's own picture on the picked one alone) and Language, its last row.
+// two words and Play on each, each bot's picture on the voice it uses) and Language, its last row.
 // Before, the panel had two rows ("Helix 1.0x" and Language) with a window each. Gate A scores the boxes; this
 // holds what it cannot see (the stops, the lines, the picture, that it opens at once) and what a person does:
 // a voice, a speed and a language chosen by pointer are there after a reload; Escape leaves the Language list
@@ -21,14 +21,16 @@ export async function voiceWindow(run) {
     // The window shut (never an Escape with nothing open: that closes the panel), the kept picks gone and the
     // computer's own motion setting back, also after a failure.
     for (let i = 0; i < 2 && await ev(() => !!document.querySelector('[role=dialog][aria-label=Voice]')).catch(() => false); i++) await key('Escape').catch(() => {});
-    stub.prefs.delete(keyOf(bot)); stub.prefs.delete(USUAL);
+    stub.prefs.delete(keyOf(bot)); stub.prefs.delete(keyOf(BEA)); stub.prefs.delete(USUAL);
     await motion([]).catch(() => {});
   }
 }
 const USUAL = 'barkbot.voice.default';
 const keyOf = (bot) => `barkbot.voice.${bot.id}`;
+// The second bot of behaviour.mjs' two.
+const BEA = { name: 'Bea', id: 'b2c3d4e5-f6a7-4b8c-9d0e-1f2a3b4c5d6e' };
 
-async function steps({ check, precondition, ev, open, base, click, key, wait, until, windowFocus, stub, bot }) {
+async function steps({ check, precondition, ev, open, base, click, key, wait, until, windowFocus, stub, bot, other = BEA }) {
   const { row, read } = voiceCard({ ev, until });
   const press = async (sel, at = 0.5) => {
     const p = await ev(([s, at]) => { const r = document.querySelector(s)?.getBoundingClientRect(); return r ? [r.x + r.width * at, r.y + r.height / 2] : null; }, [sel, at]);
@@ -156,4 +158,25 @@ async function steps({ check, precondition, ev, open, base, click, key, wait, un
   await load();
   const after = await read();
   check('after a reload the row reads Eve and its window 2.0x and Danish (control: Helix, 1.0x and Auto-detect before the picks)', after.voice === 'Eve' && after.speed === '2.0x' && after.language === 'Danish' && after.checked.join() === 'Eve', { after, kept: stub.prefs.get(mine) });
+
+  // Every bot's picture is on the voice it uses (Liora kept for Bea): in the place the open bot's has on its own card, with no ring.
+  const yours = keyOf(other);
+  const faces = async () => {
+    await press(VOICE); await until(isUp, 3000, 'the Voice window').catch(() => {});
+    await until(() => ev(() => !!document.querySelector('.voice-others')), 5000, "the other bots' pictures").catch(() => {});
+    const seen = await ev(() => Object.fromEntries([...document.querySelectorAll('.voice-grid .voice')].filter((v) => v.querySelector('.voice-mark, .voice-others')).map((v) => {
+      const at = v.getBoundingClientRect(), r = v.querySelector('.voice-mark > *, .voice-others > *').getBoundingClientRect(), under = v.querySelector('.voice-others > *')?.getBoundingClientRect();
+      return [v.querySelector('.voice-name').textContent, { first: [r.x - at.x, r.y - at.y, r.width, r.height].map((n) => Math.round(n)), others: v.querySelector('.voice-others')?.getAttribute('aria-label') ?? null, ring: v.querySelector('[role=radio]').getAttribute('aria-checked') === 'true' }];
+    })));
+    await press(VOICE); await wait(150);
+    return seen;
+  };
+  stub.prefs.set(yours, { voice: 'Liora', speed: 1, language: 'Auto-detect' });
+  await load();
+  const apart = await faces();
+  stub.prefs.set(yours, { voice: 'Eve', speed: 1, language: 'Auto-detect' });
+  await load();
+  const together = await faces();
+  check(`${other.name}'s picture is on Liora, the voice kept for it, where ${bot.name}'s is on Eve, and the ring is on Eve alone; with both on Eve they stand on that card and none is on Liora`,
+    apart.Eve?.ring && !!apart.Liora && !apart.Liora.ring && apart.Liora.others?.includes(other.name) && JSON.stringify(apart.Liora.first) === JSON.stringify(apart.Eve.first) && together.Eve?.ring && together.Eve.others?.includes(other.name) && !together.Liora, { apart, together });
 }

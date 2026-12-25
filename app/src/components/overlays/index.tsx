@@ -57,6 +57,7 @@ const voiceWindow = (scene: Scene | undefined, change: (overlay: string, value: 
   speed: scene?.voice?.speed,
   language: scene?.voice?.language,
   bot: scene?.bots.find((b) => b.id === scene.active),
+  bots: scene?.bots,
   onPick: (v: string) => change('voice-picker', v),
   onSpeed: (n: number) => change('voice-speed', n),
   onLanguage: (l: string) => change('language-picker', l),
