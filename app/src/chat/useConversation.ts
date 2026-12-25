@@ -36,8 +36,10 @@ export type Bubble = {
    *  `id`: Barkpark's attachment id, so the card opens the file (a gate scene's cards have none). */
   files?: {id?: string; name: string; size: string}[]
   /** A question the person answered, shown as its card in place of a bubble. `decision`: an Allow or
-   *  Deny answered instead (`question` is what was asked, as "run a command"; `detail` its first line). */
-  answered?: {question: string; letter: string; label: string; decision?: 'allow' | 'deny'; detail?: string | null}
+   *  Deny answered instead (`question` is what was asked, as "run a command"; `detail` its first line).
+   *  `picks`: the rows of a question where several can be picked, in its order; one with no letter is words, shown as
+   *  written. `letter` and `label` then name them all, for what copies or reads out the card. */
+  answered?: {question: string; letter: string; label: string; picks?: PickedRow[]; decision?: 'allow' | 'deny'; detail?: string | null}
   /** When the message was written (ISO): Barkpark's inserted_at for a stored row, the page's clock for
    *  one it shows before its row comes. The transcript draws a time row by it (Transcript.tsx laterRow). */
   at?: string
@@ -128,6 +130,8 @@ function mcpLabel(name: string): string | null {
   return app ? `Using ${app}: ${mcpWords(name.replace(/^mcp__.+?__/, ''))}` : null
 }
 
+/** One row of an answered question where several can be picked; no letter: words, shown as written. */
+export type PickedRow = {letter: string | null; label: string}
 /** What the bot asks leave for before it goes on (Barkpark's approval_requested): nothing happens
  *  until the person answers. `detail` is the plan, the command or the file's new text. */
 export type Question = {question: string; header: string | null; multi: boolean; options: {label: string; description: string | null}[]}
@@ -200,14 +204,46 @@ function inputOf(input: Frame | undefined): string | null {
   return lines.length ? firstGraphemes(lines.join('\n'), 2000).text : null
 }
 
-// The answered card of each single-choice question that has its chosen label among its options,
-// as the oracle keeps it (1.0.3, oracle-choice-answered): its chosen row alone. A pick-several
-// question, or an answer that names no option, has none.
+// Which options a pick-several answer names, null when that cannot be told. The page's own answer is a list. Barkpark
+// stores one string: the labels joined with ", " as they were pressed, or the person's own words in their place
+// (its question_answer.ex). A label can hold a comma itself, so the string counts only when exactly one set of
+// options can have made it.
+function pickedOf(labels: string[], answer: string | string[]): Set<string> | null {
+  if (typeof answer !== 'string') return answer.every((l) => labels.includes(l)) ? new Set(answer) : null
+  const sets = new Map<string, Set<string>>()
+  const read = (rest: string, had: string[]) => {
+    for (const l of labels) {
+      if (sets.size > 1) return
+      if (had.includes(l) || !rest.startsWith(l)) continue
+      const now = [...had, l]
+      if (rest === l) sets.set(JSON.stringify([...now].sort()), new Set(now))
+      else if (rest.startsWith(', ', l.length)) read(rest.slice(l.length + 2), now)
+    }
+  }
+  read(answer, [])
+  return sets.size === 1 ? [...sets.values()][0] : null
+}
+// The rows of a pick-several answer: the chosen options in the question's order, or the answer's words as they are.
+function picksOf(q: Question, answer: unknown): PickedRow[] {
+  const list = Array.isArray(answer) && answer.every((l) => typeof l === 'string')
+  if (!(list || typeof answer === 'string') || !(list ? answer.join('') : (answer as string)).trim()) return []
+  const labels = [...new Set(q.options.map((o) => o.label))]
+  const picked = pickedOf(labels, answer as string | string[])
+  if (!picked) return [{letter: null, label: list ? answer.join(', ') : (answer as string)}]
+  return labels.filter((l) => picked.has(l)).map((label) => ({letter: LETTERS[q.options.findIndex((o) => o.label === label)] ?? '·', label}))
+}
+// The answered card of each question. A single-choice one that has its chosen label among its options is
+// as the oracle keeps it (1.0.3, oracle-choice-answered): its chosen row alone; an answer that names no option has
+// none. A pick-several one has a row for each chosen option (not read on the oracle: the same card).
 function answeredCards(questions: Question[], answers: Record<string, unknown>): NonNullable<Bubble['answered']>[] {
   return questions.flatMap((q) => {
+    if (q.multi) {
+      const picks = picksOf(q, answers[q.question])
+      return picks.length ? [{question: q.question, letter: picks.map((p) => p.letter ?? '·').join(', '), label: picks.map((p) => p.label).join(', '), picks}] : []
+    }
     const label = answers[q.question]
     const i = q.options.findIndex((o) => o.label === label)
-    return !q.multi && typeof label === 'string' && i >= 0 ? [{question: q.question, letter: LETTERS[i] ?? '·', label}] : []
+    return typeof label === 'string' && i >= 0 ? [{question: q.question, letter: LETTERS[i] ?? '·', label}] : []
   })
 }
 // Each answered card is keyed by its ask and its place, so the live answer and Barkpark's stored
@@ -1415,7 +1451,7 @@ export function useConversation(sessionId: string | null, transport: Transport =
       setAsk((a) => (a?.id === id ? {...a, answering: 'choice'} : a))
       setError(null)
       // Once the bot takes the answer the card stays in the conversation, answered (oracle 1.0.3,
-      // oracle-choice-answered): one per single-choice question, its chosen row alone. Set before the
+      // oracle-choice-answered): one per question, its chosen rows alone. Set before the
       // reply, since the bot can confirm over the stream (and clear the ask) before it comes back.
       answered.current = {id, seq: ask.seq, cards: answeredCards(ask.questions ?? [], answers)}
       try {

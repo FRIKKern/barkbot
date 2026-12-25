@@ -4,8 +4,8 @@
 // oracle's character art (O2). Create makes the bot (onCreate): it reads Creating… while that is
 // in flight, as the oracle's does (traces/2026-11-08-create-oracle.json: at 349 ms), and the
 // dialog closes once the bot is made. In a gate scene there is no onCreate, and Create does nothing.
-// First message (ours; a gate scene has none, as it cannot create): words Create sends to the new bot
-// as it opens, as if typed in its Prompt. Two lines, growing to four; Command+Enter there is Create.
+// A half-made bot may come with words (`first`: a Bot template's opening words, or a First message typed while this dialog
+// had a box for one). The dialog does not show them; Create hands them on, and they lie unsent in the new bot's Prompt.
 // What was typed and picked is a half-made bot (chat/new-bot-draft.ts): the next open, and on the live
 // page a reload, carries on from it; a Create that lands clears it.
 import {useState, type KeyboardEvent, type CSSProperties} from 'react'
@@ -13,7 +13,7 @@ import {Icon} from '../Composer'
 import {colourFill, colourName, colours, eyeInk, shapes, shapeRows} from './data'
 import {blankName, fit} from '../parts'
 import {CREATE_UNSURE, CreateRetry} from '../../chat/create-unsure'
-import {BLANK, doubtDraft, keepDraft, madeDraft, openDraft, setDraft} from '../../chat/new-bot-draft'
+import {BLANK, doubtDraft, keepDraft, madeDraft, openDraft, setDraft, wordsOnly} from '../../chat/new-bot-draft'
 import {shapeEyes, shapeView} from '../eyes'
 import type {CreateBot} from '.'
 
@@ -38,9 +38,9 @@ const ringOf = (name: string): CSSProperties => {
   return {left: at, top: at, width: wide, height: wide, maskImage: `url("data:image/svg+xml,${encodeURIComponent(svg)}")`}
 }
 
-// A Bot template's pick (Connect apps): the half-made bot becomes its name and First message, on looks
+// A Bot template's pick (Connect apps): the half-made bot becomes its name and opening words, on looks
 // no bot has, so Create new Bot opens filled in; nothing is made until Create. Each keep holds the name
-// and looks, so a draft keeps the looks it opened on as well as those picked; `first` is the First message.
+// and looks, so a draft keeps the looks it opened on as well as those picked; `first` is the opening words.
 export function startFrom(t: {name: string; first: string}, looks: {shape?: string; colour?: string}[] = []) {
   setDraft({...freshLooks(looks), name: t.name, first: t.first})
 }
@@ -69,7 +69,6 @@ export function NewBotDialog({onClose, onCreate, pick, names = [], looks = [], c
   const live = !!onCreate
   const [draft] = useState(() => openDraft(live))
   const [name, setName] = useState(draft.name)
-  const [first, setFirst] = useState(draft.first)
   const typed = name.trim().toLowerCase()
   const same = typed ? names.find((n) => n.trim().toLowerCase() === typed) : undefined
   const [creating, setCreating] = useState(false)
@@ -88,7 +87,7 @@ export function NewBotDialog({onClose, onCreate, pick, names = [], looks = [], c
     // Until Barkpark answers the bot may be made: a reload or a closed tab must not offer to make it again.
     doubtDraft()
     try {
-      await onCreate({name: name.trim(), shape, colour, ...(retry && {retry}), ...(first.trim() && {first})})
+      await onCreate({name: name.trim(), shape, colour, ...(retry && {retry}), ...(draft.first.trim() && {first: draft.first})})
       madeDraft()
       onClose?.()
     } catch (e) {
@@ -104,8 +103,8 @@ export function NewBotDialog({onClose, onCreate, pick, names = [], looks = [], c
       setCreating(false)
     }
   }
-  // A kept draft carries on; a blank one opens on looks no bot has (a gate scene's pick wins over both).
-  const [opening] = useState(() => pick ?? (draft === BLANK ? freshLooks(looks) : draft))
+  // A kept draft carries on; a blank one, or only words, opens on looks no bot has (a gate scene's pick wins over both).
+  const [opening] = useState(() => pick ?? (draft === BLANK || wordsOnly(draft) ? freshLooks(looks) : draft))
   const [shape, setShape] = useState(opening.shape)
   const [colour, setColour] = useState(opening.colour)
   return (
@@ -153,24 +152,6 @@ export function NewBotDialog({onClose, onCreate, pick, names = [], looks = [], c
               <span id="new-bot-same" className="new-bot-same" aria-live="polite">
                 You already have a bot named {same.trim()}
               </span>
-            )}
-            {onCreate && (
-              <textarea
-                aria-label="First message"
-                className="new-bot-first"
-                placeholder="First message (optional)"
-                rows={2}
-                value={first}
-                onChange={(e) => {
-                  setFirst(e.target.value)
-                  keep({name, shape, colour, first: e.target.value})
-                }}
-                onKeyDown={(e) => {
-                  if (e.key !== 'Enter' || !e.metaKey || e.nativeEvent.isComposing) return
-                  e.preventDefault()
-                  void create()
-                }}
-              />
             )}
             <span id="new-bot-avatar" className="new-bot-label">
               Avatar

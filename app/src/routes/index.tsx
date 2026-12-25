@@ -148,7 +148,7 @@ function LoadedPage({data}: {data: PageData}) {
   const fleet = useFleet()
   // A conversation opened on this page (the first message), by bot id, until a reload reads it back.
   const [opened, setOpened] = useState<Record<string, string>>({})
-  // A new bot's First message, for its box to send as it opens.
+  // Words that came with a new bot's Create, for its box to open with, unsent.
   const [kept, setKept] = useState<Record<string, ComposerStart>>({})
   // What each bot's box held when the page left it (Composer's onDraft): it waits there on return.
   // It is also kept in this browser (chat/draft-kept.ts).
@@ -401,7 +401,7 @@ function Home({opened, openBox, onReturn, chat, described, previews, previewTime
   //   perhaps sent (the send was on its way and got no answer, or not one that says)
   const [target, setTarget] = useState<string | null>(null)
   const leaving = target !== null
-  // What the box starts with: a First message to send, or what it held when this page left the bot. The rest comes once the
+  // What the box starts with: words that came with Create, or what it held when this page left the bot. The rest comes once the
   // page is up (the server has no storage): what this browser kept for the bot, and messages that came back unsent.
   const [start] = useState(() => kept ?? draft)
   const [stored, setStored] = useState<ComposerDraft>()
@@ -410,7 +410,7 @@ function Home({opened, openBox, onReturn, chat, described, previews, previewTime
   useEffect(() => {
     let gone = false
     let quiet: ReturnType<typeof setTimeout> | undefined
-    void draftKept.load(chat.botId, chat.sessionId ?? opened ?? unsaved?.sessionId ?? null, start && !start.send ? asDraft(start) : undefined, LINES, () => !gone).catch(() => null).then((found) => {
+    void draftKept.load(chat.botId, chat.sessionId ?? opened ?? unsaved?.sessionId ?? null, start ? asDraft(start) : undefined, LINES, () => !gone).catch(() => null).then((found) => {
       if (gone) return
       if (found) {
         holdsId.current = found.id
@@ -534,14 +534,15 @@ function Home({opened, openBox, onReturn, chat, described, previews, previewTime
     },
     [],
   )
-  // Words kept from a given-up message are in the box now (Composer's start): the page forgets them.
+  // Words that came with Create are in the box now (Composer's start): the page forgets them.
   useEffect(() => {
     if (kept) onKeep(chat.botId, null)
   }, [])
   // Create in the New Bot dialog: the bot is made (its record, then its id in the list), and the
   // page opens it, with its empty conversation; the rail shows it at the end of the pinned bots.
   // A record write with no answer comes back as `retry`: the dialog keeps that id (CreateRetry).
-  // A First message waits for the new bot's box, which sends it as it opens, as if typed there.
+  // Words that came with it (`first`) lie unsent in the new bot's box, for its person to send. They are kept in this browser
+  // before the page goes there, so a reload on the way finds them in that box.
   const create = async ({first, ...b}: {name: string; shape: string; colour: string; retry?: string; first?: string}) => {
     const made = await createBot({data: b})
     if ('retry' in made) throw new CreateRetry(made.retry)
@@ -551,7 +552,11 @@ function Home({opened, openBox, onReturn, chat, described, previews, previewTime
       pendingPick.current = null
       unhold()
     }
-    if (first?.trim()) onKeep(id, {draft: first, focus: true, send: true})
+    if (first?.trim()) {
+      const words = {id: outbox.newId(), draft: first, focus: true}
+      void draftKept.hold(id, asDraft(words), LINES)
+      onKeep(id, words)
+    }
     await navigate({to: '/', search: {bot: id}})
   }
   // `started`: the conversation this page's own first message opened. Then the record's (the loader

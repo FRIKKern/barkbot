@@ -1,7 +1,7 @@
 // The two menus: Composer actions (opened by the composer's + button) and Account (opened by
 // the rail's account button). Measured on fixtures/states/oracle-{composer,account}-menu.json.
-// Attach files opens the sending composer's file chooser. Teach a task renders 1:1 and does nothing
-// yet (0005); the account menu's rows BarkBot has no page for say so under the row (AccountMenu).
+// Attach files opens the sending composer's file chooser. The rows BarkBot has nothing behind yet (Teach
+// a task, and four of the account menu's) say so under the row (useNotYet).
 import {useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode, type Ref} from 'react'
 import {ATTACH_EVENT, Icon} from '../Composer'
 import {weeklyUsage} from './data'
@@ -43,7 +43,15 @@ function Item({icon, label, trail, onPick, popup, rowRef, onKeyDown, note}: {ico
 }
 
 // A note that opens under the menu's last row, in a window so low that the rows scroll, comes into view.
-const inView = (note: HTMLElement | null) => note?.scrollIntoView({block: 'nearest'})
+export const inView = (note: HTMLElement | null) => note?.scrollIntoView({block: 'nearest'})
+
+// The rows BarkBot has nothing behind yet: a press keeps the menu open and says '<row> is not in BarkBot
+// yet' under that row, until the menu closes or another row is picked.
+function useNotYet() {
+  const [noted, setNoted] = useState<string | null>(null)
+  const dead = (label: string) => ({label, onPick: () => setNoted(label), note: noted === label ? `${label} is not in BarkBot yet` : undefined})
+  return {dead, clear: () => setNoted(null)}
+}
 
 const chevron = <Icon d="M6 4l4 4-4 4" />
 
@@ -72,6 +80,7 @@ function usePlusAnchor() {
 
 export function ComposerMenu({onPick}: {onPick?: () => void}) {
   const root = usePlusAnchor()
+  const {dead} = useNotYet()
   return (
     <div ref={root} role="presentation" className="pop menu-pop composer-menu">
       <div role="menu" tabIndex={-1} aria-label="Composer actions" className="menu">
@@ -90,8 +99,7 @@ export function ComposerMenu({onPick}: {onPick?: () => void}) {
               <circle cx="9" cy="9" r="3.2" />
             </svg>
           }
-          label="Teach a task"
-          onPick={onPick}
+          {...dead('Teach a task')}
         />
       </div>
     </div>
@@ -153,13 +161,11 @@ function SupportMenu({id, onBack, onPick}: {id: string; onBack: () => void; onPi
 // chevron, 228 wide. The oracle's Support says aria-haspopup="menu"; no capture shows its submenu,
 // so ours (SupportMenu) is our own. The Upgrade plan glyph is a stand-in. Settings and Get Grok Bot
 // for mobile open their dialogs (go); Support opens its submenu (a press, Enter or Right). Weekly
-// usage, Upgrade plan, Add account and Log out have no page in BarkBot: a press keeps the menu open
-// and says '<row> is not in BarkBot yet' under that row until the menu closes or another row is
-// picked (Log out only says so; nothing signs out). Focus on another row closes the submenu.
+// usage, Upgrade plan, Add account and Log out have no page in BarkBot and say so (useNotYet; Log out
+// only says so; nothing signs out). Focus on another row closes the submenu.
 export function AccountMenu({usage, onPick, onSettings, onMobile}: {usage?: string; onPick?: () => void; onSettings?: () => void; onMobile?: () => void}) {
   const [sub, setSub] = useState(false)
-  const [noted, setNoted] = useState<string | null>(null)
-  const dead = (label: string) => ({label, onPick: () => setNoted(label), note: noted === label ? `${label} is not in BarkBot yet` : undefined})
+  const {dead, clear} = useNotYet()
   const support = useRef<HTMLDivElement>(null)
   const subId = useId()
   const back = () => {
@@ -197,7 +203,7 @@ export function AccountMenu({usage, onPick, onSettings, onMobile}: {usage?: stri
             rowRef={support}
             popup={{id: subId, open: sub}}
             onPick={() => {
-              setNoted(null)
+              clear()
               // Lying on the rows, it hides some of them: a second press on Support takes it away.
               if (document.getElementById(subId)?.hasAttribute('data-over')) back()
               else setSub(true)
@@ -205,7 +211,7 @@ export function AccountMenu({usage, onPick, onSettings, onMobile}: {usage?: stri
             onKeyDown={(e) => {
               if (e.key !== 'ArrowRight') return
               e.preventDefault()
-              setNoted(null) // its note above would stand the row off its submenu
+              clear() // its note above would stand the row off its submenu
               setSub(true)
             }}
             trail={

@@ -11,11 +11,13 @@
 // A field holding an unknown voice or language or a speed outside 0.5-2 counts as no pick. A failed
 // read of the default reads as no default; a failed read of the bot's own shows Helix 1.0x
 // Auto-detect and names why (readFailed), so the page can say the defaults are shown.
+// The Voice window draws every bot's picture on the voice it uses: loadVoices reads them in one call,
+// and voiceHomes (below) keeps what it read.
 // `own` says the bot's own record held all three fields, so no later pick on another bot changes
 // what a reload shows (chat/voice-again.ts names that card only then).
 import {createServerFn} from '@tanstack/react-start'
 import {bp, barkparkRefused} from '../server/barkpark'
-import {prefs, write} from '../server/bots'
+import {pooled, prefs, READ_CAP, READ_POOL, write} from '../server/bots'
 import {languages, voices} from '../components/overlays/data'
 import {keepFields, NOT_A_BOT, NOT_OFFERED, refusedBeforeWrite} from './voice-again'
 
@@ -70,6 +72,84 @@ export const loadVoice = createServerFn({method: 'GET'})
     }
   })
 
+/** The voice each of these bots speaks with, by bot id: its own kept one, else the account default's,
+ *  else Helix. One call from the page; Barkpark is asked for each bot's pref, READ_POOL at a time. A bot
+ *  whose voice is not known (its read failed, or it has none and the default's read failed) is left out. */
+export const loadVoices = createServerFn({method: 'GET'})
+  .validator((ids: unknown) => (Array.isArray(ids) ? [...new Set(ids)].filter((id): id is string => typeof id === 'string' && BOT_ID.test(id)).slice(0, READ_CAP) : []))
+  .handler(async ({data: ids}): Promise<Record<string, string>> => {
+    if (!ids.length) return {}
+    const read = async (key: string) => {
+      try {
+        return {value: (await bp<{value: unknown}>(prefs(key))).value}
+      } catch (e) {
+        console.warn(`barkbot: could not read ${key} (${(e as Error).message})`)
+        return null
+      }
+    }
+    const usual = read(VOICE_DEFAULT_KEY)
+    const found = await pooled(ids, READ_POOL, async (id): Promise<[string, string][]> => {
+      const mine = await read(voiceKey(id))
+      if (!mine) return []
+      const hasOwn = valid.voice((mine.value as Partial<Voice> | null)?.voice)
+      const fallback = hasOwn ? null : await usual
+      return hasOwn || fallback ? [[id, readVoice(mine.value, fallback?.value).voice]] : []
+    })
+    return Object.fromEntries(found.flat())
+  })
+
+/** The voice each bot was last read or saved with, for the page's life: where the pictures stand in the
+ *  Voice window. The window watches its bots while it is open: they are read then, and again after each kept
+ *  save, which moves the account default and so every bot with no voice of its own. A refused one moves
+ *  nothing. One read at a time. A bot a read does not answer for keeps its last known place. `load` is loadVoices. */
+export function voiceHomes(load: (ids: string[]) => Promise<Record<string, string>>) {
+  let kept: Record<string, string> = {}
+  let watched: string[] = []
+  let reading = false
+  let again = false
+  const told = new Set<() => void>()
+  const add = (more: Record<string, string>) => {
+    kept = {...kept, ...more}
+    told.forEach((f) => f())
+  }
+  const read = async () => {
+    again = true
+    if (reading) return
+    reading = true
+    while (again && watched.length) {
+      again = false
+      const got = await load(watched).catch((e: Error) => console.warn(`barkbot: could not read the bots' voices (${e.message})`))
+      // One a save has overtaken is not shown: the next one is on its way.
+      if (got && !again) add(got)
+    }
+    reading = false
+  }
+  return {
+    now: () => kept,
+    subscribe(f: () => void): () => void {
+      told.add(f)
+      return () => void told.delete(f)
+    },
+    watch(ids: string[]): () => void {
+      const mine = ids.filter((id) => BOT_ID.test(id))
+      watched = mine
+      if (mine.length) void read()
+      return () => {
+        if (watched === mine) watched = []
+      }
+    },
+    /** After a save of bot `id` landed. */
+    saved(id: string, voice: string) {
+      add({[id]: voice})
+      if (watched.length) void read()
+    },
+  }
+}
+export const homes = voiceHomes((ids) => loadVoices({data: ids}))
+
+/** saveVoiceFn; once it is kept the Voice window's pictures hear of it. */
+export const saveVoice = (d: {data: {id: string} & Voice}): Promise<void> => saveVoiceFn(d).then(() => homes.saved(d.data.id, d.data.voice))
+
 /** A bot's whole voice saved for the account, then as the account's voice default. Throws if a field
  *  is not one the card offers, or the bot's write fails; then the default is not touched. A failed
  *  default write is only warned. The page tells from the words alone whether nothing was written
@@ -77,7 +157,7 @@ export const loadVoice = createServerFn({method: 'GET'})
  *  first field with its own refusal (an answer: not a timeout, a lost connection, or a gateway's bare
  *  status, which may have passed the write on), which comes as REFUSED (<its words>) (keepFields).
  *  A later field refused may leave the first ones written, so it keeps Barkpark's own words. */
-export const saveVoice = createServerFn({method: 'POST'})
+export const saveVoiceFn = createServerFn({method: 'POST'})
   .validator((d: {id: unknown} & Record<VoiceField, unknown>) => {
     if (typeof d?.id !== 'string' || !BOT_ID.test(d.id)) throw new Error(NOT_A_BOT)
     if (!FIELDS.every((f) => valid[f](d[f]))) throw new Error(NOT_OFFERED)

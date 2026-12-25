@@ -8,7 +8,7 @@ import {Icon} from '../Composer'
 import {settingsSections} from './data'
 import {SETTINGS, fit} from './fit'
 import {askToNotify, useNotifyPermission} from '../../chat/notify'
-import {Bar, GroupHead, PlainRow, SceneText, Select, SettingRow, Switch, SwitchState, chevronDown, info, x} from './SettingsParts'
+import {Bar, GroupHead, PlainRow, SceneText, Select, SettingRow, Switch, SwitchState, chevronDown, info, useNotYet, x} from './SettingsParts'
 import {MicTest} from './MicTest'
 import {RailBots} from './RailBots'
 import {arrange, useRailOrder} from '../../chat/railOrder'
@@ -21,7 +21,7 @@ import {THEMES, followTheme, pickTheme, readTheme, type Theme} from '../../chat/
 import {TEXT_SIZES, pickTextSize, readTextSize, type TextSize} from '../../chat/text-size'
 
 // The switches that act (General's, Updates' Automatic updates), by label: their positions are the account's kept ones (prefs) and
-// a flip saves one (onPref). The rest only flip, for the dialog's life.
+// a flip saves one (onPref). The Computer page's three steer nothing, so they do not flip (SettingsPages.tsx).
 const kept: Record<string, keyof Prefs> = {'Send with ⌘↵': 'sendWithCmdEnter', 'Check spelling while typing': 'spellCheck', 'Desktop notifications': 'notify', 'Automatic updates': 'autoUpdates'}
 
 // Desktop notifications (live page only, below the captured view): on, a reply or ask heard while
@@ -198,7 +198,14 @@ const promoLogos = [
 ]
 const photoArt = [0.5, 0.5, 43, 43]
 
+// General's buttons with nothing behind them yet say so (useNotYet, SettingsParts.tsx). Nothing else
+// happens: no sign-in or sign-out, and nothing on the clipboard.
+const ACCENT = 'Choosing an accent'
+const LANGUAGE = "Choosing the app's language"
+const MICROPHONE = 'Choosing a microphone'
+
 function GeneralPage({live, bots}: PageProps) {
+  const {dead, note} = useNotYet()
   return (
     <>
       <section className="set-promo">
@@ -217,9 +224,10 @@ function GeneralPage({live, bots}: PageProps) {
               </p>
             )}
           </div>
-          <button className="set-cta">
+          <button className="set-cta" onClick={dead('Get started')}>
             <span>Get started</span>
           </button>
+          {note(['Get started'], {margin: '8px 0 0', padding: 0})}
         </div>
         <div className="set-promo-art" aria-hidden="true">
           <Art box={promoArt} className="set-art" />
@@ -237,8 +245,8 @@ function GeneralPage({live, bots}: PageProps) {
         <div className="set-card">
           <div className="set-account">
             <div className="set-who">
-              {/* The owner's photo is theirs (O2): a plain person at the photo's captured box. Look only. */}
-              <button aria-label="Change profile photo" className="set-photo">
+              {/* The owner's photo is theirs (O2): a plain person at the photo's captured box. */}
+              <button aria-label="Change profile photo" className="set-photo" onClick={dead('Change profile photo')}>
                 <span className="set-avatar">
                   <Art box={photoArt} className="set-photo-art person" />
                 </span>
@@ -253,21 +261,22 @@ function GeneralPage({live, bots}: PageProps) {
                       <Bar w={109} />
                     </bdi>
                   </span>
-                  <button aria-label="Copy email address" className="set-copy">
+                  <button aria-label="Copy email address" className="set-copy" onClick={dead('Copy email address')}>
                     <Icon d="M5.5 5.5h7v7h-7zM3.5 10.5v-7h7" />
                   </button>
                 </span>
               </div>
             </div>
             <div className="set-actions">
-              <button className="pill">
+              <button className="pill" onClick={dead('Add account')}>
                 <span style={fit(SETTINGS, 'Add account')}>Add account</span>
               </button>
-              <button className="pill">
+              <button className="pill" onClick={dead('Sign out')}>
                 <span>Sign out</span>
               </button>
             </div>
           </div>
+          {note(['Change profile photo', 'Copy email address', 'Add account', 'Sign out'])}
         </div>
       </section>
       <section>
@@ -278,14 +287,19 @@ function GeneralPage({live, bots}: PageProps) {
             {live ? <ThemeSelect /> : <Select label="Theme" value="Follow system" />}
           </SettingRow>
           <SettingRow label="Accent">
-            <Select label="Accent" value="Bot color" />
+            {/* Select acts only with options: the press is heard on a holder that draws no box of its own. */}
+            <span style={{display: 'contents'}} onClick={dead(ACCENT)}>
+              <Select label="Accent" value="Bot color" />
+            </span>
           </SettingRow>
+          {note([ACCENT])}
           <SettingRow label="Language">
-            <button aria-label="Language, Follow system" className="set-select">
+            <button aria-label="Language, Follow system" className="set-select" onClick={dead(LANGUAGE)}>
               <span>Follow system</span>
               {chevronDown}
             </button>
           </SettingRow>
+          {note([LANGUAGE])}
           {/* The live page only: a gate scene keeps the captured rows. */}
           {live && <TextSizeRow />}
           <SettingRow label="Check spelling while typing" short>
@@ -302,11 +316,14 @@ function GeneralPage({live, bots}: PageProps) {
         <div className="set-card">
           {/* The live page adds Test (MicTest); a gate scene keeps the captured row. */}
           {live ? (
-            <MicTest />
+            <MicTest onPick={dead(MICROPHONE)} note={note([MICROPHONE])} />
           ) : (
-            <SettingRow label="Microphone">
-              <Select label="Microphone" value="System Default" />
-            </SettingRow>
+            <>
+              <SettingRow label="Microphone">
+                <Select label="Microphone" value="System Default" onPress={dead(MICROPHONE)} />
+              </SettingRow>
+              {note([MICROPHONE])}
+            </>
           )}
           {live && <NotifyRow />}
         </div>

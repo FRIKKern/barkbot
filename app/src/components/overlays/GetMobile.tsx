@@ -9,9 +9,10 @@
 // (qr.ts) that a phone's camera opens, and Copy link copies it; on localhost a quiet line says the
 // address opens on this computer only. Copy link copies without the clipboard API too and says
 // Copied, or Could not copy, for 2 s (copied.ts). A gate scene passes none: the white frame of the
-// same size holds the code's plain square, and Open App Store opens nothing (0005).
+// same size holds the code's plain square, and Open App Store opens nothing (0005):
+// a press says 'Open App Store is not in BarkBot yet' in the quiet line, where Copied shows.
 // scripts/lib/mobile-code.mjs holds both.
-import {useMemo} from 'react'
+import {useMemo, useState} from 'react'
 import {Icon} from '../Composer'
 import {qrCode} from './qr'
 import {useCopy} from './copied'
@@ -35,6 +36,7 @@ function Code({address}: {address: string}) {
 
 export function GetMobile({onClose, address}: {onClose?: () => void; address?: string}) {
   const [said, copy] = useCopy()
+  const [noted, setNoted] = useState(false)
   const local = !!address && /^(localhost|127\.0\.0\.1|\[::1\])$/.test(new URL(address).hostname)
   return (
     <>
@@ -59,8 +61,8 @@ export function GetMobile({onClose, address}: {onClose?: () => void; address?: s
           <h2>Grok Bot on your phone</h2>
           <p>{address ? 'Scan with your camera to open BarkBot' : 'Scan with your camera to get the app'}</p>
           {/* The stand-in face runs 3 pt wide on these 27 letters at 0.12px. */}
-          <span className="mobile-note" role={address ? 'status' : undefined} style={{letterSpacing: '0.009px'}}>
-            {said ?? (local ? 'This address opens on this computer only' : 'Works on iPhone and Android')}
+          <span className="mobile-note" role={address || noted ? 'status' : undefined} style={{letterSpacing: '0.009px'}}>
+            {said ?? (noted ? 'Open App Store is not in BarkBot yet' : local ? 'This address opens on this computer only' : 'Works on iPhone and Android')}
           </span>
         </div>
         <div className="mobile-foot">
@@ -69,7 +71,7 @@ export function GetMobile({onClose, address}: {onClose?: () => void; address?: s
               <span>Copy link</span>
             </button>
           ) : (
-            <button className="mobile-pill">
+            <button className="mobile-pill" onClick={() => setNoted(true)}>
               <span>Open App Store</span>
             </button>
           )}

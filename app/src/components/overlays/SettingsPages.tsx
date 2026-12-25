@@ -1,14 +1,15 @@
 // Settings pages beside General (item F14: oracle-settings-computer, -permissions, -updates, Grok Bot 1.3.0, decision 0011; first built on 1.2.3).
-// Look only: the switches toggle; the selects and Add rule do nothing yet (0005); Check for updates asks the
-// server which build it runs (chat/version.ts) and says its answer, or why it could not ask;
-// Update and Reset say under their row that they are not in BarkBot yet. Open apps opens Connect apps (onApps). Nothing here installs, updates or resets anything.
+// Look only (0005): the Computer page's switches, the lists, Add rule, Update and Reset steer nothing yet and say so
+// under their row (useNotYet), the switches staying where they stand. Automatic updates is kept and steers
+// the check a tab shown again makes (routes/index.tsx); Check for updates asks the
+// server which build it runs (chat/version.ts) and says its answer, or why it could not ask. Open apps opens Connect apps (onApps). Nothing here installs, updates or resets anything.
 import {useEffect, useRef, useState, type ReactNode} from 'react'
 import {Icon} from '../Composer'
 import {SETTINGS, fit} from './fit'
 import {ago} from './ago'
 import {checkForUpdate, updateWords, type Update} from '../../chat/version'
 import {say, sayReady} from '../said'
-import {Bar, DescRow, Group, PillButton, PlainRow, Select, Switch, info} from './SettingsParts'
+import {Bar, DescRow, Group, PillButton, PlainRow, Select, Switch, info, useNotYet} from './SettingsParts'
 import {WhatsNew} from './WhatsNew'
 import type {SceneBot} from '../Shell'
 import {useCopy} from './copied'
@@ -91,28 +92,24 @@ function StartHint() {
   )
 }
 
-// Update and Reset act on nothing yet: a press shows '<control> is not in BarkBot yet' in a polite
-// status line under its row; the next press moves it, and leaving the page (it unmounts) clears it.
-function NotYet({name}: {name: string}) {
-  return (
-    <p className="set-note" role="status" aria-live="polite">
-      {`${name} is not in BarkBot yet`}
-    </p>
-  )
-}
+// "Choosing ...": bots do run on the computer and do ask for approval; it is the choice that is not here yet.
+const EXECUTION = 'Choosing when to allow execution on this computer'
+const APPROVALS = 'Choosing how approvals work'
 
 function ComputerPage({seen, computerName, computer, online}: PageProps) {
   const hint = !!computerName && computer === 'Unreachable'
-  const [noted, setNoted] = useState<string | null>(null)
+  const {dead, note} = useNotYet()
   return (
     <>
       <Group title="Your computer">
         <DescRow label="Execution on this computer" desc={{lines: 2, len: 98}}>
-          <Select label="Execution on this computer" value="Always allow" />
+          <Select label="Execution on this computer" value="Always allow" onPress={dead(EXECUTION)} />
         </DescRow>
+        {note([EXECUTION])}
         <DescRow label="Route traffic through this computer" desc={{lines: 2, len: 127}}>
-          <Switch label="Route traffic through this computer" />
+          <Switch label="Route traffic through this computer" onPress={dead('Route traffic through this computer')} />
         </DescRow>
+        {note(['Route traffic through this computer'])}
       </Group>
       <Group title="Manage devices">
         <div className={hint ? 'set-device with-hint' : 'set-device'}>
@@ -137,29 +134,31 @@ function ComputerPage({seen, computerName, computer, online}: PageProps) {
       </Group>
       <Group title="Messages">
         <DescRow label="Read texts" desc={{width: 470.4}}>
-          <Switch label="Read texts" on={false} />
+          <Switch label="Read texts" on={false} onPress={dead('Read texts')} />
         </DescRow>
+        {note(['Read texts'])}
         <DescRow label="Send texts" desc={{width: 373.2}}>
-          <Switch label="Send texts" on={false} />
+          <Switch label="Send texts" on={false} onPress={dead('Send texts')} />
         </DescRow>
+        {note(['Send texts'])}
       </Group>
       <Group title="Bot's computer">
         <DescRow label="Update Bot's computer" desc={{lines: 2, len: 136}} nested>
-          <PillButton text="Update" label="Update Bot's computer" onClick={() => setNoted("Update Bot's computer")} />
+          <PillButton text="Update" label="Update Bot's computer" onClick={dead("Update Bot's computer")} />
         </DescRow>
-        {noted === "Update Bot's computer" && <NotYet name={noted} />}
+        {note(["Update Bot's computer"])}
         <DescRow label="Reset Bot's Computer" desc={{lines: 2}}>
-          <button aria-label="Reset Bot's Computer" className="set-danger" onClick={() => setNoted("Reset Bot's Computer")}>
+          <button aria-label="Reset Bot's Computer" className="set-danger" onClick={dead("Reset Bot's Computer")}>
             <span>Reset</span>
           </button>
         </DescRow>
-        {noted === "Reset Bot's Computer" && <NotYet name={noted} />}
+        {note(["Reset Bot's Computer"])}
       </Group>
     </>
   )
 }
 
-function Rule({title, width}: {title: string; width: number}) {
+function Rule({title, width, onAdd}: {title: string; width: number; onAdd: () => void}) {
   return (
     <section className="set-rule">
       <div>
@@ -173,7 +172,7 @@ function Rule({title, width}: {title: string; width: number}) {
           </p>
         </div>
         <div>
-          <button aria-label={`Add rule to ${title.toLowerCase()}`} className="set-add">
+          <button aria-label={`Add rule to ${title.toLowerCase()}`} className="set-add" onClick={onAdd}>
             <span style={fit(SETTINGS, 'Add rule')}>Add rule</span>
           </button>
         </div>
@@ -182,19 +181,28 @@ function Rule({title, width}: {title: string; width: number}) {
   )
 }
 
+const ASK = 'Add rule to always ask'
+const ALLOW = 'Add rule to allow without asking'
+// The rules stand 24 apart: the line under one is drawn up to 4 below it.
+const underRule = {margin: '-20px 0 0'}
+
 function PermissionsPage({onApps}: PageProps) {
+  const {dead, note} = useNotYet()
   return (
     <>
       <section>
         <div className="set-card flush">
           <DescRow label="Approvals" desc={{lines: 2, len: 78}}>
-            <Select label="Approvals" value="Auto-review" />
+            <Select label="Approvals" value="Auto-review" onPress={dead(APPROVALS)} />
           </DescRow>
+          {note([APPROVALS])}
         </div>
       </section>
       <div className="set-rules">
-        <Rule title="Always ask" width={281.4} />
-        <Rule title="Allow without asking" width={338.3} />
+        <Rule title="Always ask" width={281.4} onAdd={dead(ASK)} />
+        {note([ASK], underRule)}
+        <Rule title="Allow without asking" width={338.3} onAdd={dead(ALLOW)} />
+        {note([ALLOW], underRule)}
       </div>
       <section>
         <div className="set-card flush">

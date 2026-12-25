@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import {test} from 'node:test';
 import {pages} from './lib/home-page.mjs';
 
-class Paragraph { constructor(...lines) { this.lines = lines; } append(...x) { this.lines.push(...x); } get text() { return this.lines.map((x) => (typeof x === 'string' ? x : '\n')).join(''); } }
+class Paragraph { constructor(...lines) { this.lines = lines; } append(...x) { this.lines.push(...x); } appendChild(x) { this.lines.push(x); } get text() { return this.lines.map((x) => (typeof x === 'string' ? x : x.data ?? '\n')).join(''); } }
 class Editor extends EventTarget {
   children = [];
   get innerText() { return this.children.map((p) => p.text).join('\n'); }
@@ -14,15 +14,18 @@ class Editor extends EventTarget {
   append(...x) { this.children.push(...x); }
   prepend(...x) { this.children.unshift(...x); }
   closest() { return null; }
+  contains() { return true; }
+  get lastChild() { return this.children.at(-1) ?? null; }
+  appendChild(x) { this.children.push(x); }
   focus() {}
 }
 const file = (name, type = 'text/plain', words = name) => new File([words], name, {type});
 const FOUR = 'A message takes four pictures and files at most', MAY = 'This message may have been sent.', BESIDE = 'Beside others: ';
 const beside = (why) => (why.startsWith(BESIDE) ? why : BESIDE + why);
 /** One box. `answer`: what a send comes back with. */
-async function box(t, {start, answer = async () => null, ...more} = {}) {
+async function box(t, {start, answer = async () => null, given = {}, ...more} = {}) {
   let ids = 0, outer, v;
-  const p = await pages(t, {newId: () => `id-${++ids}`, sentList: () => [], next: () => ++ids, fileSize: (n) => `${n}B`, svgPicture: async () => null, shrink: async (f) => new File(['s'], f.name, {type: f.type}), idsOf: (a, b) => JSON.stringify([...a, ...b].map((y) => y.id ?? y.name))});
+  const p = await pages(t, {newId: () => `id-${++ids}`, sentList: () => [], next: () => ++ids, fileSize: (n) => `${n}B`, svgPicture: async () => null, shrink: async (f) => new File(['s'], f.name, {type: f.type}), idsOf: (a, b) => JSON.stringify([...a, ...b].map((y) => y.id ?? y.name)), QUOTE_EVENT: 'barkbot:quote', quoted: (x) => (x ? ['> ' + x] : []), dictated: (x) => [x], ...given});
   document.createElement = () => new Paragraph(); document.hasFocus = () => false; window.matchMedia = () => ({matches: false});
   const reads = [], real = globalThis.FileReader;
   globalThis.FileReader = class { readAsDataURL(f) { reads.push({name: f.name, ok: () => { this.result = `data:${f.type};base64,${f.name}`; this.onload(); }, no: () => { this.error = Error('gone'); this.onerror(); }}); } };
@@ -36,6 +39,7 @@ async function box(t, {start, answer = async () => null, ...more} = {}) {
   look(props); prompt().ref.current = editor;
   const me = {
     sent, left, held, editor, reads, soon: p.soon,
+    look: () => look(),
     draw: async (x) => { for (let i = 0; i < 3; i++) { look(x); x = undefined; await p.soon(); } },
     type: async (words) => { editor.innerText = words; prompt().onInput({currentTarget: editor, nativeEvent: {}}); await me.draw(); },
     /** Files are picked, and drawn as being read. */
@@ -48,6 +52,11 @@ async function box(t, {start, answer = async () => null, ...more} = {}) {
     enter: async () => { prompt().onKeyDown({key: 'Enter', preventDefault() {}, nativeEvent: {}, currentTarget: editor}); await p.soon(); },
     press: async () => { v.all.find((y) => y.props?.area === 'send').props.onClick(); await p.soon(); },
     again: (...x) => outer.put(...x), part: (...x) => outer.part(...x), prompt,
+    /** The microphone is pressed, and what it hears then. */
+    voice: () => { globalThis.HTMLElement ??= Paragraph; document.createTextNode = () => ({data: '', get text() { return this.data; }}); let its; window.SpeechRecognition = class { constructor() { its = this; } start() {} stop() {} abort() {} }; v.all.find((y) => y.props?.area === 'mic').props.onClick(); me.hears = (x) => its.onresult({results: [[{transcript: x}]]}); },
+    /** The file at `i` is taken out; the last one taken out is put back. */
+    out: async (i) => { const a = v.all.find((y) => y.type?.part === 'Attachments').props; a.onUndoable({file: a.files[i], at: i}); a.onRemoveFile(i); await me.draw(); },
+    undo: async () => { v.all.find((y) => y.type === 'button' && y.props.children === 'Undo').props.onClick(); await me.draw(); },
     /** The bot is left with nothing drawn in between. */
     leave: async () => (await import('react')).reset(),
     get names() { const a = v.all.find((y) => y.type?.part === 'Attachments')?.props; return a ? [...a.pictures, ...a.files].map((x) => x.name) : []; },
@@ -286,4 +295,250 @@ test('a message comes back unsent as the bot is left: the draft that is left has
   await me.type('new'); const n = me.held.length;
   me.again({id: 'old', text: 'earlier', pictures: [], files: [{id: 'f', name: 'old.txt', size: '1B', data: 'x'}]}, 'It was not sent.', 1); await me.leave();
   assert.deepEqual([me.left[0].draft, me.left[0].files.map((f) => f.name)], ['earlier\nnew', ['old.txt']]); assert.equal(me.held.length, n);
+});
+// What the line over the box says is of what is in the box, or of what just went without it: not of a file that did go, nor over new words.
+test('refused, picked again while another is read, and Enter before that ends: both go, and no line says it could not be read', async (t) => {
+  for (const [name, type] of Object.values(KINDS)) {
+    const me = await box(t);
+    await me.type('see this'); await me.pick(file(name, type)); await me.pick(file('b.txt')); await me.lands('no'); await me.draw(); assert.equal(me.line, `${name} could not be read`);
+    await me.pick(file(name, type)); await me.enter(); await me.draw(); await me.lands(); await me.draw(); await me.lands(); await me.draw();
+    assert.deepEqual([...me.sent[0].names].sort(), [name, 'b.txt'].sort()); assert.equal(me.sent.length, 1); assert.deepEqual([me.line, me.busy], [null, false]); await me.leave();
+  }
+});
+test('the same with no Enter: the line goes as the file lands, while the other is still read', async (t) => {
+  const me = await box(t);
+  await me.pick(file('a.txt')); await me.pick(file('b.txt')); await me.lands('no'); await me.draw();
+  await me.pick(file('a.txt')); assert.equal(me.line, 'a.txt could not be read', 'not before it is here');
+  await next(me, 'a.txt'); me.is([], '', ['a.txt']);
+});
+/** Of those being read, the one of this name is read (or not) now. */
+const next = async (me, name, how) => { const i = me.reads.findIndex((r) => r.name === name); me.reads.unshift(...me.reads.splice(i, 1)); await me.lands(how); await me.draw(); };
+const old = (name, at, words = name) => new File([words], name, {type: 'text/plain', lastModified: at});
+test('empty, then saved and picked again; a fifth, picked again when there is room; an SVG that can be drawn the next time: no line of them is left', async (t) => {
+  const a = await box(t);
+  await a.pick(file('b.txt')); await a.pick(file('a.txt', 'text/plain', '')); await a.draw(); assert.equal(a.line, 'a.txt is empty');
+  await a.pick(file('a.txt')); await next(a, 'a.txt'); a.is([], '', ['a.txt']); await a.leave();
+  const b = await box(t);
+  await b.has(...four().slice(0, 3)); await b.pick(file('4.txt'), file('5.txt')); await b.pick(file('6.txt')); await b.lands(); await b.draw(); assert.equal(b.line, FOUR);
+  await b.out(0); await b.out(0); await b.pick(file('5.txt')); await next(b, '5.txt'); assert.equal(b.line, null); assert.deepEqual(b.names, ['3.txt', '4.txt', '5.txt']); await b.leave();
+  let can = false;
+  const c = await box(t, {given: {svgPicture: async () => (can ? file('a.png', 'image/png') : null)}});
+  await c.pick(file('b.txt')); await c.pick(file('a.svg', 'image/svg+xml')); await c.draw(); assert.match(c.line, /^a\.svg is a picture BarkBot cannot send/);
+  can = true; await c.pick(file('a.svg', 'image/svg+xml')); await next(c, 'a.png'); c.is([], '', ['a.png']); await c.leave();
+  const d = await box(t, {given: {svgPicture: async () => file('a.png', 'image/png')}});
+  await d.pick(file('b.txt')); await d.pick(file('a.svg', 'image/svg+xml')); await next(d, 'a.png', 'no'); assert.equal(d.line, 'a.png could not be read');
+  await d.pick(file('a.svg', 'image/svg+xml')); await next(d, 'a.png'); d.is([], '', ['a.png']);
+});
+test('two refused, one of them picked again: the line names the other, also after the send', async (t) => {
+  const me = await box(t);
+  await me.type('see'); await me.pick(file('a.txt'), file('c.txt')); await me.pick(file('b.txt')); await next(me, 'a.txt', 'no'); await next(me, 'c.txt', 'no'); assert.equal(me.line, 'a.txt and c.txt could not be read');
+  await me.pick(file('a.txt')); await me.enter(); await next(me, 'a.txt'); assert.equal(me.line, 'c.txt could not be read');
+  await next(me, 'b.txt'); me.is([['see', ['a.txt', 'b.txt']]], '', [], 'c.txt could not be read');
+});
+test('another file of the same name, in the same pick or picked before the refusal: the line of the one that failed stays', async (t) => {
+  for (const picks of [[[old('a.txt', 1), old('a.txt', 2)]], [[old('a.txt', 1)], [old('a.txt', 2)]]]) {
+    const me = await box(t);
+    await me.type('see'); for (const p of picks) await me.pick(...p);
+    await me.lands('no'); await me.draw(); await me.enter(); await me.draw(); await me.lands(); await me.draw();
+    me.is([['see', ['a.txt']]], '', [], 'a.txt could not be read'); await me.leave();
+  }
+});
+test('two files of one name refused: named once, one picked again leaves the line, both take it away; which one can not be told: it stays', async (t) => {
+  const me = await box(t), one = old('a.txt', 1), two = old('a.txt', 2);
+  await me.pick(file('b.txt')); await me.pick(one, two); await next(me, 'a.txt', 'no'); await next(me, 'a.txt', 'no'); assert.equal(me.line, 'a.txt could not be read');
+  await me.pick(old('a.txt', 3)); await next(me, 'a.txt'); assert.equal(me.line, 'a.txt could not be read');
+  await me.pick(one); await next(me, 'a.txt'); assert.equal(me.line, 'a.txt could not be read');
+  await me.pick(two); await next(me, 'a.txt'); assert.equal(me.line, null);
+});
+test('the very same file refused twice, and picked again, as it was or changed since: no line is left', async (t) => {
+  for (const again of [1, 9]) {
+    const me = await box(t), one = old('a.txt', 1);
+    await me.pick(file('b.txt')); await me.pick(one); await me.pick(one); await next(me, 'a.txt', 'no'); await next(me, 'a.txt', 'no');
+    await me.pick(old('a.txt', again)); await next(me, 'a.txt'); me.is([], '', ['a.txt']); await me.leave();
+  }
+});
+test('picked again with another of its name, and refused once more: that one is here, and the line stays', async (t) => {
+  const me = await box(t), one = old('a.txt', 1);
+  await me.pick(file('b.txt')); await me.pick(one); await next(me, 'a.txt', 'no');
+  await me.pick(one, old('a.txt', 2)); await next(me, 'a.txt', 'no'); await next(me, 'a.txt'); me.is([], '', ['a.txt'], 'a.txt could not be read');
+});
+test('a picture made smaller, and a small one of the same name added: what is said of the first stays', async (t) => {
+  const me = await box(t);
+  await me.pick(file('b.txt')); await me.pick(file('a.png', 'image/png', 'x'.repeat(3_000_001))); await next(me, 'a.png'); assert.match(me.line, /^a\.png was over 3 MB/);
+  await me.pick(file('a.png', 'image/png')); await next(me, 'a.png'); me.is([], '', ['a.png', 'a.png'], /^a\.png was over 3 MB/);
+});
+const WAITS = 'Wait a little';
+test('refused, picked again, and it can not send just now: the line that says why stays as the file lands', async (t) => {
+  const me = await box(t);
+  await me.type('see'); await me.pick(file('a.txt')); await me.pick(file('b.txt')); await me.lands('no'); await me.draw(); await me.pick(file('a.txt'));
+  await me.draw({disabled: true, waits: WAITS}); await me.enter(); await me.draw(); assert.equal(me.line, `a.txt could not be read. ${WAITS}`);
+  await next(me, 'a.txt'); assert.equal(me.line, WAITS); assert.equal(me.sent.length, 0);
+});
+/** Sent as a file that can't be read was still under way: its line stands over the empty box. */
+const without = async (t, more) => { const me = await box(t, more); await me.type('see this'); await me.pick(file('a.txt')); await me.enter(); await me.lands('no'); await me.draw(); return me; };
+const HISTORY = {given: {sentList: () => ['earlier']}};
+const LATER = {
+  'a quote': async (me, words = 'said') => { window.dispatchEvent(new CustomEvent('barkbot:quote', {detail: words})); await me.draw(); },
+  'dictated words': async (me, words = 'said') => { me.voice(); await me.draw(); me.hears(words); await me.draw(); },
+  'Arrow Up': async (me) => { me.prompt().onKeyDown({key: 'ArrowUp', preventDefault() {}, nativeEvent: {}, currentTarget: me.editor}); await me.draw(); },
+};
+for (const [what, does] of Object.entries(LATER)) test(`the line of a file that did not go is gone with ${what}, as with a letter`, async (t) => {
+  const me = await without(t, HISTORY); me.is([['see this', []]], '', [], 'a.txt could not be read');
+  await does(me); assert.notEqual(me.editor.innerText.trim(), ''); assert.equal(me.line, null);
+});
+test('a line that has gone is not back with the next send, also not with one that waits', async (t) => {
+  const me = await without(t);
+  await me.type('n'); assert.equal(me.line, null); me.again({id: 'old', text: 'earlier', pictures: [], files: [{id: 'f', name: 'old.txt', size: '1B', data: 'x'}]}, '', 1); await me.enter(); await me.draw();
+  me.is([['see this', []], ['earlier\nn', ['old.txt']]]);
+});
+test('an empty quote, a microphone that hears nothing and Arrow Up with nothing sent before put no words in the box: the line stays', async (t) => {
+  const me = await without(t);
+  for (const does of Object.values(LATER)) { await does(me, ''); assert.equal(me.line, 'a.txt could not be read'); }
+  assert.equal(me.editor.innerText.trim(), '');
+});
+test('a line of the message being written is not gone with a quote or dictated words, as not with a letter', async (t) => {
+  for (const what of ['a quote', 'dictated words']) {
+    const me = await box(t);
+    await me.pick(file('a.txt')); await me.lands('no'); await me.draw(); await LATER[what](me); assert.equal(me.line, 'a.txt could not be read', what); await me.type('more'); assert.equal(me.line, 'a.txt could not be read'); await me.leave();
+  }
+});
+test('that message comes back unsent: both lines are there, for it is still without its file', async (t) => {
+  const me = await without(t, {answer: async () => 'It was not sent.'});
+  me.is([['see this', []]], 'see this', [], 'a.txt could not be read. It was not sent.');
+});
+test('after a send that waited, a letter does not take away why it can not send now', async (t) => {
+  for (const how of ['ok', 'no']) {
+    const me = await box(t);
+    await me.type('see this'); await me.pick(file('a.txt')); await me.enter(); await me.lands(how); await me.draw(); assert.equal(me.sent.length, 1);
+    me.again({id: 'old', text: 'earlier', pictures: [], files: []}, 'It was not sent.', 1); await me.draw({disabled: true, waits: WAITS}); await me.enter(); await me.draw();
+    assert.equal(me.line, `${WAITS}. It was not sent.`); await me.type('earlier n'); assert.ok(me.line.startsWith(WAITS), how);
+    await me.draw({disabled: false, waits: undefined}); assert.equal(me.line, BESIDE + 'It was not sent.', 'and it goes when that is over, with nothing older behind it'); await me.leave();
+  }
+});
+test('after a send that waited, a letter does not take away that there was no room for the file put back', async (t) => {
+  const held = (...names) => ({id: names.join(), text: '', pictures: [], files: names.map((n) => ({id: n, name: n, size: '1B', data: 'x'}))});
+  for (const fifth of [false, true]) {
+    const me = await box(t);
+    await me.type('go'); if (fifth) await me.has(...four().slice(0, 3)); await me.pick(...(fifth ? [file('4.txt'), file('5.txt')] : [file('a.txt')])); await me.enter(); await me.lands(); await me.draw();
+    if (me.reads.length) { await me.lands(); await me.draw(); }
+    assert.equal(me.sent.length, 1); assert.equal(me.line, fifth ? FOUR : null);
+    me.again(held('1', '2', '3', '4'), '', 1); await me.draw(); await me.out(0); me.again(held('5'), '', 2); await me.draw(); await me.undo();
+    assert.equal(me.line, FOUR); await me.type('n'); assert.equal(me.line, FOUR, String(fifth)); assert.equal(me.names.length, 4); await me.leave();
+  }
+});
+// The line says only what is true at that moment: no reason that has passed, and none written over by one that matters less.
+const LINE = (name, why) => `${name} ${why}`, UNREAD = 'could not be read', LARGE = 3_000_001;
+const held = (...names) => ({id: names.join(), text: '', pictures: [], files: names.map((n) => ({id: n, name: n, size: '1B', data: 'x'}))});
+/** Three wait and b.txt is being read; a.txt could not be read, and is picked again. */
+const again = async (t) => { const me = await box(t), a = old('a.txt', 1); await me.has(...four().slice(0, 3)); await me.pick(file('b.txt')); await me.pick(a); await next(me, 'a.txt', 'no'); assert.equal(me.line, LINE('a.txt', UNREAD)); await me.pick(a); return me; };
+test('could not be read, picked again and read this time, but it is the fifth: the line says four at most, and no more that it could not be read', async (t) => {
+  const me = await again(t);
+  await next(me, 'b.txt'); await next(me, 'a.txt'); me.is([], '', ['1.txt', '2.txt', '3.txt', 'b.txt'], FOUR);
+});
+test('the same, with another that could not be read: that one is named still', async (t) => {
+  const me = await box(t), a = old('a.txt', 1);
+  await me.has(...four().slice(0, 3)); await me.pick(file('b.txt')); await me.pick(a, old('c.txt', 1)); await next(me, 'a.txt', 'no'); await next(me, 'c.txt', 'no'); assert.equal(me.line, 'a.txt and c.txt could not be read');
+  await me.pick(a); await next(me, 'b.txt'); await next(me, 'a.txt'); assert.equal(me.line, `c.txt could not be read. ${FOUR}`);
+});
+test('could not be read, and picked again when the box is full: it is not read then, so both are said', async (t) => {
+  const me = await box(t), a = old('a.txt', 1);
+  await me.has(...four().slice(0, 2)); await me.pick(file('b.txt')); await me.pick(file('c.txt')); await me.pick(a); await next(me, 'a.txt', 'no'); await next(me, 'b.txt');
+  me.again(held('5'), '', 1); await me.draw(); await me.pick(a); assert.equal(me.line, `a.txt could not be read. ${FOUR}`); await next(me, 'c.txt'); assert.equal(me.line, `a.txt could not be read. ${FOUR}`);
+});
+test('a name that can not be sent, and picked again when the box is full: the name can not be sent still', async (t) => {
+  const me = await box(t), a = old('a\\b.txt', 1);
+  await me.has(...four().slice(0, 3)); await me.pick(file('b.txt')); await me.pick(a); await me.draw(); assert.match(me.line, /^a\\b\.txt has a name/);
+  me.again(held('5'), '', 1); await me.draw(); await me.pick(a); await me.draw(); assert.match(me.line, new RegExp(`^a\\\\b\\.txt has a name.*\\. ${FOUR}$`));
+});
+test('the fifth, picked again when there is room, and it can not be read: only that; and both if the box is full again', async (t) => {
+  for (const full of [false, true]) {
+    const me = await box(t), a = old('a.txt', 1);
+    await me.has(...four().slice(0, 3)); await me.pick(file('b.txt')); await me.pick(file('c.txt')); await next(me, 'b.txt'); await me.pick(a); await me.draw(); assert.equal(me.line, FOUR);
+    await me.out(0); await me.pick(a); if (full) await next(me, 'c.txt');
+    await next(me, 'a.txt', 'no'); assert.equal(me.line, full ? `${FOUR}. a.txt could not be read` : 'a.txt could not be read'); await me.leave();
+  }
+});
+test('another file of the same name is the fifth: the one that could not be read is named still', async (t) => {
+  const me = await box(t);
+  await me.has(...four().slice(0, 3)); await me.pick(file('b.txt')); await me.pick(old('a.txt', 1)); await next(me, 'a.txt', 'no');
+  await me.pick(old('a.txt', 2)); await next(me, 'b.txt'); await next(me, 'a.txt'); assert.equal(me.line, `a.txt could not be read. ${FOUR}`);
+});
+test('a picture made smaller, and the same one again as the fifth: what is said of the first stays', async (t) => {
+  const me = await box(t), a = new File(['x'.repeat(LARGE)], 'a.png', {type: 'image/png', lastModified: 1});
+  await me.has(...four().slice(0, 2)); await me.pick(file('b.txt')); await me.pick(a); await next(me, 'a.png'); await me.pick(a); await next(me, 'b.txt'); await next(me, 'a.png');
+  assert.equal(me.line, `a.png was over 3 MB and was made smaller to fit. ${FOUR}`);
+});
+test('refused twice for the same reason: named once, and in the place it had', async (t) => {
+  const me = await box(t), a = old('a.txt', 1);
+  await me.pick(file('b.txt')); await me.pick(a, old('c.txt', 1)); await next(me, 'a.txt', 'no'); await next(me, 'c.txt', 'no'); await me.pick(a); await next(me, 'a.txt', 'no'); assert.equal(me.line, 'a.txt and c.txt could not be read');
+});
+const OFF = {disabled: true, waits: WAITS}, ON = {disabled: false, waits: undefined};
+test('Enter says why it can not send now, and a file still being read is refused then: both are said; that is over, and the file is named still', async (t) => {
+  const me = await box(t);
+  await me.type('see'); await me.pick(file('a.txt')); await me.draw(OFF); await me.enter(); await me.draw(); assert.equal(me.line, WAITS);
+  await me.lands('no'); await me.draw(); me.is([], 'see', [], `a.txt could not be read. ${WAITS}`);
+  await me.type('see it'); assert.equal(me.line, `a.txt could not be read. ${WAITS}`); await me.enter(); await me.draw(); assert.equal(me.line, `a.txt could not be read. ${WAITS}`, 'and once');
+  await me.draw(ON); me.is([], 'see it', [], 'a.txt could not be read');
+  await me.enter(); await me.draw(); me.is([['see it', []]]);
+});
+test('a file was refused, and then Enter says why it can not send now: both are said, and the file is named still when that is over', async (t) => {
+  const me = await box(t);
+  await me.type('see'); await me.pick(file('a.txt')); await me.lands('no'); await me.draw(OFF); await me.enter(); await me.draw(); assert.equal(me.line, `a.txt could not be read. ${WAITS}`);
+  await me.draw(ON); assert.equal(me.line, 'a.txt could not be read'); await me.draw(OFF); assert.equal(me.line, 'a.txt could not be read', 'not before Enter is pressed again');
+});
+test('why it can not send now, and an Undo there is no room for: both are said', async (t) => {
+  const me = await box(t);
+  await me.type('see'); await me.has(...four()); await me.out(0); me.again(held('5'), '', 1); await me.draw(OFF); await me.enter(); await me.draw(); assert.equal(me.line, WAITS);
+  await me.undo(); assert.equal(me.line, `${FOUR}. ${WAITS}`); assert.equal(me.names.length, 4);
+});
+test('refused as one is picked again, and an Undo there was no room for since: that line stays as the file lands', async (t) => {
+  const me = await box(t), a = old('a.txt', 1);
+  await me.has(...four().slice(0, 3)); await me.pick(file('b.txt')); await me.pick(a); await next(me, 'a.txt', 'no'); await me.pick(a);
+  await me.out(0); me.again(held('5', '6'), '', 1); await me.draw(); await me.undo(); assert.equal(me.line, FOUR); await me.out(0); await next(me, 'a.txt'); assert.equal(me.line, FOUR); assert.ok(me.names.includes('a.txt'));
+});
+const EARLIER = {id: 'old', text: 'earlier', pictures: [], files: [{id: 'f', name: 'old.txt', size: '1B', data: 'x'}]};
+test('a file did not go with a message, and its line was there to be read: Enter on one that came back that moment sends it, and the line is gone', async (t) => {
+  const me = await without(t);
+  assert.equal(me.line, 'a.txt could not be read'); me.again(EARLIER, '', 1); await me.enter(); await me.draw();
+  me.is([['see this', []], ['earlier', ['old.txt']]]);
+});
+test('the same, and one more comes back as it is about to go, so that it waits once more: the line is gone all the same', async (t) => {
+  let me, more = false;
+  me = await without(t, {onHolds: () => { if (!more) return; more = false; me.again(held('5'), '', 2); }});
+  me.again(EARLIER, '', 1); await me.enter(); more = true; await me.draw(); assert.equal(more, false);
+  me.is([['see this', []], ['earlier', ['old.txt', '5']]]);
+});
+test('the same, but Enter sends nothing (five wait): the line stays', async (t) => {
+  const me = await without(t);
+  me.again(held('1', '2', '3', '4', '5'), '', 1); await me.enter(); await me.draw(); assert.equal(me.sent.length, 1); assert.equal(me.line, `${FOUR}. a.txt could not be read`);
+});
+test('Enter twice in a hurry, the second over the emptied box: the line stays', async (t) => {
+  const me = await box(t);
+  await me.type('see this'); await me.pick(file('a.txt')); await me.enter(); await me.lands('no'); me.look(); await me.enter(); await me.draw(); me.is([['see this', []]], '', [], 'a.txt could not be read');
+});
+test('a new pick after such a line, refused while Enter waits: that line is new, and stays', async (t) => {
+  const me = await without(t);
+  me.again(EARLIER, '', 1); await me.enter(); await me.pick(file('a.txt')); assert.equal(me.sent.length, 1, 'it waits for that one'); await me.lands('no'); await me.draw();
+  me.is([['see this', []], ['earlier', ['old.txt']]], '', [], 'a.txt could not be read');
+});
+// The mixes: how it was refused, in one pick or two, when Enter was told to wait, and what was done to the words since.
+const WHY = {
+  reading: {there: [file('1.txt')], pick: (n) => old(n, 1), no: true, line: (n) => (n.length > 1 ? 'a.txt and c.txt could not be read' : 'a.txt could not be read')},
+  size: {there: [file('1.txt')], pick: (n) => new File(['x'.repeat(LARGE)], n, {type: 'text/plain'}), line: (n) => (n.length > 1 ? 'a.txt and c.txt are over 3 MB' : 'a.txt is over 3 MB')},
+  'the fifth': {there: four(), pick: (n) => old(n, 1), line: () => FOUR},
+};
+const SINCE = {typed: (me) => me.type('more'), quoted: (me) => LATER['a quote'](me), dictated: (me) => LATER['dictated words'](me), undone: async (me) => { await me.out(0); await me.undo(); }};
+for (const [why, w] of Object.entries(WHY)) for (const [what, does] of Object.entries(SINCE)) test(`refused for ${why}, ${what} since, and Enter that can not send: each is said once, and nothing is lost or sent`, async (t) => {
+  for (const names of [['a.txt'], ['a.txt', 'c.txt']]) for (const picks of names.length > 1 ? [1, 2] : [1]) for (const late of w.no ? [false, true] : [false]) {
+    const me = await box(t, {start: {draft: 'see'}}), both = w.line(names), one = [names, picks, late].join(' ');
+    const refused = async () => { if (w.no) for (const n of names) await next(me, n, 'no'); assert.ok(me.line.startsWith(both), one); };
+    await me.has(...w.there); await me.pick(file('slow.txt')); // read all the while, so what two picks refused is said together
+    if (picks > 1) for (const n of names) await me.pick(w.pick(n)); else await me.pick(...names.map(w.pick));
+    if (!late) await refused();
+    await does(me); const words = me.editor.innerText, there = me.names;
+    if (!late) assert.equal(me.line, both, one);
+    await me.draw(OFF); await me.enter(); await me.draw(); if (late) await refused();
+    assert.equal(me.line, `${both}. ${WAITS}`, one);
+    await me.draw(ON); assert.equal(me.line, both, one); assert.deepEqual([me.editor.innerText, me.names, me.sent.length], [words, there, 0], one); await me.leave();
+  }
 });

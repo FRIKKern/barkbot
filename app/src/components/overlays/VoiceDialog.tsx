@@ -2,7 +2,7 @@
 // language, 300 x 425.5, its foot 4 pt above the Voice row's button and right edges aligned. From the top:
 //   Speed      a slider with seven stops, filled up to its thumb, and its value ("1.0x")
 //   voices     a grid, two to a row, scrolling inside 322 pt; it opens with the picked voice's row 96
-//              under its top, clamped at both ends (OPEN_AT below); the open bot's own picture is on the picked one
+//              under its top, clamped at both ends (OPEN_AT below); each bot's picture is on the voice it uses
 //   Language   a row whose value opens the list (Pickers.tsx) over the window
 // A line closes Speed off from the voices and the voices from Language. It opens and closes at once.
 // The places are 1.3.0's captures (fixtures/states/oracle-voice-picker.json, -start and -end) with the
@@ -15,10 +15,13 @@
 // stopping at the ends), Home and End the first and last, letters the voice they begin (typeahead),
 // each picking as a click does; only the checked voice is a Tab stop. Not
 // traced, so not built: the value's rolling digits (the old digit stays at opacity 0, which no Gate A case can see).
-import {useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent, type PointerEvent} from 'react'
+import {useEffect, useId, useLayoutEffect, useRef, useState, useSyncExternalStore, type KeyboardEvent, type PointerEvent} from 'react'
 import {Icon} from '../Composer'
 import {FacePicture, PICK_CHEVRON, fit, type Pictured} from '../parts'
 import {systemVoice, voiceLines, voicesReady, type VoiceLine} from '../../chat/speak'
+import {useHidden} from '../../chat/hidden'
+import {arrange, useRailOrder} from '../../chat/railOrder'
+import {homes} from '../../chat/voice'
 import {LanguagePicker, useRowFoot} from './Pickers'
 import {SPEED, SPEED_STOPS, languageTags, speedText, voices} from './data'
 
@@ -65,13 +68,22 @@ const greetings: Record<string, (name: string) => string> = {
   vi: (n) => `Xin chào, tôi là ${n}.`,
 }
 
+// The pictures on a card stand side by side, the open bot's first, then the rail's order: four beside Play,
+// or three and the number of the rest. 1.11.1's picture shows one bot to a card (the main bot's on Liora,
+// the open one's on Helix, both in the same place), so more than one to a card is ours.
+const FACES = 4
+
+type Named = Pictured & {id: string; name: string}
+
 type Props = {
   picked?: string
   speed?: number
   /** The open bot's Voice chat language (data.ts languages): the Language row's value, and Play greets in it. */
   language?: string
   /** The open bot, whose picture is on the picked voice. */
-  bot?: Pictured
+  bot?: Pictured & {id?: string}
+  /** Every bot: each one's picture is on the voice it uses. */
+  bots?: Named[]
   /** The Language list is open. */
   list?: boolean
   /** A voice picked: the row takes it. */
@@ -86,9 +98,19 @@ type Props = {
   onGone?: () => void
 }
 
-export function VoiceDialog({picked = 'Helix', speed: startSpeed = 1, language, bot, list = false, onPick, onSpeed, onLanguage, onList, onGone}: Props) {
+export function VoiceDialog({picked = 'Helix', speed: startSpeed = 1, language, bot, bots = [], list = false, onPick, onSpeed, onLanguage, onList, onGone}: Props) {
   const [voice, setVoice] = useState(picked)
   const [speed, setSpeed] = useState(startSpeed)
+  // The other bots, in the rail's order, and the voice each is on (chat/voice.ts homes), read after the window is
+  // up, which does not wait for it. A bot hidden from the rail is not shown. The open bot's own picture is with the
+  // ring, on the pick, also when its save was refused (chat/voice-again.ts says so).
+  const hidden = useHidden()
+  const kept = useSyncExternalStore(homes.subscribe, homes.now, homes.now)
+  const order = useRailOrder()
+  const rest = [...bots.filter((b) => b.main), ...arrange(bots.filter((b) => !b.main), order)].filter((b) => b.id !== bot?.id && !hidden.includes(b.id))
+  const ids = rest.map((b) => b.id).join()
+  useEffect(() => homes.watch(ids.split(',')), [ids])
+  const others = (name: string) => rest.filter((b) => kept[b.id] === name)
   const grid = useRef<HTMLDivElement>(null)
   // Its foot 4 above the Voice row's button wherever that row is now (after Hide on Suggested too).
   const root = useRowFoot<HTMLDivElement>('[data-picker=voice-picker]', onGone)
@@ -274,6 +296,7 @@ export function VoiceDialog({picked = 'Helix', speed: startSpeed = 1, language, 
                     <FacePicture size={16} {...bot} />
                   </span>
                 )}
+                <Others bots={others(name)} room={name === voice ? FACES - 1 : FACES} />
                 <button
                   aria-label={`Play the ${name} preview`}
                   aria-pressed={playing === name || undefined}
@@ -328,6 +351,21 @@ export function VoiceDialog({picked = 'Helix', speed: startSpeed = 1, language, 
         />
       )}
     </div>
+  )
+}
+
+// The other bots on a voice. Read aloud as one short line: their names while each has a picture here, else how many.
+function Others({bots, room}: {bots: Named[]; room: number}) {
+  if (!bots.length) return null
+  const drawn = bots.length > room ? bots.slice(0, room - 1) : bots
+  const rest = bots.length - drawn.length
+  return (
+    <span className="voice-others" role="img" aria-label={`Used by ${rest ? `${bots.length} other bots` : bots.map((b) => b.name).join(', ')}`}>
+      {drawn.map((b) => (
+        <FacePicture key={b.id} size={16} shape={b.shape} colour={b.colour} main={b.main} />
+      ))}
+      {rest > 0 && <span className="voice-more">+{rest}</span>}
+    </span>
   )
 }
 

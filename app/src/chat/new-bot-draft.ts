@@ -1,19 +1,21 @@
-// Create new Bot's half-made bot: the name, looks and First message typed or picked before Cancel,
-// Close or Escape. The page keeps its own (so the next open carries on), and the live dialog also keeps
-// it in this browser (localStorage barkbot.draft.:new-bot), so a reload or a restart finds it again.
-// Before, a reload lost it, First message and all. The key sits beside Prompt's unsent words
-// (drafts.ts, barkbot.draft.<bot id>); a bot id never starts with a colon.
+// Create new Bot's half-made bot: the name and looks typed or picked before Cancel, Close or Escape, and
+// any words that go with it (`first`: a Bot template's opening words, or a First message kept from when the
+// dialog had a box for one). The dialog does not show the words; after Create they lie unsent in the new
+// bot's Prompt. The page keeps its own (so the next open carries on), and the live dialog also keeps it in
+// this browser (localStorage barkbot.draft.:new-bot), so a reload or a restart finds it again. The key sits
+// beside Prompt's unsent words (drafts.ts, barkbot.draft.<bot id>); a bot id never starts with a colon.
 // - The page's own draft wins over the kept one, so a tab left open never loses what it holds to a
 //   draft typed later in another tab. A Create that lands forgets the kept one only if it is the bot
 //   just made, so another tab's newer draft stays.
-// - While a Create's outcome is unknown (in flight, or no answer: the bot may be made), nothing is kept
-//   in the browser. A reload then opens empty, as before, and never offers to make that bot a second
-//   time; a Create that answers "not made" keeps it again.
+// - While a Create's outcome is unknown (in flight, or no answer: the bot may be made), only its words are
+//   kept in the browser: nothing shows them, so a reload would lose them unseen. A reload then opens with
+//   no name, as before, and never offers to make that bot a second time; a Create that answers "not made"
+//   keeps it all again.
 // - Blocked storage keeps it for the page's life only, as before. A gate scene (no Create) reads and
 //   writes the page's own draft only, so a capture never shows words typed on the live page.
 // - A kept shape or colour the dialog does not offer (kept by another build, or edited by hand) is
 //   read as BLANK's. Before, the dialog opened on it with no swatch picked and no preview, and Create
-//   was refused for it ('that shape is not one of the shapes'); the name and First message stay.
+//   was refused for it ('that shape is not one of the shapes'); the name and the words stay.
 import {colours, shapeRows} from '../components/overlays/data'
 
 export type NewBotDraft = {name: string; shape: string; colour: string; first: string}
@@ -25,7 +27,7 @@ let mine: NewBotDraft = BLANK
 const SHAPES = new Set(shapeRows.flat())
 const COLOURS = new Set(colours.map(([c]) => c))
 
-// Nothing worth a reload: no name and no First message (looks alone are picked again in a moment).
+// Nothing worth a reload: no name and no words (looks alone are picked again in a moment).
 const empty = (d: NewBotDraft) => !d.name.trim() && !d.first.trim()
 const same = (a: NewBotDraft, b: NewBotDraft) => a.name === b.name && a.shape === b.shape && a.colour === b.colour && a.first === b.first
 
@@ -51,11 +53,14 @@ function store(d: NewBotDraft) {
   }
 }
 
-// Forgets the kept draft only while it is `d`: a newer one from another tab stays.
-function forget(d: NewBotDraft) {
+// The kept draft becomes `by` only while it is `d`: a newer one from another tab stays.
+function replace(d: NewBotDraft, by: NewBotDraft) {
   const kept = stored()
-  if (kept && same(kept, d)) store(BLANK)
+  if (kept && same(kept, d)) store(by)
 }
+const wordsOf = (d: NewBotDraft): NewBotDraft => ({...BLANK, first: d.first})
+/** What a reload finds after a Create whose outcome it cannot know: words, and no name or looks. */
+export const wordsOnly = (d: NewBotDraft) => !!d.first.trim() && same(d, wordsOf(d))
 
 /** The half-made bot a dialog opens on: the page's own, else (live) the one kept in this browser, else BLANK. */
 export function openDraft(live: boolean): NewBotDraft {
@@ -76,13 +81,14 @@ export function setDraft(d: NewBotDraft) {
   mine = d
 }
 
-/** A Create is sent (or got no answer), so the bot may be made: the browser keeps no copy a reload could make again. */
+/** A Create is sent (or got no answer), so the bot may be made: the browser keeps its words, and no name a reload could make again. */
 export function doubtDraft() {
-  forget(mine)
+  replace(mine, wordsOf(mine))
 }
 
 /** The bot was made: the half-made bot goes, here and (if it is this one) in the browser. */
 export function madeDraft() {
-  forget(mine)
+  replace(mine, BLANK)
+  replace(wordsOf(mine), BLANK)
   mine = BLANK
 }

@@ -1,12 +1,12 @@
-// The New Bot dialog as Grok 1.11.1 lays it out, on the live page (with our First message in it), at 1040 x 760, on a phone
+// The New Bot dialog as Grok 1.11.1 lays it out, on the live page, at 1040 x 760, on a phone
 // (390 x 844, 375 x 667 and 320 x 568, also with 15 px of it taken by a scrollbar that always shows) and in a short window (390 x 480): 13 shapes in 7 and 6; 12 colours in one row, on
 // a phone in two of 6, 6 px or more between two dots, and Down goes to the dot under; the picked shape's ring inside its
 // own button, also the star's and the sparkle's, which reach furthest; nothing cut off sideways, every target 24 px or more (WCAG 2.5.8). The labels Name and Avatar name what is under them. Tab goes on in the order seen, and in
-// each window the field, First message and the two picked looks come into view as they are reached, Cancel and Create always are.
+// each window the field and the two picked looks come into view as they are reached, Cancel and Create always are.
 // Control: the shapes and dots the dialog holds are all there, and Create is off until there is a name.
 const DIALOG = '.dialog.new-bot';
 const WINDOWS = [[1040, 760], [390, 844], [390, 480], [375, 667], [320, 568], [305, 568]];
-const ORDER = ['Bot name', 'First message', 'shape', 'color', 'Cancel', 'Create'];
+const ORDER = ['Bot name', 'shape', 'color', 'Cancel', 'Create'];
 
 export async function newBotLayout({ check, precondition, ev, open, base, until, wait, live, key, click, page, id, name }) {
   const look = () => ev((q) => {
@@ -83,7 +83,7 @@ export async function newBotLayout({ check, precondition, ev, open, base, until,
     check('New Bot: Down from the first dot goes to the one under it on a phone, and stays where the dots are one row (control)', each((l) => l.down === (l.window[0] === 1040 ? 0 : 6)), seen);
     check('New Bot: it stays in the window, nothing in it is cut off sideways, and every target is 24 px or more', each((l) => l.inWindow && l.sideways <= 0 && !l.cut.length && !l.small.length), seen);
     check('New Bot: the label Name is the field\'s and Avatar the looks\', and Create is off until there is a name', each((l) => l.field.join() === 'Name' && l.group.join() === 'group,Avatar' && l.off), seen);
-    check('New Bot: a press on Name and then Tab goes field, First message, picked shape, picked colour, Cancel, Create, each in view as it is reached', each((l) => l.walk.map((w) => w.name).join() === ORDER.join() && l.walk.every((w) => w.in && w.seen) && l.walk[2].picked === 'true' && l.walk[3].picked === 'true'), seen);
+    check('New Bot: a press on Name and then Tab goes field, picked shape, picked colour, Cancel, Create, each in view as it is reached', each((l) => l.walk.map((w) => w.name).join() === ORDER.join() && l.walk.every((w) => w.in && w.seen) && l.walk[1].picked === 'true' && l.walk[2].picked === 'true'), seen);
     check('New Bot: Cancel and Create are in view all the way, however short the window', each((l) => l.foot.every((f) => f.length === 2 && f.every(Boolean))), seen);
   } finally {
     if (await look().catch(() => null)) await key('Escape').catch(() => {});

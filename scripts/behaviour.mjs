@@ -172,6 +172,7 @@ import { previewCutGraphemes } from './lib/preview-cut-graphemes.mjs';
 import { otherBotNotify } from './lib/other-bot-notify.mjs';
 import { botMute } from './lib/bot-mute.mjs';
 import { botAlertsMaster } from './lib/bot-alerts-master.mjs';
+import { panelMore, moreStartsOpen } from './lib/panel-more.mjs';
 import { awayCard } from './lib/away-card.mjs';
 import { awayCardStale } from './lib/away-card-stale.mjs';
 import { awayCardReload } from './lib/away-card-reload.mjs';
@@ -948,6 +949,9 @@ async function connect(target) {
 }
 const page = await connect();
 const ev = (f, ...a) => page.evaluate(f, ...a);
+// The panel's Notifications, Open work and Turns lie folded under More (Details.tsx): every page starts with it open, for
+// the rules that press on them. Only panel-more's starts as a person's first time does.
+const moreLine = await moreStartsOpen(page);
 
 let failed = 0, ran = 0;
 // A rule file's run is an attempt (retry, below): its failed checks are held until it is known whether a
@@ -1827,7 +1831,7 @@ else {
   if (want('create-computer')) await createComputer({ check, precondition, ev, stub, host, ids, until, wait, key, openDialog, typeName, press, dialog });
   if (want('new-bot-draft')) await newBotDraft({ check, precondition, ev, stub, until, wait, key, openDialog, typeName, press, dialog });
   if (want('create-first')) await createFirst({ check, precondition, ev, stub, page, live, until, wait, key, openDialog, typeName, press, dialog, reload: reloadPage });
-  // Connect apps' Bot templates: a pick fills Create new Bot, and Create sends its First message (bot-templates.mjs).
+  // Connect apps' Bot templates: a pick fills Create new Bot, and its opening words lie unsent in the new bot's Prompt (bot-templates.mjs).
   if (want('bot-templates')) await retry(() => botTemplates({ check, precondition, ev, stub, open, base, live, click, until, wait, key, press, dialog }));
   if (want('quiet-stream')) await quietStream({ check, stub, ev, page, live, until, wait, key, openDialog, typeName, press });
   wanted = createSection;
@@ -2104,6 +2108,8 @@ else {
   if (want('bot-mute')) await retry(() => botMute({ check, precondition, ev, open, base, until, wait, live, flip, stub, click, tileOf, main: 'BarkBot', first: { name: 'Ada', id: ADA, session: SA }, second: { name: 'Bea', id: BEA, session: SB } }));
   // With Settings' Desktop notifications off Ada's Desktop alerts for this bot reads off, cannot be pressed and says Off for every bot in Settings; control: turned back on in Settings, it reads on with no line (bot-alerts-master.mjs).
   if (want('bot-alerts-master')) await retry(() => botAlertsMaster({ check, precondition, ev, open, base, until, wait, live, stub, click, bot: { name: 'Ada', id: ADA } }));
+  // Under Voice chat one line, More, closed the first time: a press opens Notifications, Open work and Turns, and it stays as left over a reload; closed, it says Notifications off for a bot whose alerts are (panel-more.mjs).
+  if (want('panel-more')) await retry(() => panelMore({ check, precondition, ev, open, reload: reloadPage, base, until, wait, live, click, key, page, moreLine, bot: { name: 'Ada', id: ADA } }));
   // Bea renamed Ada, BarkBot open without focus: both Adas end a turn, two notifications with different tags; a second reply from one replaces its first; a click on each opens its own bot (notify-same-name.mjs).
   if (want('notify-same-name')) await retry(() => notifySameName({ check, precondition, ev, open, base, until, wait, live, flip, stub, click, tileOf, main: 'BarkBot', first: { name: 'Ada', id: ADA, session: SA }, second: { name: 'Bea', id: BEA, session: SB } }));
   // Ada open, Bea ends a turn: focused, or away one minute, no card; away 2 min (clock advanced), While you were away names Bea as replied, and its button opens her (away-card.mjs).
@@ -2656,19 +2662,21 @@ else {
   // An answered question after a reload (task-189078c39ac04e2d): Barkpark's stored question row
   // keeps the chosen answers (metadata.answers, Barkpark #28852), so the card is back answered, in
   // its place between the message and the reply, its chosen row alone. The pick-several question has
-  // no card, as live. When the stream opens again its rows come again: still one card.
+  // its own card under it, a row for each choice; Barkpark stores those as one string, joined with
+  // ', ' in the order pressed, and the card has the question's order. When the stream opens again its rows come again: still one card each.
   stub.rows = [{ seq: 1, role: 'user', source_markdown: 'pick a fruit', metadata: {} },
-    { seq: 2, role: 'question', source_markdown: 'AskUserQuestion', metadata: { request_id: 'q-9', tool_name: 'AskUserQuestion', approval_status: 'allowed', input: { questions: [{ question: 'Which fruit?', multiSelect: false, options: [{ label: 'apple' }, { label: 'pear' }, { label: 'plum' }] }, { question: 'Which days?', multiSelect: true, options: ['Mon', 'Tue'] }] }, answers: { 'Which fruit?': 'plum', 'Which days?': ['Mon'] } } },
+    { seq: 2, role: 'question', source_markdown: 'AskUserQuestion', metadata: { request_id: 'q-9', tool_name: 'AskUserQuestion', approval_status: 'allowed', input: { questions: [{ question: 'Which fruit?', multiSelect: false, options: [{ label: 'apple' }, { label: 'pear' }, { label: 'plum' }] }, { question: 'Which days?', multiSelect: true, options: ['Mon', 'Tue', 'Wed'] }] }, answers: { 'Which fruit?': 'plum', 'Which days?': 'Wed, Mon' } } },
     { seq: 3, role: 'assistant', source_markdown: 'Plum it is.', metadata: {} }];
   stub.fleet = 'idle';
   await open(`${base}/`);
   await until(async () => (await kept()).length > 0, 10000, 'the answered card after the reload').catch(() => {}); await wait(500);
   const placed = () => ev(() => { const all = [...document.querySelectorAll('.bubble, .turn-card [aria-label="Your answer"]')]; const at = (f) => all.findIndex(f); return [at((e) => e.textContent.includes('pick a fruit')), at((e) => e.matches('[aria-label="Your answer"]')), at((e) => e.textContent.includes('Plum it is.'))]; });
   const k9 = await kept(), p9 = await placed();
+  const d9 = await ev(() => [...([...document.querySelectorAll('.turn-card [aria-label="Your answer"]')][1]?.querySelectorAll('.qcard-row') ?? [])].map((r) => `${r.querySelector('.ask-letter')?.textContent} ${r.querySelector('.ask-label')?.textContent}`).join('|'));
   stub.streams.forEach((r) => r.destroy());
   await until(() => stub.streams.length > 0, 10000, 'the stream to open again').catch(() => {}); await wait(1500);
   const again9 = await kept();
-  check('a reload after a question was answered: its card is back answered, C plum alone, between the message and the reply; the pick-several one has none; the stream opening again adds no second card (control: no choices to press)', k9.length === 1 && k9[0].q === 'Which fruit?' && k9[0].letter === 'C' && k9[0].label === 'plum' && k9[0].rows === 1 && p9[0] >= 0 && p9[0] < p9[1] && p9[1] < p9[2] && again9.length === 1 && (await choices()).length === 0, { k9, p9, again9 });
+  check('a reload after a question was answered: its card is back answered, C plum alone, between the message and the reply; the pick-several one is back under it, A Mon and C Wed; the stream opening again adds no further card (control: no choices to press)', k9.length === 2 && k9[0].q === 'Which fruit?' && k9[0].letter === 'C' && k9[0].label === 'plum' && k9[0].rows === 1 && k9[1].q === 'Which days?' && k9[1].rows === 2 && d9 === 'A Mon|C Wed' && p9[0] >= 0 && p9[0] < p9[1] && p9[1] < p9[2] && again9.length === 2 && (await choices()).length === 0, { k9, d9, p9, again9 });
 
   // A refused conversation stream opens again (lib/stream-reopen.mjs).
   if (want('stream-reopen')) await retry(() => streamReopen({ check, stub, ev, open, base, until, wait, page, key }));
