@@ -187,6 +187,8 @@
 .set-sizes .pill[aria-checked='true'] { background: var(--ink); color: var(--bg); }
 /* The three need 199 side by side; a phone 360 wide has 177, so there they stand closer, their words as large as before. */
 @media (max-width: 389.98px) { .set-sizes { gap: 4px; } .set-sizes .pill { padding: 0 8px; } }
+/* On the narrowest phones that is 171 of 137: there the page stands 12 from its sides, not 32, which gives every row 40 more. */
+@media (max-width: 359.98px) { .set-body { padding-inline: 12px; } .set-head { padding-left: 26px; } }
 /* A phone (under 600, phone.css): at 390 a card has 207 for a row, less than these need side by side. The account's
    buttons go under the person, Text size's and the Microphone's controls under their label, and the lists of Execution
    on this computer and Approvals, and the buttons of the Computer, Permissions and Updates pages, under their words. */
@@ -197,6 +199,10 @@
   .set-actions .pill { white-space: nowrap; }
   /* A list beside its label (Theme, Accent, Language) stands 8 from it, so "Follow system" has its line; longer words go under the label whole. */
   .set-row:has(.set-select):not(.stack) { height: auto; min-height: 48px; padding: 10px 14px; flex-wrap: wrap; gap: 4px 8px; }
+  /* Its list hangs from the row, not the button: where the button stands at the left under its label, 180 to its right edge went out of the page. */
+  .set-row:has(> div > .set-select-wrap) { position: relative; }
+  .set-select-wrap { position: static; }
+  .set-list { top: calc(100% - 6px); right: 14px; }
   .set-row.stack { height: auto; padding: 10px 14px; flex-direction: column; align-items: flex-start; gap: 8px; }
   .set-row.stack > div { max-width: 100%; }
   .set-drow.stack, .set-prow.stack { flex-direction: column; align-items: flex-start; gap: 8px; }

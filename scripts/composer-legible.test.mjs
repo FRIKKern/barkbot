@@ -5,7 +5,7 @@
 // Settings' rows (settings.css) by the same reading: what a phone's 207 for a row does to words and controls.
 // Node only: starts no browser.
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { readFileSync, readdirSync } from 'node:fs';
 import { test } from 'node:test';
 
 const css = (name) => readFileSync(new URL(`../app/src/styles/${name}`, import.meta.url), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
@@ -249,6 +249,86 @@ test('Connect apps on a phone: the search has the row to itself and its words ar
   assert.equal(at('.ca-templates-menu', 320)['max-width'], '100%', 'the list of templates stays in the window');
 });
 
+test('Connect apps on a phone: the first app is met above the middle, the filters whole and in their order, and Close is never under a scrolled row', () => {
+  const at = (selector, w) => inWidth('views.css', selector, w), px = (v) => parseFloat(v);
+  // The filters' widths in our font, More last; they wrap, and none is cut or scrolled sideways.
+  const FILTERS = [35, 48, 148, 95, 120, 118, 118, 71];
+  const top = (w) => {
+    const page = w - 34 - 2 * px(at('.ca-body', w)['padding-inline'] ?? '32'), cats = at('.ca-cats', w), title = at('.ca-title', w), gap = px(cats.gap);
+    assert.deepEqual([cats['flex-wrap'], cats['overflow-x'], at('.ca-cat', w).height], ['wrap', undefined, '28px']);
+    let lines = 1, x = -gap;
+    for (const f of FILTERS) if ((x += gap + f) > page) lines++, x = f;
+    const head = at('.connect-apps .ca-head', w).display === 'none' ? 0 : 48 + 4, [over, side, under] = (title.padding ?? '0 0 0 0').split(' ').map(px);
+    const twoLines = (side ? w - 34 - 16 - side : page) < 115 + 8 + 165; // "Connect apps", and Your plugins beside it
+    return head + over + 24 + (twoLines ? 2 + 24 : 0) + under + px(at('.ca-tools', w)['margin-top']) + 32 + 8 + 32 + px(at('.ca-tools', w).gap)
+      + lines * 28 + (lines - 1) * gap + px(at('.ca-sections', w)['margin-top'] ?? at('.ca-sections', w).margin) + 34 + px(at('.ca-grid', w)['margin-top']);
+  };
+  assert.ok(top(390) <= 666 / 2, `390: the first app is ${top(390)} down of 666`);
+  assert.ok(top(320) <= 350, `320: ${top(320)}`);
+  assert.equal(at('.connect-apps .ca-head', 390).display, 'none');
+  const title = at('.ca-title', 390);
+  assert.deepEqual([title.position, title.top, title['--ground'], title.background], ['sticky', '0', 'var(--bg-raised)', 'var(--bg-raised)'], 'the title covers what scrolls under it');
+  assert.ok(px(title.padding.split(' ')[1]) >= 46 && at('.connect-apps .ca-close', 390)['z-index'] > title['z-index'], 'and Close has its corner');
+  // From 600 up as captured.
+  assert.deepEqual([at('.ca-head', 720).height, at('.ca-body', 720).padding, at('.ca-title', 720).position, at('.ca-tools', 720).gap, at('.ca-cats', 720).gap], ['48px', '4px 32px 32px', 'relative', '12px', '8px']);
+});
+
+test('Connect apps on a phone: Your plugins, More and View all answer under what was pressed, in room that is there, and are read aloud once', () => {
+  const tsx = source('ConnectApps.tsx'), at = (selector, w) => inWidth('views.css', selector, w);
+  assert.match(tsx, /const Near = [^\n]*aria-hidden="true" className="ca-note ca-note-near">\{`\$\{name\} is not in BarkBot yet`\}/);
+  assert.match(tsx, /\{near\('Your plugins'\)\}\s*<\/div>\s*<div className="ca-tools">/, 'in the title row');
+  assert.match(tsx, /<\/button>\s*\{near\('More'\)\}\s*<\/div>/, 'under the filters');
+  assert.match(tsx, /onClick=\{notYet\('View all'\)\}>View all<\/button>\}\s*\{s\.viewAll && near\('View all'\)\}\s*<\/div>/, 'under the section\'s head');
+  assert.deepEqual([600, 720, 1040].map((w) => at('.ca-note-near', w).display), ['none', 'none', 'none']);
+  for (const w of [320, 390, 599]) {
+    assert.equal(at('.ca-note-near', w).display, 'block');
+    assert.equal(at('.ca-note-view', w)['clip-path'], 'inset(50%)', 'the title row\'s own is not seen as well');
+    for (const holder of ['.ca-title', '.ca-cats', '.ca-sec-head']) assert.match(at(holder, w).position ?? '', /relative|sticky/, holder);
+    assert.equal(at('.ca-note', w).position, 'absolute', 'nothing moves for it');
+    assert.ok(parseFloat(at('.ca-title', w).padding.split(' ')[2]) >= 14 && parseFloat(at('.ca-sections', w)['margin-top']) + 7 >= 16, 'a line of 13 has its room');
+  }
+});
+
+test('No window or menu of a fixed width goes outside a phone: 8 at least at each side at 320 and 390', () => {
+  const FILES = readdirSync(new URL('../app/src/styles/', import.meta.url)).filter((f) => f.endsWith('.css'));
+  const BY_CODE = ['.composer-menu', '.support-menu']; // Menus.tsx and submenu.ts place them where there is room
+  const seen = [], faults = [];
+  for (const file of FILES) for (const [selector, d] of rules(css(file))) {
+    if (!(/^[\d.]+px$/.test(d.width ?? '') && parseFloat(d.width) >= 200) || !(/fixed|absolute/.test(d.position ?? '') || d.left || d.right)) continue;
+    seen.push(selector);
+    if (BY_CODE.includes(selector)) continue;
+    for (const w of [320, 390]) {
+      const now = inWidth(file, selector, w);
+      if (/^(calc\(100(vw|%) - \d+px\)|100%)$/.test(now['max-width'] ?? '') || now.width === 'auto') continue;
+      const wide = parseFloat(now.width), stands = new Function(`return ${(now.left ?? now.right).replace(/min\(/g, 'Math.min(').replace(/([\d.]+)(vw|%)/g, `($1 * ${w} / 100)`).replace(/px/g, '')}`)();
+      const side = /translate(X?)\(-50%/.test(now.transform ?? '') ? stands - wide / 2 : stands;
+      if (side < 8 || side + wide > w - 8) faults.push(`${selector} at ${w}: ${side} at one side, ${w - side - wide} at the other`);
+    }
+  }
+  for (const s of ['.mobile', '.dialog', '.shortcuts', '.view', '.voice-picker', '.account-menu', '.avatar-editor', '.set-whatsnew-list', '.ca-templates-menu']) assert.ok(seen.includes(s), `${s} was looked at`);
+  assert.deepEqual(faults, []);
+  assert.equal(inWidth('voice.css', '.voice-picker', 1040).right, 'min(24px, 50vw - 150px)', '24 from 348 up, as captured');
+});
+
+test('Keyboard shortcuts on a phone: words on two lines have their key by the first, and the rows are parted', () => {
+  // The rows part and the keys stand by the first line where words take two; as before from 472.
+  assert.deepEqual([320, 471].map((w) => [inWidth('overlays.css', '.shortcuts-row', w)['padding-block'], inWidth('overlays.css', '.shortcuts-row', w)['align-items']]), [['5px', 'baseline'], ['5px', 'baseline']]);
+  assert.equal(inWidth('overlays.css', '.shortcuts-row', 472)['padding-block'], undefined);
+});
+
+test('The find bars on a phone 320 wide stay inside it: the field gives way, never a button or the count', () => {
+  // They are as wide as what is in them, 334.
+  for (const s of ['.find-bar', '.reader-find']) assert.equal(inWidth('convo.css', s, 320)['max-width'], 'calc(100% - 40px)', s);
+  assert.deepEqual([inWidth('convo.css', '.find-field', 320)['min-width'], inWidth('convo.css', '.find-step', 320).flex, inWidth('convo.css', '.find-count', 320).flex], ['0', 'none', 'none']);
+});
+
+test('Settings on a phone: the Theme list opens inside the page, also where its button stands at the left under its label', () => {
+  // The list is 180 and hangs from its button's right edge: from the row's where the button may stand at the left.
+  const row = inWidth('settings.css', '.set-row:has(> div > .set-select-wrap)', 320), list = inWidth('settings.css', '.set-list', 320);
+  assert.deepEqual([row.position, inWidth('settings.css', '.set-select-wrap', 320).position, list.right], ['relative', 'static', '14px']);
+  assert.deepEqual([inWidth('settings.css', '.set-select-wrap', 720).position, inWidth('settings.css', '.set-list', 720).right], ['relative', '0']);
+});
+
 test('every row with a switch: the words keep clear of it, take the lines they need, and the row grows', () => {
   // The rows a switch stands in, read off the components, so a new one is asked for here.
   const from = (file) => readFileSync(new URL(`../app/src/components/${file}`, import.meta.url), 'utf8');
@@ -276,11 +356,13 @@ test('Settings: Add rule and Copy keep their words on a line, and what is beside
   assert.equal(says('.set-device-hint button').flex, 'none');
 });
 
-test('Settings on a phone 360 wide: Small, Default and Large stand on one line, their words as large as before', () => {
+test('Settings on a phone, the narrowest too: Small, Default and Large stand on one line, their words as large as before', () => {
   const at = (w) => { const pill = { padding: '0 12px', ...inWidth('settings.css', '.set-sizes .pill', w) }; return { gap: parseFloat(inWidth('settings.css', '.set-sizes', w).gap), side: parseFloat(pill.padding.split(' ')[1]), size: pill['font-size'] }; };
-  // The words are 34.2, 45.3 and 35.7 in our font; a phone's card leaves its width less 183.
-  for (const w of [360, 375, 390, 430]) { const { gap, side } = at(w), need = 34.2 + 45.3 + 35.7 + 6 * side + 2 * gap; assert.ok(need <= w - 183, `${w}: ${need.toFixed(1)} in ${w - 183}`); }
-  for (const w of [360, 390, 1040]) assert.equal(at(w).size, '13px');
+  // The words are 34.2, 45.3 and 35.7 in our font; a phone's card leaves its width less 119 and the page's two sides.
+  const room = (w) => { const page = inWidth('settings.css', '.set-body', w); return w - 119 - 2 * parseFloat(page['padding-inline'] ?? page.padding.split(' ')[1]); };
+  assert.equal(room(360), 177, 'as measured');
+  for (const w of [320, 340, 359, 360, 375, 390, 430]) { const { gap, side } = at(w), need = 34.2 + 45.3 + 35.7 + 6 * side + 2 * gap; assert.ok(need <= room(w), `${w}: ${need.toFixed(1)} in ${room(w)}`); }
+  for (const w of [320, 360, 390, 1040]) assert.equal(at(w).size, '13px');
   assert.deepEqual([at(390), at(1040)].map(({ gap, side }) => [gap, side]), [[6, 12], [6, 12]], 'and from 390 as before');
   assert.match(css('overlays.css'), /\.pill \{ height: 32px; padding: 0 12px;/);
 });

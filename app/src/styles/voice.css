@@ -5,9 +5,10 @@
 /* Its foot 4 pt above the Voice row's button (485.5 -> 481.5; 1.3.0: 480.5 -> 476.5), right edges aligned (1016 to 1016.5: 1.11.1 draws
    both to the same pixel). Hung by its foot with no transform, so a screen at 1x draws its edges on whole pixels.
    The layer (div 262) is clear with a 14 pt radius; the dialog (264) is the raised sheet.
-   On a window too short for that foot it stops 8 inside the window's bottom (not measured).
+   On a window too short for that foot it stops 8 inside the window's bottom (not measured), and on one too narrow for 24 at its
+   right (under 348, ours) it stands in the middle.
    --foot is the captured foot; the dialog sets it from its row as it opens (Pickers.tsx useRowFoot). */
-.voice-picker { --foot: min(481.5px, 100vh - 8px); bottom: calc(100dvh - var(--foot)); right: 24px; width: 300px; background: none; border-radius: 16px;
+.voice-picker { --foot: min(481.5px, 100vh - 8px); bottom: calc(100dvh - var(--foot)); right: min(24px, 50vw - 150px); width: 300px; background: none; border-radius: 16px;
   /* The edge: 1 pt inside at 10% and half a pt outside (31 to 53, 38 on the page), over a soft shadow that darkens
      what is under the foot by 40% and is gone about 30 below. The Language list, over the window, has the same. */
   --window-edge: inset 0 0 0 1px var(--wash-10), 0 0 0 0.5px var(--wash-10), 0 6px 20px rgb(0 0 0 / 0.4); }
