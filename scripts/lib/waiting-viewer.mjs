@@ -16,7 +16,7 @@ export async function waitingViewer({ check, precondition, ev, open, base, until
     for (const n of ['first.png', 'second.png']) dt.items.add(new File([Uint8Array.from(atob(b64), (c) => c.charCodeAt(0))], n, { type: 'image/png' }));
     document.querySelector('.convo > .composer-wrap .composer').dispatchEvent(new DragEvent('drop', { bubbles: true, cancelable: true, dataTransfer: dt }));
   }, PNG);
-  const thumbs = () => ev(() => [...document.querySelectorAll('.convo > .composer-wrap .attach-pic-open')].map((b) => { const r = b.getBoundingClientRect(); return { src: b.querySelector('img')?.getAttribute('src') ?? null, at: [r.x + r.width / 2, r.y + r.height / 2] }; }));
+  const thumbs = () => ev(() => [...document.querySelectorAll('.convo > .composer-wrap .attach-pic:not([data-read=reading]) .attach-pic-open')].map((b) => { const r = b.getBoundingClientRect(); return { src: b.querySelector('img')?.getAttribute('src') ?? null, at: [r.x + r.width / 2, r.y + r.height / 2] }; }));
   await until(async () => (await thumbs()).length === 2, 5000, 'the two waiting pictures').catch(() => {});
   const t = await thumbs();
   precondition('two pictures wait in the composer, each a thumbnail from its data URL', t.length === 2 && t.every((x) => x.src?.startsWith('data:image/png;base64,')), { t });
@@ -24,14 +24,14 @@ export async function waitingViewer({ check, precondition, ev, open, base, until
 
   const seen = () => ev(() => {
     const d = document.querySelector('[role=dialog].viewer');
-    const pics = [...document.querySelectorAll('.convo > .composer-wrap .attach-pic-open')];
+    const pics = [...document.querySelectorAll('.convo > .composer-wrap .attach-pic:not([data-read=reading]) .attach-pic-open')];
     return {
       open: !!d,
       line: d?.querySelector('.viewer-caption')?.textContent ?? null,
       img: d?.querySelector('.viewer-stage img')?.getAttribute('src') ?? null,
       strip: d ? d.querySelectorAll('.viewer-thumb').length : 0,
       box: d ? d.querySelectorAll('.viewer-compose, .viewer-composer, .prompt').length : null,
-      waiting: [...document.querySelectorAll('.convo > .composer-wrap .attach-pic')].map((x) => x.getAttribute('aria-label')),
+      waiting: [...document.querySelectorAll('.convo > .composer-wrap .attach-pic:not([data-read=reading])')].map((x) => x.getAttribute('aria-label')),
       focus: pics.indexOf(document.activeElement),
     };
   });

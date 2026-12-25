@@ -21,7 +21,7 @@ export async function afterDone(seen, until) {
 
 export async function markupFull({ check, precondition, ev, open, base, until, stub, click, page }) {
   const button = (type, x, y) => page.send('Input.dispatchMouseEvent', { type, x, y, button: 'left', buttons: type === 'mouseReleased' ? 0 : 1, clickCount: 1 });
-  const chips = () => ev(() => [...document.querySelectorAll('.convo > .composer-wrap .attach-pic')].map((x) => x.getAttribute('aria-label')));
+  const chips = () => ev(() => [...document.querySelectorAll('.convo > .composer-wrap .attach-pic:not([data-read=reading])')].map((x) => x.getAttribute('aria-label')));
   const back = () => ev(() => document.querySelector('[role=dialog].viewer [aria-label="Back to chat"]')?.click());
   const clear = () => ev(() => document.querySelectorAll('.convo > .composer-wrap .attach-pic-remove').forEach((b) => b.click()));
   try {
@@ -67,7 +67,7 @@ export async function markupFull({ check, precondition, ev, open, base, until, s
     });
     // Open the first waiting picture, Mark up, drag across it.
     const markFirst = async () => {
-      const at = await ev(() => { const r = document.querySelector('.convo > .composer-wrap .attach-pic-open')?.getBoundingClientRect(); return r ? [r.x + r.width / 2, r.y + r.height / 2] : null; });
+      const at = await ev(() => { const r = document.querySelector('.convo > .composer-wrap .attach-pic:not([data-read=reading]) .attach-pic-open')?.getBoundingClientRect(); return r ? [r.x + r.width / 2, r.y + r.height / 2] : null; });
       if (!at) return null;
       await click(...at);
       await until(async () => (await seen()).loaded, 5000, 'the picture').catch(() => {});

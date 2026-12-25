@@ -8,20 +8,21 @@ export const SPRING = 'linear(0 0%, 0.01588 2%, 0.05618 4%, 0.11201 6%, 0.1768 8
 export const PANEL = 'cubic-bezier(0.2, 0, 0, 1)'
 export const MS = 300
 
-type Look = {height: number; width: number; corner: string}
+type Look = {height: number; width: number; corner: string; window: number}
 const still = () => typeof matchMedia !== 'function' || matchMedia('(prefers-reduced-motion: reduce)').matches
 const look = (el: HTMLElement): Look => {
   const {height, width} = el.getBoundingClientRect()
-  return {height, width, corner: getComputedStyle(el).borderTopLeftRadius}
+  return {height, width, corner: getComputedStyle(el).borderTopLeftRadius, window: globalThis.innerHeight}
 }
 
 /** Moves `el` from `from` to the height it has now; null where nothing moves. What does not fit is cut meanwhile, at the
- *  bottom, or with `foot` at the top: the last line and the buttons then stand where they will stand. */
+ *  bottom, or with `foot` at the top: the last line and the buttons then stand where they will stand. For that its rows keep
+ *  their own height: words and waiting files that scroll by themselves let a row shrink with the box, and lay half out of it. */
 export function moveFrom(el: HTMLElement | null | undefined, from: {height: number; corner?: string}, easing: string, foot = false): Animation | null {
   if (!el || typeof el.animate !== 'function' || still()) return null
   const to = look(el)
   if (Math.abs(to.height - from.height) < 1) return null
-  const cut = {overflow: 'clip', ...(foot && {alignContent: 'end'})}
+  const cut = {overflow: 'clip', ...(foot && {alignContent: 'end', gridAutoRows: 'max-content'})}
   try {
     return el.animate([
       {height: `${from.height}px`, ...(from.corner && {borderRadius: from.corner}), ...cut},
@@ -36,7 +37,7 @@ export function moveFrom(el: HTMLElement | null | undefined, from: {height: numb
 const SETTLED = 1000
 
 /** The message box's own: call what it gives each time the box has been drawn. A change on the way goes on from where the
- *  box is drawn; a window made wider or narrower is followed at once. */
+ *  box is drawn; a window made wider, narrower, higher or lower (a long draft's box is part of its height) is followed at once. */
 export function boxMoves(): (el: HTMLElement | null) => void {
   let was: Look | null = null
   let run: Animation | null = null
@@ -53,6 +54,6 @@ export function boxMoves(): (el: HTMLElement | null) => void {
       return
     }
     run = null
-    if (from && from.width === was.width && performance.now() - began > SETTLED) run = moveFrom(el, from, SPRING, true)
+    if (from && from.width === was.width && from.window === was.window && performance.now() - began > SETTLED) run = moveFrom(el, from, SPRING, true)
   }
 }

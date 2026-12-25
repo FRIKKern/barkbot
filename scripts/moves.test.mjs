@@ -150,7 +150,9 @@ test('the message box moves to its new height in 300 ms on the recorded spring, 
   assert.deepEqual(box.runs[0].timing, { duration: real.timing.duration, easing: real.timing.easing });
   assert.deepEqual([SPRING, MS], [real.timing.easing, 300]);
   assert.deepEqual(heights(), [real.keyframes.map((k) => k.height)]);
-  assert.deepEqual(box.runs[0].frames.map((f) => [f.borderRadius, f.overflow, f.alignContent]), [['22px', 'clip', 'end'], ['18px', 'clip', 'end']]);
+  assert.deepEqual(box.runs[0].frames.map((f) => [f.borderRadius, f.overflow, f.alignContent, f.gridAutoRows]), [['22px', 'clip', 'end', 'max-content'], ['18px', 'clip', 'end', 'max-content']]);
+  // That holds only while each row of the box is one gridAutoRows sets: a height of its own in a stylesheet would win.
+  assert.deepEqual(rules.filter((r) => /\.composer(?![\w-])/.test(r.head) && /(?:^|[;\s])grid(?:-template|-template-rows|-auto-rows)?\s*:/.test(r.body)).map((r) => r.head), []);
   box.runs[0].playState = 'finished';
   Object.assign(box, { tall: 44, corner: '22px' }); moves(box);
   assert.deepEqual(heights()[1], ['136px', '44px']);
@@ -164,6 +166,16 @@ test('drawn again on its way it goes on; another line on its way starts from whe
   assert.deepEqual([box.runs.length, box.runs[0].playState, box.runs[0].currentTime], [1, 'running', 90]);
   box.tall = 84; moves(box);
   assert.deepEqual([box.runs[0].playState, heights()[1]], ['idle', ['51px', '84px']]);
+});
+
+test('a long draft in a window made lower or higher: the next letter does not send the box back to move again', (t) => {
+  const { box, pass, heights } = stand(t), moves = boxMoves();
+  globalThis.innerHeight = 760; t.after(() => { delete globalThis.innerHeight; });
+  box.tall = 304; moves(box); pass(2000);
+  globalThis.innerHeight = 500; box.tall = 200; moves(box); // a letter
+  assert.deepEqual(heights(), []);
+  box.tall = 218; moves(box);
+  assert.deepEqual(heights(), [['200px', '218px']], 'control: a line after it moves');
 });
 
 test('it does not move for a letter, for a window made narrower, for a kept draft as the page comes, nor with reduced motion', (t) => {
@@ -220,4 +232,49 @@ test('an answered question closes from the open card to the answered one, 178 to
   const { box } = stand(t); box.tall = 96;
   moveFrom(box, { height: 178 }, PANEL);
   assert.deepEqual(box.runs[0].frames, [{ height: '178px', overflow: 'clip' }, { height: '96px', overflow: 'clip' }]);
+});
+
+const waits = recorded('pictures-waiting', (a) => a.timing.duration === 1400), fades = recorded('pictures-waiting', (a) => a.target?.data === 'fade loaded');
+test('a picture added shimmers while it is read and then fades in, as recorded on 1.2.3; with reduced motion it stands', () => {
+  const at = { width: 1042 }, tile = (read) => el('attach-pic', read ? { 'data-read': read } : {}), css = read('app/src/styles/composer.css');
+  assert.match(css, new RegExp(`\\[data-read='reading'\\] \\.attach-pic-open::before \\{[^}]*animation: pic-waits ${waits.timing.duration}ms ${waits.timing.easing} infinite`));
+  assert.deepEqual([waits.keyframes.map((k) => k.backgroundPositionX), waits.keyframes[0].easing], [['200%', '-200%'], 'ease-in-out']);
+  assert.match(css, /@keyframes pic-waits \{ from \{ background-position: 200% 0; animation-timing-function: ease-in-out; \} to \{ background-position: -200% 0; \} \}/);
+  assert.match(css, new RegExp(`\\[data-read='read'\\] img \\{ animation: pic-in ${fades.timing.duration}ms ${fades.timing.easing}; \\}`));
+  assert.deepEqual(fades.keyframes.map((k) => k.opacity), ['0', '1']);
+  assert.match(css, /@keyframes pic-in \{ from \{ opacity: 0; \} \}/);
+  const still = /@media \(prefers-reduced-motion: reduce\) \{ ([^{}]*pic-open::before[^{}]*)\{ animation: none; \} \}/.exec(css)?.[1] ?? '';
+  assert.deepEqual(parts(still, ','), [".attach-pic[data-read='reading'] .attach-pic-open::before", ".attach-pic[data-read='read'] img"]);
+  assert.equal(value('animation', [tile(), el('attach-pic-open')], at), null, 'one that was read before it came stands');
+});
+
+test('the tile shimmers until its picture can be seen, however that ends; one from a kept draft never does', async (t) => {
+  const p = await pages(t, { numberSame: (x) => x }), { render, reset } = await import('react');
+  const row = await p.mount('components/Attachments.tsx'), gone = [];
+  const one = { id: 'a', name: 'lake.png', data: '' }, whole = { ...one, data: 'AA', src: 'data:image/png;base64,AA' }, kept = { ...whole, id: 'k' };
+  const items = (props) => row.draw({ files: [], pictures: [], arriving: [], onRemoveArriving: (i) => gone.push(i), onRemovePicture: () => {}, ...props }).all.filter((x) => x.props?.picture);
+  const [before] = items({ arriving: [one] }), [after] = items({ pictures: [whole] }), [draft] = items({ pictures: [kept] });
+  assert.equal(before.key, after.key, 'the same tile, so it shimmers on');
+  const drawn = (x) => { let tree; for (let i = 0; i < 2; i++) tree = render(() => x.type(x.props)); const [open] = tree.props.children; return { read: tree.props['data-read'], busy: open.props['aria-busy'], img: open.props.children || null }; };
+  for (const ends of ['onLoad', 'onError']) {
+    reset();
+    assert.deepEqual(drawn(before), { read: 'reading', busy: true, img: null });
+    const there = drawn(after);
+    assert.deepEqual([there.read, there.img.props.src], ['reading', whole.src]);
+    there.img.props[ends]();
+    assert.deepEqual([drawn(after).read, drawn(after).busy], ['read', undefined], ends);
+  }
+  reset();
+  const still = drawn(draft);
+  assert.deepEqual([still.read, still.busy, still.img.props.onLoad], [undefined, undefined, undefined]);
+});
+
+test("the working line's mark grows and fades in as recorded; with reduced motion the line neither shrinks nor fades as it goes", () => {
+  const at = { width: 1042 }, going = (prop, m) => value(prop, [el('working leaving')], { ...at, ...m });
+  const mark = recorded('ask-choice', (a) => a.timing.duration === 340);
+  assert.equal(value('animation', [el('working'), el('work-mark')], at), `mark-in 340ms ${mark.keyframes[0].easing}`);
+  assert.deepEqual([mark.keyframes[0].opacity, mark.keyframes[0].transform], ['0', 'scale(0.6)']);
+  assert.match(read('app/src/styles/transcript.css'), /@keyframes mark-in \{ from \{ opacity: 0; transform: scale\(0\.6\); \} \}/);
+  assert.equal(going('transform'), 'scale(0.92)', 'control');
+  assert.deepEqual([going('transform', { reduce: true }), going('transition', { reduce: true }), going('opacity', { reduce: true })], ['none', 'none', '0']);
 });

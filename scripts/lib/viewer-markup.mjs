@@ -41,7 +41,7 @@ export async function viewerMarkup({ check, precondition, ev, open, base, until,
         mark: mid(d?.querySelector('[aria-label="Mark up image"]')),
         canvas: r ? { x: r.x, y: r.y, w: r.width, h: r.height, natural: [canvas.width, canvas.height] } : null,
         done: d?.querySelector('.markup-tools') ? (() => { const b = [...d.querySelectorAll('.markup-tools button')].find((x) => x.textContent === 'Done'); return { at: mid(b), disabled: !!b?.disabled }; })() : null,
-        waiting: [...document.querySelectorAll('.convo > .composer-wrap .attach-pic')].map((x) => ({ name: x.getAttribute('aria-label'), src: x.querySelector('img')?.getAttribute('src') ?? null })),
+        waiting: [...document.querySelectorAll('.convo > .composer-wrap .attach-pic:not([data-read=reading])')].map((x) => ({ name: x.getAttribute('aria-label'), src: x.querySelector('img')?.getAttribute('src') ?? null })),
       };
     });
     await until(async () => (await seen()).loaded, 5000, 'the picture').catch(() => {});

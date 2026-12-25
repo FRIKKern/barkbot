@@ -5,7 +5,7 @@ export async function waitingRows({ check, precondition, ev, open, base, until, 
   stub.rows = [];
   await open(`${base}/`);
   await until(() => ev(() => !!document.querySelector('.composer-wrap input[type=file]')), 15000, 'the composer').catch(() => {});
-  const empty = await ev(() => document.querySelectorAll('.composer-attachments [role=listitem]').length === 0);
+  const empty = await ev(() => document.querySelectorAll('.composer-attachments [role=listitem]:not([data-read=reading])').length === 0);
   precondition('the composer has its file chooser and nothing waits in it', empty, { empty });
   if (!empty) return;
   const pick = (name) => ev((n) => {
@@ -17,7 +17,7 @@ export async function waitingRows({ check, precondition, ev, open, base, until, 
   }, name);
   const seen = () => ev(() => {
     const box = document.querySelector('.composer')?.getBoundingClientRect();
-    const cards = [...document.querySelectorAll('.composer-attachments [role=listitem]')].map((x) => { const r = x.getBoundingClientRect(); return { top: Math.round(r.top), left: r.left, right: r.right, bottom: r.bottom }; });
+    const cards = [...document.querySelectorAll('.composer-attachments [role=listitem]:not([data-read=reading])')].map((x) => { const r = x.getBoundingClientRect(); return { top: Math.round(r.top), left: r.left, right: r.right, bottom: r.bottom }; });
     return { box: box && { top: box.top, left: box.left, right: box.right, bottom: box.bottom }, cards };
   });
   // The box moves to its new height (app/src/components/boxMoves.ts): judged where it stops.

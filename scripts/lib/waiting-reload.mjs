@@ -9,8 +9,8 @@ export async function waitingReload({ check, precondition, ev, open, reload, bas
     bot: new URLSearchParams(location.search).get('bot'),
     header: document.querySelector('.convo-head [role=heading]')?.textContent.trim() ?? null,
     prompt: document.querySelector('.prompt')?.innerText.trim() ?? null,
-    chips: [...document.querySelectorAll('.composer-attachments [role=listitem]')].map((x) => x.getAttribute('aria-label')),
-    pic: document.querySelector('.composer-attachments .attach-pic img')?.naturalWidth ?? 0,
+    chips: [...document.querySelectorAll('.composer-attachments [role=listitem]:not([data-read=reading])')].map((x) => x.getAttribute('aria-label')),
+    pic: document.querySelector('.composer-attachments .attach-pic:not([data-read=reading]) img')?.naturalWidth ?? 0,
   }));
   // One file at a time through the box's own chooser, as a person's picks are.
   const pick = (f) => ev((f) => {

@@ -8,8 +8,8 @@ export async function dropZoneCount({ check, precondition, ev, open, base, until
   stub.rows = [];
   await open(`${base}/`);
   await until(() => ev(() => !!document.querySelector('.convo > .composer-wrap .composer') && !!document.querySelector('.convo [role=log]')), 15000, 'the composer and transcript').catch(() => {});
-  const waiting = () => ev(() => document.querySelectorAll('.convo > .composer-wrap .attach-pic, .convo > .composer-wrap .attach-file').length);
-  const empty = await ev(() => !!document.querySelector('.convo [role=log]') && document.querySelectorAll('.convo > .composer-wrap .attach-pic, .convo > .composer-wrap .attach-file').length === 0 && !document.querySelector('.drop-zone'));
+  const waiting = () => ev(() => document.querySelectorAll('.convo > .composer-wrap .attach-pic:not([data-read=reading]), .convo > .composer-wrap .attach-file').length);
+  const empty = await ev(() => !!document.querySelector('.convo [role=log]') && document.querySelectorAll('.convo > .composer-wrap .attach-pic:not([data-read=reading]), .convo > .composer-wrap .attach-file').length === 0 && !document.querySelector('.drop-zone'));
   precondition('the conversation shows its transcript, nothing waits in the composer and no drop outline shows', empty, { empty });
   if (!empty) return;
   // Two pictures dropped on the transcript wait in the composer: room for 2 more.

@@ -203,7 +203,7 @@
 .working.leaving { opacity: 0; transform: scale(0.92); transition: opacity 140ms cubic-bezier(0.22, 1, 0.36, 1), transform 140ms cubic-bezier(0.22, 1, 0.36, 1); }
 @keyframes row-in { from { opacity: 0; transform: scale(0.92); } }
 .work-mark { position: absolute; left: 12px; top: 7.5px; width: 20px; height: 20px; animation: mark-in 340ms cubic-bezier(0.34, 1.56, 0.64, 1); }
-@keyframes mark-in { from { transform: scale(0.6); } }
+@keyframes mark-in { from { opacity: 0; transform: scale(0.6); } }
 .work-squash, .work-tilt { display: block; width: 20px; height: 20px; }
 .work-tilt { background: var(--face); border-radius: 10%; }
 /* Our move list (traces/2026-11-08-mark.json): squash to a third and spring back, then lean left. */
@@ -282,6 +282,7 @@ body > .sr-only { position: fixed; top: 0; left: 0; }
 @media (prefers-reduced-motion: reduce) {
   .bubble, .working, .work-mark, .work-squash, .work-tilt, .work-label { animation: none !important; }
   .work-label { background: none; color: var(--ink-66); }
+  .working.leaving { transform: none; transition: none; }
 }
 
 /* Forced colours (Windows contrast themes) drop the bubbles' fills, so the two speakers run together,

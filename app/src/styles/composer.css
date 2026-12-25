@@ -57,6 +57,15 @@
 .attach-pic-open img { display: block; width: 100%; height: 100%; object-fit: cover; }
 .attach-pic-remove { position: absolute; top: 2px; right: 2px; width: 20px; height: 20px; display: grid; place-items: center; border-radius: 9999px; background-color: var(--ink); color: var(--bg); opacity: 0; }
 .attach-pic:hover .attach-pic-remove, .attach-pic-remove:focus-visible { opacity: 1; }
+/* A picture just added stands there at once and shimmers till it is read, then fades in (1.2.3, traces/2026-11-19-pictures-waiting.json:
+   1.4 s, ease-in-out, from 200% to -200%; 180 ms ease). Its colours were not recorded: ours. */
+.attach-pic[data-read='reading'] .attach-pic-open { position: relative; }
+.attach-pic[data-read='reading'] .attach-pic-open::before { content: ''; display: block; height: 100%; background: linear-gradient(90deg, var(--wash-04) 25%, var(--wash-10) 50%, var(--wash-04) 75%) 0 0 / 200% 100%; animation: pic-waits 1400ms linear infinite; }
+.attach-pic[data-read='reading'] img { position: absolute; inset: 0; opacity: 0; }
+.attach-pic[data-read='read'] img { animation: pic-in 180ms ease; }
+@keyframes pic-waits { from { background-position: 200% 0; animation-timing-function: ease-in-out; } to { background-position: -200% 0; } }
+@keyframes pic-in { from { opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .attach-pic[data-read='reading'] .attach-pic-open::before, .attach-pic[data-read='read'] img { animation: none; } }
 /* Its press takes 28 round (2 past the picture's corner, the next picture 8 away), not the 20 drawn: WCAG 2.5.8. */
 .attach-pic-remove::after { content: ''; position: absolute; inset: -4px; border-radius: 9999px; }
 /* A touch screen has no pointer to rest on a picture, so its remove button always shows there. */

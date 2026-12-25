@@ -103,10 +103,10 @@
    filters take three lines at 390 and four at 320, and the gaps are less. Nothing is smaller, and the order is the wide one's. */
 @media (max-width: 599.98px) {
   .connect-apps .ca-head { display: none; }
-  .connect-apps .ca-close { z-index: 2; }
+  .connect-apps .ca-close { z-index: 4; }
   .connect-apps .view-scroll { scroll-padding-top: 88px; } /* what the focus moves to stops under the title */
   .ca-body { padding-top: 0; padding-inline: 16px; }
-  .ca-title { --ground: var(--bg-raised); position: sticky; z-index: 1; top: 0; height: auto; margin: 0 -16px; padding: 18px 48px 14px 16px; background: var(--bg-raised); display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 2px 8px; }
+  .ca-title { --ground: var(--bg-raised); position: sticky; z-index: 3; /* over the open list of Bot templates (2) as it scrolls */ top: 0; height: auto; margin: 0 -16px; padding: 18px 48px 14px 16px; background: var(--bg-raised); display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 2px 8px; }
   .ca-plugins-wrap { position: static; margin: -2px 0 -2px -4px; }
   .ca-plugins { gap: 6px; padding-right: 4px; }
   .ca-tools { margin-top: 0; gap: 10px; }

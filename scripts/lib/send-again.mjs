@@ -57,7 +57,7 @@ export async function sendAgain({ check, precondition, ev, say, until, wait, stu
   };
 
   // A picture dropped on the transcript waits in the composer, then goes with "please".
-  const pic = await round('please', '.attach-pic', () => ev((b64) => {
+  const pic = await round('please', '.attach-pic:not([data-read=reading])', () => ev((b64) => {
     const dt = new DataTransfer();
     dt.items.add(new File([Uint8Array.from(atob(b64), (c) => c.charCodeAt(0))], 'dot.png', { type: 'image/png' }));
     document.querySelector('.convo [role=log]').dispatchEvent(new DragEvent('drop', { bubbles: true, cancelable: true, dataTransfer: dt }));

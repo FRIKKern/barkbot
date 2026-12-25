@@ -10,9 +10,10 @@ const code = (text) => text.replace(/\/\*[\s\S]*?\*\//g, ' ').replace(/(^|\s)\/\
 /** The lines that say the name, also where it is split over a line, by a hard space or by {' '}. */
 const says = (text) => code(text).match(/[^\n]*\bGrok(?:\s|\\u00a0|&nbsp;|\{' '\})+Bot\b[^\n]*/gi) ?? [];
 
-test('nowhere in the app does a person meet the name Grok Bot', () => {
+test('nowhere in the app, nor in the terminal demo, does a person meet the name Grok Bot', () => {
   const files = ['src', 'public'].flatMap((dir) => readdirSync(path('app', dir), { recursive: true }).filter((f) => /\.(tsx?|css|html|json|webmanifest|svg)$/.test(f)).map((f) => ['app', dir, f]));
-  assert.ok(files.length > 150 && files.some((f) => f[2].endsWith('SettingsPages.tsx')) && files.some((f) => f[2].endsWith('.webmanifest')), `${files.length} files`);
+  files.push(...readdirSync(path('tui')).filter((f) => f.endsWith('.ts')).map((f) => ['tui', f]));
+  assert.ok(files.length > 150 && files.some((f) => f.at(-1).endsWith('SettingsPages.tsx')) && files.some((f) => f.at(-1).endsWith('.webmanifest')) && files.some((f) => f.join('/') === 'tui/data.ts'), `${files.length} files`);
   assert.deepEqual(files.flatMap((f) => says(readFileSync(path(...f), 'utf8')).map((line) => `${f.join('/')}: ${line.trim()}`)), []);
 });
 

@@ -41,7 +41,7 @@ export async function narrowLines({ check, precondition, ev, open, base, page, k
     document.querySelector('.convo > .composer-wrap .composer').dispatchEvent(new DragEvent('drop', { bubbles: true, cancelable: true, dataTransfer: dt }));
   }, names);
   const take = async (withRed) => {
-    await until(() => ev(() => !!document.querySelector('.convo > .composer-wrap .attach-pic-remove')), 5000, 'the waiting picture').catch(() => {});
+    await until(() => ev(() => !!document.querySelector('.convo > .composer-wrap .attach-pic:not([data-read=reading]) .attach-pic-remove')), 5000, 'the waiting picture').catch(() => {});
     await ev(() => document.querySelector('.convo > .composer-wrap .attach-pic-remove')?.click());
     await until(async () => { const t = await two(); return !!t.undo && !!t.red === withRed; }, 3000, 'the line with Undo').catch(() => {}); await wait(150);
     return two();

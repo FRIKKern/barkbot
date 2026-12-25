@@ -269,6 +269,8 @@ test('Connect apps on a phone: the first app is met above the middle, the filter
   const title = at('.ca-title', 390);
   assert.deepEqual([title.position, title.top, title['--ground'], title.background], ['sticky', '0', 'var(--bg-raised)', 'var(--bg-raised)'], 'the title covers what scrolls under it');
   assert.ok(px(title.padding.split(' ')[1]) >= 46 && at('.connect-apps .ca-close', 390)['z-index'] > title['z-index'], 'and Close has its corner');
+  const list = at('.ca-templates-menu', 390)['z-index'];
+  assert.ok(+list > 0 && +title['z-index'] > +list, 'the open list of Bot templates lies over the apps, and goes under the title as it scrolls');
   // From 600 up as captured.
   assert.deepEqual([at('.ca-head', 720).height, at('.ca-body', 720).padding, at('.ca-title', 720).position, at('.ca-tools', 720).gap, at('.ca-cats', 720).gap], ['48px', '4px 32px 32px', 'relative', '12px', '8px']);
 });

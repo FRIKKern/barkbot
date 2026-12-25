@@ -7,11 +7,11 @@ export async function pictureShrink({ check, precondition, ev, open, base, until
   await open(`${base}/`);
   await until(() => stub.streams.length > 0, 30000, 'the conversation stream').catch(() => {});
   await until(() => ev(() => !!document.querySelector('.convo > .composer-wrap .composer') && !!document.querySelector('.convo [role=log]')), 15000, 'the composer and transcript').catch(() => {});
-  const ready = await ev(() => !!document.querySelector('.convo [role=log]') && document.querySelectorAll('.convo > .composer-wrap .attach-pic').length === 0);
+  const ready = await ev(() => !!document.querySelector('.convo [role=log]') && document.querySelectorAll('.convo > .composer-wrap .attach-pic:not([data-read=reading])').length === 0);
   precondition('the conversation shows its transcript and nothing waits in the composer', ready, { ready });
   if (!ready) return;
   const seen = () => ev(() => ({
-    waiting: [...document.querySelectorAll('.convo > .composer-wrap .attach-pic')].map((x) => x.getAttribute('aria-label')),
+    waiting: [...document.querySelectorAll('.convo > .composer-wrap .attach-pic:not([data-read=reading])')].map((x) => x.getAttribute('aria-label')),
     line: document.querySelector('.convo > .composer-wrap .composer-refused')?.textContent ?? null,
   }));
 
