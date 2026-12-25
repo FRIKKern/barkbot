@@ -1,5 +1,5 @@
 // Get mobile draws a real QR code of the page's own address (overlays/GetMobile.tsx, qr.ts): on the
-// live page, account menu > Get Grok Bot for mobile shows an SVG code whose modules (read back from
+// live page, account menu > Get BarkBot for mobile shows an SVG code whose modules (read back from
 // its path) hold three finder squares with their light separators, timing rows of alternating
 // modules, and format bits that are a valid BCH word at level M, written the same in both copies;
 // the line says 'Scan with your camera to open BarkBot'; Copy link writes location.origin and says
@@ -32,7 +32,7 @@ export async function mobileCode({ check, precondition, ev, open, base, until })
     document.querySelector('button[aria-label^="Open account menu"]')?.click();
   });
   await until(() => ev(() => !!document.querySelector('.overlay[data-overlay="account-menu"] [role=menuitem]')), 3000, 'the account menu').catch(() => {});
-  await ev(() => [...document.querySelectorAll('.overlay[data-overlay="account-menu"] [role=menuitem]')].find((r) => r.textContent.trim().startsWith('Get Grok Bot for mobile'))?.click());
+  await ev(() => [...document.querySelectorAll('.overlay[data-overlay="account-menu"] [role=menuitem]')].find((r) => r.textContent.trim().startsWith('Get BarkBot for mobile'))?.click());
   await until(async () => !!(await look())?.svg, 3000, 'the Get mobile code').catch(() => {});
   const got = await look();
   precondition('the live page opens Get mobile from the account menu', !!got, got);

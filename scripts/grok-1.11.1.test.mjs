@@ -96,6 +96,20 @@ test('an entry that is wrong, incomplete or not needed is refused', () => {
   assert.match(listProblems(later, [d]).join('\n'), /captured on GrokBot 1\.11\.1 itself/);
 });
 
+test('our own name stands in three places instead of Grok Bot: each keeps its check, by the new words, and the old words fail', () => {
+  const d = DIFFERENCES.find((x) => x.id === 'our-name'), list = as(['our-name']);
+  for (const [id, was, now] of [['account-menu', ['control:Get Grok Bot for mobile', 'span:Get Grok Bot for mobile'], ['control:Get BarkBot for mobile', 'span:Get BarkBot for mobile']], ['get-mobile', ['h2:Grok Bot on your phone'], ['h2:BarkBot on your phone']], ['settings-updates', ['h3:Grok Bot updates'], ['h3:BarkBot updates']]]) {
+    const s = get(id), before = run(s, s, none).map((c) => c.key), after = run(s, copy(onto(s, [d])), list);
+    assert.deepEqual([before.filter((k) => !after.some((c) => c.key === k)), after.map((c) => c.key).filter((k) => !before.includes(k))], [was, now], `${id}: these names, and nothing else`);
+    assert.deepEqual(reds(after), [], id);
+    assert.deepEqual(reds(run(s, copy(s), list)), now, `${id}: with the old words exactly these fail`);
+    assert.deepEqual(missingChecks(before, after.map((c) => c.key), s, list), [], `${id}: a record with the old names loses no check`);
+  }
+  assert.ok(d.edits.every(([, , , more]) => more.ours && /BarkBot/.test(more.text)));
+  const broken = structuredClone(d); delete broken.edits[0][3].text;
+  assert.match(listProblems(states, [broken]).join(), /say which look or words are ours/);
+});
+
 test('with nothing built, every state is judged exactly as before', () => {
   for (const s of states) {
     assert.equal(onto(s, done(none)), s);

@@ -4,7 +4,7 @@
 // Control: before a press there is no such line.
 // The page is the oracle scene /gate/oracle-settings-computer: the real Settings, on its Computer page.
 
-const DIALOG = '.overlay [role=dialog][aria-label="Grok Bot settings"]';
+const DIALOG = '.overlay [role=dialog][aria-label="BarkBot settings"]';
 
 export async function settingsComputerNotYet({ check, precondition, ev, open, base, until, wait }) {
   const look = () => ev((d) => {

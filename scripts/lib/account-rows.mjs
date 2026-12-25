@@ -17,7 +17,7 @@ export async function accountRows({ check, precondition, ev, open, base, until, 
         live: n.getAttribute('aria-live'),
         after: n.previousElementSibling?.getAttribute('role') === 'menuitem' ? n.previousElementSibling.textContent.trim() : null,
       })),
-      settings: !!document.querySelector('.overlay [role=dialog][aria-label="Grok Bot settings"]'),
+      settings: !!document.querySelector('.overlay [role=dialog][aria-label="BarkBot settings"]'),
     };
   }, MENU);
   const settle = async (want, what) => { await until(async () => want(await look()), 3000, what).catch(() => {}); await wait(100); return look(); };

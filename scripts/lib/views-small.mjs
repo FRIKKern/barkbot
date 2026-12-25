@@ -5,7 +5,7 @@
 // 900 x 666 and Create new Bot 524 tall, as captured (oracle-settings) and on 1.11.1 (film-newbot).
 // The pages are the oracle scenes /gate/oracle-settings, -connect-apps and -new-bot-dialog.
 const SCENES = {
-  settings: { path: 'oracle-settings', sel: '[role=dialog][aria-label="Grok Bot settings"]' },
+  settings: { path: 'oracle-settings', sel: '[role=dialog][aria-label="BarkBot settings"]' },
   apps: { path: 'oracle-connect-apps', sel: '[role=dialog][aria-label="Connect apps"]' },
   bot: { path: 'oracle-new-bot-dialog', sel: '[role=dialog][aria-labelledby="new-bot-title"]' },
 };

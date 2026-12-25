@@ -115,7 +115,7 @@ export async function overlayKeys({ check, precondition, ev, open, base, click, 
   check('Connect apps (keys trace): open puts focus on the dialog itself; Tab goes to Close dialog; Escape closes it and gives focus back to Connect apps',
     ca.open === 'dialog Connect apps (overlay)' && ca.tab === 'button Close dialog (overlay)' && ca.escape === 'button Connect apps' && ca.after === null, ca);
   check('Settings from the account menu (keys trace): open puts focus on the dialog itself; Tab goes to General; Escape closes it and gives focus back to what had it before the account menu opened, Connect apps (control: the account menu opened)',
-    st.before === 'button Connect apps' && st.menu === 'account-menu' && st.shown === 'settings' && st.open === 'dialog Grok Bot settings (overlay)' && st.tab === 'button General (overlay)' && st.escape === 'button Connect apps' && st.after === null, st);
+    st.before === 'button Connect apps' && st.menu === 'account-menu' && st.shown === 'settings' && st.open === 'dialog BarkBot settings (overlay)' && st.tab === 'button General (overlay)' && st.escape === 'button Connect apps' && st.after === null, st);
   // Outside clicks on the modals (the trace records one for each).
   await clickOn('button[aria-label^="Open account menu"]');
   await ev(() => [...document.querySelectorAll('.overlay [role=menuitem]')].find((r) => r.textContent.trim().startsWith('Settings'))?.setAttribute('data-test-settings', ''));
@@ -232,13 +232,13 @@ export async function overlayKeys({ check, precondition, ev, open, base, click, 
   check('Voice dialog (voice-picker trace): open focuses the checked voice, Helix; Escape (ours, untraced) closes it without choosing and gives focus back to the Voice button, still Helix (control: it read Helix and the dialog was up)',
     vd.was === 'Helix' && vd.shown === 'voice-picker' && vd.open === 'radio Helix (overlay)' && vd.escape === 'button Helix' && vd.after === null && vd.value === 'Helix', vd);
 
-  // Get mobile (account menu > Get Grok Bot for mobile, as Settings): the row opens the dialog (rev295:
+  // Get mobile (account menu > Get BarkBot for mobile, as Settings): the row opens the dialog (rev295:
   // it only closed the menu, so the dialog was reachable in a gate scene alone); Escape closes it and
   // gives focus back to the account menu's button, which had it when the menu opened.
   await fresh();
   await clickOn('button[aria-label^="Open account menu"]');
   const gmMenu = await shown();
-  await ev(() => [...document.querySelectorAll('.overlay [role=menuitem]')].find((r) => r.textContent.trim().startsWith('Get Grok Bot for mobile'))?.setAttribute('data-test-mobile', ''));
+  await ev(() => [...document.querySelectorAll('.overlay [role=menuitem]')].find((r) => r.textContent.trim().startsWith('Get BarkBot for mobile'))?.setAttribute('data-test-mobile', ''));
   const gmRow = await clickOn('.overlay [data-test-mobile]');
   const gm = { menu: gmMenu, row: gmRow, shown: await shown(), open: await focused() };
   await press('Escape'); gm.escape = await focused(); gm.after = await shown();

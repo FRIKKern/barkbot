@@ -285,7 +285,7 @@ export function listProblems(states, list = DIFFERENCES) {
           // Other widths keep the height and the size of all but the panel's own width.
           const same = s.viewport[0] === 1040 || d.column ? [0, 1, 2, 3] : [1, 3];
           if (same.some((i) => Math.abs(e.box[i] - x.was[i]) > 1)) say(`${x.key}: 1.3.0 says ${e.box} in ${id}, not ${x.was}`);
-          if ('ours' in x && (!x.look || !x.ours)) say(`${x.key}: say which look is ours, and why`);
+          if ('ours' in x && (!(x.look || x.text) || !x.ours)) say(`${x.key}: say which look or words are ours, and why`);
           for (const [k, v] of Object.entries(x.look || {})) if (e.style[k] === v) say(`${x.key}: ${id} already has that ${k}: no difference, remove it`);
         } else if (part === 'whole') {
           // A row half out of the window can be captured without its name.

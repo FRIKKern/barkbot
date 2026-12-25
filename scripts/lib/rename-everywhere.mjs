@@ -21,7 +21,7 @@ export async function renameEverywhere({ check, precondition, ev, open, live, un
     await ev(() => [...document.querySelectorAll('.overlay .set-tab')].find((b) => b.textContent.trim() === 'General')?.setAttribute('data-test-tab', 'General'));
     await clickOn('.overlay [data-test-tab="General"]');
     const read = () => ev(() => {
-      const d = document.querySelector('.overlay [role=dialog][aria-label="Grok Bot settings"]');
+      const d = document.querySelector('.overlay [role=dialog][aria-label="BarkBot settings"]');
       const group = [...(d?.querySelectorAll('.set-body section') ?? [])].find((s) => s.querySelector(':scope > .set-group-head h3')?.textContent.trim() === 'Bots in the rail');
       return {
         open: !!d,

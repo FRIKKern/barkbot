@@ -98,7 +98,7 @@ export async function cmdHints({ check, precondition, ev, open, base, wait, unti
 
   // With a dialog open ⌘ and a digit do nothing (Rail.tsx useCommandDigit), so no hint shows: ⌘
   // held, then ⌘, opens Settings with ⌘ still down, then ⌘ pressed again while Settings is open.
-  const settings = () => ev(() => !!document.querySelector('.overlay [role=dialog][aria-label="Grok Bot settings"]'));
+  const settings = () => ev(() => !!document.querySelector('.overlay [role=dialog][aria-label="BarkBot settings"]'));
   const comma = { key: ',', code: 'Comma', windowsVirtualKeyCode: 188, modifiers: 4 };
   await meta('down');
   const ctl = (await hints()).map((h) => h.text);

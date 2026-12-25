@@ -436,7 +436,7 @@ export function Settings({page, seen, computerName, computer, online, bots, pref
   return (
     <>
       <div className="scrim" />
-      <div role="dialog" tabIndex={-1} aria-modal="true" aria-label="Grok Bot settings" className="view settings">
+      <div role="dialog" tabIndex={-1} aria-modal="true" aria-label="BarkBot settings" className="view settings">
         <div className="set-wrap">
           <nav ref={nav} aria-label="Settings sections" className="set-nav" data-searching={(live && !!query.trim()) || undefined} onKeyDown={walk}>
             {/* A gate scene keeps the captured sidebar: the field is the live page's only. */}

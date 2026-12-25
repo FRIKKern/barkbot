@@ -249,7 +249,7 @@ function UpdatesPage({live}: PageProps) {
   const done = update === null || update === 'checking' ? null : update
   const again = done?.state === 'newer' || (done?.state === 'failed' && done.why === 'not-found') ? 'Reload' : done?.state === 'failed' && done.why === 'unauthorized' ? 'Sign in again' : null
   return (
-    <Group title="Grok Bot updates">
+    <Group title="BarkBot updates">
       <DescRow label="Automatic updates" desc={{width: 312.2}} says="Looks for a newer build when you come back to this tab">
         <Switch label="Automatic updates" />
       </DescRow>

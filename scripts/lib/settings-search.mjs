@@ -22,7 +22,7 @@ export async function settingsSearch({ check, precondition, ev, open, base, clic
     return !!at;
   };
   const read = () => ev((f) => {
-    const d = document.querySelector('.overlay [role=dialog][aria-label="Grok Bot settings"]');
+    const d = document.querySelector('.overlay [role=dialog][aria-label="BarkBot settings"]');
     const a = document.activeElement;
     return {
       open: !!d,

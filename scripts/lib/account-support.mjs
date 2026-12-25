@@ -24,7 +24,7 @@ export async function accountSupport({ check, precondition, ev, open, base, unti
       support: s ? { popup: s.getAttribute('aria-haspopup'), expanded: s.getAttribute('aria-expanded'), controls: s.getAttribute('aria-controls') } : null,
       sub: box ? { id: box.id, rows: [...box.querySelectorAll('[role=menuitem]')].map((r) => r.textContent.trim()) } : null,
       focus: f && f !== document.body ? `${f.getAttribute('role') ?? f.tagName.toLowerCase()} ${f.getAttribute('aria-label') ?? f.textContent.trim()}` : null,
-      settings: !!document.querySelector('.overlay [role=dialog][aria-label="Grok Bot settings"]'),
+      settings: !!document.querySelector('.overlay [role=dialog][aria-label="BarkBot settings"]'),
       opened: window.__opened ?? null,
     };
   }, [MENU, SUB]);

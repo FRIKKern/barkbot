@@ -11,7 +11,7 @@ export async function railHide({ check, precondition, ev, wait, until, page, sho
   const chord = async (k) => { await send('rawKeyDown', CMD, META); await send('rawKeyDown', k, META); await send('keyUp', k, META); await send('keyUp', CMD, 0); };
   const tiles = () => ev(() => [...document.querySelectorAll('.rail-list .rail-tile')].map((t) => t.getAttribute('aria-label').split(', ')[0]));
   const current = () => ev(() => document.querySelector('.rail [aria-current="page"]')?.getAttribute('aria-label') ?? null);
-  const settings = () => ev(() => !!document.querySelector('[role=dialog][aria-label="Grok Bot settings"]'));
+  const settings = () => ev(() => !!document.querySelector('[role=dialog][aria-label="BarkBot settings"]'));
   const switchOf = (name) => ev((n) => document.querySelector(`[role=dialog] [role=switch][aria-label="Show ${n} in rail"]`)?.getAttribute('aria-checked') ?? null, name);
   const flip = (name) => ev((n) => { const b = document.querySelector(`[role=dialog] [role=switch][aria-label="Show ${n} in rail"]`); b?.click(); return !!b; }, name);
   const openSettings = async () => {
