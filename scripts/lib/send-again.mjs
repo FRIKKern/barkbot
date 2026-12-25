@@ -66,7 +66,7 @@ export async function sendAgain({ check, precondition, ev, say, until, wait, stu
     pic.ok && typeof pic.first.attachments[0] === 'string', pic);
 
   // A text file picked on the chooser waits in the composer, then goes with "read it".
-  const note = await round('read it', '.attach-file', () => ev((x) => {
+  const note = await round('read it', '.attach-file:not([data-read=reading])', () => ev((x) => {
     const input = document.querySelector('.convo > .composer-wrap input[type=file]');
     const dt = new DataTransfer();
     dt.items.add(new File([x], 'note.txt', { type: 'text/plain' }));

@@ -9,7 +9,7 @@ export function useBoxMoves(box: RefObject<HTMLElement | null>, words: RefObject
   const [moves] = useState(boxMoves)
   const drawn = () => {
     placeWords(box.current, words.current)
-    if (on) moves(box.current)
+    if (on) moves(box.current, words.current)
   }
   useLayoutEffect(drawn)
   useLayoutEffect(() => {

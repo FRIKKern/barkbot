@@ -14,6 +14,9 @@ import {numberSame} from './fileNumbers'
 export type Picture = {id?: string; name: string; data: string; src?: string; ref?: string; of?: string}
 /** A text file or PDF waiting, by name and size, and its bytes as base64 for the send (a gate scene's has none). */
 export type WaitingFile = {id?: string; name: string; size: string; data?: string}
+/** One being read: it has its name, and a file its size, but no bytes yet. */
+export type Arriving = Picture | WaitingFile
+const isFile = (x: Arriving): x is WaitingFile => 'size' in x
 
 function Cross() {
   return (
@@ -57,16 +60,21 @@ function Waiting({picture: p, reading, onOpen, onRemove}: {picture: Picture; rea
 /** A waiting item just taken out, and where it was, so an Undo can put it back there. */
 export type Removed = {picture: Picture; at: number} | {file: WaitingFile; at: number}
 
-/** `arriving`: pictures being read now, after those that wait. */
-export function Attachments({pictures, arriving = [], files, onRemoveArriving, onRemovePicture, onRemoveFile, onUndoable}: {pictures: Picture[]; arriving?: Picture[]; files: WaitingFile[]; onRemoveArriving?: (i: number) => void; onRemovePicture: (i: number) => void; onRemoveFile: (i: number) => void; onUndoable?: (r: Removed) => void}) {
+/** `arriving`: pictures and files being read now. The pictures stand after those that wait; a file stands where it will when it is
+ *  read, before the one at `place` of those that wait. */
+export function Attachments({pictures, arriving = [], files, place, onRemoveArriving, onRemovePicture, onRemoveFile, onUndoable}: {pictures: Picture[]; arriving?: Arriving[]; files: WaitingFile[]; place?: (id?: string) => number; onRemoveArriving?: (i: number) => void; onRemovePicture: (i: number) => void; onRemoveFile: (i: number) => void; onUndoable?: (r: Removed) => void}) {
   // A press on a waiting picture opens the viewer on the waiting pictures at that one, from their
   // data URLs, by place; nothing is sent or removed, and closing gives focus back to the thumbnail.
   const view = useContext(OpenViewer)
   const open = (i: number, from: HTMLElement) =>
     view?.({ids: pictures.map((_, j) => String(j)), names: pictures.map((p) => p.name), at: i, picture: (id) => pictures[Number(id)]?.src ?? null, from, waiting: true})
+  // Every card in its order: what is read stands as it stood while it was (the same place, name and size), and only then opens.
+  const reading = arriving.filter(isFile), arrivingPictures = arriving.filter((x): x is Picture => !isFile(x))
+  const spot = reading.map((f) => place?.(f.id) ?? files.length)
+  const cards = [...files, null].flatMap((f, i) => [...reading.filter((_, j) => spot[j] === i).map((x) => ({file: x, at: arriving.indexOf(x), read: false})), ...(f ? [{file: f, at: i, read: true}] : [])])
   // Two waiting files of one name read numbered, as their cards will once sent (fileNumbers.ts);
   // the remove button and the open keep the name as picked.
-  const shown = numberSame(files)
+  const shown = numberSame(cards.map((c) => c.file))
   // A remove pressed from the keyboard (its button had focus) leaves the focus on the next waiting
   // item's remove button, the one before when it was the last, or in Prompt when none is left; a
   // pointer press never takes focus (mousedown is prevented), so Prompt keeps it.
@@ -91,10 +99,10 @@ export function Attachments({pictures, arriving = [], files, onRemoveArriving, o
   }
   return (
     <div className="composer-attachments" role="list" aria-label="Attachments" ref={row}>
-      {files.map((f, i) => (
-        <div className="attach-file" role="listitem" aria-label={shown[i].name} key={`f-${f.name}-${i}`}>
+      {cards.map(({file: f, at, read}, i) => (
+        <div className="attach-file" role="listitem" aria-label={shown[i].name} data-read={read ? undefined : 'reading'} key={`f-${f.name}-${i}`}>
           <section className="attach-file-box">
-            <button className="attach-file-open" aria-label={`Open ${shown[i].name}`} onMouseDown={(e) => e.preventDefault()} onClick={() => f.data && openWaiting(f.name, f.data)}>
+            <button className="attach-file-open" aria-label={`Open ${shown[i].name}`} aria-busy={!read || undefined} onMouseDown={(e) => e.preventDefault()} onClick={() => f.data && openWaiting(f.name, f.data)}>
               <PageMark />
               <span className="file-text">
                 <FileName name={shown[i].name} />
@@ -102,7 +110,7 @@ export function Attachments({pictures, arriving = [], files, onRemoveArriving, o
               </span>
             </button>
             <div className="attach-file-actions">
-              <button className="attach-file-remove" aria-label={`Remove ${f.name}`} onMouseDown={(e) => e.preventDefault()} onClick={(e) => remove(e, () => onRemoveFile(i), {file: f, at: i})}>
+              <button className="attach-file-remove" aria-label={`Remove ${f.name}`} onMouseDown={(e) => e.preventDefault()} onClick={(e) => (read ? remove(e, () => onRemoveFile(at), {file: f, at}) : remove(e, () => onRemoveArriving?.(at)))}>
                 <span className="attach-file-x">
                   <svg className="icon" viewBox="0 0 16 16" width="16" height="16" aria-hidden="true">
                     <path d="M4 4l8 8M12 4l-8 8" />
@@ -114,8 +122,8 @@ export function Attachments({pictures, arriving = [], files, onRemoveArriving, o
         </div>
       ))}
       {/* One row of both, so that a picture keeps its place, and its shimmer, as it is read. */}
-      {[...pictures, ...arriving].map((p, i) => i >= pictures.length ? (
-        <Waiting key={`p-${p.id ?? p.name}-${i}`} picture={p} reading onRemove={(e) => remove(e, () => onRemoveArriving?.(i - pictures.length))} />
+      {[...pictures, ...arrivingPictures].map((p, i) => i >= pictures.length ? (
+        <Waiting key={`p-${p.id ?? p.name}-${i}`} picture={p} reading onRemove={(e) => remove(e, () => onRemoveArriving?.(arriving.indexOf(p)))} />
       ) : (
         <Waiting key={`p-${p.id ?? p.name}-${i}`} picture={p} onOpen={view && p.src ? (e) => open(i, e.currentTarget) : undefined} onRemove={(e) => remove(e, () => onRemovePicture(i), {picture: p, at: i})} />
       ))}

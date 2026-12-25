@@ -89,6 +89,9 @@
    name, up to the whole row, before the name is shortened. */
 @media (max-width: 791.98px) { .attach-file { width: fit-content; min-width: calc((100% - 8px) / 2); max-width: 100%; } }
 .attach-file-box { --ground: rgb(37 37 37); height: 56px; padding: 0 8px; display: flex; align-items: center; gap: 8px; border-radius: 10px; background-color: rgb(37, 37, 37); box-shadow: rgba(245, 245, 245, 0.12) 0 0 0 0.5px, rgba(245, 245, 245, 0) 0 1px 4px 0, rgba(245, 245, 245, 0) 0 6px 12px 0; }
+/* While it is read a picture's shimmer lies on the card, under its mark and words, and nothing else of it changes as it goes. */
+.attach-file[data-read='reading'] .attach-file-box { background-image: linear-gradient(90deg, var(--wash-04) 25%, var(--wash-10) 50%, var(--wash-04) 75%); background-size: 200% 100%; animation: pic-waits 1400ms linear infinite; }
+@media (prefers-reduced-motion: reduce) { .attach-file[data-read='reading'] .attach-file-box { animation: none; } }
 /* The file's mark and name are the button that opens it; it keeps the card's look, a ring on focus only. */
 .attach-file-open { flex: 1; min-width: 0; height: 40px; display: flex; align-items: center; gap: 8px; text-align: start; border-radius: 8px; }
 .attach-file-open:focus-visible { outline: 2px solid var(--ink-66); outline-offset: 2px; }
@@ -113,8 +116,8 @@
 .prompt { flex: 1; min-width: 0; max-height: calc(40vh - 16px); overflow-y: auto; overscroll-behavior: contain; outline: none; font-size: calc(var(--text) - 1px); line-height: calc(var(--text) + 5px); letter-spacing: 0.14px; margin-left: 0; }
 /* The placeholder says whom you write to, or that a question can be answered here: words, so 4.5:1 on
    the box (the oracle's 40% ink reads 3.6:1 dark, 2.6:1 light). 54% reads 5.3:1 on rgb 31; Light's
-   own match is in light.css. Parity check: WCAG 1.4.3. */
-.prompt:empty::before { content: attr(data-placeholder); color: var(--ink-54); pointer-events: none; }
+   own match is in light.css. Parity check: WCAG 1.4.3. A bot's name too long for the room ends in three dots: one line, always. */
+.prompt:empty::before { content: attr(data-placeholder); display: block; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; color: var(--ink-54); pointer-events: none; }
 
 
 /* Hover (oracle-hover-composer-actions, -start-voice-input, -start-voice-chat). */

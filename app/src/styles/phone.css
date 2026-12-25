@@ -26,9 +26,14 @@
 @media (max-width: 599.98px) { .details-edge:not(:hover, :active, :focus-visible)::after { background: transparent; } }
 /* Nor is there a Command+F on a tablet held upright, where the panel lies over the conversation too: the same button, at the same place. */
 @media (max-width: 791.98px) and (hover: none) { .close.convo-find { display: grid; right: auto; left: 56px; } }
+/* Where the panel would be narrower than its three buttons need (the gear, Find and Close: 36 each, 8 apart, 12 from its edges), it keeps
+   that much and the conversation gives way, 364 wide at least. */
+@media (min-width: 600px) and (max-width: 659.98px) and (hover: none) { .app { --panel: 148px; } }
 /* On a touch screen the letters a person writes are at least 16: under that iPhone's Safari can zoom the page in as a field is pressed.
    Each field keeps its height and its line's. (The Bot name is 17 everywhere.) */
 @media (pointer: coarse) {
   .prompt { font-size: max(16px, var(--text) - 1px); }
   .find-field, .lib-search-field, .new-bot-name, .bot-page-line, .switcher-field, .set-search input, .ca-search input { font-size: 16px; }
 }
+/* On the smallest phones "Search across apps and skills" in letters of 16 needs the glass's room too: the words say what it is. */
+@media (max-width: 343.98px) and (pointer: coarse) { .ca-search > .icon { display: none; } }

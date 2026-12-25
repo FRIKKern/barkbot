@@ -6,7 +6,7 @@ import {useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type
 import {Keys, Tooltip, useHover} from './tips'
 import {useBoxMoves} from './useBoxMoves'
 import {caretInSight} from './caretInSight'
-import {Attachments, type Picture, type Removed, type WaitingFile} from './Attachments'
+import {Attachments, type Arriving, type Picture, type Removed, type WaitingFile} from './Attachments'
 import {DropZone} from './DropZone'
 import {fileSize} from '../chat/useConversation'
 import {shrink} from '../chat/shrink'
@@ -119,8 +119,16 @@ const draws = (src: string) =>
     img.onerror = () => ok(false)
     img.src = src
   })
-/** Is it shown while it is read? A picture is, unless it is refused before that. */
-const shownRead = (f: File) => f.size > 0 && (f.type === 'image/svg+xml' || (PICTURE_TYPES.includes(f.type) && (f.size <= MAX_BYTES || f.type !== 'image/gif')))
+/** Is it shown while it is read? A picture or a file is, unless it is refused before that. */
+const pictureRead = (f: File) => f.size > 0 && (f.type === 'image/svg+xml' || (PICTURE_TYPES.includes(f.type) && (f.size <= MAX_BYTES || f.type !== 'image/gif')))
+const fileRead = (f: File) => f.size > 0 && f.size <= MAX_BYTES && !f.type.startsWith('image/') && (FILE_TYPES.test(f.type) || isTextName(f.name)) && sendableName(f.name)
+/** What stands in the box for it till then. */
+const placeOf = (f: File): Arriving | null => (pictureRead(f) ? {id: newId(), name: f.name, data: ''} : fileRead(f) ? {id: newId(), name: f.name, size: fileSize(f.size), data: ''} : null)
+/** Where a file goes among those that wait: before the first that was added after it and read sooner, else last. `order`: the files' ids as they were added. */
+const placeIn = (now: WaitingFile[], id: string | undefined, order: string[]) => {
+  const n = order.indexOf(id ?? ''), at = n < 0 ? -1 : now.findIndex((x) => order.indexOf(x.id ?? '') > n)
+  return at < 0 ? now.length : at
+}
 
 /** What the empty box says: while the bot waits on a question, where that is answered; else whom you write to. Not the oracle's
  *  words, on purpose: "Type your answer, or talk about something else" (1.0.3) is not true here, as Barkpark takes only an offered
@@ -233,13 +241,14 @@ export function Composer({placeholder, onSend, disabled, waits, wordsOnly, lost,
   // How many wait in the box: as last drawn, plus any read that landed since (add counts it at once).
   const held = useRef(0)
   held.current = pictures.length + files.length
-  // Pictures being read: shown at once, but not in the message yet (`held` counts none of them, no draft has them).
-  const [arriving, drawArriving] = useState<Picture[]>([])
-  const stillRead = useRef<Picture[]>([])
-  const setArriving = (next: Picture[]) => drawArriving((stillRead.current = next))
+  // Pictures and files being read: shown at once, but not in the message yet (`held` counts none of them, no draft has them).
+  const [arriving, drawArriving] = useState<Arriving[]>([])
+  const stillRead = useRef<Arriving[]>([])
+  const setArriving = (next: Arriving[]) => drawArriving((stillRead.current = next))
+  const order = useRef<string[]>([]) // the files, by id, as they were added: one stands in the same spot before and after it is read
   // One of them taken out by its person: its read is waited for no more (take), however long it goes on.
-  const letGo = useRef(new WeakMap<Picture, () => void>())
-  const takeOut = (gone: Picture) => {
+  const letGo = useRef(new WeakMap<Arriving, () => void>())
+  const takeOut = (gone: Arriving) => {
     setArriving(stillRead.current.filter((x) => x !== gone))
     letGo.current.get(gone)?.()
   }
@@ -609,8 +618,12 @@ export function Composer({placeholder, onSend, disabled, waits, wordsOnly, lost,
     if (!reading.current) unsay()
     setReads(++reading.current)
     let room = MAX_ATTACHMENTS - held.current - stillRead.current.length
-    const tiles = picked.map((f): Picture | null => (shownRead(f) && room-- > 0 ? {id: newId(), name: f.name, data: ''} : null))
-    if (tiles.some(Boolean)) setArriving([...stillRead.current, ...tiles.filter((x) => x !== null)])
+    const tiles = picked.map((f) => {
+      const its = room > 0 ? placeOf(f) : null
+      if (its) room--
+      return its
+    })
+    shows(tiles)
     let lastOut = false
     try {
       lastOut = await take(picked, tiles, pasted)
@@ -621,8 +634,13 @@ export function Composer({placeholder, onSend, disabled, waits, wordsOnly, lost,
       if (lastOut && !reading.current) setSendAfterReads(null)
     }
   }
-  /** Answers whether the last of them it waited for was taken out while it was read. */
-  const take = async (picked: File[], tiles: (Picture | null)[], pasted = false) => {
+  const shows = (tiles: (Arriving | null)[]) => {
+    const some = tiles.filter((x) => x !== null)
+    order.current.push(...some.flatMap((x) => ('size' in x && x.id) || []))
+    if (some.length) setArriving([...stillRead.current, ...some])
+  }
+  /** Answers whether one was taken out while it was waited for, and none has landed since: one refused is nothing to send for. */
+  const take = async (picked: File[], tiles: (Arriving | null)[], pasted = false) => {
     // Each file is added when it is read, to what the box holds then, never to a copy taken before
     // (that would put back a picture that went meanwhile: task-9b801b838c6f4078). The four-at-most
     // limit is counted then too, so two reads at once cannot make five.
@@ -652,19 +670,20 @@ export function Composer({placeholder, onSend, disabled, waits, wordsOnly, lost,
       const now = noteOf(refusals.current) || null
       setNote((line) => (line === was ? now : line))
     }
-    // Each place in the box goes in the same drawing as its picture comes, or as why it did not. Taken out meanwhile by its
-    // person, a picture is neither added nor spoken of.
-    let tile: Picture | null = null
+    // Each place in the box goes in the same drawing as its picture or file comes, or as why it did not. Taken out meanwhile by its
+    // person, it is neither added nor spoken of.
+    let tile: Arriving | null = null
     const done = () => { if (tile) setArriving(stillRead.current.filter((x) => x !== tile)) }
     const out = () => !!tile && !stillRead.current.includes(tile)
     let lastOut = false
     for (let [i, f] of picked.entries()) {
       done()
+      // One there was no room to show as it was picked, and there is now, is shown from here on.
+      if (!tiles[i] && held.current + stillRead.current.length < MAX_ATTACHMENTS) shows([(tiles[i] = placeOf(f))])
       tile = tiles[i]
       if (out()) continue
       of = f
-      lastOut = false
-      // Nothing here is waited for longer than the picture is there: `null` then.
+      // Nothing here is waited for longer than its place is there: `null` then.
       const its = tile, taken = its && new Promise<null>((ok) => letGo.current.set(its, () => ok(null)))
       const unlessOut = <T,>(work: Promise<T>) => (taken ? Promise.race([work, taken]) : work)
       // An SVG waits as a PNG drawing of it (chat/svg-picture.ts); one that cannot be drawn is refused below.
@@ -674,7 +693,10 @@ export function Composer({placeholder, onSend, disabled, waits, wordsOnly, lost,
       // A PNG, JPEG or WebP over 3 MB is redrawn smaller to fit; a GIF, or one that cannot be drawn, is still refused.
       const smaller = picture && f.size > MAX_BYTES ? await unlessOut(shrink(f, MAX_BYTES)) : null
       if (smaller) f = smaller
-      if ((lastOut = out())) continue
+      if (out()) {
+        lastOut = true
+        continue
+      }
       if (!picture && f.type.startsWith('image/')) refuse('picture', f.name)
       else if (!picture && !FILE_TYPES.test(f.type) && !isTextName(f.name)) refuse('kind', f.name)
       else if (f.size > MAX_BYTES) refuse('big', f.name)
@@ -687,17 +709,22 @@ export function Composer({placeholder, onSend, disabled, waits, wordsOnly, lost,
         let data = '', long = ''
         try {
           data = (await unlessOut(base64(f))) ?? ''
-          if (pasted) long = await f.text()
+          if (pasted) long = (await unlessOut(f.text())) ?? ''
           if (picture && !out() && (await unlessOut(draws(`data:${f.type};base64,${data}`))) === false) throw new Error('not a picture that can be drawn')
         } catch {
-          if (!(lastOut = out())) refuse('unread', f.name)
+          if (out()) lastOut = true
+          else refuse('unread', f.name)
           continue
         }
-        if ((lastOut = out())) continue
+        if (out()) {
+          lastOut = true
+          continue
+        }
         if (full()) {
           refuse('four', f.name, true)
           continue
         }
+        lastOut = false
         held.current++ // counted now: another read landing before the box is drawn again sees it
         // The line may ask for it, as one that was not kept: it is here now.
         const asks = addedAgain(saying.current, f.name)
@@ -710,10 +737,14 @@ export function Composer({placeholder, onSend, disabled, waits, wordsOnly, lost,
           holds({pictures: [...p, one]})
           setPictures((now) => [...now, one])
         } else {
-          const file: WaitingFile = {id: newId(), name: f.name, size: fileSize(f.size), data}
+          const file: WaitingFile = {id: tile?.id ?? newId(), name: f.name, size: fileSize(f.size), data}
+          const put = (now: WaitingFile[]) => {
+            const at = placeIn(now, file.id, order.current)
+            return [...now.slice(0, at), file, ...now.slice(at)]
+          }
           if (long) pastedWords.set(file, bare(long))
-          holds({files: [...fs, file]})
-          setFiles((now) => [...now, file])
+          holds({files: put(fs)})
+          setFiles(put)
         }
         landed()
         if (smaller) refuse('smaller', f.name)
@@ -1149,7 +1180,7 @@ export function Composer({placeholder, onSend, disabled, waits, wordsOnly, lost,
           if (dropped.length) { e.preventDefault(); void add(dropped) }
         }}
       >
-        {waiting && <Attachments pictures={pictures} arriving={arriving} files={files} onRemoveArriving={(i) => takeOut(arriving[i])} onRemovePicture={(i) => setPictures((all) => all.filter((_, j) => j !== i))} onRemoveFile={(i) => setFiles((all) => all.filter((_, j) => j !== i))} onUndoable={undoable} />}
+        {waiting && <Attachments pictures={pictures} arriving={arriving} files={files} place={(id) => placeIn(files, id, order.current)} onRemoveArriving={(i) => takeOut(arriving[i])} onRemovePicture={(i) => setPictures((all) => all.filter((_, j) => j !== i))} onRemoveFile={(i) => setFiles((all) => all.filter((_, j) => j !== i))} onUndoable={undoable} />}
         <Round label="Composer actions" area="act" popup="menu">
           <Icon d="M8 2v12M2 8h12" />
         </Round>

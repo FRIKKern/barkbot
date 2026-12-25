@@ -75,6 +75,30 @@ test('Prompt\'s placeholder reads at 4.5:1 on the box it is drawn in, in Dark an
   }
 });
 
+test("a bot's name too long for the empty box ends in three dots on its one line", () => {
+  const says = (prop) => value('.prompt:empty::before', prop, DARK);
+  assert.deepEqual(['content', 'display', 'overflow', 'white-space', 'text-overflow'].map(says), ['attr(data-placeholder)', 'block', 'hidden', 'nowrap', 'ellipsis']);
+});
+
+test("the words on a file's card read at 4.5:1 also where its shimmer is brightest", () => {
+  for (const [name, theme] of THEMES) {
+    const card = over(colour(theme['--wash-10'], theme), colour(value('.attach-file-box', 'background-color', theme), theme));
+    for (const ink of ['--ink', '--ink-66']) { const r = ratio(over(colour(theme[ink], theme), card), card); assert.ok(r >= 4.5, `${name}: ${ink} reads ${r.toFixed(2)}:1`); }
+  }
+});
+
+test("on a touch screen the pencil on the bot's picture always shows, on a round of its own, and the picture is never darkened; with a pointer nothing changes", () => {
+  const all = (media) => rules(css('details.css'), media), of = (list, s) => Object.assign({}, ...list.filter(([x]) => x.split(/,\s*(?![^(]*\))/).includes(s)).map(([, d]) => d)), mouse = all(), finger = all(touch);
+  assert.equal(of(mouse, '.who-pencil .icon').opacity, '0'); assert.equal(of(mouse, '.who-pencil').background, undefined);
+  assert.equal(of(mouse, '.who-face:hover > :is(.face, .face-looks)').opacity, '0.2', 'the pointer darkens it still');
+  assert.equal(of(finger, '.who-pencil .icon').opacity, '1');
+  const p = of(finger, '.who-pencil'), [left, top, width] = [p.left, p.top, p.width].map(parseFloat);
+  assert.ok(left + width <= 64 && top + width <= 64 && left > 32 && top > 32, `at the lower corner, inside the press of 64: ${left}, ${top}`);
+  assert.equal(finger.at(-1) && of(finger, '.who-face:is(:hover, [data-editing]) > :is(.face, .face-looks)').opacity, '1');
+  const at = (s) => finger.findIndex(([x]) => x.startsWith(s)); assert.ok(at('.who-face:is(:hover, [data-editing]) >') > at('.who-face:hover >'), 'as heavy as what darkens it, and after it');
+  for (const [name, theme] of THEMES) { const round = colour(p.background, theme), r = ratio(over(colour(p.color, theme), round), round); assert.ok(r >= 3, `${name}: the pencil reads ${r.toFixed(2)}:1`); }
+});
+
 test('a waiting picture\'s remove button shows on a touch screen, and only on hover with a pointer', () => {
   // With a pointer it shows on hover or keyboard focus, as the oracle's does.
   assert.equal(value('.attach-pic-remove', 'opacity', DARK), '0');
@@ -219,6 +243,9 @@ test('a phone, which has no Command+F, opens Find from the panel: beside the gea
   assert.match(css('phone.css'), /@media \(max-width: 791\.98px\) and \(hover: none\) \{ \.close\.convo-find/, 'only where the panel lies over the conversation, and with nothing to hover with');
   assert.deepEqual([320, 390, 599].map((w) => [at(w).display, at(w).left, at(w).right]), Array(3).fill(['grid', block(css('library.css'), '.close.lib-search').left, 'auto']));
   assert.ok(rules(css('phone.css')).some(([s, d]) => s.split(', ').includes('.close.convo-find') && d.display === 'none'), 'from 600 up it is not drawn');
+  // Between 600 and 792 the panel has what the rail (88) and the conversation (424) leave, and on a touch screen never less than the gear, Find and Close need.
+  const panel = (w) => { const set = rules(css('phone.css'), (m) => /hover: none/.test(m) && w >= parseFloat(/min-width: ([\d.]+)px/.exec(m)?.[1] ?? '0') && w <= parseFloat(/max-width: ([\d.]+)px/.exec(m)?.[1] ?? 'Infinity')).filter(([s, d]) => s === '.app' && d['--panel']).at(-1)?.[1]['--panel']; return set ? parseFloat(set) : w - 88 - 424; };
+  for (const w of [600, 620, 651, 659, 660, 720, 791]) assert.ok(panel(w) - 12 - 36 >= parseFloat(touch.left) + 36 + 8, `${w}: the panel is ${panel(w)} wide, and Find lies under Close`);
   const tsx = readFileSync(new URL('../app/src/components/Details.tsx', import.meta.url), 'utf8');
   assert.match(tsx, /className="close convo-find"\s+aria-label="Find in conversation"\s+onClick=\{\(\) => \{\s+onClose\?\.\(\)\s+window\.dispatchEvent\(new Event\(FIND_EVENT\)\)/, 'the sheet goes first');
 });
@@ -302,6 +329,10 @@ test('Connect apps on a phone: the search has the row to itself and its words ar
   assert.deepEqual([at('.ca-search', 720).flex, at('.ca-search-row', 720).height, at('.ca-search', 390).height, at('.ca-templates', 390).height], ['1', '32px', '32px', '32px'], 'as captured from 600 up');
   // "Search across apps and skills" is 200.5 in our font; 41 goes to the edges, the glass and what is round them.
   for (const w of [320, 360, 390]) { const side = parseFloat(at('.ca-body', w)['padding-inline'] ?? '32'); assert.ok(w - 34 - 2 * side - 41 >= 200.5, `${w}: ${w - 75 - 2 * side}`); }
+  // On a touch screen the letters are 16, and the words 229; the glass and what parts it from them are 20.
+  const glass = (w) => rules(css('phone.css'), (m) => /pointer: coarse/.test(m) && w <= parseFloat(/max-width: ([\d.]+)px/.exec(m)?.[1] ?? 'Infinity')).find(([s]) => s === '.ca-search > .icon')?.[1].display !== 'none';
+  for (const w of [320, 335, 344, 360, 390]) { const room = w - 34 - 2 * parseFloat(at('.ca-body', w)['padding-inline']) - (glass(w) ? 41 : 21); assert.ok(room >= 229, `${w}, touch: ${room}`); }
+  assert.ok(glass(360), 'where there is room the glass stays');
   assert.deepEqual([at('.ca-plugins-wrap', 390).position, at('.ca-title', 390)['flex-wrap'], at('.ca-title', 390).height], ['static', 'wrap', 'auto']);
   assert.equal(at('.ca-plugins-wrap', 720).position, 'absolute');
   assert.equal(at('.ca-templates-menu', 320)['max-width'], '100%', 'the list of templates stays in the window');

@@ -329,15 +329,44 @@ test("the message box is asked at every drawing, and moves; the picture viewer's
   // The words are put in their place first, and the box moves once, to the height it has then; the viewer's words are placed too.
   for (const wordsOnly of [false, true]) {
     (await import('react')).reset(); Object.assign(box, { runs: [], heard: [], dataset: {}, classList: { contains: () => false } });
-    const words = { firstChild: {}, textContent: 'two lines', scrollHeight: 20, contains: () => false };
+    const words = { firstChild: {}, textContent: 'two lines', scrollHeight: 20, contains: () => false, getBoundingClientRect: () => ({ top: 10.5 - box.tall, bottom: -45.5 }) };
     Object.defineProperty(box, 'tall', { configurable: true, get: () => ('over' in box.dataset ? 96 : words.scrollHeight + 24) });
-    globalThis.getComputedStyle = (e) => (e === words ? { lineHeight: '20px' } : { borderTopLeftRadius: box.corner });
+    globalThis.getComputedStyle = (e) => (e === words ? { lineHeight: '20px' } : { borderTopLeftRadius: box.corner, paddingTop: '10px', borderTopWidth: '0.5px' });
+    const plain = box.getBoundingClientRect; box.getBoundingClientRect = () => ({ ...plain(), bottom: 0 });
     const d = await p.mount('components/Composer.tsx'), all = d.draw({ ...at, wordsOnly }).all;
     all.find((x) => x.props?.className === 'composer').props.ref.current = box; all.find((x) => x.props?.className === 'prompt').props.ref.current = words;
     d.draw({ historyKey: 'b' }); d.draw(); pass(2000);
-    words.scrollHeight = 40; d.draw();
-    assert.deepEqual(['over' in box.dataset, heights()], [true, wordsOnly ? [] : [['44px', '96px']]]);
+    words.scrollHeight = 40; box.shown = 76; d.draw();
+    assert.deepEqual(['over' in box.dataset, heights()], [true, wordsOnly ? [] : [['76px', '96px']]], 'from where its last line is in sight');
+    box.getBoundingClientRect = plain;
   }
+});
+
+// The box's foot at 0; its words' last line `up` over it, the caret's own top `caret` over it, and 10.5 is left over a line.
+test('words that go over the buttons, or up as a file is added, are in sight in every frame: the box grows from no less than its last line and the caret need', (t) => {
+  const { box, pass, heights } = stand(t), moves = boxMoves(), plain = box.getBoundingClientRect, was = globalThis.getSelection;
+  let up = 0, high = 0, caret = null;
+  const words = { firstChild: {}, contains: () => true, getBoundingClientRect: () => ({ bottom: 20 - up, top: -high }) };
+  box.getBoundingClientRect = () => ({ ...plain(), bottom: 0 });
+  globalThis.getComputedStyle = (e) => (e === words ? { lineHeight: '20px' } : { borderTopLeftRadius: box.corner, paddingTop: '10px', borderTopWidth: '0.5px' });
+  globalThis.getSelection = () => (caret === null ? null : { focusNode: { nodeType: 3 }, focusOffset: 0 });
+  globalThis.document = { createRange: () => ({ setStart() {}, collapse() {}, getBoundingClientRect: () => ({ top: -caret, bottom: 16 - caret, height: 16 }) }) };
+  t.after(() => { delete globalThis.document; if (was) globalThis.getSelection = was; else delete globalThis.getSelection; });
+  const to = (tall, last, first = last, at = last - 2) => { Object.assign(box, { tall, runs: [] }); [up, high, caret] = [last, first, at]; moves(box, words); const all = heights(); box.runs.forEach((a) => { a.playState = 'finished'; }); return all; };
+  to(44, 32); pass(2000);
+  assert.deepEqual(to(76, 65.5), [], 'one line, now over the buttons: it is there at once');
+  assert.deepEqual(to(44, 32), [['76px', '44px']], 'and back beside them, where they are in sight all the way');
+  assert.deepEqual(to(96, 65.5, 85.5), [['76px', '96px']], 'two lines');
+  assert.deepEqual(to(116, 65.5, 105.5), [['96px', '116px']], 'one more line, as before');
+  to(44, 32); assert.deepEqual(to(304, 65.5, 293.5), [['76px', '304px']], 'thirty lines pasted');
+  to(44, 32); assert.deepEqual(to(304, 65.5, 293.5, 193.5), [['204px', '304px']], 'the caret higher up than the last line');
+  to(44, 32); assert.deepEqual(to(136, 65.5), [['76px', '136px']], 'a file added beside words');
+  assert.deepEqual(to(44, 32), [['136px', '44px']], 'and taken out');
+  words.firstChild = null; assert.deepEqual(to(136, 65.5), [['44px', '136px']], 'control: no words, as recorded');
+  // A letter on the way, in a box that is not yet high enough for it.
+  box.tall = 44; box.runs = []; moves(box, words); box.runs.forEach((a) => { a.playState = 'finished'; }); box.runs = [];
+  box.tall = 136; moves(box, words); box.shown = 50; words.firstChild = {}; moves(box, words);
+  assert.deepEqual(heights(), [['44px', '136px'], ['76px', '136px']]);
 });
 
 test('an answered question closes from the open card to the answered one, 178 to 96, as recorded', async (t) => {
@@ -392,6 +421,24 @@ test('the tile shimmers until its picture can be seen, however that ends; one fr
   reset();
   const still = drawn(draft);
   assert.deepEqual([still.read, still.busy, still.img.props.onLoad], [undefined, undefined, undefined]);
+});
+
+test("a file's card shimmers as a picture's place while it is read, stands with reduced motion, and is the same card in the same spot when it is read", async (t) => {
+  const css = read('app/src/styles/composer.css'), at = { width: 1042 }, card = (reading) => [el('attach-file', reading ? { 'data-read': 'reading' } : {}), el('attach-file-box')];
+  const [, tile] = /reading'\] \.attach-pic-open::before \{[^}]*(linear-gradient\([^;]*\)) 0 0/.exec(css), moves = `pic-waits ${waits.timing.duration}ms ${waits.timing.easing} infinite`;
+  assert.deepEqual([value('background-image', card(true), at), value('animation', card(true), at)], [tile, moves]);
+  assert.equal(value('animation', card(true), { ...at, reduce: true }), 'none');
+  assert.deepEqual([value('background-image', card(false), at), value('animation', card(false), at)], [null, null], 'control: one that is read');
+  const p = await pages(t, { numberSame: (all) => all.map((x, i) => (all.filter((y) => y.name === x.name).length > 1 ? { ...x, name: `${x.name} (${i + 1})` } : x)) }), row = await p.mount('components/Attachments.tsx'), did = [];
+  const one = (id, name) => ({ id, name, size: '2KB', data: '' }), picture = { id: 'p', name: 'p.png', data: '' };
+  const drawn = (props) => { const { all } = row.draw({ files: [], pictures: [], arriving: [], place: undefined, onRemoveArriving: (i) => did.push(['reading', i]), onRemoveFile: (i) => did.push(['read', i]), onRemovePicture: () => {}, ...props }); const by = (c) => all.filter((x) => x.props?.className === c);
+    return by('attach-file').map((x, i) => ({ key: x.key, says: x.props['aria-label'], reading: x.props['data-read'] === 'reading', busy: by('attach-file-open')[i].props['aria-busy'], size: by('file-size')[i].props.children, out: () => by('attach-file-remove')[i].props.onClick({ currentTarget: {} }) })); };
+  const [a, b] = [one('a', 'plan.txt'), one('b', 'plan.txt')], still = ({ key, says, size }) => ({ key, says, size });
+  const before = drawn({ arriving: [picture, a, b] }), half = drawn({ files: [{ ...b, data: 'AA' }], arriving: [picture, a], place: () => 0 }), after = drawn({ files: [a, b].map((x) => ({ ...x, data: 'AA' })) });
+  assert.deepEqual([before, half, after].map((all) => all.map((x) => [x.reading, x.busy])), [[[true, true], [true, true]], [[true, true], [false, undefined]], [[false, undefined], [false, undefined]]]);
+  assert.deepEqual(before.map((x) => [x.says, x.size]), [['plan.txt (1)', '2KB'], ['plan.txt (2)', '2KB']], 'read aloud by its name, once');
+  for (const all of [half, after]) assert.deepEqual(all.map(still), before.map(still), 'the same card in the same spot');
+  before[1].out(); half[0].out(); half[1].out(); assert.deepEqual(did, [['reading', 2], ['reading', 1], ['read', 0]]);
 });
 
 test("the working line's mark grows and fades in as recorded; with reduced motion the line neither shrinks nor fades as it goes", () => {

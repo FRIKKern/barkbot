@@ -334,7 +334,7 @@ test('two refused, one of them picked again: the line names the other, also afte
   const me = await box(t);
   await me.type('see'); await me.pick(file('a.txt'), file('c.txt')); await me.pick(file('b.txt')); await next(me, 'a.txt', 'no'); await next(me, 'c.txt', 'no'); assert.equal(me.line, 'a.txt and c.txt could not be read');
   await me.pick(file('a.txt')); await me.enter(); await next(me, 'a.txt'); assert.equal(me.line, 'c.txt could not be read');
-  await next(me, 'b.txt'); me.is([['see', ['a.txt', 'b.txt']]], '', [], 'c.txt could not be read');
+  await next(me, 'b.txt'); me.is([['see', ['b.txt', 'a.txt']]], '', [], 'c.txt could not be read'); // b was added before a was picked again
 });
 test('another file of the same name, in the same pick or picked before the refusal: the line of the one that failed stays', async (t) => {
   for (const picks of [[[old('a.txt', 1), old('a.txt', 2)]], [[old('a.txt', 1)], [old('a.txt', 2)]]]) {
@@ -549,11 +549,11 @@ const shows = (me) => me.waits.arriving.map((x) => x.name);
 test('a picture is shown while it is read: the box can be written in, and the picture is then the same one', async (t) => {
   const me = await box(t);
   await me.pick(file('a.png', 'image/png'), file('b.txt'));
-  assert.deepEqual([shows(me), me.names], [['a.png'], []]);
+  assert.deepEqual([shows(me), me.names], [['a.png', 'b.txt'], []]);
   const {id} = me.waits.arriving[0];
-  await me.type('see this'); assert.deepEqual(shows(me), ['a.png']);
+  await me.type('see this'); assert.deepEqual(shows(me), ['a.png', 'b.txt']);
   await me.lands(); await me.draw();
-  assert.deepEqual([shows(me), me.waits.pictures.map((x) => x.id)], [[], [id]]);
+  assert.deepEqual([shows(me), me.waits.pictures.map((x) => x.id)], [['b.txt'], [id]]);
   await me.lands(); await me.draw(); await me.enter(); await me.draw();
   me.is([['see this', ['a.png', 'b.txt']]]);
 });
@@ -646,4 +646,74 @@ test('a drawing or a large picture that is never done holds nothing either, once
     await me.enter(); await me.draw(); me.is([['see this', []]]);
     await me.leave();
   }
+});
+// A text file or a PDF has its card in the box from the moment it is added, with its name and size, and can be taken out while it is read.
+const cards = (me) => me.waits.arriving.map((x) => [x.name, x.size]);
+test('a file is shown while it is read, with its name and size, and is then the same card', async (t) => {
+  for (const f of [file('a.txt'), file('a.pdf', 'application/pdf'), file('a.ts', 'video/mp2t')]) {
+    const me = await box(t);
+    await me.pick(f); assert.deepEqual([cards(me), me.names], [[[f.name, `${f.size}B`]], []]);
+    const {id} = me.waits.arriving[0];
+    await me.type('see this'); await me.lands(); await me.draw();
+    assert.deepEqual([shows(me), me.waits.files.map((x) => [x.id, x.name, x.size])], [[], [[id, f.name, `${f.size}B`]]]);
+    await me.enter(); await me.draw(); me.is([['see this', [f.name]]]);
+    await me.leave();
+  }
+});
+test('a file taken out while it is read is as if never added: with Enter pressed before or after, and however the read ends', async (t) => {
+  for (const how of ['ok', 'no', null]) for (const first of [true, false]) { // null: the read never ends
+    const me = await box(t), one = `${how}, Enter ${first ? 'before' : 'after'}`;
+    await me.type('see this'); await me.pick(file('a.txt'));
+    if (first) { await me.enter(); await me.draw(); assert.deepEqual([me.busy, me.sent.length], [true, 0], one); }
+    me.waits.onRemoveArriving(0); await me.soon(); await me.draw(); me.is([], 'see this');
+    if (how) { await me.lands(how); await me.draw(); me.is([], 'see this'); }
+    await me.enter(); await me.draw(); me.is([['see this', []]]);
+    await me.draw(); me.is([['see this', []]]);
+    await me.leave();
+  }
+});
+test('a long paste whose words are never read can be taken out too', async (t) => {
+  const me = await box(t), text = Object.getOwnPropertyDescriptor(Blob.prototype, 'text');
+  Object.defineProperty(Blob.prototype, 'text', {configurable: true, writable: true, value: () => new Promise(() => {})}); t.after(() => Object.defineProperty(Blob.prototype, 'text', text));
+  me.prompt().onPaste({preventDefault() {}, clipboardData: {files: [], getData: () => 'x '.repeat(3000)}, currentTarget: me.editor}); await me.soon(); await me.draw();
+  assert.deepEqual(shows(me), ['Pasted text.txt']); await me.lands(); await me.enter(); await me.draw(); assert.equal(me.busy, true);
+  me.waits.onRemoveArriving(0); await me.soon(); await me.draw(); me.is([]);
+  await me.type('short'); await me.enter(); await me.draw(); me.is([['short', []]]);
+});
+test('two files picked one after the other, the last one read first: each stands where it was added, and so they go', async (t) => {
+  const me = await box(t);
+  await me.type('two'); await me.pick(file('a.txt')); await me.pick(file('b.txt'));
+  const [a] = me.waits.arriving;
+  me.reads.reverse(); await me.lands(); await me.draw();
+  assert.deepEqual([shows(me), me.names, me.waits.place(a.id)], [['a.txt'], ['b.txt'], 0], 'the one still read stands before it');
+  await me.lands(); await me.draw(); assert.deepEqual(me.names, ['a.txt', 'b.txt']);
+  await me.enter(); await me.draw(); me.is([['two', ['a.txt', 'b.txt']]]);
+});
+test('a file that can not be read is named once and leaves no card; what is refused before it is read has none', async (t) => {
+  const me = await box(t);
+  await me.pick(file('a.txt')); assert.deepEqual(shows(me), ['a.txt']);
+  await me.lands('no'); await me.draw(); me.is([], '', [], 'a.txt could not be read'); assert.equal(me.waits, undefined);
+  await me.pick(file('slow.txt'), file('film.mp4', 'video/mp4'), new File([], 'empty.txt', {type: 'text/plain'}), new File(['x'.repeat(LARGE)], 'large.txt', {type: 'text/plain'}));
+  assert.deepEqual(shows(me), ['slow.txt']);
+});
+test('pictures and files together: four places, none for a fifth, which gets one when another is taken out', async (t) => {
+  const me = await box(t);
+  await me.pick(file('1.txt'), file('2.png', 'image/png'), file('3.txt'), file('4.png', 'image/png'), file('5.txt'));
+  assert.deepEqual(shows(me), ['1.txt', '2.png', '3.txt', '4.png']);
+  me.waits.onRemoveArriving(0); await me.soon(); await me.draw();
+  me.reads.shift(); for (let i = 0; i < 3; i++) { await me.lands(); await me.draw(); }
+  assert.deepEqual([shows(me), me.names], [['5.txt'], ['2.png', '4.png', '3.txt']]);
+  await me.lands(); await me.draw(); await me.enter(); await me.draw(); me.is([['', ['2.png', '4.png', '3.txt', '5.txt']]]);
+});
+test('a picture or file and one that is refused in one pick, Enter, and the first is taken out: the words stay till the next Enter', async (t) => {
+  for (const [first, type] of Object.values(KINDS)) for (const [last, says] of [[file('film.mp4', 'video/mp4'), 'film.mp4 is not a picture, a text file or a PDF'], [new File([], 'empty.txt', {type: 'text/plain'}), 'empty.txt is empty']]) {
+    const me = await box(t);
+    await me.type('see this'); await me.pick(file(first, type), last); await me.enter(); await me.draw(); assert.deepEqual([me.busy, me.sent.length], [true, 0]);
+    me.waits.onRemoveArriving(0); await me.soon(); await me.draw(); me.is([], 'see this', [], says);
+    await me.enter(); await me.draw(); assert.deepEqual(me.sent.map((m) => [m.text, m.names]), [['see this', []]]);
+    await me.leave();
+  }
+  const me = await box(t); // control: nothing is taken out, so the words go
+  await me.type('see this'); await me.pick(file('film.mp4', 'video/mp4'), file('a.txt')); await me.enter(); await me.draw(); await me.lands(); await me.draw();
+  assert.deepEqual(me.sent.map((m) => m.names), [['a.txt']]);
 });

@@ -17,7 +17,7 @@ export async function waitingFileOpen({ check, precondition, ev, open, base, unt
     input.dispatchEvent(new Event('change', { bubbles: true }));
   }, TEXT);
   const seen = () => ev(() => ({
-    waiting: [...document.querySelectorAll('.convo > .composer-wrap .attach-file')].map((x) => x.getAttribute('aria-label')),
+    waiting: [...document.querySelectorAll('.convo > .composer-wrap .attach-file:not([data-read=reading])')].map((x) => x.getAttribute('aria-label')),
     at: (() => { const b = document.querySelector('.convo > .composer-wrap button[aria-label="Open note.txt"]'); if (!b) return null; const r = b.getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; })(),
   }));
   await until(async () => (await seen()).at, 5000, 'the note.txt card').catch(() => {});
