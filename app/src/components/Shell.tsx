@@ -130,7 +130,11 @@ export function Shell({scene: start, transcript, composer, onSendAbout, onAboutL
   // measured open at 800..792, gone at 791), and it comes back at 792. A press on View
   // conversation details there still opens it, until the window is widened or narrowed again.
   const [narrowOpen, setNarrowOpen] = useState(false)
-  const narrow = useNarrow(useCallback(() => setNarrowOpen(false), []))
+  // The window made narrower takes the panel away at once, with no slide: only a person's own close slides.
+  const narrow = useNarrow(useCallback(() => {
+    setNarrowOpen(false)
+    if (isNarrow()) atOnce()
+  }, []))
   const panelOpen = narrow ? narrowOpen : wanted
   // A press, a key and Rename go by the window as it is at that moment, not by `narrow`: the first drawing takes every
   // window for a wide one, and so does each new page of a pick. A press before that was put right turned the wide
@@ -140,6 +144,10 @@ export function Shell({scene: start, transcript, composer, onSendAbout, onAboutL
   // the panel follows the pointer; the open and close transition runs from whatever width it has.
   const [width, setWidthState] = useState(() => (keepWidth && keptWidth) || PANEL_WIDTH.start)
   const [sizing, setSizing] = useState(false)
+  const atOnce = () => {
+    setSizing(true)
+    requestAnimationFrame(() => requestAnimationFrame(() => setSizing(false)))
+  }
   const setWidth = useCallback((w: number) => {
     const fit = fitWidth(w)
     setWidthState(fit)
@@ -153,10 +161,8 @@ export function Shell({scene: start, transcript, composer, onSendAbout, onAboutL
     try { read = parseFloat(localStorage.getItem(WIDTH_KEY) ?? '') } catch {}
     if (!Number.isFinite(read)) return
     keptWidth = fitWidth(read)
-    setSizing(true)
     setWidthState(keptWidth)
-    // Not cancelled on cleanup: StrictMode's second run returns early, and must not leave it on.
-    requestAnimationFrame(() => requestAnimationFrame(() => setSizing(false)))
+    atOnce() // not cancelled on cleanup: StrictMode's second run returns early, and must not leave it on
   }, [keepWidth])
   const setPanelOpen = (open: (o: boolean) => boolean) => (isNarrow() ? setNarrowOpen : setWanted)(open)
   // A close while the focus is in the panel (a tab, the Bot name field, Close) puts the focus on the

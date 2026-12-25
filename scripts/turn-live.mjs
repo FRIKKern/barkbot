@@ -316,7 +316,7 @@ try {
     const { nodeId } = await page.send('DOM.querySelector', { nodeId: root.nodeId, selector: '.composer-wrap input[type=file]' });
     if (!nodeId) stopWith('the composer has no file chooser');
     await page.send('DOM.setFileInputFiles', { nodeId, files: [file] });
-    await until(() => page.evaluate(() => document.querySelectorAll('.composer-attachments [role=listitem]').length === 1), 5000, 'the picture to wait in the box');
+    await until(() => page.evaluate(() => document.querySelectorAll('.composer-attachments [role=listitem]:not([data-read=reading])').length === 1), 5000, 'the picture to wait in the box');
     let r;
     try { r = await turn('What colour is this square? Reply with one word: red, green or blue.'); } finally { rmSync(file, { force: true }); }
     const said = (await page.evaluate(() => [...document.querySelectorAll('.bubble[data-role="assistant"] .bubble-text')].at(-1)?.textContent ?? '')).toLowerCase();
@@ -349,7 +349,7 @@ try {
     const { nodeId } = await page.send('DOM.querySelector', { nodeId: root.nodeId, selector: '.composer-wrap input[type=file]' });
     if (!nodeId) stopWith('the composer has no file chooser');
     await page.send('DOM.setFileInputFiles', { nodeId, files: [file] });
-    await until(() => page.evaluate((n) => [...document.querySelectorAll('.composer-attachments [role=listitem]')].map((x) => x.getAttribute('aria-label')).join() === n, name), 5000, 'the file to wait in the box');
+    await until(() => page.evaluate((n) => [...document.querySelectorAll('.composer-attachments [role=listitem]:not([data-read=reading])')].map((x) => x.getAttribute('aria-label')).join() === n, name), 5000, 'the file to wait in the box');
     let r;
     try { r = await turn('Reply with only the code written in the attached file.'); } catch (e) {
       // A computer that cannot take files yet (Barkpark's 422) leaves a plain line and the draft.

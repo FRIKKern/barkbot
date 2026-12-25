@@ -2,7 +2,8 @@
 // outside the page (0005): Open and Connect act on nothing yet; a press on either says so in one quiet line under
 // the app's name (a polite status, gone after a few seconds or the next press), and Close and Escape close the view (an Escape in a
 // search with words empties it first, the view open). Your plugins, More and View all act on nothing yet either; a press on one says
-// so in one quiet line on the title row, naming it, gone the same way. The search and a category narrow the apps shown (All with an empty query is the capture), with one
+// so in one quiet line on the title row, naming it, gone the same way; on a phone, where that row has no room, the line is drawn
+// under what was pressed (Near). The search and a category narrow the apps shown (All with an empty query is the capture), with one
 // line when none is left (a search with matches in All offers them there: Show 2 in All picks All); a hidden polite status says how many apps are left (or that none is) about 400 ms after the
 // search or category last changed, so each letter is not read, and says nothing on open. The connected count is a length only in the fixture (O2), so a placeholder bar.
 //
@@ -115,6 +116,9 @@ function AppRow({app, mac, today, note, onPress}: {app: App; mac?: boolean; toda
   )
 }
 
+// The title row's line once more, for the eye on a phone (styles/views.css): the title row's own is the one that is read aloud.
+const Near = ({name}: {name: string}) => <p aria-hidden="true" className="ca-note ca-note-near">{`${name} is not in BarkBot yet`}</p>
+
 export function ConnectApps({onClose, today, onTemplate}: {onClose?: () => void; today?: string; onTemplate?: (t: BotTemplate) => void}) {
   const [templates, setTemplates] = useState(false)
   const templatesButton = useRef<HTMLButtonElement>(null)
@@ -129,6 +133,7 @@ export function ConnectApps({onClose, today, onTemplate}: {onClose?: () => void;
   // press elsewhere takes it away.
   const [note, setNote] = useState<{name: string; control?: boolean} | null>(null)
   const notYet = (name: string) => () => setNote({name, control: true})
+  const near = (name: string) => note?.control && note.name === name && <Near name={name} />
   useEffect(() => {
     if (!note) return
     const t = setTimeout(() => setNote(null), 4000)
@@ -191,11 +196,13 @@ export function ConnectApps({onClose, today, onTemplate}: {onClose?: () => void;
                       </span>
                     ))}
                   </span>
-                  <Bar w={71.3} />
+                  {/* A gate scene (`today`) keeps the captured length; the live page says what the button is. */}
+                  {today ? <Bar w={71.3} /> : <span>Your plugins</span>}
                   <Icon d="M6 4l4 4-4 4" />
                 </button>
               </div>
               {note?.control && <p role="status" aria-live="polite" className="ca-note ca-note-view">{`${note.name} is not in BarkBot yet`}</p>}
+              {near('Your plugins')}
             </div>
             <div className="ca-tools">
               <div className="ca-search-row">
@@ -257,6 +264,7 @@ export function ConnectApps({onClose, today, onTemplate}: {onClose?: () => void;
                   More
                   <span>{chevronDown}</span>
                 </button>
+                {near('More')}
               </div>
             </div>
             <div className="ca-sections">
@@ -276,6 +284,7 @@ export function ConnectApps({onClose, today, onTemplate}: {onClose?: () => void;
                   <div className="ca-sec-head">
                     <h3 style={fit(SECTION, s.title)}>{s.title}</h3>
                     {s.viewAll && <button className="ca-viewall" onClick={notYet('View all')}>View all</button>}
+                    {s.viewAll && near('View all')}
                   </div>
                   <ul className="ca-grid">
                     {s.apps.map((a) => (

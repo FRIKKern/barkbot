@@ -1,4 +1,4 @@
-// Get Grok Bot for mobile draws a plain square wherever oracle-get-mobile (Grok Bot 1.3.0) draws a
+// Get BarkBot for mobile draws a plain square wherever oracle-get-mobile (Grok Bot 1.3.0) draws a
 // picture, on the scene /gate/oracle-get-mobile (overlays/GetMobile.tsx; O2: no picture of the oracle's):
 // - the app's mark: one painted 50 square 135 in and 24 down the body (span 333, svg 336), in its top padding;
 // - the QR code: one painted 200 square 12 inside the 224 white frame (svg 339 in div 338), no svg.

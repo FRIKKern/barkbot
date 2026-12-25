@@ -87,7 +87,7 @@ export async function busyKeepsWords(rule) {
         dt.items.add(new File([new Uint8Array([0, 0, 0, 24, 102, 116, 121, 112])], 'b.heic', { type: 'image/heic' }));
         document.querySelector('.convo > .composer-wrap .composer').dispatchEvent(new DragEvent('drop', { bubbles: true, cancelable: true, dataTransfer: dt }));
       }, 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==');
-      await until(() => ev(() => !!document.querySelector('.convo > .composer-wrap .attach-pic-remove')), 5000, 'the waiting picture').catch(() => {});
+      await until(() => ev(() => !!document.querySelector('.convo > .composer-wrap .attach-pic:not([data-read=reading]) .attach-pic-remove')), 5000, 'the waiting picture').catch(() => {});
       await ev(() => document.querySelector('.convo > .composer-wrap .attach-pic-remove')?.click());
       await ev(() => document.querySelector('.prompt')?.focus()); await key('Enter');
       await until(() => ev(() => ['.composer-refused', '.composer-quiet', '.composer-undo'].every((q) => document.querySelector(`.convo > .composer-wrap ${q}`)?.textContent)), 3000, 'the three lines').catch(() => {});

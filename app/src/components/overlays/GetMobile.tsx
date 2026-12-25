@@ -41,7 +41,7 @@ export function GetMobile({onClose, address}: {onClose?: () => void; address?: s
   return (
     <>
       <div className="scrim" />
-      <div role="dialog" tabIndex={-1} aria-modal="true" aria-label="Grok Bot on your phone" className="mobile">
+      <div role="dialog" tabIndex={-1} aria-modal="true" aria-label="BarkBot on your phone" className="mobile">
         <button aria-label="Close dialog" className="mobile-close" onClick={onClose}>
           <span>
             <Icon d="M4 4l8 8M12 4l-8 8" />
@@ -54,11 +54,11 @@ export function GetMobile({onClose, address}: {onClose?: () => void; address?: s
               <Code address={address} />
             </div>
           ) : (
-            <div className="mobile-code" role="img" aria-label="QR code that opens Grok Bot in your phone's app store">
+            <div className="mobile-code" role="img" aria-label="Where the QR code stands">
               <Art box={codeArt} className="mobile-code-art" />
             </div>
           )}
-          <h2>Grok Bot on your phone</h2>
+          <h2>BarkBot on your phone</h2>
           <p>{address ? 'Scan with your camera to open BarkBot' : 'Scan with your camera to get the app'}</p>
           {/* The stand-in face runs 3 pt wide on these 27 letters at 0.12px. */}
           <span className="mobile-note" role={address || noted ? 'status' : undefined} style={{letterSpacing: '0.009px'}}>

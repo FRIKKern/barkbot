@@ -32,7 +32,7 @@ export async function dialogButtons({ check, precondition, ev, open, base, click
   const newBot = async () => { await clickOn('button[aria-label="New Bot"]'); return { shown: await shown(), name: await nameIn() }; };
   const getMobile = async () => {
     await clickOn('button[aria-label^="Open account menu"]');
-    await ev(() => [...document.querySelectorAll('.overlay [role=menuitem]')].find((r) => r.textContent.trim().startsWith('Get Grok Bot for mobile'))?.setAttribute('data-test-mobile', ''));
+    await ev(() => [...document.querySelectorAll('.overlay [role=menuitem]')].find((r) => r.textContent.trim().startsWith('Get BarkBot for mobile'))?.setAttribute('data-test-mobile', ''));
     await clickOn('.overlay [data-test-mobile]');
     return shown();
   };
@@ -58,7 +58,7 @@ export async function dialogButtons({ check, precondition, ev, open, base, click
     && nb.close && nb.afterClose === null && nb.focusClose === 'button New Bot'
     && nb.third.shown === 'new-bot-dialog' && nb.third.name === 'Pip', nb);
 
-  // Get mobile (account menu > Get Grok Bot for mobile): a press on its heading (control), then Done;
+  // Get mobile (account menu > Get BarkBot for mobile): a press on its heading (control), then Done;
   // open again, then Close dialog. Focus goes back to the account menu's button, as on Escape.
   await fresh();
   const gm = { open: await getMobile() };

@@ -14,7 +14,7 @@ export async function settingsSearchCount({ check, precondition, ev, open, base,
     return !!at;
   };
   const look = () => ev((f) => {
-    const d = document.querySelector('.overlay [role=dialog][aria-label="Grok Bot settings"]');
+    const d = document.querySelector('.overlay [role=dialog][aria-label="BarkBot settings"]');
     const status = d?.querySelector('.set-count');
     return {
       open: !!d,

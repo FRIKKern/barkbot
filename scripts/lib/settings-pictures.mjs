@@ -13,7 +13,7 @@ const PROMO = [-15.6, -111.8, 348.5, 249];
 const LOGOS = [[4, 2.7, 23.5, 26.7], [0, 0, 32, 32], [2.7, 2.7, 26.7, 26.7], [0, 0, 32, 32]];
 const SLOTS = [[51, 48], [90, 48], [129, 48], [168, 48]];
 const PHOTO = [0.5, 0.5, 43, 43];
-const DIALOG = '.overlay [role=dialog][aria-label="Grok Bot settings"]';
+const DIALOG = '.overlay [role=dialog][aria-label="BarkBot settings"]';
 
 export async function settingsPictures({ check, precondition, ev, open, base, until }) {
   const look = () => ev((d) => {

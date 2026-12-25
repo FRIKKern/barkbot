@@ -4,6 +4,8 @@
 // sits inside the box above the words (Attachments.tsx; oracle 1.0.3, oracle-*-waiting).
 import {useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type ReactNode} from 'react'
 import {Keys, Tooltip, useHover} from './tips'
+import {useBoxMoves} from './useBoxMoves'
+import {caretInSight} from './caretInSight'
 import {Attachments, type Picture, type Removed, type WaitingFile} from './Attachments'
 import {DropZone} from './DropZone'
 import {fileSize} from '../chat/useConversation'
@@ -107,6 +109,18 @@ const base64 = (f: File) =>
     r.onerror = () => no(r.error)
     r.readAsDataURL(f)
   })
+
+/** Can the picture be drawn at all? One that cannot is refused, never left to shimmer. */
+const draws = (src: string) =>
+  new Promise<boolean>((ok) => {
+    if (typeof Image === 'undefined') return ok(true)
+    const img = new Image()
+    img.onload = () => ok(true)
+    img.onerror = () => ok(false)
+    img.src = src
+  })
+/** Is it shown while it is read? A picture is, unless it is refused before that. */
+const shownRead = (f: File) => f.size > 0 && (f.type === 'image/svg+xml' || (PICTURE_TYPES.includes(f.type) && (f.size <= MAX_BYTES || f.type !== 'image/gif')))
 
 /** What the empty box says: while the bot waits on a question, where that is answered; else whom you write to. Not the oracle's
  *  words, on purpose: "Type your answer, or talk about something else" (1.0.3) is not true here, as Barkpark takes only an offered
@@ -219,6 +233,10 @@ export function Composer({placeholder, onSend, disabled, waits, wordsOnly, lost,
   // How many wait in the box: as last drawn, plus any read that landed since (add counts it at once).
   const held = useRef(0)
   held.current = pictures.length + files.length
+  // Pictures being read: shown at once, but not in the message yet (`held` counts none of them, no draft has them).
+  const [arriving, drawArriving] = useState<Picture[]>([])
+  const stillRead = useRef<Picture[]>([])
+  const setArriving = (next: Picture[]) => drawArriving((stillRead.current = next))
   const [refused, setRefused] = useState<string | null>(start?.line ?? null)
   // The box's words as a send takes them.
   const [words, setWords] = useState(start?.draft?.trim() ?? '')
@@ -395,7 +413,7 @@ export function Composer({placeholder, onSend, disabled, waits, wordsOnly, lost,
     })
     return [...now.slice(0, at), ...sent, ...now.slice(at)]
   }
-  const ready = draft || pictures.length > 0 || files.length > 0
+  const ready = draft || pictures.length > 0 || files.length > 0 || arriving.length > 0
   // A scene's words, as the oracle's editor holds them: a paragraph in the box. Once: StrictMode runs
   // this again after a start that says send has emptied the box, which put the sent words back.
   const filled = useRef(false)
@@ -584,13 +602,17 @@ export function Composer({placeholder, onSend, disabled, waits, wordsOnly, lost,
     // no pick is still being read.
     if (!reading.current) unsay()
     setReads(++reading.current)
+    let room = MAX_ATTACHMENTS - held.current - stillRead.current.length
+    const tiles = picked.map((f): Picture | null => (shownRead(f) && room-- > 0 ? {id: newId(), name: f.name, data: ''} : null))
+    if (tiles.some(Boolean)) setArriving([...stillRead.current, ...tiles.filter((x) => x !== null)])
     try {
-      await take(picked, pasted)
+      await take(picked, tiles, pasted)
     } finally {
+      if (tiles.some(Boolean)) setArriving(stillRead.current.filter((x) => !tiles.includes(x)))
       setReads(--reading.current)
     }
   }
-  const take = async (picked: File[], pasted = false) => {
+  const take = async (picked: File[], tiles: (Picture | null)[], pasted = false) => {
     // Each file is added when it is read, to what the box holds then, never to a copy taken before
     // (that would put back a picture that went meanwhile: task-9b801b838c6f4078). The four-at-most
     // limit is counted then too, so two reads at once cannot make five.
@@ -620,7 +642,15 @@ export function Composer({placeholder, onSend, disabled, waits, wordsOnly, lost,
       const now = noteOf(refusals.current) || null
       setNote((line) => (line === was ? now : line))
     }
-    for (let f of picked) {
+    // Each place in the box goes in the same drawing as its picture comes, or as why it did not. Taken out meanwhile by its
+    // person, a picture is neither added nor spoken of.
+    let tile: Picture | null = null
+    const done = () => { if (tile) setArriving(stillRead.current.filter((x) => x !== tile)) }
+    const out = () => !!tile && !stillRead.current.includes(tile)
+    for (let [i, f] of picked.entries()) {
+      done()
+      tile = tiles[i]
+      if (out()) continue
       of = f
       // An SVG waits as a PNG drawing of it (chat/svg-picture.ts); one that cannot be drawn is refused below.
       const drawn = f.type === 'image/svg+xml' ? await svgPicture(f) : null
@@ -629,6 +659,7 @@ export function Composer({placeholder, onSend, disabled, waits, wordsOnly, lost,
       // A PNG, JPEG or WebP over 3 MB is redrawn smaller to fit; a GIF, or one that cannot be drawn, is still refused.
       const smaller = picture && f.size > MAX_BYTES ? await shrink(f, MAX_BYTES) : null
       if (smaller) f = smaller
+      if (out()) continue
       if (!picture && f.type.startsWith('image/')) refuse('picture', f.name)
       else if (!picture && !FILE_TYPES.test(f.type) && !isTextName(f.name)) refuse('kind', f.name)
       else if (f.size > MAX_BYTES) refuse('big', f.name)
@@ -642,10 +673,12 @@ export function Composer({placeholder, onSend, disabled, waits, wordsOnly, lost,
         try {
           data = await base64(f)
           if (pasted) long = await f.text()
+          if (picture && !(await draws(`data:${f.type};base64,${data}`))) throw new Error('not a picture that can be drawn')
         } catch {
-          refuse('unread', f.name)
+          if (!out()) refuse('unread', f.name)
           continue
         }
+        if (out()) continue
         if (full()) {
           refuse('four', f.name, true)
           continue
@@ -658,7 +691,7 @@ export function Composer({placeholder, onSend, disabled, waits, wordsOnly, lost,
         const {pictures: p = [], files: fs = [], line: its} = holding.current, still = addedAgain(its, f.name)
         const holds = (more: ComposerStart) => ((untold.current = true), holding.current = {...holding.current, id: newId(), line: still && (beside?.(still) ?? still), ...more})
         if (picture) {
-          const one: Picture = {id: newId(), name: f.name, data, src: `data:${f.type};base64,${data}`}
+          const one: Picture = {id: tile?.id ?? newId(), name: f.name, data, src: `data:${f.type};base64,${data}`}
           holds({pictures: [...p, one]})
           setPictures((now) => [...now, one])
         } else {
@@ -672,6 +705,7 @@ export function Composer({placeholder, onSend, disabled, waits, wordsOnly, lost,
         if (pasted) refuse('pasted', f.name)
       }
     }
+    done()
   }
   // A second press or leaving Prompt stops listening and keeps what was heard (late final words still
   // land); Enter or a send aborts it, so nothing heard after lands in the emptied box.
@@ -1056,7 +1090,10 @@ export function Composer({placeholder, onSend, disabled, waits, wordsOnly, lost,
     startSent.current = true
     void submit()
   }, [])
-  const waiting = pictures.length > 0 || files.length > 0
+  const waiting = pictures.length > 0 || files.length > 0 || arriving.length > 0
+  // The box moves to its new height; the picture viewer's stays as it was.
+  const outer = useRef<HTMLDivElement>(null)
+  useBoxMoves(outer, !wordsOnly)
   // When Shift+Command+V was pressed in Prompt (the paste it makes follows its keydown), else null.
   const plainPaste = useRef<number | null>(null)
   return (
@@ -1087,6 +1124,7 @@ export function Composer({placeholder, onSend, disabled, waits, wordsOnly, lost,
       )}
       <input ref={chooser} type="file" accept={[...PICTURE_TYPES, 'image/svg+xml', 'text/*', 'application/pdf', '.pdf', ...TEXT_EXTENSIONS.map((x) => `.${x}`)].join(',')} multiple hidden onChange={(e) => { void add([...(e.target.files ?? [])]); e.target.value = '' }} />
       <div
+        ref={outer}
         className={`composer${waiting ? ' waiting' : ''}`}
         // A picture or file dropped on the box waits as a picked one does.
         onDragOver={(e) => { if (e.dataTransfer.types.includes('Files')) e.preventDefault() }}
@@ -1095,7 +1133,7 @@ export function Composer({placeholder, onSend, disabled, waits, wordsOnly, lost,
           if (dropped.length) { e.preventDefault(); void add(dropped) }
         }}
       >
-        {waiting && <Attachments pictures={pictures} files={files} onRemovePicture={(i) => setPictures((all) => all.filter((_, j) => j !== i))} onRemoveFile={(i) => setFiles((all) => all.filter((_, j) => j !== i))} onUndoable={undoable} />}
+        {waiting && <Attachments pictures={pictures} arriving={arriving} files={files} onRemoveArriving={(i) => setArriving(stillRead.current.filter((x) => x !== arriving[i]))} onRemovePicture={(i) => setPictures((all) => all.filter((_, j) => j !== i))} onRemoveFile={(i) => setFiles((all) => all.filter((_, j) => j !== i))} onUndoable={undoable} />}
         <Round label="Composer actions" area="act" popup="menu">
           <Icon d="M8 2v12M2 8h12" />
         </Round>
@@ -1145,12 +1183,15 @@ export function Composer({placeholder, onSend, disabled, waits, wordsOnly, lost,
               // A box already holding four would refuse the file and lose the words: they go in as words.
               if (held.current >= MAX_ATTACHMENTS) {
                 document.execCommand('insertText', false, text)
+                caretInSight(e.currentTarget)
                 return setNote(PASTED_WORDS)
               }
               void add([new File([text], PASTED_NAME, {type: 'text/plain'})], true)
               return
             }
-            if (text) document.execCommand('insertText', false, text)
+            if (!text) return
+            document.execCommand('insertText', false, text)
+            caretInSight(e.currentTarget)
           }}
           onKeyDown={(e) => {
             plainPaste.current = (e.metaKey || e.ctrlKey) && e.shiftKey && !e.altKey && (e.code === 'KeyV' || e.key.toLowerCase() === 'v') ? performance.now() : null

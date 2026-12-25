@@ -3,13 +3,13 @@
 // under their row (useNotYet), the switches staying where they stand. Automatic updates is kept and steers
 // the check a tab shown again makes (routes/index.tsx); Check for updates asks the
 // server which build it runs (chat/version.ts) and says its answer, or why it could not ask. Open apps opens Connect apps (onApps). Nothing here installs, updates or resets anything.
-import {useEffect, useRef, useState, type ReactNode} from 'react'
+import {useContext, useEffect, useRef, useState, type ReactNode} from 'react'
 import {Icon} from '../Composer'
 import {SETTINGS, fit} from './fit'
 import {ago} from './ago'
 import {checkForUpdate, updateWords, type Update} from '../../chat/version'
 import {say, sayReady} from '../said'
-import {Bar, DescRow, Group, PillButton, PlainRow, Select, Switch, info, useNotYet} from './SettingsParts'
+import {Bar, DescRow, Group, PillButton, PlainRow, SceneText, Select, Switch, info, useNotYet} from './SettingsParts'
 import {WhatsNew} from './WhatsNew'
 import type {SceneBot} from '../Shell'
 import {useCopy} from './copied'
@@ -23,7 +23,8 @@ import {useCopy} from './copied'
 export type PageProps = {seen?: string | null; computerName?: string | null; computer?: string; online?: boolean; onApps?: () => void; live?: boolean; bots?: SceneBot[]}
 
 // The device's line: "Computer · Last opened 13 minutes ago" from the computer's last_seen_at. With no
-// computer, or one never heard from, the time is a placeholder of the captured length, never made up.
+// computer, or one never heard from, a gate scene's time is a placeholder of the captured length, never
+// made up; the live page says Not connected.
 // The live page (a named computer and a card word) says whether it is reachable now, by the same check
 // as the conversation's unreachable line: "Computer · Online now" on a green dot, Grok's own words and
 // dot (oracle-settings-computer, 1.3.0, as on 0.79.3), or "Unreachable · Last opened 3 hours ago" on the
@@ -47,6 +48,7 @@ function DeviceState({seen, computerName, computer, online}: PageProps) {
     next()
     return () => clearTimeout(id)
   }, [seen])
+  const scene = useContext(SceneText)
   const when = ago(seen)
   const live = !!(computerName && computer)
   if (live || online) {
@@ -61,7 +63,7 @@ function DeviceState({seen, computerName, computer, online}: PageProps) {
       </span>
     )
   }
-  const text = when ? `Computer · Last opened ${when}` : null
+  const text = when ? `Computer · Last opened ${when}` : scene ? null : 'Not connected'
   return (
     <span className="set-device-state">
       <span>
@@ -96,17 +98,17 @@ function StartHint() {
 const EXECUTION = 'Choosing when to allow execution on this computer'
 const APPROVALS = 'Choosing how approvals work'
 
-function ComputerPage({seen, computerName, computer, online}: PageProps) {
+function ComputerPage({seen, computerName, computer, online, live}: PageProps) {
   const hint = !!computerName && computer === 'Unreachable'
   const {dead, note} = useNotYet()
   return (
     <>
       <Group title="Your computer">
-        <DescRow label="Execution on this computer" desc={{lines: 2, len: 98}}>
+        <DescRow label="Execution on this computer" desc={{lines: 2, len: 98}} says="The choice is not in BarkBot yet" stack>
           <Select label="Execution on this computer" value="Always allow" onPress={dead(EXECUTION)} />
         </DescRow>
         {note([EXECUTION])}
-        <DescRow label="Route traffic through this computer" desc={{lines: 2, len: 127}}>
+        <DescRow label="Route traffic through this computer" desc={{lines: 2, len: 127}} says="Not in BarkBot yet">
           <Switch label="Route traffic through this computer" onPress={dead('Route traffic through this computer')} />
         </DescRow>
         {note(['Route traffic through this computer'])}
@@ -121,7 +123,7 @@ function ComputerPage({seen, computerName, computer, online}: PageProps) {
               <div className="set-device-name">
                 {/* The live page names the bot's computer as Barkpark lists it. The captures redact the owner's
                     Mac, so a gate scene (no name) keeps a placeholder of the captured length. */}
-                <span>{computerName ? computerName : <Bar w={64.9} />}</span>
+                <span>{computerName ? computerName : live ? 'No computer yet' : <Bar w={64.9} />}</span>
                 <span className="set-device-info">
                   <Icon d="M8 2.5a5.5 5.5 0 1 1 0 11 5.5 5.5 0 0 1 0-11zM8 7.25V11M8 5v.25" />
                 </span>
@@ -133,21 +135,21 @@ function ComputerPage({seen, computerName, computer, online}: PageProps) {
         </div>
       </Group>
       <Group title="Messages">
-        <DescRow label="Read texts" desc={{width: 470.4}}>
+        <DescRow label="Read texts" desc={{width: 470.4}} says="Not in BarkBot yet">
           <Switch label="Read texts" on={false} onPress={dead('Read texts')} />
         </DescRow>
         {note(['Read texts'])}
-        <DescRow label="Send texts" desc={{width: 373.2}}>
+        <DescRow label="Send texts" desc={{width: 373.2}} says="Not in BarkBot yet">
           <Switch label="Send texts" on={false} onPress={dead('Send texts')} />
         </DescRow>
         {note(['Send texts'])}
       </Group>
       <Group title="Bot's computer">
-        <DescRow label="Update Bot's computer" desc={{lines: 2, len: 136}} nested>
+        <DescRow label="Update Bot's computer" desc={{lines: 2, len: 136}} says="Not in BarkBot yet" nested stack>
           <PillButton text="Update" label="Update Bot's computer" onClick={dead("Update Bot's computer")} />
         </DescRow>
         {note(["Update Bot's computer"])}
-        <DescRow label="Reset Bot's Computer" desc={{lines: 2}}>
+        <DescRow label="Reset Bot's Computer" desc={{lines: 2}} says="Not in BarkBot yet" stack>
           <button aria-label="Reset Bot's Computer" className="set-danger" onClick={dead("Reset Bot's Computer")}>
             <span>Reset</span>
           </button>
@@ -159,6 +161,7 @@ function ComputerPage({seen, computerName, computer, online}: PageProps) {
 }
 
 function Rule({title, width, onAdd}: {title: string; width: number; onAdd: () => void}) {
+  const scene = useContext(SceneText)
   return (
     <section className="set-rule">
       <div>
@@ -167,9 +170,7 @@ function Rule({title, width, onAdd}: {title: string; width: number; onAdd: () =>
             <h3 style={fit(SETTINGS, title)}>{title}</h3>
             <span className="set-info">{info}</span>
           </div>
-          <p>
-            <Bar w={width} h={8} />
-          </p>
+          <p>{scene ? <Bar w={width} h={8} /> : 'Not in BarkBot yet'}</p>
         </div>
         <div>
           <button aria-label={`Add rule to ${title.toLowerCase()}`} className="set-add" onClick={onAdd}>
@@ -192,7 +193,7 @@ function PermissionsPage({onApps}: PageProps) {
     <>
       <section>
         <div className="set-card flush">
-          <DescRow label="Approvals" desc={{lines: 2, len: 78}}>
+          <DescRow label="Approvals" desc={{lines: 2, len: 78}} says="The choice is not in BarkBot yet" stack>
             <Select label="Approvals" value="Auto-review" onPress={dead(APPROVALS)} />
           </DescRow>
           {note([APPROVALS])}
@@ -206,7 +207,7 @@ function PermissionsPage({onApps}: PageProps) {
       </div>
       <section>
         <div className="set-card flush">
-          <PlainRow label="App permissions" width={437.5}>
+          <PlainRow label="App permissions" width={437.5} says="Apps cannot be connected yet" stack>
             <PillButton text="Open apps" onClick={onApps} />
           </PlainRow>
         </div>
@@ -218,7 +219,7 @@ function PermissionsPage({onApps}: PageProps) {
 const notes = <Icon d="M4 2.5h6l2.5 2.5v8.5H4zM6 8h4.5M6 10.5h4.5" />
 
 function UpdatesPage({live}: PageProps) {
-  // Before a check, a placeholder of the captured length; then Checking… while the server is asked,
+  // Before a check, a gate scene keeps a placeholder of the captured length and the live page says none was made; then Checking… while the server is asked,
   // then its answer: up to date, a newer build with Reload, or why it could not check (chat/version.ts):
   // for now (press again later), the sign-in ended (Sign in again), refused for good, or no check on
   // the server (Reload). Only the live page checks (a gate scene keeps the placeholder, as it keeps
@@ -248,16 +249,16 @@ function UpdatesPage({live}: PageProps) {
   const done = update === null || update === 'checking' ? null : update
   const again = done?.state === 'newer' || (done?.state === 'failed' && done.why === 'not-found') ? 'Reload' : done?.state === 'failed' && done.why === 'unauthorized' ? 'Sign in again' : null
   return (
-    <Group title="Grok Bot updates">
-      <DescRow label="Automatic updates" desc={{width: 312.2}}>
+    <Group title="BarkBot updates">
+      <DescRow label="Automatic updates" desc={{width: 312.2}} says="Looks for a newer build when you come back to this tab">
         <Switch label="Automatic updates" />
       </DescRow>
-      <div className="set-drow">
+      <div className="set-drow stack">
         <div>
           <div className="set-label">
-            {/* The app's own build (__BARKBOT_VERSION__, vite.config.ts), not Grok's number; a placeholder when the build had none. */}
+            {/* The app's own build (__BARKBOT_VERSION__, vite.config.ts), not Grok's number; when the build had none, a placeholder in a gate scene and the word unknown on the live page. */}
             <span>
-              Version <bdi>{__BARKBOT_VERSION__ ?? <Bar w={34} />}</bdi>
+              Version <bdi>{__BARKBOT_VERSION__ ?? (live ? 'unknown' : <Bar w={34} />)}</bdi>
             </span>
             <span className="set-info">{info}</span>
             {/* The live page's notes mark opens What's new (WhatsNew.tsx); a gate scene, or a build
@@ -266,7 +267,7 @@ function UpdatesPage({live}: PageProps) {
           </div>
           <span className="set-uptodate" data-failed={done?.state === 'failed' ? done.why : undefined}>
             {update === null ? (
-              <Bar w={105} />
+              live ? 'Not checked yet' : <Bar w={105} />
             ) : update === 'checking' ? (
               'Checking…'
             ) : (

@@ -68,7 +68,7 @@ export async function shownAtOnce({ check, precondition, ev, open, base, page, k
       const dt = new DataTransfer(); dt.items.add(new File([await new Promise((ok) => c.toBlob(ok, 'image/png'))], 'teal.png', { type: 'image/png' }));
       const input = document.querySelector('.composer-wrap input[type=file]'); input.files = dt.files; input.dispatchEvent(new Event('change', { bubbles: true }));
     });
-    await until(() => ev(() => document.querySelectorAll('.convo > .composer-wrap .attach-pic').length === 1), 5000, 'the picture in the box').catch(() => {});
+    await until(() => ev(() => document.querySelectorAll('.convo > .composer-wrap .attach-pic:not([data-read=reading])').length === 1), 5000, 'the picture in the box').catch(() => {});
     const s0 = stub.sent.length;
     await enter('with a picture');
     await until(() => stub.heldUploads.length > 0, 8000, 'the upload').catch(() => {});

@@ -18,7 +18,7 @@ export async function railHiddenOpen({ check, precondition, ev, wait, until, pag
       stops: tiles.filter((t) => t.tabIndex === 0).map((t) => t.getAttribute('aria-label')),
     };
   });
-  const settings = () => ev(() => !!document.querySelector('[role=dialog][aria-label="Grok Bot settings"]'));
+  const settings = () => ev(() => !!document.querySelector('[role=dialog][aria-label="BarkBot settings"]'));
   const switchOf = (name) => ev((n) => document.querySelector(`[role=dialog] [role=switch][aria-label="Show ${n} in rail"]`)?.getAttribute('aria-checked') ?? null, name);
   const flip = (name) => ev((n) => { const b = document.querySelector(`[role=dialog] [role=switch][aria-label="Show ${n} in rail"]`); b?.click(); return !!b; }, name);
   const switcher = () => ev(() => {

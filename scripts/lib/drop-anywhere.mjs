@@ -8,7 +8,7 @@ export async function dropAnywhere({ check, precondition, ev, open, base, until,
   stub.rows = [];
   await open(`${base}/`);
   await until(() => ev(() => !!document.querySelector('.convo > .composer-wrap .composer') && !!document.querySelector('.convo [role=log]') && !!document.querySelector('.rail')), 15000, 'the composer, transcript and rail').catch(() => {});
-  const ready = await ev(() => !!document.querySelector('.convo [role=log]') && !!document.querySelector('.rail') && document.querySelectorAll('.convo > .composer-wrap .attach-pic').length === 0);
+  const ready = await ev(() => !!document.querySelector('.convo [role=log]') && !!document.querySelector('.rail') && document.querySelectorAll('.convo > .composer-wrap .attach-pic:not([data-read=reading])').length === 0);
   precondition('the conversation shows its transcript, the rail is there, and nothing waits in the composer', ready, { ready });
   if (!ready) return;
   const sent0 = stub.sent.length, up0 = stub.uploads.length;
@@ -20,7 +20,7 @@ export async function dropAnywhere({ check, precondition, ev, open, base, until,
     return e.defaultPrevented;
   }, [selector, name, type, PNG]);
   const seen = () => ev(() => ({
-    waiting: [...document.querySelectorAll('.convo > .composer-wrap .attach-pic')].map((x) => x.getAttribute('aria-label')),
+    waiting: [...document.querySelectorAll('.convo > .composer-wrap .attach-pic:not([data-read=reading])')].map((x) => x.getAttribute('aria-label')),
     line: document.querySelector('.convo > .composer-wrap .composer-refused')?.textContent ?? null,
   }));
 

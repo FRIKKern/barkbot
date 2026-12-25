@@ -44,7 +44,8 @@ export const SPEED = {min: 0, max: 15, at: (step: number) => Math.round((0.5 + s
 export const SPEED_STOPS = 7
 export const speedText = (speed: number) => `${speed.toFixed(1)}x`
 
-// oracle-language-picker and -end: 29 entries (scroll height 938 = 6 + 29 x 32 - 2 + 6).
+// oracle-language-picker and -end: 29 entries (scroll height 938 = 6 + 29 x 32 - 2 + 6). Norwegian is ours, not the
+// oracle's: it stands where the order by name puts it (scripts/language-list.test.mjs, scripts/lib/grok-1.11.1.mjs `own`).
 export const languages = [
   'Auto-detect',
   'English',
@@ -65,6 +66,7 @@ export const languages = [
   'Italian',
   'Japanese',
   'Korean',
+  'Norwegian',
   'Polish',
   'Portuguese (Brazil)',
   'Portuguese (Portugal)',
@@ -98,6 +100,7 @@ export const languageTags: Record<string, string> = {
   Italian: 'it-IT',
   Japanese: 'ja-JP',
   Korean: 'ko-KR',
+  Norwegian: 'nb-NO',
   Polish: 'pl-PL',
   'Portuguese (Brazil)': 'pt-BR',
   'Portuguese (Portugal)': 'pt-PT',

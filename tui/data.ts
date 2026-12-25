@@ -406,7 +406,7 @@ export const SETTINGS: Record<string, { group?: string; rows: [string, string][]
   "Usage & billing": [{ rows: [["Weekly usage", "–% used"]] }],
   Updates: [
     {
-      group: "Grok Bot updates",
+      group: "BarkBot updates",
       rows: [
         ["Automatic updates", "On"],
         ["Version", "BarkBot demo"],

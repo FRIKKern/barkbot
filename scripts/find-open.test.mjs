@@ -11,7 +11,7 @@ import { REACT } from './lib/conversation-hook.mjs';
 
 const app = new URL('../app/', import.meta.url);
 const asData = (js) => 'data:text/javascript,' + encodeURIComponent(js);
-const REACTS = asData(/\bFragment\b/.test(REACT) ? REACT : `${REACT}\nexport const Fragment = 'fragment', createElement = (type, props) => ({type, props})`);
+const REACTS = asData((/\bFragment\b/.test(REACT) ? REACT : `${REACT}\nexport const Fragment = 'fragment', createElement = (type, props) => ({type, props})`) + (/\buseId\b/.test(REACT) ? '' : `\nexport const useId = () => 'id'`));
 const nothing = new Proxy(function () {}, { get: (_, k) => (k === Symbol.toPrimitive ? () => '' : k === 'then' ? undefined : nothing), apply: () => undefined });
 globalThis.HTMLElement ??= class {};
 globalThis.Element ??= class {};
@@ -40,7 +40,7 @@ async function mount(t, name, given = {}) {
   t.after(reset);
   const flat = (el) => (!el || typeof el !== 'object' ? [] : Array.isArray(el) ? el.flatMap(flat) : [el, ...flat(el.props?.children)]);
   /** Drawn once: what a person can be shown before what its effects set is drawn. */
-  return (props = {}) => { const all = flat(render(() => mod[name](props))); return (cls) => all.find((x) => x.props?.className?.split(' ').includes(cls))?.props; };
+  return (props = {}) => { const all = flat(render(() => mod[name.split('/').pop()](props))); return (cls) => all.find((x) => x.props?.className?.split(' ').includes(cls))?.props; };
 }
 /** A page with, or without, Find open in it. */
 function page(t, { find = true, behind = false } = {}) {
@@ -170,6 +170,30 @@ test('no place in the app gives the message box the focus without asking Find fi
   assert.equal(asks, 10);
 });
 
+// ── Command+F in Settings ──
+for (const [what, drawn] of [['where its search field is drawn: the field takes it', true], ['on a narrow window, where it is not drawn: the key is left to the browser\'s own find', false]]) test(`Command+F in Settings ${what}`, async (t) => {
+  page(t, { find: false, behind: true });
+  const v = (await mount(t, 'overlays/Settings'))({ onPref() {} }), search = [v('set-search').children].flat().find((x) => x?.type === 'input');
+  assert.ok(search, 'the live page has the field');
+  const field = (search.props.ref.current = new El({ picked: 0, select() { this.picked++; }, getClientRects: () => (drawn ? [{}] : []) }));
+  document.activeElement = document.body;
+  const key = Object.assign(new Event('keydown', { cancelable: true }), { key: 'f', metaKey: true });
+  document.dispatchEvent(key);
+  assert.deepEqual([key.defaultPrevented, document.activeElement === field, field.picked], drawn ? [true, true, 1] : [false, false, 0]);
+});
+
+test('Settings with words in its search field still has every section, for a window made too narrow to draw the field', async (t) => {
+  page(t, { find: false, behind: true });
+  const sections = ['General', 'Computer', 'Updates'], draw = await mount(t, 'overlays/Settings', { settingsSections: sections });
+  const tabs = (v) => v('set-nav').children.flat().filter((x) => x?.props?.className === 'set-tab').map((x) => x.key);
+  let v = draw({ onPref() {} });
+  assert.deepEqual([tabs(v), v('set-nav')['data-searching']], [sections, undefined]);
+  [v('set-search').children].flat().find((x) => x?.type === 'input').props.onChange({ target: { value: 'spell' } });
+  v = draw({ onPref() {} });
+  assert.deepEqual([tabs(v), v('set-nav')['data-searching'], !!v('set-hits')], [sections, true, true], 'settings.css shows the one or the other');
+  assert.equal(draw({})('set-nav')['data-searching'], undefined, 'a gate scene has no field');
+});
+
 // ── A letter typed where no field is ──
 for (const [what, find, to] of [['with Find open', {}, 'Find'], ['with no Find', { find: false }, 'Prompt']]) test(`a letter typed on a message or a button ${what} goes to ${to}, and Enter there goes nowhere`, async (t) => {
   const p = page(t, find), draw = await mount(t, 'Composer', { sentList: () => [], newId: () => 'n', read: () => '' });
@@ -201,11 +225,18 @@ async function bar(t, texts, given = {}) {
   const key = (k) => win.dispatchEvent(Object.assign(new Event('keydown', { cancelable: true }), { key: k, metaKey: true }));
   const settle = () => { for (let i = 0; i < 4; i++) v = draw(); };
   return {
-    shows, settle, open: () => { key('f'); v = draw(); }, type: (value) => { v('find-field').onChange({ target: { value } }); v = draw(); },
+    shows, settle, button: () => { win.dispatchEvent(new Event('barkbot:find')); v = draw(); }, open: () => { key('f'); v = draw(); }, type: (value) => { v('find-field').onChange({ target: { value } }); v = draw(); },
     enter: (shiftKey = false) => { v('find-field').onKeyDown({ key: 'Enter', shiftKey, nativeEvent: {}, preventDefault() {} }); settle(); },
     close: () => { v('find-close').onClick(); settle(); }, says: () => [v('find-field')?.value, v('find-count')?.children],
   };
 }
+test('Find opens with no key too, from the button a phone has in the panel, and searches as ever', async (t) => {
+  const b = await bar(t, ['an oak', 'no tree']);
+  assert.equal(b.says()[0], undefined, 'control: it is shut');
+  b.button(); b.type('oak'); b.settle();
+  assert.deepEqual([b.says(), b.shows], [['oak', '1 of 1'], ['an oak']]);
+});
+
 test('new words in Find never stand beside the count of the ones before, in any drawing', async (t) => {
   const b = await bar(t, ['Is oak hard?', 'Yes, an oak floor lasts. Pine is soft.']);
   b.open(); b.settle();

@@ -23,7 +23,7 @@ export async function settingsRailBots({ check, precondition, ev, open, base, cl
     await clickOn(`.overlay [data-test-tab="${t}"]`);
   };
   const read = () => ev(() => {
-    const d = document.querySelector('.overlay [role=dialog][aria-label="Grok Bot settings"]');
+    const d = document.querySelector('.overlay [role=dialog][aria-label="BarkBot settings"]');
     const group = [...(d?.querySelectorAll('.set-body section') ?? [])].find((s) => s.querySelector(':scope > .set-group-head h3')?.textContent.trim() === 'Bots in the rail');
     const a = document.activeElement;
     return {

@@ -17,7 +17,7 @@ for (const dir of ['components', 'components/overlays', 'chat']) for (const f of
   code.set(url.href, () => transformWithOxc(readFileSync(url, 'utf8'), f, { jsx: { runtime: 'automatic', development: false } }).then((r) => r.code));
 }
 // Only what the panel reaches is made ready: the rest is stood in for below.
-const NEED = ['Details', 'parts', 'blankName', 'eyes', 'mark', 'BotAlerts', 'Turns', 'libraryCount', 'fileNumbers', 'useLocalDay', 'overlays/data'].map((f) => `components/${f}`)
+const NEED = ['Details', 'parts', 'blankName', 'eyes', 'mark', 'BotAlerts', 'Turns', 'libraryCount', 'toFind', 'fileNumbers', 'useLocalDay', 'overlays/data'].map((f) => `components/${f}`)
   .concat(['openWork', 'zip', 'library-download', 'links', 'when', 'turns', 'cut', 'mute', 'notify', 'kept-list'].map((f) => `chat/${f}`));
 const ready = new Map();
 for (const f of NEED) for (const end of ['.ts', '.tsx']) if (code.has(`${src}${f}${end}`)) ready.set(`${src}${f}${end}`, await code.get(`${src}${f}${end}`)());

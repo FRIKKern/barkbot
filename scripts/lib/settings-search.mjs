@@ -1,7 +1,8 @@
 // Settings' Search settings field finds a row on any page: typing "spell" lists exactly
 // "Check spelling while typing · General", Enter shows General with that switch focused, "version"
 // lists "Version · Updates", and Escape empties the field before a second one closes Settings.
-// Command+F inside Settings focuses the field, not the conversation's find bar. Before this, finding
+// Command+F inside Settings focuses the field, not the conversation's find bar; under 700 wide, where the field is not
+// drawn, the key is left to the browser's own find. Before this, finding
 // a row meant opening each page. "size" lists exactly "Text size · General" and Enter focuses its picked
 // radio (#650 added the row after the list was written). Every row each page draws (a made bot's
 // Bots in the rail row too, by the bot's name) is found under its page by its own label, and every
@@ -21,7 +22,7 @@ export async function settingsSearch({ check, precondition, ev, open, base, clic
     return !!at;
   };
   const read = () => ev((f) => {
-    const d = document.querySelector('.overlay [role=dialog][aria-label="Grok Bot settings"]');
+    const d = document.querySelector('.overlay [role=dialog][aria-label="BarkBot settings"]');
     const a = document.activeElement;
     return {
       open: !!d,
@@ -59,6 +60,18 @@ export async function settingsSearch({ check, precondition, ev, open, base, clic
   const start = await read();
   precondition('Settings is open on the live page, on Updates, with a Search settings field', start.open && start.head === 'Updates' && start.field && !start.onField, start);
 
+  // The last to hear the key says whether anything on the page took it.
+  await page.send('Emulation.setDeviceMetricsOverride', { width: 640, height: 760, deviceScaleFactor: 0, mobile: false });
+  const inSight = () => ev((f) => document.querySelector(f)?.getClientRects().length > 0, FIELD);
+  await until(async () => !(await inSight()), 3000, 'the narrow window').catch(() => {});
+  await ev(() => { window.__tookF = null; window.addEventListener('keydown', (e) => { if (e.key === 'f') window.__tookF = e.defaultPrevented; }); });
+  await cmdF();
+  const narrow = { ...(await read()), drawn: await inSight(), took: await ev(() => window.__tookF) };
+  await page.send('Emulation.clearDeviceMetricsOverride');
+  await until(inSight, 3000, 'the field again').catch(() => {});
+  check("at 640 wide, where Search settings is not drawn, Command+F is left to the browser's own find: nothing on the page takes it and no find bar opens behind Settings",
+    narrow.open && !narrow.drawn && narrow.took === false && !narrow.onField && !narrow.findBar, narrow);
+
   await cmdF();
   const focused = await read();
   check('Command+F inside Settings puts the focus on Search settings and opens no find bar behind it', focused.onField && !focused.findBar && focused.open, focused);
@@ -68,6 +81,19 @@ export async function settingsSearch({ check, precondition, ev, open, base, clic
   const spell = await read();
   check("typing 'spell' in Search settings lists exactly 'Check spelling while typing · General'", JSON.stringify(spell.hits) === '["Check spelling while typing · General"]', spell);
 
+  // Made narrow with the words still in the field: neither it nor its matches are drawn, so the sections must be.
+  const tabsDrawn = () => ev(() => [...document.querySelectorAll('.overlay .set-tab')].filter((b) => b.getClientRects().length).length);
+  const wideTabs = await tabsDrawn();
+  await page.send('Emulation.setDeviceMetricsOverride', { width: 640, height: 760, deviceScaleFactor: 0, mobile: false });
+  await until(async () => !(await inSight()), 3000, 'the narrow window').catch(() => {});
+  const narrowTabs = await tabsDrawn();
+  await page.send('Emulation.clearDeviceMetricsOverride');
+  await until(inSight, 3000, 'the field again').catch(() => {});
+  check('with words in Search settings the matches stand in the place of the sections, and at 640 wide, where neither the field nor the matches are drawn, every section does',
+    wideTabs === 0 && narrowTabs === 6, { wideTabs, narrowTabs });
+
+  // Hidden while the window was narrow, the field lost the focus: Command+F gives it back, with its words, before Enter.
+  await cmdF();
   await key('Enter');
   await until(async () => (await read()).head === 'General', 3000, 'General').catch(() => {});
   await wait(100);

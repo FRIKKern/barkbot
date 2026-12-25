@@ -10,7 +10,7 @@ export async function pastePlain({ check, precondition, ev, open, base, until, s
   await until(() => ev(() => !!document.querySelector('.convo > .composer-wrap .prompt')), 15000, 'Prompt').catch(() => {});
   const ready = await ev(() => {
     const p = document.querySelector('.convo > .composer-wrap .prompt');
-    return !!p && !p.innerText.trim() && document.querySelectorAll('.convo > .composer-wrap .attach-pic').length === 0;
+    return !!p && !p.innerText.trim() && document.querySelectorAll('.convo > .composer-wrap .attach-pic:not([data-read=reading])').length === 0;
   });
   precondition('Prompt is there, empty, and nothing waits in the composer', ready, { ready });
   if (!ready) return;
@@ -34,7 +34,7 @@ export async function pastePlain({ check, precondition, ev, open, base, until, s
       words: p.innerText.trim(),
       marks: p.querySelectorAll('b, img, [style], font, span, a').length,
       html: p.innerHTML,
-      waiting: [...document.querySelectorAll('.convo > .composer-wrap .attach-pic')].map((x) => x.getAttribute('aria-label')),
+      waiting: [...document.querySelectorAll('.convo > .composer-wrap .attach-pic:not([data-read=reading])')].map((x) => x.getAttribute('aria-label')),
     };
   });
 

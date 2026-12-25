@@ -19,7 +19,8 @@
 /* Grok 1.3.0 (decision 0011): below 792 no panel is drawn (oracle-main-720, -790) unless it was opened
    there (Shell useNarrow). Measured stepping down by 1 (task-5ead377f77510a2d): open at 800..792,
    gone at 791. The narrowest panel drawn is 280, at 792 (--panel's rule). */
-@media (max-width: 791.98px) { .app:not([data-narrow-open]) .details { width: 0; visibility: hidden; transition: none; } }
+/* Until the page knows its window; a panel opened there closes as it opened (.app[data-panel='closed'] above). */
+@media (max-width: 791.98px) { .app:not([data-narrow-open], [data-panel='closed']) .details { width: 0; visibility: hidden; transition: none; } }
 .details-head, .details-body { width: var(--panel); } /* its content reflows to the panel's width */
 .details-head { height: 60px; flex: none; position: relative; }
 .close { position: absolute; top: 12px; right: 12px; width: 36px; height: 36px; border-radius: 9999px; display: grid; place-items: center; background: var(--bg-raised); box-shadow: inset 0 0 0 1px var(--wash-06); color: var(--ink-90); font-size: 13px; }
@@ -71,7 +72,7 @@ a.row { color: inherit; text-decoration: none; }
 .row:not(.turn) > .row-label, .computer-name, .details-body .pick:has(> .pick-value) > .pick-label, .details-body .pick-line { position: relative; top: -1px; }
 /* A narrow panel (208 at 720, 278 at 790, when pressed open there; 1.2.3's oracle-main-720, -790) shrinks the label boxes and never wraps
    their words: Create a routine 99.8 in 99, Bot's computer 94.7 in 81, Language 60.7 in 57.9. What
-   happens to the overhang is not visible in a capture; ours clips it. */
+   happens to the overhang is not visible in a capture; ours clips it, but Bot's computer is read whole: .computer, below. */
 .row-label, .computer-text, .pick-label { min-width: 0; overflow: hidden; white-space: nowrap; }
 .row-label > span, .pick-label > span, .pick-text > span { display: inline; }
 .row-chevron { color: var(--ink-66); display: grid; }
@@ -89,8 +90,10 @@ a.row { color: inherit; text-decoration: none; }
 .more-row[aria-expanded='true'] .icon { transform: rotate(180deg); }
 .computer-text > span { display: block; }
 .computer { width: 100%; height: 52px; display: flex; align-items: center; justify-content: space-between; padding: 0 8px; border-radius: 8px; text-align: left; }
-.computer-text { flex: 1; display: flex; flex-direction: column; }
-.computer { gap: 6px; } /* text 81 + 6 + thumb 64 at 720 (span 215, 220) */
+/* The words keep their width and the picture gives way: 64 wide where there is room, some 50 in a panel of 208 (1.2.3 had
+   81 for the words and 64 there, span 215 and 220). */
+.computer-text { flex: 1 0 auto; display: flex; flex-direction: column; }
+.computer { gap: 6px; }
 .pick-label { flex: 1; }
 .pick-value { flex: none; }
 .computer-name { font-size: 13px; line-height: 18px; letter-spacing: 0.195px; }
@@ -131,6 +134,8 @@ a.row { color: inherit; text-decoration: none; }
 /* Reduced motion: one still frame of the same stagger (each z held at its own delay), nothing moves. */
 @media (prefers-reduced-motion: reduce) { .sleeper-face, .sleeper-z { animation-play-state: paused; } }
 .pick { height: 30px; display: flex; align-items: center; justify-content: space-between; padding: 0 3px 0 8px; font-size: 13px; line-height: 18px; letter-spacing: 0.195px; }
+.pick:has(> .set-switch) { height: auto; min-height: 30px; padding-block: 5px; gap: 12px; } /* a switch: its words keep 12 from it and take a line more, as Settings' rows; one line is 30 as Voice */
+.pick:has(> .set-switch) > .pick-label { overflow: visible; white-space: normal; }
 .pick-value { height: 24px; display: flex; align-items: center; gap: 4px; padding: 0 4px 0 6px; border-radius: 8px; border: 1px solid var(--wash-04); letter-spacing: -0.08px; }
 .pick-value .icon { width: 10px; height: 10px; stroke-width: 1.7; color: var(--ink-64); }
 /* 1.2.3: the chevron is full ink while its picker is open (i 230, oracle-voice-picker; i 244, -language-picker). */

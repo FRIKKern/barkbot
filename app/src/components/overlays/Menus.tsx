@@ -194,7 +194,7 @@ export function AccountMenu({usage, onPick, onSettings, onMobile}: {usage?: stri
         <div role="group" className="menu-group">
           <Item
             icon={<Icon d="M5 2.5h6a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1v-9a1 1 0 0 1 1-1zM7 11.5h2" />}
-            label="Get Grok Bot for mobile"
+            label="Get BarkBot for mobile"
             onPick={onMobile ?? onPick}
           />
           <Item

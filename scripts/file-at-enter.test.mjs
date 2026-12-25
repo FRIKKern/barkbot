@@ -60,6 +60,7 @@ async function box(t, {start, answer = async () => null, given = {}, ...more} = 
     /** The bot is left with nothing drawn in between. */
     leave: async () => (await import('react')).reset(),
     get names() { const a = v.all.find((y) => y.type?.part === 'Attachments')?.props; return a ? [...a.pictures, ...a.files].map((x) => x.name) : []; },
+    get waits() { return v.all.find((y) => y.type?.part === 'Attachments')?.props; },
     get line() { return v.all.find((y) => y.props?.role === 'alert')?.props.children ?? null; },
     get busy() { return !!v.all.find((y) => y.props?.area === 'send').props.busy; },
     /** What went, once each, and what stands in the box now. */
@@ -541,4 +542,55 @@ for (const [why, w] of Object.entries(WHY)) for (const [what, does] of Object.en
     assert.equal(me.line, `${both}. ${WAITS}`, one);
     await me.draw(ON); assert.equal(me.line, both, one); assert.deepEqual([me.editor.innerText, me.names, me.sent.length], [words, there, 0], one); await me.leave();
   }
+});
+
+// A picture stands in the box from the moment it is picked (Attachments.tsx: it shimmers till it is read), and is in the message when it is read.
+const shows = (me) => me.waits.arriving.map((x) => x.name);
+test('a picture is shown while it is read: the box can be written in, and the picture is then the same one', async (t) => {
+  const me = await box(t);
+  await me.pick(file('a.png', 'image/png'), file('b.txt'));
+  assert.deepEqual([shows(me), me.names], [['a.png'], []]);
+  const {id} = me.waits.arriving[0];
+  await me.type('see this'); assert.deepEqual(shows(me), ['a.png']);
+  await me.lands(); await me.draw();
+  assert.deepEqual([shows(me), me.waits.pictures.map((x) => x.id)], [[], [id]]);
+  await me.lands(); await me.draw(); await me.enter(); await me.draw();
+  me.is([['see this', ['a.png', 'b.txt']]]);
+});
+test('a picture taken out while it is read is gone: nothing is said of it, and the words go without it', async (t) => {
+  for (const how of ['ok', 'no']) {
+    const me = await box(t);
+    await me.type('see this'); await me.pick(file('a.png', 'image/png'), file('b.png', 'image/png'));
+    assert.deepEqual(shows(me), ['a.png', 'b.png']);
+    me.waits.onRemoveArriving(0); await me.draw(); assert.deepEqual(shows(me), ['b.png']);
+    await me.lands(how); await me.draw(); assert.deepEqual([shows(me), me.names, me.line], [['b.png'], [], null]);
+    await me.lands(); await me.enter(); await me.draw();
+    me.is([['see this', ['b.png']]]);
+    await me.leave();
+  }
+});
+test('a picture that can not be read, or not be drawn, is named and leaves no place that shimmers', async (t) => {
+  const real = globalThis.Image; let fails = false;
+  globalThis.Image = class { set src(_) { queueMicrotask(() => (fails ? this.onerror() : this.onload())); } };
+  t.after(() => { globalThis.Image = real; });
+  for (const how of ['no', 'ok']) {
+    const me = await box(t);
+    fails = how === 'ok';
+    await me.type('see'); await me.pick(file('a.png', 'image/png')); await me.lands(how); await me.draw();
+    me.is([], 'see', [], 'a.png could not be read'); assert.equal(me.waits, undefined);
+    fails = false; await me.has(file('c.png', 'image/png')); assert.deepEqual(me.names, ['c.png'], 'control');
+    await me.leave();
+  }
+});
+test('Enter while the only thing in the box is a picture being read: it goes when it is read', async (t) => {
+  const me = await box(t);
+  await me.pick(file('a.png', 'image/png')); await me.press(); await me.draw(); assert.deepEqual([me.busy, me.sent.length], [true, 0]);
+  await me.lands(); await me.draw(); me.is([['', ['a.png']]]);
+});
+test('no place is shown for what is refused before it is read, nor for a fifth', async (t) => {
+  const me = await box(t);
+  await me.has(file('1.txt'), file('2.txt'), file('3.txt'));
+  await me.pick(file('no.heic', 'image/heic'), new File([], 'empty.png', {type: 'image/png'}), file('4.png', 'image/png'), file('5.png', 'image/png'));
+  assert.deepEqual(shows(me), ['4.png']);
+  await me.lands(); await me.draw(); assert.deepEqual([shows(me), me.names], [[], ['4.png', '1.txt', '2.txt', '3.txt']]);
 });

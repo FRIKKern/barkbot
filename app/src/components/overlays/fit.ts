@@ -39,7 +39,6 @@ export const SETTINGS: Table = {
   // 1.3.0 (decision 0011), h3 on 0.12px. Check spelling while typing and Read texts fit at the base.
   'Always ask': '-0.1px', // 2.2 pt too wide
   'Allow without asking': '-0.005px', // 2.5 pt too wide
-  'Grok Bot updates': '-0.005px', // 2 pt too wide
 }
 
 export const fit = (table: Table, word: string) => (table[word] ? {letterSpacing: table[word]} : undefined)

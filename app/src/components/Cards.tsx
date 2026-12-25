@@ -2,11 +2,12 @@
 // sent, the pictures sent. Read on the oracle 1.0.3 (fixtures/states/oracle-ask-choice,
 // -choice-answered, -file-sent, -pictures-sent; Gate A card cases, scripts/lib/cards.mjs).
 // Numbers in styles/cards.css.
-import {useContext, useEffect, useRef, useState, type KeyboardEvent, type ReactNode} from 'react'
+import {useContext, useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode} from 'react'
 import {OpenViewer} from './Viewer'
 import {TextFile} from './TextFile'
 import {Inline} from './Transcript'
 import {toBox} from './toFind'
+import {moveFrom, PANEL} from './boxMoves'
 import type {Answers, PickedRow, Question} from '../chat/useConversation'
 import {keepPicks, readPicks} from '../chat/askPicks'
 
@@ -112,6 +113,8 @@ export function QuestionCard({id, sessionId, bot, questions, locked, onChoose}: 
   // fieldsets disable), so the focus moves to Prompt first instead of falling to the page.
   const box = useRef<HTMLDivElement>(null)
   const toPrompt = () => toBox(box.current?.closest('.convo')?.querySelector<HTMLElement>(':scope > .composer-wrap .prompt'))
+  // The card as it stood when a choice was pressed: the answered one is drawn in its place and closes from that height.
+  const open = useRef<{turn: Element | null; height: number} | null>(null)
   const send = () => {
     keepPicks(id, null, sessionId)
     if (onChoose) toPrompt()
@@ -119,6 +122,8 @@ export function QuestionCard({id, sessionId, bot, questions, locked, onChoose}: 
   }
   const press = (q: Question, label: string) => {
     if (direct) {
+      const card = box.current?.querySelector('.qcard-box')
+      if (card) open.current = {turn: card.closest('.turn-ask'), height: card.getBoundingClientRect().height}
       setPicked({[q.question]: [label]})
       if (onChoose) toPrompt()
       return onChoose?.({[q.question]: label})
@@ -149,6 +154,10 @@ export function QuestionCard({id, sessionId, bot, questions, locked, onChoose}: 
     press(q, o.label)
   }
   const chosen = direct && locked ? picked[questions[0].question]?.[0] : undefined
+  useLayoutEffect(() => {
+    if (chosen && open.current) moveFrom(open.current.turn?.querySelector<HTMLElement>('.qcard-box'), open.current, PANEL)
+    open.current = null
+  }, [chosen])
   if (chosen) {
     const i = questions[0].options.findIndex((o) => o.label === chosen)
     return <AnsweredCard question={questions[0].question} letter={LETTERS[i] ?? '·'} label={chosen} />

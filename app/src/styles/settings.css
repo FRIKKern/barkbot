@@ -23,7 +23,8 @@
 .set-nohits { margin: 0; padding: 6px 9px; font-size: 13px; color: var(--ink-64); }
 .set-found { border-radius: 8px; animation: set-found 1.5s ease-out; }
 @keyframes set-found { from { background: var(--wash-08); } to { background: transparent; } }
-@media (max-width: 700px) { .set-search, .set-hits { display: none; } }
+.set-nav[data-searching] .set-tab { display: none; }
+@media (max-width: 700px) { .set-search, .set-hits { display: none; } .set-nav[data-searching] .set-tab { display: flex; } }
 .set-page { position: relative; flex: 1; min-width: 0; display: flex; flex-direction: column; }
 /* Close dialog: 32 at 10 pt from the top right, an 18 pt slot, a 14 pt cross. */
 .set-close { width: 32px; height: 32px; color: var(--ink-64); line-height: 18px; }
@@ -35,7 +36,9 @@
 .set-head h2 { margin: 0; padding-right: 1.5px; font-size: 17px; font-weight: 500; line-height: 24px; letter-spacing: 0.17px; }
 .set-info { width: 16px; height: 16px; flex: none; display: grid; place-items: center; color: var(--ink-64); }
 .set-info .icon { width: 12px; height: 12px; }
-.set-body { padding: 22px 32px 32px; display: flex; flex-direction: column; gap: 28px; }
+/* It holds its words for a screen reader alone, the Microphone Test's answer (transcript.css .sr-only), so they scroll with the page's list.
+   With no holder here they stood in .set-page, outside the list: the whole window then had room to scroll, and moved, Close and the sections with it. */
+.set-body { position: relative; padding: 22px 32px 32px; display: flex; flex-direction: column; gap: 28px; }
 .set-empty { margin: 0; font-size: 13px; line-height: 20px; color: var(--ink-66); }
 .set-promo { padding: 16px; display: flex; justify-content: space-between; border-radius: 12px; box-shadow: var(--wash-04) 0 0 0 1px; }
 .set-promo-text { width: 340px; }
@@ -65,22 +68,28 @@
 .set-id { flex: 1; min-width: 0; display: flex; flex-direction: column; }
 .set-id > span:first-child { height: 18px; display: flex; align-items: center; }
 .set-email { height: 20px; display: flex; align-items: center; gap: 8px; }
-.set-copy { width: 20px; height: 20px; border-radius: 6px; display: grid; place-items: center; color: var(--ink-66); }
+/* Copy email address: a press takes 28 round the 20 drawn (WCAG 2.5.8); the address stands 8 away. */
+.set-copy { position: relative; width: 20px; height: 20px; border-radius: 6px; display: grid; place-items: center; color: var(--ink-66); }
+.set-copy::after { content: ''; position: absolute; inset: -4px; border-radius: 9999px; }
 .set-copy .icon { width: 14px; height: 14px; }
 .set-actions { display: flex; gap: 8px; }
 .set-actions .pill { box-shadow: var(--wash-04) 0 0 0 0.5px inset; }
-.set-row { height: 48px; padding: 0 14px; display: flex; align-items: center; justify-content: space-between; }
-.set-row.short { height: 40px; }
+/* The words keep 12 clear of the control: on a phone a long label takes the lines it needs, never the switch's place, and the row grows with it. */
+.set-row { min-height: 48px; padding: 6px 14px; display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.set-row.short { min-height: 40px; padding-block: 2px; }
 .set-row > div { display: flex; align-items: center; }
-.set-label { height: 20px; display: flex; align-items: center; gap: 6px; }
+.set-label { min-height: 20px; display: flex; align-items: center; gap: 6px; }
+.set-label:has(> [class*='face']) { gap: 10px; } /* Bots in the rail: a face leans out of its square, so the name stands as far off as a row's words from its icon */
+.set-label:has(> [class*='face']) > span:last-child { min-width: 0; overflow-wrap: anywhere; } /* a bot's name is a person's own: a long word breaks */
 .set-label > span:first-child { display: block; line-height: 18px; letter-spacing: 0.195px; }
 .set-label > span:first-child bdi { letter-spacing: 0.195px; }
 .set-select { height: 28px; display: flex; align-items: center; gap: 4px; padding: 0 5px 0 7px; border: 1px solid var(--wash-04); border-radius: 10px; letter-spacing: -0.08px; }
-.set-select > span { display: block; }
+.set-select > span { display: block; white-space: nowrap; }
 .set-select .icon { width: 10px; height: 10px; color: var(--ink-64); }
 /* A switch: the accent on (the open bot's colour, else blue), a 35% wash off, its 16 pt knob 2 pt in.
    WCAG 1.4.11, a deliberate deviation from the oracle: its 4% off track read 1.1:1; 35% is the least that reads 3:1. */
 .set-switch { position: relative; flex: none; width: 32px; height: 20px; border-radius: 9999px; background: var(--accent, rgb(17 109 210)); color: rgb(255 255 255); font-size: 0; line-height: 0; box-shadow: var(--wash-04) 0 0 0 0.5px inset; }
+.set-switch::after { content: ''; position: absolute; inset: -4px; } /* a press of 28 round the 20 drawn */
 .set-switch[aria-checked='false'] { background: rgb(245 245 245 / 0.35); }
 .set-switch > span { position: absolute; top: 2px; left: 14px; width: 16px; height: 16px; border-radius: 50%; background: var(--ink); }
 .set-switch[aria-checked='false'] > span { left: 2px; }
@@ -106,25 +115,27 @@
 .set-note { margin: -6px 0 0; padding: 0 14px 8px; font-size: 12px; line-height: 16px; color: var(--ink-54); }
 .set-nested { display: block; line-height: 18px; letter-spacing: 0.195px; }
 .set-nested > span { line-height: 18px; }
-.set-desc { display: flex; flex-direction: column; justify-content: center; gap: 8px; height: 18px; color: var(--ink-66); line-height: 18px; letter-spacing: 0.195px; }
+.set-desc { display: flex; flex-direction: column; justify-content: center; gap: 8px; min-height: 18px; color: var(--ink-66); line-height: 18px; letter-spacing: 0.195px; }
 .set-desc.two { height: 36px; }
-/* 1.2.3's plain row: 56 tall, an 18 pt label with no info mark over one line. */
-.set-prow { height: 56px; padding: 10px 14px; display: flex; align-items: center; justify-content: space-between; gap: 20px; }
+/* 1.2.3's plain row: 56 tall, an 18 pt label with no info mark over one line; it grows when that line wraps. */
+.set-prow { min-height: 56px; padding: 10px 14px; display: flex; align-items: center; justify-content: space-between; gap: 20px; }
 .set-prow > div:first-child { min-width: 0; }
 .set-prow > div:nth-child(2) { flex: none; display: flex; }
-.set-plabel { height: 18px; }
+.set-plabel { min-height: 18px; } /* a label that takes two lines (a phone 360 wide) moves the line under it down */
 .set-plabel > span { display: block; width: fit-content; line-height: 18px; letter-spacing: 0.195px; }
-.set-device { height: 57.5px; padding-left: 14px; display: flex; align-items: center; }
+.set-device { min-height: 57.5px; padding-left: 14px; display: flex; align-items: center; }
 .set-device-icon { width: 18px; height: 18px; flex: none; display: grid; place-items: center; color: var(--ink-66); }
 .set-device-icon .icon { width: 14px; height: 14px; }
-.set-device > div { flex: 1; min-width: 0; height: 57.5px; padding: 10px 14px; }
+.set-device > div { flex: 1; min-width: 0; min-height: 57.5px; padding: 10px 14px; }
 .set-device > div > div { width: fit-content; }
-.set-device-name { height: 18px; display: flex; align-items: center; gap: 7px; }
-.set-device-name > span:first-child { height: 18px; display: flex; align-items: center; }
-.set-device-info { width: 18px; height: 18px; display: grid; place-items: center; color: var(--ink-64); }
+/* A long name takes two lines on a phone too, and one with no space in it breaks where it must. */
+.set-device-name { min-height: 18px; display: flex; align-items: center; gap: 7px; }
+.set-device-name > span:first-child { min-height: 18px; min-width: 0; display: flex; align-items: center; line-height: 18px; overflow-wrap: anywhere; }
+.set-device-info { flex: none; width: 18px; height: 18px; display: grid; place-items: center; color: var(--ink-64); }
 .set-device-info .icon { width: 14px; height: 14px; }
-.set-device-state { display: block; height: 19.5px; padding-top: 1.5px; color: var(--ink-66); line-height: 18px; letter-spacing: 0.195px; }
-.set-device-state > span { display: block; height: 18px; }
+/* One line where it has the room, as captured; on a phone it takes two, and what is under it moves down. */
+.set-device-state { display: block; min-height: 19.5px; padding-top: 1.5px; color: var(--ink-66); line-height: 18px; letter-spacing: 0.195px; }
+.set-device-state > span { display: block; min-height: 18px; }
 /* Last opened a while ago: a grey dot (1.2.3; 0.79.3's Online now was green). */
 .set-dot { display: inline-block; vertical-align: top; margin: 6px 6px 0 0; width: 6px; height: 6px; border-radius: 50%; background: rgb(245 245 245 / 0.5); }
 /* Online now on Grok's green dot (oracle-settings-computer, 1.3.0: rgb(14, 159, 90), as 0.79.3's); an unreachable computer's row grows a line on how to start it. */
@@ -132,14 +143,15 @@
 .set-device.with-hint, .set-device.with-hint > div { height: auto; }
 .set-device-hint { margin-top: 6px; display: flex; align-items: center; gap: 8px; color: var(--ink-66); line-height: 18px; letter-spacing: 0.195px; }
 .set-device-hint code { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12px; }
-.set-device-hint button { height: 24px; padding: 0 8px; border-radius: 9999px; background: var(--wash-04); font-size: 12px; line-height: 16px; letter-spacing: 0.12px; }
+.set-device-hint button { flex: none; height: 24px; padding: 0 8px; border-radius: 9999px; background: var(--wash-04); font-size: 12px; line-height: 16px; letter-spacing: 0.12px; }
 .set-danger { height: 30px; padding: 0 12px; border-radius: 9999px; background: rgb(207 43 53); line-height: 18px; letter-spacing: 0.195px; }
 .set-danger > span { display: block; }
 .set-rules { display: flex; flex-direction: column; gap: 24px; }
-.set-rule > div { height: 34px; padding-left: 14px; display: flex; align-items: flex-end; justify-content: space-between; }
-.set-rule-head { height: 16px; display: flex; align-items: center; gap: 6px; }
+.set-rule > div { min-height: 34px; padding-left: 14px; display: flex; align-items: flex-end; justify-content: space-between; gap: 12px; }
+.set-rule > div > div:last-child { flex: none; } /* Add rule keeps its line; the words beside it take two on a phone */
+.set-rule-head { min-height: 16px; display: flex; align-items: center; gap: 6px; }
 .set-rule h3 { margin: 0; font-size: 12px; font-weight: 425; line-height: 16px; letter-spacing: 0.12px; color: var(--ink-66); }
-.set-rule p { margin: 2px 0 0; height: 16px; display: flex; align-items: center; color: var(--ink-54); font-size: 12px; line-height: 16px; letter-spacing: 0.12px; }
+.set-rule p { margin: 2px 0 0; min-height: 16px; display: flex; align-items: center; color: var(--ink-54); font-size: 12px; line-height: 16px; letter-spacing: 0.12px; }
 .set-add { height: 24px; padding: 0 8px; border-radius: 9999px; background: var(--wash-04); font-size: 12px; line-height: 16px; letter-spacing: 0.12px; }
 .set-add > span { display: block; }
 .set-uptodate { display: block; color: var(--ink-66); line-height: 18px; letter-spacing: 0.195px; overflow-wrap: anywhere; }
@@ -150,7 +162,11 @@
    (ink-66: 7.9:1 on the dialog dark, 6.1:1 light). */
 .set-pill:focus-visible, .set-uptodate .link:focus-visible { outline: 2px solid var(--ink-66); outline-offset: 2px; }
 /* The live page's Microphone Test (MicTest.tsx): the picker and Test side by side, then the level bar and its one line. */
-.set-mic-controls { display: flex; align-items: center; gap: 8px; }
+.set-mic-controls { min-width: 0; display: flex; align-items: center; gap: 8px; }
+/* The input's name on one line, with … when it does not fit. */
+.set-row > div:has(> .set-mic-controls), .set-mic-controls .set-select, .set-mic-controls .set-select > span { min-width: 0; }
+.set-mic-controls .set-select > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.set-mic-controls :is(.icon, .set-pill) { flex: none; }
 .set-mic { padding: 0 14px 12px; display: flex; flex-direction: column; gap: 8px; }
 .set-mic-meter { height: 6px; border-radius: 9999px; background: var(--wash-04); overflow: hidden; }
 .set-mic-meter > span { display: block; height: 100%; background: var(--accent, rgb(17 109 210)); transition: width 50ms linear; }
@@ -170,3 +186,32 @@
 .set-sizes { display: flex; gap: 6px; }
 .set-sizes .pill { height: 28px; font-size: 13px; line-height: 18px; }
 .set-sizes .pill[aria-checked='true'] { background: var(--ink); color: var(--bg); }
+/* The three need 199 side by side; a phone 360 wide has 177, so there they stand closer, their words as large as before. */
+@media (max-width: 389.98px) { .set-sizes { gap: 4px; } .set-sizes .pill { padding: 0 8px; } }
+/* On the narrowest phones that is 171 of 137: there the page stands 12 from its sides, not 32, which gives every row 40 more. */
+@media (max-width: 359.98px) { .set-body { padding-inline: 12px; } .set-head { padding-left: 26px; } }
+/* A phone (under 600, phone.css): at 390 a card has 207 for a row, less than these need side by side. The account's
+   buttons go under the person, Text size's and the Microphone's controls under their label, and the lists of Execution
+   on this computer and Approvals, and the buttons of the Computer, Permissions and Updates pages, under their words. */
+@media (max-width: 599.98px) {
+  .set-account { height: auto; padding: 14px 16px; flex-wrap: wrap; }
+  .set-who { flex: 1 0 100%; }
+  .set-actions, .set-sizes { flex-wrap: wrap; }
+  .set-actions .pill { white-space: nowrap; }
+  /* A list beside its label (Theme, Accent, Language) stands 8 from it, so "Follow system" has its line; longer words go under the label whole. */
+  .set-row:has(.set-select):not(.stack) { height: auto; min-height: 48px; padding: 10px 14px; flex-wrap: wrap; gap: 4px 8px; }
+  /* Its list hangs from the row, not the button: where the button stands at the left under its label, 180 to its right edge went out of the page. */
+  .set-row:has(> div > .set-select-wrap) { position: relative; }
+  .set-select-wrap { position: static; }
+  .set-list { top: calc(100% - 6px); right: 14px; }
+  .set-row.stack { height: auto; padding: 10px 14px; flex-direction: column; align-items: flex-start; gap: 8px; }
+  .set-row.stack > div { max-width: 100%; }
+  .set-drow.stack, .set-prow.stack { flex-direction: column; align-items: flex-start; gap: 8px; }
+  .set-drow.stack > div:first-child, .set-prow.stack > div:first-child { flex: none; max-width: 100%; }
+}
+/* What's new is 380 wide: where the page is narrower (the sidebar only icons), it hangs under its whole row, as wide as that. */
+@media (max-width: 700px) {
+  .set-drow:has(.set-whatsnew) { position: relative; }
+  .set-whatsnew { position: static; }
+  .set-whatsnew-list { top: 100%; left: 14px; right: 14px; width: auto; }
+}

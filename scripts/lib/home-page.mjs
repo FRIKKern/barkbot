@@ -8,7 +8,7 @@ import {REACT} from './conversation-hook.mjs';
 
 const app = new URL('../../app/', import.meta.url);
 const vite = createRequire(new URL('package.json', app)).resolve('vite');
-const PAGES = {'routes/index.tsx': 'Home', 'components/Composer.tsx': 'Composer', 'components/Transcript.tsx': 'Transcript', 'components/Cards.tsx': 'QuestionCard'};
+const PAGES = {'routes/index.tsx': 'Home', 'components/Composer.tsx': 'Composer', 'components/Transcript.tsx': 'Transcript', 'components/Cards.tsx': 'QuestionCard', 'components/Attachments.tsx': 'Attachments'};
 const REAL = /\/chat\/(outbox|sent-notes|waiting-kept|composer-refusal|cut|notOwn|bot-busy|status-line|scroll-end)(\.ts)?$/;
 let turns = 0;
 const asData = (js) => 'data:text/javascript,' + encodeURIComponent(js);

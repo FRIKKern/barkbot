@@ -51,7 +51,7 @@ export async function copyNoClipboard({ check, precondition, ev, open, base, cli
   // Get mobile's Copy link.
   await bare(true);
   await menu();
-  await row('Get Grok Bot for mobile');
+  await row('Get BarkBot for mobile');
   const pill = () => ev((m) => [...document.querySelectorAll(`${m} .mobile-pill`)].find((p) => p.textContent.trim() === 'Copy link')?.click(), MOBILE);
   const before = await settle((r) => r.note !== null, 'Get mobile');
   precondition('Get mobile is open on the live page with no clipboard API', before.note !== null && before.clipboard === 'undefined', before);
