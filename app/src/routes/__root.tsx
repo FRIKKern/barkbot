@@ -13,6 +13,11 @@ export const Route = createRootRouteWithContext<{queryClient: QueryClient}>()({
     meta: [{charSet: 'utf-8'}, {name: 'viewport', content: 'width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content'}, {title: 'BarkBot'}],
     links: [
       {rel: 'icon', type: 'image/svg+xml', href: TAB_ICON},
+      // BarkBot in a window of its own (Install in Chrome and Edge, Add to Dock in Safari): its name and icons, app/public/, drawn by
+      // scripts/generate-app-icons.mjs. Asked for with the browser's sign-in: without it, a sign-in in front of BarkBot answers with
+      // its own page. No service worker: nothing is kept, so an old copy is never shown.
+      {rel: 'manifest', href: '/barkbot.webmanifest', crossOrigin: 'use-credentials'},
+      {rel: 'apple-touch-icon', sizes: '180x180', href: '/apple-touch-icon.png'},
       {rel: 'preload', href: inter, as: 'font', type: 'font/woff2', crossOrigin: 'anonymous'},
       {rel: 'stylesheet', href: appCss},
     ],
@@ -23,6 +28,10 @@ export const Route = createRootRouteWithContext<{queryClient: QueryClient}>()({
     </Document>
   ),
 })
+
+// The frame of that window is the app's own ground (--bg, styles/base.css and light.css) in the theme now on <html data-theme>,
+// also when it is picked anew or the computer's mode turns. The manifest holds one colour only, the dark one.
+const FRAME_SCRIPT = `try{(function(){var r=document.documentElement,m=document.createElement('meta');m.name='theme-color';function s(){m.content=r.getAttribute('data-theme')==='light'?'#ffffff':'#121212'}s();document.head.appendChild(m);new MutationObserver(s).observe(r,{attributes:true,attributeFilter:['data-theme']})})()}catch(e){}`
 
 // Development only: the build this document was drawn from, as the globals a built app has as constants
 // (vite.config.ts). The page keeps them until it is loaded again, so it can tell that the server moved on.
@@ -49,6 +58,7 @@ function Document({children}: {children: ReactNode}) {
             <script type="module" dangerouslySetInnerHTML={{__html: CODE_SCRIPT}} />
           </>
         )}
+        <script dangerouslySetInnerHTML={{__html: FRAME_SCRIPT}} />
         <HeadContent />
       </head>
       <body>
