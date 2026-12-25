@@ -2430,7 +2430,6 @@ else {
   stub.sessions = []; stub.rowsBy.clear(); stub.stateBy.clear(); stub.fleet = null; freshStore(); stub.sent = []; stub.to = []; stub.made = []; stub.refused = [];
   } // inline:picking-the-open-bot-again
 
-  // Before the computer goes away: its Fetch listener passes every paused request from then on (updates-check.mjs).
   if (want('updates-check')) await retry(() => updatesCheck({ check, precondition, ev, open, base, click, wait, until, stub, host, page }));
 
   if (want('inline:the-computer-goes-away')) {
@@ -2462,7 +2461,8 @@ else {
   const heldAsk = { on: true, held: null, offline: 0, after: 0 };
   const pass = (requestId) => page.send('Fetch.continueResponse', { requestId }).catch(() => {});
   page.on('Fetch.requestPaused', async ({ requestId, request, responseHeaders = [] }) => {
-    if (!heldAsk.on || request.method !== 'GET' || responseHeaders.some((h) => /^content-type$/i.test(h.name) && /event-stream/.test(h.value))) return pass(requestId);
+    if (!heldAsk.on) return; // this rule is over: a later one's requests are not its own
+    if (request.method !== 'GET' || responseHeaders.some((h) => /^content-type$/i.test(h.name) && /event-stream/.test(h.value))) return pass(requestId);
     const r = await page.send('Fetch.getResponseBody', { requestId }).catch(() => null);
     const t = r ? (r.base64Encoded ? Buffer.from(r.body, 'base64').toString() : r.body) : '';
     if (!isAsk(t)) return pass(requestId);
