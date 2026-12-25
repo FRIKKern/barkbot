@@ -63,8 +63,20 @@ function sayOf(botId: string, of: string, id: string, how: How | 'gone', sent = 
     putIn(oldKey(botId, of), JSON.stringify({id, how, ...(sent && {sent})}))
     return true
   } catch {
+    if (sent || how === 'sent') unsaid++
     return false // no room: it stays, in doubt
   }
+}
+// What there was no room to tell other tabs of a message that was taken (outbox.ts drop), by its id. A copy of its words may have had the last room while it was on its way, and goes
+// only after: it is told once there is room, or those words stand in the other tab as unsent, to be sent twice.
+const owed = new Map<string, () => boolean>()
+let unsaid = 0
+/** Whether there was room for all that this says of what was sent. */
+export const saidAll = (f: () => void) => { const was = unsaid; f(); return unsaid === was }
+/** `say` answers whether all of it is told. If not, it is asked again after each write of a box (draft-kept.ts), words first. */
+export const tellSent = (id: string, say: () => boolean) => void (say() ? owed.delete(id) : owed.set(id, say))
+export function tellOwed() {
+  for (const [id, say] of owed) if (say()) owed.delete(id)
 }
 export function unsay(botId: string, of: string) {
   try {

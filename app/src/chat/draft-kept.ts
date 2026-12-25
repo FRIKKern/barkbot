@@ -6,7 +6,7 @@
 import * as outbox from './outbox'
 import type {Draft, Left, Lines, Out, Piece} from './outbox'
 import {keepWords, markWaiting, readWords} from './drafts'
-import {baseOf, boxes, elsewhere, goesOn, holdsAll, inLater, justOf, keep, lessWent, letIn, markCame, move, noCame, once, passed, readCame, remove, rowOf, rows, saidOf, sayCame, sayKept, sentOf, takenOver, thread, tidy, unlet, unsay, wordsOf, type Base, type By, type Own} from './own-draft'
+import {baseOf, boxes, elsewhere, goesOn, holdsAll, inLater, justOf, keep, lessWent, letIn, markCame, move, noCame, once, passed, readCame, remove, rowOf, rows, saidOf, sayCame, sayKept, sentOf, takenOver, tellOwed, thread, tidy, unlet, unsay, wordsOf, type Base, type By, type Own} from './own-draft'
 import {before, hashOf, noted, notedAt, putIn, taken} from './sent-notes'
 import {boxIs, thisToo, wasEmpty} from './this-tab'
 import {keepWaiting, letGoOf, readOut, readWaiting} from './waiting-kept'
@@ -400,6 +400,7 @@ async function write(botId: string, lines: Lines, first = false, back?: Out[]): 
   const ok = shared || mine, stood = idRow(botId)
   mind()
   sayCame(botId, idList(words)) // after the words: they come first where there is little room
+  tellOwed()
   sayKept(botId, ok || stands(botId))
   await outbox.moved(botId)
   const all = whole()

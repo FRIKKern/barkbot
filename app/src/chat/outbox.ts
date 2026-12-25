@@ -12,8 +12,8 @@ import type {Picture, WaitingFile} from '../components/Attachments'
 import type {Message} from './useConversation'
 import {beforeMark} from './drafts'
 import {newId} from './new-id'
-import {added, anyCame, baseOf, boxHere, cameHere, elsewhere as inOther, exactly, forget, justOf, keep, lessIfFull, letIn, letNote, older, partIn, partsHere, remove, rowOf, rows, saidOf, sayIn, sayPart, sentIt, sentOf, settle, stillIn, unlet, unsay, type Base, type Own} from './own-draft'
-import {bodyOf, hashOf, lighten, noted, notedAt, others, putIn, taken, tookAll, unsettled, writtenFrom} from './sent-notes'
+import {added, anyCame, baseOf, boxHere, cameHere, elsewhere as inOther, exactly, forget, justOf, keep, lessIfFull, letIn, letNote, older, partIn, partsHere, remove, rowOf, rows, saidAll, saidOf, sayIn, sayPart, sentIt, sentOf, settle, stillIn, tellSent, unlet, unsay, type Base, type Own} from './own-draft'
+import {bodyOf, hashOf, lighten, noted, notedAt, others, putIn, taken, took, tookAll, unsettled, writtenFrom} from './sent-notes'
 import {sentList} from './sent-history'
 import {comesBack, knows, starts, wasThis} from './this-tab'
 import {again, bare as plain, doubts, follow, forOld, fromOld, union, unsafe, went, type Try} from './tries'
@@ -267,10 +267,10 @@ async function move(mine: Mine) {
   return ok
 }
 /** These files left this page's box, or went: noted before the store has let go of them. Not one that stands in another tab's box or in a message that did not go:
- *  one that a row has only with a message that was taken (own-draft.ts `with`) went, also while its tab has not heard of it yet. */
-export function letGoing(botId: string, ids: string[], page = thisPage()) {
+ *  one that a row has only with a message that was taken (own-draft.ts `with`) went, also while its tab has not heard of it yet. `told`: these pages let go of theirs as they hear that it went. */
+export function letGoing(botId: string, ids: string[], page = thisPage(), told: string[] = []) {
   if (!ids.length) return
-  const stay = new Set([...rows(botId).filter((o) => o.page !== page).map(stillIn), ...stored(botId).filter((o) => !(o.state === 'box' && isMine(o) && !o.apart)), ...unkept(botId).map((m) => m.out)].flatMap((o) => o.items.map((i) => i.id)))
+  const stay = new Set([...rows(botId).filter((o) => o.page !== page && !told.includes(o.page)).map(stillIn), ...stored(botId).filter((o) => !(o.state === 'box' && isMine(o) && !o.apart)), ...unkept(botId).map((m) => m.out)].flatMap((o) => o.items.map((i) => i.id)))
   for (const id of ids) if (!stay.has(id)) letNote(botId, id)
 }
 /** A message leaves a box: kept before anything is sent, in the same moment the box is emptied. The one that came back
@@ -399,16 +399,31 @@ export const doubted = (o: Out, why: string | null, earlier: string, beside: Lin
 export const box = (o: Out, line: string, apart = false) => put(o, 'box', line, apart || undefined)
 /** Not sent, and its box is gone: it waits for its bot to be opened. */
 export const back = (o: Out, line: string) => put(o, 'back', line)
+/** Whether the browser has the word that this was taken, by which other tabs let go of it. If not, it is written once more. */
+function tookSaid(id: string): boolean {
+  const said = () => !!window.localStorage.getItem(`barkbot.went.${id}`)?.includes('"ok":1')
+  try {
+    return said() || (took(id), said())
+  } catch {
+    return true // a blocked storage: no other tab reads it either
+  }
+}
 /** It was taken, or it is nobody's any more. */
 export function drop(o: Out) {
   const from = o.page, its = here.get(o.id), moved = its?.files && ((id: string) => !its.stay?.has(id)) // what stood in another tab's box then was left there
   here.delete(o.id)
   erase(o)
   forget(o.botId, o.id, thisPage())
-  if (taken(o.id) || went(o.sends ?? [])) {
-    copies(o.botId, o, o.bases ?? [], 'sent')
-    letGoing(o.botId, o.items.map((i) => i.id).filter((id) => !moved || !moved(id)), from)
-  }
+  const files = o.items.map((i) => i.id).filter((id) => !moved || !moved(id))
+  let late = false
+  if (taken(o.id) || went(o.sends ?? [])) tellSent(o.id, () => {
+    const just = rows(o.botId).filter((x) => x.page !== page && exactly(x, o)), known = tookSaid(o.id)
+    const all = saidAll(() => copies(o.botId, o, o.bases ?? [], 'sent')) && known
+    // Late, a tab with no row may have written on beside a file of it, with no room to say so: only one that stands there still just as it was sent is let go of.
+    letGoing(o.botId, late ? files.filter((id) => just.some((x) => x.items.some((i) => i.id === id))) : files, from, known ? just.filter((x) => x.id === o.id).map((x) => x.page) : [])
+    late = true
+    return all
+  })
   tell()
 }
 /** What a draft in this page's box began from. */
