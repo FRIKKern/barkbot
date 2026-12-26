@@ -224,8 +224,8 @@ a.library-item { text-decoration: none; }
 .who-pencil { position: absolute; left: 25px; top: 25px; width: 14px; height: 14px; display: grid; place-items: center; font-style: normal; font-size: 14px; font-weight: 400; line-height: 14px; color: var(--ink); }
 .who-pencil .icon { width: 14px; height: 14px; opacity: 0; }
 .who-face:hover .who-pencil .icon, .who-face[data-editing] .who-pencil .icon { opacity: 1; }
-/* The picture darkens behind the lit pencil (1.11.1: 119 to 36 on the panel's 18). */
-.who-face:hover > :is(.face, .face-looks), .who-face[data-editing] > :is(.face, .face-looks) { opacity: 0.2; }
+/* The picture darkens behind the lit pencil (1.11.1: 119 to 36 on the panel's 18, which is 18%; 20% was for the grey before, 108). */
+.who-face:hover > :is(.face, .face-looks), .who-face[data-editing] > :is(.face, .face-looks) { opacity: 0.18; }
 /* The other faces' eyes darken with them and stay faintly there, darker than the face, under the pencil (1.11.1: 18 on
    36, so their ink is 18 here). The Labrador's eyes and nose are light and would be mixed up with the pencil: they go while it shows. */
 .who-face:is(:hover, [data-editing]) { --eye: rgb(18 18 18); }
@@ -235,7 +235,7 @@ a.library-item { text-decoration: none; }
 @media (hover: hover) {
   .who-face:focus-visible { --eye: rgb(18 18 18); }
   .who-face:focus-visible .who-pencil .icon { opacity: 1; }
-  .who-face:focus-visible > :is(.face, .face-looks) { opacity: 0.2; }
+  .who-face:focus-visible > :is(.face, .face-looks) { opacity: 0.18; }
   .who-face:focus-visible .mark > :last-child { opacity: 0; }
   /* The focus is back on it after something the mouse opened (components/byHand.ts): as at rest. */
   .who-face[data-no-ring]:not(:hover, [data-editing]) { --eye: inherit; }

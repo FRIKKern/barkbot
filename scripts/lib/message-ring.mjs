@@ -19,6 +19,16 @@ const INK = { dark: { words: 172, pictures: 154 }, light: { words: 103, pictures
 const FILL = 14;
 const KINDS = { words: FILL, pictures: FILL + 2, 'pictures and words': FILL + 4, 'a file and words': FILL + 6 };
 
+// Whether the words under a file look as words alone, from the greys of the two (`plain`, below). Each row is within 1, and the
+// top is not darker than the foot by more than 2 over the five rows. That sum counts one way: a shade only darkens. In dark the
+// bot's top reads up to 4 lighter with no shade in it (Linux, 26 December 2026: 3.6). The conversation is drawn on a see-through
+// layer of whole steps, so a see-through bubble is rounded once more than one on a whole ground, down: a step of 255 at the
+// most, which nobody sees. The shade seen through the words takes 3.5 or more by reckoning (main-view.test.mjs has both).
+export function asAlone(alone, under) {
+  const off = alone && under && ['upper', 'lower'].map((k) => under[k].map((v, i) => Math.round((v - alone[k][i]) * 100) / 100)), sum = (a) => a.reduce((n, v) => n + v, 0);
+  return { off, same: !!off && alone.tall === under.tall && off.flat().every((v) => Math.abs(v) <= 1) && sum(off[0]) - sum(off[1]) >= -2 };
+}
+
 export async function messageRing({ check, precondition, ev, open, base, until, windowFocus, stub, page, session, shot = async () => {} }) {
   const press = async (key, modifiers = 0) => { for (const type of ['rawKeyDown', 'keyUp']) await page.send('Input.dispatchKeyEvent', { type, key, code: key, windowsVirtualKeyCode: VK[key], modifiers }); };
   // Until nothing scrolls and no transition runs, three frames in a row, 3 s at most.
@@ -117,8 +127,8 @@ export async function messageRing({ check, precondition, ev, open, base, until, 
         await ev(() => document.activeElement.blur());
         for (const role of ['user', 'assistant']) {
           const alone = await plain('Only words here.', role), under = await plain('What does this file say?', role);
-          const off = alone && under && ['upper', 'lower'].map((k) => under[k].map((v, i) => Math.round((v - alone[k][i]) * 100) / 100)), sum = (a) => a.reduce((n, v) => n + v, 0);
-          check(`${width}, ${theme}: ${role === 'user' ? 'your' : "the bot's"} words under a file have the colour of words alone, as even at the top as at the foot`, !!off && alone.tall === under.tall && off.flat().every((v) => Math.abs(v) <= 1) && Math.abs(sum(off[0]) - sum(off[1])) <= 2, { off, alone, under });
+          const { off, same } = asAlone(alone, under);
+          check(`${width}, ${theme}: ${role === 'user' ? 'your' : "the bot's"} words under a file have the colour of words alone, as even at the top as at the foot`, same, { off, alone, under });
         }
       }
       await ev(() => document.documentElement.removeAttribute('data-theme'));

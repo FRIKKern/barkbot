@@ -40,7 +40,7 @@ export const KNOWN = {
 const OPENS = [0, 350], JUMP = [0, 600], HINT = (real) => [real.ms - real.within, real.ms + real.within + 220];
 const TOO_SLOW = 'too slow to judge';
 const SHOWN = '[role=tooltip], .preview';
-// Whose hint is still there while the button is held down (1.11.1, film-newbot). The avatar's is too (film-avatar); ours goes there.
+// Whose hint is still there while the button is held down (1.11.1, film-newbot). The avatar's is too (film-avatar), and so is ours.
 const HINT_STAYS = new Set(['New Bot', 'Edit Bot avatar']);
 /** The whole list: this file's, and what only an eye had found (interactions-seen.mjs). */
 export const GAPS = { ...KNOWN, ...SEEN_GAPS };

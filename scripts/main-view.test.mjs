@@ -5,6 +5,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { declarations, lightRoot } from './lib/css-contrast.mjs';
 import { read } from './lib/data.mjs';
+import { asAlone } from './lib/message-ring.mjs';
 
 const css = (f) => read(`app/src/styles/${f}.css`);
 const cards = css('cards'), rail = css('rail'), details = css('details'), light = css('light');
@@ -44,6 +45,21 @@ test("a file's shade is not seen through the words right under it: a layer of th
   }
 });
 
+test("the browser's rule for words under a file passes what rounding does and is red for a shade seen through them", () => {
+  const row = (upper, lower, tall = 36) => ({ tall, upper, lower });
+  // Read on Linux, dark, the bot's: the run of 26 December 2026.
+  const alone = row([32.625, 32.875, 32, 32, 32], [28, 28, 28, 27.5, 27.625]);
+  assert.ok(asAlone(alone, row([33, 33, 33, 33, 32.5], [28, 28, 28, 27.5, 27])).same, 'rounding: a little lighter at the top');
+  // Reckoned, not read: the same bubble with no layer, the shade of --shade under it. In dark no row is more than 1 off, so the sum is what tells.
+  assert.ok(!asAlone(alone, row([31.625, 31.875, 31, 31, 32], [28, 28, 28, 27.5, 27.625])).same, "the bot's, dark");
+  assert.ok(!asAlone(row([60, 60, 59.75, 60, 59.5], [58, 58, 58, 58, 58]), row([59, 59, 58.75, 59, 58.5], [58, 58, 58, 58, 58])).same, 'yours, dark');
+  assert.ok(!asAlone(row([246, 246, 246, 246, 246], [246, 246, 246, 246, 246]), row([234, 236, 237, 239, 240], [246, 246, 246, 246, 246])).same, "the bot's, light");
+  // And for another colour, another height, and nothing read.
+  assert.ok(!asAlone(alone, row(alone.upper.map((v) => v + 1.5), alone.lower.map((v) => v + 1.5))).same, 'lighter all over');
+  assert.ok(!asAlone(alone, row(alone.upper, alone.lower, 58)).same, 'two lines');
+  assert.ok(!asAlone(alone, null).same && !asAlone(null, alone).same, 'nothing read');
+});
+
 test('a bot with no look is the real one\'s grey, 119; the picture of its computer keeps the tint it was measured with', () => {
   assert.equal(declarations(css('base'), ':root')['--face'], 'rgb(119 119 119)');
   assert.equal(declarations(details, '.thumb')['--tint'], 'var(--bot, rgb(108 108 108))');
@@ -81,6 +97,9 @@ test("the keyboard on the bot's picture darkens it behind the pencil as the poin
     assert.ok(key !== undefined, to);
     assert.equal(key, declarations(details, `.who-face:hover ${to}`)[prop], to);
   }
-  assert.match(block, /\.who-face:focus-visible > :is\(\.face, \.face-looks\) \{ opacity: 0\.2; \}/);
+  assert.match(block, /\.who-face:focus-visible > :is\(\.face, \.face-looks\) \{ opacity: 0\.18; \}/);
+  // The real one's 119 is 36 there, on the panel's 18, and so is ours.
+  const part = Number(/^\.who-face:hover > :is\(\.face, \.face-looks\),[^{]*\{ opacity: ([\d.]+); \}/m.exec(details)[1]), face = Number(/^rgb\((\d+) /.exec(declarations(css('base'), ':root')['--face'])[1]);
+  assert.equal(Math.round(face * part + 18 * (1 - part)), 36);
   assert.match(block, /\.who-face:focus-visible \{ --eye: rgb\(18 18 18\); \}/);
 });

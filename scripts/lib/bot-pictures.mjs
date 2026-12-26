@@ -121,12 +121,12 @@ export async function botPictures({ check, precondition, ev, open, base, page, m
     const tile = await turn(TILE, await at(TILE));
     check(`pointing at ${plain.name}'s tile turns its tilted picture upright in 0.25 s, and it turns back after`, turns(tile) && tile.on.opacity === 1, tile);
     const panel = await turn(PANEL, await at(PANEL));
-    check(`pointing at ${plain.name}'s picture in the panel turns it upright too, 52 x 52, and darkens it behind the pencil, and both go back after`, turns(panel) && panel.on.box.join() === '52,52' && panel.on.opacity === 0.2 && panel.after.opacity === 1, panel);
+    check(`pointing at ${plain.name}'s picture in the panel turns it upright too, 52 x 52, and darkens it behind the pencil, and both go back after`, turns(panel) && panel.on.box.join() === '52,52' && panel.on.opacity === 0.18 && panel.after.opacity === 1, panel);
     const dog = await turn('.rail-main .rail-tile', await at('.rail-main .rail-tile'));
     check('control: the Labrador, not tilted, does not move under the pointer', [dog.before, dog.on, dog.after].every((x) => x.angle === 0) && dog.ms.length === 0, dog);
     await page.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'reduce' }] });
     const calm = [await turn(TILE, await at(TILE)), await turn(PANEL, await at(PANEL))];
-    check('with reduced motion neither picture turns, and the panel\'s still darkens', calm.every((t) => t.on.angle === -14 && t.ms.length === 0) && calm[1].on.opacity === 0.2, calm);
+    check('with reduced motion neither picture turns, and the panel\'s still darkens', calm.every((t) => t.on.angle === -14 && t.ms.length === 0) && calm[1].on.opacity === 0.18, calm);
   } finally {
     await page.send('Emulation.setEmulatedMedia', { features: [] }).catch(() => {});
     if (kept === undefined) stub.prefs.delete(key); else stub.prefs.set(key, kept);
