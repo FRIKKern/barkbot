@@ -33,6 +33,7 @@
   "away-card-stale": 6,
   "away-dismiss-focus": 5,
   "away-find-overlap": 6,
+  "back-mid-turn": 50,
   "blank-name": 4,
   "bot-address": 6,
   "bot-alerts-master": 3,

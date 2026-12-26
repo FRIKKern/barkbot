@@ -114,7 +114,7 @@ function under(all: Bubble[], i: number): Bubble[] {
 }
 
 /** What the stored words hold after the messages `said`, if they begin with exactly them, each a whole number of paragraphs. */
-function rest(said: string[], stored: string): string | null {
+export function rest(said: string[], stored: string): string | null {
   const ends = [...stored.matchAll(/\n[^\S\n]*\n\s*/g)].map((m) => ({to: m.index, next: m.index + m[0].length}))
   let at = 0
   for (const w of said.map(flat)) {

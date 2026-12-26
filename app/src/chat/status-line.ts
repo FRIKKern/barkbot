@@ -17,11 +17,15 @@ export function newReply(b: Bubble | undefined, openedAt: number, turned: boolea
   return Number.isFinite(at) && at >= openedAt
 }
 
+/** Words of a turn that ran as the person left the bot, and whose row is not read yet (left-words.ts): they stand there, and are
+ *  no reply till their row comes. */
+export const unstored = (b: Bubble) => b.rowless === 'open'
+
 /** The newest reply there is: a card the person answered is none. A person's message may stand below it: one that crossed. */
-export const lastReply = (bubbles: Bubble[]): Bubble | undefined => bubbles.filter((b) => b.role === 'assistant' && !b.answered).at(-1)
+export const lastReply = (bubbles: Bubble[]): Bubble | undefined => bubbles.filter((b) => b.role === 'assistant' && !b.answered && !unstored(b)).at(-1)
 
 /** What was said last, by anyone. */
-const lastSaid = (bubbles: Bubble[]): Bubble | undefined => bubbles.filter((b) => !b.answered).at(-1)
+const lastSaid = (bubbles: Bubble[]): Bubble | undefined => bubbles.filter((b) => !b.answered && !unstored(b)).at(-1)
 
 /** What the status says. `reply`: the key of the reply that the words tell of, '' where they tell of something else (a question, work).
  *  Another reply is said anew, also where the words are the same (a whole turn was missed in a drop, so no line stood between

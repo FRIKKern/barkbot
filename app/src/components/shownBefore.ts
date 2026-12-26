@@ -22,10 +22,20 @@ export function shownBefore(botId: string | null, sessionId?: string | null): Le
  *  none it would be taken for a reply that comes now (seen.ts, status-line.ts), and slide in (Transcript.tsx STANDS). */
 export function leftShowing(botId: string, now: LeftAs) {
   left.delete(botId)
+  const all = now.bubbles.filter((b) => !b.sending)
+  const asked = all.map((b) => b.role === 'user' && !b.answered).lastIndexOf(true)
+  const used = new Set<string>()
   let seq = 0
-  const bubbles = now.bubbles.filter((b) => !b.sending).map((b) => {
+  const bubbles = all.map((b, i): Bubble => {
     seq = b.seq ?? seq + 0.0001
-    return {...b, seq, key: b.answered ? b.key : `seq-${seq}`}
+    // An answer heard in several parts has one row, so the parts have one number: each has a key of its own all the same.
+    let key = b.answered ? b.key : `seq-${seq}`
+    for (let n = 2; used.has(key); n++) key = `seq-${seq}-${n}`
+    used.add(key)
+    const live = b.role === 'assistant' && !b.answered && (b.seq === undefined || !!b.rowless)
+    // `open`: said to the last message there, by a turn whose end was not heard here. It may run still (chat/left-words.ts).
+    const rowless: Bubble['rowless'] = asked >= 0 && i > asked && !b.whole ? 'open' : 'over'
+    return {...b, seq, key, ...(b.seq === undefined && {heardAs: b.key}), ...(live && {rowless})}
   })
   if (!bubbles.length || bubbles.length > MOST_ROWS) return
   left.set(botId, {...now, bubbles})
@@ -33,5 +43,6 @@ export function leftShowing(botId: string, now: LeftAs) {
 }
 
 /** Whether as much has been read again as was shown. Where a row is gone for good, the page stops waiting when all is read
- *  (stored-known.ts). */
-export const caughtUp = (was: LeftAs, bubbles: Bubble[]) => bubbles.filter((b) => b.seq !== undefined).length >= was.bubbles.length
+ *  (stored-known.ts). So it does for the words of a turn that ran: only then is it known whether they have a row. */
+export const caughtUp = (was: LeftAs, bubbles: Bubble[]) =>
+  bubbles.filter((b) => b.seq !== undefined).length >= was.bubbles.length && was.bubbles.every((w) => w.rowless !== 'open' || bubbles.some((b) => b.key === w.key))
