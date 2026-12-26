@@ -11,6 +11,7 @@ import {useLayoutEffect, useRef, useState} from 'react'
 import {codeName} from './codeName'
 import {highlight} from './highlight'
 import {useCopy} from './overlays/copied'
+import {ownPlace} from './ownPlace'
 
 export function CodeBlock({text, lang}: {text: string; lang?: string}) {
   const [said, copy] = useCopy()
@@ -19,6 +20,7 @@ export function CodeBlock({text, lang}: {text: string; lang?: string}) {
   useLayoutEffect(() => {
     const el = pre.current
     if (!el) return
+    ownPlace(el, text)
     const measure = () => setWide(el.scrollWidth > el.clientWidth)
     measure()
     if (typeof ResizeObserver === 'undefined') return

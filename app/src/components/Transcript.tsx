@@ -15,6 +15,7 @@ import {CodeBlock} from './CodeBlock'
 import {convoBar} from './convoBar'
 import {dropPlace, holdPlace, placeHand, placeScrolled, takePlace} from './holdPlace'
 import {linesRoom} from './linesRoom'
+import {ownPlace} from './ownPlace'
 import {MessageActions, MessageMenu} from './MessageActions'
 import {QuoteSelection} from './QuoteSelection'
 import {newId} from '../chat/new-id'
@@ -180,6 +181,7 @@ function TableBox({head, rows, children}: {head: string[]; rows: string[][]; chi
   useLayoutEffect(() => {
     const el = box.current
     if (!el) return
+    ownPlace(el, cells)
     const measure = () => setWide(el.scrollWidth > el.clientWidth)
     measure()
     if (typeof ResizeObserver === 'undefined') return

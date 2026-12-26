@@ -360,7 +360,8 @@ export function Details({scene, name, between, onRename, onClose, covered, onGea
           </span>
         </button>
       </header>
-      <div ref={body} className={library ? 'details-body lib' : 'details-body'} data-waits={waits ? '' : undefined}>
+      {/* Named by its bot for the router, so another bot's panel does not open where this one was scrolled (ownPlace.ts). */}
+      <div ref={body} data-scroll-restoration-id={active ? `panel ${active}` : undefined} className={library ? 'details-body lib' : 'details-body'} data-waits={waits ? '' : undefined}>
         <div className="who">
           <button className="who-face" aria-label="Edit Bot avatar" data-editing={scene.overlay === 'edit-avatar' || undefined} {...avatar.on}>
             <Face size={52} shape={openBot?.shape} colour={openBot?.colour} main={openBot?.main} />

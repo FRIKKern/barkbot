@@ -1267,6 +1267,8 @@ export function Composer({placeholder, onSend, disabled, waits, wordsOnly, unkep
           suppressHydrationWarning
           spellCheck={spellCheck === false ? false : undefined}
           data-bot={historyKey || undefined}
+          // Named by its bot for the router, so a long draft does not open where another bot's was scrolled (ownPlace.ts).
+          data-scroll-restoration-id={historyKey ? `prompt ${historyKey}` : undefined}
           data-placeholder={placeholder}
           onInput={(e) => {
             const el = e.currentTarget
