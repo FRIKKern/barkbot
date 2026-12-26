@@ -28,7 +28,11 @@ export async function avatarPencil({ check, precondition, ev, open, base, click,
   const away = () => point(5, 5);
   const still = async () => { await until(async () => !(await look()).turning, 3000, 'the turn to end').catch(() => {}); return look(); };
 
+  // The picture turns only where motion is not asked to be less (rail.css), and GitHub's Mac asks for less. So the page is told which.
+  const motion = (value) => page.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value }] });
+
   try {
+    await motion('no-preference');
     await page.send('Emulation.setDeviceMetricsOverride', { width: 1042, height: 760, deviceScaleFactor: 2, mobile: false });
     await open(`${base}/gate/oracle-turn-1040`); await windowFocus(true);
     const face = () => ev(() => { const e = document.querySelector('button[aria-label="Edit Bot avatar"]'); if (!e) return null; const r = e.getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; });
@@ -52,6 +56,7 @@ export async function avatarPencil({ check, precondition, ev, open, base, click,
     const after = await look();
     check('a click on Edit Bot avatar opens the editor, and the pencil stays lit with the pointer away (oracle-edit-avatar)', after.editor && !after.hovered && after.pencil === '1', after);
   } finally {
+    await motion('').catch(() => {});
     await page.send('Emulation.clearDeviceMetricsOverride').catch(() => {});
   }
 }
