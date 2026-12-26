@@ -436,6 +436,7 @@
   "viewer-drag-pan": 3,
   "viewer-ends": 3,
   "viewer-key-pan": 2,
+  "viewer-keyboard": 20,
   "viewer-markup": 5,
   "viewer-phone-name": 5,
   "viewer-reload": 6,

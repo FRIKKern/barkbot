@@ -8,11 +8,13 @@
 // picture (or the keyboard's menu key on it) opens its menu: Download and Copy image. A Mac has no such key, so Copy image
 // is also a button after the three, out of sight until the keyboard has it.
 import {createContext, useContext, useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent, type ReactNode} from 'react'
+import {keyboardUp} from '../chat/above-keyboard'
 import {besideOthers} from '../chat/useConversation'
 import {type Box, type Lost, ATTACH_FILES_EVENT, Composer, Icon, type ComposerStart} from './Composer'
 import {MarkUp} from './MarkUp'
 import {toBox} from './toFind'
 import {hush, openedByHand} from './byHand'
+import {keepMiddle} from './keepMiddle'
 import {downloadIcon, copyIcon} from './menu-icons'
 import {cameBack, FAILURE, failedAfter, probe, retryUrl, sayAgain, type PictureFailure} from './pictureFailure'
 import {saveName, savePicture} from './savePicture'
@@ -31,6 +33,9 @@ export type ViewerBot = {name: string; face: ReactNode; line: string; all: React
 const GROWN = 2.5
 /** What a fitted picture leaves free at the stage's foot, for its name there and as much over it (viewer.css .viewer-stage). */
 const NAME_ROOM = 55
+/** The same over an iPhone's keyboard, where that name is not drawn (phone.css): a little air over the picture. */
+const WRITING_ROOM = 8
+const nameRoom = () => (keyboardUp() ? WRITING_ROOM : NAME_ROOM)
 
 /** Opens the viewer: Shell provides it, a picture tile calls it. Outside a Shell a tile opens nothing. */
 export const OpenViewer = createContext<((v: Viewing) => void) | null>(null)
@@ -93,7 +98,7 @@ export function Viewer({viewing, bot, onClose, onSend, onLeft, onHolds}: {viewin
   // A picture that no longer outgrows the stage lets go of its zoom too.
   const measure = (img: HTMLImageElement) => {
     const stage = img.parentElement
-    const fits = !stage || (img.naturalWidth <= stage.clientWidth && img.naturalHeight <= stage.clientHeight - NAME_ROOM)
+    const fits = !stage || (img.naturalWidth <= stage.clientWidth && img.naturalHeight <= stage.clientHeight - nameRoom())
     setLarge(fits ? null : img.getAttribute('src'))
     if (fits) setZoomAt(null)
     return fits
@@ -103,12 +108,18 @@ export function Viewer({viewing, bot, onClose, onSend, onLeft, onHolds}: {viewin
   useEffect(() => {
     const stage = stageRef.current
     if (!stage || typeof ResizeObserver === 'undefined') return
+    const keep = keepMiddle(stage)
     const watch = new ResizeObserver(() => {
       const img = stage.querySelector('img')
-      if (img?.complete && img.naturalWidth) measure(img)
+      if (!img?.complete || !img.naturalWidth) return
+      keep.sized(img, zoomedNow.current || scaleNow.current > 1)
+      measure(img)
     })
     watch.observe(stage)
-    return () => watch.disconnect()
+    return () => {
+      watch.disconnect()
+      keep.end()
+    }
   }, [])
   // Any picture zooms in steps: + and = by 25% up to 400%, - back down to fitted, 0 fits it; Command+scroll
   // and a pinch (a wheel with ctrlKey) about the pointer. The scale is of the fitted size and drawn as
@@ -139,7 +150,7 @@ export function Viewer({viewing, bot, onClose, onSend, onLeft, onHolds}: {viewin
     const r = img.getBoundingClientRect()
     let was = scaleNow.current
     if (was === 1) {
-      const k = Math.min(1, s.width / img.naturalWidth, Math.max(1, s.height - NAME_ROOM) / img.naturalHeight)
+      const k = Math.min(1, s.width / img.naturalWidth, Math.max(1, s.height - nameRoom()) / img.naturalHeight)
       fit.current = {w: img.naturalWidth * k, h: img.naturalHeight * k}
       if (zoomedNow.current) was = img.naturalWidth / fit.current.w
     }

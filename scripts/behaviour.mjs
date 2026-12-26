@@ -348,6 +348,7 @@ import { pictureViewer, pictureTwice, pictureLongName, pictureNoName, pictureZoo
 import { viewerChecker } from './lib/viewer-checker.mjs';
 import { viewerBroken } from './lib/viewer-broken.mjs';
 import { viewer1111 } from './lib/viewer-1111.mjs';
+import { viewerKeyboard } from './lib/viewer-keyboard.mjs';
 import { viewerCopy } from './lib/viewer-copy.mjs';
 import { viewerCopyKey } from './lib/viewer-copy-key.mjs';
 import { viewerCopyRefused } from './lib/viewer-copy-refused.mjs';
@@ -1367,6 +1368,10 @@ if (want('frame-1111')) await retry(() => frame1111({ check, precondition, ev, o
 // ── The picture viewer stands and grows its picture as in Grok 1.11.1 (lib/viewer-1111.mjs) ──
 console.log('Behaviour · the picture viewer stands and grows its picture as in Grok 1.11.1');
 if (want('viewer-1111')) await retry(() => viewer1111({ check, precondition, ev, open, base, until, wait, key, click, windowFocus, page }));
+
+// ── Over an iPhone's keyboard, played by hand, the viewer's message box stands over the keys and the picture over the box (lib/viewer-keyboard.mjs) ──
+console.log("Behaviour · an iPhone's keyboard played by hand: the picture viewer's message box over the keys, the picture in sight over it");
+if (want('viewer-keyboard')) await retry(() => viewerKeyboard({ check, precondition, ev, open, base, until, wait, key, click, windowFocus, page }));
 
 // ── Closing the panel from inside it puts the focus on the name pill (lib/panel-focus.mjs) ──
 console.log("Behaviour · closing the details panel from inside it focuses the bot's name pill");
