@@ -311,6 +311,7 @@ import { farTranscriptJump } from './lib/far-transcript-jump.mjs';
 import { jumpLatestFocus } from './lib/jump-latest-focus.mjs';
 import { printAll } from './lib/print-all.mjs';
 import { lineOverJump } from './lib/line-over-jump.mjs';
+import { lightNarrow } from './lib/light-narrow.mjs';
 import { fileNumbers } from './lib/file-numbers.mjs';
 import { fileNumbersTaken } from './lib/file-numbers-taken.mjs';
 import { fileNumbersEverywhere } from './lib/file-numbers-everywhere.mjs';
@@ -3224,6 +3225,7 @@ else {
   if (want('far-transcript-jump')) await retry(() => farTranscriptJump({ check, precondition, ev, open, base, until, wait, stub, page }));
   if (want('jump-latest-focus')) await retry(() => jumpLatestFocus({ check, precondition, ev, open, base, until, wait, stub, key, click }));
   if (want('line-over-jump')) await retry(() => lineOverJump({ check, precondition, ev, open, base, until, wait, stub, page }));
+  if (want('light-narrow')) await retry(() => lightNarrow({ check, ev, open, base, until, wait, click, key, stub, page, session: SESSION, host }));
 
   // ── A send that fails keeps its words; the Main Bot is the Main Bot whatever the host id's case
   // (task-2f356974eb9722b6) ──────────────────────────────────────────────────────────────────────
