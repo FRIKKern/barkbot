@@ -1833,10 +1833,15 @@ else {
   const odd = await ev(async (id) => { const m = await import('/src/chat/api.ts'); const out = []; for (const d of [{ name: 'Odd', shape: '<svg onload=x>' }, { name: 'Odd', colour: 'url(javascript:x)' }]) { try { await m.createBot({ data: d }); out.push('made'); } catch (e) { out.push(String(e?.message ?? e)); } } return out; });
   check('Create refuses a shape or colour that is not one of the dialog\'s own, and writes nothing', odd.length === 2 && odd.every((x) => x !== 'made') && ![...stub.prefs].some(([k, v]) => k.startsWith('barkbot.bot.') && v?.name === 'Odd'), { odd });
   if (want('create-lost')) await createLost({ check, ev, stub, ids, live, until, wait, key, openDialog, typeName, press, failLine, dialog });
-  if (want('create-once')) await enterCreates({ check, ev, stub, ids, until, wait, key, openDialog, typeName, dialog });
+  const once = want('create-once');
+  if (once) await enterCreates({ check, ev, stub, ids, until, wait, key, openDialog, typeName, dialog });
   // Create new Bot names its computer, and says when it is unreachable now (create-computer.mjs).
   if (want('create-computer')) await createComputer({ check, precondition, ev, stub, host, ids, until, wait, key, openDialog, typeName, press, dialog });
-  if (want('new-bot-draft')) await newBotDraft({ check, precondition, ev, stub, until, wait, key, openDialog, typeName, press, dialog });
+  if (want('new-bot-draft')) {
+    // It begins after a made bot. Without create-once, Ghost above is still half-made, and the dialog rightly opens holding it: make it now.
+    if (!once) await tryCreate('Ghost');
+    await newBotDraft({ check, precondition, ev, stub, until, wait, key, openDialog, typeName, press, dialog });
+  }
   if (want('create-first')) await createFirst({ check, precondition, ev, stub, page, live, until, wait, key, openDialog, typeName, press, dialog, reload: reloadPage });
   // Connect apps' Bot templates: a pick fills Create new Bot, and its opening words lie unsent in the new bot's Prompt (bot-templates.mjs).
   if (want('bot-templates')) await retry(() => botTemplates({ check, precondition, ev, stub, open, base, live, click, until, wait, key, press, dialog }));
