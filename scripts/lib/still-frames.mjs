@@ -9,13 +9,15 @@
 // Movement that is meant, and why it is no jump:
 //   the messages go up as something new comes under them    the conversation follows its end
 //   a message that comes slides its last 12 up              recorded on 1.2.3 (moves.test.mjs); not one that was stored
-//   the messages go down by the working line's own height,  the answer has come and the line goes 240 ms after it, as
-//     in the frame that line goes, and only then              recorded (useConversation.ts end); once in a turn
+//   the word under Bot's computer goes, and comes once      while a pick loads the next bot's is not known, and an old one is
+//     on a pick                                               never shown as true; its card and its name stand meanwhile
 //   the panel's width, and the pill in the middle with it   the panel slides for 0.3 s, as in the real app
 //   the box's top, one way                                  it moves to its new height (boxMoves.ts), its foot stands
 //   a bot never opened on this page is empty, then full     its words are not here yet; so is every bot on a fresh load
+// Nothing goes down as the working line goes: it stands in the room at the foot, as in the real app's recorded turns (Transcript.tsx atFoot).
 // The messages are measured from the box's top, which has rules of its own.
 // BARKBOT_SHOTS=<folder>: still-frames.txt there names every jump with the frames about it, and a picture ends each part.
+import { randomUUID } from 'node:crypto';
 import { appendFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { jumps, told } from './jumps.mjs';
@@ -37,13 +39,15 @@ const WATCH = `(() => {
       const at = t.getBoundingClientRect(), by = drawn ? getComputedStyle(drawn).transform : 'none';
       rows[words] = { top: r1(at.top), foot: r1(at.bottom), slid: by === 'none' ? 0 : r1(new DOMMatrix(by).m42) };
     }
+    const card = rect('aside.details .computer'), said = rect('aside.details .computer-name');
     const img = tile?.querySelector('img'), tr = tile?.getBoundingClientRect();
     const now = {
       name: document.querySelector('.bot-pill [role=heading]')?.textContent ?? '', pill: [r1(pill.left), r1(pill.top), r1(pill.width)],
       box: [r1(box.top), r1(box.bottom)], panel: panel && [r1(panel.right), r1(panel.width)], who: document.querySelector('.who-name')?.value ?? '',
       state: '=' + (document.querySelector('.computer-state')?.textContent ?? ''), turns: document.querySelectorAll('aside.details button.turn').length || null,
       rail: [...document.querySelectorAll('.rail-main .rail-tile, .rail-list .rail-tile')].map((t) => r1(t.getBoundingClientRect().top)).join(' '),
-      count: all.length, rows, work: work ? r1(work.height) : 0,
+      card: card && said ? [r1(card.height), r1(said.top - card.top)].join(' ') : null,
+      count: all.length, rows, work: work ? r1(work.height) : 0, clear: work ? r1(box.top - work.bottom) : null,
       tile: tr ? [r1(tr.width), r1(tr.height)].join(' x ') : null, drawn: !!img && img.complete && img.naturalWidth > 0,
       line: '=' + [...document.querySelectorAll('.composer-lines, .chat-note')].map((e) => e.textContent.trim()).filter(Boolean).join(' | '),
     };
@@ -68,11 +72,10 @@ export async function stillFrames({ check, precondition, ev, open, base, page, c
   const shot = async (name) => { if (folder) writeFileSync(join(folder, `still-frames-${name}.png`), Buffer.from((await page.send('Page.captureScreenshot', { format: 'png' })).data, 'base64')); };
   const kept = [first, second].map((b) => [b.session, stub.rowsBy.get(b.session)]), turned = stub.turns.get(first.session), delay = stub.readDelay, hold = stub.holdMs;
   const rows = (name) => Array.from({ length: 24 }, (_, i) => ({ seq: i + 1, role: i % 2 ? 'assistant' : 'user', source_markdown: `${name} row ${i + 1}. A line of made-up words.`, inserted_at: new Date(Date.UTC(2026, 10, 15, 9, i)).toISOString() }));
+  const id = `${randomUUID()}${randomUUID()}`.replaceAll('-', ''); // the late picture's: 64 of 0-9 and a-f, as Barkpark's
   const NEWEST = (b) => `${b.name} row 24.`;
   const frames = () => ev(() => window.__frames());
   const foot = (id) => (f) => (f.rows[id] ? Math.round((f.rows[id].foot - f.box[0]) * 10) / 10 : null);
-  // The working line's going, and nothing else, lets the messages down: by its height and the 14 over it.
-  const lineGoes = (before, now, by) => before.work > 0 && now.work === 0 && by > 0 && by <= before.work + 15;
   // One part: each thing that was followed, every jump of it to the file, and one check for them all.
   const part = (what, seen, things) => {
     note(`\n${what}: ${seen.length} different frames`);
@@ -144,12 +147,15 @@ export async function stillFrames({ check, precondition, ev, open, base, page, c
     const place = (await frames()).at(-1).rows[NEWEST(first)]?.foot;
     stub.readDelay = 400;
     const pick = async (bot) => { slowly(); const at = await tileOf(bot.name); if (at) await click(...at); await until(() => ev((n) => document.querySelector('.bot-pill [role=heading]')?.textContent === n, bot.name), 10000, bot.name).catch(() => {}); await ready(NEWEST(bot)); await wait(1800); return frames(); };
-    const picked = [['the name in the pill', (f) => f.name, 'once'], ['the name pill', PILL[1], 'once'], ['the name in the panel', (f) => f.who, 'once'], BOX, SIDE, RAIL, LINE];
+    const picked = [['the name in the pill', (f) => f.name, 'once'], ['the name pill', PILL[1], 'once'], ['the name in the panel', (f) => f.who, 'once'], BOX, SIDE, RAIL, LINE, ["the computer's card and its name", (f) => f.card, 'still'], ["the computer's word", (f) => f.state, 'still', { meant: (before, now) => before.state === '=' || now.state === '=' }]];
+    // Gone once at most: a word that flickers is no pick that loads.
+    const wordGoes = (seen) => seen.filter((f, i) => i > 0 && f.state === '=' && seen[i - 1].state !== '=').length;
     const other = (bot, not) => [`${not.name}'s words under ${bot.name}'s name`, (f) => (f.name === bot.name && Object.keys(f.rows).some((id) => id.startsWith(`${not.name} row`)) ? 'there' : 'none'), 'still'];
     seen = await pick(second);
     precondition(`${second.name} was not seen before and her words came late`, seen.some((f) => f.name === second.name && f.count === 0) && seen.at(-1).count === 24, { frames: seen.length, last: seen.at(-1) });
     await shot('3-picked');
     part('a press on a bot not seen before: its name comes at once and once, its words once, and all else stands', seen, [...picked, ['the newest message', (f) => f.rows[NEWEST(second)]?.foot, 'still'], slides(second.name), other(second, first)]);
+    const goes = [wordGoes(seen)];
 
     seen = await pick(first);
     const from = seen.find((f) => f.name === first.name)?.n ?? 0;
@@ -157,7 +163,9 @@ export async function stillFrames({ check, precondition, ev, open, base, page, c
     await shot('4-back');
     part('a press on a bot seen before: its words are there from the first frame that has its name, where they stood, and stay', seen, [...picked, ['the newest message', (f) => f.rows[NEWEST(first)]?.foot, 'still', { from }], slides(first.name), other(first, second)]);
     check('and they stand where they stood when it was left', Math.abs((seen.find((f) => f.n >= from && f.rows[NEWEST(first)])?.rows[NEWEST(first)].foot ?? NaN) - place) <= 1, { place, now: seen.at(-1).rows[NEWEST(first)] });
-    part("a press on a bot seen before: the panel's turns and its computer's word do not go and come", seen, [['turns', (f) => (f.turns ? 'there' : null), 'still', { from }], ["the computer's word", (f) => f.state, 'still']]);
+    part("a press on a bot seen before: the panel's turns do not go and come", seen, [['turns', (f) => (f.turns ? 'there' : null), 'still', { from }]]);
+    goes.push(wordGoes(seen));
+    check("the computer's word goes at most once on each of the two picks, and is there at the end", goes.every((n) => n <= 1) && seen.at(-1).state !== '=', { goes, last: seen.at(-1).state });
     stub.readDelay = delay;
 
     // 3. Enter, and an answer. Each message's turn is played to its end, so the next one does not wait for it.
@@ -171,8 +179,10 @@ export async function stillFrames({ check, precondition, ev, open, base, page, c
     seen = await frames();
     precondition('the answer came in three, past the window, with a working line that went', seen.some((f) => f.work > 0) && seen.at(-1).work === 0 && !!seen.at(-1).rows['Answer three.'] && !(seen.at(-1).rows['One line sent.']?.top > 0), { last: seen.at(-1) });
     await shot('6-answered');
-    const up = { meant: lineGoes };
-    part('an answer that begins, grows past the foot and ends: the conversation follows it one way, and the frame stands', seen, [...frame, LINE, ['the message', foot('One line sent.'), 'up', up], ['the first of it', foot('Answer one.'), 'up', up], ['the last of it', foot('Answer three.'), 'up', up]]);
+    part('an answer that begins, grows past the foot and ends: the conversation follows it one way, and the frame stands', seen, [...frame, LINE, ['the message', foot('One line sent.'), 'up'], ['the first of it', foot('Answer one.'), 'up'], ['the last of it', foot('Answer three.'), 'still']]);
+    const alone = seen.filter((f) => !f.rows['Answer one.']), room = Math.min(...seen.filter((f) => f.work > 0).map((f) => f.clear));
+    part('the working line comes before the answer, and the message over it does not move for it', alone, [['the message', foot('One line sent.'), 'still']]);
+    check('and it stands clear of the box on every frame', alone.some((f) => f.work > 0) && room >= 0, { room });
     const lines = seen.filter((f, i) => f.work > 0 && !(seen[i - 1]?.work > 0)).length;
     check('and the working line comes once in the turn', lines === 1, { came: lines });
 
@@ -198,8 +208,8 @@ export async function stillFrames({ check, precondition, ev, open, base, page, c
     await shot('8-picture');
     await begin(); await answers('Short again.'); await ends();
 
-    // 4. A picture that comes late.
-    const id = 'd'.repeat(64);
+    // 4. A picture that comes late. Under an id of its own each time: the browser keeps a stored picture for a year, so in a second
+    // try the one of the first was there from the first frame.
     let comes; const came = new Promise((ok) => (comes = ok));
     stub.pictures.set(`${first.session}/${id}`, { data: PICTURE, media_type: 'image/png', wait: () => came });
     stub.rowsBy.set(first.session, [...rows(first.name), { seq: 25, role: 'assistant', source_markdown: 'A late one.', inserted_at: '2026-11-15T09:30:00Z', attachments: [{ id, media_type: 'image/png', byte_size: 70, name: 'late.png', url: `/v1/chat/sessions/${first.session}/attachments/${id}` }] }]);
@@ -235,7 +245,7 @@ export async function stillFrames({ check, precondition, ev, open, base, page, c
     part('the message box is emptied: its top goes down one way, its foot stands, the conversation keeps to it', seen, grows('down'));
   } finally {
     stub.holdSend = false; stub.heldSends.splice(0).forEach((answer) => answer(true)); stub.holdUpload = false; stub.heldUploads.splice(0).forEach((take) => take());
-    stub.holdHeaders = 0; stub.holdMs = hold; stub.readDelay = delay; stub.pictures.delete(`${first.session}/${'d'.repeat(64)}`);
+    stub.holdHeaders = 0; stub.holdMs = hold; stub.readDelay = delay; stub.pictures.delete(`${first.session}/${id}`);
     for (const [session, was] of kept) was ? stub.rowsBy.set(session, was) : stub.rowsBy.delete(session);
     turned ? stub.turns.set(first.session, turned) : stub.turns.delete(first.session);
     flip(first.session, 'idle');

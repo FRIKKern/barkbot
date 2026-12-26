@@ -192,6 +192,14 @@ test('the room at the conversation\'s end follows a line that goes while the lin
   el.clientHeight = 168; looks.size.f(); assert.deepEqual([style.get('--over'), moved], ['56px', before + 1]);
   el.clientHeight = 128; looks.size.f(); assert.deepEqual([style.get('--over'), moved], ['16px', before + 2]);
   off(); assert.deepEqual([style.size, Object.keys(looks)], [0, []], 'nothing is left behind');
+  // The working line stands in the foot: alone it fits in the 52, and with a line over the box both have their room.
+  el.clientHeight = 600; moved = 0; lines.children = [{ scrollHeight: 0 }];
+  const working = linesRoom(el, lines, () => { moved++; }, 49);
+  assert.deepEqual([style.size, moved], [0, 0], 'no line: nothing moves for it');
+  lines.children = [{ scrollHeight: 28 }]; looks.words.f(); assert.deepEqual([style.get('--over'), moved], ['31px', 1]);
+  working();
+  const [, high, over] = /^\.working \{ height: (\d+)px; margin-top: (\d+)px;/m.exec(read('styles/transcript.css')), [, foot] = /^\.transcript \{[^}]*padding: 76px 16px (\d+)px;/m.exec(read('styles/transcript.css'));
+  assert.match(read('components/Transcript.tsx'), new RegExp(`^const WORKING = ${+high + +over}$`, 'm')); assert.ok(+high + +over <= +foot, 'the line fits in the foot');
   assert.match(read('components/Transcript.tsx'), /linesRoom\(el, lines, \(\) => \{\s+if \(end\.following\) end\.pin\(el, below\)/);
 });
 
