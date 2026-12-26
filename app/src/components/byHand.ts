@@ -3,7 +3,8 @@
 // as the keyboard's and the control draws its ring, also for somebody who opened the thing with the mouse. The real app
 // (1.11.1) draws none then, so what a mouse or a finger opened gives the focus back with no ring (base.css [data-no-ring]).
 // The ring comes with the first key that works the control, and with the first that moves the focus, as ever. What the
-// keyboard opened is not touched.
+// keyboard opened is not touched. What else shows where the keyboard is goes by the same mark: the small labels (tips.tsx),
+// the bot's picture (details.css), its name (base.css) and a message's actions (transcript.css).
 //
 // Whoever opens a thing keeps openedByHand() from that moment, and calls hush() right after giving the focus back.
 
