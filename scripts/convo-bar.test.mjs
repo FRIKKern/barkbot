@@ -31,7 +31,10 @@ test('it is seen only for a mouse over the conversation, Jump to latest or Quote
 test("the messages give up nothing for it: 16 on both sides, and the browser's own bar hidden", () => {
   const rule = body('.transcript');
   assert.equal(says(rule, 'padding'), '76px 16px 52px'); assert.equal(says(rule, 'scrollbar-width'), 'none');
-  assert.equal(/::-webkit-scrollbar|scrollbar-gutter/.test(sheet), false);
+  // The older name only hides, and only where the browser does not know the newer one (Safari before 18.2).
+  const old = '@supports not (scrollbar-width: none) { .transcript::-webkit-scrollbar { display: none; } }';
+  assert.equal(sheet.split(old).length, 2, 'hidden in an older Safari too');
+  assert.equal(/::-webkit-scrollbar|scrollbar-gutter/.test(sheet.replace(old, '')), false);
 });
 
 test('it is drawn between the conversation and the message box, unheard, and React sets nothing on it', () => {
@@ -57,20 +60,26 @@ test('its place: 5 free at both ends, as long as the share of the conversation i
 
 /** The page's parts: a column 722 wide from 0, 760 high, its scroll box 700 high. */
 function page(t) {
-  const was = globalThis.ResizeObserver, watched = [];
+  const was = globalThis.ResizeObserver, wasToo = globalThis.MutationObserver, watched = [], looks = new Set();
   let told = () => {}, stopped = false;
   globalThis.ResizeObserver = class { constructor(f) { told = f; } observe(e) { watched.push(e); } disconnect() { stopped = true; } };
-  t.after(() => { globalThis.ResizeObserver = was; });
+  globalThis.MutationObserver = class { constructor(f) { this.f = f; } observe(on, how) { this.on = on; this.how = how; looks.add(this); } disconnect() { looks.delete(this); } };
+  /** `on` has changed: `kind` as an observer asks for it, and the attribute's name. */
+  const changed = (on, kind, name) => { for (const l of [...looks]) if (l.on === on && l.how[kind] && (!name || !l.how.attributeFilter || l.how.attributeFilter.includes(name))) l.f(); };
+  t.after(() => { globalThis.ResizeObserver = was; globalThis.MutationObserver = wasToo; });
   class El extends EventTarget {
     attributes = new Set(); style = {};
     toggleAttribute(name, on) { this.attributes[on ? 'add' : 'delete'](name); } removeAttribute(name) { this.attributes.delete(name); }
   }
   const convo = Object.assign(new El(), { clientHeight: 760, getBoundingClientRect: () => ({ top: 0, right: 722 }) }), column = {};
   const box = Object.assign(new El(), { scrollTop: 6455, scrollHeight: 7155, clientHeight: 700, firstElementChild: column, held: null, stops: [], closest: (q) => (q === '.convo' ? convo : null), setPointerCapture(id) { this.held = id; }, scrollTo(o) { this.stops.push(o); } });
+  // --over is room after the last words (transcript.css .transcript::after): the conversation is that much longer, and no box has another size.
+  const over = (px) => { box.scrollHeight += px - (box.over ?? 0); box.over = px; changed(box, 'attributes', 'style'); };
+  box.style = { setProperty: (name, v) => { assert.equal(name, '--over'); over(parseFloat(v)); }, removeProperty: (name) => { assert.equal(name, '--over'); over(0); } };
   const drawn = new El(), said = { taken: 0 };
   const off = bar.convoBar(box, drawn, () => said.taken++);
   const fire = (on, type, more = {}, target = on) => { const e = Object.assign(new Event(type, { cancelable: true }), { pointerType: 'mouse', pointerId: 7, button: 0, ctrlKey: false, clientX: 718, clientY: 700, ...more }); Object.defineProperty(e, 'target', { value: target }); on.dispatchEvent(e); return !e.defaultPrevented; };
-  return { box, drawn, said, off, fire, convo, column, watched, resized: () => told(), stopped: () => stopped, place: () => [drawn.style.transform, drawn.style.height] };
+  return { box, drawn, said, off, fire, convo, column, watched, changed, looks, resized: () => told(), stopped: () => stopped, place: () => [drawn.style.transform, drawn.style.height] };
 }
 
 test('it goes with the scroll and with every change of size, and is gone when the conversation fits', (t) => {
@@ -79,6 +88,19 @@ test('it goes with the scroll and with every change of size, and is gone when th
   p.box.scrollTop = 0; p.fire(p.box, 'scroll'); assert.deepEqual(p.place(), ['translateY(5px)', '79px']);
   p.box.scrollHeight = 700; p.resized(); assert.equal(p.place()[1], '0px');
   p.off(); p.box.scrollHeight = 7155; p.fire(p.box, 'scroll'); assert.equal(p.place()[1], '0px', 'let go of'); assert.equal(p.stopped(), true);
+});
+
+test('it goes with the room after the last words, with no scroll and no pointer: as a line comes over the message box, and as it goes', async (t) => {
+  const { linesRoom } = await import(new URL('components/linesRoom.ts', app).href);
+  const p = page(t), lines = { children: [] }, right = () => { const at = bar.barOf(p.box, 760); return [`translateY(${at.top}px)`, `${at.long}px`]; };
+  p.box.scrollTop = 3000; p.fire(p.box, 'scroll'); const before = p.place();
+  const off = linesRoom(p.box, lines, () => {});
+  assert.deepEqual([p.box.scrollHeight, p.place()], [7155, before], 'control: no line, no room');
+  lines.children = [{ scrollHeight: 446 }]; p.changed(lines, 'childList');
+  assert.equal(p.box.scrollHeight, 7555, 'control: 446 and 6 of air, less the 52 there is'); assert.notDeepEqual(right(), before, 'control: that moves it');
+  assert.deepEqual(p.place(), right());
+  off(); assert.deepEqual([p.box.scrollHeight, p.place()], [7155, before]);
+  p.off(); assert.equal(p.looks.size, 0, 'let go of');
 });
 
 test('a mouse brings it, a finger does not, and takes it away where the mouse had been', (t) => {

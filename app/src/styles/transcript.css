@@ -10,6 +10,8 @@
 :root[data-text='small'] { --text: 13px; }
 :root[data-text='large'] { --text: 18px; }
 .transcript { flex: 1; min-height: 0; contain: size; overflow-y: auto; padding: 76px 16px 52px; scrollbar-width: none; }
+/* Safari before 18.2 does not know scrollbar-width, and drew its own bar beside ours. */
+@supports not (scrollbar-width: none) { .transcript::-webkit-scrollbar { display: none; } }
 /* The 52 at the foot hold two rows of the lines over the message box (composer.css). For more, the room they need past that stands
    after the last words (--over: Transcript.tsx), so the end of the conversation is read above them. None with two rows or fewer. */
 @media screen { .transcript::after { content: ''; display: block; height: var(--over, 0); } }
