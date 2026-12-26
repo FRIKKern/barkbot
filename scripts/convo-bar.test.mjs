@@ -31,7 +31,10 @@ test('it is seen only for a mouse over the conversation, Jump to latest or Quote
 test("the messages give up nothing for it: 16 on both sides, and the browser's own bar hidden", () => {
   const rule = body('.transcript');
   assert.equal(says(rule, 'padding'), '76px 16px 52px'); assert.equal(says(rule, 'scrollbar-width'), 'none');
-  assert.equal(/::-webkit-scrollbar|scrollbar-gutter/.test(sheet), false);
+  // The older name only hides, and only where the browser does not know the newer one (Safari before 18.2).
+  const old = '@supports not (scrollbar-width: none) { .transcript::-webkit-scrollbar { display: none; } }';
+  assert.equal(sheet.split(old).length, 2, 'hidden in an older Safari too');
+  assert.equal(/::-webkit-scrollbar|scrollbar-gutter/.test(sheet.replace(old, '')), false);
 });
 
 test('it is drawn between the conversation and the message box, unheard, and React sets nothing on it', () => {

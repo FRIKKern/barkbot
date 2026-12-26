@@ -58,3 +58,15 @@ test('where the browser does not hold the reader\'s place, no row far up has a g
   assert.match(css, /\.turn\.far:not\([^)]*\) \{ content-visibility: auto/, 'control: elsewhere it has');
   assert.match(css, /@supports not \(overflow-anchor: auto\) \{\s*\.transcript \.turn\.far \{ content-visibility: visible !important; \}\s*\}/);
 });
+
+test('a list that hides its scroll bar hides it in Safari before 18.2 too, which knows only the prefixed name', () => {
+  let n = 0;
+  for (const file of ['transcript', 'composer', 'rail', 'overlays', 'views', 'voice']) {
+    const css = source(`styles/${file}.css`).replace(/\/\*[\s\S]*?\*\//g, '');
+    for (const [, selector] of css.matchAll(/([^{}]+)\{[^{}]*scrollbar-width: none;[^{}]*\}/g)) {
+      n++;
+      assert.ok(css.includes(`${selector.trim()}::-webkit-scrollbar { display: none; }`), `${file}.css ${selector.trim()}`);
+    }
+  }
+  assert.ok(n >= 6, `${n} lists read`);
+});

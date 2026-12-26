@@ -4,6 +4,9 @@
 // says Notifications off, in the panel's narrowest place (208 wide, at 720) too, uncut; open it says nothing.
 // Control: with the alerts on the closed line reads More alone. A headless Chrome blocks notifications, and the line would
 // truly say Notifications blocked: a stub Notification, granted, stands in every page of this rule (as in bot-alerts-master.mjs).
+import { writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+
 const KEY = 'barkbot.panelMore';
 const LINE = 'aside.details .more-row';
 const SWITCH = '.set-switch[aria-label="Desktop alerts for this bot"]';
@@ -25,6 +28,14 @@ export async function moreStartsOpen(page) {
     on: async () => { identifier = await add(); },
   };
 }
+
+/** Where the panel's words begin, the titles' and the cards', and where the arrows of Voice and More end. Closed and open. */
+const places = (ev) => ev(() => {
+  const at = (e) => { if (!e) return null; const r = document.createRange(); r.selectNodeContents(e); return Math.round(r.getBoundingClientRect().left * 100) / 100; };
+  const q = (s) => document.querySelector(`aside.details ${s}`), end = (s) => { const r = q(s)?.getBoundingClientRect(); return r ? Math.round(r.right * 100) / 100 : null; };
+  return { more: at(q('.more-row .row-label > span')), voice: at(q('.pick:has(> .pick-value) .pick-label > span')), computer: at(q('.computer-name')), titles: [...document.querySelectorAll('aside.details .tabpanel .section-title > span')].map(at), arrows: [end('.pick-value svg path'), end('.more-row svg path')] };
+});
+const inLine = (p) => p.more !== null && p.titles.length > 0 && [p.voice, p.computer, ...p.titles].every((x) => x !== null && Math.abs(x - p.more) <= 1) && p.arrows.every((x) => x !== null) && Math.abs(p.arrows[0] - p.arrows[1]) <= 1;
 
 export async function panelMore({ check, precondition, ev, open, reload, base, until, wait, live, click, key, page, moreLine, bot }) {
   const look = () => ev((l, s) => {
@@ -51,6 +62,9 @@ export async function panelMore({ check, precondition, ev, open, reload, base, u
   const own = (s) => s.titles.filter((t) => t === 'Notifications' || t === 'Open work' || t === 'Turns');
   const forget = () => ev((k) => { try { localStorage.removeItem(k); localStorage.removeItem('barkbot.mutedBots'); } catch {} }, KEY);
 
+  // BARKBOT_SHOTS=<folder> also saves panel-more-<closed|open>.png there (evidence for a person, no check reads it).
+  const shot = async (name) => { if (process.env.BARKBOT_SHOTS) writeFileSync(join(process.env.BARKBOT_SHOTS, `panel-more-${name}.png`), Buffer.from((await page.send('Page.captureScreenshot', { format: 'png' })).data, 'base64')); };
+
   await moreLine.off();
   let granted = null;
   try {
@@ -63,7 +77,14 @@ export async function panelMore({ check, precondition, ev, open, reload, base, u
     check('the first time, the line More is closed and none of Notifications, Open work and Turns is shown; with the alerts on it says nothing else',
       first.line && first.expanded === 'false' && own(first).length === 0 && first.words.join('|') === 'More', first);
 
+    const shut = await places(ev);
+    check('closed, More begins where Voice, Bot\'s computer and the titles do, and its arrow ends where Voice\'s does', inLine(shut), shut);
+    await shot('closed');
+
     const opened = await press(LINE);
+    const wide = await places(ev);
+    check('open, it stands there still', inLine(wide) && wide.more === shut.more && wide.titles.length > shut.titles.length, wide);
+    await shot('open');
     check('a press opens it: the Notifications card stands under it', opened.expanded === 'true' && opened.titles.at(-own(opened).length) === 'Notifications' && opened.alerts === 'true', opened);
     await reload();
     const kept = await there();
