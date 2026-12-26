@@ -90,6 +90,14 @@
 .bubble-text .task-box { display: inline-block; position: relative; box-sizing: border-box; width: 14px; height: 14px; margin: 0 8px 0 -22px; vertical-align: -2px; border: 1px solid rgb(245 245 245 / 0.4); border-radius: 4px; }
 .bubble-text .task-box[data-done] { background: rgb(245 245 245 / 0.16); }
 .bubble-text .task-box[data-done]::after { content: ''; position: absolute; left: 4px; top: 1px; width: 3px; height: 7px; border: solid currentColor; border-width: 0 1.5px 1.5px 0; transform: rotate(45deg); }
+/* An Arabic item begins at the right. The 22 for its number and the room round its task's box lay at the left all the same: the number hung out
+   over the message's side, and the box lay on the words. Now both are on the side the words begin; one read from the left stands as it did.
+   In light at every width (light.css). */
+@media (max-width: 719.98px) {
+  .bubble-text ol { padding-left: 0; }
+  .bubble-text ol > li { margin-inline-start: 22px; }
+  .bubble-text .task-box { margin-inline: -22px 8px; }
+}
 .bubble-text a { color: inherit; text-decoration: underline; text-underline-offset: 2px; }
 .bubble-text pre { margin: 0; padding: 8px 10px; border-radius: 8px; background: rgb(245 245 245 / 0.04); overflow-x: auto; white-space: pre; }
 .bubble-text pre code { padding: 0; background: none; border-radius: 0; }

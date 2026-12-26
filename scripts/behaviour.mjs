@@ -315,6 +315,7 @@ import { lineOverJump } from './lib/line-over-jump.mjs';
 import { lightNarrow } from './lib/light-narrow.mjs';
 import { lightNarrowRest } from './lib/light-narrow-rest.mjs';
 import { lightNarrowMore } from './lib/light-narrow-more.mjs';
+import { lightNarrowTrouble } from './lib/light-narrow-trouble.mjs';
 import { fileNumbers } from './lib/file-numbers.mjs';
 import { fileNumbersTaken } from './lib/file-numbers-taken.mjs';
 import { fileNumbersEverywhere } from './lib/file-numbers-everywhere.mjs';
@@ -3232,6 +3233,7 @@ else {
   if (want('light-narrow')) await retry(() => lightNarrow({ check, ev, open, base, until, wait, click, key, stub, page, session: SESSION, host }));
   if (want('light-narrow-rest')) await retry(() => lightNarrowRest({ check, ev, open, base, until, wait, click, key, stub, page, session: SESSION, host, say, flip, windowFocus }));
   if (want('light-narrow-more')) await retry(() => lightNarrowMore({ check, ev, open, base, until, wait, click, key, stub, page, session: SESSION, host, windowFocus }));
+  if (want('light-narrow-trouble')) await retry(() => lightNarrowTrouble({ check, ev, open, base, until, wait, key, stub, page, session: SESSION, host, say, windowFocus, leave }));
 
   // ── A send that fails keeps its words; the Main Bot is the Main Bot whatever the host id's case
   // (task-2f356974eb9722b6) ──────────────────────────────────────────────────────────────────────

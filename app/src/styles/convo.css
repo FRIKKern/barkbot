@@ -77,6 +77,9 @@
    middle. It never takes the drag itself, so the drop lands where it is aimed. */
 .drop-zone { position: absolute; inset: 8px; z-index: 3; display: grid; place-items: center; border: 2px dashed var(--ink-40); border-radius: 16px; background: var(--wash-04); pointer-events: none; font-size: 14px; line-height: 20px; color: var(--ink-90); }
 .drop-zone-room { color: var(--ink-54); }
+/* In a narrow window the words take two lines, and stood against the dashed edge and bare on the messages under them: on a ground of their own.
+   In light at every width (light.css). */
+@media (max-width: 719.98px) { .drop-zone > span { --ground: var(--bg-raised); max-width: calc(100% - 24px); padding: 8px 14px; border-radius: 12px; background: var(--bg-raised); text-align: center; } }
 
 /* While you were away (Away.tsx): a card over the top of the conversation naming each other bot that
    replied or is waiting, one press each; Dismiss or Escape closes it. */
