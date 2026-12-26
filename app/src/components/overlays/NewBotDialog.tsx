@@ -8,7 +8,7 @@
 // had a box for one). The dialog does not show them; Create hands them on, and they lie unsent in the new bot's Prompt.
 // What was typed and picked is a half-made bot (chat/new-bot-draft.ts): the next open, and on the live
 // page a reload, carries on from it; a Create that lands clears it.
-import {useState, type KeyboardEvent, type CSSProperties} from 'react'
+import {useEffect, useRef, useState, type KeyboardEvent, type CSSProperties} from 'react'
 import {Icon} from '../Composer'
 import {colourFill, colourName, colours, eyeInk, shapes, shapeRows} from './data'
 import {blankName, fit} from '../parts'
@@ -80,8 +80,20 @@ export function NewBotDialog({onClose, onCreate, pick, names = [], looks = [], c
   // so every later Create finishes that same bot and never leaves its record off the list.
   const [retry, setRetry] = useState<string | undefined>()
   const keep = (d: Parameters<typeof keepDraft>[0]) => keepDraft(d, {live, unsure: unsure || !!retry || creating})
+  // Create is off while it creates, and a button that is off loses the focus to the page. Not made: it has it back
+  // (the dialog, where Create stays off), unless the focus has gone somewhere else since.
+  const button = useRef<HTMLButtonElement>(null)
+  const pressed = useRef(false)
+  useEffect(() => {
+    if (creating || !pressed.current) return
+    pressed.current = false
+    if (document.activeElement !== document.body) return
+    const b = button.current
+    ;(b?.disabled ? b.closest<HTMLElement>('[role=dialog]') : b)?.focus()
+  }, [creating])
   const create = async () => {
     if (!onCreate || creating || unsure || blankName(name)) return
+    pressed.current = document.activeElement === button.current
     setCreating(true)
     setFailed(null)
     // Until Barkpark answers the bot may be made: a reload or a closed tab must not offer to make it again.
@@ -183,7 +195,7 @@ export function NewBotDialog({onClose, onCreate, pick, names = [], looks = [], c
             <span style={fit('Cancel')}>Cancel</span>
           </button>
           {failed && <span className="new-bot-failed" role="alert">{failed}</span>}
-          <button className="pill primary" disabled={blankName(name) || creating || unsure} onClick={() => void create()}>
+          <button ref={button} className="pill primary" disabled={blankName(name) || creating || unsure} onClick={() => void create()}>
             <span style={fit(creating ? 'Creating…' : 'Create')}>{creating ? 'Creating…' : 'Create'}</span>
           </button>
         </div>

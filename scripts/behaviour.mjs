@@ -83,6 +83,7 @@ import { keepWordsBack } from './lib/keep-words-back.mjs';
 import { typeEarly } from './lib/type-early.mjs';
 import { newBotHides } from './lib/new-bot-hides.mjs';
 import { modalTab } from './lib/modal-tab.mjs';
+import { overlayHold } from './lib/overlay-hold.mjs';
 import { blankNames } from './lib/blank-name.mjs';
 import { pickerPick } from './lib/picker-pick.mjs';
 import { voiceName } from './lib/voice-name.mjs';
@@ -1276,6 +1277,7 @@ if (want('new-bot-hides')) await retry(() => newBotHides({ check, precondition, 
 // ── Tab and Shift+Tab go round inside an open modal (lib/modal-tab.mjs) ──
 console.log('Behaviour · Tab and Shift+Tab go round inside an open modal');
 if (want('modal-tab')) await retry(() => modalTab({ check, precondition, ev, open, base, click, wait, until, windowFocus, page }));
+if (want('overlay-hold')) await retry(() => overlayHold({ check, precondition, ev, open, base, click, key, wait, until, windowFocus, page }));
 if (want('blank-name')) await retry(() => blankNames({ check, precondition, ev, open, base, click, key, type, wait, until, windowFocus }));
 
 // ── A pick in the Voice chat card's pickers changes its row (task-d2fde20bf4539af1, item N4) ──

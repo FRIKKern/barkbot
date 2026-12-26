@@ -13,7 +13,7 @@
 // nothing yet (0005) and a scene may only show what the live page can draw.
 //
 // Bot templates (ours): a press opens a short list of starting bots under it (a menu; the overlay host
-// walks its rows); a pick fills Create new Bot with the bot's name (onTemplate) and makes
+// walks its rows; Down on the button opens it too, as the Language and Theme lists); a pick fills Create new Bot with the bot's name (onTemplate) and makes
 // nothing; after Create its opening words (`first`) lie unsent in the new bot's Prompt. Escape, a second press or a click elsewhere closes the list, the view open.
 import {useEffect, useRef, useState, type KeyboardEvent} from 'react'
 import {Icon} from '../Composer'
@@ -220,7 +220,12 @@ export function ConnectApps({onClose, today, onTemplate}: {onClose?: () => void;
                     }}
                   />
                 </div>
-                <button ref={templatesButton} className="ca-templates" onClick={() => setTemplates((o) => !o)}>
+                <button ref={templatesButton} aria-haspopup="menu" aria-expanded={templates} className="ca-templates" onClick={() => setTemplates((o) => !o)}
+                  onKeyDown={(e) => {
+                    if (templates || e.key !== 'ArrowDown' || e.nativeEvent.isComposing || e.metaKey || e.ctrlKey || e.shiftKey) return
+                    e.preventDefault()
+                    setTemplates(true)
+                  }}>
                   <span className="ca-templates-icon">
                     {/* The oracle's glyph box is 27.6 on the 18 slot's centre (svg 375); the drawing keeps the 16 grid's scale. */}
                     <svg className="icon ca-templates-glyph" viewBox="-5.8 -5.8 27.6 27.6" width="27.6" height="27.6" aria-hidden="true">

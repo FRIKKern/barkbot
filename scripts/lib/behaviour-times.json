@@ -226,6 +226,7 @@
   "open-work-refs": 2,
   "open-work-reveal": 3,
   "other-bot-notify": 5,
+  "overlay-hold": 8,
   "overlay-keys": 40,
   "own-code-box": 1,
   "own-message-links": 3,
