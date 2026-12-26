@@ -53,8 +53,8 @@ export function Details({scene, name, between, onRename, onClose, covered, onGea
   const [tab, setTab] = useState(scene.tab ?? 'activity')
   const library = tab === 'library'
   const avatar = useHover({focus: true, touch: false})
-  // The Library tab reads "Library 7" (none when empty), and a dot marks pictures and files that
-  // came while another tab was on show; the Library tab on show counts them seen.
+  // A dot on the Library tab marks pictures and files that came while another tab was on show; the
+  // Library tab on show counts them seen. How many there are only a screen reader hears: 1.11.1 has no number there.
   const count = libraryCount(bubbles)
   const fresh = library ? 0 : Math.max(0, count - librarySeen(active))
   useEffect(() => {
@@ -68,7 +68,7 @@ export function Details({scene, name, between, onRename, onClose, covered, onGea
   const [searching, setSearching] = useState(false)
   const [query, setQuery] = useState('')
   // Library's filter row: All, Pictures, Files or Links (KindFilter). Leaving the Library drops it, as
-  // it drops the query; the tab's number stays the whole Library.
+  // it drops the query; the number a screen reader hears of the tab stays the whole Library's.
   const [kind, setKind] = useState<Kind>('all')
   // Open work shows its five newest links; a last row opens the rest in place. Kept per bot, so
   // another bot's card starts folded.
@@ -98,7 +98,7 @@ export function Details({scene, name, between, onRename, onClose, covered, onGea
     else if (stood.current && !query) setEmptied(true)
     stood.current = !!waits && !between // a pick on its way is no loading of this one
   }, [empty, waits, between])
-  // The Turns card's rows and the Library rows say their day ("Today 9:05 AM", cameAt, chat/turns.ts):
+  // The Turns card's rows, and to a screen reader the Library's, say their day ("Today 9:05 AM", cameAt, chat/turns.ts):
   // the panel is drawn again when the local day turns, so a panel left open past midnight reads
   // "Yesterday" for them, as the transcript's time rows do. Before, it read "Today" until something else
   // drew it (a new message, a tab press).
@@ -324,8 +324,8 @@ export function Details({scene, name, between, onRename, onClose, covered, onGea
             <button role="tab" id={`${ids}-activity`} aria-selected={!library} tabIndex={library ? -1 : 0} className="tab" onClick={() => pick('activity')}>
               Activity
             </button>
-            {/* The number and dot are drawn by CSS (details.css), so the tab's text stays Library. */}
-            <button role="tab" id={`${ids}-library`} aria-selected={library} tabIndex={library ? 0 : -1} className="tab" data-count={count || undefined} data-new={fresh > 0 || undefined} aria-label={count ? `Library, ${count} ${count === 1 ? 'item' : 'items'}${fresh ? `, ${fresh} new` : ''}` : undefined} onClick={() => pick('library')}>
+            {/* The dot is drawn by CSS (details.css); it and the number are said in the tab's name. */}
+            <button role="tab" id={`${ids}-library`} aria-selected={library} tabIndex={library ? 0 : -1} className="tab" data-new={fresh > 0 || undefined} aria-label={count ? `Library, ${count} ${count === 1 ? 'item' : 'items'}${fresh ? `, ${fresh} new` : ''}` : undefined} onClick={() => pick('library')}>
               Library
             </button>
           </div>
@@ -371,7 +371,7 @@ export function Details({scene, name, between, onRename, onClose, covered, onGea
                             <span className="library-thumb" aria-hidden="true">
                               <Icon d="M7 9a2.5 2.5 0 0 0 3.5 0l2.5-2.5a2.5 2.5 0 0 0-3.5-3.5l-1 1M9 7a2.5 2.5 0 0 0-3.5 0L3 9.5a2.5 2.5 0 0 0 3.5 3.5l1-1" />
                             </span>
-                            <RowText it={it} />
+                            <bdi className="library-name">{it.name}</bdi>
                           </a>
                           <ShowIn name={it.name} bubble={it.bubble.key} />
                         </li>
@@ -388,7 +388,7 @@ export function Details({scene, name, between, onRename, onClose, covered, onGea
                           <span className="library-thumb" aria-hidden="true">
                             {src ? <img src={src} alt="" loading="lazy" /> : <Icon d="M4 2.5h5l3 3v8H4zM9 2.5v3h3" />}
                           </span>
-                          <RowText it={it} />
+                          <bdi className="library-name">{it.name}</bdi>
                         </button>
                         <ShowIn name={it.name} bubble={it.bubble.key} />
                       </li>
@@ -572,7 +572,8 @@ function ShowIn({name, bubble}: {name: string; bubble: string}) {
 
 // When a Library item came: its message's time, "Today 9:05 AM", "Yesterday 4:12 PM", the weekday
 // this week, else the month and day (dayWord, as the transcript's time rows read). Null for a message
-// with no readable time (one just sent before the page's clock stamped it): no line, never "Invalid Date".
+// with no readable time (one just sent before the page's clock stamped it): no words, never "Invalid Date".
+// A row shows its name alone, as 1.11.1's; the time is in what a screen reader hears of it, so there two files of one name tell apart.
 const cameAt = (it: LibraryItem): string | null => {
   const d = it.bubble.at ? new Date(it.bubble.at) : null
   if (!d || !Number.isFinite(d.getTime())) return null
@@ -581,18 +582,6 @@ const cameAt = (it: LibraryItem): string | null => {
 const openLabel = (it: LibraryItem): string => {
   const when = cameAt(it)
   return when ? `Open ${it.name}, ${when}` : `Open ${it.name}`
-}
-
-// A Library row's words: the name, and under it a quiet line saying when it came (styles/library.css),
-// so six pictures named image tell apart. The row's aria-label says the time too (openLabel).
-function RowText({it}: {it: LibraryItem}) {
-  const when = cameAt(it)
-  return (
-    <span className="library-text">
-      <bdi className="library-name">{it.name}</bdi>
-      {when && <span className="library-when">{when}</span>}
-    </span>
-  )
 }
 
 // The conversation's pictures and files, newest first: later messages first, and within a message

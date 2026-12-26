@@ -1,4 +1,4 @@
-// The Library tab's number and dot: how many pictures and files the conversation holds (as many as
+// The Library tab's number, which only a screen reader hears, and its dot: how many pictures and files the conversation holds (as many as
 // the Library lists), and how many came since the Library was last on show for this bot. A bot whose
 // Library was never opened in this browser counts all of them new. Kept per bot in this browser
 // (localStorage barkbot.librarySeen.<bot id>), so a reload keeps what was seen; blocked storage
