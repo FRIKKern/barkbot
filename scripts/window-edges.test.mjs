@@ -1,5 +1,5 @@
-// The edges and small places of Create new Bot, the avatar editor and the picture viewer, as measured in Grok 1.11.1's own
-// pictures (film-newbot, film-avatar, viewer-fitted; 22 and 23 December 2026, dark). Read from the stylesheets: no browser.
+// The edges and small places of Create new Bot, the avatar editor, the picture viewer and the bot's own page, as measured in Grok 1.11.1's own
+// pictures (film-newbot, film-avatar, viewer-fitted, botpage; 22 and 23 December 2026, dark). Read from the stylesheets: no browser.
 // On the page: scripts/lib/new-bot-layout.mjs, avatar-pencil.mjs and viewer-1111.mjs.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
@@ -31,6 +31,19 @@ test('in dark New Bot has a shade and no line round it; in light its line stays'
 test('in dark the avatar editor has half a px of edge outside and the same shade; in light it has neither', () => {
   assert.deepEqual(layers(declarations(views, `${DARK} .avatar-editor`)['box-shadow']), ['0 0 0 0.5px var(--wash-10)', ...SHADE]);
   assert.equal(declarations(views, '.avatar-editor')['box-shadow'], undefined);
+});
+
+test("a line parts the editor's tabs from its looks, of the same ink as the window's edge, inside the 42.5 the recording has", () => {
+  const head = declarations(views, '.avatar-head');
+  assert.equal(head['border-bottom'], '0.5px solid var(--wash-06)');
+  assert.equal(head['border-bottom'], declarations(views, '.avatar-editor').border);
+  assert.equal(head.height, '42.5px');
+});
+
+test("the words of the bot's own page's tabs stand 1 above the middle of their ground", () => {
+  const tab = { ...declarations(css('details'), '.tab'), ...declarations(css('bot-page'), '.bot-page-tabs .tab') };
+  const over = (parseFloat(tab.height) - parseFloat(tab['padding-bottom'] ?? 0) - parseFloat(tab['line-height'])) / 2;
+  assert.equal(over, (26 - 18) / 2 - 1);
 });
 
 test("while the editor is open the bot's picture has the lean it has at rest, whatever the pointer does", () => {

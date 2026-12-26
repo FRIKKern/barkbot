@@ -144,7 +144,9 @@
 /* While it is open the bot's picture leans again, dark behind its pencil, also with the pointer still on it (film-avatar): the
    lean it has at rest (rail.css .who-face .face), over the upright one it has under the pointer. */
 .who-face[data-editing]:hover .face:not(.face-main) { transform: rotate(-14deg) scale(1.067); }
-.avatar-head { flex: none; height: 42.5px; padding: 8px; display: flex; align-items: flex-start; justify-content: space-between; }
+/* The line between the tabs and the looks is the window's own edge again (1.11.1, film-avatar: both 44 on 31). It is the half px
+   in 1.3.0's 42.5; that recording read top edges only, so it was not seen there. */
+.avatar-head { flex: none; height: 42.5px; border-bottom: 0.5px solid var(--wash-06); padding: 8px; display: flex; align-items: flex-start; justify-content: space-between; }
 .avatar-tabs { display: flex; gap: 2px; }
 .avatar-tab { height: 26px; padding: 0 8px; border-radius: 9999px; color: var(--ink-66); }
 .avatar-tab[aria-selected='true'] { background: var(--wash-04); color: var(--ink); }

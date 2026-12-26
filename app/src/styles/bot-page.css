@@ -60,6 +60,8 @@ body:has(.bot-page) .away { z-index: 12; }
 .bot-page-private { display: flex; align-items: center; gap: 4px; margin: 3px 12px 0; font-size: 14px; line-height: 20px; letter-spacing: 0.14px; color: var(--ink-66); }
 .bot-page-private .icon { width: 18px; height: 18px; }
 .bot-page-tabs { margin: 16px 4px 0; }
+/* Their words stand 1 above the middle, as the panel's do (1.11.1, films/botpage.png: they end at 275, ours did at 276). */
+.bot-page-tabs .tab { padding-bottom: 2px; }
 
 .bot-page-head { display: flex; align-items: center; justify-content: space-between; margin: 25px 14px 0 12px; font-size: 13px; line-height: 18px; letter-spacing: 0.195px; }
 .bot-page-head h2 { margin: 0; font: inherit; letter-spacing: inherit; color: var(--ink-66); }

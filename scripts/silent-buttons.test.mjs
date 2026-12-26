@@ -143,8 +143,8 @@ for (const [file, least, elsewhere = []] of [['Menus.tsx', 10], ['Settings.tsx',
 
 const put = (file, over, button) => ({[file]: (s) => s.replace(over, (x) => button + x)});
 for (const [what, file, edit] of [
-  ['a menu row with no handler', 'Menus.tsx', put('Menus.tsx', '<Item\n          icon={<Icon d="M10.5', '<Item icon={null} label="New" />')],
-  ['a menu row whose handler does nothing', 'Menus.tsx', put('Menus.tsx', '<Item\n          icon={<Icon d="M10.5', '<Item icon={null} label="New" onPick={() => {}} />')],
+  ['a menu row with no handler', 'Menus.tsx', put('Menus.tsx', '<Item\n          icon={attachIcon}', '<Item icon={null} label="New" />')],
+  ['a menu row whose handler does nothing', 'Menus.tsx', put('Menus.tsx', '<Item\n          icon={attachIcon}', '<Item icon={null} label="New" onPick={() => {}} />')],
   ['a button in Settings', 'Settings.tsx', put('Settings.tsx', '<button className="set-cta"', '<button>New</button>')],
   ['a list in Settings that opens nothing', 'Settings.tsx', put('Settings.tsx', '<SettingRow label="Accent">', '<Select label="New" value="One" />')],
   ['a switch that flips and steers nothing', 'SettingsPages.tsx', put('SettingsPages.tsx', '<DescRow label="Read texts"', '<Switch label="New" />')],
