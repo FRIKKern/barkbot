@@ -23,14 +23,19 @@
 /* Scrolled up, Jump to latest (32 round, 8 above the box: transcript.css) takes that spot: they sit 8 above it. */
 .jump-dock + .composer-wrap > .composer-lines { --up: 48px; }
 .composer-refused { display: flex; }
-/* On a ground of its own over the conversation, as the quiet line below: a message behind it is not read through it. The 10 at each
-   side are drawn outside it, so the line is as wide, and breaks, as before. */
-.convo > .composer-wrap .composer-refused { border-radius: 9px; background: var(--bg); --ground: var(--bg); box-shadow: -10px 0 var(--bg), 10px 0 var(--bg); }
+/* On a ground of its own over the conversation, as the quiet line below: a message behind it is not read through it. What it has at each
+   side is drawn outside it, so the line is as wide, and breaks, as before. `--past`: how far. A line of several rows is as wide as it may
+   be, 28 from the conversation's edges, and a message goes to 16 from them: 12 further out, less from 800 wide and nothing from 824, where
+   both stop at 768. 9 more puts its round corners outside the message too. So 21, and from 822 the 10 it has in a wide one. */
+.convo > .composer-wrap > .composer-lines { --past: clamp(10px, (842px - 100cqi) / 2, 21px); }
+.convo > .composer-wrap :is(.composer-refused, .composer-quiet:not(:empty)) { box-shadow: calc(-1 * var(--past)) 0 var(--bg), var(--past) 0 var(--bg); }
+.convo > .composer-wrap .composer-refused { border-radius: 9px; background: var(--bg); --ground: var(--bg); }
 /* On a phone the messages go out past the line's ends, and a short line leaves them bare on both sides. There the ground is as wide as
-   the line may be, however short its words, and 21 more at each side: its round corners then stand outside the messages (16 from the
-   window's edge). It is the page's own colour, so where no message is behind it nothing shows. The words stand and break as before. */
+   the line may be, however short its words, and reaches past the messages as above. It is the page's own colour, so where no message is
+   behind it nothing shows. The words stand and break as before. In a wider window a short line keeps a ground of its own size, and so
+   does a short quiet line in any: a message on both sides of it is calmer than a bar across the conversation. */
 @media (max-width: 599.98px) {
-  .convo > .composer-wrap .composer-refused { align-self: stretch; justify-content: center; box-shadow: -21px 0 var(--bg), 21px 0 var(--bg); }
+  .convo > .composer-wrap .composer-refused { align-self: stretch; justify-content: center; }
 }
 /* Why Enter sent nothing while the bot works: no fault, so in the page's own quiet ink. On a ground of its own: what the bot
    is doing is drawn just there. It always stands there, empty, and takes no room then. */

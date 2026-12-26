@@ -21,14 +21,14 @@ function rowsOf(row: HTMLElement): HTMLElement[] {
 }
 
 /** What lies over the conversation's top: the name and Share, with the fade under them (convo.css .convo-head). */
-const HEAD = 60
+export const HEAD = 60
 /** Room for the ring and the edge under it. */
-const FOOT = 4
+export const FOOT = 4
 /** One row of a message, about: with less than this over the lines there is nowhere above them to bring a message to. */
 const ROW = 40
 /** Where the conversation's clear sight ends below: at the lines over the message box (composer.css .composer-lines) while any lie
- *  there, else at the box. */
-function footOf(box: HTMLElement, view: DOMRect) {
+ *  there, else at the box. Find and Show in conversation measure by it too (reveal.ts). */
+export function footOf(box: HTMLElement, view: DOMRect) {
   const lines = box.closest('.convo')?.querySelector(':scope > .composer-wrap > .composer-lines')?.getBoundingClientRect()
   return lines && lines.height > 0 && lines.top - FOOT - (view.top + HEAD) >= ROW ? Math.min(view.bottom, lines.top) : view.bottom
 }

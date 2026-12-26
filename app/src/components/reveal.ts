@@ -3,7 +3,7 @@
 // (data-key), lets go of the end, and hands it to showRow. The row is scrolled to the middle of the
 // transcript, takes the focus (so a screen reader reads it) and is outlined for about 1.5 s
 // (data-revealed, styles/details.css). With reduced motion: no smooth scroll and no outline.
-import {standOn} from './oneMessage'
+import {FOOT, HEAD, footOf, standOn} from './oneMessage'
 
 const EVENT = 'barkbot:reveal'
 const MARK_MS = 1500
@@ -44,10 +44,11 @@ export const cancelCentering = (box: HTMLElement) => centering.get(box)?.()
 /** The bar's foot, 96 down (convo.css .find-bar: 60 and 36), and a little air: a match higher up can lie behind it, which until now was
  *  taken for in sight. The first message starts lower than this when the conversation is at its top, so every match can be shown. */
 const UNDER_BAR = 100
-/** Whether a match stands in sight as far as the page knows, with room for the bar over it and the composer under it. */
+/** Whether a match stands in sight as far as the page knows, with room for the bar over it and the composer under it, and above the
+ *  lines over the message box while any lie there. */
 export function inSight(box: HTMLElement, target: HTMLElement | Range) {
   const r = target.getBoundingClientRect(), view = box.getBoundingClientRect()
-  return r.top >= view.top + UNDER_BAR && r.bottom <= view.bottom - 80
+  return r.top >= view.top + UNDER_BAR && r.bottom <= Math.min(view.bottom - 80, footOf(box, view) - FOOT)
 }
 
 /** Center a row or match in the transcript, then let its newly visible neighbors lay out.
@@ -61,8 +62,15 @@ export function centerInTranscript(box: HTMLElement, target: HTMLElement | Range
   cancelCentering(box)
   const node = target instanceof Range ? target.commonAncestorContainer : target
   const topOfTarget = () => {
-    const r = target.getBoundingClientRect()
-    const top = box.scrollTop + r.top - box.getBoundingClientRect().top - (box.clientHeight - r.height) / 2
+    const r = target.getBoundingClientRect(), view = box.getBoundingClientRect(), foot = footOf(box, view)
+    let down = (box.clientHeight - r.height) / 2
+    // In a low window the middle can lie behind the lines over the message box: then it stands just above them, but never under the
+    // header, nor under Find's bar while that is open.
+    if (foot < view.bottom) {
+      const head = [...(box.parentElement?.children ?? [])].some((e) => e.matches('.find-bar')) ? UNDER_BAR : HEAD
+      down = Math.min(down, Math.max(head, foot - view.top - FOOT - r.height))
+    }
+    const top = box.scrollTop + r.top - view.top - down
     return Math.max(0, Math.min(top, box.scrollHeight - box.clientHeight))
   }
   const top = topOfTarget()
