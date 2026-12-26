@@ -66,7 +66,21 @@ const blank = (line: string | undefined) => line !== undefined && /^[ \t]*$/.tes
 // Paragraphs part at a blank line; a run of "- " or "1. " lines is a list; a code fence keeps its lines.
 // A \r\n (or lone \r) line end is a line end as \n is: split on \n alone, a Windows-ended reply kept a \r
 // on every line, so no line was blank and no list item or quote matched, and the whole reply drew as one paragraph.
+// Kept by its words, the newest KEPT of them: a press on another bot draws that conversation twice (the page being left, then
+// its own), and each drawing read every reply again. In the browser only: a server holds nobody's words. What is given back is
+// shared, so it is only read.
+const KEPT = 1000
+const known = new Map<string, Block[]>()
 export function blocks(text: string): Block[] {
+  if (typeof window === 'undefined') return blocksIn(text)
+  const had = known.get(text)
+  if (had) return had
+  const its = blocksIn(text)
+  if (known.size >= KEPT) known.delete(known.keys().next().value!)
+  known.set(text, its)
+  return its
+}
+function blocksIn(text: string): Block[] {
   const out: Block[] = []
   const lines = text.replace(/\r\n?/g, '\n').split('\n')
   let para: {kind: 'p'; text: string} | null = null

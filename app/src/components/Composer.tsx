@@ -1270,12 +1270,14 @@ export function Composer({placeholder, onSend, disabled, waits, wordsOnly, unkep
           data-placeholder={placeholder}
           onInput={(e) => {
             const el = e.currentTarget
+            // Read once for each letter: innerText goes through the whole draft, and asks for the layout, each time.
+            const text = read(el)
             // An emptied box keeps a stray <br>: clear it so the placeholder comes back.
-            if (!el.innerText.trim() && !awaits.current) el.replaceChildren()
+            if (!text && !awaits.current) el.replaceChildren()
             typedSince.current = true
             wrote()
-            setDraft(!!el.innerText.trim())
-            setWords(read(el))
+            setDraft(!!text)
+            setWords(text)
           }}
           onBlur={() => stopVoice()}
           onPaste={(e) => {
