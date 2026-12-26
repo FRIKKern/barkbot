@@ -22,6 +22,7 @@ const mine = new Map<string, Set<string>>() // every picture and file this page'
 const ours = new Map<string, string>() // the draft this page wrote last, or read
 const {bases, seen} = outbox // what the draft in a bot's box began from, the last of them; another open tab's draft, shown here too
 const shares = new Map<string, string>() // the words this page wrote last in the draft all tabs share, or read there: there may have been no room for their id
+const signed = new Set<string>() // the bots of which those words stood there by this page's own name for them, as they were written or read. With no room for that another tab names them, and they are this page's all the same
 type Written = {at?: number; cuts?: Own['cuts']}
 const written = new Map<string, Written>() // when a person last wrote what is in a bot's box
 const joined = new Map<string, Written & {text: string}>() // what a box in use becomes with what was found for it
@@ -155,13 +156,13 @@ async function stored(botId: string, lines: Lines): Promise<Draft> {
   const own = <T extends {id?: string; loose?: true}>(all: T[] = []) => all.filter((x) => !others.has(x.id ?? '') && !on.has(x.id ?? '') && (x.loose || !left.has(x.id ?? '')))
   const d: Draft = {id: '', text: theirWords(botId, n?.id) ? '' : (readWords(botId) ?? ''), pictures: own(w?.pictures), files: own(w?.files)}
   if (!has(d)) return d
-  if (d.text) shares.set(botId, d.text) // read, they are this page's to let go of, also with no id
+  if (d.text) shares.set(botId, d.text), signed.delete(botId) // read, they are this page's to let go of, also with no id
   had(botId, d)
   // Written by this page itself, its row says whether the doubt was only of a message on its way.
   const its = rowOf(botId, outbox.thisPage()), said = its && its.id === n?.id ? rest(its).line : (n?.line ?? (n?.may ? lines.beside(lines.maybe) : undefined))
   const line = typeof said === 'string' ? said : undefined, at = typeof n?.at === 'number' ? n.at : undefined
   if (typeof n?.id === 'string' && n.id && n.of === just(d)) {
-    ours.set(botId, n.id)
+    ours.set(botId, n.id), signed.add(botId)
     return {...d, id: n.id, line, at}
   }
   // Its words are still here, and its files have just left with it from another tab: it is that message.
@@ -339,38 +340,75 @@ const turns = new Map<string, {asked: string; kept: Promise<boolean>}>() // the 
 /** Whether the words of a message on its way from here stand in this page's row only. One that has a row of its own, also as it was before the last word of it, names its files there too: this page's row is let go of, as others need the room. */
 const onlyHere = (botId: string) => outbox.unkept(botId).some((m) => !m.words && outbox.storedOne(m.out)?.text !== m.out.text)
 /** Whether these words stand in those, whole or in the parts they came in. */
-function standIn(text: string, places: string[]): boolean {
-  const all = places.map(inLines).filter((t) => t.trim()).sort((a, b) => b.length - a.length)
-  let left = inLines(text)
+function standIn(text: string, places: string[], how = inLines): boolean {
+  const all = places.map(how).filter((t) => t.trim()).sort((a, b) => b.length - a.length)
+  let left = how(text)
   if (all.some((t) => t.includes(left))) return true
   for (const t of all) left = left.replace(t, () => '\n')
-  return !left.trim()
+  return how === inLines ? !left.trim() : left === '\n'
 }
 const inLines = (t: string) => `\n${t.split('\n').map((x) => x.trim()).filter(Boolean).join('\n')}\n`
+const asIs = (t: string) => `\n${t.trim().replace(/[^\S\n]+$/gm, '')}\n` // each blank line and each space before a line counts, and none that nobody can see
 /** Whether the words in this bot's box are in the storage, whole or in the parts they came in: this page's row and those it was filled from, the draft all tabs share, and
  *  the messages that stand in it. Or in no place any more, as just this was sent from another tab, and taken: they are in the conversation. Not if they only went from
- *  this page's row with no word that they were sent. It only reads. */
+ *  this page's row with no word that they were sent. Another's draft there does not count, also if it says the same: that goes as its own person wants. It only reads. */
 function stands(botId: string): boolean {
   const d = now.get(botId)
   if (!d?.text || seen.get(botId)?.id === d.id) return true
   const from = [outbox.thisPage(), ...(taking.get(botId)?.rows.map((o) => o.page) ?? [])]
-  const all = [...rows(botId).filter((o) => from.includes(o.page)).map((o) => o.text), readWords(botId) ?? '', ...outbox.inBox(botId).map((o) => outbox.storedOne(o)?.text ?? '')]
-  return standIn(d.text, all) || [outbox.thisPage(), d.id].some((of) => sentOf(botId, of, d.id) === 'it')
+  const all = [...rows(botId).filter((o) => from.includes(o.page)).map((o) => o.text), notOurs(botId) ? '' : (readWords(botId) ?? ''), ...outbox.inBox(botId).map((o) => outbox.storedOne(o)?.text ?? '')]
+  return standIn(d.text, all, d === found.get(botId) ? inLines : asIs) || [outbox.thisPage(), d.id].some((of) => sentOf(botId, of, d.id) === 'it')
 }
 /** Whether what stands in the draft all tabs share is another tab's, or a closed one's: this page neither wrote it nor read it. It may stand there only, so it is not
- *  this page's to empty. Its words tell, as there may have been no room for its id; with no words, that. */
+ *  this page's to empty. Its words tell, as there may have been no room for its id; with no words, that. The same words by the name of another draft, that says just them, are that draft, if they
+ *  stood there by this page's name before. Not once its box had a file: as that leaves, each tab that shows the draft gives it a new name. */
 function notOurs(botId: string): boolean {
-  const its = readWords(botId)
-  if (its) return its !== shares.get(botId)
+  const its = readWords(botId), n = keptId(botId), last = ours.get(botId)
+  if (its) return its !== shares.get(botId) || (signed.has(botId) && !mine.get(botId)?.size && !!last && !!n?.id && n.id !== last && n.of === hashOf(its + '[]'))
   const id = keptId(botId)?.id
   return !!id && id !== ours.get(botId)
+}
+/** Another tab's draft that stands in the one all tabs share and nowhere else, as it was there: its words, and its name with all that says. */
+type Older = {text: string; name: string; page: string; at: number; asked?: true}
+const under = new Map<string, Older>() // what this page went over there, till it is known that its tab is open: that one has it in its box and says that it is not kept (`mind`)
+const shut = new Set<string>() // the pages that were closed as this one asked
+let inView = '' // the bot whose box is in sight, or was last: a line over another one is seen by nobody
+/** Told by its id and never by how it reads. Not one with files, or whose name does not say its page or just these words: of that it is not known whose it is. */
+function older(botId: string): Older | undefined {
+  const text = readWords(botId), name = idRow(botId), n = keptId(botId)
+  if (!text || !name || !notOurs(botId) || typeof n?.id !== 'string' || typeof n.page !== 'string' || n.page === outbox.thisPage() || n.of !== hashOf(text + '[]')) return
+  if ((typeof n.at !== 'number' && outbox.noLocks()) || taken(n.id) || rows(botId).some((o) => o.id === n.id || o.page === n.page) || outbox.messages(botId).some((o) => o.id === n.id)) return
+  return {text, name, page: n.page, at: typeof n.at === 'number' ? n.at : 0}
+}
+/** It stands there again, if what stands there now is what this page wrote last. With no room for it any more, all stays as it is. */
+function putBack(botId: string, o: Older): boolean {
+  if (notOurs(botId) || (readWords(botId) ?? '') !== (shares.get(botId) ?? '')) return under.delete(botId), false
+  const was = idRow(botId)
+  try {
+    putIn(idKey(botId), o.name)
+  } catch {
+    return false
+  }
+  if (!keepWords(botId, o.text)) return backTo(botId, was), false
+  return under.delete(botId), shares.delete(botId), ours.delete(botId), true
+}
+/** Whether its tab is open is not known at once, and what is written here waits for no answer: it is kept as ever, and gives the place back once it is known that the tab is closed. */
+async function ask(botId: string, o: Older, lines: Lines) {
+  o.asked = true
+  const open = await outbox.pagesOpen()
+  if (under.get(botId) !== o) return
+  if (open(o)) return void under.delete(botId)
+  shut.add(o.page), again(botId, lines)
 }
 let minds = false
 /** Another tab may write over the only place that has them. */
 function mind() {
   if (minds) return
   minds = true
-  window.addEventListener?.('storage', (e) => { for (const id of read) if (now.get(id)?.text && (e.key === null || e.key === `barkbot.draft.${id}` || ['own', 'out'].some((x) => e.key!.startsWith(`barkbot.${x}.${id}.`)))) sayKept(id, stands(id)) })
+  window.addEventListener?.('storage', (e) => { for (const id of read) {
+    if (e.key === idKey(id)) shut.delete(String(keptId(id)?.page)) // it writes there: open after all, or it is asked again
+    if (now.get(id)?.text && (e.key === null || e.key === `barkbot.draft.${id}` || e.key === idKey(id) || ['own', 'out'].some((x) => e.key!.startsWith(`barkbot.${x}.${id}.`)))) sayKept(id, stands(id))
+  } })
 }
 /** Writes what this bot's box holds, and with it what of its messages on their way the browser could not keep apart. */
 async function write(botId: string, lines: Lines, first = false, back?: Out[]): Promise<boolean> {
@@ -403,10 +441,16 @@ async function write(botId: string, lines: Lines, first = false, back?: Out[]): 
   unlet(botId, idList(words))
   const mine = !first && ownNow(words)
   // A box with no words forgets its own, not what another tab has written for the bot since. Nor does a message on its way go over that, if this page's row has it.
-  const hers = !shown() && (!words.text || (!!words.only && mine)) && notOurs(botId), theirs = !!shown() || hers
+  // Nor do words that stand in a box in sight go over what a closed tab has there and nowhere else: with no row here either, that is said at once. A message on its way has no box to
+  // say it over, and files with no row to list them would be taken for the other's: those go over it, and it is put back after them.
+  const lost = shown() || !words.text ? undefined : older(botId)
+  const prior = shown() ? undefined : (lost ?? under.get(botId)), yields = botId === inView && !outbox.unkept(botId).some((m) => !m.words) && (!idList(words).length || rowOf(botId, outbox.thisPage())?.id === words.id)
+  const stays = !!prior && shut.has(prior.page) && yields && (!!lost || putBack(botId, prior))
+  if (lost) stays ? under.delete(botId) : under.set(botId, lost)
+  const hers = stays || (!shown() && (!words.text || (!!words.only && mine)) && notOurs(botId)), theirs = !!shown() || hers
   // Emptied, the words go first: words with no id would be another message to a tab that reads them in between.
   const gone = !theirs && !words.text && keepWords(botId, '')
-  const idWas = idRow(botId), n = keptId(botId), inOwn = mine || outbox.storedOne({botId, id: words.id})?.text === words.text, from = (taking.get(botId)?.rows ?? []).map((o) => o.text)
+  const idWas = idRow(botId), oursWas = ours.get(botId), n = keptId(botId), inOwn = mine || outbox.storedOne({botId, id: words.id})?.text === words.text, from = (taking.get(botId)?.rows ?? []).map((o) => o.text)
   // Just as it was found, with no room for all of it in one place: each part stays where it is, or the next tab would have it twice.
   const lies = !inOwn && !!words.text && !!from.length && now.get(botId) === found.get(botId) && standIn(words.text, [...from, readWords(botId) ?? ''])
   // A name with no time is one that was cut short here (`keepId`).
@@ -414,9 +458,10 @@ async function write(botId: string, lines: Lines, first = false, back?: Out[]): 
   const named = theirs || (!lies && keepId(botId, words, lone))
   // With no room for its id they would be another message, beside the one that is kept.
   const shared = theirs || gone || (!lies && (named || !inOwn ? keepWords(botId, words.text) : !notOurs(botId) && keepWords(botId, '') && false))
-  if (shared && !theirs) shares.set(botId, words.text)
-  if (!shared) backTo(botId, idWas) // no room for the words: the older ones there keep their id
-  const ok = shared || mine, stood = idRow(botId)
+  if (shared && !theirs) shares.set(botId, words.text), named ? signed.add(botId) : signed.delete(botId)
+  if (!shared) backTo(botId, idWas), oursWas === undefined ? ours.delete(botId) : ours.set(botId, oursWas) // no room for the words: the older ones there keep their id
+  const ok = stays ? !words.text || inOwn || stands(botId) : shared || mine, stood = idRow(botId)
+  if (prior && !prior.asked && under.get(botId) === prior && !shut.has(prior.page)) void ask(botId, prior, lines)
   mind()
   sayCame(botId, idList(words)) // after the words: they come first where there is little room
   tellOwed()
@@ -572,7 +617,7 @@ export const load = (botId: string, session: string | null, given: Draft | undef
     return under.found
   }
   const filled = !!given && read.has(botId), wasOf = bases.get(botId)
-  ofPage = lines
+  ofPage = lines, inView = botId
   if (undrawn.has(botId)) aside(botId)
   if (given) now.set(botId, given)
   else now.delete(botId)
@@ -606,7 +651,8 @@ export const load = (botId: string, session: string | null, given: Draft | undef
     if (first && !open(first)) {
       // Its words are read from there, also if others come beside them. There may have been no room for the last of them there: the older ones are its too, as their id says.
       const n = keptId(botId), its = readWords(botId)
-      shares.set(botId, its && [[], first.items.map((i) => i.id)].some((ids) => n?.of === hashOf(its + JSON.stringify(ids))) ? its : first.text)
+      const same = !!its && [[], first.items.map((i) => i.id)].some((ids) => n?.of === hashOf(its + JSON.stringify(ids)))
+      shares.set(botId, same ? its : first.text), same && typeof n?.id === 'string' && (ours.set(botId, n.id), signed.add(botId))
     }
     const other = first && !('state' in first) && open(first) && !waits ? await was.read(first) : null
     let draft: Draft = filled || (first && (waits || !open(first))) ? outbox.EMPTY : other ? {...other.held, id: other.whole ? other.out.id : outbox.newId(), line: outbox.olderLine(first!.line, (first as Own).older), at: first!.at, pieces: other.parts} : await stored(botId, lines)
@@ -777,7 +823,17 @@ export const load = (botId: string, session: string | null, given: Draft | undef
     const rowStays = !any && onlyHere(botId)
     const isOwn = early || rowStays || own(botId, all, back)
     // Read as it was kept: there is nothing to write.
-    if (keptId(botId)?.id === all.id) ours.set(botId, all.id), shares.set(botId, all.text)
+    const name = keptId(botId)
+    if (name && name.id === all.id) {
+      ours.set(botId, all.id), shares.set(botId, all.text)
+      // With no row here it stands there only, and by the name of a closed tab: now it is an open one's, and others are to know that (`older`).
+      if (any && !isOwn && typeof name.page === 'string' && !open({page: name.page, at: Number(name.at)})) {
+        try {
+          putIn(idKey(botId), JSON.stringify({...name, page: outbox.thisPage()}))
+        } catch {}
+        if (!outbox.noLocks()) mind() // it may be written over before anything is written here. Without locks that tab may be open, and only write on
+      }
+    }
     // What was found stands in this page's row now, and a message on its way that has no other place is to be written beside it.
     const alsoOn = any && onlyHere(botId) && seen.get(botId)?.id !== all.id
     if (!went && !within.length && !alsoOn && ((all.id === draft.id && all.line === said && !was.left.length && !lost) || (come.length === 1 && was.left.length === 1 && all.id === was.left[0].out.id && keptId(botId)?.id === all.id))) {

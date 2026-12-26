@@ -121,7 +121,8 @@ const GONE = 'gone'
 /** Whether another tab may have taken this row of this page by now, as it was quiet, also if this page has not heard of it: what is written then goes to a row of its own.
  *  Some seconds before another tab takes it (`lately`), as that may read it a moment late. */
 export const mayBeTaken = (o: OfPage) => unlocked && Math.abs(Date.now() - (o.beat ?? o.at)) > OLD_MS - 10_000
-const ownLeft = (left: true | undefined) => { for (const o of rows()) if (o.page === page) keep({...o, left}) } // undefined: the page is shown again as it was
+// `keep` lets go of a row it can't write, and it may be the only place that has its words. So with no room to say that it goes, that takes the place of when it was kept last.
+const ownLeft = (left: true | undefined) => { for (const o of rows()) if (o.page === page) keep({...o, left}) || keep({...o, left, beat: undefined}) || keep(o) } // undefined: the page is shown again as it was
 // Written on in the viewer's box, or emptied there: its row is gone for good, and is not written again as the page goes.
 const over = new Set<string>()
 export const wroteOn = (o: Out) => { over.add(o.id); erase(o) }
