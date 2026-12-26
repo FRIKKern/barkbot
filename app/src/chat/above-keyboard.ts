@@ -2,12 +2,15 @@
 // name goes out at the top. What is still seen is the visual viewport. While a person writes there, the app is laid out in just that
 // part (styles/phone.css [data-keyboard]): the name at its top, the message box at its foot, and the conversation follows its end as in any
 // window made lower (Transcript.tsx). A window over it with a field of its own (New Bot, Connect apps, Settings, Go to bot) and a phone's panel, with
-// its Bot name, stand in that part too. On Android the browser makes the page lower itself (interactive-widget, routes/__root.tsx).
+// its Bot name, stand in that part too, and so does the picture viewer, with its own message box. On Android the browser makes the page lower itself (interactive-widget, routes/__root.tsx).
 import {appleTouch} from './apple-touch'
 
 const FIELD = 'input, textarea, [contenteditable]:not([contenteditable=false])'
 /** What is made lower by it and scrolls inside. */
 const INSIDE = '.dialog *, .view *, .details *, .bot-page *, .text-reader *'
+
+/** Whether the app is laid out over an iPhone's keyboard now. */
+export const keyboardUp = (): boolean => document.documentElement.hasAttribute('data-keyboard')
 
 /** Follows the keyboard until the answer is called. */
 export function aboveKeyboard(): () => void {

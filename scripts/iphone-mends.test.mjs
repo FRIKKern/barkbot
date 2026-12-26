@@ -1,5 +1,5 @@
 // What is mended for an iPhone, as far as Node can tell: the app's own code over stand-ins for the browser. In Chrome with a finger and a keyboard
-// played by hand: lib/tile-menu.mjs, lib/phone-height.mjs, lib/voice-chat.mjs. That an iPhone itself then does right is not shown anywhere.
+// played by hand: lib/tile-menu.mjs, lib/phone-height.mjs, lib/viewer-keyboard.mjs, lib/voice-chat.mjs. That an iPhone itself then does right is not shown anywhere.
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { registerHooks } from 'node:module';
@@ -11,6 +11,7 @@ registerHooks({
   resolve: (name, context, next) => next(context.parentURL?.startsWith(app) && name.startsWith('.') && !/\.[a-z]+$/.test(name) ? `${name}.ts` : name, context),
 });
 const { aboveKeyboard } = await import('../app/src/chat/above-keyboard.ts');
+const { keepMiddle, middle } = await import('../app/src/components/keepMiddle.ts');
 const { firstSound } = await import('../app/src/chat/first-sound.ts');
 const { longPress, PRESS, DRIFT } = await import('../app/src/components/longPress.ts');
 const { landing, railLift } = await import('../app/src/components/railLift.ts');
@@ -71,6 +72,63 @@ test('the style: the name and the message box in that part, with no room for a h
   assert.match(css, /:root\[data-keyboard\] \.convo > \.composer-wrap \{ padding-bottom: 16px; \}/);
   // Go to bot is on no scene Chrome is shown, so its place is read here only.
   assert.match(css, /:root\[data-keyboard\] \.switcher \{ top: calc\(var\(--seen-from\) \+ 8px\); max-height: calc\(var\(--seen\) - 16px\); \}/);
+});
+
+// ── A picture zoomed in the viewer, as the keyboard comes and goes ──
+
+/** A stage of 390 x 600 with a picture zoomed to 640 square, and the browser's own bounds for its scroll. */
+function stage() {
+  let up = false;
+  globalThis.document = { documentElement: { hasAttribute: () => up } };
+  const on = new Set(), size = { w: 390, h: 600 }, at = { left: 0, top: 0 }, img = { offsetWidth: 640, offsetHeight: 640 };
+  const within = (v, room, picture) => Math.max(0, Math.min(Math.max(0, picture - room), v));
+  const box = {
+    get clientWidth() { return size.w; }, get clientHeight() { return size.h; },
+    get scrollLeft() { return at.left; }, set scrollLeft(v) { at.left = within(v, size.w, img.offsetWidth); },
+    get scrollTop() { return at.top; }, set scrollTop(v) { at.top = within(v, size.h, img.offsetHeight); },
+    addEventListener: (_, f) => on.add(f), removeEventListener: (_, f) => on.delete(f),
+  };
+  const keep = keepMiddle(box);
+  keep.sized(img, true);
+  return {
+    img, at, on, keep,
+    /** A person moves the picture. */
+    to: (left, top) => { box.scrollLeft = left; box.scrollTop = top; for (const f of on) f(); },
+    /** The stage gets another size: the browser bounds its scroll first, and tells of it. */
+    size: (w, h, keyboard, zoomed = true) => { up = keyboard; Object.assign(size, { w, h }); box.scrollLeft = at.left; box.scrollTop = at.top; keep.sized(img, zoomed); return [at.left, at.top]; },
+  };
+}
+
+test('zoomed, the point in the middle stays there over the keyboard, and with the keyboard gone the picture stands where it stood', () => {
+  for (const top of [0, 20, 40]) {
+    const s = stage();
+    s.to(125, top);
+    assert.deepEqual(s.size(390, 200, true), [125, top + 200]);
+    assert.deepEqual(s.size(390, 160, true), [125, top + 220], 'the keyboard grows by a row');
+    assert.deepEqual(s.size(390, 600, false), [125, top]);
+  }
+});
+
+test('moved by the person meanwhile, it goes on from there, also from its foot, where the browser moves it first', () => {
+  const s = stage();
+  s.to(125, 20); s.size(390, 200, true);
+  s.to(100, 210); assert.deepEqual(s.size(390, 600, false), [100, 10]);
+  s.size(390, 200, true);
+  s.to(100, 440); assert.deepEqual(s.size(390, 600, false), [100, 40]);
+});
+
+test('with no keyboard, or not zoomed, it moves nothing; after the end it listens to nothing', () => {
+  const s = stage();
+  s.to(125, 20);
+  assert.deepEqual(s.size(300, 400, false), [125, 20]);
+  assert.deepEqual(s.size(390, 200, true, false), [125, 20]);
+  s.keep.end(); assert.equal(s.on.size, 0);
+});
+
+test('a picture smaller than the stage stands in its middle, so it is not scrolled till the stage is smaller than it', () => {
+  assert.equal(middle(0, 600, 400, 300), 0);
+  assert.equal(middle(0, 600, 200, 300), 50);
+  assert.equal(middle(50, 200, 600, 300), 0);
 });
 
 // ── A finger held on a bot ──

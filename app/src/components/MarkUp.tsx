@@ -50,6 +50,8 @@ export function MarkUp({img, src, name, onDone}: {img: HTMLImageElement; src: st
     if (typeof ResizeObserver === 'undefined') return
     const watch = new ResizeObserver(place)
     watch.observe(img)
+    // A small picture keeps its size over an iPhone's keyboard and is only moved, with the stage it stands in.
+    if (img.parentElement) watch.observe(img.parentElement)
     window.addEventListener('resize', place)
     return () => {
       watch.disconnect()
