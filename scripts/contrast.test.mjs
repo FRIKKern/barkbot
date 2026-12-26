@@ -143,8 +143,8 @@ function pairRatio(theme, {front, ground}) {
 // `fixed` names the change that lifted it; a pair without one already passed and is held where it is.
 export const PAIRS = [
   // Muted words, 54% ink: Light's read 3.7-4.0 (WCAG 1.4.3).
-  {where: 'details, library, settings on the page: .library-when, .row-note, .computer-state, .fleet-note, .set-note, .viewer-caption', front: 'var(--ink-54)', ground: ['var(--bg)'], min: 4.5, fixed: '--ink-54 (Light)'},
-  {where: 'a hovered library row: .library-when', front: 'var(--ink-54)', ground: ['var(--bg)', 'var(--wash-04)'], min: 4.5, fixed: '--ink-54 (Light)'},
+  {where: 'details, settings on the page: .row-note, .computer-state, .fleet-note, .set-note, .viewer-caption', front: 'var(--ink-54)', ground: ['var(--bg)'], min: 4.5, fixed: '--ink-54 (Light)'},
+  {where: 'a hovered row in the Library\'s card: .library-when', front: 'var(--ink-54)', ground: ['.library-items background', 'var(--wash-04)'], min: 4.5, fixed: '--ink-54 (Light)'},
   {where: 'menus, tips, cards, dialogs: .menu-note, .menu-usage, .preview-when, .find-count, .decided-detail, .set-rule p, .voice-system', front: 'var(--ink-54)', ground: ['var(--bg-raised)'], min: 4.5, fixed: '--ink-54 (Light)'},
   {where: 'a highlighted template or Settings list row: .ca-template-does', front: 'var(--ink-54)', ground: ['var(--bg-raised)', 'var(--wash-04)'], min: 4.5, fixed: '--ink-54 (Light)'},
   // Faint words, 40% ink: a turn's running time, field placeholders, the Working shimmer's dim part.

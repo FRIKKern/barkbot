@@ -111,7 +111,9 @@ export function VoicePick({voice, open = false}: {voice: string; open?: boolean}
         <span>Voice</span>
       </span>
       <button aria-haspopup="dialog" aria-expanded={open} aria-labelledby={`${ids}-label ${ids}-value`} data-picker="voice-picker" className="pick-value">
-        <span className="pick-line" id={`${ids}-value`}>
+        {/* The voice's name is the system's own small label too, after about 2 s (1.11.1, film-voicerow). Here and not on the
+            button, whose name already says it: there a screen reader would read it twice. */}
+        <span className="pick-line" id={`${ids}-value`} title={voice}>
           {voice}
         </span>
         <Icon d={PICK_CHEVRON} />

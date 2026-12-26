@@ -8,6 +8,9 @@
 // - on a phone the panel is a sheet with no line down its left edge.
 // - no hint of the avatar's shows while it is out of sight.
 // Controls: in an ordinary window the menu, the editor (138, as captured) and the panel stand where they stood.
+// BARKBOT_SHOTS=<folder> also saves library.png there, 1042 x 760 as the film (evidence for a person, no check reads it).
+import { writeFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { drawn, near } from './drawn.mjs';
 
 const VOICE = 'button[data-picker="voice-picker"]', BAR = 11;
@@ -85,11 +88,16 @@ export async function panelHolds({ check, precondition, ev, open, base, until, w
 
     // The Library in an ordinary window: there its list scrolls, not the panel, and the bar is the list's.
     await live(760); await press('aside.details [role=tab]', 'Library');
+    if (process.env.BARKBOT_SHOTS) {
+      await size(1042, 760);
+      writeFileSync(join(process.env.BARKBOT_SHOTS, 'library.png'), Buffer.from((await page.send('Page.captureScreenshot', { format: 'png' })).data, 'base64'));
+      await size(1040, 760);
+    }
     const rows = () => ev(() => { const l = document.querySelector('.library-items'), p = document.querySelector('.details-body').getBoundingClientRect(), at = (q) => { const r = document.querySelector(q).getBoundingClientRect(); return [Math.round((r.left - p.left) * 10) / 10, Math.round((p.right - r.right) * 10) / 10]; }; return { bar: l.offsetWidth - l.clientWidth, room: l.scrollHeight - l.clientHeight, across: l.scrollWidth - l.clientWidth, row: at('.library-item'), show: at('.library-show'), list: at('.library-items') }; });
     const shelved = {};
     try { for (const [k, w] of [['none', 0], ['ordinary', BAR]]) { await bars(w > 0, w, '.library-items'); shelved[k] = await rows(); } } finally { await bars(false); }
     precondition('at 760 the Library\'s own list is longer than its room, and has the bar', shelved.none.room > 0 && shelved.none.bar === 0 && shelved.ordinary.bar === BAR, shelved);
-    check('the Library at 760 with a scroll bar always shown: its rows and their buttons stand where they stand without one, the bar beside them inside the panel', ['row', 'show', 'across'].every((k) => JSON.stringify(shelved.none[k]) === JSON.stringify(shelved.ordinary[k])) && shelved.none.show[1] === 16 && shelved.ordinary.list[1] >= 0, shelved);
+    check('the Library at 760 with a scroll bar always shown: its rows and their buttons stand where they stand without one, the bar beside them inside the panel', ['row', 'show', 'across'].every((k) => JSON.stringify(shelved.none[k]) === JSON.stringify(shelved.ordinary[k])) && shelved.none.list[1] === 16 && shelved.none.show[1] === 21 && shelved.ordinary.list[1] >= 0, shelved); // 5 inside the card (its edge and 4), which is 16 in
 
     // The Library in a low window, its rows and its buttons: an ordinary bar, and one wider than the 16 it stands in.
     await live(400); await press('aside.details [role=tab]', 'Library');
