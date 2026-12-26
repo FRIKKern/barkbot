@@ -233,6 +233,10 @@ a.library-item { text-decoration: none; }
   .who-face:focus-visible .who-pencil .icon { opacity: 1; }
   .who-face:focus-visible > :is(.face, .face-looks) { opacity: 0.2; }
   .who-face:focus-visible .mark > :last-child { opacity: 0; }
+  /* The focus is back on it after something the mouse opened (components/byHand.ts): as at rest. */
+  .who-face[data-no-ring]:not(:hover, [data-editing]) { --eye: inherit; }
+  .who-face[data-no-ring]:not(:hover, [data-editing]) .who-pencil .icon { opacity: 0; }
+  .who-face[data-no-ring]:not(:hover, [data-editing]) > :is(.face, .face-looks), .who-face[data-no-ring]:not(:hover, [data-editing]) .mark > :last-child { opacity: 1; }
 }
 /* A touch screen has no pointer to light it, so there the pencil always shows that the picture can be pressed: small, on a round of
    its own at the picture's lower corner, and the picture is never darkened, also not by a press that stays as a hover. Ours. */

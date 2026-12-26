@@ -3,8 +3,10 @@
 //   a pointer that only passes shows no hint; one that stays gets it no sooner than recorded, faded in; the
 //   keyboard gets it as the focus arrives; reduced motion fades nothing.
 //   Share, Close and the name pill have no hint there: none has come 700 ms after the pointer landed.
-//   A press takes a hint away, showing or waiting, until the pointer has left and come again; so do the window losing
-//   the focus and the panel closing on its picture; a touch brings none; a pressed bot's preview card goes too.
+//   A press takes a hint away, showing or waiting, until the pointer has left and come again; New Bot, Connect apps and
+//   Edit avatar keep one that shows while the button is held, and lose it as it is let go (1.11.1, film-newbot; useHover's
+//   `held`, not checked here). The window losing the focus and the panel closing on its picture take it away too; a touch
+//   brings none; a pressed bot's preview card goes too.
 //   A button that the page moves under a still pointer shows none, as the enter comes at the place the pointer had.
 //   Voice chat's goes for good when the button turns into Send.
 // Times are one-sided (too soon is red, late is a slow runner) and read on the page's own clock.
