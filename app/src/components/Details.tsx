@@ -169,6 +169,7 @@ export function Details({scene, name, between, onRename, onClose, covered, onGea
   }, [searching])
   const closeSearch = () => {
     back.current = true
+    writing.current = false // the field is taken off the page with the focus in it, and says no blur
     setSearching(false)
     setQuery('')
   }

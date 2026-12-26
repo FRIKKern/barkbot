@@ -70,6 +70,27 @@ export async function libraryItems({ check, precondition, ev, open, base, until,
   check('no typed in an empty Library\'s search, then the first file comes: the field stands under the tabs with no in it, the focus in it, and the next letter goes on after it (control: the search was in the head, and found nothing)',
     inHead.head && !inHead.field && begun.head && !begun.field && begun.focus === 'input Search' && begun.names.length === 0 && came.field && !came.head && came.value === 'no' && came.focus === 'input Search' && came.names[0] === 'notes.txt' && wentOn.value === 'not', { inHead, begun, came, wentOn });
 
+  // The empty Library's search closed with Escape and the message box taken: the first file leaves the focus there.
+  const PROMPT = '.convo > .composer-wrap .prompt', inPrompt = () => ev((p) => !!document.activeElement?.closest(p), PROMPT);
+  stub.rows = [];
+  await open(`${base}/`);
+  await until(async () => (await ev(() => !!document.querySelector('aside.details [role=tab]'))), 30000, 'the panel').catch(() => {});
+  await toLibrary();
+  await until(async () => (await look()).head, 5000, "the empty Library's Search").catch(() => {});
+  await ev(() => document.querySelector('aside.details .details-head button[aria-label="Search"]')?.click());
+  await until(async () => (await look()).focus === 'input Search', 3000, 'the field in the head').catch(() => {});
+  const searched = await look();
+  await key('Escape', 27);
+  await until(async () => (await look()).focus === 'button Search', 3000, 'Search again').catch(() => {});
+  const closed = await look();
+  await ev((p) => document.querySelector(p)?.focus(), PROMPT);
+  const before = await inPrompt();
+  stub.streams.forEach((s) => s.write(`id: 1\nevent: message\ndata: ${JSON.stringify({ seq: 1, role: 'user', source_markdown: 'a file', attachments: [ref(fileId, 'text/plain', TXT, 'notes.txt')] })}\n\n`));
+  await until(async () => (await look()).names.length === 1, 5000, 'the first file').catch(() => {}); await wait(200);
+  const after = await inPrompt(), landed = await look();
+  check('an empty Library\'s search closed with Escape, the message box taken, then the first file comes: the field stands under the tabs and the focus stays in the message box (control: the search had the focus, then its button, then the message box)',
+    searched.focus === 'input Search' && closed.focus === 'button Search' && before && landed.names[0] === 'notes.txt' && landed.field && after, { searched, closed, before, landed, after });
+
   // A file, then a picture, then another: newest first is second.png, first.png, notes.txt.
   stub.rows = [
     { seq: 1, role: 'user', source_markdown: 'a file', attachments: [ref(fileId, 'text/plain', TXT, 'notes.txt')] },
