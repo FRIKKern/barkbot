@@ -381,6 +381,7 @@
   "speed-track": 3,
   "status-hidden": 26,
   "status-replied-open": 5,
+  "still-frames": 60,
   "stream-listen-again": 45,
   "stream-not-events": 3,
   "stream-reconnecting": 14,

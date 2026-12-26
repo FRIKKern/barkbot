@@ -35,6 +35,7 @@ import {pruneTries} from '../chat/waiting-kept'
 import {useKeptUnread} from '../chat/unread-kept'
 import {focusAfterVoiceSaved, voiceSaver, voiceWords, type VoiceNote} from '../chat/voice-again'
 import {languageTags} from '../components/overlays/data'
+import {caughtUp, leftShowing, shownBefore, type LeftAs} from '../components/shownBefore'
 import {barkpark, besideOthers, key, MAY_HAVE_GONE, MAYBE_NOT_GOT, useConversation, type BotState, type Bubble, type Outgoing, type Shown, type Transport} from '../chat/useConversation'
 import {useFleet} from '../chat/useFleet'
 import {heldBy} from '../chat/bot-busy'
@@ -319,6 +320,11 @@ function LoadedPage({data}: {data: PageData}) {
   )
 }
 
+// The bot just pressed, while its record is read: the words it showed when it was left, not an empty conversation.
+function LeavingTo({was, botId, name}: {was: LeftAs; botId: string; name: string}) {
+  return <Transcript key={botId} bot={name} startedAt={was.startedAt} bubbles={was.bubbles} working={null} error={null} picture={was.picture} of={{botId, hostId: was.hostId}} place={was.sessionId} />
+}
+
 // The conversation's own events and sends; the bot's state comes from the page's fleet stream.
 const live: Transport = {...barkpark, fleet: undefined}
 
@@ -593,14 +599,27 @@ function Home({opened, openBox, onReturn, chat, described, previews, previewTime
   // from when it goes. Last, so what the bot says meanwhile stands above it.
   // One sent again whose earlier try has its row on the page (outbox.sure) is that row: it is not drawn on its way beside it.
   const [standing, setStanding] = useState<{b: Bubble; out: outbox.Out}[]>([])
+  // A bot seen before starts with what it showed, till its rows have been read as far again (components/shownBefore.ts).
+  const [before] = useState(() => shownBefore(chat.botId, sessionId))
+  const was = before && before.sessionId === sessionId && convo.stored !== 'known' && !caughtUp(before, convo.bubbles) ? before : undefined
+  const showing = useRef<LeftAs | null>(null)
+  showing.current = sessionId && chat.host && !was ? {sessionId, hostId: chat.host.id, startedAt, bubbles: convo.bubbles, picture: convo.picture} : null
+  useEffect(
+    () => () => {
+      if (showing.current) leftShowing(chat.botId, showing.current)
+    },
+    [],
+  )
+  const goesTo = shownBefore(target)
   const [drawn, onItsWay] = useMemo(() => {
-    const has = convo.resting ? [...convo.bubbles, convo.resting] : convo.bubbles
+    const read = was ? [...was.bubbles, ...convo.bubbles.filter((b) => b.seq === undefined)] : convo.bubbles
+    const has = convo.resting ? [...read, convo.resting] : read
     const left = standing.filter(({b}) => !has.some((x) => x.key === b.key)).map(({b}) => b)
     const all = left.length ? [...has, ...left] : has
     const went = new Set(standing.filter(({out}) => outbox.sure(out, convo.bubbles, sessionId)).map(({b}) => b.key))
     // `onItsWay`: Barkpark has not taken one of them yet, so a line of the conversation's is of an earlier one.
     return [went.size ? all.filter((b) => !(b.sending && went.has(b.key))) : all, all.some((b) => b.sending)] as const
-  }, [convo.bubbles, convo.resting, standing, sessionId])
+  }, [was, convo.bubbles, convo.resting, standing, sessionId])
   // Closing or reloading while a message waits asks first, as while one is on its way (useConversation.ts).
   useEffect(() => {
     const stay = (e: BeforeUnloadEvent) => {
@@ -1177,12 +1196,14 @@ function Home({opened, openBox, onReturn, chat, described, previews, previewTime
       workingBots={working}
       waitingBots={waitingBots}
       unreadBots={unread}
-      library={leaving ? undefined : {bubbles: convo.bubbles, stored: convo.stored, picture: convo.picture, tools: convo.tools, working: !!convo.working && !convo.working.ended}}
+      library={leaving ? (goesTo && {bubbles: goesTo.bubbles, stored: 'waiting', picture: goesTo.picture}) : {bubbles: was ? was.bubbles : convo.bubbles, stored: convo.stored, picture: convo.picture, tools: convo.tools, working: !!convo.working && !convo.working.ended}}
       onSendAbout={sendAbout}
       onAboutLeft={aboutLeft}
       onAboutHolds={holdsAbout}
       transcript={
-        leaving ? (
+        target && goesTo ? (
+          <LeavingTo was={goesTo} botId={target} name={chat.bots.find((b) => b.id === target)?.name ?? name} />
+        ) : leaving ? (
           <div className="transcript" />
         ) : chat.host ? (
           <Transcript bot={name} startedAt={startedAt} bubbles={drawn} working={convo.working} awaited={convo.awaited} error={(convo.error === MAYBE_NOT_GOT ? `${name} was busy and may not have got ${onItsWay ? 'an earlier message' : 'this one'}. Look in the conversation first.` : refusal && without.current.has(refusal) ? outbox.unasked(refusal) : refusal) ?? (stillOut ? STILL_OUT : null) ?? renameNote ?? lineNote ?? voiceNote ?? prefsNote ?? unsavedNote ?? chat.notice ?? offline ?? updateNote} advisory={convo.advisory} picture={convo.picture} ask={convo.ask} onAnswer={convo.answer} onChoose={convo.choose} onRetry={convo.ready && convo.retry && !onItsWay ? sendAgain : undefined} onDismiss={convo.dismiss} onListen={convo.error ? convo.listen : undefined} listening={convo.trying} relistened={convo.relistened} of={{botId: chat.botId, hostId: chat.host.id}} place={sessionId ?? undefined} />
