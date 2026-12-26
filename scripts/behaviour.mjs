@@ -309,6 +309,7 @@ import { jumpLatest } from './lib/jump-latest.mjs';
 import { jumpLatestNew } from './lib/jump-latest-new.mjs';
 import { longTranscript } from './lib/long-transcript.mjs';
 import { farTranscriptJump } from './lib/far-transcript-jump.mjs';
+import { placeHeld } from './lib/place-held.mjs';
 import { jumpLatestFocus } from './lib/jump-latest-focus.mjs';
 import { printAll } from './lib/print-all.mjs';
 import { lineHides } from './lib/line-hides.mjs';
@@ -3249,6 +3250,7 @@ else {
   if (want('jump-latest-new')) await retry(() => jumpLatestNew({ check, precondition, ev, open, base, until, wait, stub, say }));
   if (want('long-transcript')) await retry(() => longTranscript({ check, precondition, ev, open, base, until, wait, stub, page, key }));
   if (want('far-transcript-jump')) await retry(() => farTranscriptJump({ check, precondition, ev, open, base, until, wait, stub, page }));
+  if (want('place-held')) await retry(() => placeHeld({ check, precondition, ev, open, base, until, wait, stub, page }));
   if (want('jump-latest-focus')) await retry(() => jumpLatestFocus({ check, precondition, ev, open, base, until, wait, stub, key, click }));
   if (want('line-over-jump')) await retry(() => lineOverJump({ check, precondition, ev, open, base, until, wait, stub, page }));
   if (want('line-hides')) await retry(() => lineHides({ check, precondition, ev, open, base, until, wait, stub, page, host }));

@@ -1,0 +1,126 @@
+// The place of one who reads further up, held while the words run into other lines: the panel opens or closes, the window or the panel gets
+// another width, the letters another size, the bot list goes away. Chrome, Firefox and Safari from 27 hold it themselves (scroll anchoring), and
+// there nothing here does anything. Safari before 27 does not. What is held is the first line in full sight under the header, by its first
+// letter: in a long message each line above it may break anew, so how far down in the message it stood would be a guess.
+// The letter and where it stood are kept until the person scrolls, and each new width is reckoned from them. So nothing adds up over
+// the frames of the panel's motion, and a panel opened and closed again gives back the very place.
+// Held by scripts/lib/place-held.mjs, with Chrome's own anchoring switched off.
+import {HEAD} from './oneMessage'
+import {isCentering} from './reveal'
+
+/** `text` and `i`: the letter; none in a row with no words (a picture, a card). `part`: how far down in its row, 0 to 1. `y`: how far under the box's top. */
+type Spot = {row: Element; text: Text | null; i: number; part: number; y: number}
+/** `shape`: what the lines break by. `stood`: the scroll as we last knew it. */
+type Place = {spot: Spot; shape: string; stood: number}
+const places = new WeakMap<HTMLElement, Place>()
+
+const byBrowser = (box: HTMLElement) => getComputedStyle(box).getPropertyValue('overflow-anchor') === 'auto'
+const shapeOf = (box: HTMLElement) => `${box.firstElementChild?.getBoundingClientRect().width} ${getComputedStyle(box).getPropertyValue('--text')}`
+
+/** The first of `n` that `is` true of, where every one after it is true too; `n` when none is. */
+function first(n: number, is: (i: number) => boolean): number {
+  let lo = 0
+  let hi = n
+  while (lo < hi) {
+    const mid = (lo + hi) >> 1
+    if (is(mid)) hi = mid
+    else lo = mid + 1
+  }
+  return lo
+}
+
+/** The top of the letter at `i`. A space at a line's end may have no place of its own: then the next letter's, or the last one's. */
+function letterTop(text: Text, i: number): number {
+  const words = text.data
+  let at = i
+  while (at < words.length && /\s/.test(words[at])) at++
+  if (at === words.length) for (at = i; at > 0 && /\s/.test(words[at]); ) at--
+  const range = document.createRange()
+  range.setStart(text, at)
+  range.setEnd(text, at + 1)
+  return range.getBoundingClientRect().top
+}
+
+/** The first letter at or under `line` in a message's words. */
+function letterAt(words: Element, line: number): {text: Text; i: number} | null {
+  const texts: Text[] = []
+  const walk = document.createTreeWalker(words, NodeFilter.SHOW_TEXT)
+  while (walk.nextNode()) if (/\S/.test((walk.currentNode as Text).data)) texts.push(walk.currentNode as Text)
+  const text = texts[first(texts.length, (n) => letterTop(texts[n], texts[n].length - 1) >= line)]
+  return text ? {text, i: first(text.length - 1, (i) => letterTop(text, i) >= line)} : null
+}
+
+function spotIn(box: HTMLElement): Spot | null {
+  const view = box.getBoundingClientRect()
+  const line = view.top + HEAD
+  const rows = box.querySelectorAll('.turn')
+  const n = first(rows.length, (i) => rows[i].getBoundingClientRect().bottom > line)
+  // The next row too: of this one there may be no more under the line than its bubble's edge.
+  for (const row of [rows[n], rows[n + 1]]) {
+    if (!row) break
+    const r = row.getBoundingClientRect()
+    const words = row.querySelector('.bubble-text')
+    const letter = words && letterAt(words, line)
+    if (words && !letter) continue
+    const y = letter ? letterTop(letter.text, letter.i) : Math.max(r.top, line)
+    if (y >= view.bottom) break
+    return {row, text: letter?.text ?? null, i: letter?.i ?? 0, part: r.height ? (y - r.top) / r.height : 0, y: y - view.top}
+  }
+  return null
+}
+
+/** Where it stands now, under the box's top; null when it is gone. Words written anew: as far down in its row as it was. */
+function standsAt(box: HTMLElement, {row, text, i, part}: Spot): number | null {
+  if (!row.isConnected) return null
+  const top = box.getBoundingClientRect().top
+  if (text?.isConnected && i < text.length) return letterTop(text, i) - top
+  const r = row.getBoundingClientRect()
+  return r.top + part * r.height - top
+}
+
+/** Here is where they read. */
+export function takePlace(box: HTMLElement): void {
+  const spot = box.clientHeight && !byBrowser(box) ? spotIn(box) : null
+  if (spot) places.set(box, {spot, shape: shapeOf(box), stood: box.scrollTop})
+  else places.delete(box)
+}
+
+/** They follow the end, or are on their way there: no place of their own. */
+export const dropPlace = (box: HTMLElement): void => void places.delete(box)
+
+/** Something changed size: if the lines broke anew, what they read is put back where it was. Called before the frame is drawn (a
+ *  ResizeObserver), so no frame shows it elsewhere. Not while a row is being brought to the middle: that finds its own way (reveal.ts). */
+export function holdPlace(box: HTMLElement): void {
+  if (!box.clientHeight) return
+  if (byBrowser(box)) return dropPlace(box)
+  const place = places.get(box)
+  const shape = shapeOf(box)
+  if (place?.shape === shape) return
+  const now = place && !isCentering(box) ? standsAt(box, place.spot) : null
+  if (!place || now === null) return takePlace(box)
+  const by = now - place.spot.y
+  if (Math.abs(by) >= 0.5) box.scrollTop += by
+  place.shape = shape
+  place.stood = box.scrollTop
+}
+
+/** The browser's word of a scroll. Our own step changes nothing. A person's own gives a new place; while the panel moves that word can
+ *  come with the lines already broken anew, so their step is first taken off what is held. A conversation that got shorter is moved up
+ *  to its end by the browser: that is nobody's step. */
+export function placeScrolled(box: HTMLElement): void {
+  if (!box.clientHeight) return
+  if (byBrowser(box)) return dropPlace(box)
+  const place = places.get(box)
+  if (place) {
+    const went = box.scrollTop - place.stood
+    if (place.shape === shapeOf(box)) {
+      if (Math.abs(went) < 1) return
+    } else {
+      const cut = went < 0 && box.scrollTop >= box.scrollHeight - box.clientHeight - 1
+      if (!cut) place.spot.y -= went
+      holdPlace(box)
+      if (cut || Math.abs(went) < 1) return
+    }
+  }
+  takePlace(box)
+}
