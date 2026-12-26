@@ -2,7 +2,7 @@ import {createFileRoute, useNavigate, useRouter} from '@tanstack/react-router'
 import {flushSync} from 'react-dom'
 import {useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore} from 'react'
 import {Shell, useUnread} from '../components/Shell'
-import {Transcript} from '../components/Transcript'
+import {ROOM, Transcript} from '../components/Transcript'
 import {Away} from '../components/Away'
 import {ChatLoadFailure} from '../components/ChatLoadFailure'
 import {ComposerSettings} from '../components/Viewer'
@@ -676,7 +676,10 @@ function Home({opened, openBox, onReturn, chat, described, previews, previewTime
   const voiceNote = useMemo(() => voiceFailed ? (
     <>
       {voiceWords(voiceFailed)}
-      <button type="button" className="chat-retry voice-again" aria-disabled={voiceFailed.trying || undefined} onClick={() => void voiceSaves.current!.again()}>Try again</button>
+      {ROOM}
+      <span className="chat-acts">
+        <button type="button" className="chat-retry voice-again" aria-disabled={voiceFailed.trying || undefined} onClick={() => void voiceSaves.current!.again()}>Try again</button>
+      </span>
     </>
   ) : voiceUnreadNote, [voiceFailed, voiceUnreadNote])
   const [unsavedNote, setUnsavedNote] = useState<string | null>(null)
@@ -705,7 +708,10 @@ function Home({opened, openBox, onReturn, chat, described, previews, previewTime
   const renameNote = useMemo(() => renameFailed && (
     <>
       {renameWords(renameFailed)}
-      <button type="button" className="chat-retry rename-again" aria-disabled={renameFailed.trying || undefined} onClick={() => void renames.current!.again()}>Try again</button>
+      {ROOM}
+      <span className="chat-acts">
+        <button type="button" className="chat-retry rename-again" aria-disabled={renameFailed.trying || undefined} onClick={() => void renames.current!.again()}>Try again</button>
+      </span>
     </>
   ), [renameFailed])
   // A description that was not saved, by the bot it was typed for: under its field on that bot's page, and over the open
@@ -715,7 +721,14 @@ function Home({opened, openBox, onReturn, chat, described, previews, previewTime
     return note && (
       <>
         {lineWords(note)}
-        {note.tries > 0 && lineHolds(note) && <button type="button" className="chat-retry line-again" data-bot={id} aria-disabled={note.trying || undefined} onClick={() => described.again(id)}>Try again</button>}
+        {note.tries > 0 && lineHolds(note) && (
+          <>
+            {ROOM}
+            <span className="chat-acts">
+              <button type="button" className="chat-retry line-again" data-bot={id} aria-disabled={note.trying || undefined} onClick={() => described.again(id)}>Try again</button>
+            </span>
+          </>
+        )}
       </>
     )
   }

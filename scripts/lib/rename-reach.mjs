@@ -12,7 +12,11 @@
 // Any not-saved line for a name, in each wording it has had: 'The new name was not saved: …' (before
 // Try again), '“X” was (still) not saved …' (a sure refusal) and '“X” may (still) not (have) be(en)
 // saved …' (no answer or a network failure). scripts/rename-again.test.mjs proves it on each.
-export const NOT_SAVED_LINE = /\bnot (?:have been |be )?saved\b/;
+// Last a rename that fails: alone on the row under its line, Try again begins at the line's left edge, at 390 in both themes
+// (BARKBOT_SHOTS=<folder> saves rename-again-alone-390-<theme>.png).
+import { actsRight, aloneAt390 } from './line-acts.mjs';
+
+export const NOT_SAVED_LINE =/\bnot (?:have been |be )?saved\b/;
 export async function renameReach({ check, ev, open, live, until, wait, stub, base, nameIn, freshStore, host, rec, HOST_ID, click, key, page }) {
   const UMA = '8c9d0e1f-2a3b-4c4d-8e5f-6a7b8c9d0e1f', VAL = '9d0e1f2a-3b4c-4d5e-9f6a-7b8c9d0e1f2a';
   stub.hosts = host(true); stub.sessions = []; freshStore(); stub.prefs.set('barkbot.bots', { ids: [UMA, VAL] });
@@ -78,4 +82,13 @@ export async function renameReach({ check, ev, open, live, until, wait, stub, ba
   const typed = { wrote: written(w0, 'Field Name'), uma: nameOf(UMA), field: await ev(() => document.querySelector('.who-name')?.value ?? null), header: (await live()).header };
   check("a name typed into the Bot name field with spaces around it reads trimmed in the field after Enter, the same as the header (control: 'Field Name' was written to the open bot's record)",
     JSON.stringify(typed.wrote) === JSON.stringify([UMA]) && typed.uma === 'Field Name' && typed.field === 'Field Name' && typed.header === 'Field Name', { typed });
+  // A rename that Barkpark refuses: where its Try again stands.
+  const again = () => ev(() => !!document.querySelector('.chat-error .rename-again'));
+  stub.fail.set(`PATCH barkbot.bot.${UMA}`, 500);
+  try {
+    await call(UMA, 'Umo');
+    await until(again, 5000, 'the not-saved line').catch(() => {});
+    const alone = await aloneAt390({ ev, page, wait }, '.chat-error .rename-again', 'rename-again');
+    check("a rename's Try again at 390, light and dark: beside its line's words with the room before it, and alone on the next row from the line's left edge", actsRight(alone.light) && actsRight(alone.dark), alone);
+  } finally { stub.fail.delete(`PATCH barkbot.bot.${UMA}`); }
 }

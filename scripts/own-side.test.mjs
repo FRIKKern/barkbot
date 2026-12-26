@@ -1,4 +1,4 @@
-// Where words begin (app/src/components/Transcript.tsx): Send again and Listen again have their room on the line of the words before
+// Where words begin (app/src/components/Transcript.tsx): Send again, Listen again, Try again and No thanks have their room on the line of the words before
 // them, so that one falling alone on a new line begins at the left edge as Dismiss does; a quote is marked when its own words begin at
 // the right, and a table's cells take the direction of theirs. The real component with a stand-in React: no browser. That it looks so:
 // scripts/lib/send-again.mjs, stream-listen-again.mjs and text-rtl.mjs.
@@ -69,9 +69,39 @@ for (const [what, more, want] of [
   for (const [, before] of pieces) assert.equal(before, '\u00a0 ');
   assert.equal(words(own), `A line.${want.map((names) => `\u00a0 ${names.join('')}`).join('')}`);
 });
+test('No thanks on the MinMacs line: the same, and a line with nothing to press has no room after it', async (t) => {
+  const { mod, render } = await transcript(t);
+  for (const [dismiss, want] of [[did, 'A line.\u00a0 No thanks'], [undefined, 'A line.']]) {
+    const drawn = render(() => mod.Transcript({ bot: 'Ada', startedAt: null, bubbles: [], working: null, error: null, advisory: { line: 'A line.', dismiss }, of: { botId: 'ada', hostId: 'h' }, relistened: 0 }));
+    const own = flat(drawn).find((x) => x.props?.className === 'chat-note').props.children, piece = flat(own).find((x) => x.props?.className === 'chat-acts');
+    assert.equal(words(own), want);
+    assert.deepEqual(flat(piece).filter((x) => x.type === 'button').map((b) => [words(b), b.props.onClick]), dismiss ? [['No thanks', did]] : []);
+  }
+});
+test('Try again after a voice, a name or a description that was not saved: the same room and the same piece, from Transcript.tsx', () => {
+  const page = readFileSync(new URL('src/routes/index.tsx', app), 'utf8');
+  assert.match(page, /import \{ROOM, Transcript\} from '\.\.\/components\/Transcript'/);
+  for (const name of ['voice-again', 'rename-again', 'line-again']) assert.match(page, new RegExp(`\\{ROOM\\}\\s*<span className="chat-acts">\\s*<button type="button" className="chat-retry ${name}"[^\\n]*>Try again</button>\\s*</span>`), name);
+  assert.equal(page.match(/className="chat-retry/g).length, 3, 'and no other button of a line stands in this file');
+});
 test('a piece\'s first button has no indent', () => {
   const css = readFileSync(new URL('src/styles/transcript.css', app), 'utf8');
   assert.match(css, /\.chat-acts > \.chat-retry:first-child \{ margin-left: 0; \}/);
+});
+
+// ── In both themes and at every width ──
+/** The rules of a stylesheet that hold everywhere: none in an @media, and no comments. */
+const everywhere = (name) => readFileSync(new URL(`src/styles/${name}`, app), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '').replace(/@[\w-]+[^{;]*\{(?:[^{}]*\{[^{}]*\})*[^{}]*\}/g, '');
+test('a list\'s number and a task\'s box have their room on the side the item\'s words begin, 22 as before', () => {
+  const css = everywhere('transcript.css');
+  assert.match(css, /\.bubble-text :is\(ul, ol\) \{ margin: 0; padding-left: 0; \}/, 'none on the list itself, which is read from the left');
+  assert.match(css, /\.bubble-text :is\(ul, ol\) > li \{ margin-inline-start: 22px; \}/);
+  assert.match(css, /\.bubble-text \.task-box \{[^}]*\bwidth: 14px;[^}]*\bmargin: 0; margin-inline: -22px 8px;/);
+  assert.doesNotMatch(readFileSync(new URL('src/styles/light.css', app), 'utf8'), /\.bubble-text (?:ol|ul|:is\(ul, ol\))|\.task-box \{[^}]*margin/, 'light has none of its own');
+});
+test('the drop zone\'s words have a ground of their own, clear of its edge', () => {
+  assert.match(everywhere('convo.css'), /\.drop-zone > span \{ --ground: var\(--bg-raised\); max-width: calc\(100% - 24px\);[^}]*\bbackground: var\(--bg-raised\);/);
+  assert.doesNotMatch(readFileSync(new URL('src/styles/light.css', app), 'utf8'), /\.drop-zone/, 'light has none of its own');
 });
 
 // ── A quote's bar and a table's cells ──
