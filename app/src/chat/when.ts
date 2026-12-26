@@ -30,7 +30,7 @@ export const dayWord = (d: Date, now: Date): string => {
   return d.getFullYear() !== now.getFullYear() ? monthDayYear(d) : monthDay(d)
 }
 
-// How long ago a bot's last message was written, for its hover preview: "now" under a minute,
+// How long ago a bot's last message was written, for what a screen reader hears of its tile: "now" under a minute,
 // "5 min ago" under an hour, "3 h ago" earlier the same day, "Yesterday" the day before, else the
 // month and day ("Nov 12", with the year when it is not now's year). A time after now is "now";
 // one that cannot be read is null (no word, never "Invalid Date").

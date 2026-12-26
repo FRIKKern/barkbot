@@ -222,7 +222,7 @@ function LoadedPage({data}: {data: PageData}) {
   // A turn-end read for a bot that is not open (tell) that brings a new line also shows a desktop
   // notification while BarkBot is away (chat/notify.ts: one per bot); a click opens that bot.
   const [previews, setPreviews] = useState<Record<string, string>>({})
-  // When each line was written (its row's inserted_at), for the card's "5 min ago".
+  // When each line was written (its row's inserted_at), for the "5 min ago" a screen reader hears of its tile.
   const [previewTimes, setPreviewTimes] = useState<Record<string, string>>({})
   // A bot whose newest row came after it was last seen in this browser keeps its dot after a
   // reload (chat/unread-kept.ts), beside the dots this page marks itself.
