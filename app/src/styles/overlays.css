@@ -110,6 +110,8 @@
    ground, so that the field and the looks stand on it; the title in the middle; a label over each; two buttons that share
    the width. The computer's line is ours. Its body scrolls; the title and the buttons stay. */
 .dialog.new-bot { --ground: var(--bg); background: var(--bg); }
+/* In dark no line round it: 5 beside 18 on all four sides (film-newbot), and the + menu's shade under it. Light, not recorded, keeps its line. */
+:root:not([data-theme='light']) .dialog.new-bot { border-color: transparent; box-shadow: 0 10px 20px -3px rgb(0 0 0 / 0.45), 0 4px 6px -4px rgb(0 0 0 / 0.45); }
 .new-bot .dialog-close { top: 16.5px; right: 17.5px; }
 .new-bot .dialog-head { height: 65.5px; padding: 21.5px 16px; }
 .new-bot .dialog-head h2 { width: auto; text-align: center; font-size: 17px; letter-spacing: 0; }
@@ -118,6 +120,8 @@
 .new-bot-label { margin: 11px 0 4px; padding: 0 16px; line-height: 18px; color: var(--ink-66); }
 .new-bot-preview + .new-bot-label { margin: 2px 0 5px; }
 .new-bot .new-bot-name { height: 38px; padding: 0 16px; border: 1px solid var(--wash-10); border-radius: 12px; background: var(--bg-raised); }
+/* Written in, its edge is as bright as the message box's (composer.css): 78 on 31 in film-newbot, 53 at rest. */
+.new-bot .new-bot-name:focus { border-color: color-mix(in srgb, var(--ink) 22%, transparent); }
 .new-bot-name::placeholder { color: var(--ink-64); opacity: 1; }
 .new-bot .new-bot-same { margin: 4px 16px 0; }
 .new-bot .new-bot-computer { margin: 8px 16px 0; }
