@@ -310,6 +310,7 @@ import { jumpLatestNew } from './lib/jump-latest-new.mjs';
 import { longTranscript } from './lib/long-transcript.mjs';
 import { keyCost } from './lib/key-cost.mjs';
 import { feelTimes } from './lib/feel-times.mjs';
+import { rowsFirst } from './lib/rows-first.mjs';
 import { farTranscriptJump } from './lib/far-transcript-jump.mjs';
 import { placeHeld } from './lib/place-held.mjs';
 import { jumpLatestFocus } from './lib/jump-latest-focus.mjs';
@@ -2440,6 +2441,7 @@ else {
     return all;
   };
   if (want('key-cost')) await retry(() => keyCost({ check, precondition, ev, open, base, until, wait, page, seat: (n) => seatBots(n).map((b) => b.id) }));
+  if (want('rows-first')) await retry(() => rowsFirst({ check, precondition, ev, open, base, until, wait, page, click, seat: seatBots, reload: reloadPage }));
   // A measuring script and no rule (lib/feel-times.mjs): it runs only when it is asked for by name.
   if (only?.has('feel-times')) { seen.add('feel-times'); wanted = 'feel-times'; await feelTimes({ ev, open, base, until, wait, stub, page, key, seat: seatBots, flip, reload: reloadPage }); }
 

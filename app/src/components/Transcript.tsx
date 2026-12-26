@@ -1,6 +1,7 @@
 // The conversation: a time row, the bubbles, and the working line, pinned to the bottom while
 // anything lands (measured on the oracle: 0 pt from the bottom on every frame).
-import {createElement, Fragment, memo, useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type MouseEvent, type ReactElement, type ReactNode} from 'react'
+import {createElement, Fragment, memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type MouseEvent, type ReactElement, type ReactNode} from 'react'
+import {flushSync} from 'react-dom'
 import type {MinMacsAdvisory} from '../chat/minmacsAdvisory'
 import {picksKey} from '../chat/askPicks'
 import type {Answers, Ask, Bubble, Working} from '../chat/useConversation'
@@ -20,7 +21,8 @@ import {followEnd, goesUp} from '../chat/scroll-end'
 import {keep, keptAt, keyOf, rowOf, topOf, type Kept} from '../chat/scroll-kept'
 import {firstUnseen, heardLive, markSeen, markSeenAt, seenAt, seenSeq} from '../chat/seen'
 import {once, remember, statusLine, type Memory} from '../chat/status-line'
-import {cancelCentering, onMatch, onReveal, showRow} from './reveal'
+import {cancelCentering, isCentering, onMatch, onReveal, showRow} from './reveal'
+import {findIsOpen, firstRows, onAllRows, painted, PASSING_MS, rowsNow, STEP} from './rowsFirst'
 import {toBox} from './toFind'
 import {bringIn, bringInDrawn, markTillLeft, oneMessage, standOnNewest} from './oneMessage'
 import {useLocalDay} from './useLocalDay'
@@ -428,7 +430,7 @@ const scrollsUpItself = (from: Element, box: Element) => {
 // The room between a line's words and its buttons. It stays on the line of the words when the buttons go down, so they begin at its left edge.
 export const ROOM = '\u00a0 '
 
-export function Transcript({bot, startedAt, bubbles, working, awaited, error, advisory, picture, ask, onAnswer, onChoose, onRetry, onDismiss, onListen, listening = false, relistened = 0, lift = 0, of, place}: {bot: string; startedAt: string | null; bubbles: Bubble[]; working: Working; awaited?: boolean; error: ReactNode; advisory?: MinMacsAdvisory | null; picture?: (id: string) => string | null; ask?: Ask | null; onAnswer?: (decision: 'allow' | 'deny') => void; onChoose?: (answers: Answers) => void; onRetry?: () => void; onDismiss?: () => void; onListen?: () => void; listening?: boolean; relistened?: number; lift?: number; of?: {botId: string; hostId: string}; place?: string}) {
+export function Transcript({bot, startedAt, bubbles, working, awaited, error, advisory, picture, ask, onAnswer, onChoose, onRetry, onDismiss, onListen, listening = false, relistened = 0, lift = 0, of, place, passing = false}: {bot: string; startedAt: string | null; bubbles: Bubble[]; working: Working; awaited?: boolean; error: ReactNode; advisory?: MinMacsAdvisory | null; picture?: (id: string) => string | null; ask?: Ask | null; onAnswer?: (decision: 'allow' | 'deny') => void; onChoose?: (answers: Answers) => void; onRetry?: () => void; onDismiss?: () => void; onListen?: () => void; listening?: boolean; relistened?: number; lift?: number; of?: {botId: string; hostId: string}; place?: string; passing?: boolean}) {
   const going = of && lift === 0 ? bubbles.filter((b) => b.sending).at(-1)?.key : undefined
   const [slow, setSlow] = useState(false)
   useEffect(() => {
@@ -496,6 +498,56 @@ export function Transcript({bot, startedAt, bubbles, working, awaited, error, ad
       return before
     })
   }, [bubbles])
+  // The rows of this drawing (rowsFirst.ts): null is all of them. All at once where a kept place is to be found again, and while
+  // Find is open, which reads and counts them. With a New line: from a little over it, as the page opens there.
+  const [step, setStep] = useState({more: 0})
+  const bar = useRef<HTMLDivElement>(null) // the scroll bar (convoBar.ts)
+  const drawn = useRef<{place?: string; step: object; keys: ReadonlySet<string>; part: boolean}>({place, step, keys: new Set(), part: false})
+  const building = !live || restore.current || findIsOpen() ? null : (() => {
+    const line = m.key === null ? -1 : bubbles.findIndex((b) => b.key === m.key)
+    const stand: ReadonlySet<string> = drawn.current.place === place ? drawn.current.keys : new Set()
+    return rowsNow(bubbles, stand, firstRows(typeof innerHeight === 'number' ? innerHeight : 0), line < 0 ? undefined : line - 10, step === drawn.current.step ? 0 : step.more) ?? null
+  })()
+  const part = building !== null
+  useLayoutEffect(() => {
+    drawn.current = {place, step, keys: building ?? new Set(bubbles.map((b) => b.key)), part}
+  }, [bubbles, step, part, place])
+  // Builds `more` of the rows that are left, and nothing that is seen moves: the end is followed (the pin below, in the same
+  // drawing), or the message at the top stays where it is. The browser sees to that itself where it can, and then a wheel under
+  // way goes on; not at the very top, and not before somebody measures in this same turn (`more` Infinity).
+  const build = useCallback((more: number) => {
+    const el = box.current
+    if (!el || !drawn.current.part) return
+    const byBrowser = more !== Infinity && el.scrollTop > 0 && getComputedStyle(el).getPropertyValue('overflow-anchor') === 'auto'
+    const top = end.following || byBrowser ? null : topOf(el)
+    const row = top && rowOf(el, top.key)
+    const stood = row?.getBoundingClientRect().top ?? 0
+    flushSync(() => setStep({more}))
+    if (!row) return
+    const by = row.getBoundingClientRect().top - stood
+    if (Math.abs(by) >= 0.5) el.scrollTop += by
+  }, [])
+  const buildAll = useCallback(() => build(Infinity), [])
+  useEffect(() => onAllRows(buildAll), [])
+  // The rest, a step at a time, each when the one before has been painted. Rows that come meanwhile start it anew: theirs is the end.
+  // It waits while the page is on its way somewhere, and while the scroll bar is held.
+  useLayoutEffect(() => {
+    if (!part) return
+    let stop = () => {}
+    const next = () => {
+      stop = painted(() => {
+        const el = box.current
+        if (el && (end.jumping || isCentering(el) || bar.current?.hasAttribute('data-held'))) next()
+        else build(STEP)
+      })
+    }
+    if (!passing) next()
+    else {
+      const t = setTimeout(next, PASSING_MS)
+      stop = () => clearTimeout(t)
+    }
+    return () => stop()
+  }, [bubbles, step, part, passing])
   // Opening pinned to the end, but never past the New line: when the new replies are taller than
   // the window, the line sits at the top (where the first row sits scrolled to the top) instead.
   const keepLine = (el: HTMLDivElement) => {
@@ -579,7 +631,7 @@ export function Transcript({bot, startedAt, bubbles, working, awaited, error, ad
       return () => cancelAnimationFrame(frame)
     } else if (end.following) end.pin(el, below)
     keepLine(el)
-  }, [bubbles, working, error, ask, advisory])
+  }, [bubbles, step, working, error, ask, advisory])
   useEffect(() => {
     const last = newest
     // The replay has landed once the newest bubble seen when it was left is back (kept by keyOf).
@@ -629,6 +681,7 @@ export function Transcript({bot, startedAt, bubbles, working, awaited, error, ad
     () =>
       onReveal((key) => {
         const el = box.current
+        if (el && !rowOf(el, key)) buildAll()
         const row = el && rowOf(el, key)
         if (!el || !row) return
         end.letGo()
@@ -687,7 +740,6 @@ export function Transcript({bot, startedAt, bubbles, working, awaited, error, ad
   }, [lines, atFoot])
   // The scroll bar (convoBar.ts). Taken hold of, the kept place is let go and a jump ends where it is, as at a wheel; that a button
   // is held (heldDown) says the rest.
-  const bar = useRef<HTMLDivElement>(null)
   useLayoutEffect(() => {
     const el = box.current
     if (!el || !bar.current) return
@@ -708,6 +760,7 @@ export function Transcript({bot, startedAt, bubbles, working, awaited, error, ad
     const t = e.target as HTMLElement
     if (t.closest('input, textarea, select, [contenteditable]:not([contenteditable=false]), [role=textbox]')) return
     const el = e.currentTarget
+    buildAll()
     const rows = [...el.querySelectorAll<HTMLElement>('[data-key]')]
     if (!rows.length) return
     // The row holding the focus, or the one just above it (a message's words sit under its files' row).
@@ -732,6 +785,7 @@ export function Transcript({bot, startedAt, bubbles, working, awaited, error, ad
   // build). A send updates only the rows whose contents, grouping or distance from the end changed.
   const made = useRef(new WeakMap<Bubble, {props: RowProps; el: ReactElement}>())
   const rows = bubbles.map((b, i) => {
+    if (building && !building.has(b.key)) return null
     const prev = bubbles[i - 1]
     const next = bubbles[i + 1]
     const before = timedBefore[i]
@@ -753,7 +807,7 @@ export function Transcript({bot, startedAt, bubbles, working, awaited, error, ad
     <div className="transcript" role="log" aria-label="Conversation transcript" aria-description={live ? 'Tab goes to one message. Alt with Up or Down, Option on a Mac, goes to the others.' : undefined} tabIndex={0} data-transcript="" data-bot-id={of?.botId} data-host-id={of?.hostId} ref={box} onKeyDown={(e) => {
       // Tab can go to something above: a hand, but not one that stops a jump.
       if (goesUp(e) || e.key === 'Tab') end.touched()
-      if (goesUp(e)) halt(e.currentTarget)
+      if (goesUp(e)) halt(e.currentTarget), buildAll()
       stepRows(e)
       // Only on the conversation or a message: in a control or a box of its own the key has work of its own.
       if (end.goesOn(e) && (e.target === e.currentTarget || (e.target as Element).matches('[data-key], .turn'))) e.preventDefault()
@@ -791,6 +845,8 @@ export function Transcript({bot, startedAt, bubbles, working, awaited, error, ad
       if (end.jumping) return
       setAtEnd(atIt)
       if (atIt) setFresh(false)
+      // Close to the first of the rows that stand: the ones over it are built before anybody gets there.
+      else if (el.scrollTop < el.clientHeight && !isCentering(el)) build(bubbles.length)
     }}>
       <div className="column">
         {startedAt && timeOf(startedAt) && (
