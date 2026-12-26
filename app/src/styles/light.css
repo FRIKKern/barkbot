@@ -58,9 +58,9 @@
 :root[data-theme='light'] .diff-add { color: rgb(25 110 40); }
 :root[data-theme='light'] .quote-selection { box-shadow: 0 2px 8px rgb(0 0 0 / 0.12); }
 
-/* The dot on Jump to latest, when something new came under it: the dark theme's blue read 2.3:1 on the button here. The unread
-   dot's own blue reads 3.1:1 on it. WCAG 1.4.11. */
-:root[data-theme='light'] .jump-dot { background: var(--unread); }
+/* The dot on Jump to latest, when something new came under it: the dark theme's blue read 2.1:1 on the button here, which is
+   240 with a 6% wash, 227. The unread dot's own blue reads 2.8:1 on it, this one 3.6:1. WCAG 1.4.11. */
+:root[data-theme='light'] .jump-dot { background: rgb(10 112 232); }
 
 /* cards.css */
 /* A sent picture's and a question's edge were written in light ink, not to be seen on white: a pale picture ran into the page.
@@ -90,7 +90,8 @@
 :root[data-theme='light'] .msg-actions { --lit: rgb(17 17 17 / 0.11); }
 
 /* overlays.css, mobile.css: a quiet button's edge (Cancel, Copy link) was in light ink too, and its wash alone read 1.1:1. In dark ink, as
-   strong as the dark theme's. :where: the filled button, and Settings' own, which has an edge that follows the theme, keep theirs. */
+   strong as the dark theme's. :where: the filled button, and Add account and Sign out in Settings, whose edge
+   follows the theme, keep theirs. */
 :root[data-theme='light'] :where(.pill:not(.set-actions .pill), .mobile-pill:not(.primary)) { box-shadow: rgb(17 17 17 / 0.15) 0 0 0 0.5px inset; }
 /* overlays.css: Create while it is off, as the dark theme's: a wash of the ink. */
 :root[data-theme='light'] .pill.primary:disabled { background: rgb(17 17 17 / 0.1); }
