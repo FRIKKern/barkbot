@@ -284,6 +284,7 @@ export function Composer({placeholder, onSend, disabled, waits, wordsOnly, unkep
   const [refused, setRefused] = useState<string | null>(start?.line ?? null)
   // The box's words as a send takes them.
   const [words, setWords] = useState(start?.draft?.trim() ?? '')
+  const [cameIn, setCameIn] = useState(false) // what this browser kept came into an empty box; drawn together with its words and files
   // Which message the box holds. Any change, by any path (typing, a paste, a picture or file added or taken out, another
   // send's words coming back), makes it another one with an id of its own, also when it is changed back; what is put
   // back whole in an empty box keeps its id (`coming`: the id, and the words and files it is for, which may be drawn later).
@@ -593,6 +594,7 @@ export function Composer({placeholder, onSend, disabled, waits, wordsOnly, unkep
     cameBack.current = text
     setDraft(!!text)
     setWords(text)
+    setCameIn(true)
   }, [restored])
   // Looked for, and there was none.
   useLayoutEffect(() => { if (looked) awaits.current = false }, [looked])
@@ -1210,6 +1212,12 @@ export function Composer({placeholder, onSend, disabled, waits, wordsOnly, unkep
   useLayoutEffect(() => {
     if (start?.draft && box.current) box.current.scrollTop = box.current.scrollHeight
   }, [])
+  // So does one that comes back after a reload (`restored`), on a phone or with the focus elsewhere: once, when its words and its files are
+  // all drawn. Whoever has the caret in the box is left there: it is in sight already (boxWords.ts).
+  useLayoutEffect(() => {
+    const el = box.current
+    if (cameIn && el && document.activeElement !== el) el.scrollTop = el.scrollHeight
+  }, [cameIn])
   // Where the red or the quiet line and "Removed" have no room for both, "Removed" is seen alone, then the other.
   useLayoutEffect(() => {
     const row = goneName.current?.closest<HTMLElement>('.composer-undo'), its = wrap.current
