@@ -191,7 +191,7 @@ export function Rail({scene, onPick, onRename, working = [], waiting = [], unrea
 
 // A bot's tile; the pointer on it brings up the bot's chat preview (oracle-hover-bot-tile-2), and so
 // does the keyboard's focus (Tab into the rail, Up and Down along it); Escape hides it (useHover).
-// `when`: when its line was written (ISO); `working`: its turn runs, so the card reads Working...
+// `when`: when its line was written (ISO), for a screen reader alone; `working`: its turn runs, so the card reads Working...
 // `waiting`: it is stopped on a question (not the open bot), so the card reads Waiting for you.
 // Drawn again only when something it is given has changed: the page draws itself many times for one send. So it is given
 // words, yes or no, and functions that stay the same, never something made anew at each drawing (scripts/rail-tiles.test.mjs).
@@ -291,7 +291,7 @@ const Tile = memo(function Tile({id, shown, label, current, line, when, working,
           </span>
         )}
       </button>
-      <Preview box={menu.open ? null : h.box} name={shown} line={line ?? ''} looks={{shape, colour, main}} when={when} working={working} waiting={waiting} />
+      <Preview box={menu.open ? null : h.box} name={shown} line={line ?? ''} looks={{shape, colour, main}} working={working} waiting={waiting} />
       {menu.menu}
     </>
   )

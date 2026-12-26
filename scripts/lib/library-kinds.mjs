@@ -2,8 +2,8 @@
 // kind; it is one Tab stop, and Left and Right move to the next one and choose it. Library's search
 // keeps an item when every word of the query is in its name, in any order, case and accents aside
 // (the match Connect apps' search uses): 'final readme' finds final README.md, 'cafe' Café notes.txt.
-// Control: All lists every item, and the tab's number stays the whole Library (pictures and files,
-// libraryCount.ts) whatever the filter.
+// Control: All lists every item, and the number in the tab's name, which only a screen reader hears, stays the
+// whole Library's (pictures and files, libraryCount.ts) whatever the filter.
 // Run on the live page against the stand-in Barkpark (behaviour.mjs, beside libraryLinks).
 import { createHash } from 'node:crypto';
 
@@ -35,7 +35,7 @@ export async function libraryKinds({ check, precondition, ev, open, base, until,
       stops: radios.filter((r) => r.tabIndex === 0).length,
       focus: radios.includes(document.activeElement) ? document.activeElement.textContent.trim() : null,
       names: [...document.querySelectorAll('aside.details .library-items .library-name')].map((n) => n.textContent),
-      count: lib?.getAttribute('data-count') ?? null,
+      count: /^Library, (\d+) items?/.exec(lib?.getAttribute('aria-label') ?? '')?.[1] ?? null, // said, not drawn
       text: lib?.textContent.trim() ?? null,
     };
   });
@@ -50,12 +50,12 @@ export async function libraryKinds({ check, precondition, ev, open, base, until,
   const all = await look();
   precondition('the stored rows are on the page with the Library open', all.tab === 'Library', all);
   check('the Library shows one filter row, All, Pictures, Files, Links, with All chosen and one Tab stop', JSON.stringify(all.kinds) === JSON.stringify(['All', 'Pictures', 'Files', 'Links']) && all.chosen === 'All' && all.stops === 1, all);
-  check('control: All lists all 6 (2 pictures, 2 files, 2 links) and the tab reads Library with its number 4 (pictures and files)', same(all.names, [...pictures, ...files, ...links]) && all.text === 'Library' && all.count === '4', all);
+  check('control: All lists all 6 (2 pictures, 2 files, 2 links) and the tab reads Library, its name saying 4 (pictures and files)', same(all.names, [...pictures, ...files, ...links]) && all.text === 'Library' && all.count === '4', all);
 
   await choose('Pictures');
   await until(async () => (await look()).chosen === 'Pictures', 3000, 'Pictures').catch(() => {});
   const pics = await look();
-  check('Pictures shows exactly the 2 pictures, and the tab\'s number stays 4 (control: 6 under All)', all.names.length === 6 && same(pics.names, pictures) && pics.count === '4', pics);
+  check('Pictures shows exactly the 2 pictures, and the tab\'s name still says 4 (control: 6 under All)', all.names.length === 6 && same(pics.names, pictures) && pics.count === '4', pics);
 
   await ev(() => [...document.querySelectorAll('aside.details [role=radio]')].find((r) => r.textContent.trim() === 'Pictures')?.focus());
   const right1 = await press('ArrowRight');

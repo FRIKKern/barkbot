@@ -2097,7 +2097,7 @@ else {
   stub.rowsBy.set(SB, [beaRows[0], { ...beaRows[1], source_markdown: marked }]);
   await open(`${base}/?bot=${ADA}`); await until(async () => (await live()).header === 'Ada', 15000, "Ada's page").catch(() => {});
   if (want('rail-preview')) await railPreview({ check, precondition, ev, mouse, click, wait, until, tileOf, live, flip, stub, second: { name: 'Bea', id: BEA, session: SB, line: 'Here are the bananas.', stored: marked }, none: 'BarkBot' });
-  // Bea's last row written 5 min ago, Ada open: her card says 5 min ago after her name; working, it reads Working...; idle again, her line (preview-when.mjs).
+  // Bea's last row written 5 min ago, Ada open: her card has her name and her line, no time and no hole for one; working, it reads Working...; idle again, her line (preview-when.mjs).
   if (want('preview-when')) await retry(() => previewWhen({ check, precondition, ev, open, base, mouse, wait, until, tileOf, live, flip, stub, first: { name: 'Ada', id: ADA }, second: { name: 'Bea', session: SB, line: 'Here are the bananas.' } }));
   // Bea's fleet flips to blocked while Ada is open: her card reads Waiting for you in place of her line; idle (and before), her line (preview-waiting.mjs).
   if (want('preview-waiting')) await retry(() => previewWaiting({ check, precondition, ev, open, base, mouse, wait, until, tileOf, live, flip, first: { name: 'Ada', id: ADA }, second: { name: 'Bea', session: SB, line: 'Here are the bananas.' } }));
@@ -2959,8 +2959,8 @@ else {
   // Your own message's link, Copy and wide code ring at 3:1 or more; control: the reply's keep the page's blue (ring-own.mjs).
   if (want('ring-own')) await retry(() => ringOwn({ check, precondition, ev, open, base, until, wait, windowFocus, stub, page }));
   if (want('library-kinds')) await retry(() => libraryKinds({ check, precondition, ev, open, base, until, stub, click, key, page, session: SESSION }));
-  if (want('library-when')) await retry(() => libraryWhen({ check, precondition, ev, open, base, until, stub, session: SESSION }));
-  // The page's clock 20 s before its midnight: the panel's Library and Turns rows of 11:58 PM read Today, then Yesterday with nothing pressed (details-day-turn.mjs).
+  if (want('library-when')) await retry(() => libraryWhen({ check, precondition, ev, page, open, base, until, stub, session: SESSION }));
+  // The page's clock 20 s before its midnight: the panel's Turns row of 11:58 PM reads Today, then Yesterday with nothing pressed, and so does what a screen reader hears of the Library's (details-day-turn.mjs).
   if (want('details-day-turn')) await retry(() => detailsDayTurn({ check, precondition, ev, open, base, until, page, stub, session: SESSION }));
   if (want('share-copy')) await retry(() => shareCopy({ check, precondition, ev, open, base, until, stub, session: SESSION }));
   if (want('save-markdown')) await retry(() => saveMarkdown({ check, precondition, ev, open, base, until, stub, page }));

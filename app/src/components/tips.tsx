@@ -7,12 +7,11 @@
 //             picture as its tile draws it, tilted inside its 16 box), name 13/500, the bot's
 //             last message at 66% ink, two lines at most (1.2.3, oracle-hover-bot-tile-2: 78 tall,
 //             12 above the tile; 0.79.3 and 1.3.0's 39 characters show one line, 60 tall, 3 above), kept 8 inside the
-//             window top and bottom; after the name, how long ago that message was written
-//             (chat/when.ts agoWord), and while the bot's turn runs, Working... in place of its line
+//             window top and bottom; while the bot's turn runs, Working... in place of its line. The name and
+//             the last words, no time, as 1.11.1's: a screen reader hears from the tile how long ago it was (Rail.tsx)
 import {useCallback, useEffect, useLayoutEffect, useRef, useState, type PointerEvent as ReactPointerEvent, type ReactNode} from 'react'
 import {createPortal, flushSync} from 'react-dom'
 import {FacePicture, type Pictured} from './parts'
-import {agoWord} from '../chat/when'
 import {outOfPanel} from './inPanel'
 
 type Box = {left: number; top: number; right: number; bottom: number; width: number}
@@ -209,11 +208,10 @@ export function Keys({keys}: {keys: string[]}) {
 
 // Centred on the tile, as Tooltip is on its control, and kept 8 inside the window top and bottom, and at its right,
 // where a window too narrow for its 260 makes it narrower:
-// its top on a whole pixel of the screen, or its edge would be drawn half on two rows. `when`: when the line was
-// written (ISO), shown as a short word after the name; `working`: the bot's turn is running, so its
+// its top on a whole pixel of the screen, or its edge would be drawn half on two rows. `working`: the bot's turn is running, so its
 // line is stale and the card reads Working... in its place; `waiting`: the bot is stopped on a
 // question for you, so the card reads Waiting for you in its place, as its rail tile does.
-export function Preview({box, name, line, looks, when, working, waiting}: {box: Box | null; name: string; line: string; looks?: Pictured; when?: string; working?: boolean; waiting?: boolean}) {
+export function Preview({box, name, line, looks, working, waiting}: {box: Box | null; name: string; line: string; looks?: Pictured; working?: boolean; waiting?: boolean}) {
   const ref = useRef<HTMLDivElement>(null)
   const [top, setTop] = useState<number | null>(null)
   useLayoutEffect(() => {
@@ -223,7 +221,6 @@ export function Preview({box, name, line, looks, when, working, waiting}: {box: 
     setTop(Math.round(Math.max(EDGE, Math.min(centred, window.innerHeight - EDGE - h)) * dots) / dots)
   }, [box, line, working, waiting])
   if (!box) return null
-  const ago = when ? agoWord(when, new Date()) : null
   return createPortal(
     <div ref={ref} className="preview-wrap" role="presentation" style={{left: box.right + 8, maxWidth: window.innerWidth - EDGE - box.right - 8, top: top ?? box.top, visibility: top === null ? 'hidden' : undefined}}>
       <div className="preview" role="dialog" aria-label={`${name} chat preview`}>
@@ -231,7 +228,6 @@ export function Preview({box, name, line, looks, when, working, waiting}: {box: 
           <div className="preview-head">
             <FacePicture size={16} {...looks} />
             <span className="preview-name">{name}</span>
-            {ago && <span className="preview-when">{ago}</span>}
           </div>
           <span className="preview-line" dir="auto">{waiting ? 'Waiting for you' : working ? 'Working...' : line}</span>
         </div>
