@@ -27,7 +27,7 @@ import {setTabIcon} from '../chat/tab-icon'
 import {watchLeft} from '../chat/left-behind'
 import * as draftKept from '../chat/draft-kept'
 import * as outbox from '../chat/outbox'
-import {heed, notKept, rowOf} from '../chat/own-draft'
+import {heed, letNote, notKept, rowOf, rows} from '../chat/own-draft'
 import {keepWords, readWords} from '../chat/drafts'
 import type {Draft, Held} from '../chat/outbox'
 import {prune, putIn, takenIn, took, tookJust} from '../chat/sent-notes'
@@ -200,6 +200,7 @@ function LoadedPage({data}: {data: PageData}) {
     const on = (e: StorageEvent) => {
       const id = outbox.goingIn(e) ?? takenIn(e)
       if (!id) return
+      if (outbox.noLocks() && takenIn(e)) wentHere(id)
       leave(id)
       partFiles(openBox.current)
       const others = draftKept.wentAway(openBox.current?.botId ?? '', LINES)
@@ -346,6 +347,22 @@ const QUIET_MS = 10_000 // from a box that is filled to the clean-up of what is 
 // A draft changed here is no more what was read: what is said of other tabs' words is said till then.
 const beside = (why: string) => outbox.asWritten(besideOthers(why))
 const LINES: outbox.Lines = {maybe: MAYBE_SENT, beside}
+/** The draft the tabs share (drafts.ts) can be just a message that went: left there, a later tab would read it as new words. The other tab may stand at another bot, and not write it. */
+const sharedGoes = (botId: string, x: {id: string; text: string}) => {
+  try {
+    if (readWords(botId) === x.text && JSON.parse(window.localStorage.getItem(`barkbot.draftid.${botId}`) ?? '{}').id === x.id) keepWords(botId, '')
+  } catch {}
+}
+/** Without locks: just this message stands in a box of this page, and another tab, that had it in the picture viewer before, wrote on and sent it all. That tab has no word of
+ *  the files, which this box put in the store: they would stand there alone, as unsent. So they are let go of as those of any message that was taken (outbox.ts drop): only
+ *  noted, and the next page that opens the bot takes them out of the store. Not one that another box or message names. */
+const wentHere = (id: string) => {
+  for (const {botId, text, items} of rows().filter((o) => o.id === id && o.page === outbox.thisPage())) {
+    const named = new Set([...rows(botId), ...outbox.messages(botId)].flatMap((o) => (o.id === id ? [] : o.items.map((i) => i.id))))
+    for (const i of items) if (!named.has(i.id)) letNote(botId, i.id)
+    sharedGoes(botId, {id, text}) // with no picture they would be other words to that page, and unsent
+  }
+}
 /** Files that another tab's message took with it leave the open box, where they only stood while it was on its way (draft-kept.ts wentWith). */
 const partFiles = (open: {botId: string; box: Box} | null) => {
   const its = open && draftKept.wentWith(open.botId)
@@ -1026,17 +1043,11 @@ function Home({opened, openBox, onReturn, chat, described, previews, previewTime
   // `on`: written on after a pause, before it was heard whether another tab has it: that tab is told as well if what went has all of those words.
   const wereAbout = useRef<{id: string; text: string; of: string; on?: boolean}[]>([])
   const refs = (all: {id?: string; ref?: string}[]) => String(all.map((x) => x.ref ?? x.id))
-  /** The draft the tabs share (drafts.ts) can be just that too: left there, a later tab would read it as new words. The other tab may stand at another bot, and not write it. */
-  const sharedGoes = (x: {id: string; text: string}) => {
-    try {
-      if (readWords(chat.botId) === x.text && JSON.parse(window.localStorage.getItem(`barkbot.draftid.${chat.botId}`) ?? '{}').id === x.id) keepWords(chat.botId, '')
-    } catch {}
-  }
   const justAbout = ({text, pictures, files}: Held) => wereAbout.current.filter((x) => (x.text === text || (x.on && text.includes(x.text))) && x.of === refs([...pictures, ...files]))
   /** `kept`: those that a page before this one knew of, as it sent the message and it did not go. */
   const wentAbout = (out: KeptAs, held: Held) => {
     const its = justAbout(held)
-    for (const x of [...its, ...(out.kept ?? []).map((id) => ({id, text: held.text}))]) took(x.id), sharedGoes(x)
+    for (const x of [...its, ...(out.kept ?? []).map((id) => ({id, text: held.text}))]) took(x.id), sharedGoes(chat.botId, x)
     wereAbout.current = wereAbout.current.filter((x) => !its.includes(x))
   }
   // The other way round: the other tab sends them first. What stands in the viewer's box, as the message it is there (another one with each change), and
