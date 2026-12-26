@@ -1,10 +1,11 @@
 // The place of one who reads further up, held while the words run into other lines: the panel opens or closes, the window or the panel gets
-// another width, the letters another size, the bot list goes away. Chrome, Firefox and Safari from 27 hold it themselves (scroll anchoring), and
-// there nothing here does anything. Safari before 27 does not. What is held is the first line in full sight under the header, by its first
-// letter: in a long message each line above it may break anew, so how far down in the message it stood would be a guess.
+// another width, the letters another size, the bot list goes away. Safari before 27 holds nothing itself. Chrome, Firefox and Safari from 27 do
+// (scroll anchoring), but by the top of the paragraph: when the lines over yours in it break anew, yours moves by them. So in every browser what
+// is held here is the first line in full sight under the header, by its first letter. What moves with no line broken anew (a height
+// guessed far up, a late picture) is the browser's own to hold, and is not touched.
 // The letter and where it stood are kept until the person scrolls, and each new width is reckoned from them. So nothing adds up over
 // the frames of the panel's motion, and a panel opened and closed again gives back the very place.
-// Held by scripts/lib/place-held.mjs, with Chrome's own anchoring switched off.
+// Held by scripts/lib/place-held.mjs, with Chrome's own anchoring switched off, and on.
 import {HEAD} from './oneMessage'
 import {isCentering} from './reveal'
 
@@ -80,7 +81,7 @@ function standsAt(box: HTMLElement, {row, text, i, part}: Spot): number | null {
 
 /** Here is where they read. */
 export function takePlace(box: HTMLElement): void {
-  const spot = box.clientHeight && !byBrowser(box) ? spotIn(box) : null
+  const spot = box.clientHeight ? spotIn(box) : null
   if (spot) places.set(box, {spot, shape: shapeOf(box), stood: box.scrollTop})
   else places.delete(box)
 }
@@ -89,10 +90,10 @@ export function takePlace(box: HTMLElement): void {
 export const dropPlace = (box: HTMLElement): void => void places.delete(box)
 
 /** Something changed size: if the lines broke anew, what they read is put back where it was. Called before the frame is drawn (a
- *  ResizeObserver), so no frame shows it elsewhere. Not while a row is being brought to the middle: that finds its own way (reveal.ts). */
+ *  ResizeObserver), so no frame shows it elsewhere. Not while a row is being brought to the middle: that finds its own way (reveal.ts).
+ *  Where the browser has moved the page for it already, only what is left is moved here: it is reckoned from where the letter stands now. */
 export function holdPlace(box: HTMLElement): void {
   if (!box.clientHeight) return
-  if (byBrowser(box)) return dropPlace(box)
   const place = places.get(box)
   const shape = shapeOf(box)
   if (place?.shape === shape) return
@@ -106,20 +107,20 @@ export function holdPlace(box: HTMLElement): void {
 
 /** The browser's word of a scroll. Our own step changes nothing. A person's own gives a new place; while the panel moves that word can
  *  come with the lines already broken anew, so their step is first taken off what is held. A conversation that got shorter is moved up
- *  to its end by the browser: that is nobody's step. */
+ *  to its end by the browser: that is nobody's step. Nor can one be told from the browser's own where it holds a place itself: there, with
+ *  the lines broken anew, the letter goes back to where it stood. */
 export function placeScrolled(box: HTMLElement): void {
   if (!box.clientHeight) return
-  if (byBrowser(box)) return dropPlace(box)
   const place = places.get(box)
   if (place) {
     const went = box.scrollTop - place.stood
     if (place.shape === shapeOf(box)) {
       if (Math.abs(went) < 1) return
     } else {
-      const cut = went < 0 && box.scrollTop >= box.scrollHeight - box.clientHeight - 1
-      if (!cut) place.spot.y -= went
+      const nobodys = byBrowser(box) || (went < 0 && box.scrollTop >= box.scrollHeight - box.clientHeight - 1)
+      if (!nobodys) place.spot.y -= went
       holdPlace(box)
-      if (cut || Math.abs(went) < 1) return
+      if (nobodys || Math.abs(went) < 1) return
     }
   }
   takePlace(box)

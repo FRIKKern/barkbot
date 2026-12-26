@@ -70,6 +70,9 @@ test('the style: the name and the message box in that part, with no room for a h
   const css = readFileSync(new URL('styles/phone.css', app), 'utf8');
   assert.match(css, /:root\[data-keyboard\] \.app \{ position: relative; top: var\(--seen-top\); height: var\(--seen\); \}/);
   assert.match(css, /:root\[data-keyboard\] \.convo > \.composer-wrap \{ padding-bottom: 16px; \}/);
+  // The conversation cannot be lower than its own padding. What is taken off it, 136, is the 76 over the words and the message box's 60.
+  assert.match(css, /:root\[data-keyboard\] \.convo > \.transcript \{ padding-bottom: clamp\(0px, calc\(var\(--seen\) - 136px\), 52px\); \}/);
+  assert.match(readFileSync(new URL('styles/transcript.css', app), 'utf8'), /^\.transcript \{[^}]*padding: 76px 16px 52px;/m, 'and these are the two it is reckoned from');
   // Go to bot is on no scene Chrome is shown, so its place is read here only.
   assert.match(css, /:root\[data-keyboard\] \.switcher \{ top: calc\(var\(--seen-from\) \+ 8px\); max-height: calc\(var\(--seen\) - 16px\); \}/);
 });

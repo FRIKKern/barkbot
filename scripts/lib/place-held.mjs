@@ -1,12 +1,12 @@
 // One who reads further up keeps the line they read when the words run into other lines (app/src/components/holdPlace.ts, Transcript.tsx):
 // the panel opens and closes, the text size changes, the window gets narrower, down to where the bot list goes away, and wide again.
-// Chrome holds the place by itself (scroll anchoring) and Safari before 27 does not, so Chrome's own is switched off here
-// (overflow-anchor: none), as far-transcript-jump does it. That a real Safari then does right is not shown.
+// Safari before 27 holds no place by itself, so Chrome's own holding (scroll anchoring) is switched off here first (overflow-anchor: none), as
+// far-transcript-jump does it. Then it is on, as people have it in Chrome and in Safari from 27: by the standard both hold the top of the
+// paragraph, and the line read far down in it moves with the lines over it. That a real Safari then does right is not shown.
 // The line is found here, not asked of the app: the first word in full sight under the header. It is read at each frame in which the
 // conversation changes size, by a ResizeObserver made after the page's own: it hears of the frame when the page has done its part,
 // and before the frame is drawn. A requestAnimationFrame would read the new lines before the page had been told of them.
-// Controls: at the end the conversation follows its end through the same motion; and with Chrome's own anchoring on, the page itself
-// sets no scroll at all, so nothing is moved twice.
+// Control: at the end the conversation follows its end through the same motion.
 // At 900 x 760 the column is 460 wide with the panel open and 768 without it, so each frame of the panel's motion breaks the lines anew.
 // BARKBOT_SHOTS=<folder> saves place-held-<start|closed|open|large|820|560|back>.png.
 import { writeFileSync } from 'node:fs';
@@ -54,7 +54,9 @@ export async function placeHeld({ check, precondition, ev, open, base, until, wa
           word.setStart(walk.currentNode, m.index); word.setEnd(walk.currentNode, m.index + 1);
           const top = word.getBoundingClientRect().top;
           if (top < line) continue;
-          window.__held = { word, top: () => word.getBoundingClientRect().top };
+          const all = document.createRange(); // the paragraph's words, from its first line
+          all.selectNodeContents(walk.currentNode);
+          window.__held = { word, top: () => word.getBoundingClientRect().top, deep: () => word.getBoundingClientRect().top - all.getBoundingClientRect().top };
           return { word: m[0], top, row: words.closest('[data-key]')?.dataset.key ?? null, over: box.scrollTop, gap: box.scrollHeight - box.scrollTop - box.clientHeight };
         }
       }
@@ -66,7 +68,7 @@ export async function placeHeld({ check, precondition, ev, open, base, until, wa
     await ev(() => {
       const box = document.querySelector('.transcript'), column = box.querySelector('.column');
       const seen = (window.__frames = []);
-      const read = () => seen.push({ top: window.__held?.top() ?? null, gap: box.scrollHeight - box.scrollTop - box.clientHeight, column: column.getBoundingClientRect().width });
+      const read = () => seen.push({ top: window.__held?.top() ?? null, deep: window.__held?.deep() ?? null, gap: box.scrollHeight - box.scrollTop - box.clientHeight, column: column.getBoundingClientRect().width });
       window.__watch = new ResizeObserver(read);
       window.__watch.observe(box); window.__watch.observe(column);
     });
@@ -140,24 +142,22 @@ export async function placeHeld({ check, precondition, ev, open, base, until, wa
     const again = await through(press, 700);
     check('scrolled to another place, that is the place held', !!next && Math.abs(next.over - at.over) > 200 && furthest(again, next?.top) <= OFF, { next, ...told(next, again) });
 
-    // Chrome's own anchoring on, as people have it: what the page itself sets is counted.
+    // Chrome's own anchoring on, as people have it.
     await press(); await wait(500);
     await fresh('auto');
-    await readAt(100);
-    await ev(() => {
-      const box = document.querySelector('.transcript'), own = Object.getOwnPropertyDescriptor(Element.prototype, 'scrollTop');
-      window.__sets = 0;
-      Object.defineProperty(box, 'scrollTop', { configurable: true, get() { return own.get.call(this); }, set(v) { window.__sets++; own.set.call(this, v); } });
-    });
-    const chrome = [...(await through(press, 700)), ...(await through(press, 700)), ...(await through(() => letters('large'), 300)), ...(await through(() => size(820), 700))];
-    const sets = await ev(() => window.__sets);
-    // The counter itself: the same page with the browser's own switched off again sets it.
-    await ev(() => { document.querySelector('.transcript').style.overflowAnchor = 'none'; });
-    await readAt(-240);
-    const before = await ev(() => window.__sets);
-    await through(() => letters(null), 300);
-    const counted = (await ev(() => window.__sets)) - before;
-    check('where the browser holds the place itself, the page sets no scroll of its own through all of it (control: with that off, it does)', sets === 0 && counted > 0 && widths(chrome) >= 4, { sets, counted, widths: widths(chrome) });
+    const its = await readAt(100);
+    const itsShut = await through(press, 700), itsOpen = await through(press, 700);
+    const itsLarge = await through(() => letters('large'), 300), itsUsual = await through(() => letters(null), 300);
+    const itsNarrow = await through(() => size(820), 700), itsWide = await through(() => size(900), 700);
+    const deep = (frames) => { const all = frames.map((f) => f.deep); return Math.max(...all) - Math.min(...all); };
+    precondition('with the browser\'s own hold on: a word far down in a paragraph, and the lines over it break anew as the panel moves and the letters grow',
+      its?.row === ROW && widths(itsShut) >= 4 && deep(itsShut) >= 20 && deep([...itsOpen.slice(-1), ...itsLarge]) >= 15, { its, shut: deep(itsShut), large: deep(itsLarge) });
+    check('the line stays where it is there too, in every frame, while the panel closes and opens', furthest([...itsShut, ...itsOpen], its?.top) <= OFF, { shut: told(its, itsShut), open: told(its, itsOpen) });
+    check('with larger text, and as it was', furthest([...itsLarge, ...itsUsual], its?.top) <= OFF, { large: told(its, itsLarge), usual: told(its, itsUsual) });
+    check('and in a narrower window, and wide again', furthest([...itsNarrow, ...itsWide], its?.top) <= OFF, { narrow: told(its, itsNarrow), wide: told(its, itsWide) });
+    const on = await readAt(-240);
+    const itsAgain = await through(press, 700);
+    check('scrolled to another place, that is the one held there', !!on && Math.abs(on.over - its.over) > 200 && furthest(itsAgain, on?.top) <= OFF, { on, ...told(on, itsAgain) });
   } finally {
     await ev(() => { window.__watch?.disconnect(); document.documentElement.removeAttribute('data-text'); }).catch(() => {});
     await page.send('Emulation.clearDeviceMetricsOverride');
