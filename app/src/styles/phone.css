@@ -40,7 +40,7 @@
    Each field keeps its height and its line's. (The Bot name is 17 everywhere.) */
 @media (pointer: coarse) {
   .prompt { font-size: max(16px, var(--text) - 1px); }
-  .find-field, .lib-search-field, .new-bot-name, .bot-page-line, .switcher-field, .set-search input, .ca-search input { font-size: 16px; }
+  .find-field, .lib-search-field, .new-bot-name, .bot-page-line, .switcher-field, .set-search input, .set-name, .ca-search input { font-size: 16px; }
 }
 /* Held sideways, an iPhone's Safari draws letters larger by a rule of its own, and rows of a fixed height cut them: it keeps our sizes.
    Asked by a property only Safari on an iPhone or iPad has, so no other browser's own text setting is touched. */

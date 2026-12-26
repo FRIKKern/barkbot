@@ -33,6 +33,8 @@ export const OPEN = Object.freeze({
   'app/src/chat/voice.ts loadVoices': "takes bot ids (each BOT_ID-checked, at most 50), and reads only this account's own prefs barkbot.voice.<id> and barkbot.voice.default: no session id",
   'app/src/chat/settings.ts loadSettings': "takes no id, and reads only this account's own pref barkbot.settings: no session id",
   'app/src/chat/settings.ts saveSetting': "takes a switch name and a boolean (validator-checked), and writes one field of this account's own pref barkbot.settings: no session id",
+  'app/src/chat/me.ts loadMe': "takes no id, and reads only this account's own pref barkbot.me: no session id",
+  'app/src/chat/me.ts saveMe': "takes a field's name and its value (validator-checked), and writes one field of this account's own pref barkbot.me: no session id",
   'app/src/routes/api/chat.events.ts GET': "takes no id: Barkpark's fleet stream, cut by server/fleet.ts to our own sessions' {session_id, agent_state} in snapshot and state frames; titles, ts, heartbeat and title frames, and every other session never go out",
   'app/src/routes/api/version.ts GET': "takes no input and reads nothing from Barkpark: answers only the build name this server runs (__BARKBOT_VERSION__), the one every page already shows in Settings > Updates",
   'app/src/routes/api/gate-b.$trace.ts GET': 'development builds only (404 in production): a recorded oracle trace, no Barkpark session',

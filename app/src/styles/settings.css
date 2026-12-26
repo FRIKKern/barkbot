@@ -74,6 +74,15 @@
 .ca-art.set-photo-art { --person: var(--ink-54); overflow: hidden; border-radius: 9999px; background: var(--wash-10); }
 .set-id { flex: 1; min-width: 0; display: flex; flex-direction: column; }
 .set-id > span:first-child { height: 18px; display: flex; align-items: center; }
+/* The live page (Account.tsx): the person's own name, a field 28 high; its words scroll inside it where it is narrow. A field has no
+   ring of the page's own (base.css), so it draws one. */
+.set-name { width: 100%; max-width: 260px; min-width: 0; height: 28px; padding: 0 8px; border: 1px solid var(--wash-10); border-radius: 8px; background: var(--wash-04); color: var(--ink); font: inherit; font-size: 13px; text-overflow: ellipsis; outline: none; }
+.set-name::placeholder { color: var(--ink-66); opacity: 1; }
+.set-name:focus { outline: 2px solid var(--ink-66); outline-offset: 0; }
+/* What could not be saved or read, right under the person, and Try again: a press takes 24 round its line of 16. */
+.set-me-line { overflow-wrap: anywhere; }
+.set-me-again { position: relative; color: var(--ink); text-decoration: underline; font-size: 12px; line-height: 16px; }
+.set-me-again::after { content: ''; position: absolute; inset: -4px; }
 .set-email { height: 20px; display: flex; align-items: center; gap: 8px; }
 /* Copy email address: a press takes 28 round the 20 drawn (WCAG 2.5.8); the address stands 8 away. */
 .set-copy { position: relative; width: 20px; height: 20px; border-radius: 6px; display: grid; place-items: center; color: var(--ink-66); }

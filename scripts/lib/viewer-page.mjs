@@ -106,7 +106,7 @@ globalThis.location ??= {origin: 'http://made-up', reload() {}};
 const parts = new Map(), nothing = new Proxy(function () {}, {get: (_, k) => (k === Symbol.toPrimitive ? () => '' : k === 'then' || k === Symbol.iterator ? undefined : nothing), apply: () => undefined});
 const GIVEN = {
   createFileRoute: () => () => ({}), useRouter: () => ({invalidate() {}}), useUnread: () => [], useKeptUnread: () => [], useFleet: () => () => 'idle', endedFleetTurns: () => [],
-  useDescribe: () => ({lines: {}, notes: {}, describe() {}, again() {}}), shownLine: () => '', plainLine: () => '', lastMessage: async () => ({}), computerOnline: async () => ({online: true}), DEFAULT_PREFS: {}, languageTags: {},
+  useMe: () => ({line: null}), useDescribe: () => ({lines: {}, notes: {}, describe() {}, again() {}}), shownLine: () => '', plainLine: () => '', lastMessage: async () => ({}), computerOnline: async () => ({online: true}), DEFAULT_PREFS: {}, languageTags: {},
   voiceSaver: () => ({mount() {}, pick() {}}), renamer: () => ({}), CreateRetry: class extends Error {}, isMuted: () => true, placeholderFor: undefined, finding: () => false, useHover: () => ({on: {}, box: null, hide() {}}), QUOTE_EVENT: 'made-up:quote',
   speaking: () => false, dictated: (x) => [x], pruneTries: undefined,
 };

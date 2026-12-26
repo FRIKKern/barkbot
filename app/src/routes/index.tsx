@@ -19,6 +19,9 @@ import {askToNotify, notifyAsk, notifyReply, notifyWaiting} from '../chat/notify
 import {isMuted} from '../chat/mute'
 import {askWords, hush, speak, speaking} from '../chat/speak'
 import {DEFAULT_PREFS, loadSettings, saveSetting, type Prefs} from '../chat/settings'
+import {loadMe} from '../chat/me'
+import {useMe} from '../chat/useMe'
+import {MeContext} from '../components/overlays/meContext'
 import {DEFAULT_VOICE, loadVoice, saveVoice, type Voice, type VoiceField} from '../chat/voice'
 import {inOrder} from '../chat/in-order'
 import {focusAfterSaved, renamer, renameWords, type RenameNote} from '../chat/rename-again'
@@ -94,6 +97,8 @@ async function loadPage(asked: string | null) {
   const readAt = typeof window === 'undefined' ? null : performance.now()
   const unread = (e: Error) => ({...DEFAULT_VOICE, readFailed: e.message})
   const voiceRead = asked ? loadVoice({data: asked}).catch(unread) : null
+  // The person's own name: one that could not be read is no reason to show no page.
+  const meRead = loadMe().catch((e: Error) => ({name: '', readFailed: e.message}))
   // A failed bot list can be shown while the settings read is still in flight.
   // A Settings transport failure uses the same retry view, even if the bot list was read.
   const settingsRead = loadSettings().catch(() => null)
@@ -102,13 +107,15 @@ async function loadPage(asked: string | null) {
   const settings = await settingsRead
   if (!settings) return {loadFailure: 'unavailable' as const}
   const {readFailed: voiceReadFailed, ...voice} = voiceRead && chat.botId === asked ? await voiceRead : await loadVoice({data: chat.botId}).catch(unread)
-  return {...chat, settings, voice, voiceReadFailed, asked, readAt}
+  return {...chat, settings, me: await meRead, voice, voiceReadFailed, asked, readAt}
 }
 
 type PageData = Exclude<Awaited<ReturnType<typeof loadPage>>, {loadFailure: unknown}>
 
 function LoadedPage({data}: {data: PageData}) {
-  const {settings, voice, voiceReadFailed, asked, readAt, ...chat} = data
+  const {settings, me: meRead, voice, voiceReadFailed, asked, readAt, ...chat} = data
+  // The person's own name, for Settings: above the open bot, so a save outlives a pick and a closed Settings.
+  const me = useMe(meRead)
   // The switches as flipped on this page; each flip is saved for the account (a reload reads it back).
   // Flips of one switch are saved in order (chat/in-order.ts), so the last flip is the one kept.
   // A switch whose save fails, or switches that could not be read, say so in one line where a
@@ -282,7 +289,7 @@ function LoadedPage({data}: {data: PageData}) {
   // Each bot with a conversation, as the fleet stream says now: the away card (Away.tsx) reads its flips.
   const states = Object.fromEntries(chat.bots.filter((b) => sessions[b.id]).map((b) => [b.id, fleet(sessions[b.id], 'unknown')]))
   return (
-    <>
+    <MeContext.Provider value={me}>
       <Away bots={bots} states={states} open={botId} previews={previews} onOpen={(id) => void navigate({to: '/', search: {bot: id}})} />
       <Home
         opened={opened[botId]}
@@ -297,7 +304,7 @@ function LoadedPage({data}: {data: PageData}) {
         onVoice={(id, v) => setVoices((m) => ({...m, [id]: v}))}
         prefs={prefs}
         onPref={setPref}
-        prefsNote={prefsNote}
+        prefsNote={prefsNote ?? me.line}
         state={of(botId)}
         working={working}
         waitingBots={waitingBots}
@@ -315,7 +322,7 @@ function LoadedPage({data}: {data: PageData}) {
         onDraft={(id, start) => setDrafts(({[id]: _, ...d}) => (start ? {...d, [id]: start} : d))}
         onPick={(id) => navigate({to: '/', search: {bot: id}})}
       />
-    </>
+    </MeContext.Provider>
   )
 }
 

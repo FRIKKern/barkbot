@@ -9,6 +9,7 @@ import {settingsSections} from './data'
 import {SETTINGS, fit} from './fit'
 import {askToNotify, useNotifyPermission} from '../../chat/notify'
 import {Bar, GroupHead, PlainRow, SceneText, Select, SettingRow, Switch, SwitchState, chevronDown, info, useNotYet, x} from './SettingsParts'
+import {Account} from './Account'
 import {MicTest} from './MicTest'
 import {RailBots} from './RailBots'
 import {arrange, useRailOrder} from '../../chat/railOrder'
@@ -237,7 +238,8 @@ function GeneralPage({live, bots}: PageProps) {
       <section>
         <GroupHead title="Account" />
         <div className="set-card">
-          <div className="set-account">
+          {/* The live page: the person's own name (Account.tsx). A gate scene keeps the captured row. */}
+          {live ? <Account figure={<Art box={photoArt} className="set-photo-art person" />} dead={dead} /> : <div className="set-account">
             <div className="set-who">
               {/* The owner's photo is theirs (O2): a plain person at the photo's captured box. */}
               <button aria-label="Change profile photo" className="set-photo" onClick={dead('Change profile photo')}>
@@ -269,7 +271,7 @@ function GeneralPage({live, bots}: PageProps) {
                 <span>Sign out</span>
               </button>
             </div>
-          </div>
+          </div>}
           {note(['Change profile photo', 'Copy email address', 'Add account', 'Sign out'])}
         </div>
       </section>

@@ -469,6 +469,7 @@ import { fleetUnlocked } from './lib/fleet-unlocked.mjs';
 import { tabsMute } from './lib/tabs-mute.mjs';
 import { tabsTheme } from './lib/tabs-theme.mjs';
 import { tabsPrefs } from './lib/tabs-prefs.mjs';
+import { settingsOwnName } from './lib/settings-own-name.mjs';
 import { fleetOneRead } from './lib/fleet-one-read.mjs';
 import { askLetters } from './lib/ask-letters.mjs';
 import { answerBound } from './lib/answer-bound.mjs';
@@ -4769,6 +4770,10 @@ else {
 
   console.log('Behaviour · Settings > General\'s Text size: Large makes a reply 18px and Prompt 17px, a reload keeps it, Default puts 15px back, and the rail tile never changes (the live page)');
   if (want('text-size')) await retry(() => textSize({ check, precondition, ev, open, base, page, click, wait, until, key, stub, host, session, freshStore }));
+
+  console.log('Behaviour · the person writes their own name in Settings > General and it is there after a reload (the live page)');
+  // The person's own name, written in Settings and there after a reload; a save that fails keeps the words (lib/settings-own-name.mjs).
+  if (want('settings-own-name')) await retry(() => settingsOwnName({ check, precondition, ev, open, base, click, key, type: insertText, wait, until, stub, host, session, freshStore }));
 
   console.log('Behaviour · quick flips of a Settings switch write the first and the last, and keep the last (Settings > General, the live page)');
   if (want('settings-coalesce')) await retry(() => settingsCoalesce({ check, precondition, ev, open, base, click, wait, until, stub, clearPrompt, host, session, freshStore }));

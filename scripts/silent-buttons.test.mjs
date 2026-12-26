@@ -15,7 +15,7 @@ const open = async (o, name) => o.mount('index.tsx', 'Overlay', {name, scene: {b
 
 const SILENT = [
   ['composer-menu', 'Teach a task', 'menuitem'],
-  ...['Get started', 'Change profile photo', 'Copy email address', 'Add account', 'Sign out'].map((name) => ['settings', name, 'button']),
+  ...['Get started', 'Change profile photo', 'Add account', 'Sign out'].map((name) => ['settings', name, 'button']),
   ['settings', 'Accent', 'combobox', 'Choosing an accent'],
   ['settings', 'Language, Follow system', 'button', "Choosing the app's language"],
   ['settings', 'Microphone', 'combobox', 'Choosing a microphone'],
@@ -42,6 +42,16 @@ for (const [where, name, role, called = name, tab] of SILENT) for (const [by, ho
   assert.deepEqual(page.shown, [NOT_YET(called)], 'brought into view');
   assert.equal(page.find(name, role)?.props['aria-checked'], stood, 'the button stays, and a switch as it stood');
   assert.deepEqual(o.acts, [], 'nothing on the clipboard, nothing opened, nothing saved');
+});
+
+test('Account on the live page has a field for the name, no e-mail and nothing that copies one; a gate scene keeps the captured row', async (t) => {
+  const o = await overlays(t), live = await open(o, 'settings');
+  assert.equal(live.find('Your name')?.tag, 'input');
+  assert.equal(live.find('Copy email address'), undefined);
+  assert.deepEqual(live.all().filter((n) => n.props.className === 'ph').length, 0, 'no grey bar');
+  const scene = await o.mount('Settings.tsx', 'Settings', {page: 'General'});
+  assert.equal(scene.find('Your name'), undefined);
+  assert.ok(scene.find('Change profile photo', 'button') && scene.find('Copy email address', 'button'));
 });
 
 test('one line at a time in Settings: the next such press moves it, and leaving the page clears it', async (t) => {
@@ -118,6 +128,7 @@ async function silent(t, file, edit) {
     'Settings.tsx': [['Settings', {...settings, page: 'General'}], ['Settings', {...settings, page: 'Vault'}], ['Settings', settings, (p) => p.change(p.find('Search settings', 'combobox'), 'the')]],
     'SettingsPages.tsx': [['Settings', {...settings, page: 'Computer', computerName: 'Studio', computer: 'Unreachable'}], ['Settings', {...settings, page: 'Permissions'}], ['Settings', {...settings, page: 'Updates'}]],
     'MicTest.tsx': [['Settings', {...settings, page: 'General'}]],
+    'Account.tsx': [['Settings', {...settings, page: 'General'}]],
     'GetMobile.tsx': [['GetMobile', {onClose: act('close')}], ['GetMobile', {onClose: act('close'), address: 'http://localhost:1'}]],
   }[file];
   for (const [name, props, first] of views) for (let i = 0; ; i++) {
@@ -135,7 +146,7 @@ async function silent(t, file, edit) {
   return {found: [...new Set(found)], pressed};
 }
 // Test beside the Microphone works by an effect, which the stand-in React does not run: mic-test-said.test.mjs holds it.
-for (const [file, least, elsewhere = []] of [['Menus.tsx', 10], ['Settings.tsx', 10], ['SettingsPages.tsx', 12], ['MicTest.tsx', 2, ['Test']], ['GetMobile.tsx', 6]]) test(`no button in ${file} is silent`, async (t) => {
+for (const [file, least, elsewhere = []] of [['Menus.tsx', 10], ['Settings.tsx', 10], ['SettingsPages.tsx', 12], ['MicTest.tsx', 2, ['Test']], ['Account.tsx', 3], ['GetMobile.tsx', 6]]) test(`no button in ${file} is silent`, async (t) => {
   const {found, pressed} = await silent(t, file);
   assert.deepEqual(found, elsewhere);
   assert.ok(pressed >= least, `it pressed ${pressed}`);
