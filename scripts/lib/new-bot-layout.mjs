@@ -4,6 +4,12 @@
 // own button, also the star's and the sparkle's, which reach furthest; nothing cut off sideways, every target 24 px or more (WCAG 2.5.8). The labels Name and Avatar name what is under them. Tab goes on in the order seen, and in
 // each window the field and the two picked looks come into view as they are reached, Cancel and Create always are.
 // Control: the shapes and dots the dialog holds are all there, and Create is off until there is a name.
+// Its edges, from film-newbot: the name's edge is brighter while it is written in (78 on 31; 53 at rest, as the looks' card), and in
+// dark the dialog has no line round it, only a shade. Before, the name's edge never changed and a line of 41 stood round the dialog.
+// BARKBOT_SHOTS=<folder> also saves new-bot.png there, 1042 x 760 as the film (evidence for a person, no check reads it).
+import { writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+
 const DIALOG = '.dialog.new-bot';
 const WINDOWS = [[1040, 760], [390, 844], [390, 480], [375, 667], [320, 568], [305, 568]];
 const ORDER = ['Bot name', 'shape', 'color', 'Cancel', 'Create'];
@@ -42,7 +48,19 @@ export async function newBotLayout({ check, precondition, ev, open, base, until,
       await ev(() => document.querySelector('button[aria-label="New Bot"]:not(.rail-tile)')?.click());
       await until(async () => !!(await look()), 5000, 'the New Bot dialog').catch(() => {});
       await wait(200);
+      if (width === 1040 && process.env.BARKBOT_SHOTS) {
+        const size = async (w) => { await page.send('Emulation.setDeviceMetricsOverride', { width: w, height, deviceScaleFactor: 0, mobile: false }); await until(() => ev((n) => innerWidth === n, w), 3000, 'the size').catch(() => {}); await wait(200); };
+        await size(1042);
+        writeFileSync(join(process.env.BARKBOT_SHOTS, 'new-bot.png'), Buffer.from((await page.send('Page.captureScreenshot', { format: 'png' })).data, 'base64'));
+        await size(width);
+      }
       const l = await look();
+      // How strong the name's edge is with the focus, which it has as the dialog opens, and without; and the dialog's own line and shade.
+      l && (l.edges = await ev((q) => {
+        const d = document.querySelector(q), f = d.querySelector('.new-bot-name'), alpha = (c) => (c === 'transparent' ? 0 : Number(/[,/]\s*([\d.]+)\)$/.exec(c)?.[1] ?? 1)), edge = () => alpha(getComputedStyle(f).borderTopColor);
+        const opened = document.activeElement === f, on = edge(); f.blur(); const off = edge(); f.focus();
+        return { opened, on, off, dialog: alpha(getComputedStyle(d).borderTopColor), shade: getComputedStyle(d).boxShadow, theme: document.documentElement.dataset.theme ?? null };
+      }, DIALOG));
       // Each of the two that reach furthest, picked: how far its ring stands out of its button, 0 or less when inside.
       l && (l.out = await ev(async (q) => {
         const d = document.querySelector(q), was = d.querySelector('.shape-btn[aria-pressed=true]'), out = {};
@@ -82,6 +100,8 @@ export async function newBotLayout({ check, precondition, ev, open, base, until,
     check('New Bot: the ring round a picked star or sparkle stays inside its button', each((l) => l.out.star <= 0.5 && l.out.sparkle <= 0.5), seen);
     check('New Bot: Down from the first dot goes to the one under it on a phone, and stays where the dots are one row (control)', each((l) => l.down === (l.window[0] === 1040 ? 0 : 6)), seen);
     check('New Bot: it stays in the window, nothing in it is cut off sideways, and every target is 24 px or more', each((l) => l.inWindow && l.sideways <= 0 && !l.cut.length && !l.small.length), seen);
+    check('New Bot: it opens with the focus in the name, whose edge is then 22 % ink, and 10 % without the focus (1.11.1, film-newbot)', each((l) => l.edges.opened && Math.abs(l.edges.on - 0.22) < 0.01 && Math.abs(l.edges.off - 0.1) < 0.01), seen);
+    check('New Bot: in dark no line stands round the dialog, only a shade (1.11.1, film-newbot)', each((l) => l.edges.theme !== 'light' && l.edges.dialog === 0 && l.edges.shade !== 'none'), seen);
     check('New Bot: the label Name is the field\'s and Avatar the looks\', and Create is off until there is a name', each((l) => l.field.join() === 'Name' && l.group.join() === 'group,Avatar' && l.off), seen);
     check('New Bot: a press on Name and then Tab goes field, picked shape, picked colour, Cancel, Create, each in view as it is reached', each((l) => l.walk.map((w) => w.name).join() === ORDER.join() && l.walk.every((w) => w.in && w.seen) && l.walk[1].picked === 'true' && l.walk[2].picked === 'true'), seen);
     check('New Bot: Cancel and Create are in view all the way, however short the window', each((l) => l.foot.every((f) => f.length === 2 && f.every(Boolean))), seen);
