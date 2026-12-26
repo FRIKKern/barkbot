@@ -30,15 +30,29 @@ The numbers are the rows of the table.
 | 10 | The bot's computer, starting | "Waking up…" in 0.79.3 | Never says so. It says Asleep, Working, Waiting for you or Unreachable | Barkpark does not tell us that it is starting | Barkpark, then a recording |
 | 11 | The edge of the bot list | 1.3.0 had a "Resize sidebar" handle | The list has one width | Not built, and not tried on 1.11.1 | A recording |
 | 12 | The rest of Settings | Pages and choices that were there in 1.3.0, and Microphone in 0.79.3. What they do is not recorded | Vault and Usage & billing hold only a line, "not in BarkBot yet". Approvals, Execution on this computer, Add rule, Microphone, and the switches for texts and traffic say the same when pressed | What acts outside the page waits for a decision ([0005](decisions/0005-recreate-first.md)) | A decision, then a recording |
+| 13 | The Library with things in it | Rows 36 high with the same small grey sheet before each name, no time and no button at rest, under the heading "Older", and no number on the tab. One button of three lines, right of the tabs, for choosing a kind of thing | Higher rows with the picture itself, the time, and a button that shows the thing in the conversation. Four words, All, Pictures, Files and Links, no headings, and the number of things on the tab | Ours shows more. The rest of theirs is not recorded | The owner for the rows and the number, a recording for the button and the headings |
 
 The New Bot window no longer has a "First message" box: Grok Bot has none.
+
+## Smaller things, seen side by side
+
+| Where | In Grok Bot | In BarkBot | Waits for |
+|---|---|---|---|
+| The card beside a bot you point at | Its name and last words | The same, and how long ago, such as "5 min ago" | The owner |
+| Create new Bot, over the buttons | Nothing | A line, "Runs on" and the computer's name | The owner |
+| Create new Bot, the look it opens on | A violet triangle, in the one film there is | A blue hexagon, or the first look no bot has | A recording of it opened several times |
+| A picture opened large, before you type | The message box has its edge at rest | The box is ready to type in, so its edge is brighter | A recording that shows where the typing goes |
+| After Escape, when the mouse opened the menu of the + or of a message | No blue ring on the button | A ring, for the focus goes back to it after a key | Us |
+| Pictures sent together, in the Library | An order of its own: green before red, where red was sent first | The last one first | A recording: the rule is not known |
+| The bot's picture in the right panel, reached by Tab | It goes dark under a pencil, with no ring | It has the blue ring, and no pencil | Us |
+| The edge of a sent picture | A thin lighter line just inside it | None inside | Us: one pixel, hardly seen |
 
 ## What nobody has compared
 
 Here BarkBot may be the same or not. Where it had to be something, it is our own guess.
 
 - **While the bot answers,** and the Send button, on 1.11.1. Only older versions are recorded. BarkBot has no Stop button, as 1.0.3 had none ([0012](decisions/0012-j05-out-of-phase-1.md)).
-- **Not recorded open on 1.11.1:** Settings, the menu on your picture and its Support menu, Connect apps, the Library, the list of languages, a bot's Knowledge, and the field for its description.
+- **Not recorded open on 1.11.1:** Settings, the menu on your picture and its Support menu, Connect apps, the list of languages, a bot's Knowledge, and the field for its description.
 - **No press recorded on 1.11.1:** React, Reply, Share, Create a routine, Hide, the microphone, voice chat, the bot's computer, Teach a task, and the arrow by the bot's words under a large picture.
 - **Never seen in any version:**
   - the card where the bot asks for permission (1.0.3 did not ask when we tried)
@@ -46,8 +60,9 @@ Here BarkBot may be the same or not. Where it had to be something, it is our own
   - the size of a file over 1 KB: "12KB" and "1.2MB" are written as we think
   - two bots on the same voice in the Voice window
   - a new bot's first greeting, and the line that says it got a new name: BarkBot has neither
-  - a Library with something in it: ours lists the pictures, files and web pages of the conversation
 - **The light theme,** windows narrower than 720 pixels, the shape of the mouse pointer, and exactly how things move.
+- **Small labels and waits:** a label after a long rest on the gear, Share or a tab (they were watched for one second), how long the pointer rests before a bot's card comes, and whether the microphone's label and that of Connect apps stay while the button is held down.
+- **Ours, with nothing to hold them to:** the short word when a picture is zoomed by the keys, such as "125%", and Undo beside Reset in the avatar editor.
 - **The newest parts of BarkBot, beside Grok Bot:** BarkBot in its own window, More in the right panel, all the bots' pictures in the Voice window, and the answered card for several choices.
 - **The list of every control,** [`parity/interactions.json`](../parity/interactions.json), is old: some differences in it are mended. Run `npm run interactions` before you quote it.
 
@@ -61,6 +76,7 @@ Here BarkBot may be the same or not. Where it had to be something, it is our own
 | Our own landscape at the top of a bot's page | The same | [0005](decisions/0005-recreate-first.md), [`BotPage.tsx`](../app/src/components/BotPage.tsx) |
 | Stronger grey words in the message box, a stronger edge round the chosen voice, a stronger ring round the chosen shape and colour, and switches you can see when they are off | The real ones are too faint for many to see | [The recording](../fixtures/oracle-1.11.1/interactions.json), items N4, N5 and F12 in [PARITY.md](PARITY.md), [`gate-kept.mjs`](../scripts/lib/gate-kept.mjs) |
 | Tab stops at one message, not at all of them. Alt with the up or down arrow goes to the others | Grok Bot stops at every message and each of its buttons, so a hundred messages take hundreds of presses | Item N2 in [PARITY.md](PARITY.md) |
+| The blue dot on your own picture has a thin dark ring | Blue on light blue is lost without it | [`rail.css`](../app/src/styles/rail.css) |
 | A sent picture's menu has Copy as well as Download | An addition of ours | [`grok-1.11.1.mjs`](../scripts/lib/grok-1.11.1.mjs) |
 | Under a question the message box says "Choose an answer above" | In BarkBot you answer with the choices. In 1.0.3 the box said "Type your answer, or talk about something else" | Item Q2 in [PARITY.md](PARITY.md) |
 | At most four files in a message | Barkpark's limit | [`Composer.tsx`](../app/src/components/Composer.tsx) |

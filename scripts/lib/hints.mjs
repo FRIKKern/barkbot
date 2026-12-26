@@ -3,15 +3,22 @@
 //   a pointer that only passes shows no hint; one that stays gets it no sooner than recorded, faded in; the
 //   keyboard gets it as the focus arrives; reduced motion fades nothing.
 //   Share, Close and the name pill have no hint there: none has come 700 ms after the pointer landed.
-//   A press takes a hint away, showing or waiting, until the pointer has left and come again; so do the window losing
+//   A press takes a hint away, showing or waiting, until the pointer has left and come again. New Bot, Connect apps and
+//   the bot's picture keep the one that shows while the button is held, and lose it as it is let go (film-newbot,
+//   film-avatar; Connect apps held is not recorded and follows New Bot). So do the window losing
 //   the focus and the panel closing on its picture; a touch brings none; a pressed bot's preview card goes too.
 //   A button that the page moves under a still pointer shows none, as the enter comes at the place the pointer had.
 //   Voice chat's goes for good when the button turns into Send.
 // Times are one-sided (too soon is red, late is a slow runner) and read on the page's own clock.
+import { writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+
 const NONE_THERE = ['Share', 'Close', 'View conversation details'];
 const HINTS = ['New Bot', 'Connect apps', 'Edit Bot avatar', 'Start voice input', 'Start voice chat'];
 const SOONEST = 220; // 300 as filmed, less a frame
+const KEPT = ['New Bot', 'Connect apps', 'Edit Bot avatar']; // while the button is held
 
+// BARKBOT_SHOTS=<folder> also saves the window with New Bot and with the bot's picture held down there (for a person, no check reads them).
 export async function hints({ check, precondition, ev, open, base, wait, until, windowFocus, page }) {
   const mouse = (type, [x, y]) => page.send('Input.dispatchMouseEvent', { type, x, y });
   const tab = async () => { for (const type of ['rawKeyDown', 'keyUp']) await page.send('Input.dispatchKeyEvent', { type, key: 'Tab', code: 'Tab', windowsVirtualKeyCode: 9 }); };
@@ -190,6 +197,23 @@ export async function hints({ check, precondition, ev, open, base, wait, until, 
     check('A press before the hint is due: it does not come, and does when the pointer has left and come again', inTime(before, 'down') && before.shown === null && after === stays[MIC].words, { before, after });
     const during = await late(down, release), back = await again(MIC, mic);
     check('A press while the hint shows takes it away, and it stays away until the pointer has left and come again', during.had === stays[MIC].words && during.gone !== null && during.now === null && back === stays[MIC].words, { during, back });
+
+    // Held 700 ms, then let go on the button. The click that comes then is stopped before the app hears it, so no dialog
+    // opens and takes the hint for a reason of its own.
+    const kept = {};
+    for (const label of KEPT) {
+      const at = await middle(label);
+      await leave(); await watch(label); await mouse('mouseMoved', at); await shown(label);
+      const words = () => ev(() => [...document.querySelectorAll('[role=tooltip]')].map((t) => t.textContent.trim()).join());
+      const had = await words();
+      await press('mousePressed', at); await wait(700);
+      const held = await words(), pressed = (await seen()).down !== null;
+      if (process.env.BARKBOT_SHOTS && label !== 'Connect apps') writeFileSync(join(process.env.BARKBOT_SHOTS, label === 'New Bot' ? 'new-bot-held.png' : 'picture-held.png'), Buffer.from((await page.send('Page.captureScreenshot', { format: 'png' })).data, 'base64'));
+      await ev(() => { window.__clicked = 0; document.addEventListener('click', (e) => { window.__clicked++; e.stopImmediatePropagation(); e.preventDefault(); }, { capture: true, once: true }); });
+      await press('mouseReleased', at); await wait(700);
+      kept[label] = { had, held, pressed, clicked: await ev(() => { document.activeElement?.blur(); return window.__clicked; }), after: await words(), again: await again(label, at) };
+    }
+    check('New Bot, Connect apps and the bot\'s picture keep their hint while the button is held down, lose it as it is let go, and have it again when the pointer has left and come again', KEPT.every((l) => { const k = kept[l]; return k.had === stays[l].words && k.held === k.had && k.pressed && k.clicked === 1 && k.after === '' && k.again === k.had; }), kept);
 
     // The window losing the focus, as the away card's rules do it: a stand-in, since a headless Chrome keeps the focus
     // (document.hasFocus() stays true) also with focus emulation off. What the page then says is noted, and asked for.

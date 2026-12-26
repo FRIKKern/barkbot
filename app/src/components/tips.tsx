@@ -34,8 +34,9 @@ const inSight = (el: Element) => {
 // focus stays put. Under the pointer the box waits `after` ms (1.11.1: a tooltip comes about 0.3 s after the
 // pointer lands), and never comes if the pointer has left by then; the keyboard's focus waits for
 // nothing. A bot's preview passes 0: its wait is not recorded.
-// A press takes the box away, or the one still waiting; so do a window that loses the focus or changes its size and a
-// control that goes out of sight (inSight). Only an enter starts one, so the pointer has to leave and come again.
+// A press takes the box away, or the one still waiting (with `held` the one that shows stays until the button is let go:
+// 1.11.1, film-newbot, New Bot's name stands while the button is down and is gone with the dialog there); so do a window
+// that loses the focus or changes its size and a control that goes out of sight (inSight). Only an enter starts one, so the pointer has to leave and come again.
 // Never two at once: the control reached last, by pointer or keyboard, cancels one that waits, and as its own box shows
 // it takes away the one before it, which does not come back by itself. So passing over a button whose hint never comes
 // takes nothing away.
@@ -66,7 +67,7 @@ if (typeof document !== 'undefined') {
 
 // `touch` false: a focus that a finger's press leaves, or gives back as what it opened closes, brings nothing. A browser may
 // call that one visible too (a script's focus, with none or a visible one before it), and no pointer is there to leave and take the box away.
-export function useHover({focus = false, after = TIP_AFTER, touch = true}: {focus?: boolean; after?: number; touch?: boolean} = {}) {
+export function useHover({focus = false, after = TIP_AFTER, touch = true, held = false}: {focus?: boolean; after?: number; touch?: boolean; held?: boolean} = {}) {
   const [box, setBox] = useState<Box | null>(null)
   const keyed = useRef(false) // the keyboard's focus is on the control, whatever brought its box up
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined)
@@ -149,7 +150,11 @@ export function useHover({focus = false, after = TIP_AFTER, touch = true}: {focu
     onPointerLeave: (e: ReactPointerEvent) => {
       if (!keyed.current || !still(e)) hide()
     },
-    onPointerDown: hide,
+    // Only a plain press waits for its end: a finger's, or one that opens a menu of the browser's own, may never tell of it.
+    onPointerDown: (e: ReactPointerEvent) => {
+      if (!held || !up || e.pointerType === 'touch' || e.button !== 0 || e.ctrlKey) hide()
+    },
+    ...(held && {onPointerUp: hide, onPointerCancel: hide}),
     ...(focus && {
       onFocus: (e: {currentTarget: Element}) => {
         keyed.current = (touch || !finger) && e.currentTarget.matches(':focus-visible')
