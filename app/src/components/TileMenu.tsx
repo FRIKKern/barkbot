@@ -18,6 +18,7 @@ import {copyText} from '../chat/share'
 import {setMuted} from '../chat/mute'
 import type {Kept} from '../chat/kept-list'
 import {Tooltip} from './tips'
+import {hush, openedByHand} from './byHand'
 
 export const MUTE_NOT_SAVED = "Not saved in this browser. The bot's Notifications card says why"
 export const MUTE_MAY_NOT = 'May not have been saved in this browser; reload to see what was kept'
@@ -110,6 +111,9 @@ export function useTileMenu({id, name, muted = false, tile, onOpen, onAway, onRe
 /** The menu itself, a message's too (MessageActions.tsx): `tile` is the control it opened from; `icon` goes before each row, or says which. */
 export function Menu<A extends string>({at, tile, name, items, icon, className, onAct, onClose}: {at: {left: number; top: number}; tile: RefObject<HTMLElement | null>; name: string; items: [A, string][]; icon?: ReactNode | ((a: A) => ReactNode); className?: string; onAct: (a: A) => void; onClose: (back: boolean) => void}) {
   const box = useRef<HTMLDivElement>(null)
+  // Opened with a mouse, it gives the focus back with no ring, wherever it opened from: a bot, a message's More, the viewer's
+  // picture. Not after Tab, a key that moves the focus.
+  const [byHand] = useState(openedByHand)
   // Kept 8 inside the window's bottom; the first row takes the focus.
   useLayoutEffect(() => {
     const el = box.current
@@ -147,7 +151,11 @@ export function Menu<A extends string>({at, tile, name, items, icon, className, 
     if (to !== undefined) rows[to]?.focus()
     else if (e.key === 'Enter' || e.key === ' ') {
       if (i >= 0) onAct(items[i][0])
-    } else if (e.key === 'Escape' || e.key === 'Tab') onClose(true)
+      hush(byHand)
+    } else if (e.key === 'Escape' || e.key === 'Tab') {
+      onClose(true)
+      if (e.key === 'Escape') hush(byHand)
+    }
     else if (e.key.length === 1 && e.key !== ' ' && !e.metaKey && !e.ctrlKey && !e.altKey && !e.nativeEvent.isComposing) {
       // Typeahead: the next row after the focused one whose label starts with the letter, wrapping.
       const c = e.key.toLowerCase()

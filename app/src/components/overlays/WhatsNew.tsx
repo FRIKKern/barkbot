@@ -4,14 +4,17 @@
 // focus goes back to the mark. A press anywhere else (an Updates row, another tab) closes it too,
 // leaving Settings open, so the list never sits over the rows being clicked. A gate scene, or a build with no changes known, keeps the plain mark.
 import {useEffect, useId, useRef, useState, type ReactNode} from 'react'
+import {hush, openedByHand} from '../byHand'
 
 export function WhatsNew({changes, children}: {changes: string[]; children: ReactNode}) {
   const [open, setOpen] = useState(false)
   const mark = useRef<HTMLButtonElement>(null)
   const box = useRef<HTMLSpanElement>(null)
   const id = useId()
+  const byHand = useRef(false)
   useEffect(() => {
     if (!open) return
+    byHand.current = openedByHand()
     const outside = (e: PointerEvent) => {
       if (e.target instanceof Node && box.current?.contains(e.target)) return
       setOpen(false)
@@ -29,6 +32,7 @@ export function WhatsNew({changes, children}: {changes: string[]; children: Reac
         e.stopPropagation()
         setOpen(false)
         mark.current?.focus()
+        hush(byHand.current)
       }}
     >
       <button

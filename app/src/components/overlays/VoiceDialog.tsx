@@ -17,6 +17,7 @@
 // traced, so not built: the value's rolling digits (the old digit stays at opacity 0, which no Gate A case can see).
 import {useEffect, useId, useLayoutEffect, useRef, useState, useSyncExternalStore, type KeyboardEvent, type PointerEvent} from 'react'
 import {Icon} from '../Composer'
+import {hush, openedByHand} from '../byHand'
 import {FacePicture, PICK_CHEVRON, fit, type Pictured} from '../parts'
 import {systemVoice, voiceLines, voicesReady, type VoiceLine} from '../../chat/speak'
 import {useHidden} from '../../chat/hidden'
@@ -119,16 +120,21 @@ export function VoiceDialog({picked = 'Helix', speed: startSpeed = 1, language, 
   // focus goes back to Language, unless what closed it was a press on something else in the window.
   const box = useRef<HTMLButtonElement>(null)
   const turned = useRef(false)
+  const byHand = useRef(false)
   const listId = useId()
   const turn = () => {
     turned.current = true
+    if (!list) byHand.current = openedByHand()
     onList?.()
   }
   useEffect(() => {
     if (!turned.current) return
     turned.current = false
     if (list) root.current?.querySelector<HTMLElement>('[role=option][aria-selected=true]')?.focus()
-    else if (!root.current?.contains(document.activeElement)) box.current?.focus()
+    else if (!root.current?.contains(document.activeElement)) {
+      box.current?.focus()
+      hush(byHand.current)
+    }
   }, [list])
   // Escape leaves the list first and is taken, so the window stays (index.tsx skips a taken one).
   const onKeyDown = (e: KeyboardEvent<HTMLDivElement>) => {

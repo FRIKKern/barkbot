@@ -4,6 +4,7 @@
 // a task, and four of the account menu's) say so under the row (useNotYet).
 import {useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode, type Ref} from 'react'
 import {ATTACH_EVENT, Icon} from '../Composer'
+import {hush, openedByHand} from '../byHand'
 import {weeklyUsage} from './data'
 import {useCopy} from './copied'
 import {useBeside} from './beside'
@@ -130,12 +131,14 @@ function SupportMenu({id, onBack, onPick}: {id: string; onBack: () => void; onPi
     el.toggleAttribute('data-over', !!to?.over)
   })
   const [said, copy] = useCopy()
+  const [byHand] = useState(openedByHand)
   useEffect(() => box.current?.querySelector<HTMLElement>('[role=menuitem]')?.focus(), [])
   const onKeyDown = (e: KeyboardEvent<HTMLDivElement>) => {
     if ((e.key !== 'Escape' && e.key !== 'ArrowLeft') || e.nativeEvent.isComposing) return
     e.preventDefault()
     e.stopPropagation()
     onBack()
+    hush(byHand)
   }
   const version = __BARKBOT_VERSION__
   return (
