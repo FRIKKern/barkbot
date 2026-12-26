@@ -126,6 +126,10 @@
   .ca-templates { height: 32px; }
   .ca-templates-menu { max-width: 100%; }
   .ca-name > span > span, .ca-open-mac .ca-name > span:not(.ca-desc) { white-space: normal; }
+  /* What an app of This Mac does is read whole too, on as many lines as it takes, and its row grows with it. */
+  .ca-open-mac .ca-name > .ca-desc { white-space: normal; }
+  .ca-app { height: auto; min-height: 64px; }
+  .ca-open { height: auto; min-height: 40px; }
 }
 
 /* ── Avatar editor: under the avatar, centred on it ── */

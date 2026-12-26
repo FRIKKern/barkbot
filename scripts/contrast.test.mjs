@@ -168,6 +168,7 @@ export const PAIRS = [
   // Marks and edges a control is known by (WCAG 1.4.11).
   {where: 'Support\'s submenu chevron (.menu-trail)', front: '.menu-trail color', ground: ['var(--bg-raised)', 'var(--wash-04)'], min: 3, fixed: '.menu-trail (Light)'},
   {where: 'a picked voice card\'s edge (.voice-card[aria-checked=\'true\'])', front: ".voice-card[aria-checked='true'] border-color", ground: ['var(--bg-raised)'], min: 3, fixed: '.voice-card (Light)'},
+  {where: 'a picked voice card\'s edge, on its own wash (.voice-card[aria-checked=\'true\'])', front: ".voice-card[aria-checked='true'] border-color", ground: ['var(--bg-raised)', 'var(--wash-08)'], min: 3, fixed: '.voice-card (Light)'},
   // An off switch's track, on its card and on the page. Dark's was the oracle's 4% wash at 1.1:1; 35% is a
   // deliberate deviation from the oracle (WCAG 1.4.11), Gate A's oracle-settings and -computer re-recorded for it.
   {where: 'a switch that is off (.set-switch[aria-checked=\'false\'])', front: ".set-switch[aria-checked='false'] background", ground: ['var(--bg-raised)'], min: 3, fixed: '.set-switch off track'},

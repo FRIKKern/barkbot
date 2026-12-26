@@ -173,11 +173,12 @@ export function look(roots, allowed, marks) {
       }
     }
     // Marks: what is drawn and not written. `ink` says where a mark's colour is read; an icon's shapes may have several, and the clearest counts.
+    // `outside`: an edge round a picture is read against what lies outside it alone, as the picture may have any colour.
     for (const m of marks) for (const e of new Set(places.flatMap((p) => [...p.querySelectorAll(m.sel)]))) {
       if (!seen(e) || (m.not && e.closest(m.not))) continue;
       const s = getComputedStyle(e), r = e.getBoundingClientRect(), quarter = r.height / 4;
       const inks = m.ink === 'shapes' ? [...e.querySelectorAll('path, circle, ellipse, rect, line, polyline, polygon')].flatMap((x) => { const c = getComputedStyle(x); return [c.stroke, c.fill].filter((v) => !/^(none|url)/.test(v)); }) : [s[m.ink]];
-      const { q } = inSight(m.ink === 'borderLeftColor' ? { left: r.left - 2, right: r.left + 3, top: r.top + quarter, bottom: r.bottom - quarter } : r, cutters(e, false));
+      const { q } = inSight(m.outside ? { left: r.left - 4, right: r.left - 1, top: r.top + quarter, bottom: r.bottom - quarter } : m.ink === 'borderLeftColor' ? { left: r.left - 2, right: r.left + 3, top: r.top + quarter, bottom: r.bottom - quarter } : r, cutters(e, false));
       if (!q || !inks.length || covered(e, Math.max(q.left, r.left) + Math.min(r.width, q.right - q.left) / 2, (q.top + q.bottom) / 2)) continue;
       out.marks.push({ of: `${name(e)} in ${label(e.closest('button, a, [role]') ?? e.parentElement)}`, off: may('faint', e), a: solid(e), inks: [...new Set(inks)].map(colour), box: [q.left, q.top, q.right, q.bottom] });
     }
@@ -214,7 +215,7 @@ const BARE = `*, *::before, *::after, *::placeholder { -webkit-text-fill-color: 
 ::highlight(find) { -webkit-text-fill-color: transparent; } ::highlight(find-current) { -webkit-text-fill-color: transparent; color: transparent; }`;
 
 /** Looks at what is on the screen, with a picture saved in `shots` as `name` when one is asked for. `marks`: which marks must be seen too,
- *  [{ sel, not, ink, hide }]; `hide` is the rule that takes them away for the picture their ground is read from. */
+ *  [{ sel, not, ink, outside, hide }]; `hide` is the rule that takes them away for the picture their ground is read from. */
 export const measurer = ({ ev, page, shots, allowed = ALLOWED, marks = [] }) => {
   const photo = async () => (await page.send('Page.captureScreenshot', { format: 'png' })).data;
   const frame = () => ev(() => new Promise((ok) => requestAnimationFrame(() => requestAnimationFrame(() => ok()))));
@@ -223,7 +224,7 @@ export const measurer = ({ ev, page, shots, allowed = ALLOWED, marks = [] }) => 
     try { await frame(); return decode(await photo()); } finally { await ev(() => document.getElementById('light-narrow-bare')?.remove()); }
   };
   return async (roots, width, name) => {
-    const got = await ev(look, roots, allowed, marks.map(({ sel, not, ink }) => ({ sel, not, ink })));
+    const got = await ev(look, roots, allowed, marks.map(({ sel, not, ink, outside }) => ({ sel, not, ink, outside })));
     if (name && shots) writeFileSync(join(shots, `${name}.png`), Buffer.from(await photo(), 'base64'));
     const img = await without(BARE);
     const by = img.width / width;

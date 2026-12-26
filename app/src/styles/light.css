@@ -59,8 +59,9 @@
 :root[data-theme='light'] .quote-selection { box-shadow: 0 2px 8px rgb(0 0 0 / 0.12); }
 
 /* The dot on Jump to latest, when something new came under it: the dark theme's blue read 2.1:1 on the button here, which is
-   240 with a 6% wash, 227. The unread dot's own blue reads 2.8:1 on it, this one 3.6:1. WCAG 1.4.11. */
-:root[data-theme='light'] .jump-dot { background: rgb(10 112 232); }
+   240 with a 6% wash, 227. But the dot lies across the button's own edge, 199, and is to be seen there too: the unread dot's blue read
+   2.1:1 on that, the ring's (--focus) 2.8:1, this one 3.3:1, and 4.3:1 on the button. WCAG 1.4.11. */
+:root[data-theme='light'] .jump-dot { background: rgb(10 100 212); }
 
 /* cards.css */
 /* A sent picture's and a question's edge were written in light ink, not to be seen on white: a pale picture ran into the page.
@@ -109,9 +110,9 @@
    (18.9:1); Reset's ink on red read 3.6:1, white 5.2:1. */
 :root[data-theme='light'] :is(.set-cta, .ca-cat[aria-pressed='true'], .set-danger) { color: rgb(255 255 255); }
 /* Support's submenu chevron was written in light ink (1.1:1); a picked voice card's edge in light ink
-   too (1.0:1). Each now reads 3:1 or more on the card. WCAG 1.4.11. */
+   too (1.0:1). Each now reads 3:1 or more on the card, the edge also on the card's own 8% wash: 46% read 2.9:1 there, 50% 3.3:1. WCAG 1.4.11. */
 :root[data-theme='light'] .menu-trail { color: var(--ink-54); }
-:root[data-theme='light'] .voice-card[aria-checked='true'] { border-color: rgb(17 17 17 / 0.46); }
+:root[data-theme='light'] .voice-card[aria-checked='true'] { border-color: rgb(17 17 17 / 0.5); }
 
 /* bot-page.css: the hills by day, in the bot's own colour as it is, and heavier than the sky, or they are mist and not land. The bot has a thin edge there, a darker shade of itself,
    inside the page's ground round it: Yellow read 1.3:1 on the morning, and even on white no more than 1.4:1. Now each of the

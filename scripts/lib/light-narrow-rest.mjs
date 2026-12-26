@@ -9,13 +9,15 @@
 // On each it fails on what light-narrow fails on (cut, sideways, over, past, faint), and on
 //   dim       an icon, a dot or an edge a person needs to see, under 3:1 on the ground really behind it (WCAG 1.4.11)
 // A screen that does not come up, or where fewer words, controls or marks are found than it must have, fails; and first a
-// control: a pale icon, a pale dot and a pale edge put on the page are each found, and clear ones are not.
+// control: a pale icon, a pale dot, a pale edge and a pale edge round a picture put on the page are each found, and clear ones are not.
 // BARKBOT_SHOTS=<folder> saves 40 pictures, <screen>-<theme>-<width>.png.
 import { ALLOWED, HARBOR, HEIGHT, JUNIPER, NOTES, PICTURE, SH, SJ, idOf, measurer, rows } from './light-narrow.mjs';
 
 const REST_ALLOWED = [...ALLOWED,
   { fault: 'cut', sel: '.away-line, .preview-line, .viewer-line', why: 'a bot\'s last message, shown short on purpose: it ends in three dots, in both themes (convo.css .away-line, base.css .preview-line, viewer.css .viewer-line)' },
   { fault: 'cut', sel: '.voice-line', why: 'what a voice is like, on one line of its card, ends in three dots in both themes, as captured (voice.css .voice-line)' },
+  { fault: 'cut', sel: '.reader-name', why: 'a file\'s name longer than the room beside the buttons ends in three dots (cards.css .reader-name); that "garden notes.txt" is whole is asked of the reader itself, below' },
+  { fault: 'faint', sel: '.ca-day > span:first-child', why: 'the weekday on the Calendar app\'s icon, in the icon\'s own red: a drawing, as captured, and the app\'s name stands beside it (views.css .ca-day)' },
   { fault: 'over', sel: '.voice-top', why: 'a voice\'s preview button stands in the corner of its card, as in the real app (voice.css .voice-top)' },
   { fault: 'over', sel: '.pic-actions', why: 'a sent picture\'s two buttons stand on the picture, as in the real app (transcript.css .pic-actions, 1.11.1)' },
 ];
@@ -26,7 +28,8 @@ const MARKS = [
   { sel: 'svg', not: '.mark, .face, .face-picture, .shape, [data-shape], .ca-glyph, .ca-tile, .ca-stack, .ca-art, .mobile-code, .set-promo-art, .shape-btn, .swatch', ink: 'shapes', hide: 'svg { visibility: hidden !important; }' },
   { sel: '.msg-action', ink: 'color', hide: '.msg-action::before { background: transparent !important; }' },
   { sel: '.jump-dot, .unread, .bots-dot, .slider-fill, .slider-stop:not([data-past]), .probe-dot', ink: 'backgroundColor', hide: '.jump-dot, .unread, .bots-dot, .slider-fill, .slider-stop, .probe-dot { background: transparent !important; }' },
-  { sel: ".voice-card[aria-checked='true'], .viewer-thumb.on, .probe-edge", ink: 'borderLeftColor', hide: '.voice-card, .viewer-thumb, .probe-edge { border-color: transparent !important; }' },
+  { sel: ".voice-card[aria-checked='true'], .probe-edge", ink: 'borderLeftColor', hide: '.voice-card, .probe-edge { border-color: transparent !important; }' },
+  { sel: '.viewer-thumb.on, .probe-ring', ink: 'borderLeftColor', outside: true, hide: '.viewer-thumb, .probe-ring { border-color: transparent !important; }' },
 ];
 
 const COMBOS = [['light', 1280], ['light', 390], ['light', 320], ['dark', 390]];
@@ -53,6 +56,8 @@ export async function lightNarrowRest({ check, ev, open, base, until, wait, clic
   const scrollTo = (where) => ev((w) => { const el = document.querySelector('.transcript'); el.scrollTop = w === 'end' ? el.scrollHeight : w; el.dispatchEvent(new Event('scroll')); }, where);
   const size = async (width) => { await page.send('Emulation.setDeviceMetricsOverride', { width, height: HEIGHT[width], deviceScaleFactor: width < 600 ? 2 : 1, mobile: false }); await until(() => ev((w) => innerWidth === w, width), 5000, 'the size').catch(() => {}); };
   const talk = rows(session);
+  /** Whether the open bot waits for an answer. A question read back from Barkpark is shown only while its state says so, as after a reload. */
+  const waits = (on) => { stub.fleet = on ? 'idle' : null; if (on) stub.stateBy.set(session, 'blocked'); else stub.stateBy.delete(session); };
   /** The live page with `more` under the conversation. */
   const live = async (more = []) => {
     stub.rows = [...talk, ...more];
@@ -72,9 +77,9 @@ export async function lightNarrowRest({ check, ev, open, base, until, wait, clic
       whole && !got.cut.length && !got.sideways.length && !got.over.length && !got.past.length && !got.faint.length && !got.dim.length, { up, need, ...got });
   };
 
-  const kept = { rows: stub.rows, fleet: stub.fleet, hosts: stub.hosts, sessions: stub.sessions, prefs: new Map(stub.prefs) };
+  const kept = { rows: stub.rows, fleet: stub.fleet, hosts: stub.hosts, sessions: stub.sessions, prefs: new Map(stub.prefs), state: stub.stateBy.get(session) };
   try {
-    stub.fleet = null;
+    waits(false);
     stub.hosts = host(true);
     stub.pictures.set(`${session}/${idOf(PICTURE)}`, { data: PICTURE.toString('base64'), media_type: 'image/png' });
     stub.pictures.set(`${session}/${idOf(NOTES)}`, { data: NOTES.toString('base64'), media_type: 'text/plain' });
@@ -91,6 +96,7 @@ export async function lightNarrowRest({ check, ev, open, base, until, wait, clic
       await size(width);
       await ev((v) => localStorage.setItem('barkbot.theme', v), t);
 
+      waits(true);
       await live([asked('pending')]);
       await windowFocus(true);
       if (first) {
@@ -102,17 +108,19 @@ export async function lightNarrowRest({ check, ev, open, base, until, wait, clic
           const box = (cls, css, x) => `<span class="${cls}" style="position:absolute;top:60px;left:${x}px;${css}"></span>`;
           d.innerHTML = icon('rgb(200,200,200)', 10) + icon('rgb(60,60,60)', 50)
             + box('probe-dot', 'width:8px;height:8px;background:rgb(180,210,255)', 10) + box('probe-dot', 'width:8px;height:8px;background:rgb(10,80,200)', 50)
-            + box('probe-edge', 'width:40px;height:40px;border:1px solid rgb(230,230,230)', 90) + box('probe-edge', 'width:40px;height:40px;border:1px solid rgb(90,90,90)', 150);
+            + box('probe-edge', 'width:40px;height:40px;border:1px solid rgb(230,230,230)', 90) + box('probe-edge', 'width:40px;height:40px;border:1px solid rgb(90,90,90)', 150)
+            + box('probe-ring', 'width:40px;height:40px;border:1px solid rgb(230,230,230);background:rgb(30,30,30)', 205) + box('probe-ring', 'width:40px;height:40px;border:1px solid rgb(90,90,90);background:rgb(100,100,100)', 252);
           document.body.append(d);
         });
         const p = await measure(['#light-narrow-probe'], width, null);
         await ev(() => document.getElementById('light-narrow-probe')?.remove());
-        check('control: a pale icon, a pale dot and a pale edge are each found, and the clear ones beside them are not',
-          p.marks === 6 && p.dim.length === 3 && ['svg', 'probe-dot', 'probe-edge'].every((x) => p.dim.some((d) => d.includes(x))), p);
+        check('control: a pale icon, a pale dot, a pale edge and a pale edge round a picture are each found, and the clear ones beside them are not',
+          p.marks === 8 && p.dim.length === 4 && ['svg', 'probe-dot', 'probe-edge', 'probe-ring'].every((x) => p.dim.some((d) => d.includes(x))), p);
       }
 
       await comes(() => shown('.ask .ask-choice')); await scrollTo('end'); await wait(200);
       await screen('question', at, ['main.convo'], () => ev(() => document.querySelectorAll('.ask .ask-choice').length >= 3), [7, 6, 2]);
+      waits(false);
       if (width !== 320) {
         await live([asked('allowed', { [QUESTION]: 'The round bed' })]);
         await comes(() => shown('.qcard .ask-letter.picked')); await scrollTo('end'); await wait(200);
@@ -130,7 +138,7 @@ export async function lightNarrowRest({ check, ev, open, base, until, wait, clic
         await screen('viewer', at, ['.viewer'], () => ev(() => !!document.querySelector('.viewer .viewer-stage img')?.naturalWidth), [2, 4, 3]);
         await key('Escape'); await wait(250);
         await press('.transcript .file-card'); await comes(() => shown('.text-reader .reader-line'));
-        await screen('reader', at, ['.text-reader'], () => shown('.text-reader .reader-line'), [4, 2, 1]);
+        await screen('reader', at, ['.text-reader'], async () => (await shown('.text-reader .reader-line')) && ev(() => { const n = document.querySelector('.text-reader .reader-name'); return (!!n && n.scrollWidth <= n.clientWidth) || `the name "${n?.textContent}" is cut`; }), [4, 2, 1]);
         await key('Escape'); await wait(250);
 
         // A reply lands under what is read: the dot on Jump to latest.
@@ -209,6 +217,7 @@ export async function lightNarrowRest({ check, ev, open, base, until, wait, clic
     stub.rows = []; stub.fleet = kept.fleet; stub.hosts = kept.hosts; stub.sessions = kept.sessions;
     stub.prefs.clear(); for (const [k, v] of kept.prefs) stub.prefs.set(k, v);
     for (const id of [SH, SJ]) { stub.rowsBy.delete(id); stub.stateBy.delete(id); }
+    if (kept.state === undefined) stub.stateBy.delete(session); else stub.stateBy.set(session, kept.state);
     for (const b of [PICTURE, NOTES]) stub.pictures.delete(`${session}/${idOf(b)}`);
     await open(`${base}/`).catch(() => {}); // the theme and the page's own clock go too
   }
