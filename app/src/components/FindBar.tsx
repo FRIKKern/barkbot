@@ -18,6 +18,7 @@ import {useEffect, useLayoutEffect, useRef, useState} from 'react'
 import {Icon} from './Composer'
 import {centerInTranscript, inSight, matchShown} from './reveal'
 import {goTo, standOn} from './oneMessage'
+import {allRows, findOpened} from './rowsFirst'
 import {takeEscape} from './takeEscape'
 import {FIND_EVENT} from './toFind'
 
@@ -138,6 +139,7 @@ export function FindBar() {
   const [query, setQuery] = useState(() => kept.query)
   useEffect(() => {
     kept.open = open
+    findOpened(open)
     kept.query = query
   }, [open, query])
   const [count, setCount] = useState(0)
@@ -192,6 +194,7 @@ export function FindBar() {
       const from = document.activeElement
       before.current = from instanceof HTMLElement && from !== document.body ? from : null
       quiet.current = false
+      allRows()
       setOpen(true)
       requestAnimationFrame(() => {
         field.current?.focus()

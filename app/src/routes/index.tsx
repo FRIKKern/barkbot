@@ -323,7 +323,7 @@ function LoadedPage({data}: {data: PageData}) {
 
 // The bot just pressed, while its record is read: the words it showed when it was left, not an empty conversation.
 function LeavingTo({was, botId, name}: {was: LeftAs; botId: string; name: string}) {
-  return <Transcript key={botId} bot={name} startedAt={was.startedAt} bubbles={was.bubbles} working={null} error={null} picture={was.picture} of={{botId, hostId: was.hostId}} place={was.sessionId} />
+  return <Transcript key={botId} bot={name} startedAt={was.startedAt} bubbles={was.bubbles} working={null} error={null} picture={was.picture} of={{botId, hostId: was.hostId}} place={was.sessionId} passing />
 }
 
 // The conversation's own events and sends; the bot's state comes from the page's fleet stream.
