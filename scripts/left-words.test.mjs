@@ -133,6 +133,18 @@ test('a turn that was stopped, then asked again and answered in the same words: 
   assert.deepEqual(words(put(now, was, row(2, 'user', 'and now?'), row(3, 'assistant', 'Done.'))), ['sort it', 'Done.', 'and now?', 'Done.']);
 });
 
+test('stopped, then asked again in the same words and answered in the same words: both stand, each under its own question', () => {
+  const was = leave(user('sort it', 1), live('Done.'));
+  const now = withOpen(put([], was, row(1, 'user', 'sort it')), was.bubbles);
+  const same = put(now, was, row(2, 'user', 'sort it'), row(3, 'assistant', 'Done.'));
+  assert.deepEqual(words(same), ['sort it', 'Done.', 'sort it', 'Done.']);
+  assert.deepEqual(keys(same), [...keys(now), 'seq-2', 'seq-3'], 'the first words are the same bubble, not moved');
+  assert.deepEqual(words(put(now, was, row(2, 'user', 'sort it'), row(3, 'assistant', 'Done.\n\nAll of it.'))), ['sort it', 'Done.', 'sort it', 'Done.\n\nAll of it.'], 'the second answer is whole');
+  // Sent here in the same words, and the answer to the first is stored before it: that row is still the bubble that stood there.
+  const waits = put([...now, user('sort it')], was, row(2, 'assistant', 'Done.'));
+  assert.deepEqual([words(waits), keys(waits).slice(0, 2)], [['sort it', 'Done.', 'sort it'], keys(now)]);
+});
+
 test('a message sent since stands under the words', () => {
   const was = leave(user('sort it', 1), live('One.'));
   const now = withOpen([...put([], was, row(1, 'user', 'sort it')), user('and quickly')], was.bubbles);

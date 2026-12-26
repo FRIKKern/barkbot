@@ -13,7 +13,7 @@ import {blocks, type List} from './blocks'
 import {OwnText, web} from './OwnText'
 import {CodeBlock} from './CodeBlock'
 import {convoBar} from './convoBar'
-import {dropPlace, holdPlace, placeScrolled, takePlace} from './holdPlace'
+import {dropPlace, holdPlace, placeHand, placeScrolled, takePlace} from './holdPlace'
 import {linesRoom} from './linesRoom'
 import {MessageActions, MessageMenu} from './MessageActions'
 import {QuoteSelection} from './QuoteSelection'
@@ -411,14 +411,16 @@ const WORKING = 49
 const OnItsWay = () => <span className="on-its-way" aria-hidden="true" />
 
 /** A button held down (words being marked can drag the conversation up): a hand until it is let go, wherever that is. */
-const heldDown = (end: ReturnType<typeof followEnd>) => {
+const heldDown = (end: ReturnType<typeof followEnd>, box: HTMLElement) => {
   end.touched(Infinity)
+  placeHand(box, Infinity)
   const stop = new AbortController()
   const up = (e: Event) => {
     // The window's own blur, not that of what had the focus: the press itself takes it from the message box.
     if (e.type === 'blur' && e.target !== window) return
     stop.abort()
     end.touched()
+    placeHand(box)
   }
   for (const what of ['pointerup', 'pointercancel', 'dragend', 'blur']) window.addEventListener(what, up, {signal: stop.signal, capture: true})
 }
@@ -823,6 +825,7 @@ export function Transcript({bot, startedAt, bubbles, working, awaited, error, ad
   return (
     <>
     <div className="transcript" role="log" aria-label="Conversation transcript" aria-description={live ? 'Tab goes to one message. Alt with Up or Down, Option on a Mac, goes to the others.' : undefined} tabIndex={0} data-transcript="" data-bot-id={of?.botId} data-host-id={of?.hostId} ref={box} onKeyDown={(e) => {
+      placeHand(e.currentTarget)
       // Tab can go to something above: a hand, but not one that stops a jump.
       if (goesUp(e) || e.key === 'Tab') end.touched()
       if (goesUp(e)) halt(e.currentTarget), buildAll()
@@ -830,8 +833,9 @@ export function Transcript({bot, startedAt, bubbles, working, awaited, error, ad
       // Only on the conversation or a message: in a control or a box of its own the key has work of its own.
       if (end.goesOn(e) && (e.target === e.currentTarget || (e.target as Element).matches('[data-key], .turn'))) e.preventDefault()
     }} onPointerDown={(e) => {
-      if (e.pointerType !== 'touch') heldDown(end)
+      if (e.pointerType !== 'touch') heldDown(end, e.currentTarget)
     }} onWheel={(e) => {
+      placeHand(e.currentTarget)
       if (e.deltaY >= 0 || !scrollsUpItself(e.target as Element, e.currentTarget)) {
         if (e.deltaY < 0) end.touched()
         if (end.wheel(e.deltaY)) halt(e.currentTarget)
@@ -839,9 +843,11 @@ export function Transcript({bot, startedAt, bubbles, working, awaited, error, ad
       restore.current = null
       m.placed = true
     }} onTouchMove={(e) => {
+      placeHand(e.currentTarget)
       end.touched()
       if (end.fingerMoved(e.targetTouches[0].clientY)) halt(e.currentTarget)
     }} onTouchStart={(e) => {
+      placeHand(e.currentTarget)
       end.touched()
       end.fingerDown(e.targetTouches[0].clientY)
       restore.current = null

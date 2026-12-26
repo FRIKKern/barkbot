@@ -5,15 +5,20 @@
 // guessed far up, a late picture) is the browser's own to hold, and is not touched.
 // The letter and where it stood are kept until the person scrolls, and each new width is reckoned from them. So nothing adds up over
 // the frames of the panel's motion, and a panel opened and closed again gives back the very place.
+// A person's own hand wins over all this: what a wheel, a finger, a key or the scroll bar moves is taken off first, also in a frame where the
+// lines have just broken anew (`placeHand`, `placeScrolled`).
 // Held by scripts/lib/place-held.mjs, with Chrome's own anchoring switched off, and on.
+import {HAND} from '../chat/scroll-end'
 import {HEAD} from './oneMessage'
 import {isCentering} from './reveal'
 
 /** `text` and `i`: the letter; none in a row with no words (a picture, a card). `part`: how far down in its row, 0 to 1. `y`: how far under the box's top. */
 type Spot = {row: Element; text: Text | null; i: number; part: number; y: number}
-/** `shape`: what the lines break by. `stood`: the scroll as we last knew it. */
-type Place = {spot: Spot; shape: string; stood: number}
+/** `shape`: what the lines break by. `stood`: the scroll as we last knew it. `began`: where the letter's paragraph then began (`beginsAt`). */
+type Place = {spot: Spot; shape: string; stood: number; began: number | null}
 const places = new WeakMap<HTMLElement, Place>()
+/** Until when a hand counts on each conversation. */
+const hands = new WeakMap<HTMLElement, number>()
 
 const byBrowser = (box: HTMLElement) => getComputedStyle(box).getPropertyValue('overflow-anchor') === 'auto'
 const shapeOf = (box: HTMLElement) => `${box.firstElementChild?.getBoundingClientRect().width} ${getComputedStyle(box).getPropertyValue('--text')}`
@@ -79,10 +84,30 @@ function standsAt(box: HTMLElement, {row, text, i, part}: Spot): number | null {
   return r.top + part * r.height - top
 }
 
+/** How far under the box's top the letter's own run of words begins, or its row where that has none; null when it is gone. */
+function beginsAt(box: HTMLElement, {row, text}: Spot): number | null {
+  if (!row.isConnected || (text && !text.isConnected)) return null
+  return (text ? letterTop(text, 0) : row.getBoundingClientRect().top) - box.getBoundingClientRect().top
+}
+
+/** A hand that can move the conversation, either way: a wheel, a finger, a key, a pressed button (`ms` Infinity while it is held). */
+export const placeHand = (box: HTMLElement, ms = HAND): void => void hands.set(box, performance.now() + ms)
+
+/** How far a hand has taken them since the place was last known, where the browser holds the place itself: 0 with no hand, null where
+ *  nothing says. The scroll does not say it: the browser's own step is in it. But the browser holds the start of the paragraph, so that
+ *  moves by the hand alone. With no hand it can move too, where the browser holds by a paragraph over it: so a hand is asked for first. */
+function handWent(box: HTMLElement, place: Place): number | null {
+  if (performance.now() > (hands.get(box) ?? 0)) return 0
+  const begins = beginsAt(box, place.spot)
+  if (begins === null || place.began === null) return null
+  const went = place.began - begins
+  return Math.abs(went) < 1 ? 0 : went
+}
+
 /** Here is where they read. */
 export function takePlace(box: HTMLElement): void {
   const spot = box.clientHeight ? spotIn(box) : null
-  if (spot) places.set(box, {spot, shape: shapeOf(box), stood: box.scrollTop})
+  if (spot) places.set(box, {spot, shape: shapeOf(box), stood: box.scrollTop, began: beginsAt(box, spot)})
   else places.delete(box)
 }
 
@@ -103,25 +128,32 @@ export function holdPlace(box: HTMLElement): void {
   if (Math.abs(by) >= 0.5) box.scrollTop += by
   place.shape = shape
   place.stood = box.scrollTop
+  place.began = beginsAt(box, place.spot)
 }
 
 /** The browser's word of a scroll. Our own step changes nothing. A person's own gives a new place; while the panel moves that word can
  *  come with the lines already broken anew, so their step is first taken off what is held. A conversation that got shorter is moved up
- *  to its end by the browser: that is nobody's step. Nor can one be told from the browser's own where it holds a place itself: there, with
- *  the lines broken anew, the letter goes back to where it stood. */
+ *  to its end by the browser: that is nobody's step. Where the browser holds a place itself its own step is in the scroll too: there a
+ *  person's is told by their hand (`handWent`), and with no hand the letter goes back to where it stood. */
 export function placeScrolled(box: HTMLElement): void {
   if (!box.clientHeight) return
   const place = places.get(box)
   if (place) {
-    const went = box.scrollTop - place.stood
+    const moved = box.scrollTop - place.stood
     if (place.shape === shapeOf(box)) {
-      if (Math.abs(went) < 1) return
+      if (Math.abs(moved) < 1) return
     } else {
-      const nobodys = byBrowser(box) || (went < 0 && box.scrollTop >= box.scrollHeight - box.clientHeight - 1)
-      if (!nobodys) place.spot.y -= went
-      holdPlace(box)
-      if (nobodys || Math.abs(went) < 1) return
+      const shorter = moved < 0 && box.scrollTop >= box.scrollHeight - box.clientHeight - 1
+      const went = byBrowser(box) ? handWent(box, place) : shorter ? 0 : moved
+      if (went !== null) {
+        place.spot.y -= went
+        holdPlace(box)
+        if (Math.abs(went) < 1) return
+      }
     }
+    // A finger's or a trackpad's swing goes on with no word of a hand: each step of it keeps the hand that began it.
+    const until = hands.get(box) ?? 0, now = performance.now()
+    if (now <= until) hands.set(box, Math.max(until, now + HAND))
   }
   takePlace(box)
 }

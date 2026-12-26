@@ -72,9 +72,11 @@ export function withLeft(all: Bubble[], seq: number, turns: LeftTurn[]): Bubble[
   let above = at - 1
   while (above >= 0 && !person(all[above])) above--
   const asked = above < 0 ? '' : flat(all[above].text)
+  // Words with no row that stand over this row's own question are of an earlier turn, also where both questions and both answers say the
+  // same: that turn was stopped, and its words stay where they are.
   const free = (b: Bubble) => {
-    const here = all.find((x) => x.key === b.key)
-    return !here || here === row || !!here.rowless
+    const i = all.findIndex((x) => x.key === b.key)
+    return i < 0 || all[i] === row || (!!all[i].rowless && i > above)
   }
   for (const t of turns) {
     if (t.asked !== asked) continue
