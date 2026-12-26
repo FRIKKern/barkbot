@@ -65,7 +65,7 @@
   /* Held sideways that part may be lower than the conversation's own air (76 over it, 52 under) and the message box (60) need: 188. The box then
      went under the keys. The air under the last words gives way first; with a taller box what is too much goes out at the top, under the name. */
   :root[data-keyboard] .convo > .transcript { padding-bottom: clamp(0px, calc(var(--seen) - 136px), 52px); }
-  :root[data-keyboard] .convo:has(> .transcript) { justify-content: flex-end; }
+  :root[data-keyboard] .convo:has(> .transcript) { min-height: 0; justify-content: flex-end; }
   /* The windows with a field: in the middle of that part, 8 from its edges, and what they hold scrolls. */
   :root[data-keyboard] :is(.dialog, .view) { top: calc(var(--seen-from) + var(--seen) / 2); max-height: calc(var(--seen) - 16px); }
   :root[data-keyboard] .switcher { top: calc(var(--seen-from) + 8px); max-height: calc(var(--seen) - 16px); }
