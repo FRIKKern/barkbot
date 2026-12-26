@@ -126,6 +126,8 @@ const going = (botId: string) => filesOf([...outbox.unkept(botId).map((m) => m.o
 /** Whether this other tab's draft has a file of a message on its way from here: that brings the file back itself, so the draft waits till the bot is opened next. One of an open tab that has words is shown without it (`load`). */
 const withGoing = (o: Pick<Own, 'botId' | 'items'>) => { const on = going(o.botId); return o.items.some((i) => on.has(i.id)) }
 const carries = new Map<string, {id: string; text: string}>() // the draft this page wrote last, if nothing stood in it but its messages on their way
+const rowCarries = new Map<string, string>() // the same of this page's own row, by its id: there may be another tab's words in the draft all tabs share
+const late = new Set<string>() // the bots of which a message was done with while their kept draft was read: written once that is in their box (`placed`)
 /** Whether the kept words are only such a message's: written for it (`carries`), or its own draft still, in a store with no room to say more. */
 function theirWords(botId: string, id: unknown): boolean {
   const its = carries.get(botId), text = typeof id !== 'string' ? undefined : goes(id) ? outbox.find(id)!.held.text : its?.id === id ? its.text : undefined
@@ -402,8 +404,9 @@ function mind() {
 async function write(botId: string, lines: Lines, first = false, back?: Out[], over?: string | null): Promise<boolean> {
   // What stands in it is another open tab's, only shown here (`seen`): that tab writes it, and this one only what its own messages have.
   const shown = () => { const its = seen.get(botId); return its && its.id === now.get(botId)?.id ? its : undefined }
-  const ownNow = (d: Draft) => {
+  const ownNow = (d: Draft & {only?: boolean}) => {
     const its = shown(), began = bases.get(botId), kept = own(botId, d, back)
+    if (kept && d.only) rowCarries.set(botId, d.id)
     if (its) seen.set(botId, its), began && bases.set(botId, began)
     return kept
   }
@@ -567,8 +570,18 @@ export function hold(botId: string, d: Draft, lines: Lines): Promise<boolean> {
   if (was) outbox.letGoing(botId, idList(was).filter((id) => !idList(d).includes(id)))
   return kept
 }
-/** The same again, once a message on its way is done with. */
-export const again = (botId: string, lines: Lines) => void (read.has(botId) && write(botId, lines))
+/** The same again, once a message on its way is done with. While the bot is being opened its box may not be written yet. That is done as it is (`placed`), but the bot may be left, or
+ *  the page closed, before that: so what holds nothing but messages that are done with goes at once, or the next tab has them as unsent, to be sent twice. */
+export function again(botId: string, lines: Lines) {
+  if (read.has(botId)) return void write(botId, lines)
+  late.add(botId)
+  if (outbox.unkept(botId).length) return // another one still has its words there
+  const page = outbox.thisPage(), row = rowOf(botId, page), its = carries.get(botId)
+  if (row && row.id === rowCarries.get(botId)) remove(row)
+  // Not if another tab has written there since.
+  if (its && keptId(botId)?.id === its.id && readWords(botId) === its.text && keepWords(botId, '')) shares.set(botId, ''), backTo(botId, null), carries.delete(botId)
+  tellOwed()
+}
 /** This message is not this page's to keep any more: another tab has it, or it went. */
 export function letGo(id: string) {
   for (const [botId, d] of now) if (d.id === id) {
@@ -844,5 +857,5 @@ export function placed(botId: string, lines: Lines) {
   read.add(botId)
   const d = now.get(botId)
   boxIs(botId, !d || !has(d), true)
-  if (d && d !== found.get(botId)) void write(botId, lines)
+  if (late.delete(botId) || (d && d !== found.get(botId))) void write(botId, lines)
 }
