@@ -31,8 +31,11 @@ export async function narrowLines({ check, precondition, ev, open, base, page, k
     const box = document.querySelector('.convo > .composer-wrap .composer').getBoundingClientRect();
     const of = (e) => {
       if (!e) return null;
-      const range = document.createRange(); range.selectNodeContents(e);
-      const rects = [...range.getClientRects()].filter((r) => r.width > 1), mids = [...new Set(rects.map((r) => Math.round(r.top + r.height / 2)))].sort((a, b) => a - b);
+      // What is seen: not the words for a screen reader alone, which stand in one long row clipped to a point.
+      const heard = e.querySelector(':scope > .sr-only'), range = document.createRange(); range.selectNodeContents(e);
+      const parts = heard ? [range.cloneRange(), range.cloneRange()] : [range];
+      if (heard) { parts[0].setEndBefore(heard); parts[1].setStartAfter(heard); }
+      const rects = parts.flatMap((r) => [...r.getClientRects()]).filter((r) => r.width > 1), mids = [...new Set(rects.map((r) => Math.round(r.top + r.height / 2)))].sort((a, b) => a - b);
       return { lines: mids.length, apart: mids.slice(1).map((m, i) => m - mids[i]), above: Math.round(box.top - mids.at(-1)), top: Math.round(Math.min(...rects.map((r) => r.top))), bottom: Math.round(Math.max(...rects.map((r) => r.bottom))), left: Math.round(Math.min(...rects.map((r) => r.left))), right: Math.round(Math.max(...rects.map((r) => r.right))) };
     };
     return { red: of(document.querySelector('.convo > .composer-wrap .picture-refused')), undo: of(document.querySelector('.convo > .composer-wrap .composer-undo [role=status]')), window: innerWidth, takes: ['.picture-refused', '.composer-undo [role=status]'].map((q) => document.querySelector(`.convo > .composer-wrap ${q}`)?.getBoundingClientRect()).filter(Boolean).map((r) => !!document.elementFromPoint(r.x + 12, r.y + 12)?.closest('.composer-lines')) };

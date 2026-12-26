@@ -19,7 +19,7 @@ import {firstUnseen, heardLive, markSeen, markSeenAt, seenAt, seenSeq} from '../
 import {once, remember, statusLine, type Memory} from '../chat/status-line'
 import {cancelCentering, onMatch, onReveal, showRow} from './reveal'
 import {toBox} from './toFind'
-import {bringIn, bringInDrawn, oneMessage, standOnNewest} from './oneMessage'
+import {bringIn, bringInDrawn, markTillLeft, oneMessage, standOnNewest} from './oneMessage'
 import {useLocalDay} from './useLocalDay'
 import {WorkFace} from './parts'
 
@@ -689,8 +689,7 @@ export function Transcript({bot, startedAt, bubbles, working, awaited, error, ad
     row.focus({preventScroll: true})
     // Chrome does not take a key held with Alt as the keyboard's (:focus-visible stays off after a press of the
     // mouse), so the row says itself that a key reached it, until the focus leaves it (transcript.css).
-    row.dataset.reached = ''
-    row.addEventListener('blur', () => delete row.dataset.reached, {once: true})
+    markTillLeft(row, 'reached')
     bringIn(el, row)
     bringInDrawn(el, row)
   }

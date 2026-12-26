@@ -40,6 +40,8 @@
 .convo:has(> .find-bar) > .jump-dock + .composer-wrap > .composer-lines { --fade: 4px; }
 .convo > .transcript:has(:focus-visible, [data-reached], [data-landed]) ~ .jump-dock + .composer-wrap > .composer-lines { --fade: 4px; --foot: 0px; }
 @media (forced-colors: active) { .convo > .composer-wrap > .composer-lines:has(> :not(:empty))::before { top: 0; background: Canvas; } }
+/* What the pointer is on while that colour hides it (underLines.ts): no hand, whatever it is, and no menu for it from a long press on an iPhone. */
+[data-under] { cursor: default !important; -webkit-touch-callout: none; }
 .convo > .composer-wrap .composer-refused { border-radius: 9px; background: var(--bg); --ground: var(--bg); }
 /* Why Enter sent nothing while the bot works: no fault, so in the page's own quiet ink. On a ground of its own: what the bot
    is doing is drawn just there. It always stands there, empty, and takes no room then. */

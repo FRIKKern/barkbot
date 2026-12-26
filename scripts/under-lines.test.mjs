@@ -12,7 +12,7 @@ const read = (name) => readFileSync(new URL(`../app/src/${name}`, import.meta.ur
 /** A page 390 wide: the lines from 500 to 560, the box at 608. `ground`: what the browser says of the colour behind them. */
 function page(t, ground = { content: '""', top: '-20px', bottom: '-48px', left: '-28px', right: '-28px' }) {
   const was = { Element: globalThis.Element, getComputedStyle: globalThis.getComputedStyle, MouseEvent: globalThis.MouseEvent };
-  class El extends EventTarget { constructor(inside) { super(); this.inside = inside; } closest(q) { return q === '.transcript' ? (this.inside ?? null) : null; } }
+  class El extends EventTarget { constructor(inside) { super(); this.inside = inside; } closest(q) { return q === '.transcript' ? (this.inside ?? null) : null; } under = false; setAttribute(name) { assert.equal(name, 'data-under'); this.under = true; } removeAttribute(name) { assert.equal(name, 'data-under'); this.under = false; } }
   class Mouse extends Event { constructor(type, { detail = 1, clientX = 0, clientY = 0, ...init } = {}) { super(type, { cancelable: true, ...init }); Object.assign(this, { clientX, clientY }); Object.defineProperty(this, 'detail', { value: detail }); } }
   const lines = { getBoundingClientRect: () => ({ top: 500, bottom: 560, left: 28, right: 362 }) };
   Object.assign(globalThis, { Element: El, MouseEvent: Mouse, getComputedStyle: (el, part) => (assert.deepEqual([el, part], [lines, '::before']), ground) });
@@ -33,7 +33,9 @@ function page(t, ground = { content: '""', top: '-20px', bottom: '-48px', left: 
     }
     return said;
   };
-  return { lines, convo, box, link, jump, press };
+  /** Any events, one after the other at one place: whether the browser goes on to do what is its own at each. */
+  const says = (on, x, y, types) => types.map((type) => { const e = new Mouse(type, { clientX: x, clientY: y }); Object.defineProperty(e, 'target', { value: on }); convo.dispatchEvent(e); return !e.defaultPrevented; });
+  return { lines, convo, box, link, jump, press, says };
 }
 
 test('under the lines, beside them and in the 48 below them the conversation is hidden; over them, in the soft edge, and with no line it is not', (t) => {
@@ -68,7 +70,32 @@ test('a key on a link there, and a screen reader, press it as before; so does a 
 test('the scroll bar under the lines still takes a press', (t) => { const { convo, box, press } = page(t); pressGuard(convo); assert.deepEqual(press(box, 388, 530), [true, true]); });
 test('only the page\'s own message box stops presses, not the picture viewer\'s, and it never stops the wheel', () => {
   assert.match(read('components/Composer.tsx'), /const convo = wordsOnly \? null : wrap\.current\?\.closest<HTMLElement>\('main\.convo'\)\s+return convo \? pressGuard\(convo\) : undefined/);
-  assert.deepEqual([...read('components/underLines.ts').matchAll(/addEventListener\('(\w+)'/g)].map((m) => m[1]), ['mousedown', 'click', 'auxclick']);
+  assert.deepEqual([...read('components/underLines.ts').matchAll(/addEventListener\('(\w+)'/g)].map((m) => m[1]), ['mousedown', 'click', 'auxclick', 'pointerdown', 'keydown', 'contextmenu', 'mousemove', 'mouseover']);
+});
+test('a right click or a long press on what the lines hide opens no menu, whichever way the browser orders them; in sight, by a key and in the message box it does', (t) => {
+  const { convo, link, jump, says } = page(t), off = pressGuard(convo);
+  assert.deepEqual(says(link, 60, 530, ['pointerdown', 'mousedown', 'contextmenu']).at(-1), false, 'a right click on a Mac and on Linux');
+  assert.deepEqual(says(link, 60, 530, ['pointerdown', 'mousedown', 'auxclick', 'contextmenu']).at(-1), false, 'and on Windows, where the menu comes last');
+  assert.deepEqual(says(link, 60, 600, ['pointerdown', 'contextmenu']), [true, false], 'a finger: its touch is not stopped, only the menu');
+  assert.deepEqual(says(link, 60, 400, ['pointerdown', 'mousedown', 'contextmenu']), [true, true, true], 'a link in sight');
+  assert.deepEqual(says(jump, 195, 620, ['pointerdown', 'mousedown', 'contextmenu']), [true, true, true], 'what is not in the conversation');
+  says(link, 60, 530, ['pointerdown', 'mousedown', 'click']);
+  assert.deepEqual(says(link, 60, 530, ['contextmenu']), [true], "a screen reader's, after a press there");
+  says(link, 60, 530, ['pointerdown']);
+  assert.deepEqual(says(link, 60, 530, ['keydown', 'contextmenu']), [true, true], "the keyboard's");
+  off(); assert.deepEqual(says(link, 60, 530, ['pointerdown', 'mousedown', 'contextmenu']), [true, true, true], 'control: without it the menu opens');
+});
+test('what the pointer is on wears the plain arrow while the lines hide it, and only then', (t) => {
+  const { convo, box, link, jump, says } = page(t), off = pressGuard(convo), after = (...a) => { says(...a); return link.under; };
+  assert.equal(after(link, 60, 400, ['mousemove']), false, 'in sight');
+  assert.equal(after(link, 60, 530, ['mousemove']), true, 'under the red line');
+  assert.equal(after(link, 60, 480, ['mousemove']), false, 'up again, on the same link');
+  assert.equal(after(link, 60, 600, ['mouseover']), true, 'a scroll brought it there: no move of the pointer');
+  assert.equal(after(jump, 195, 584, ['mouseover']), false);
+  assert.equal(jump.under, false, 'Jump to latest keeps its hand');
+  assert.equal(after(link, 60, 530, ['mousemove']) && after(box, 60, 530, ['mouseover']), false);
+  says(link, 60, 530, ['mousemove']); off(); assert.equal(link.under, false, 'nothing is left behind');
+  assert.match(read('styles/composer.css'), /^\[data-under\] \{ cursor: default !important;/m);
 });
 
 test('a name with room is as it is; a longer one is as long as there is room for, ends in three dots, and is never cut in the middle of an emoji', () => {
@@ -83,18 +110,50 @@ test('"Removed <name>" takes two rows at most, and one in a low window', (t) => 
   assert.deepEqual([800, 500, 499, 300].map(rowsFor), [2, 2, 1, 1]);
   const css = globalThis.getComputedStyle; globalThis.getComputedStyle = () => ({ paddingTop: '5px', paddingBottom: '5px', lineHeight: '18px' }); t.after(() => { globalThis.getComputedStyle = css; });
   // Forty letters to a row, eight of them "Removed " and five Undo's.
-  const el = { textContent: '' }, row = { getBoundingClientRect: () => ({ height: 10 + 18 * Math.ceil((el.textContent.length + 13) / 40) }) }, name = 'n'.repeat(200);
-  putName(el, row, name, 2); assert.equal(el.textContent, `${'n'.repeat(66)}…`);
-  putName(el, row, name, 1); assert.equal(el.textContent, `${'n'.repeat(26)}…`);
-  putName(el, row, 'the lake.png', 1); assert.equal(el.textContent, 'the lake.png');
+  const { el, heard } = nameIn(), row = { getBoundingClientRect: () => ({ top: 0, height: 10 + 18 * Math.ceil((el.textContent.length + 13) / 40) }) }, name = 'n'.repeat(200);
+  putName(el, row, name, 2, heard); assert.equal(el.textContent, `${'n'.repeat(66)}…`);
+  putName(el, row, name, 1, heard); assert.equal(el.textContent, `${'n'.repeat(26)}…`);
+  putName(el, row, 'the lake.png', 1, heard); assert.equal(el.textContent, 'the lake.png');
+});
+/** The name in its line, on the row `at()` says it begins on (18 high, 5 down), and the words beside it for a screen reader alone. */
+function nameIn(at = () => 0) {
+  const attributes = {}, written = [];
+  const el = { textContent: '', style: { wordBreak: '' }, attributes, setAttribute: (k, v) => { attributes[k] = v; }, removeAttribute: (k) => { delete attributes[k]; }, getClientRects: () => [{ width: 0, top: 6, bottom: 22 }, { width: 80, top: 6 + 18 * at(el), bottom: 22 + 18 * at(el) }] };
+  return { el, written, heard: { get textContent() { return written.at(-1) ?? ''; }, set textContent(words) { written.push(words); } } };
+}
+test('a name whose first word has no room beside "Removed" breaks anywhere, so that it begins there; any other breaks as before', (t) => {
+  const css = globalThis.getComputedStyle; globalThis.getComputedStyle = () => ({ paddingTop: '5px', paddingBottom: '5px', lineHeight: '18px' }); t.after(() => { globalThis.getComputedStyle = css; });
+  const row = { getBoundingClientRect: () => ({ top: 0, height: 46 }) };
+  const { el, heard } = nameIn(() => (el.textContent.startsWith('Walk_') && el.style.wordBreak !== 'break-all' ? 1 : 0));
+  putName(el, row, 'Walk_by_the_lake_in_the_morning.png', 2, heard); assert.equal(el.style.wordBreak, 'break-all');
+  putName(el, row, 'a walk by the lake.png', 2, heard); assert.equal(el.style.wordBreak, '', 'and not the next one');
+});
+test('a screen reader hears the whole of a name that is cut, once, and not the dots; one that is whole it reads as it stands', (t) => {
+  const css = globalThis.getComputedStyle; globalThis.getComputedStyle = () => ({ paddingTop: '5px', paddingBottom: '5px', lineHeight: '18px' }); t.after(() => { globalThis.getComputedStyle = css; });
+  const { el, heard, written } = nameIn(), row = { getBoundingClientRect: () => ({ top: 0, height: el.textContent.length > 20 ? 64 : 46 }) }, name = 'the harbour and the old library.png';
+  putName(el, row, name, 2, heard);
+  assert.ok(el.textContent.endsWith('…')); assert.deepEqual([el.attributes['aria-hidden'], heard.textContent], ['true', name]);
+  putName(el, row, name, 2, heard); assert.deepEqual(written, [name], 'not said again when the window has another size');
+  putName(el, row, 'the lake.png', 2, heard); assert.deepEqual([el.textContent, 'aria-hidden' in el.attributes, heard.textContent], ['the lake.png', false, '']);
+  assert.match(read('components/Composer.tsx'), /<span ref=\{goneName\}>[^\n]*<\/span><span ref=\{goneWhole\} className="sr-only" \/>/, 'beside it, in the same line that is said');
 });
 
-test('a message Find or Show in conversation brings the focus to says so till the focus leaves it; one with no focus says nothing', async (t) => {
-  const was = { Element: globalThis.Element, HTMLElement: globalThis.HTMLElement, document: globalThis.document };
+test('a message Find, Show in conversation or Alt+Up brings the focus to says so till the focus leaves it, also while the whole window is away; one with no focus says nothing', async (t) => {
+  const was = { Element: globalThis.Element, HTMLElement: globalThis.HTMLElement, document: globalThis.document, window: globalThis.window };
   class El extends EventTarget { dataset = { key: 'k' }; closest(q) { return q === '.turn' ? this : null; } }
-  Object.assign(globalThis, { Element: El, HTMLElement: El, document: { activeElement: null } }); t.after(() => Object.assign(globalThis, was));
-  const { standOn } = await import('../app/src/components/oneMessage.ts'), row = new El();
+  Object.assign(globalThis, { Element: El, HTMLElement: El, document: { activeElement: null }, window: new EventTarget() }); t.after(() => Object.assign(globalThis, was));
+  const { markTillLeft, standOn } = await import('../app/src/components/oneMessage.ts'), row = new El(), blur = () => row.dispatchEvent(new Event('blur')), back = () => window.dispatchEvent(new Event('focus'));
+  // As a browser does it: the page's active element is another one, or none, by the time a row hears that the focus went elsewhere in the page.
+  // When the window goes it is still the row.
+  const elsewhere = () => { document.activeElement = null; blur(); };
   standOn(row); assert.equal('landed' in row.dataset, false);
-  document.activeElement = row; standOn(row); assert.equal(row.dataset.landed, '');
-  row.dispatchEvent(new Event('blur')); assert.equal('landed' in row.dataset, false);
+  for (const [mark, bring] of [['landed', () => standOn(row)], ['reached', () => markTillLeft(row, 'reached')]]) {
+    document.activeElement = row; bring(); assert.equal(row.dataset[mark], '');
+    elsewhere(); assert.equal(mark in row.dataset, false, 'the focus went elsewhere in the page');
+    document.activeElement = row; bring(); blur(); assert.equal(row.dataset[mark], '', 'the window is away');
+    back(); assert.equal(row.dataset[mark], '', 'and back');
+    elsewhere(); assert.equal(mark in row.dataset, false, 'a press elsewhere after that');
+    document.activeElement = row; bring(); blur(); document.activeElement = null; back(); assert.equal(mark in row.dataset, false, 'the focus was moved while the window was away');
+  }
+  assert.match(read('components/Transcript.tsx'), /row\.focus\(\{preventScroll: true\}\)[^{}]*markTillLeft\(row, 'reached'\)/, 'Alt+Up and Alt+Down');
 });

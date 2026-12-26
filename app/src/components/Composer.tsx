@@ -419,14 +419,15 @@ export function Composer({placeholder, onSend, disabled, waits, wordsOnly, unkep
   }, [removed])
   // Its name is cut to the room there is (shortName.ts), again when the conversation or the window has another size.
   const goneName = useRef<HTMLSpanElement>(null)
+  const goneWhole = useRef<HTMLSpanElement>(null) // the whole of a name that is cut, for a screen reader alone
   useLayoutEffect(() => {
-    const el = goneName.current, row = el?.closest<HTMLElement>('.composer-undo'), its = wrap.current
-    if (!removed || !el || !row || !its) return
+    const el = goneName.current, heard = goneWhole.current, row = el?.closest<HTMLElement>('.composer-undo'), its = wrap.current
+    if (!removed || !el || !heard || !row || !its) return
     const name = 'picture' in removed ? removed.picture.name : removed.file.name
     let last = ''
     const fit = () => {
       const rows = rowsFor(window.innerHeight), now = `${its.clientWidth} ${rows}`
-      if (now !== last) putName(el, row, name, rows) // not written again as it is: a screen reader would say it again
+      if (now !== last) putName(el, row, name, rows, heard) // not written again as it is: a screen reader would say it again
       last = now
     }
     fit()
@@ -1222,7 +1223,7 @@ export function Composer({placeholder, onSend, disabled, waits, wordsOnly, unkep
             // Its own place in the column, so the line above reads as it did.
             <div className="composer-undo">
               <span role="status">
-                Removed <span ref={goneName}>{'picture' in removed ? removed.picture.name : removed.file.name}</span>{' '}
+                Removed <span ref={goneName}>{'picture' in removed ? removed.picture.name : removed.file.name}</span><span ref={goneWhole} className="sr-only" />{' '}
                 <button type="button" onMouseDown={(e) => e.preventDefault()} onClick={undoRemove}>Undo</button>
               </span>
             </div>
