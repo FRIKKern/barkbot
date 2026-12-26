@@ -194,7 +194,7 @@ test('the transcript keeps this nowhere else', () => {
   assert.match(src, /stepRows\(e\)\n.*\n      if \(end\.goesOn\(e\) && \(e\.target === e\.currentTarget \|\| .*\.matches\('\[data-key\], \.turn'\)\)\) e\.preventDefault\(\)/);
   assert.match(src, /if \(end\.wheel\(e\.deltaY\)\) halt\(/);
   assert.match(src, /if \(end\.fingerMoved\(e\.targetTouches\[0\]\.clientY\)\) halt\(/);
-  assert.match(src, /onTouchStart=\{\(e\) => \{\s+end\.touched\(\)\s+end\.fingerDown\(e\.targetTouches\[0\]\.clientY\)/);
+  assert.match(src, /onTouchStart=\{\(e\) => \{\s+placeHand\(e\.currentTarget\)\s+end\.touched\(\)\s+end\.fingerDown\(e\.targetTouches\[0\]\.clientY\)/);
   assert.match(src, /if \(jumping\) halt\(el\)\s+else if \(moved\) setAtEnd\(end\.settle\(el, below\)\)/); // Find
   assert.match(src, /\n    halt\(el\)\n    restore\.current = null\n    const row = rows\[to\]/); // Alt with an arrow
   assert.equal(src.match(/\bhalt\(/g).length, 5); // three hands, a step to a message and Find: so a finger that only comes down does not

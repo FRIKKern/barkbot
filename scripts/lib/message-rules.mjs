@@ -65,7 +65,10 @@ export const OTHER_RULES = Object.freeze({
   'file-numbers': 'the names on file cards',
   'tile-names': 'the names of picture tiles',
   'long-draft': "the message box's height",
+  'phone-height': "where the message box stands on a phone, and over an iPhone's keyboard",
   'panel-bottom': 'where the conversation stands',
+  'scroll-kept': 'where a conversation, its panel and a long draft stand when you come back',
+  'back-mid-turn': 'what the bot had said when you left it in the middle of its work',
   'line-hides': 'what the lines over the message box hide',
   'narrow-lines': 'where long lines stand in a narrow window',
   // Which key or button sends, and what else a key does.

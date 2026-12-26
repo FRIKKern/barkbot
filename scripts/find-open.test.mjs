@@ -18,7 +18,7 @@ globalThis.Element ??= class {};
 class El extends globalThis.Element { constructor(more) { super(); Object.assign(this, more); } get ownerDocument() { return document; } closest() { return null; } contains(x) { return x === this; } matches() { return false; } focus() { document.activeElement = this; } }
 Object.setPrototypeOf(El.prototype, globalThis.HTMLElement.prototype); Object.setPrototypeOf(globalThis.HTMLElement.prototype, globalThis.Element.prototype);
 
-/** One of the page's components, with all it imports stood in for but Find's way back and the transcript's end. */
+/** One of the page's components, with all it imports stood in for but Find's way back, the transcript's end and which of its rows are drawn. */
 async function mount(t, name, given = {}) {
   globalThis.__given = (n) => (n in given ? given[n] : /^[A-Z][a-z]/.test(n) ? Object.assign(() => null, { Provider: 'provider' }) : nothing);
   const file = new URL(`src/components/${name}.tsx`, app).href;
@@ -30,7 +30,7 @@ async function mount(t, name, given = {}) {
       if (from === 'react') return next(REACTS, context);
       if (from === 'react/jsx-runtime') return next(asData('export const jsx = (type, props, key) => ({type, props, key}); export const jsxs = jsx; export const Fragment = "fragment"'), context);
       if (!context.parentURL?.startsWith(file)) return next(from, context);
-      if (/\/(toFind|scroll-end|status-line)$/.test(from)) return next(`${from}.ts`, context);
+      if (/\/(toFind|scroll-end|status-line|rowsFirst)$/.test(from)) return next(`${from}.ts`, context);
       return next(asData((asks.get(from) ?? []).map((n) => `export const ${n} = globalThis.__given('${n}')`).join('\n') + `\n// ${file} ${Math.random()}`), context);
     },
     load: (url, context, next) => (url.startsWith(file) ? { format: 'module', shortCircuit: true, source: code } : next(url, context)),

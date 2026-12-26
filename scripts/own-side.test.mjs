@@ -14,7 +14,7 @@ const asData = (js) => 'data:text/javascript,' + encodeURIComponent(js);
 const REACTS = asData((/\bFragment\b/.test(REACT) ? REACT : `${REACT}\nexport const Fragment = 'fragment', createElement = (type, props) => ({type, props})`) + (/\buseId\b/.test(REACT) ? '' : `\nexport const useId = () => 'id'`));
 const nothing = new Proxy(function () {}, { get: (_, k) => (k === Symbol.toPrimitive ? () => '' : k === 'then' ? undefined : nothing), apply: () => undefined });
 
-/** Transcript.tsx with all it imports stood in for, but what reads the reply's blocks. */
+/** Transcript.tsx with all it imports stood in for, but what reads the reply's blocks and what says which rows are drawn. */
 async function transcript(t) {
   globalThis.HTMLElement ??= class {};
   globalThis.Element ??= class {};
@@ -36,7 +36,7 @@ async function transcript(t) {
       if (from === 'react') return next(REACTS, context);
       if (from === 'react/jsx-runtime') return next(asData('export const jsx = (type, props, key) => ({type, props, key}); export const jsxs = jsx; export const Fragment = "fragment"'), context);
       if (!context.parentURL?.startsWith(file)) return next(from, context);
-      if (/\/(blocks|toFind|scroll-end|status-line)$/.test(from)) return next(`${from}.ts`, context);
+      if (/\/(blocks|toFind|scroll-end|status-line|rowsFirst)$/.test(from)) return next(`${from}.ts`, context);
       return next(asData((asks.get(from) ?? []).map((n) => `export const ${n} = globalThis.__given('${n}')`).join('\n') + `\n// ${file} ${Math.random()}`), context);
     },
     load: (url, context, next) => (url.startsWith(file) ? { format: 'module', shortCircuit: true, source: code } : next(url, context)),
