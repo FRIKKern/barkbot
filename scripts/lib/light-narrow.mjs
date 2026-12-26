@@ -5,8 +5,10 @@
 //   lines     the red line, the quiet line and "Removed <name>" with its Undo, over one of your messages
 //   find      Find open with a match      menu  the message box's + menu      bots  the list of bots
 //   panel     the right panel             bot-page  a bot's own page          settings  Settings > General
+//   find-empty  Find's bar before a word is written (measured, not pictured)
 //   account   the menu on your picture (measured, not pictured: it is on the way to Settings)
 // On each it fails on
+//   past      a control of a Settings card nearer than 8 to the card's side, or out over it
 //   cut       words cut off by the box they stand in, or outside the window, where no scrolling brings them back
 //   sideways  the page, or anything on the screen that scrolls, moving sideways
 //   over      two controls over each other
@@ -23,15 +25,17 @@ import { decode } from './pixels.mjs';
 
 export const ALLOWED = [
   { fault: 'cut', sel: ".bot-pill [role='heading'], .preview-name", why: 'a name too long for its room ends in three dots, in both themes (convo.css .bot-pill, base.css .preview-name)' },
+  { fault: 'cut', sel: '.file-base', why: 'a file\'s name too long for its card ends in three dots, and its kind stands whole after them ("garden n….txt"), in both themes (cards.css .file-base, .file-ext)' },
   { fault: 'sideways', sel: 'pre, .table-box', why: 'wide code and a wide table scroll in their own box, so the conversation does not (transcript.css)' },
   { fault: 'faint', sel: ":disabled, [aria-disabled='true']", why: 'a control that is off may be faint (WCAG 1.4.3; overlays.css .pill.primary:disabled, convo.css .find-step:disabled)' },
   { fault: 'over', sel: '.rail-edge', why: 'the pill that tells of news further down lies over the list it is about (rail.css)' },
+  { fault: 'over', pair: ['.attach-pic-open', '.attach-pic-remove'], why: 'the cross stands in the corner of the waiting picture it takes out, as in the real app (composer.css .attach-pic-remove, oracle 1.0.3); no other pair' },
 ];
 
 const COMBOS = [['light', 1280], ['light', 700], ['light', 390], ['light', 320], ['dark', 390], ['dark', 320]];
 const HEIGHT = { 1280: 800, 700: 800, 390: 844, 320: 640 };
 /** Which of them are pictured: 45 in all. In the widest windows the list of bots is in every picture; in dark the narrowest shows three. */
-export const pictured = (screen, theme, width) => !['talk-top', 'account', 'bots-wide'].includes(screen) && (
+export const pictured = (screen, theme, width) => !['talk-top', 'find-empty', 'account', 'bots-wide'].includes(screen) && (
   theme === 'light' || (width === 390 ? screen !== 'box' : ['talk', 'lines', 'settings'].includes(screen)));
 
 const lum = (c) => { const [r, g, b] = c.map((v) => { const s = v / 255; return s <= 0.04045 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4; }); return 0.2126 * r + 0.7152 * g + 0.0722 * b; };
@@ -74,13 +78,14 @@ function rows(session) {
 
 /** In the page: every word in sight within `roots` with its ink and place, every control, and the faults that show in the layout alone. */
 function look(roots, allowed) {
-  const out = { width: innerWidth, theme: document.documentElement.getAttribute('data-theme') ?? 'dark', words: [], controls: 0, cut: [], sideways: [], over: [] };
+  const out = { width: innerWidth, theme: document.documentElement.getAttribute('data-theme') ?? 'dark', words: [], controls: 0, cut: [], sideways: [], over: [], past: [] };
   const force = document.createElement('style'); // so that what the pointer goes through is met too
   force.textContent = '*, *::before, *::after { pointer-events: auto !important; }';
   document.head.append(force);
   const ctx = Object.assign(document.createElement('canvas'), { width: 1, height: 1 }).getContext('2d', { willReadFrequently: true }), known = new Map();
   const colour = (c) => { if (!known.has(c)) { ctx.clearRect(0, 0, 1, 1); ctx.fillStyle = 'rgb(0 0 0 / 0)'; ctx.fillStyle = c; ctx.fillRect(0, 0, 1, 1); const d = ctx.getImageData(0, 0, 1, 1).data; known.set(c, [d[0], d[1], d[2], d[3] / 255]); } return known.get(c); };
-  const may = (fault, e) => allowed.some((a) => a.fault === fault && e.closest(a.sel));
+  const may = (fault, e) => allowed.some((a) => a.fault === fault && a.sel && e.closest(a.sel));
+  const pair = (a, b) => allowed.some((x) => x.fault === 'over' && x.pair && ((a.matches(x.pair[0]) && b.matches(x.pair[1])) || (b.matches(x.pair[0]) && a.matches(x.pair[1]))) && a.parentElement === b.parentElement);
   const name = (e) => `${e.tagName.toLowerCase()}${typeof e.className === 'string' && e.className ? `.${e.className.trim().split(/\s+/).join('.')}` : ''}`;
   const label = (e) => `${name(e)} "${(e.getAttribute('aria-label') || e.textContent || e.value || '').trim().slice(0, 40)}"`;
   const forReaders = (e) => { for (let p = e; p; p = p.parentElement) { const s = getComputedStyle(p); if (s.clipPath.startsWith('inset(50%') || (s.overflow !== 'visible' && p.offsetWidth <= 1 && p.offsetHeight <= 1)) return true; } return false; };
@@ -180,12 +185,14 @@ function look(roots, allowed) {
         if (cut && r.width > 1 && r.height > 1 && !may('cut', e)) out.cut.push(`the control ${label(e)}, by ${cut}`);
         if (q) bits.push(q);
       }
+      const card = e.closest('.set-card')?.getBoundingClientRect(), own = e.getBoundingClientRect();
+      if (card && bits.length && (own.right > card.right - 8 || own.left < card.left + 8)) out.past.push(`${label(e)}, ${Math.round(Math.min(card.right - own.right, own.left - card.left))} from the card's side`);
       return bits.length ? [{ e, bits, talk: !!e.closest('.transcript') }] : [];
     });
     out.controls = list.length;
     // The conversation scrolls under the message box, its lines and Jump to latest: those are not over it by mistake.
     for (const [i, a] of list.entries()) for (const b of list.slice(i + 1)) {
-      if (a.talk !== b.talk || a.e.contains(b.e) || b.e.contains(a.e) || may('over', a.e) || may('over', b.e)) continue;
+      if (a.talk !== b.talk || a.e.contains(b.e) || b.e.contains(a.e) || may('over', a.e) || may('over', b.e) || pair(a.e, b.e)) continue;
       if (a.bits.some((p) => b.bits.some((q) => meets(p, q)))) out.over.push(`${label(a.e)} and ${label(b.e)}`);
     }
   } finally { force.remove(); }
@@ -235,7 +242,7 @@ export async function lightNarrow({ check, ev, open, base, until, wait, click, k
       if (worst.is < floor) faint.push(`"${w.text}" in ${w.in}: ${worst.is.toFixed(2)}:1 of ${floor}, on ${worst.ground.join(' ')}`);
     }
     const few = (list) => [...new Set(list)].slice(0, 12);
-    return { theme: got.theme, width: got.width, roots: got.roots, words: read, controls: got.controls, cut: few(got.cut), sideways: few(got.sideways), over: few(got.over), faint: few(faint) };
+    return { theme: got.theme, width: got.width, roots: got.roots, words: read, controls: got.controls, cut: few(got.cut), sideways: few(got.sideways), over: few(got.over), past: few(got.past), faint: few(faint) };
   };
 
   const kept = { rows: stub.rows, fleet: stub.fleet, hosts: stub.hosts, sessions: stub.sessions, prefs: new Map(stub.prefs) };
@@ -254,7 +261,7 @@ export async function lightNarrow({ check, ev, open, base, until, wait, click, k
     const up = await there().catch((e) => String(e)), got = await measure(roots, width, pictured(name, t, width) ? `${name}-${t}-${width}` : null);
     const whole = up === true && got.theme === t && got.width === width && got.words >= need[0] && got.controls >= need[1];
     check(`${t}, ${width} wide, ${name}: it is up, and no words are cut off or faint, nothing moves sideways and no two controls lie over each other`,
-      whole && !got.cut.length && !got.sideways.length && !got.over.length && !got.faint.length, { up, need, ...got });
+      whole && !got.cut.length && !got.sideways.length && !got.over.length && !got.past.length && !got.faint.length, { up, need, ...got });
   };
 
   try {
@@ -303,6 +310,7 @@ export async function lightNarrow({ check, ev, open, base, until, wait, click, k
       await ev(() => document.querySelector('.transcript').focus());
       for (const type of ['rawKeyDown', 'keyUp']) await page.send('Input.dispatchKeyEvent', { type, key: 'f', code: 'KeyF', windowsVirtualKeyCode: 70, modifiers: cmd });
       await comes(() => ev(() => !!document.activeElement?.classList.contains('find-field')));
+      await screen('find-empty', at, ['.find-bar'], () => ev(() => document.querySelector('.find-field')?.value === ''), [1, 2]);
       await page.send('Input.insertText', { text: 'lantern' });
       await comes(() => ev(() => document.querySelector('.find-count')?.textContent === '1 of 1'));
       await screen('find', at, ['main.convo'], () => ev(() => document.querySelector('.find-count')?.textContent === '1 of 1'), [5, 7]);

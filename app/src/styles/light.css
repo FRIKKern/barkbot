@@ -42,7 +42,10 @@
 :root[data-theme='light'] .bubble-text :is(th, td) { border-color: rgb(17 17 17 / 0.16); }
 :root[data-theme='light'] .bubble-text .task-box { border-color: rgb(17 17 17 / 0.4); }
 :root[data-theme='light'] .bubble-text .task-box[data-done] { background: rgb(17 17 17 / 0.16); }
-:root[data-theme='light'] .bubble-text pre { background: rgb(17 17 17 / 0.04); --tok-kw: rgb(102 51 170); --tok-str: rgb(30 110 45); --tok-num: rgb(160 80 0); --tok-com: rgb(17 17 17 / 0.6); }
+:root[data-theme='light'] .bubble-text pre { background: rgb(17 17 17 / 0.04); --tok-kw: rgb(102 51 170); --tok-str: rgb(30 110 45); --tok-num: rgb(145 70 0); --tok-com: rgb(17 17 17 / 0.66); }
+/* A code block has one wash, its box's, as in the dark (transcript.css). The two rules here for pre and code laid theirs over it as well:
+   the ground went to 220, each line had a band of its own, and a number read 4.2:1 and a comment 4.4:1. On 236 both read 5.7:1. WCAG 1.4.3. */
+:root[data-theme='light'] .bubble-text :is(.code-box pre, pre code) { background: none; }
 :root[data-theme='light'] .bubble-text .code-copy { background: rgb(17 17 17 / 0.08); }
 :root[data-theme='light'] .bubble-text code { background: rgb(17 17 17 / 0.04); }
 :root[data-theme='light'] .ask-leave { background: rgb(17 17 17 / 0.04); }
@@ -78,6 +81,9 @@
 :root[data-theme='light'] .attach-file-box { --ground: rgb(250 250 250); background-color: rgb(250 250 250); box-shadow: rgb(17 17 17 / 0.12) 0 0 0 0.5px; }
 /* Prompt's placeholder: 54% reads 3.9:1 on rgb 240, so 64% (5.4:1). WCAG 1.4.3. */
 :root[data-theme='light'] .prompt:empty::before { color: var(--ink-64); }
+
+/* "Search settings" and Find's own word had the browser's grey, 117: 4.3:1 on 246 and 4.0:1 on 240. As the message box's. WCAG 1.4.3. */
+:root[data-theme='light'] :is(.set-search input, .find-field)::placeholder { color: var(--ink-64); opacity: 1; }
 
 /* The square under a message's or a picture's button is all that shows what the pointer is on; at 4% it read 1.1:1 here,
    where nothing is recorded of the real app. 11% reads 1.25:1 on the page and on a picture's pill. */
