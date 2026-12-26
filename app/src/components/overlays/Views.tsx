@@ -55,9 +55,16 @@ export function AvatarEditor({shape, colour, onPick, note}: {shape?: string; col
     onPick(step)
   }
   const pick = (field: LookField, value: string) => set([{field, value}])
+  // The last Undo goes away under the focus: it goes to the picked shape, where opening the editor puts it.
+  const last = useRef(false)
+  useEffect(() => {
+    if (last.current && document.activeElement === document.body) root.current?.querySelector<HTMLElement>('.shape-btn[aria-pressed=true]')?.focus()
+    last.current = false
+  }, [undo.length])
   const back = () => {
     const step = undo.at(-1)
     if (!step) return
+    last.current = undo.length === 1
     setUndo((u) => u.slice(0, -1))
     const back = change(step)
     if (back.length) onPick?.(back)

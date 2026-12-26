@@ -107,7 +107,8 @@ export function Attachments({pictures, arriving = [], files, place, onRemoveArri
             <button className="attach-file-open" aria-label={`Open ${shown[i].name}`} aria-busy={!read || undefined} onMouseDown={(e) => e.preventDefault()} onClick={() => f.data && openWaiting(f.name, f.data)}>
               <PageMark />
               <span className="file-text">
-                <FileName name={shown[i].name} />
+                {/* A gate scene's file has no bytes and is never being read: its name stands as captured. */}
+                <FileName name={shown[i].name} close={!read || f.data !== undefined} />
                 <p className="file-size">{f.size}</p>
               </span>
             </button>

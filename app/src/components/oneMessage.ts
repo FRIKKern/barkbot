@@ -55,6 +55,14 @@ export function bringIn(box: HTMLElement, row: HTMLElement) {
   const by = tall ? (top > from ? (start ? 0 : top - from) : bottom < to ? (end ? 0 : bottom - to) : 0) : top < from ? top - from : bottom > to ? bottom - to : 0
   if (Math.abs(by) >= 1) box.scrollTop += by
 }
+/** A link or a button Tab went to, that lies under the lines over the message box: up above them, though never so far that its top goes
+ *  under the header. The browser takes it only to the conversation's own foot, which lies behind the lines. */
+export function bringOut(box: HTMLElement, control: Element) {
+  const view = box.getBoundingClientRect(), foot = footOf(box, view), at = control.getBoundingClientRect()
+  if (foot >= view.bottom || at.bottom <= foot - FOOT) return
+  const by = Math.min(at.bottom - (foot - FOOT), at.top - (view.top + HEAD))
+  if (by >= 1) box.scrollTop += by
+}
 /** The same once more when the row has been drawn: a row far off has a guessed height until then (transcript.css .far). */
 export function bringInDrawn(box: HTMLElement, row: HTMLElement) {
   requestAnimationFrame(() => {
@@ -75,11 +83,29 @@ function messageOf(node: Node | null): HTMLElement | null {
   return files instanceof HTMLElement && files.matches('.turn-attached[data-key]') && !turn.matches('.turn-ask') ? files : null
 }
 
+/** A mark on the row that has the focus, till the focus leaves it for something else in the page. When the whole window loses the focus the
+ *  row gets a blur too, but is still the page's active element: the mark stays, and is there when the window is back. */
+export function markTillLeft(row: HTMLElement, mark: 'landed' | 'reached') {
+  const left = () => {
+    if (document.activeElement === row) return
+    delete row.dataset[mark]
+    row.removeEventListener('blur', left)
+    window.removeEventListener('focus', left)
+  }
+  row.dataset[mark] = ''
+  row.addEventListener('blur', left)
+  window.addEventListener('focus', left) // the focus may have gone elsewhere while the window was away, with no blur
+}
+
 /** Make the message this node is in the one Tab goes to. */
 export function standOn(node: Node | null) {
   const row = messageOf(node)
   const box = row?.closest('[data-transcript]')
   if (row && box) held.get(box)?.stand(row)
+  // Brought there with the focus (Find, Show in conversation): it stands close over the lines, and says so till the focus leaves it, as
+  // one reached by key does (data-reached). A press of the mouse gives a message the focus too, and says nothing (composer.css --fade).
+  if (!row || row !== document.activeElement) return
+  markTillLeft(row, 'landed')
 }
 
 /** Give the message this node is in the focus, where the conversation stands, and make it the one. False: in no message. */
@@ -192,6 +218,13 @@ export function oneMessage(box: HTMLElement): () => void {
     else left()
     // The browser brings only the row it goes to into sight, after this: a message's words may be left outside.
     if (row && tabbed && e.target === row) bringInDrawn(box, row)
+    // Nor does it know of the lines over the box: a link, a button or a question's choice may be left behind them.
+    else if (tabbed && e.target instanceof Element && e.target !== box && box.contains(e.target)) {
+      const control = e.target
+      requestAnimationFrame(() => {
+        if (document.activeElement === control) bringOut(box, control)
+      })
+    }
   }
   // The focus moves within the key's own turn.
   const tab = (e: KeyboardEvent) => {

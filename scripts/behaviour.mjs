@@ -83,6 +83,7 @@ import { keepWordsBack } from './lib/keep-words-back.mjs';
 import { typeEarly } from './lib/type-early.mjs';
 import { newBotHides } from './lib/new-bot-hides.mjs';
 import { modalTab } from './lib/modal-tab.mjs';
+import { overlayHold } from './lib/overlay-hold.mjs';
 import { blankNames } from './lib/blank-name.mjs';
 import { pickerPick } from './lib/picker-pick.mjs';
 import { voiceName } from './lib/voice-name.mjs';
@@ -310,8 +311,12 @@ import { longTranscript } from './lib/long-transcript.mjs';
 import { farTranscriptJump } from './lib/far-transcript-jump.mjs';
 import { jumpLatestFocus } from './lib/jump-latest-focus.mjs';
 import { printAll } from './lib/print-all.mjs';
+import { lineHides } from './lib/line-hides.mjs';
 import { lineOverJump } from './lib/line-over-jump.mjs';
 import { lightNarrow } from './lib/light-narrow.mjs';
+import { lightNarrowRest } from './lib/light-narrow-rest.mjs';
+import { lightNarrowMore } from './lib/light-narrow-more.mjs';
+import { lightNarrowTrouble } from './lib/light-narrow-trouble.mjs';
 import { fileNumbers } from './lib/file-numbers.mjs';
 import { fileNumbersTaken } from './lib/file-numbers-taken.mjs';
 import { fileNumbersEverywhere } from './lib/file-numbers-everywhere.mjs';
@@ -1272,6 +1277,7 @@ if (want('new-bot-hides')) await retry(() => newBotHides({ check, precondition, 
 // ── Tab and Shift+Tab go round inside an open modal (lib/modal-tab.mjs) ──
 console.log('Behaviour · Tab and Shift+Tab go round inside an open modal');
 if (want('modal-tab')) await retry(() => modalTab({ check, precondition, ev, open, base, click, wait, until, windowFocus, page }));
+if (want('overlay-hold')) await retry(() => overlayHold({ check, precondition, ev, open, base, click, key, wait, until, windowFocus, page }));
 if (want('blank-name')) await retry(() => blankNames({ check, precondition, ev, open, base, click, key, type, wait, until, windowFocus }));
 
 // ── A pick in the Voice chat card's pickers changes its row (task-d2fde20bf4539af1, item N4) ──
@@ -1827,9 +1833,12 @@ else {
   const odd = await ev(async (id) => { const m = await import('/src/chat/api.ts'); const out = []; for (const d of [{ name: 'Odd', shape: '<svg onload=x>' }, { name: 'Odd', colour: 'url(javascript:x)' }]) { try { await m.createBot({ data: d }); out.push('made'); } catch (e) { out.push(String(e?.message ?? e)); } } return out; });
   check('Create refuses a shape or colour that is not one of the dialog\'s own, and writes nothing', odd.length === 2 && odd.every((x) => x !== 'made') && ![...stub.prefs].some(([k, v]) => k.startsWith('barkbot.bot.') && v?.name === 'Odd'), { odd });
   if (want('create-lost')) await createLost({ check, ev, stub, ids, live, until, wait, key, openDialog, typeName, press, failLine, dialog });
-  if (want('create-once')) await enterCreates({ check, ev, stub, ids, until, wait, key, openDialog, typeName, dialog });
+  const once = want('create-once');
+  if (once) await enterCreates({ check, ev, stub, ids, until, wait, key, openDialog, typeName, dialog });
   // Create new Bot names its computer, and says when it is unreachable now (create-computer.mjs).
   if (want('create-computer')) await createComputer({ check, precondition, ev, stub, host, ids, until, wait, key, openDialog, typeName, press, dialog });
+  // It begins after a made bot. Without create-once, Ghost above is still half-made, and the dialog rightly opens holding it: make it now.
+  if (want('new-bot-draft') && !once) await tryCreate('Ghost');
   if (want('new-bot-draft')) await newBotDraft({ check, precondition, ev, stub, until, wait, key, openDialog, typeName, press, dialog });
   if (want('create-first')) await createFirst({ check, precondition, ev, stub, page, live, until, wait, key, openDialog, typeName, press, dialog, reload: reloadPage });
   // Connect apps' Bot templates: a pick fills Create new Bot, and its opening words lie unsent in the new bot's Prompt (bot-templates.mjs).
@@ -2891,7 +2900,7 @@ else {
   if (want('markup-done-focus')) await retry(() => markupDoneFocus({ check, precondition, ev, open, base, until, stub, click, session: SESSION, page }));
   if (want('markup-no-zoom')) await retry(() => markupNoZoom({ check, precondition, ev, open, base, until, key, stub, click, session: SESSION, page }));
   if (want('markup-full')) await retry(() => markupFull({ check, precondition, ev, open, base, until, stub, click, page }));
-  if (want('viewer-broken')) await retry(() => viewerBroken({ check, precondition, ev, open, base, until, key, stub, click, session: SESSION }));
+  if (want('viewer-broken')) await retry(() => viewerBroken({ check, precondition, ev, open, base, until, wait, key, stub, click, session: SESSION, page }));
   if (want('viewer-copy')) await retry(() => viewerCopy({ check, precondition, ev, open, base, until, key, stub, click, session: SESSION, page }));
   if (want('viewer-phone-name')) await retry(() => viewerPhoneName({ check, precondition, ev, open, base, until, key, stub, click, session: SESSION, page }));
   if (want('viewer-copy-refused')) await retry(() => viewerCopyRefused({ check, precondition, ev, open, base, until, wait, stub, click, session: SESSION, page }));
@@ -2914,7 +2923,7 @@ else {
   if (want('waiting-viewer')) await retry(() => waitingViewer({ check, precondition, ev, open, base, until, key, stub, click }));
   if (want('remove-focus')) await retry(() => removeFocus({ check, precondition, ev, open, base, until, key, stub }));
   if (want('remove-undo')) await retry(() => removeUndo({ check, precondition, ev, open, base, until, wait, stub }));
-  if (want('waiting-file-open')) await retry(() => waitingFileOpen({ check, precondition, ev, open, base, until, stub, click }));
+  if (want('waiting-file-open')) await retry(() => waitingFileOpen({ check, precondition, ev, open, base, until, wait, stub, click, page }));
   if (want('drop-anywhere')) await retry(() => dropAnywhere({ check, precondition, ev, open, base, until, stub }));
   if (want('picture-shrink')) await retry(() => pictureShrink({ check, precondition, ev, open, base, until, key, page, stub }));
   if (want('svg-picture')) await retry(() => svgPicture({ check, precondition, ev, open, base, until, key, page, stub }));
@@ -3225,7 +3234,11 @@ else {
   if (want('far-transcript-jump')) await retry(() => farTranscriptJump({ check, precondition, ev, open, base, until, wait, stub, page }));
   if (want('jump-latest-focus')) await retry(() => jumpLatestFocus({ check, precondition, ev, open, base, until, wait, stub, key, click }));
   if (want('line-over-jump')) await retry(() => lineOverJump({ check, precondition, ev, open, base, until, wait, stub, page }));
+  if (want('line-hides')) await retry(() => lineHides({ check, precondition, ev, open, base, until, wait, stub, page, host }));
   if (want('light-narrow')) await retry(() => lightNarrow({ check, ev, open, base, until, wait, click, key, stub, page, session: SESSION, host }));
+  if (want('light-narrow-rest')) await retry(() => lightNarrowRest({ check, ev, open, base, until, wait, click, key, stub, page, session: SESSION, host, say, flip, windowFocus }));
+  if (want('light-narrow-more')) await retry(() => lightNarrowMore({ check, ev, open, base, until, wait, click, key, stub, page, session: SESSION, host, windowFocus }));
+  if (want('light-narrow-trouble')) await retry(() => lightNarrowTrouble({ check, ev, open, base, until, wait, key, stub, page, session: SESSION, host, say, windowFocus, leave }));
 
   // ── A send that fails keeps its words; the Main Bot is the Main Bot whatever the host id's case
   // (task-2f356974eb9722b6) ──────────────────────────────────────────────────────────────────────

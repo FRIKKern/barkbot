@@ -81,12 +81,35 @@ test("a bot's name too long for the empty box ends in three dots on its one line
 });
 
 test('the red line over the box and the one with Undo have the page\'s own ground behind them, so that no message is read through them, and are as wide as before', () => {
-  const red = block(composer, '.convo > .composer-wrap .composer-refused'), past = block(composer, '.convo > .composer-wrap :is(.composer-refused, .composer-quiet:not(:empty))');
-  assert.deepEqual([red.background, past['box-shadow'], red.padding, red.margin], ['var(--bg)', 'calc(-1 * var(--past)) 0 var(--bg), var(--past) 0 var(--bg)', undefined, undefined]);
+  const red = block(composer, '.convo > .composer-wrap .composer-refused');
+  assert.deepEqual([red.background, red.padding, red.margin], ['var(--bg)', undefined, undefined]);
   // What Undo's has more of at its sides is taken back outside, and its height is the same.
   const was = block(composer, '.composer-undo'), undo = block(composer, '.convo > .composer-wrap .composer-undo');
-  assert.deepEqual([undo.background, undo['box-shadow']], ['var(--bg)', 'calc(5px - var(--past)) 0 var(--bg), calc(var(--past) - 5px) 0 var(--bg)']);
+  assert.equal(undo.background, 'var(--bg)');
   assert.deepEqual([was.margin, was.padding, undo.margin, undo.padding, undo['max-width']], ['0 -5px', '5px', '0 -10px', '5px 10px', 'calc(var(--column) + 10px)']);
+});
+
+test('behind the lines over the box the page\'s own colour goes over the whole width and down to the box, and the message fades out above them', () => {
+  const all = '.composer-lines', lines = '.convo > .composer-wrap > .composer-lines', up = '.convo > .jump-dock + .composer-wrap > .composer-lines';
+  const ground = block(composer, `${lines}:has(> :not(:empty))::before`), at = block(composer, all);
+  // The lines stand 28 in from the conversation's sides: the ground takes those back.
+  assert.deepEqual([at.left, at.right, ground.inset], ['28px', '28px', 'calc(-1 * var(--fade)) -28px calc(-1 * var(--foot, var(--up)))']);
+  assert.match(ground.background, /^linear-gradient\(transparent, .*, var\(--bg\) var\(--fade\)\)$/, 'from nothing to the whole of the page\'s colour, where the lines begin');
+  const parts = [...ground.background.matchAll(/var\(--bg\) (\d+)%, transparent\) calc\(([\d.]+) \* var\(--fade\)\)/g)].map(([, much, where]) => [+where, +much]);
+  assert.deepEqual(parts, [[0.25, 11], [0.5, 38], [0.75, 74]]);
+  // Under the words, and nothing to press: the lines let the pointer through, and it has none of its own.
+  assert.deepEqual([ground['z-index'], block(composer, lines).isolation, at['pointer-events'], ground['pointer-events']], ['-1', 'isolate', 'none', undefined]);
+  // At the end the last words stand close above the lines, so nothing fades there; scrolled up it does.
+  assert.deepEqual([block(composer, lines)['--fade'], block(composer, up)['--fade']], ['0px', '20px']);
+});
+
+test('the fade over the lines stays off Find\'s match and off a message reached by key, which stand 4 above them', () => {
+  const foot = +/export const FOOT = (\d+)/.exec(readFileSync(new URL('../app/src/components/oneMessage.ts', import.meta.url), 'utf8'))[1];
+  const find = block(composer, '.convo:has(> .find-bar) > .jump-dock + .composer-wrap > .composer-lines'), REACHED = '.convo > .transcript:has(:focus-visible, [data-reached], [data-landed]) ~ .jump-dock + .composer-wrap > .composer-lines', reached = block(composer, REACHED);
+  for (const it of [find, reached]) assert.ok(parseFloat(it['--fade']) <= foot, `${it['--fade']} of ${foot}`);
+  assert.equal(reached['--foot'], '0px', 'what has the focus under the lines is seen');
+  // The mouse gives a message the focus too: nothing about the lines asks for the focus alone.
+  assert.deepEqual(rules(composer).map(([s]) => s).filter((s) => s.includes('.transcript') && s !== REACHED), []);
 });
 
 test("the words on a file's card read at 4.5:1 also where its shimmer is brightest", () => {
@@ -146,13 +169,6 @@ test('a waiting file: in a narrow window its card grows with its name, up to the
   assert.deepEqual([card(1040).width, card(1040)['max-width']], [half, undefined], 'oracle-file-waiting');
 });
 
-test("the panel's Bot's computer is read whole: the words keep their width, and the picture beside them gives way", () => {
-  const details = rules(css('details.css')), of = (part) => Object.assign({}, ...details.filter(([s]) => s.split(',').map((x) => x.trim()).includes(part)).map(([, d]) => d));
-  assert.equal(of('.computer-text').flex, '1 0 auto');
-  const { width, flex, 'flex-shrink': shrink, 'min-width': least } = of('.thumb');
-  assert.deepEqual([width, flex, shrink, least], ['64px', undefined, undefined, undefined], 'the picture is 64 where there is room, and may shrink');
-});
-
 // ── Settings ──
 const settings = css('settings.css'), source = (name) => readFileSync(new URL(`../app/src/components/overlays/${name}`, import.meta.url), 'utf8');
 /** What settings.css says of a selector, its last word on each thing; `phone`: under 600 wide. */
@@ -187,6 +203,29 @@ test('Settings: the words of a list stay on one line in its button, and on a pho
   assert.deepEqual([row['flex-wrap'], row.height, row['min-height']], ['wrap', 'auto', '48px'], 'one line is 48 as captured');
   assert.ok(across > 0 && beside >= 8, `${row.gap}`);
   assert.equal(says('.set-row', true).gap, '12px', 'a switch keeps its 12 from the words');
+});
+
+test('Settings: the picture beside Get started never shows a part of a tile, however narrow the window leaves it', () => {
+  // The picture's tiles, each 32 with 7 between (Settings.tsx promoLogos), in a picture `wide` wide.
+  const count = /const promoLogos = \[\n([^]*?)\n\]\n/.exec(source('Settings.tsx'))[1].split('\n').length;
+  const at = (selector, wide) => Object.assign({}, ...rules(settings, (m) => /^@container promo/.test(m) && wide <= parseFloat(/max-width: ([\d.]+)px/.exec(m)[1])).filter(([s]) => s === selector).map(([, d]) => d));
+  assert.equal(at('.set-promo-art', 250).container, 'promo / inline-size');
+  assert.deepEqual([at('.set-promo-logos', 250).left, at('.set-promo-logos', 250)['justify-content'], at('.set-promo-logos', 250).transform], ['51px', undefined, undefined], 'as captured where there is room');
+  // 73.5 at 320 and 86 at 390, as measured in the pictures.
+  for (const wide of [73.5, 86, 120, 156, 157, 180, 199, 200, 250]) {
+    const row = at('.set-promo-logos', wide), hidden = at('.set-promo-logos > :is(:first-child, :last-child)', wide).display === 'none';
+    const n = hidden ? count - 2 : count, long = (n * 32 + (n - 1) * parseFloat(row.gap)) * +(/scale\(([\d.]+)\)/.exec(row.transform ?? '')?.[1] ?? 1);
+    const left = row['justify-content'] === 'center' ? (wide - long) / 2 : parseFloat(row.left);
+    assert.ok(n >= 2 && left >= 0 && left + long <= wide, `${wide} wide: ${n} tiles from ${left} to ${left + long}`);
+  }
+});
+
+test("the panel's sleeping computer: with movement off every z stands whole inside the picture, and with it on nothing is changed", () => {
+  const still = (m) => /prefers-reduced-motion: reduce/.test(m), z = (media) => Object.assign({}, ...rules(css('details.css'), media).filter(([s]) => s === '.sleeper-z').map(([, d]) => d));
+  assert.equal(z().top, '-7px', 'as recorded');
+  const thumb = block(css('details.css'), '.thumb'), box = block(css('details.css'), '.sleeper'), top = (parseFloat(thumb.height) - parseFloat(box.height)) / 2 + parseFloat(z(still).top);
+  // Held anywhere on its way: it rises 12 at most and grows from 0.6 to 1 about its middle, 5.5 down; the letter itself begins 3 down in its line of 11.
+  for (let i = 0; i <= 10; i++) { const u = i / 10, high = top - 12 * u + 5.5 - 2.5 * (0.6 + 0.4 * u); assert.ok(high >= 0, `${u} of the way: its top is ${high.toFixed(1)} from the picture's`); }
 });
 
 test('Settings, Bots in the rail: a name stands 10 from its picture, as a row\'s words from their icon', () => {
@@ -333,6 +372,45 @@ test('A sent file on a phone takes the room its message\'s actions leave, and th
 // ── Rows of words beside a button or a switch, in a small window ──
 /** What a stylesheet says of a selector in a window this wide: every rule outside @media, and those whose max-width reaches it. */
 const inWidth = (file, selector, width) => Object.assign({}, ...rules(css(file), (m) => /max-width/.test(m) && width <= parseFloat(/max-width: ([\d.]+)px/.exec(m)[1])).filter(([s]) => s.split(/,(?![^(]*\))/).map((x) => x.trim()).includes(selector)).map(([, d]) => d));
+
+test("the panel's Bot's computer: the picture keeps its 64 by 40, and in a narrow panel the words take a line more, and are read whole", () => {
+  const at = (part, w) => inWidth('details.css', part, w);
+  assert.deepEqual([at('.thumb', 700).width, at('.thumb', 700).height, at('.computer > .thumb', 700).flex], ['64px', '40px', 'none'], 'never pressed together');
+  for (const w of [600, 700, 720, 791]) {
+    assert.deepEqual([at('.computer', w)['flex-wrap'], at('.computer', w).height, at('.computer', w)['min-height']], ['wrap', 'auto', '52px'], `${w}: the row grows`);
+    assert.deepEqual([at('.computer-text', w)['white-space'], at('.computer-text', w).width], ['normal', 'min-content'], `${w}: the words wrap, and the picture goes under them before one is cut`);
+  }
+  assert.deepEqual([at('.computer', 1040).height, at('.computer', 1040).padding, at('.computer-text', 1040).flex, at('.computer-text', 1040)['white-space']], ['52px', '0 8px', '1 0 auto', 'nowrap'], 'as captured');
+});
+
+test("a sent file's name has the empty room at its card's end under 720; from there up it is as captured", () => {
+  const slot = (w) => inWidth('cards.css', '.file-actions', w);
+  for (const w of [320, 390, 700]) assert.equal(slot(w).display, 'none', `${w}`);
+  for (const w of [720, 1040]) assert.deepEqual([slot(w).display, slot(w).width], [undefined, '36px'], `${w}`);
+  // The narrowest card is 220: 16 at each end, the page 40, and 10. "garden notes.txt" is 111 in our font.
+  assert.ok(220 - 32 - 40 - 10 >= 111);
+});
+
+test('the file reader under 390: the name has a row with Close alone, and Copy and Download stand under it as large as before', () => {
+  const at = (part, w) => inWidth('cards.css', part, w), px = (v) => parseFloat(v);
+  for (const w of [320, 360, 389]) {
+    assert.deepEqual([at('.reader-top', w)['flex-wrap'], at('.reader-title', w).flex, at('.reader-actions', w).display], ['wrap', '1 0 calc(100% - 44px)', 'contents'], `${w}`);
+    assert.ok(w - 12 - 20 - 44 >= 111, `${w}: room for "garden notes.txt"`);
+    assert.deepEqual([at('.reader-top .viewer-round', w).order, at('.reader-top .reader-button', w).order], ['1', '2'], 'Close ends the first row');
+    assert.ok(px(at('.reader-top', w).height) >= 38 + 8 + 36, `${w}: room for both rows`);
+    assert.ok(px(at('.reader-find', w).top) >= px(at('.reader-top', w).height), `${w}: Find in file is under them`);
+    assert.deepEqual([at('.reader-button', w).height, at('.reader-button', w).padding], ['36px', '0 14px']);
+  }
+  assert.deepEqual([at('.reader-top', 390).height, at('.reader-top', 390)['flex-wrap'], at('.reader-actions', 390).display, at('.reader-find', 390).top], ['60px', undefined, 'flex', '68px'], 'at 390 as before');
+});
+
+test('Connect apps: what an app of This Mac does is read whole, on more lines where the two columns are narrow, and on one as captured', () => {
+  const says = (w) => [inWidth('views.css', '.ca-open-mac .ca-name > .ca-desc', w)['white-space'], inWidth('views.css', '.ca-app', w).height, inWidth('views.css', '.ca-open', w).height];
+  for (const w of [320, 390, 700, 701, 760, 842, 900]) assert.deepEqual(says(w), ['normal', 'auto', 'auto'], `${w}`);
+  assert.deepEqual(says(1040), [undefined, '64px', '40px']);
+  // Over 900 the longest, "Look up the people you ask about", has its 196 on one line, in half of the page beside its picture and Connect.
+  assert.ok((901 - 32 - 2 - 64 + 24 - 8) / 2 - 24 - 50 - 12 - 96.9 >= 196);
+});
 
 test('Connect apps: one app to a row where two leave no room for a name, and the longest name is whole or on two lines', () => {
   const cols = (w) => /repeat\(2,/.test(inWidth('views.css', '.ca-grid', w)['grid-template-columns']) ? 2 : 1;

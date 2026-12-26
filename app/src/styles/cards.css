@@ -21,7 +21,8 @@
 @media (prefers-reduced-motion: reduce) { .turn-ask, .turn:not(.far) > :is(.file-stack, .picture-tiles), .turn-ask > .ask > .qcard-box { animation: none; } }
 
 /* The question card: 480 wide (80% of the column), rgb 31 on the pane, radius 24, a 0.5 ring. */
-.qcard { width: min(80%, 560px, calc(100% - 82px)); border-radius: 24px; }
+/* A long word (a file's name, a connected app's) breaks inside the card: only the answered card of several did. */
+.qcard { width: min(80%, 560px, calc(100% - 82px)); border-radius: 24px; overflow-wrap: anywhere; }
 .qcard-box { --ground: var(--bg-raised); border-radius: 24px; background-color: var(--bg-raised); box-shadow: rgba(245, 245, 245, 0.1) 0 0 0 0.5px, rgba(245, 245, 245, 0) 0 2px 8px 0; }
 .ask-question { margin: 0; padding: 0; border: 0; min-width: 0; }
 /* The question: 15/22 at 600, 14 from the top, 16 a side, 4 above the choices. Dimmed once answered. */
@@ -40,6 +41,8 @@
 /* The letter: a 24 square, radius 8, 12/16 at 500 in 66% ink on a 4% wash; filled blue once chosen. */
 .ask-letter { flex: none; width: 24px; height: 24px; display: grid; place-items: center; border-radius: 8px; border-top: 0.5px solid var(--wash-06); background-color: var(--wash-04); color: var(--ink-66); font-size: 12px; font-weight: 500; line-height: 16px; letter-spacing: 0.12px; }
 .ask-letter.picked { background-color: rgb(17, 109, 210); background-image: linear-gradient(rgba(255, 255, 255, 0.03), rgba(0, 0, 0, 0)); color: var(--ink); }
+/* The real app's ink on its blue reads 4.49:1, a hair under 4.5; white reads 4.9:1. Under 720 only: wider, the letter is held to the recording (Gate A). WCAG 1.4.3. */
+@media (max-width: 719.98px) { .ask-letter.picked { color: rgb(255 255 255); } }
 /* The label: 6 in from the letter's gap, 2 down, 14/20. */
 .ask-choice-text { display: block; flex: 1; min-width: 0; min-height: 22px; padding: 2px 6px 0; }
 .ask-label { display: inline-block; vertical-align: top; font-size: 14px; line-height: 20px; letter-spacing: 0.14px; }
@@ -50,6 +53,8 @@
 .ask-note { display: block; font-size: 13px; line-height: 18px; color: var(--ink-66); }
 .ask-question:disabled .ask-choice { opacity: 0.5; }
 .qcard .ask-buttons { margin: 0; padding: 0 16px 14px; align-items: center; }
+/* The card lets a long word break anywhere, and Send broke too, "Sen / d", beside the line that says a choice is missing. */
+.qcard .ask-buttons button { flex: none; }
 /* Not read on the oracle: beside a grey Send, how many questions still need a choice. */
 .ask-missing { margin: 0; font-size: 13px; line-height: 18px; color: var(--ink-54); }
 /* Not read on the oracle: an Allow or Deny answered, one row; its detail's first line muted, cut to one line. */
@@ -85,6 +90,9 @@
 .file-ext { flex: none; white-space: nowrap; }   /* the name's tracking; ".txt" alone carries a fit of its own (Cards.tsx KIND_FIT) */
 .file-size { margin: 0; font-size: 13px; line-height: 18px; letter-spacing: 0.195px; color: var(--ink-66); }
 .file-actions { flex: none; width: 36px; height: 40px; }
+/* That slot is empty: what a message can do stands beside the card. Under 720, where nothing is captured, the name has its room as
+   well: "garden notes.txt" (111) was cut at 700 and 320, in 92 and 96, beside 46 that held nothing. */
+@media (max-width: 719.98px) { .file-actions { display: none; } }
 /* The page mark: a 32 x 40 sheet, rgb 52, radius 6, in a 40 square; four lines 4 tall and 3
    apart from 4 in, 11, 24, 24, 11 long, 24% ink, radius 2 (spans 139-144). */
 .page-mark { flex: none; width: 40px; height: 40px; display: flex; justify-content: center; }
@@ -104,6 +112,11 @@
 .tile { position: relative; width: round(down, calc((100% - 12px) / 3 + 1px / 64), 1px); flex: none; aspect-ratio: 1; border-radius: 12px; overflow: hidden; box-shadow: rgba(245, 245, 245, 0.06) 0 0 0 0.5px; }
 .tile-open { display: block; width: 100%; height: 100%; color: rgb(255, 255, 255); }
 .tile-open img { display: block; width: 100%; height: 100%; object-fit: cover; }
+/* A picture that could not be loaded was an empty square: a picture's mark, struck through, and a thin edge. 4.9:1 or more in both themes. */
+.tile-broken { position: absolute; inset: 0; display: grid; place-items: center; border-radius: 12px; box-shadow: inset 0 0 0 1px var(--wash-10); color: var(--ink-54); }
+.tile-broken .icon { width: 24px; height: 24px; }
+/* The browser draws a torn picture of its own in the corner: one mark is enough. */
+.tile-open img:has(+ .tile-broken) { visibility: hidden; }
 .tile-more { position: absolute; inset: 0; display: grid; place-items: center; pointer-events: none; background-color: rgba(0, 0, 0, 0.5); color: rgba(255, 255, 255, 0.96); font-size: 22px; font-weight: 600; line-height: normal; letter-spacing: 0.22px; }
 
 /* The text reader (components/TextFile.tsx): over everything right of the rail, as the picture viewer
@@ -114,6 +127,8 @@
 .reader-title { flex: 1; min-width: 0; display: flex; align-items: baseline; gap: 8px; }
 .reader-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 14px; font-weight: 500; line-height: 20px; letter-spacing: 0.14px; }
 .reader-size { flex: none; font-size: 13px; line-height: 18px; color: var(--ink-66); }
+/* On a phone the size stands under the name, so the name has all the room the buttons leave: beside it, "garden notes.txt" was cut at 390. */
+@media (max-width: 599.98px) { .reader-title { flex-direction: column; align-items: stretch; gap: 0; } }
 .reader-actions { display: flex; align-items: center; gap: 8px; }
 .reader-button { height: 36px; padding: 0 14px; border-radius: 9999px; background: var(--bg-raised); border: 1px solid var(--wash-06); color: var(--ink-90); font-size: 13px; font-weight: 500; }
 .reader-text { flex: 1; min-height: 0; overflow: auto; padding: 12px 0; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 13px; line-height: 20px; }
@@ -126,3 +141,13 @@
 .reader-why { margin: 0; font-size: 14px; line-height: 20px; color: var(--ink-66); }
 .reader-retry { margin-top: 12px; }
 .reader-retry:focus-visible { outline: 2px solid var(--ink-66); outline-offset: 2px; }
+/* On a phone narrower than 390 the buttons left the name 66 at 320: "garden notes.txt" (111) was cut. The name has the row with Close there,
+   and Copy and Download stand under it, as large as before; Find in file comes down with them. */
+@media (max-width: 389.98px) {
+  .reader-top { height: 102px; flex-wrap: wrap; align-content: center; gap: 8px; }
+  .reader-title { flex: 1 0 calc(100% - 44px); }
+  .reader-actions { display: contents; }
+  .reader-top .viewer-round { flex: none; order: 1; }
+  .reader-top .reader-button { flex: none; order: 2; }
+  .reader-find { top: 110px; }
+}

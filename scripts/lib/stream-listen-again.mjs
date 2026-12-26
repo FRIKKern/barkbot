@@ -3,8 +3,10 @@
 // Pressed, the button keeps the focus and is marked busy while the try is under way, and the line says so;
 // a press meanwhile starts no second try. Refused again, the line says it is still not listening and the
 // button stays, focused. Opened, the line and button go, a stored reply lands, a polite region says
-// "Listening for replies again" once, and the focus goes to Prompt.
+// "Listening for replies again" once, and the focus goes to Prompt. Alone on the row under its line the button begins at the line's left edge.
 // stub.refuseStreams: connects refused (404); stub.holdHeaders: connects whose headers come 10 s late (the route answers 504 at 8 s).
+import { actsRight, backTo, lineActs } from './line-acts.mjs';
+
 export async function streamListenAgain({ check, stub, ev, open, base, until, wait, key }) {
   const said = (t) => ev((x) => [...document.querySelectorAll('.bubble')].some((b) => b.textContent.includes(x)), t);
   const look = () => ev(() => {
@@ -17,6 +19,10 @@ export async function streamListenAgain({ check, stub, ev, open, base, until, wa
   await until(async () => /stopped listening/.test((await look()).line ?? ''), 45000, 'the stopped-listening line').catch(() => {}); await wait(500);
   const gone = { ...(await look()), refused: stub.streamRefusals - r0 };
   check('a conversation stream refused six times: its line offers Listen again beside a reload, and the page says nothing yet (control: six refusals)', gone.refused === 6 && /stopped listening for replies\. Listen again, or reload the page/.test(gone.line ?? '') && gone.button === 'Listen again' && gone.busy === null && !gone.said, gone);
+
+  const alone = await lineActs(ev, '.chat-error .chat-listen');
+  if (alone) await backTo(ev, alone.was);
+  check('Listen again stands beside its line\'s words with the room before it, and alone on the next row from the line\'s left edge', actsRight(alone), alone);
 
   // Pressed from the keyboard while the stand-in holds the next connect's headers: the try is under way for 8 s.
   stub.refuseStreams = 0; stub.holdHeaders = 1; const h0 = stub.headersHeld;

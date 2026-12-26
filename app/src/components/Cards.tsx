@@ -5,6 +5,8 @@
 import {useContext, useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode} from 'react'
 import {OpenViewer} from './Viewer'
 import {TextFile} from './TextFile'
+import {useCloseCut} from './closeCut'
+import {whenBack} from './pictureFailure'
 import {Inline} from './Transcript'
 import {toBox} from './toFind'
 import {moveFrom, PANEL} from './boxMoves'
@@ -221,16 +223,18 @@ const NUMBER_FIT: Record<string, string> = {'(1)': '-0.31px'}
 const KIND_FIT: Record<string, string> = {'.txt': '-0.2px'}
 
 /** The name, its kind kept apart so a long name loses its middle, not its ending (span 148 and 149);
- *  the number that tells two files of the same name apart ("(2)", fileNumbers.ts) follows it. */
-export function FileName({name}: {name: string}) {
+ *  the number that tells two files of the same name apart ("(2)", fileNumbers.ts) follows it.
+ *  `close`: a name cut short has no hole between its dots and its kind (closeCut.ts). */
+export function FileName({name, close = false}: {name: string; close?: boolean}) {
   const [, stem, number] = /^(.*?)(?: (\(\d+\)))?$/.exec(name) ?? [name, name]
   const dot = stem.lastIndexOf('.')
   const [base, ext] = dot > 0 ? [stem.slice(0, dot), stem.slice(dot)] : [stem, '']
+  const cut = useCloseCut(close, name)
   return (
     <p className="file-name">
       <span className="file-label" style={number && NUMBER_FIT[number] ? {letterSpacing: NUMBER_FIT[number]} : undefined}>
         <bdi>
-          <span className="file-base">{base}</span>
+          <span ref={cut} className="file-base">{base}</span>
           {ext && <span className="file-ext" style={KIND_FIT[ext] ? {letterSpacing: KIND_FIT[ext]} : undefined}>{ext}</span>}
         </bdi>
         {number && `\u00a0${number}`}
@@ -265,7 +269,7 @@ export function FileCard({name, size, href = null}: {name: string; size: string;
           <div className="file-body">
             <PageMark />
             <div className="file-text">
-              <FileName name={name} />
+              <FileName name={name} close={!!href} />
               <p className="file-size">{size}</p>
             </div>
             <div className="file-actions" />
@@ -278,6 +282,34 @@ export function FileCard({name, size, href = null}: {name: string; size: string;
 }
 
 const MAX_TILES = 3
+
+/** A tile's picture. One that could not be loaded has a picture's mark over its empty square; a press on the tile says why (Viewer.tsx).
+ *  Once the viewer has it, by Try again or as it opens, the tile shows it by the address it came by; a tile that is well waits for nothing. */
+function TilePicture({src, own}: {src: string; own: boolean}) {
+  const [lost, setLost] = useState<string | null>(null)
+  const [back, setBack] = useState<{of: string; as: string; n: number} | null>(null)
+  const gone = lost === src, its = back?.of === src ? back : null
+  useEffect(() => {
+    if (!gone) return
+    return whenBack(src, (as) => {
+      setBack((was) => ({of: src, as, n: (was?.n ?? 0) + 1}))
+      setLost(null)
+    })
+  }, [gone, src])
+  return (
+    <>
+      {/* A new <img> for each time it is back: the one that failed would not ask for the same address again. */}
+      <img key={its?.n ?? 0} src={its?.as ?? src} alt="" loading={own ? 'eager' : 'lazy'} decoding={own ? 'sync' : undefined} onError={() => setLost(src)} />
+      {gone && (
+        <span className="tile-broken" aria-hidden="true">
+          <svg className="icon" viewBox="0 0 16 16">
+            <path d="M1.6 3.2h12.8v9.6H1.6zM2 11.4l3.4-3.3 2.9 2.8 2.2-2.1 3.5 3.2M2 1l12 14" />
+          </svg>
+        </span>
+      )}
+    </>
+  )
+}
 
 /** A message's pictures: square tiles in a row above its bubble, three at most; past three the third
  *  is dimmed and says how many more (oracle-pictures-sent, article 128: 156 squares 6 apart, "+3" for five).
@@ -299,7 +331,7 @@ export function PictureTiles({ids, names = [], kinds, picture, srcs, still, acti
         return (
           <div className="tile" key={i}>
             <button className="tile-open" aria-label={rest ? `Open the remaining ${more} images full screen` : 'Open image full screen'} aria-description={[names[i], `${i + 1} of ${ids.length}`].filter(Boolean).join(', ')} aria-disabled={still || undefined} onClick={src && view && picture && !still ? (e) => view({ids, names, kinds, at: i, picture, from: e.currentTarget}) : undefined}>
-              {src && <img src={src} alt="" loading={srcs?.[i] ? 'eager' : 'lazy'} decoding={srcs?.[i] ? 'sync' : undefined} />}
+              {src && <TilePicture src={src} own={!!srcs?.[i]} />}
             </button>
             {rest && <span className="tile-more" aria-hidden="true">+{more}</span>}
             {own?.(i)}

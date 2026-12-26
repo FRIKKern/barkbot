@@ -92,7 +92,11 @@ export async function settingsSearch({ check, precondition, ev, open, base, clic
   check('with words in Search settings the matches stand in the place of the sections, and at 640 wide, where neither the field nor the matches are drawn, every section does',
     wideTabs === 0 && narrowTabs === 6, { wideTabs, narrowTabs });
 
-  // Hidden while the window was narrow, the field lost the focus: Command+F gives it back, with its words, before Enter.
+  // Hidden while the window was narrow, the field lost the focus; wide again it has it back by itself, with its words.
+  await until(async () => (await read()).onField, 2000, 'the focus back').catch(() => {});
+  const wideAgain = await read();
+  check('made wide again, Search settings has its focus and its words back, with nothing pressed', wideAgain.onField && wideAgain.value === 'spell', wideAgain);
+
   await cmdF();
   await key('Enter');
   await until(async () => (await read()).head === 'General', 3000, 'General').catch(() => {});

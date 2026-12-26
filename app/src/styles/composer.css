@@ -6,7 +6,8 @@
 /* One line is 28 high, as before; more stand 18 apart. */
 .picture-refused { font-size: 13px; line-height: 18px; padding: 5px 0; color: rgb(255 140 120); }
 /* The lines above the box stand in one column, the red one nearest it and "Removed <name>" with its Undo above that
-   (Composer.tsx), so neither covers the other however many lines each has. A name with no spaces breaks. */
+   (Composer.tsx), so neither covers the other however many lines each has. A name with no spaces breaks, and one too long for two rows
+   (one in a low window) ends in three dots before Undo (shortName.ts). */
 .composer-lines { --up: 6px; position: absolute; left: 28px; right: 28px; bottom: calc(100% + var(--up)); display: flex; flex-direction: column-reverse; align-items: center; overflow-wrap: anywhere; pointer-events: none; }
 /* Words too many for a low window stop under the header (`--under`: 60; 100% is the box with its room) and scroll, each line in itself, never less than one line of it. */
 .composer-lines { --under: 60px; max-height: max(28px, calc(100dvh - 100% - var(--up) - var(--under))); }
@@ -25,28 +26,36 @@
 /* Scrolled up, Jump to latest (32 round, 8 above the box: transcript.css) takes that spot: they sit 8 above it. */
 .jump-dock + .composer-wrap > .composer-lines { --up: 48px; }
 .composer-refused { display: flex; }
-/* On a ground of its own over the conversation, as the quiet line below: a message behind it is not read through it. What it has at each
-   side is drawn outside it, so the line is as wide, and breaks, as before. `--past`: how far. A line of several rows is as wide as it may
-   be, 28 from the conversation's edges, and a message goes to 16 from them: 12 further out, less from 800 wide and nothing from 824, where
-   both stop at 768. 9 more puts its round corners outside the message too. So 21, and from 822 the 10 it has in a wide one. */
-.convo > .composer-wrap > .composer-lines { --past: clamp(10px, (842px - 100cqi) / 2, 21px); }
-.convo > .composer-wrap :is(.composer-refused, .composer-quiet:not(:empty)) { box-shadow: calc(-1 * var(--past)) 0 var(--bg), var(--past) 0 var(--bg); }
+/* In a window too low for "Removed" and the lines under it, the red one is not seen till "Removed" has gone, nor the quiet one if there is still
+   no room (onlyRemoved.ts). They are still read out, and as wide and high as their words: the room at the conversation's end is measured from
+   them (linesRoom.ts --over). */
+.composer-lines[data-one='all'] > .composer-quiet,
+.composer-lines[data-one] > .composer-refused { position: absolute; bottom: 0; left: 0; right: 0; width: fit-content; margin: 0 auto; clip-path: inset(50%); }
+/* Behind the lines lies the page's own colour over the whole width of the conversation: a message beside a short line stood there with its
+   words cut in the middle. Scrolled up it goes on down to the message box, and over the lines the message fades out in `--fade`: the
+   conversation ends there, with no edge, and no bar between two pieces of it. With no line there is nothing. The wheel goes
+   through it; a press on what it hides is stopped (underLines.ts). At the end of the conversation nothing fades: its last words stand close above the lines. */
+.convo > .composer-wrap > .composer-lines { --fade: 0px; isolation: isolate; }
+.convo > .jump-dock + .composer-wrap > .composer-lines { --fade: 20px; }
+.convo > .composer-wrap > .composer-lines:has(> :not(:empty))::before { content: ''; position: absolute; z-index: -1; inset: calc(-1 * var(--fade)) -28px calc(-1 * var(--foot, var(--up)));
+  background: linear-gradient(transparent, color-mix(in srgb, var(--bg) 11%, transparent) calc(0.25 * var(--fade)), color-mix(in srgb, var(--bg) 38%, transparent) calc(0.5 * var(--fade)), color-mix(in srgb, var(--bg) 74%, transparent) calc(0.75 * var(--fade)), var(--bg) var(--fade)); }
+/* Find's match and a message reached by key or by Show in conversation stand 4 above the lines (oneMessage.ts FOOT): the fade keeps to
+   those 4. With the keyboard's focus on something in the conversation, what is under the lines is seen too, so that focus is never on a thing
+   hidden there. A press of the mouse gives a message the focus as well, and changes nothing here. */
+.convo:has(> .find-bar) > .jump-dock + .composer-wrap > .composer-lines { --fade: 4px; }
+.convo > .transcript:has(:focus-visible, [data-reached], [data-landed]) ~ .jump-dock + .composer-wrap > .composer-lines { --fade: 4px; --foot: 0px; }
+@media (forced-colors: active) { .convo > .composer-wrap > .composer-lines:has(> :not(:empty))::before { top: 0; background: Canvas; } }
+/* What the pointer is on while that colour hides it (underLines.ts): no hand, whatever it is, and no menu for it from a long press on an iPhone. */
+[data-under] { cursor: default !important; -webkit-touch-callout: none; }
 .convo > .composer-wrap .composer-refused { border-radius: 9px; background: var(--bg); --ground: var(--bg); }
-/* On a phone the messages go out past the line's ends, and a short line leaves them bare on both sides. There the ground is as wide as
-   the line may be, however short its words, and reaches past the messages as above. It is the page's own colour, so where no message is
-   behind it nothing shows. The words stand and break as before. In a wider window a short line keeps a ground of its own size, and so
-   does a short quiet line in any: a message on both sides of it is calmer than a bar across the conversation. */
-@media (max-width: 599.98px) {
-  .convo > .composer-wrap .composer-refused { align-self: stretch; justify-content: center; }
-}
 /* Why Enter sent nothing while the bot works: no fault, so in the page's own quiet ink. On a ground of its own: what the bot
    is doing is drawn just there. It always stands there, empty, and takes no room then. */
 .composer-quiet:not(:empty) { padding: 5px 10px; border-radius: 9px; background: var(--bg); --ground: var(--bg); font-size: 13px; line-height: 18px; text-align: center; color: var(--ink-66); }
 .composer-quiet:empty { min-height: 0; animation: none; /* nothing to scroll, and an animation of scroll() never ends */ }
 .composer-undo { flex-shrink: 0; margin: 0 -5px; padding: 5px; /* room for its button's ring */ font-size: 13px; line-height: 18px; color: var(--ink-66); }
-/* On the same ground over the conversation. 5 more at each side than above, taken back outside, so the round corners cut nothing of the
-   button's ring or press, and the words stand and break as they did. 5 less outside: it ends where a long red or quiet line's does, or 5 past it. */
-.convo > .composer-wrap .composer-undo { margin: 0 -10px; padding: 5px 10px; max-width: calc(var(--column) + 10px); border-radius: 9px; background: var(--bg); --ground: var(--bg); box-shadow: calc(5px - var(--past)) 0 var(--bg), calc(var(--past) - 5px) 0 var(--bg); }
+/* On a ground of its own over the conversation. 5 more at each side than above, taken back outside, so the round corners cut nothing of the
+   button's ring or press, and the words stand and break as they did. */
+.convo > .composer-wrap .composer-undo { margin: 0 -10px; padding: 5px 10px; max-width: calc(var(--column) + 10px); border-radius: 9px; background: var(--bg); --ground: var(--bg); }
 .composer-undo button { pointer-events: auto; font: inherit; color: var(--ink); background: none; border: 0; padding: 0 4px; text-decoration: underline; cursor: pointer; position: relative; }
 /* A press of 28 round the 18 of the word, in the room the line has for its ring. */
 .composer-undo button::after { content: ''; position: absolute; inset: -5px 0; }
@@ -106,7 +115,9 @@
 .attach-file { flex: none; width: calc((100% - 8px) / 2); }
 /* In a narrow window half the row is too little for a name, where the capture (1040 wide) has 80 to spare: there the card grows with its
    name, up to the whole row, before the name is shortened. */
-@media (max-width: 791.98px) { .attach-file { width: fit-content; min-width: calc((100% - 8px) / 2); max-width: 100%; } }
+@media (max-width: 791.98px) { .attach-file { width: fit-content; min-width: calc((100% - 8px) / 2); max-width: 100%; }
+  /* One whose name is still cut has the whole row, also when the name's box is made as narrow as its letters (closeCut.ts). */
+  .attach-file:has(.file-base[style*='max-width']) { width: 100%; } }
 .attach-file-box { --ground: rgb(37 37 37); height: 56px; padding: 0 8px; display: flex; align-items: center; gap: 8px; border-radius: 10px; background-color: rgb(37, 37, 37); box-shadow: rgba(245, 245, 245, 0.12) 0 0 0 0.5px, rgba(245, 245, 245, 0) 0 1px 4px 0, rgba(245, 245, 245, 0) 0 6px 12px 0; }
 /* While it is read a picture's shimmer lies on the card, under its mark and words, and nothing else of it changes as it goes. */
 .attach-file[data-read='reading'] .attach-file-box { background-image: linear-gradient(90deg, var(--wash-04) 25%, var(--wash-10) 50%, var(--wash-04) 75%); background-size: 200% 100%; animation: pic-waits 1400ms linear infinite; }

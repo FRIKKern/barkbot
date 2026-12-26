@@ -168,6 +168,7 @@ export const PAIRS = [
   // Marks and edges a control is known by (WCAG 1.4.11).
   {where: 'Support\'s submenu chevron (.menu-trail)', front: '.menu-trail color', ground: ['var(--bg-raised)', 'var(--wash-04)'], min: 3, fixed: '.menu-trail (Light)'},
   {where: 'a picked voice card\'s edge (.voice-card[aria-checked=\'true\'])', front: ".voice-card[aria-checked='true'] border-color", ground: ['var(--bg-raised)'], min: 3, fixed: '.voice-card (Light)'},
+  {where: 'a picked voice card\'s edge, on its own wash (.voice-card[aria-checked=\'true\'])', front: ".voice-card[aria-checked='true'] border-color", ground: ['var(--bg-raised)', 'var(--wash-08)'], min: 3, fixed: '.voice-card (Light)'},
   // An off switch's track, on its card and on the page. Dark's was the oracle's 4% wash at 1.1:1; 35% is a
   // deliberate deviation from the oracle (WCAG 1.4.11), Gate A's oracle-settings and -computer re-recorded for it.
   {where: 'a switch that is off (.set-switch[aria-checked=\'false\'])', front: ".set-switch[aria-checked='false'] background", ground: ['var(--bg-raised)'], min: 3, fixed: '.set-switch off track'},
@@ -181,6 +182,9 @@ export const PAIRS = [
   // Create new Bot: on the page's own ground (1.11.1), its field and looks on a card.
   {where: 'New Bot\'s labels (.new-bot-label)', front: '.new-bot-label color', ground: ['var(--bg)'], min: 4.5},
   {where: 'New Bot\'s placeholder (.new-bot-name)', front: '.new-bot-name::placeholder color', ground: ['var(--bg-raised)'], min: 4.5},
+  // The browser's own grey read 3.6:1 and 3.7:1 in Dark.
+  {where: 'Find\'s own word before you write (.find-field)', front: '.find-field::placeholder color', ground: ['.find-bar background'], min: 4.5, fixed: '.find-field::placeholder'},
+  {where: 'Search settings before you write (.set-search input)', front: '.set-search input::placeholder color', ground: ['var(--bg)', '.set-search background'], min: 4.5, fixed: '.set-search input::placeholder'},
   {where: 'Create while it is off (.pill.primary:disabled)', front: '.pill.primary:disabled color', ground: ['var(--bg)', '.pill.primary:disabled background'], min: 4.5},
   {where: 'Create (.pill.primary:enabled)', front: '.pill.primary:enabled color', ground: ['.pill.primary:enabled background'], min: 4.5},
   {where: 'the Waiting mark (--badge)', front: 'var(--badge)', ground: ['var(--bg-rail)'], min: 3, fixed: '--badge (Light)'},
@@ -236,6 +240,15 @@ for (const theme of ['dark', 'light']) {
       }
     })
   }
+}
+// The Speed slider's fill on its track, dark: the plain blue and all twelve bot colours. (Light's pale ones do not: not held here.)
+for (const [name, own] of [['bot with no colour', undefined], ...colours]) {
+  test(`dark: the Speed slider's fill reads 3:1 on its track, ${name}`, () => {
+    const fill = value('dark', '.slider-fill', 'background')
+    assert.match(fill, /^var\(--accent, rgb\([\d ]+\)\)$/, "the open bot's colour, else the blue")
+    const r = pairRatio('dark', {front: own ?? fill, ground: ['var(--bg-raised)', '.slider-wash background']})
+    assert.ok(r >= 3, `${name} reads ${r.toFixed(2)}:1`)
+  })
 }
 test('light: the dark dot is not laid over the green of Online now', () => assert.equal(all.some((r) => r.selectors.includes(":root[data-theme='light'] .set-dot")), false))
 test('a bot with no colour keeps the light knob', () => assert.equal(knobOn(undefined), undefined))
