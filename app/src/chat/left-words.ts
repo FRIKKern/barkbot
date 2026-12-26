@@ -7,6 +7,10 @@
 //                          asked anything since, and nothing was answered since. In doubt it goes: words that are no longer
 //                          true are worse than words that come back with the answer.
 //
+// A message sent while that turn runs gets no turn of its own, and Barkpark then stores what the turn has said so far UNDER that
+// message (its recorder.ex; useConversation.ts gotNoTurn). The page hears of it (ranOn), and that row is the words over the message.
+// Not heard, nothing tells it from an answer to the message in the same words: both stand, for twice is better than gone.
+//
 // The words are told apart by the message they answer, and one conversation's list is only ever put in that conversation.
 import {flat, rest} from './stored-row'
 import type {Bubble} from './useConversation'
@@ -61,6 +65,29 @@ function putBack(all: Bubble[], stood: Bubble[], missing: Bubble[], foot?: Bubbl
   return now
 }
 
+/** `b` as a part of the stored `row`: with its own key, words and time. */
+const partOf = (row: Bubble, b: Bubble): Bubble => ({...row, key: b.key, text: b.text, ...(b.at && {at: b.at}), ...(b.heardAs && {heardAs: b.heardAs})})
+
+/** A message got no turn of its own, for the turn that ran as the bot was left runs still: the next answer stored begins with these words. */
+export function ranOn(all: Bubble[]): Bubble[] {
+  return all.some((b) => b.rowless === 'open' && !b.ranOn) ? all.map((b) => (b.rowless === 'open' ? {...b, ranOn: true} : b)) : all
+}
+
+/** The row at `at` is what a turn had said as a message sent since got none (ranOn): its words stay over that message, and what is new
+ *  in it comes right under them, as it was said before. Null: it is not that row. `above`: the message the row stands under. */
+function saidBefore(all: Bubble[], at: number, above: number): Bubble[] | null {
+  const row = all[at], on = all.filter((b, i) => b.rowless && b.ranOn && i < above)
+  // Only the first answer stored after them.
+  if (!on.length || all.some((x) => x !== row && says(x) && !x.rowless && x.seq !== undefined && x.seq > on[0].seq! && x.seq < row.seq!)) return null
+  const got = heardOf(on, row.text)
+  if (!got) return null
+  const now = all.filter((x) => x !== row)
+  let end = now.indexOf(got.parts.at(-1)!) + 1
+  while (now[end]?.answered && (now[end].seq ?? 0) < row.seq!) end++
+  if (got.after.trim()) now.splice(end, 0, {...row, text: got.after})
+  return now.map((x) => (got.parts.includes(x) ? partOf(row, x) : x))
+}
+
 /** Row `seq` has just been put among the bubbles: where it is what was heard before the bot was left, the bubbles that
  *  stood there take its place, each with its own key and time. One that stands there already stays where it is, also over a card
  *  answered since, and only what is new comes where the row is. */
@@ -71,9 +98,11 @@ export function withLeft(all: Bubble[], seq: number, turns: LeftTurn[]): Bubble[
   if (!row || !says(row) || row.rowless || row.images || row.files) return all
   let above = at - 1
   while (above >= 0 && !person(all[above])) above--
+  const before = saidBefore(all, at, above)
+  if (before) return before
   const asked = above < 0 ? '' : flat(all[above].text)
   // Words with no row that stand over this row's own question are of an earlier turn, also where both questions and both answers say the
-  // same: that turn was stopped, and its words stay where they are.
+  // same: that turn was stopped, as far as is known here, and its words stay where they are.
   const free = (b: Bubble) => {
     const i = all.findIndex((x) => x.key === b.key)
     return i < 0 || all[i] === row || (!!all[i].rowless && i > above)
@@ -86,7 +115,7 @@ export function withLeft(all: Bubble[], seq: number, turns: LeftTurn[]): Bubble[
     return putBack(all, t.stands, missing, row).flatMap((x): Bubble[] => {
       if (x === row) return got.after.trim() ? [{...row, text: got.after}] : []
       const b = got.parts.find((y) => y.key === x.key)
-      return [b ? {...row, key: b.key, text: b.text, ...(b.at && {at: b.at}), ...(b.heardAs && {heardAs: b.heardAs})} : x]
+      return [b ? partOf(row, b) : x]
     })
   }
   // The answer to that message is another than what was heard: it says it all, so those words are not said twice.

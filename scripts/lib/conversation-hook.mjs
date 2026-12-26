@@ -45,8 +45,9 @@ export const AT = '2026-12-21T10:00:00Z';
 export const pause = (ms) => new Promise((ok) => setTimeout(ok, ms + 250));
 
 /** `send`, `answer`, `choose`: the transport's own, where a test sends or answers an ask. `auto` false: the test plays every stream itself.
- *  `crosses`: every message goes at once, as one does that is on its way when a turn begins (bot-busy.ts holds no one). */
-export async function harness(t, {react = REACT, send = assert.fail, answer = async () => ({}), choose = assert.fail, auto = true, crosses = false} = {}) {
+ *  `crosses`: every message goes at once, as one does that is on its way when a turn begins (bot-busy.ts holds no one).
+ *  `left`: what the conversation showed when its bot was left (components/shownBefore.ts). */
+export async function harness(t, {react = REACT, send = assert.fail, answer = async () => ({}), choose = assert.fail, auto = true, crosses = false, left} = {}) {
   const stubs = {react, './api': API};
   if (crosses) stubs['./bot-busy'] = `export * from '${new URL('../../app/src/chat/bot-busy.ts', import.meta.url)}'; export const heldBy = () => null, rest = () => 0`;
   const hooks = registerHooks({
@@ -95,7 +96,7 @@ export async function harness(t, {react = REACT, send = assert.fail, answer = as
   // `frames` false: the page is rendered, but the browser has drawn no frame meanwhile.
   const view = ({frames: drawn = true} = {}) => {
     for (let n = 0; drawn && frames.size && n < 50; n++) { const due = [...frames.values()]; frames.clear(); due.forEach((f) => f(0)); }
-    return render(() => useConversation(session, transport, state));
+    return render(() => useConversation(session, transport, state, left));
   };
   view();
   // The conversation's own stream: the first one opened. The browser opens it again itself after a drop, or the

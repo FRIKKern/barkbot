@@ -4,7 +4,7 @@ import './lib/chat-server-fixture.mjs'; // reads the app's own TypeScript
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-const { leftTurns, withLeft, withOpen } = await import('../app/src/chat/left-words.ts');
+const { leftTurns, ranOn = (all) => all, withLeft, withOpen } = await import('../app/src/chat/left-words.ts');
 const { withRow, withCards } = await import('../app/src/chat/stored-row.ts');
 const { lastReply } = await import('../app/src/chat/status-line.ts');
 const { caughtUp, leftShowing, shownBefore } = await import('../app/src/components/shownBefore.ts');
@@ -143,6 +143,38 @@ test('stopped, then asked again in the same words and answered in the same words
   // Sent here in the same words, and the answer to the first is stored before it: that row is still the bubble that stood there.
   const waits = put([...now, user('sort it')], was, row(2, 'assistant', 'Done.'));
   assert.deepEqual([words(waits), keys(waits).slice(0, 2)], [['sort it', 'Done.', 'sort it'], keys(now)]);
+});
+
+// A message sent while the turn runs gets none of its own. Barkpark stores it, then the answer so far, then the rest.
+for (const again of ['sort it', 'count it']) test(`at work still, and "${again}" gets no turn: the answer so far is stored under it, and stands once, over it`, () => {
+  const was = leave(user('sort it', 1), live('One.'), live('Two.'));
+  const now = withOpen(put([], was, row(1, 'user', 'sort it')), was.bubbles);
+  const here = user(again), all = ranOn([...now, here]);
+  const same = put(all, was, row(2, 'user', again), row(3, 'assistant', 'One.\n\nTwo.'));
+  assert.deepEqual([words(same), keys(same)], [['sort it', 'One.', 'Two.', again], [...keys(now), here.key]]);
+  assert.ok(same.slice(1, 3).every((b) => b.seq === 3 && !b.rowless && !b.ranOn), 'they have their row now');
+  assert.deepEqual(words(put(same, was, row(4, 'assistant', 'Three.'))), ['sort it', 'One.', 'Two.', again, 'Three.'], 'said after it');
+  const more = put(all, was, row(2, 'user', again), row(3, 'assistant', 'One.\n\nTwo.\n\nThree.'), row(4, 'assistant', 'Four.'));
+  assert.deepEqual(words(more), ['sort it', 'One.', 'Two.', 'Three.', again, 'Four.'], 'what was said while the person was away');
+  assert.equal(put(more, was, row(2, 'user', again), row(3, 'assistant', 'One.\n\nTwo.\n\nThree.')), more, 'read once more: nothing changes');
+  // Sent from another device: its row is the first this page has of it.
+  assert.deepEqual(words(put(ranOn(now), was, row(2, 'user', again), row(3, 'assistant', 'One.\n\nTwo.'))), ['sort it', 'One.', 'Two.', again]);
+  // Left and picked once more: every word once, in the order Barkpark has them.
+  const twice = leave(...same);
+  assert.equal(words(put([], twice, row(1, 'user', 'sort it'), row(2, 'user', again), row(3, 'assistant', 'One.\n\nTwo.'))).join('\n\n'), ['sort it', again, 'One.', 'Two.'].join('\n\n'));
+});
+
+test('a message got no turn, and no word is lost: a card among the words, an answer that is another, and a later one in the same words', () => {
+  const was = leave(user('sort it', 1), live('One.'));
+  const now = ranOn(withOpen(put([], was, row(1, 'user', 'sort it')), was.bubbles)), two = row(3, 'user', 'count it');
+  assert.deepEqual(words(put([...now, card(2)], was, two, row(4, 'assistant', 'One.\n\nTwo.'))), ['sort it', 'One.', '[card]', 'Two.', 'count it']);
+  const other = put(now, was, two, row(4, 'assistant', 'No.'));
+  assert.deepEqual(words(other), ['sort it', 'One.', 'count it', 'No.']);
+  assert.deepEqual(words(put(other, was, row(5, 'user', 'again'), row(6, 'assistant', 'One.'))), ['sort it', 'One.', 'count it', 'No.', 'again', 'One.']);
+  const same = put(now, was, two, row(4, 'assistant', 'One.'));
+  assert.deepEqual(words(put(same, was, row(5, 'user', 'again'), row(6, 'assistant', 'One.'))), ['sort it', 'One.', 'count it', 'again', 'One.'], 'a later answer is its own');
+  // Its own row right under it, with no message between: as ever.
+  assert.deepEqual(words(put(now, was, row(2, 'assistant', 'One.\n\nTwo.'))), ['sort it', 'One.', 'Two.']);
 });
 
 test('a message sent since stands under the words', () => {

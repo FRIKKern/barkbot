@@ -15,7 +15,7 @@ import {gotNoTurn, runFailure} from './run-failure'
 import {newId} from './new-id'
 import {note, took, unnote} from './sent-notes'
 import {storedRows, type StoredWord} from './stored-known'
-import {leftTurns, withLeft, withOpen} from './left-words'
+import {leftTurns, ranOn, withLeft, withOpen} from './left-words'
 import {lastReply, unstored} from './status-line'
 import {begun, closed, flat, withCards, withHeard, withRow} from './stored-row'
 import type {ToolUse} from './turns'
@@ -52,6 +52,8 @@ export type Bubble = {
   /** Heard live on this page before its bot was left, and in no row read yet (components/shownBefore.ts); its `seq` only says
    *  where it stands. `open`: of the turn that ran as the bot was left. `over`: of one before. */
   rowless?: 'open' | 'over'
+  /** With `rowless`: its turn ran on when another message got none, so its row comes under that message (left-words.ts). */
+  ranOn?: true
   /** Its key before the bot was left: a kept place names it so (Transcript.tsx). */
   heardAs?: string
   /** The page's own message, shown from Enter and before Barkpark has answered the send. */
@@ -1189,6 +1191,7 @@ export function useConversation(sessionId: string | null, transport: Transport =
           if (gotNoTurn(ev)) {
             // The turn that runs goes on. Barkpark stores its answer so far as a message, and the rest as another.
             if (text.current !== null) text.current = ''
+            setNow(ranOn)
             const over = cutting || (done && short) // called unknown first, and taken for a turn that stopped
             alive()
             if (over) {
