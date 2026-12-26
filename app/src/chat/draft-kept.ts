@@ -127,6 +127,9 @@ const going = (botId: string) => filesOf([...outbox.unkept(botId).map((m) => m.o
 const withGoing = (o: Pick<Own, 'botId' | 'items'>) => { const on = going(o.botId); return o.items.some((i) => on.has(i.id)) }
 const carries = new Map<string, {id: string; text: string}>() // the draft this page wrote last, if nothing stood in it but its messages on their way
 const rowCarries = new Map<string, string>() // the same of this page's own row, by its id: there may be another tab's words in the draft all tabs share
+const inDraft = new Map<string, string[]>() // the messages on their way whose words stand in what this page wrote last for a bot, as they had no row of their own
+// There is room again and it has one: its words leave the draft now, as nothing would ask for that once it is taken, and the next tab would have them as unsent.
+outbox.whenRow((o) => { if (ofPage && inDraft.get(o.botId)?.includes(o.id)) again(o.botId, ofPage) })
 const late = new Set<string>() // the bots of which a message was done with while their kept draft was read: written once that is in their box (`placed`)
 /** Whether the kept words are only such a message's: written for it (`carries`), or its own draft still, in a store with no room to say more. */
 function theirWords(botId: string, id: unknown): boolean {
@@ -429,6 +432,7 @@ async function write(botId: string, lines: Lines, first = false, back?: Out[], o
     }
   }
   const words = whole()
+  inDraft.set(botId, outbox.unkept(botId).filter((m) => !m.words).map((m) => m.out.id))
   unlet(botId, idList(words))
   const mine = !first && ownNow(words)
   // A box with no words forgets its own, not what another tab has written for the bot since. Nor does a message on its way go over that, if this page's row has it.
@@ -573,11 +577,15 @@ export function hold(botId: string, d: Draft, lines: Lines): Promise<boolean> {
 /** The same again, once a message on its way is done with. While the bot is being opened its box may not be written yet. That is done as it is (`placed`), but the bot may be left, or
  *  the page closed, before that: so what holds nothing but messages that are done with goes at once, or the next tab has them as unsent, to be sent twice. */
 export function again(botId: string, lines: Lines) {
-  if (read.has(botId)) return void write(botId, lines)
+  // What was found for it is this page's own from then, also if the bot is left before it is drawn: `load` has written it with the message's words beside it.
+  if (read.has(botId) || (undrawn.has(botId) && !seen.has(botId))) return void write(botId, lines)
   late.add(botId)
   if (outbox.unkept(botId).length) return // another one still has its words there
-  const page = outbox.thisPage(), row = rowOf(botId, page), its = carries.get(botId)
-  if (row && row.id === rowCarries.get(botId)) remove(row)
+  const page = outbox.thisPage(), row = rowOf(botId, page), its = carries.get(botId), carried = !!row && row.id === rowCarries.get(botId)
+  // So may one that was refused into the box since, with no room for it anywhere else: then all of it stays, in doubt, till the box is written.
+  const leaves = [carried ? row.text : '', its?.text ?? ''], stays = row && !carried ? [row.text] : []
+  if (outbox.inBox(botId).some((o) => outbox.isMine(o) && !outbox.storedOne(o) && standIn(o.text, leaves) && !standIn(o.text, stays))) return
+  if (carried) remove(row)
   // Not if another tab has written there since.
   if (its && keptId(botId)?.id === its.id && readWords(botId) === its.text && keepWords(botId, '')) shares.set(botId, ''), backTo(botId, null), carries.delete(botId)
   tellOwed()
