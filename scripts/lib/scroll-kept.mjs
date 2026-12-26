@@ -11,7 +11,9 @@
 // Control: the browser's Back gives Ada's their places again, each block its own.
 //
 // A draft of 30 lines waits in Ada's box while Bea is open, and opens at its end (Composer.tsx); control: Back gives the box its own place.
-// And a pick held by Ada's first message, still on its way: Bea's panel stands at its top, and Back gives Ada's its place (Shell.tsx `page`).
+// And a pick held by Ada's first message, still on its way: Bea's panel stands at its top meanwhile and once it has gone (Details.tsx `between`),
+// Ada's is where she had it when the pick is taken back, and Back gives it that place too (Shell.tsx `page`), also when Bea's was scrolled
+// meanwhile and then was too short to be scrolled at all.
 export async function scrollKept({ check, precondition, ev, open, base, until, wait, click, stub, first, second }) {
   const kept = stub.rowsBy.get(first.session);
   stub.rowsBy.set(first.session, Array.from({ length: 40 }, (_, i) => ({ seq: i + 1, role: i % 2 ? 'assistant' : 'user', source_markdown: `Stored row ${i + 1}: words enough to wrap the column at least once, so forty of them overflow the transcript by far.` })));
@@ -103,7 +105,7 @@ export async function scrollKept({ check, precondition, ev, open, base, until, w
     await wait(800);
     return draft();
   };
-  const KEY = `barkbot.bot.${first.id}`, record = structuredClone(stub.prefs.get(KEY)), made0 = stub.made.length;
+  const KEY = `barkbot.bot.${first.id}`, record = structuredClone(stub.prefs.get(KEY)), made0 = stub.made.length, sent0 = stub.sent.length, to0 = stub.to.length;
   try {
     stub.rowsBy.set(first.session, same());
     stub.rowsBy.set(other, same());
@@ -170,28 +172,51 @@ export async function scrollKept({ check, precondition, ev, open, base, until, w
     await ev(() => { document.querySelector('.details-body').scrollTop = 70; });
     await paste('hello');
     await wait(400);
+    const low = { ...(await places()), bot: (await read()).bot };
     const made = stub.made.length;
-    stub.createDelay = 1500;
+    stub.createDelay = 3500; // time for a pick, one taken back and one more, and less than the page holds one (PICK_HOLD_MS)
     await ev(() => document.querySelector('main .composer button[aria-label="Send message"]')?.click());
     await until(async () => stub.made.length > made, 5000, 'the conversation being made').catch(() => {});
-    const tile = await tileOf(second.name);
-    if (tile) await click(...tile);
-    await until(async () => (await places()).header === second.name, 3000, 'the held pick').catch(() => {});
-    const held = { ...(await places()), bot: (await read()).bot };
+    const now = async () => {
+      await wait(100); // a scroll is told in the next frame
+      return { ...(await places()), bot: (await read()).bot };
+    };
+    const press = async (bot, what) => {
+      const tile = await tileOf(bot.name);
+      if (tile) await click(...tile);
+      await until(async () => (await places()).header === bot.name, 3000, what).catch(() => {});
+      return now();
+    };
+    const held = await press(second, 'the held pick');
+    const taken = await press(first, 'the pick taken back');
+    const held2 = await press(second, 'the held pick once more');
+    // Bea's panel scrolled by hand while the pick waits, and then with nothing in it to scroll, until the page has gone.
+    await ev(() => { document.querySelector('.details-body').scrollTop = 40; });
+    const moved = await now();
+    await ev(() => document.head.append(Object.assign(document.createElement('style'), { id: 'short-panel', textContent: '.details-body > *, .details-body::after { display: none !important; }' })));
+    const short = await now();
     stub.createDelay = 0;
-    precondition(`the pick of ${second.name} is held: her name is over the conversation, the address is still ${first.name}'s, and the panel is at 70`, stub.made.length === made + 1 && held.header === second.name && held.bot === first.id && near(held.at.panel, 70), held);
+    const waits = (p) => p.header === second.name && p.bot === first.id;
+    precondition(`${first.name}'s panel is at 70 and the pick of ${second.name} is held, twice: her name is over the conversation, the address is still ${first.name}'s, and her panel has 120 px to scroll, is scrolled to 40, and then has none`,
+      low.bot === first.id && near(low.at.panel, 70) && stub.made.length === made + 1 && [held, held2, moved].every((p) => waits(p) && p.room.at(-1) >= 120) && near(moved.at.panel, 40) && waits(short) && short.room.at(-1) === 0, { low, held, held2, moved, short });
+    check(`${first.name}'s panel scrolled and a pick of ${second.name} held: her panel stands at its top while the pick is on its way`, near(held.at.panel, 0) && near(held2.at.panel, 0), { low, held, held2 });
+    check(`control: that pick taken back: ${first.name}'s panel is where it was`, taken.header === first.name && taken.bot === first.id && near(taken.at.panel, 70), { low, held, taken });
     await until(async () => (await read()).bot === second.id, 15000, 'the pick to go').catch(() => {});
+    await ev(() => document.getElementById('short-panel')?.remove());
     await wait(800);
     const landed = { ...(await places()), bot: (await read()).bot };
     check(`${first.name}'s panel scrolled and a held pick of ${second.name} gone through: her panel stands at its top`, landed.bot === second.id && landed.header === second.name && landed.room[3] >= 120 && near(landed.at.panel, 0), { held, landed });
     await goBack();
     const home = { ...(await places()), bot: (await read()).bot };
-    check(`Back after that held pick gives ${first.name}'s panel its place again`, home.bot === first.id && home.header === first.name && near(home.at.panel, 70), { held, home });
+    check(`Back after that held pick gives ${first.name}'s panel its place again`, home.bot === first.id && home.header === first.name && near(home.at.panel, 70), { low, moved, short, home });
   } finally {
     stub.createDelay = 0;
+    await ev(() => document.getElementById('short-panel')?.remove()).catch(() => {});
     await emptyBox().catch(() => {});
     if (record) stub.prefs.set(KEY, record);
     stub.sessions = stub.sessions.filter((s) => !stub.made.slice(made0).includes(s.id));
+    stub.sent.splice(sent0);
+    stub.to.splice(to0);
     stub.rowsBy.set(first.session, kept);
     if (other) stub.rowsBy.set(other, keptOther);
   }

@@ -7,6 +7,7 @@
 // Grok 1.11.1 (decision 0014): Voice chat is one row, Voice, a button reading the voice's name that opens
 // the Voice window: speed, voices and language in one place.
 import {createPortal} from 'react-dom'
+import {useRouter} from '@tanstack/react-router'
 import {useCallback, useContext, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type KeyboardEvent, type MouseEvent, type PointerEvent, type RefObject, type CSSProperties, type ReactNode} from 'react'
 import type {Scene} from './Shell'
 import type {Bubble} from '../chat/useConversation'
@@ -224,10 +225,45 @@ export function Details({scene, page, name, between, onRename, onClose, covered,
     const seen = body.current && barWidth(body.current, '--bar')
     return () => seen?.disconnect()
   }, [])
+  // Where the page's own bot has the panel scrolled, and whether a picked bot's stands there instead (below).
+  const own = useRef(0), away = useRef(false)
   useLayoutEffect(() => {
     const b = body.current
-    if (b) b.scrollTop = Math.min(b.scrollTop, b.querySelector<HTMLElement>('.who')?.offsetHeight ?? 0)
+    if (!b) return
+    const top = b.querySelector<HTMLElement>('.who')?.offsetHeight ?? 0
+    b.scrollTop = Math.min(b.scrollTop, top)
+    own.current = Math.min(own.current, top)
   }, [library])
+  // While a pick is on its way (`between`, up to 6 s) this is the picked bot's panel, in the same element: it is shown from its top. The page's
+  // own bot gets her place back if the pick is taken back or fails. It is noted as it is scrolled: a shorter panel has moved it before it can be asked.
+  // For the browser's Back the router reads scrollTop as the page goes, whatever was scrolled before (router-core's scroll-restoration.ts, on
+  // onBeforeLoad). onBeforeNavigate comes just before, in the same task: from there until it has read, scrollTop answers with the own bot's
+  // place. Nothing is moved, so nothing is seen, and a picked bot's panel too short to be scrolled that far does not cut it.
+  const router = useRouter({warn: false})
+  useLayoutEffect(() => {
+    const b = body.current
+    if (!b) return
+    if (between) b.scrollTop = 0
+    else if (away.current) b.scrollTop = own.current
+    away.current = !!between
+    if (!between) {
+      const scrolled = () => void (own.current = b.scrollTop)
+      b.addEventListener('scroll', scrolled)
+      return () => b.removeEventListener('scroll', scrolled)
+    }
+    const answer = () => void Object.defineProperty(b, 'scrollTop', {value: own.current, writable: true, configurable: true})
+    const asItIs = () => void Reflect.deleteProperty(b, 'scrollTop')
+    const goes = router?.subscribe('onBeforeNavigate', answer), read = router?.subscribe('onBeforeLoad', asItIs)
+    window.addEventListener('pagehide', answer, true) // a reload: the router reads there too, and listens without capture
+    window.addEventListener('pageshow', asItIs)
+    return () => {
+      goes?.()
+      read?.()
+      window.removeEventListener('pagehide', answer, true)
+      window.removeEventListener('pageshow', asItIs)
+      asItIs()
+    }
+  }, [between, active, router])
   const [routineNoted, setRoutineNoted] = useState(false)
   const tabKey = (e: KeyboardEvent<HTMLDivElement>) => {
     const order = ['activity', 'library'] as const
