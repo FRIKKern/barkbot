@@ -11,6 +11,9 @@
 // with no answer may have landed, so that line says the pick may not have been saved.
 // Oracle deviation, WCAG 3.3.1 / 3.3.3 / 4.1.3: the oracle has no such line (its picks are local);
 // the line names what was not kept and how to put it right, and a repeat failure is heard again.
+// Alone on the row under its line, that Try again begins at the line's left edge, at 390 in both themes
+// (BARKBOT_SHOTS=<folder> saves voice-again-alone-390-<theme>.png).
+import { actsRight, aloneAt390 } from './line-acts.mjs';
 import { voiceCard } from './voice-card.mjs';
 
 export async function voiceKept({ check, precondition, ev, open, base, until, wait, page, stub, first, second }) {
@@ -81,6 +84,8 @@ export async function voiceKept({ check, precondition, ev, open, base, until, wa
   const failed = { card: await card(), line: await line(), again: await tryAgain() };
   check("a pick whose first write Barkpark refuses keeps the card on Eve 1.0x, and the line says '“Eve 1.0x, Auto-detect” was not saved, so a reload will show Helix 1.0x, Auto-detect' with Try again",
     failed.card === 'Eve 1.0x' && /“Eve 1\.0x, Auto-detect” was not saved, so a reload will show Helix 1\.0x, Auto-detect: Barkpark refused it before anything was written \(/.test(failed.line ?? '') && failed.again, failed);
+  const alone = await aloneAt390({ ev, page, wait }, '.chat-error .voice-again', 'voice-again');
+  check("a voice's Try again at 390, light and dark: beside its line's words with the room before it, and alone on the next row from the line's left edge", actsRight(alone.light) && actsRight(alone.dark), alone);
   stub.fail.delete(`PATCH ${keyOf(second)}`);
   // Try again saves the same pick once more: no new pick in the dialog.
   await ev(() => document.querySelector('.chat-error button.voice-again')?.click());

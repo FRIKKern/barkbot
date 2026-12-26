@@ -3,10 +3,11 @@
 // pictures by their stored ids and its text files by stored id and name, so nothing is uploaded twice.
 // Before, the line was all, and the person had to retype or re-attach. Control: a turn that completes
 // shows no Send again. The first time, Send again alone on the row under its line begins at the line's left edge, at 390 in both themes
-// (BARKBOT_SHOTS=<folder> saves send-again-alone-390-<theme>.png). Run on the live page against the stand-in Barkpark (behaviour.mjs, beside turnEnds).
+// (BARKBOT_SHOTS=<folder> saves send-again-alone-390-<theme>.png). Last, the same of No thanks on the MinMacs line, which comes when a
+// second reading 10 s after the first still says pressure (no-thanks-alone-390-<theme>.png), and pressed it goes. Run on the live page against the stand-in Barkpark (behaviour.mjs, beside turnEnds).
 import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { actsRight, backTo, lineActs } from './line-acts.mjs';
+import { actsRight, aloneAt390, backTo, lineActs } from './line-acts.mjs';
 
 const PNG = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==';
 const NOTE = 'a note to send again\n';
@@ -98,5 +99,27 @@ export async function sendAgain({ check, precondition, ev, say, until, wait, stu
     check("after a turn_failed following the message read it with note.txt, Send again sends read it once more naming the same stored file by {id, name: note.txt} (not as a picture id) under a new key and uploads nothing; control: a turn_completed shows no Send again",
       note.ok && typeof ref === 'object' && ref !== null && typeof ref.id === 'string' && ref.name === 'note.txt'
         && typeof note.again[0].attachments[0] === 'object' && note.again[0].attachments[0].id === ref.id && note.again[0].attachments[0].name === 'note.txt', note);
+  }
+
+  // The MinMacs line with its No thanks: a normal reading in one turn, and pressure twice in the next, over 10 s apart (chat/minmacsAdvisory.ts).
+  const KEPT = 'barkbot.minmacs.Studio.pressure', NO = '.chat-note[role=status] .chat-retry';
+  const pulse = (phase) => say('minmacs_advisory', { native: { ts: Math.floor(Date.now() / 1000), quota: 'ok', usedBytes: 0, pulse: { host: 'Studio', phase, freeGiB: 12, reclaimGiB: 7, reclaimAgeSec: 20 } } });
+  const there = () => ev((s) => document.querySelector(s)?.textContent ?? null, NO);
+  await idle();
+  await ev((k) => localStorage.removeItem(k), KEPT);
+  try {
+    say('turn_started'); pulse('normal'); await wait(1200); say('turn_completed'); await idle();
+    say('turn_started'); pulse('pressure'); await wait(11500); pulse('pressure');
+    await until(async () => (await there()) !== null, 3000, 'the MinMacs line').catch(() => {});
+    const up = await there();
+    precondition('the MinMacs line stands with No thanks', up === 'No thanks', { up });
+    const alone = await aloneAt390({ ev, page, wait }, NO, 'no-thanks', '.chat-note[role=status]');
+    check('No thanks on the MinMacs line at 390, light and dark: beside its words with the room before it, and alone on the next row from the line\'s left edge', actsRight(alone.light) && actsRight(alone.dark), alone);
+    await ev((s) => document.querySelector(s)?.click(), NO);
+    await until(async () => (await there()) === null, 3000, 'the line to go').catch(() => {});
+    check('pressed, No thanks takes its line away', up !== null && (await there()) === null);
+  } finally {
+    say('turn_completed'); await idle();
+    await ev((k) => localStorage.removeItem(k), KEPT);
   }
 }

@@ -6,9 +6,11 @@
 // pick is held by a first message still on its way, the picked bot's page has its own line and none of the other's failure. Every place is read once the thing asked for has happened, never after a guess
 // at how long it takes, and nothing here moves.
 // Controls: Escape and a field left as it was write nothing; Bea never gets Ada's line.
+// Over the conversation, alone on the row under its line, Try again begins at the line's left edge, at 390 in both themes.
 // BARKBOT_SHOTS=<folder> also saves a picture of each state there (evidence for a person, no check reads it).
 import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { actsRight, aloneAt390 } from './line-acts.mjs';
 
 const GEAR = 'aside.details button[aria-label="Bot settings"]';
 const PAGE = '.bot-page', FIELD = `${PAGE} .bot-page-line`, NOTE = `${PAGE} .bot-page-line-note`;
@@ -112,6 +114,8 @@ export async function botDescription({ check, precondition, ev, open, base, unti
     await press(`${PAGE} button[aria-label="Close"]`);
     const closed = await settle((s) => !s.page);
     check('a save that fails says so under the field and over the conversation, and keeps the words, after another bot and after X; the other bot says nothing', /may not have been saved/.test(failed.note ?? '') && failed.line === 'Not saved yet' && failed.bad === 'true' && clean.line === '' && !clean.note && back.line === 'Not saved yet' && /may not have been saved/.test(back.note ?? '') && /The description may not have been saved/.test(closed.over ?? '') && kept() === 'From another window', { failed, clean, back, closed });
+    const alone = await aloneAt390({ ev, page, wait }, '.chat-error .line-again', 'line-again');
+    check('a description\'s Try again at 390, light and dark: beside its line\'s words with the room before it, and alone on the next row from the line\'s left edge', actsRight(alone.light) && actsRight(alone.dark), alone);
     stub.fail.delete(`PATCH ${KEY}`);
     await openPage();
     await press(`${NOTE} .line-again`);

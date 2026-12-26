@@ -10,6 +10,7 @@
 //     beside its length moves nothing, and what lies under it is what a press reaches.
 //  4. In light it is as strong against white as it is in dark against 18. At 390 wide it lies over no message and no button.
 //  5. A finger brings no bar. Control: the mouse brings it back.
+//  6. A line over the message box makes room after the last words (linesRoom.ts), with no scroll and the pointer still: the bar goes with it.
 // BARKBOT_SHOTS=<folder> saves convo-bar-<end|up|light|390-end|390-up>.png, the pointer over the conversation in each.
 import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -153,6 +154,17 @@ export async function convoBar({ check, precondition, ev, open, base, until, wai
     await scroll(0.5);
     const wide = await point(over(rest));
     check('at 1042 too it is right of every message and button', wide.shown && wide.furthest <= wide.bar.left, wide);
+
+    // A line comes over the message box and goes, made here, 200 high. The pointer lies still all the while.
+    const right = (l) => { const long = Math.max(24, (track * 760) / (760 + l.run)); return l.shown && near(l.bar.bottom - l.bar.top, long, 1.5) && near(l.bar.top, 5 + ((track - long) * l.top) / l.run, 1.5); };
+    await ev(() => { const d = document.createElement('div'); d.id = 'convo-bar-line'; d.style.cssText = 'flex:none;height:200px'; document.querySelector('.convo > .composer-wrap > .composer-lines')?.append(d); });
+    await wait(200);
+    const more = await look();
+    await ev(() => document.getElementById('convo-bar-line')?.remove());
+    await wait(200);
+    const less = await look();
+    precondition('the line makes the conversation over 100 longer and nothing scrolls, and without it all is as before', more.run - wide.run > 100 && near(more.top, wide.top) && near(less.run, wide.run) && near(less.top, wide.top), { wide, more, less });
+    check('as the room after the last words grows and goes again with no scroll and the pointer still, the bar has its right length and place at once', right(wide) && right(more) && right(less), { wide, more, less });
 
     // A finger.
     let tapped = null;

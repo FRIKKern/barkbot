@@ -9,6 +9,9 @@ const A_HAS = 'w1. w3. w10.', B_HAS = 'w1. w4. w7. w9.', MAY = /may have been se
 // Ids as long in each run, as in shared-draft-full.test.mjs.
 let made = 0; crypto.randomUUID = () => { const n = ++made; return `${(0x4000 + (n * 37) % 0xb000).toString(16)}${(n % 0x10000).toString(16).padStart(4, '0')}-0000-4000-a000-${n.toString(16).padStart(12, '0')}`; };
 const quiet = async () => { await sleep(10); await tick(); };
+/** Waits till it has happened, however busy the machine is, and then for what follows on it. */
+const until = async (is, what) => { for (const end = Date.now() + 30_000; !is(); await sleep(5)) assert.ok(Date.now() < end, `control: ${what}`); await quiet(); };
+const asked = async () => { await until(() => server.asked.length > 0, 'asked'); assert.equal(server.asked.length, 1, 'control: asked once'); };
 const open = async () => { const t = await writer('ada'); await quiet(); return t; };
 const shut = async (...tabs) => { for (const t of tabs) { close(t); await tick(); } };
 const used = (o) => Object.keys(o).reduce((n, k) => n + k.length + o[k].length, 0);
@@ -33,21 +36,30 @@ for (const left of [48, 102]) test(`room for ${left} letters more, no answer: th
   for (const n of ['the next', 'the second']) { const t = await open(); once(t, n); assert.match(t.says() ?? '', MAY, n); await shut(t); }
 });
 test('B is closed with its message on its way: the next tab says that it may have been sent, and has it by its own id, so sent again it runs once', async () => {
-  const { A, B, id } = await tight(102); hangs(); void B.send('ok'); await sleep(40); assert.equal(server.asked.length, 1, 'control: asked'); noNote(); await shut(B);
+  const { A, B, id } = await tight(102); hangs(); void B.send('ok'); await asked(); noNote(); await shut(B);
   const C = await open(); assert.equal(C.m.box.text, B_HAS); assert.match(C.says() ?? '', MAY); assert.equal(C.m.box.id, id); await shut(C, A); const D = await open(); once(D, 'the one after'); assert.match(D.says() ?? '', MAY);
 });
 test('B writes on before the answer, and is closed: the next tab has all of it, and says that it may have been sent', async () => {
-  const { A, B } = await tight(102); hangs(); void B.send('ok'); await sleep(40); assert.equal(server.asked.length, 1, 'control: asked'); B.write('w20.'); await quiet(); noNote(); await shut(B, A);
+  const { A, B } = await tight(102); hangs(); void B.send('ok'); await asked(); B.write('w20.'); await quiet(); noNote(); await shut(B, A);
   const C = await open(); assert.deepEqual([A_HAS, B_HAS, 'w20.'].map((x) => times(C, x)), [1, 1, 1], C.m.box.text); assert.match(C.says() ?? '', MAY);
 });
 // Here nothing may be said: it surely did not go, or it was taken.
 test('B\'s message waits for its turn, and B is closed before it went: the next tab has the words of both, and no word that they may have been sent', async () => {
-  const { A, B, id } = await tight(102); W.locks.set(`barkbot.message.${id}`, [{ tab: A, run() {} }]); void B.send('ok'); await sleep(40); assert.equal(B.m.box.text, '', 'control: it left the box'); assert.equal(server.asked.length, 0, 'control: never asked'); await shut(B, A);
+  const { A, B, id } = await tight(102); const turn = [{ tab: A, run() {} }]; W.locks.set(`barkbot.message.${id}`, turn); void B.send('ok'); await until(() => turn.length > 1, 'it waits behind A'); assert.equal(B.m.box.text, '', 'control: it left the box'); assert.equal(server.asked.length, 0, 'control: never asked'); await shut(B, A);
   const C = await open(); once(C, 'the next'); assert.doesNotMatch(C.says() ?? '', MAY);
 });
 test('B\'s message is refused: the same', async () => {
   const { A, B } = await tight(102); await B.send('refuse'); await quiet(); assert.equal(server.asked.length, 1); assert.match(B.says(), /was not sent/); assert.doesNotMatch(B.says(), MAY); await shut(A, B);
   const C = await open(); once(C, 'the next'); assert.doesNotMatch(C.says() ?? '', MAY);
+});
+// The box writes the name anew as the words come back to it. Here B is closed before that (`m.alive` is asked once the refusal is heard), so what the name says is what `whenNoRow`
+// made of it: `may` as it went, and no more once it was refused.
+test('B\'s message is refused, and B is closed before its box has the words again: the name says no more that they may have been sent, and nor does the next tab', async () => {
+  const { A, B, id } = await tight(102); let armed = false, onWay = null, shutAt = null;
+  Object.defineProperty(B.m, 'alive', { configurable: true, get: () => { if (armed && !shutAt) shutAt = name(), close(B); return true; }, set() {} });
+  server.next = [async () => { await quiet(); onWay = name(); noNote(); armed = true; return 'refuse'; }]; void B.send('ok'); await until(() => shutAt, 'closed as it heard');
+  assert.deepEqual([onWay.id, onWay.may], [id, 1], 'control: on its way it may have been sent'); assert.deepEqual([shutAt.id, shutAt.may], [id, undefined], 'taken away as it was refused'); assert.deepEqual([W.disk[DRAFT], name().may], [B_HAS, undefined]);
+  await shut(A); const C = await open(); once(C, 'the next'); assert.doesNotMatch(C.says() ?? '', MAY);
 });
 test('B\'s message is taken: its words are in no later tab, and A\'s are, with no word that they may have been sent', async () => {
   const { A, B } = await tight(102); await B.send('ok'); await quiet(); assert.equal(server.ran.length, 1); await shut(A, B); const C = await open(); assert.equal(C.m.box.text, A_HAS); assert.doesNotMatch(C.says() ?? '', MAY);

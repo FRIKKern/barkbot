@@ -1,5 +1,6 @@
 // The moments when something goes wrong or a person waits, which light-narrow.mjs, light-narrow-rest.mjs and light-narrow-more.mjs do not look
-// at, looked over with light-narrow's own `look` and `measurer`: each in light at 1280, 390 and 320 wide, and in dark at 390. The live page
+// at, looked over with light-narrow's own `look` and `measurer`: each in light at 1280, 390 and 320 wide, and in dark at 390 (rtl,
+// lists and drop in dark at 1280 too, the bot's messages or the drop zone alone). The live page
 // against the stand-in Barkpark, with made-up words:
 //   load-failed   the bots could not be loaded, after one Check again that failed too
 //   reconnecting  the conversation's stream and the bots' own are both gone: the line that says each is being opened again
@@ -17,7 +18,7 @@
 //   keys      a shortcut's keys on two lines or over its words, or in light with an edge in light ink
 // A place that does not come up, or where fewer words, controls or marks are found than it must have, fails. First a control: a broken page
 // where each of these is found. Motion is off (as the system's own setting), so the working line's moving light is not read here:
-// scripts/contrast.test.mjs reckons that one. BARKBOT_SHOTS=<folder> saves 52 pictures, <place>-<theme>-<width>.png.
+// scripts/contrast.test.mjs reckons that one. BARKBOT_SHOTS=<folder> saves 55 pictures, <place>-<theme>-<width>.png.
 import { ALLOWED, HARBOR, HEIGHT, JUNIPER, measurer } from './light-narrow.mjs';
 
 const MARKS = [
@@ -72,6 +73,21 @@ function listRoom(box, needs) {
     if (!task || !words) continue;
     const range = document.createRange(); range.selectNodeContents(words);
     for (const q of range.getClientRects()) if (Math.min(q.right, task.right) - Math.max(q.left, task.left) > 1 && Math.min(q.bottom, task.bottom) - Math.max(q.top, task.top) > 1) return `the box of "${li.textContent.slice(0, 30)}" lies over its words`;
+  }
+  return true;
+}
+/** In the page: whether every item of the lists in `box`, read from the left, begins 22 in from its list, and a task's box, 14 wide, at the list's edge
+ *  with its words 22 from it: where they stood before a list from the right had its room on its own side. */
+function fromLeft(box) {
+  const items = [...document.querySelectorAll(`${box} li`)], near = (a, b) => Math.abs(a - b) <= 0.1;
+  if (!items.length) return 'no list';
+  for (const li of items) {
+    const at = li.getBoundingClientRect().left, list = li.parentElement.getBoundingClientRect().left, task = li.querySelector(':scope > .task-box')?.getBoundingClientRect(), what = `"${li.textContent.slice(0, 30)}"`;
+    if (getComputedStyle(li).direction !== 'ltr') return `${what} is not read from the left`;
+    if (!near(at - list, 22)) return `${what} begins ${at - list} in from its list`;
+    if (!task) continue;
+    const range = document.createRange(); range.selectNodeContents(li); range.setStartAfter(li.querySelector(':scope > .task-box'));
+    if (!near(task.left, list) || !near(task.width, 14) || !near(range.getClientRects()[0].left - task.left, 22)) return `the box of ${what} is ${task.left - list} in, and its words ${range.getClientRects()[0].left - task.left} from it`;
   }
   return true;
 }
@@ -133,6 +149,26 @@ export async function lightNarrowTrouble({ check, ev, open, base, until, wait, k
     stub.prefs.set('barkbot.bots', { ids: [...(kept.prefs.get('barkbot.bots')?.ids ?? []), HARBOR, JUNIPER] });
     for (const [id, name] of [[HARBOR, 'Harbor'], [JUNIPER, 'Juniper']]) stub.prefs.set(`barkbot.bot.${id}`, { name, host_id: stub.hosts[0].id, session_id: null, created_at: '2026-11-15T09:00:00Z' });
     await page.send('Emulation.setEmulatedMedia', { media: '', features: [{ name: 'prefers-reduced-motion', value: 'reduce' }] });
+
+    const BOT = '.transcript .bubble-assistant';
+    const arabic = async (at, roots, need) => { await live(ARABIC); await place('rtl', at, roots, () => ev(listRoom, BOT, ['ol > li:dir(rtl)', 'li.task:dir(rtl) .task-box']), need); };
+    const lists = async (at, roots, need) => {
+      await live([TALK[0], { role: 'assistant', source_markdown: LISTS }]);
+      await place('lists', at, roots, async () => ((await ev((href) => [...document.querySelectorAll('.transcript .bubble-assistant a')].some((a) => a.getAttribute('href') === href), LINK)) ? ev(listRoom, BOT, ['ol > li > ul > li > ul > li', 'li.task .task-box']) : 'no long link'), need);
+      const stands = await ev(fromLeft, BOT);
+      check(`${at[0]}, ${at[1]} wide, lists: one read from the left stands where it did, each item 22 in and a task's box at the list's edge`, stands === true, { stands });
+    };
+    const drop = async (at) => {
+      await live(LONG);
+      await ev(() => {
+        const dt = new DataTransfer();
+        for (let i = 0; i < 5; i++) dt.items.add(new File(['hi'], `note${i}.txt`, { type: 'text/plain' }));
+        document.querySelector('.transcript').dispatchEvent(new DragEvent('dragenter', { bubbles: true, cancelable: true, dataTransfer: dt }));
+      });
+      await comes(() => shown('.drop-zone'));
+      await place('drop', at, ['.drop-zone'], async () => (/5 dragged, 4 fit, 1 will be left out/.test((await words('.drop-zone')) ?? '') ? ev(overWords, '.drop-zone > span', '.drop-zone', '.transcript .bubble-text') : 'no drop zone with its count'), [2, 0, 0]);
+      await key('Escape'); await wait(250);
+    };
 
     let first = true;
     for (const at of COMBOS) {
@@ -210,8 +246,7 @@ export async function lightNarrowTrouble({ check, ev, open, base, until, wait, k
       await write(FIRST);
       await place('new-bot', at, ['main.convo'], async () => ((await words('.convo-head [role=heading]')) === 'Juniper' && (await words('.prompt')) === FIRST && !(await shown('.transcript .bubble'))) || 'not a new bot with its words in the box', [2, 3, 2]);
       await clear();
-      await live(ARABIC);
-      await place('rtl', at, ['main.convo'], () => ev(listRoom, '.transcript .bubble-assistant', ['ol > li:dir(rtl)', 'li.task:dir(rtl) .task-box']), [6, 3, 2]);
+      await arabic(at, ['main.convo'], [6, 3, 2]);
 
       // 5. The bot at work.
       await live();
@@ -235,19 +270,10 @@ export async function lightNarrowTrouble({ check, ev, open, base, until, wait, k
         if (table.scrollWidth <= table.clientWidth || pre.scrollWidth <= pre.clientWidth) return 'the table and the code are not wider than their boxes';
         return getComputedStyle(copy).opacity === '1' || 'Copy is not lit under the pointer';
       }), [4, 4, 2], '.transcript .code-box');
-      await live([TALK[0], { role: 'assistant', source_markdown: LISTS }]);
-      await place('lists', at, ['main.convo'], async () => ((await ev((href) => [...document.querySelectorAll('.transcript .bubble-assistant a')].some((a) => a.getAttribute('href') === href), LINK)) ? ev(listRoom, '.transcript .bubble-assistant', ['ol > li > ul > li > ul > li', 'li.task .task-box']) : 'no long link'), [9, 4, 2]);
+      await lists(at, ['main.convo'], [9, 4, 2]);
 
       // 7. Files dragged over a long conversation; Go to bot; the shortcuts.
-      await live(LONG);
-      await ev(() => {
-        const dt = new DataTransfer();
-        for (let i = 0; i < 5; i++) dt.items.add(new File(['hi'], `note${i}.txt`, { type: 'text/plain' }));
-        document.querySelector('.transcript').dispatchEvent(new DragEvent('dragenter', { bubbles: true, cancelable: true, dataTransfer: dt }));
-      });
-      await comes(() => shown('.drop-zone'));
-      await place('drop', at, ['.drop-zone'], async () => (/5 dragged, 4 fit, 1 will be left out/.test((await words('.drop-zone')) ?? '') ? ev(overWords, '.drop-zone > span', '.drop-zone', '.transcript .bubble-text') : 'no drop zone with its count'), [2, 0, 0]);
-      await key('Escape'); await wait(250);
+      await drop(at);
 
       await live();
       await command({ key: 'k', code: 'KeyK', windowsVirtualKeyCode: 75 });
@@ -259,6 +285,14 @@ export async function lightNarrowTrouble({ check, ev, open, base, until, wait, k
       await place('shortcuts', at, ['.shortcuts'], () => ev(keysRead, '.shortcuts .shortcuts-row', t === 'light'), [narrow ? 14 : 30, 1, 1]);
       await key('Escape'); await wait(250);
     }
+
+    // 8. In dark at 1280 the three that are drawn there as everywhere else.
+    const wide = ['dark', 1280];
+    await size(1280);
+    await ev(() => localStorage.setItem('barkbot.theme', 'dark'));
+    await arabic(wide, [BOT], [5, 0, 0]);
+    await lists(wide, [BOT], [8, 1, 0]);
+    await drop(wide);
   } finally {
     stub.failHosts = kept.failHosts; stub.refuseStreams = 0; stub.refuseFleet = 0; stub.dropAnswer = false;
     await ev(() => localStorage.removeItem('barkbot.theme')).catch(() => {});

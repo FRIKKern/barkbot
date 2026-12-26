@@ -410,7 +410,7 @@ const scrollsUpItself = (from: Element, box: Element) => {
 }
 
 // The room between a line's words and its buttons. It stays on the line of the words when the buttons go down, so they begin at its left edge.
-const ROOM = '\u00a0 '
+export const ROOM = '\u00a0 '
 
 export function Transcript({bot, startedAt, bubbles, working, awaited, error, advisory, picture, ask, onAnswer, onChoose, onRetry, onDismiss, onListen, listening = false, relistened = 0, lift = 0, of, place}: {bot: string; startedAt: string | null; bubbles: Bubble[]; working: Working; awaited?: boolean; error: ReactNode; advisory?: MinMacsAdvisory | null; picture?: (id: string) => string | null; ask?: Ask | null; onAnswer?: (decision: 'allow' | 'deny') => void; onChoose?: (answers: Answers) => void; onRetry?: () => void; onDismiss?: () => void; onListen?: () => void; listening?: boolean; relistened?: number; lift?: number; of?: {botId: string; hostId: string}; place?: string}) {
   const going = of && lift === 0 ? bubbles.filter((b) => b.sending).at(-1)?.key : undefined
@@ -789,7 +789,12 @@ export function Transcript({bot, startedAt, bubbles, working, awaited, error, ad
           <p className="chat-note" role="status">
             {advisory.line}
             {advisory.dismiss && (
-              <button type="button" className="chat-retry" onClick={advisory.dismiss}>No thanks</button>
+              <>
+                {ROOM}
+                <span className="chat-acts">
+                  <button type="button" className="chat-retry" onClick={advisory.dismiss}>No thanks</button>
+                </span>
+              </>
             )}
           </p>
         )}

@@ -34,7 +34,6 @@ export function convoBar(box: HTMLElement, bar: HTMLElement, taken: () => void):
   // says the finger's place is still pointed at.
   const seen = (e: PointerEvent) => {
     bar.toggleAttribute('data-mouse', e.pointerType !== 'touch')
-    if (e.type === 'pointerover') draw() // the room after the last words (--over) can have changed with no scroll
   }
   // The bar itself takes no press: one on it lands in the conversation's empty edge, and is the bar's only there. One on the message box,
   // a message or a button is never looked at.
@@ -76,10 +75,15 @@ export function convoBar(box: HTMLElement, bar: HTMLElement, taken: () => void):
   const size = new ResizeObserver(draw)
   size.observe(box)
   if (box.firstElementChild) size.observe(box.firstElementChild)
+  // The room after the last words (linesRoom.ts sets --over on the box): the conversation is longer or shorter, and neither of those two
+  // has another size, nor need anything scroll.
+  const room = new MutationObserver(draw)
+  room.observe(box, {attributes: true, attributeFilter: ['style']})
   draw()
   return () => {
     stop.abort()
     size.disconnect()
+    room.disconnect()
     letGo()
   }
 }
