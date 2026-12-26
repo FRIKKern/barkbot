@@ -20,21 +20,24 @@ const TONES = {
   light: { rail: 246, page: 255, line: 232, name: 239, outer: 225, inner: 228, shade: [205, 242], lit: 229, ink: null },
 };
 
+const COLOURS = { red: [220, 30, 30], white: [255, 255, 255], black: [8, 8, 8] };
+/** Every sent picture in the first row becomes a plain square of one colour. */
+const painter = (ev) => (colour) => ev(async (c) => {
+  const board = document.createElement('canvas'); board.width = board.height = 8;
+  const ink = board.getContext('2d'); ink.fillStyle = `rgb(${c.join()})`; ink.fillRect(0, 0, 8, 8);
+  const src = board.toDataURL('image/png'), row = document.querySelector('.picture-tiles');
+  for (const img of row.querySelectorAll('.tile-open img')) { img.src = src; await img.decode(); }
+  return row.querySelectorAll('.tile-open img').length;
+}, colour);
+const cutter = (page) => async (x, y, width, height) => { const { data } = await page.send('Page.captureScreenshot', { format: 'png', clip: { x, y, width, height, scale: 1 } }); const img = decode(data); return { img, k: img.width / width, data }; };
+// A point's colour, the mean of its pixels, so a screen of two pixels to a point reads as one of one.
+const point = ({ img, k }, i, j) => [0, 1, 2].map((c) => { let sum = 0; for (let a = 0; a < k; a++) for (let b = 0; b < k; b++) sum += img.at(i * k + a, j * k + b)[c]; return Math.round(sum / (k * k)); });
+const same = (a, b, by = 2) => a.every((v, c) => Math.abs(v - b[c]) <= by);
+
 /** The edge inside a sent picture, on plain squares of our own: a red one as in the real app's picture, a white one and a near black one. */
 async function pictureEdge({ check, precondition, ev, page, theme, move, box }) {
-  const COLOURS = { red: [220, 30, 30], white: [255, 255, 255], black: [8, 8, 8] };
-  const paint = (colour) => ev(async (c) => {
-    const board = document.createElement('canvas'); board.width = board.height = 8;
-    const ink = board.getContext('2d'); ink.fillStyle = `rgb(${c.join()})`; ink.fillRect(0, 0, 8, 8);
-    const src = board.toDataURL('image/png'), row = document.querySelector('.picture-tiles');
-    for (const img of row.querySelectorAll('.tile-open img')) { img.src = src; await img.decode(); }
-    return row.querySelectorAll('.tile-open img').length;
-  }, colour);
+  const paint = painter(ev), cut = cutter(page);
   const alone = (on) => ev((on) => { [...document.querySelectorAll('.picture-tiles')][0].querySelectorAll('.tile').forEach((t, i) => { t.style.display = on && i ? 'none' : ''; }); }, on);
-  const cut = async (x, y, width, height) => { const { data } = await page.send('Page.captureScreenshot', { format: 'png', clip: { x, y, width, height, scale: 1 } }); const img = decode(data); return { img, k: img.width / width, data }; };
-  // A point's colour, the mean of its pixels, so a screen of two pixels to a point reads as one of one.
-  const point = ({ img, k }, i, j) => [0, 1, 2].map((c) => { let sum = 0; for (let a = 0; a < k; a++) for (let b = 0; b < k; b++) sum += img.at(i * k + a, j * k + b)[c]; return Math.round(sum / (k * k)); });
-  const same = (a, b, by = 2) => a.every((v, c) => Math.abs(v - b[c]) <= by);
   // The first point inside at the left and the right, and one well inside, half way down.
   const sides = async (nth) => {
     const t = await box('.picture-tiles .tile', nth), y = Math.round(t.y + t.h / 2), left = await cut(t.x, y, 4, 1), right = await cut(t.x + t.w - 4, y, 4, 1);
@@ -61,15 +64,34 @@ async function pictureEdge({ check, precondition, ev, page, theme, move, box }) 
         if (process.env.BARKBOT_SHOTS && name !== 'white') { const r = await box('.picture-tiles'), { data } = await cut(r.x - 8, r.y - 8, r.w + 16, r.h + 16); writeFileSync(join(process.env.BARKBOT_SHOTS, `picture-edge-${t}-${name}.png`), Buffer.from(data, 'base64')); }
       }
       check(`${t}: a sent picture has a thin edge just inside it, one alone, several, and half of it under the +3; on red, white and near black`, right, seen);
+    }
+  } finally {
+    await alone(false).catch(() => {});
+    await theme('dark'); await move(...away);
+  }
+}
 
-      // With the ring and the pair of buttons on it, taken with the edge and without: only the picture's own rim differs.
-      await paint(COLOURS.red);
+/** That edge under the keyboard's ring and under Reply and More. In a live conversation only: the still scene draws no message's
+ *  buttons (Transcript.tsx gives them to `live`). */
+async function edgeUnder({ check, precondition, ev, page, theme, move, box }) {
+  const paint = painter(ev), cut = cutter(page), start = await box('.picture-tiles', 0), away = start && [start.x - 40, start.y + start.h / 2];
+  precondition('the live conversation has a row of sent pictures', !!start, start);
+  // The ring round the first picture, and its own two buttons: how strongly they are drawn.
+  const shown = () => ev(() => { const t = document.querySelector('.picture-tiles .tile'), p = t.querySelector('.pic-actions'); return { ring: getComputedStyle(t).outlineStyle, buttons: p?.querySelectorAll('button').length ?? 0, seen: p && getComputedStyle(p).opacity }; });
+  const walk = () => ev(() => document.querySelector('.picture-tiles .tile-open').focus({ focusVisible: true, preventScroll: true }));
+  try {
+    for (const t of ['dark', 'light']) {
+      await theme(t); await paint(COLOURS.red); await move(...away);
+      const rest = await shown();
+      await walk(); await move(away[0], away[1] + 1);
+      const keyed = await shown();
+      check(`${t}: the keyboard on a sent picture, the pointer elsewhere: its ring, and its Reply and More to be seen (control: neither before)`, rest.ring !== 'solid' && rest.seen === '0' && keyed.ring === 'solid' && keyed.buttons === 2 && keyed.seen === '1', { rest, keyed });
+
+      // Taken with the edge and without: only the picture's own rim differs.
       const tile = await box('.picture-tiles .tile', 0);
       await move(tile.x + tile.w / 2, tile.y + tile.h / 2);
-      await ev(() => document.querySelector('.picture-tiles .tile-open').focus({ focusVisible: true, preventScroll: true }));
-      await move(tile.x + tile.w / 2, tile.y + tile.h / 2 + 1);
-      const ring = await ev(() => getComputedStyle(document.querySelector('.picture-tiles .tile')).outlineStyle), pill = await box('.picture-tiles .pic-actions', 0);
-      precondition('the first picture has the keyboard\'s ring and its two buttons', ring === 'solid' && !!pill, { ring, pill });
+      const on = await shown(), pill = await box('.picture-tiles .pic-actions', 0);
+      precondition('the first picture has the keyboard\'s ring and its two buttons', on.ring === 'solid' && on.buttons === 2 && on.seen === '1' && !!pill, { on, pill, tile });
       const area = [tile.x - 6, Math.floor(tile.y) - 6, tile.w + 12, Math.ceil(tile.h) + 12], a = await cut(...area);
       await ev(() => { const s = document.createElement('style'); s.id = 'no-edge'; s.textContent = '.tile-open::after { content: none !important; }'; document.head.append(s); });
       const b = await cut(...area);
@@ -86,9 +108,8 @@ async function pictureEdge({ check, precondition, ev, page, theme, move, box }) 
       await ev(() => document.activeElement?.blur());
     }
   } finally {
-    await alone(false).catch(() => {});
     await ev(() => document.getElementById('no-edge')?.remove()).catch(() => {});
-    await theme('dark'); await move(...away);
+    await theme('dark'); await move(...(away ?? [520, 380]));
   }
 }
 
@@ -154,6 +175,7 @@ export async function edgesLook({ check, precondition, ev, open, base, until, wa
 
     // Reply and More, on your last message and the bot's: at rest beside the message, then under the pointer.
     await liveMessages({ ev, wait });
+    await edgeUnder({ check, precondition, ev, page, theme, move, box });
     // A button as drawn: its ground, and its icon's strongest ink.
     const button = async (at, t) => { const { img } = await drawn(at.x, at.y, at.w, at.h); return { ground: ground(img)[0], ink: t === 'dark' ? brightest(img)[0] : Math.min(...Array.from({ length: img.width * img.height }, (_, i) => img.at(i % img.width, Math.floor(i / img.width))[0])) }; };
     // How far two greys are from each other (WCAG).

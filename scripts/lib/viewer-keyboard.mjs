@@ -97,10 +97,13 @@ export async function viewerKeyboard({ check, precondition, ev, open, base, unti
 
       // Zoomed: a press over the picture's middle, then the keyboard.
       await fresh('dark');
-      const fitted = await look();
+      const fitted = await look(), own = await ev(() => document.querySelector('.viewer .viewer-stage > img').naturalWidth);
       await click((fitted.picture[0] + fitted.picture[2]) / 2 + 20, fitted.picture[1] + 40); await wait(150);
       const big = await look();
-      precondition(`a press draws the picture larger at ${width} x ${height}`, big.label === 'Zoom out' && big.picture[2] - big.picture[0] > 2 * (fitted.picture[2] - fitted.picture[0]), { fitted, big });
+      // How large, as Viewer.tsx's press has it: a picture the window made smaller comes in its own size (139 to 256 held sideways, less than
+      // twice), one that stood in its own size more than twice that.
+      const was = fitted.picture[2] - fitted.picture[0], is = big.picture[2] - big.picture[0], shrunk = was < own - 1;
+      precondition(`a press draws the picture larger at ${width} x ${height}: ${shrunk ? `in its own size, ${own} wide` : 'more than twice as large'}`, big.label === 'Zoom out' && shrunk === !!sideways && (shrunk ? Math.abs(is - own) <= 0.5 : is > 2 * was), { own, was, is, fitted, big });
       await keyboard(seen);
       const held = await look();
       await shot('dark-zoomed', true);

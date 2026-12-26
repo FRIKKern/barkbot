@@ -32,7 +32,7 @@ const PLACES = [
   { id: 'voice', name: 'Voice', at: VOICE, opens: '.voice-dialog', round: true, last: true },
   { id: 'language', name: 'Language in the Voice window', first: [VOICE, '.voice-dialog'], at: '.voice-dialog button[aria-haspopup="listbox"]', opens: '.language-picker', down: true },
   { id: 'new-bot', name: 'Create new Bot', at: 'button[aria-label="New Bot"]', opens: '[data-overlay="new-bot-dialog"]', round: true, tip: 'New Bot' },
-  { id: 'avatar', name: 'the avatar editor', at: '.who-face', opens: '.avatar-editor', round: true, tip: 'Edit avatar', lit: [['.who-face .who-pencil .icon', '0', '1'], ['.who-face > :is(.face, .face-looks)', '1', '0.2']] },
+  { id: 'avatar', name: 'the avatar editor', at: '.who-face', opens: '.avatar-editor', round: true, tip: 'Edit avatar', lit: [['.who-face .who-pencil .icon', '0', '1'], ['.who-face > :is(.face, .face-looks)', '1', '0.18']] },
   { id: 'viewer', name: 'the picture viewer', at: '.tile-open', opens: '.viewer' },
   { id: 'account', name: "your own picture's menu", at: '.rail-me', opens: '.account-menu', down: true },
   { id: 'bot', name: "a bot's menu", at: '.rail-tile:not(.rail-me)', opens: '[role="menu"]', right: true, tip: true, down: true },
