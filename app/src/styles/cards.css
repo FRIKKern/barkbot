@@ -23,7 +23,7 @@
 /* The question card: 480 wide (80% of the column), rgb 31 on the pane, radius 24, a 0.5 ring. */
 /* A long word (a file's name, a connected app's) breaks inside the card: only the answered card of several did. */
 .qcard { width: min(80%, 560px, calc(100% - 82px)); border-radius: 24px; overflow-wrap: anywhere; }
-.qcard-box { --ground: var(--bg-raised); border-radius: 24px; background-color: var(--bg-raised); box-shadow: rgba(245, 245, 245, 0.1) 0 0 0 0.5px, rgba(245, 245, 245, 0) 0 2px 8px 0; }
+.qcard-box { --ground: var(--bg-raised); border-radius: 24px; background-color: var(--bg-raised); box-shadow: rgba(245, 245, 245, 0.1) 0 0 0 0.5px, rgba(245, 245, 245, 0) 0 2px 8px 0; position: relative; overflow-clip-margin: 12px; --shade: 0 2px 8px rgb(0 0 0 / 0.18); } /* the margin: while it closes it cuts what is in it (boxMoves.ts), and would its shade */
 .ask-question { margin: 0; padding: 0; border: 0; min-width: 0; }
 /* The question: 15/22 at 600, 14 from the top, 16 a side, 4 above the choices. Dimmed once answered. */
 .qcard-head { padding: 14px 16px 4px; }
@@ -33,6 +33,26 @@
 .qcard-q.answered span { color: var(--ink-54); }
 /* Not read on the oracle: the bot's short tag for the question, a muted chip 6 above it. */
 .qcard-tag { display: inline-block; margin: 0 0 6px; padding: 1px 8px; border-radius: 8px; background-color: var(--wash-04); color: var(--ink-66); font-size: 12px; font-weight: 500; line-height: 16px; letter-spacing: 0.12px; }
+/* The shade under a question's card and a file's, read from 1.11.1's pictures: under the question (h-rest) the page's 18 is 16, 17 and
+   18 again 7 lower, 17 beside it and just over it; under a file (t-12) 14, 15, 16, 17 and 18 again 13 lower. Shades of the offsets and
+   blurs the recordings name, where they have no colour. On a layer of its own, for Gate A holds the card's own shadow to those
+   recordings. In light, where nothing is recorded, half of it (light.css). */
+.qcard-box::before, .file-box::before { content: ''; position: absolute; inset: 0; border-radius: inherit; box-shadow: var(--shade); pointer-events: none; }
+@media print { .qcard-box::before, .file-box::before { display: none; } }
+/* None on a row far up in a long conversation: the browser cuts such a row 2 under its card (transcript.css, content-visibility), and the
+   shade would end there in a line. Flat, as it was. */
+.turn.far .qcard-box::before, .turn.far .file-box::before { content: none; }
+/* None while the keyboard is on the file: the shade would lie over its blue ring and dull it. */
+.file-card:focus-visible .file-box::before { box-shadow: none; }
+/* The words sent with a file, or said right after it, stand 4 under it, over its shade. A bubble's colour is see-through, so the shade was
+   seen in its upper part. A layer in it, over its own ground and under its words, draws the same look on a ground nothing is seen through:
+   --ground is the bubble's colour laid on the page. The bubble's own colour stays, for Gate A holds it to the recording. Printed bubbles
+   have colours of their own (convo.css) and forced colours no shade, so neither has the layer. A question's shade ends before what is
+   under it, 12 down. */
+.turn-attached + .turn > .bubble { position: relative; isolation: isolate; }
+@media screen and (forced-colors: none) {
+  .turn-attached + .turn > .bubble::before { content: ''; position: absolute; z-index: -1; inset: 0; border-radius: inherit; background-color: var(--ground); background-image: inherit; box-shadow: inherit; pointer-events: none; }
+}
 /* The choices: 8 around them, a row each, 40 tall and 1 apart (508, 549, 590), radius 16. */
 .qcard-rows { margin: 0; padding: 8px; display: flex; flex-direction: column; gap: 1px; }
 .ask-choice, .qcard-row { display: flex; align-items: flex-start; gap: 4px; min-height: 40px; padding: 7px; border: 1px solid transparent; border-radius: 16px; text-align: left; font-size: 13px; line-height: 18px; letter-spacing: 0.195px; color: var(--ink); }
@@ -77,7 +97,7 @@
 /* A phone (under 600, phone.css; nothing captured there): half the column cut most names. The card takes what its message's
    actions leave (64: transcript.css .file-stack > .msg-actions stand at its edge, by the same width), up to 280. */
 @media (max-width: 599.98px) { .file-card { width: clamp(220px, 100% - 64px, 280px); } }
-.file-box { border-radius: 22px; background-color: rgb(37, 37, 37); box-shadow: rgba(245, 245, 245, 0.12) 0 0 0 0.5px, rgba(245, 245, 245, 0) 0 1px 4px 0, rgba(245, 245, 245, 0) 0 6px 12px 0; }
+.file-box { border-radius: 22px; background-color: rgb(37, 37, 37); box-shadow: rgba(245, 245, 245, 0.12) 0 0 0 0.5px, rgba(245, 245, 245, 0) 0 1px 4px 0, rgba(245, 245, 245, 0) 0 6px 12px 0; position: relative; --shade: 0 1px 4px rgb(0 0 0 / 0.1), 0 6px 12px rgb(0 0 0 / 0.2); }
 .file-body { height: 72px; padding: 16px; display: flex; align-items: center; gap: 10px; }
 .file-text { flex: 1; min-width: 0; height: 40px; display: flex; flex-direction: column; justify-content: center; gap: 1px; }
 .file-name { margin: 0; font-size: 14px; font-weight: 500; line-height: 20px; letter-spacing: 0.14px; }

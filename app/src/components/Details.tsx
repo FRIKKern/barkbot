@@ -672,6 +672,8 @@ function barWidth(box: HTMLElement, name: string): ResizeObserver {
 function BotName({name, readOnly, onRename}: {name: string; readOnly?: boolean; onRename?: (name: string) => void}) {
   const [draft, setDraft] = useState(name)
   const cancelled = useRef(false)
+  // The mouse or a finger put the focus here, not the keyboard: then the field draws no ring (details.css).
+  const [pressed, setPressed] = useState(false)
   // Saves what the field holds, not `draft`: the same native change event can update draft
   // after this closure was made, and the field is what the person sees.
   const save = (field: HTMLInputElement) => {
@@ -691,6 +693,8 @@ function BotName({name, readOnly, onRename}: {name: string; readOnly?: boolean; 
   return (
     <input
       className="who-name"
+      data-pressed={pressed ? '' : undefined}
+      onPointerDown={() => setPressed(true)}
       aria-label="Bot name"
       readOnly={readOnly}
       maxLength={200}
@@ -713,6 +717,8 @@ function BotName({name, readOnly, onRename}: {name: string; readOnly?: boolean; 
         }
       }}
       onBlur={(e) => {
+        // Another window in front takes the focus for a while; the field is still the one that has it here.
+        if (document.activeElement !== e.currentTarget) setPressed(false)
         if (cancelled.current) cancelled.current = false
         else save(e.currentTarget)
       }}

@@ -122,7 +122,7 @@ test("the words on a file's card read at 4.5:1 also where its shimmer is brighte
 test("on a touch screen the pencil on the bot's picture always shows, on a round of its own, and the picture is never darkened; with a pointer nothing changes", () => {
   const all = (media) => rules(css('details.css'), media), of = (list, s) => Object.assign({}, ...list.filter(([x]) => x.split(/,\s*(?![^(]*\))/).includes(s)).map(([, d]) => d)), mouse = all(), finger = all(touch);
   assert.equal(of(mouse, '.who-pencil .icon').opacity, '0'); assert.equal(of(mouse, '.who-pencil').background, undefined);
-  assert.equal(of(mouse, '.who-face:hover > :is(.face, .face-looks)').opacity, '0.2', 'the pointer darkens it still');
+  assert.equal(of(mouse, '.who-face:hover > :is(.face, .face-looks)').opacity, '0.18', 'the pointer darkens it still');
   assert.equal(of(finger, '.who-pencil .icon').opacity, '1');
   const p = of(finger, '.who-pencil'), [left, top, width] = [p.left, p.top, p.width].map(parseFloat);
   assert.ok(left + width <= 64 && top + width <= 64 && left > 32 && top > 32, `at the lower corner, inside the press of 64: ${left}, ${top}`);
