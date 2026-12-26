@@ -286,6 +286,7 @@ const sentWords = (b: Bubble, bot: string) => {
   const n = b.images?.length ?? 0
   return `${b.role === 'user' ? 'You' : bot}: ${[...(b.files ?? []).map((f) => f.name), ...(n ? [n === 1 ? '1 picture' : `${n} pictures`] : [])].join(', ')}`
 }
+const STANDS = {animation: 'none'}
 type RowProps = {b: Bubble; prev?: Bubble; next?: Bubble; before?: Bubble; fresh: boolean; live: boolean; bot: string; picture?: (id: string) => string | null; day: string; far: boolean}
 const Row = memo(function Row({b, prev, next, before, fresh, live, bot, picture, far}: RowProps) {
   // On the live page every message has its actions (MessageActions.tsx), shown on hover or keyboard focus;
@@ -310,6 +311,9 @@ const Row = memo(function Row({b, prev, next, before, fresh, live, bot, picture,
   // A time row parts the speakers itself: the row under it takes no extra space (oracle-file-sent article 79: 2 above).
   const change = prev && prev.role !== b.role && !time ? ' turn-change' : ''
   const attached = hasAttachments(b)
+  // A message that comes slides in. One read from what is stored was there before: it stands, or a whole conversation slid
+  // 12 up each time it was opened. A message heard here keeps its own key when its row comes (stored-row.ts).
+  const stands = live && b.key.startsWith('seq-') ? STANDS : undefined
   return (
     <>
       {fresh && (
@@ -326,7 +330,7 @@ const Row = memo(function Row({b, prev, next, before, fresh, live, bot, picture,
       {attached && (
         <div role="article" {...reach} {...(live && {id: `${said}-files`, 'aria-label': sentWords(b, bot), 'aria-labelledby': b.text.trim() ? `${said}-files ${said}-words` : undefined})} className={`turn turn-${b.role} turn-attached${change}${live ? ' has-actions' : ''}${far ? ' far' : ''}`} data-role={b.role} data-key={b.key}>
           {b.files && b.files.length > 0 && (
-            <div className="file-stack">
+            <div className="file-stack" style={stands}>
               {/* The card reads the numbered name; the download keeps the name as sent, so note.txt (2) still saves as note.txt. */}
               {numberSame(b.files).map((f, j) => (
                 <FileCard key={j} name={f.name} size={f.size} href={f.id && picture && !away ? opened(picture(f.id), b.files![j].name) : null} />
@@ -334,13 +338,13 @@ const Row = memo(function Row({b, prev, next, before, fresh, live, bot, picture,
               {!b.images?.length && actions}
             </div>
           )}
-          {b.images && b.images.length > 0 && <PictureTiles ids={b.images} names={b.imageNames} kinds={b.imageKinds} picture={picture} srcs={b.srcs} still={away} actions={actions} own={live && !away ? (n) => <MessageActions of={b.key} role={b.role} bot={bot} picture={n} /> : undefined} />}
+          {b.images && b.images.length > 0 && <PictureTiles style={stands} ids={b.images} names={b.imageNames} kinds={b.imageKinds} picture={picture} srcs={b.srcs} still={away} actions={actions} own={live && !away ? (n) => <MessageActions of={b.key} role={b.role} bot={bot} picture={n} /> : undefined} />}
           {away && !b.text && <OnItsWay />}
         </div>
       )}
       {(b.text || !attached) && (
         <div role="article" data-key={attached ? undefined : b.key} {...(b.text.trim() ? reach : undefined)} aria-labelledby={live && !attached && b.text.trim() ? said : undefined} className={`turn turn-${b.role}${attached ? '' : change}${joins(prev, b) && !attached ? ' group-prev' : ''}${joins(next, b) && !hasAttachments(next) ? ' group-next' : ''}${live && b.text.trim() ? ' has-actions' : ''}${far ? ' far' : ''}`}>
-          <div role="article" id={live ? said : undefined} className={`bubble bubble-${b.role}`} data-role={b.role} data-sending={b.sending ? '' : undefined}>
+          <div role="article" id={live ? said : undefined} className={`bubble bubble-${b.role}`} style={stands} data-role={b.role} data-sending={b.sending ? '' : undefined}>
             <span className="sr-only">{b.role === 'user' ? 'You' : bot}</span>
             <div className="bubble-text" id={live && attached ? `${said}-words` : undefined}>
               {b.role === 'assistant' ? <Reply text={b.text} heights={b.heights} /> : <OwnText text={b.text} style={heightStyle(b.heights?.[0])} />}

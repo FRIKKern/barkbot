@@ -319,12 +319,13 @@ function TilePicture({src, own}: {src: string; own: boolean}) {
  *  name as sent, in the order of `ids`; `kinds`: each one's media type, where known. */
 // `srcs`: the page's own copies, drawn in place of the stored ones. `still`: they are not stored yet, so none can be opened.
 // `actions`: the message's own actions, beside the row; `own`: a tile's, inside it (MessageActions.tsx, the live page only).
-export function PictureTiles({ids, names = [], kinds, picture, srcs, still, actions, own}: {ids: string[]; names?: string[]; kinds?: string[]; srcs?: (string | undefined)[]; still?: boolean; picture?: (id: string) => string | null; actions?: ReactNode; own?: (n: number) => ReactNode}) {
+// `style`: a stored message's stand still as they are drawn (Transcript.tsx STANDS).
+export function PictureTiles({ids, names = [], kinds, picture, srcs, still, actions, own, style}: {style?: {animation: string}; ids: string[]; names?: string[]; kinds?: string[]; srcs?: (string | undefined)[]; still?: boolean; picture?: (id: string) => string | null; actions?: ReactNode; own?: (n: number) => ReactNode}) {
   const view = useContext(OpenViewer)
   const shown = ids.slice(0, MAX_TILES)
   const more = ids.length - MAX_TILES + 1
   return (
-    <div className="picture-tiles">
+    <div className="picture-tiles" style={style}>
       {shown.map((id, i) => {
         const rest = i === MAX_TILES - 1 && ids.length > MAX_TILES
         const src = srcs?.[i] ?? picture?.(id)
