@@ -42,6 +42,10 @@
 :root[data-theme='light'] .bubble-text :is(th, td) { border-color: rgb(17 17 17 / 0.16); }
 :root[data-theme='light'] .bubble-text .task-box { border-color: rgb(17 17 17 / 0.4); }
 :root[data-theme='light'] .bubble-text .task-box[data-done] { background: rgb(17 17 17 / 0.16); }
+/* An Arabic item's number hung out over the message's side, and its task box lay on its words: transcript.css has why. */
+:root[data-theme='light'] .bubble-text ol { padding-left: 0; }
+:root[data-theme='light'] .bubble-text ol > li { margin-inline-start: 22px; }
+:root[data-theme='light'] .bubble-text .task-box { margin-inline: -22px 8px; }
 :root[data-theme='light'] .bubble-text pre { background: rgb(17 17 17 / 0.04); --tok-kw: rgb(102 51 170); --tok-str: rgb(30 110 45); --tok-num: rgb(145 70 0); --tok-com: rgb(17 17 17 / 0.66); }
 /* A code block has one wash, its box's, as in the dark (transcript.css). The two rules here for pre and code laid theirs over it as well:
    the ground went to 220, each line had a band of its own, and a number read 4.2:1 and a comment 4.4:1. On 236 both read 5.7:1. WCAG 1.4.3. */
@@ -59,8 +63,13 @@
 :root[data-theme='light'] .quote-selection { box-shadow: 0 2px 8px rgb(0 0 0 / 0.12); }
 
 /* The dot on Jump to latest, when something new came under it: the dark theme's blue read 2.1:1 on the button here, which is
-   240 with a 6% wash, 227. The unread dot's own blue reads 2.8:1 on it, this one 3.6:1. WCAG 1.4.11. */
-:root[data-theme='light'] .jump-dot { background: rgb(10 112 232); }
+   240 with a 6% wash, 227. But the dot lies across the button's own edge, 199, and is to be seen there too: the unread dot's blue read
+   2.1:1 on that, the ring's (--focus) 2.8:1, this one 3.3:1, and 4.3:1 on the button. WCAG 1.4.11. */
+:root[data-theme='light'] .jump-dot { background: rgb(10 100 212); }
+
+/* convo.css: the words over the conversation as files are dragged lay bare on the messages under them, words on words. On a ground of their own,
+   and clear of the dashed edge where they take two lines (convo.css has the same for a narrow window in dark). */
+:root[data-theme='light'] .drop-zone > span { --ground: var(--bg-raised); max-width: calc(100% - 24px); padding: 8px 14px; border-radius: 12px; background: var(--bg-raised); text-align: center; }
 
 /* cards.css */
 /* A sent picture's and a question's edge were written in light ink, not to be seen on white: a pale picture ran into the page.
@@ -93,6 +102,8 @@
    strong as the dark theme's. :where: the filled button, and Add account and Sign out in Settings, whose edge
    follows the theme, keep theirs. */
 :root[data-theme='light'] :where(.pill:not(.set-actions .pill), .mobile-pill:not(.primary)) { box-shadow: rgb(17 17 17 / 0.15) 0 0 0 0.5px inset; }
+/* overlays.css: a key on Keyboard shortcuts had its edge in light ink as well, and its ground alone reads 1.1:1: no key was to be seen. As a quiet button's. */
+:root[data-theme='light'] .shortcuts kbd { box-shadow: rgb(17 17 17 / 0.15) 0 0 0 0.5px inset; }
 /* overlays.css: Create while it is off, as the dark theme's: a wash of the ink. */
 :root[data-theme='light'] .pill.primary:disabled { background: rgb(17 17 17 / 0.1); }
 
@@ -109,9 +120,9 @@
    (18.9:1); Reset's ink on red read 3.6:1, white 5.2:1. */
 :root[data-theme='light'] :is(.set-cta, .ca-cat[aria-pressed='true'], .set-danger) { color: rgb(255 255 255); }
 /* Support's submenu chevron was written in light ink (1.1:1); a picked voice card's edge in light ink
-   too (1.0:1). Each now reads 3:1 or more on the card. WCAG 1.4.11. */
+   too (1.0:1). Each now reads 3:1 or more on the card, the edge also on the card's own 8% wash: 46% read 2.9:1 there, 50% 3.3:1. WCAG 1.4.11. */
 :root[data-theme='light'] .menu-trail { color: var(--ink-54); }
-:root[data-theme='light'] .voice-card[aria-checked='true'] { border-color: rgb(17 17 17 / 0.46); }
+:root[data-theme='light'] .voice-card[aria-checked='true'] { border-color: rgb(17 17 17 / 0.5); }
 
 /* bot-page.css: the hills by day, in the bot's own colour as it is, and heavier than the sky, or they are mist and not land. The bot has a thin edge there, a darker shade of itself,
    inside the page's ground round it: Yellow read 1.3:1 on the morning, and even on white no more than 1.4:1. Now each of the
@@ -147,3 +158,10 @@
   box-shadow: inset 0 0 0 1px rgb(17 17 17 / 0.055), 0 0 0 1px rgb(17 17 17 / 0.135), 0 10px 20px -3px rgb(0 0 0 / 0.22), 0 4px 6px -4px rgb(0 0 0 / 0.22);
 }
 :root[data-theme='light'] .ca-templates-menu { border-color: transparent; }
+/* settings.css: the lists of Theme, Accent and Language, and What's new; and the Voice window's Language list. They hang over a card of their own 240, and their line, 8% ink, read
+   1.18:1 on it: the list ran into the rows under it. The small menus' line and shade, for the same reason. */
+:root[data-theme='light'] :is(.set-list, .set-whatsnew-list, .language-picker) {
+  box-shadow: inset 0 0 0 1px rgb(17 17 17 / 0.055), 0 0 0 1px rgb(17 17 17 / 0.135), 0 10px 20px -3px rgb(0 0 0 / 0.22), 0 4px 6px -4px rgb(0 0 0 / 0.22);
+}
+/* mobile.css: the QR code's white square lies on a white window here, and its edge was in light ink: no square was to be seen. As a sent picture's. */
+:root[data-theme='light'] .mobile-code { box-shadow: rgb(17 17 17 / 0.06) 0 0 0 0.5px; }

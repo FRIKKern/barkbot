@@ -104,6 +104,10 @@ const triggers: Record<string, string> = {
   'Edit Bot avatar': 'edit-avatar',
 }
 
+// A modal's Tab stops, in order, found as Viewer.tsx's wrap finds them.
+const stops = (dialog: HTMLElement) =>
+  [...dialog.querySelectorAll<HTMLElement>('button, [href], input, textarea, select, [contenteditable=true], [tabindex]')].filter((x) => x.tabIndex >= 0 && !x.hasAttribute('disabled') && x.getClientRects().length > 0)
+
 // Which overlay a clicked trigger opens: the one it names (data-picker, as the Voice row, which has no
 // label of its own), or by the trigger's label (a label's tail after a comma is a
 // status: "Open account menu, new update available"). A bot's rail tile is labelled by the bot's
@@ -202,6 +206,17 @@ export function Overlay({name, scene, onOpenChange, onCreateBot, onChoose, look}
         setOpen({name: which, back: was, before: was})
         return
       }
+      // A control that had the focus in a modal and went away or went off (Create while it creates, the switch a
+      // browser's refusal takes) leaves it on the page, where the wrap below hears no key and the rest is inert:
+      // Tab goes to the modal's first control, Shift+Tab to its last.
+      if (e.key === 'Tab' && !e.metaKey && !e.ctrlKey && !e.altKey && !e.defaultPrevented && openNow.current && modals.has(openNow.current.name) && document.activeElement === document.body) {
+        const dialog = layer.current?.querySelector<HTMLElement>('[role=dialog]')
+        const to = dialog && stops(dialog).at(e.shiftKey ? -1 : 0)
+        if (!to) return
+        e.preventDefault()
+        to.focus()
+        return
+      }
       // An Escape a control in the overlay has taken (Connect apps' search emptying its words) is
       // left alone. React's own listener sits on this same document (the app hydrates the whole
       // document), so its stopPropagation does not keep the key from this one; defaultPrevented does.
@@ -272,11 +287,11 @@ export function Overlay({name, scene, onOpenChange, onCreateBot, onChoose, look}
     const box = (e.target as Element).closest('[role=menu], [role=listbox]')
     // In a modal, Tab from its last control goes to its first and Shift+Tab from its first (or the
     // dialog itself) to its last: the rest of the window is inert, so Tab would leave for the
-    // browser's own bar. The controls are found as Viewer.tsx's wrap finds them.
+    // browser's own bar.
     if (!box && modal && e.key === 'Tab' && !e.metaKey && !e.ctrlKey && !e.altKey) {
       const dialog = (e.target as Element).closest<HTMLElement>('[role=dialog]')
       if (!dialog) return
-      const all = [...dialog.querySelectorAll<HTMLElement>('button, [href], input, textarea, select, [contenteditable=true], [tabindex]')].filter((x) => x.tabIndex >= 0 && !x.hasAttribute('disabled') && x.getClientRects().length > 0)
+      const all = stops(dialog)
       if (all.length === 0) return
       const at = e.target as HTMLElement
       if (e.shiftKey ? at === all[0] || at === dialog : at === all[all.length - 1]) {

@@ -12,11 +12,13 @@
 // same size holds the code's plain square, and Open App Store opens nothing (0005):
 // a press says 'Open App Store is not in BarkBot yet' in the quiet line, where Copied shows.
 // scripts/lib/mobile-code.mjs holds both.
+// In a window too low for all of it the middle scrolls, and is a Tab stop then (scrolls.ts).
 import {useMemo, useState} from 'react'
 import {Icon} from '../Composer'
 import {qrCode} from './qr'
 import {useCopy} from './copied'
 import {Art} from './Art'
+import {useScrolls} from './scrolls'
 
 // left, top, width (square) from the holder's outer edge, as oracle-get-mobile draws them.
 const markArt = [135, 24, 50]
@@ -37,6 +39,7 @@ function Code({address}: {address: string}) {
 export function GetMobile({onClose, address}: {onClose?: () => void; address?: string}) {
   const [said, copy] = useCopy()
   const [noted, setNoted] = useState(false)
+  const {box, scrolls} = useScrolls()
   const local = !!address && /^(localhost|127\.0\.0\.1|\[::1\])$/.test(new URL(address).hostname)
   return (
     <>
@@ -47,7 +50,7 @@ export function GetMobile({onClose, address}: {onClose?: () => void; address?: s
             <Icon d="M4 4l8 8M12 4l-8 8" />
           </span>
         </button>
-        <div className="mobile-body">
+        <div ref={box} className="mobile-body" {...(scrolls ? {tabIndex: 0, role: 'region', 'aria-label': 'The code and how to use it'} : {})}>
           <Art box={markArt} className="mobile-mark" />
           {address ? (
             <div className="mobile-code" role="img" aria-label={`QR code that opens ${address}`}>

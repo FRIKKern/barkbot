@@ -14,6 +14,8 @@
 //  7. The bot at work and the page not knowing: the line says that it may not have got the message, with Send again and Dismiss, which
 //     takes it away and leaves the focus in the box. At 390 and 1042 the two stand on one line: after the words, or both
 //     under them from their left edge.
+//  8. 208 high with Find open, "Removed" is seen alone, under Find's bar, and the quiet line when it has gone; a screen reader has the quiet line
+//     all the time. Control: with both seen Undo's line would lie over the bar. (The red line there: line-hides.mjs, 7.)
 // Control: with the bot at rest a message goes at once.
 import { hands } from './keep-words.mjs';
 
@@ -76,6 +78,41 @@ export async function busyKeepsWords(rule) {
     }
     await page.send('Emulation.clearDeviceMetricsOverride'); await ev(() => { delete document.documentElement.dataset.theme; });
     check('the line, at 390 and 1042, Light and Dark: one line of words inside the page, above the box and clear of the last thing in the conversation, on a ground of its own, read at 4.5:1 or more', seen.length === 4 && seen.every((s) => s.high < 30 && s.clear && s.inside && s.solid && s.reads >= 4.5), seen);
+
+    // 8. Before 6, so that no red line is there. The page's own five seconds for Undo are nine here.
+    const drawnLow = () => ev(() => {
+      const q = (s) => document.querySelector(`.convo > ${s}`), box = (e) => { const r = e?.getBoundingClientRect(); return r ? { top: r.top, bottom: r.bottom, high: r.height } : null; };
+      const lines = q('.composer-wrap > .composer-lines'), quiet = lines.querySelector('.composer-quiet'), undo = lines.querySelector('.composer-undo'), css = getComputedStyle(quiet);
+      const one = lines.getAttribute('data-one'); lines.removeAttribute('data-one'); const both = box(undo); if (one !== null) lines.setAttribute('data-one', one);
+      return { seen: css.clipPath === 'none' && quiet.getBoundingClientRect().height >= 27, heard: css.display !== 'none' && css.visibility === 'visible' && !quiet.closest('[aria-hidden=true]') ? quiet.textContent : null, red: !!lines.querySelector('.composer-refused'), quiet: box(quiet), undo: box(undo), both, bar: box(q('.find-bar')), composer: box(q('.composer-wrap .composer')) };
+    });
+    const undoIs = (there, ms) => until(() => ev((want) => !!document.querySelector('.convo > .composer-wrap .composer-undo') === want, there), ms, `the line with Undo ${there ? 'there' : 'gone'}`).catch(() => {});
+    await page.send('Emulation.setDeviceMetricsOverride', { width: 390, height: 800, deviceScaleFactor: 2, mobile: false });
+    await ev((png) => {
+      const real = window.setTimeout; window.__realTimeout = real; window.setTimeout = (f, ms, ...rest) => real(f, ms === 5000 ? 9000 : ms, ...rest);
+      const dt = new DataTransfer(); dt.items.add(new File([Uint8Array.from(atob(png), (c) => c.charCodeAt(0))], 'the lake.png', { type: 'image/png' }));
+      document.querySelector('.convo > .composer-wrap .composer').dispatchEvent(new DragEvent('drop', { bubbles: true, cancelable: true, dataTransfer: dt }));
+    }, 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==');
+    await until(() => ev(() => !!document.querySelector('.convo > .composer-wrap .attach-pic:not([data-read=reading]) .attach-pic-remove')), 5000, 'the waiting picture').catch(() => {});
+    const findKey = (await ev(() => /Mac|iPhone|iPad/.test(navigator.platform))) ? 4 : 2;
+    for (const type of ['rawKeyDown', 'keyUp']) await page.send('Input.dispatchKeyEvent', { type, key: 'f', code: 'KeyF', windowsVirtualKeyCode: 70, modifiers: findKey });
+    await until(() => ev(() => !!document.querySelector('.convo > .find-bar')), 3000, 'Find').catch(() => {});
+    await ev(() => document.querySelector('.convo > .composer-wrap .attach-pic-remove')?.click()); await undoIs(true, 3000);
+    await wait(400); // the box is on its way down
+    const roomy = await drawnLow();
+    await page.send('Emulation.setDeviceMetricsOverride', { width: 390, height: 208, deviceScaleFactor: 2, mobile: false }); await wait(300);
+    const low = await drawnLow();
+    await shot?.('busy-low-find-removed');
+    await undoIs(false, 15000); await wait(300);
+    const then = await drawnLow();
+    await shot?.('busy-low-find-after');
+    await page.send('Emulation.setDeviceMetricsOverride', { width: 390, height: 800, deviceScaleFactor: 2, mobile: false });
+    await ev(() => { window.setTimeout = window.__realTimeout; document.querySelector('.convo .find-field')?.focus(); }); await key('Escape');
+    await until(() => ev(() => !document.querySelector('.find-bar')), 3000, 'Find closed').catch(() => {});
+    const three = { roomy, low, then };
+    check('control: 208 high with Find open, the quiet line and "Removed" are there with no red line, and with both seen Undo would lie over Find\'s bar', !low.red && low.heard === LINE && !!low.undo && !!low.bar && low.both.top < low.bar.bottom && !then.undo, three);
+    check('there "Removed" is seen alone, whole, under Find\'s bar and over the box, and the quiet line when it has gone; a screen reader has the quiet line all the time', !low.seen && low.undo?.top >= low.bar?.bottom && low.undo.high >= 27 && low.undo.bottom <= low.composer.top && then.seen && then.quiet.top >= then.bar?.bottom && then.quiet.bottom <= then.composer.top && [roomy, low, then].every((s) => s.heard === LINE), three);
+    check('control: 800 high with Find open both are seen, Undo\'s over the quiet one', roomy.seen && !!roomy.undo && roomy.undo.bottom <= roomy.quiet.top + 0.5, three);
 
     // 6.
     const all = {};

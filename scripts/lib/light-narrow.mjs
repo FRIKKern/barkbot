@@ -16,6 +16,8 @@
 //             picture of the same screen with its words taken away, so any wash, fade or picture under them counts
 // What stands on purpose is in ALLOWED, with its reason. A screen that does not come up, or where fewer words or controls
 // are found than it must have, fails; and first a control: five faults put on the page are each found.
+// light-narrow-rest.mjs looks over the screens this one leaves out, with the same `look` and `measurer`, and asks for marks too:
+//   dim       an icon, a dot or an edge under 3:1 on the ground behind it, read from a picture with those marks taken away
 // BARKBOT_SHOTS=<folder> saves 45 pictures, <screen>-<theme>-<width>.png, for a person to look at.
 import { createHash } from 'node:crypto';
 import { writeFileSync } from 'node:fs';
@@ -33,7 +35,7 @@ export const ALLOWED = [
 ];
 
 const COMBOS = [['light', 1280], ['light', 700], ['light', 390], ['light', 320], ['dark', 390], ['dark', 320]];
-const HEIGHT = { 1280: 800, 700: 800, 390: 844, 320: 640 };
+export const HEIGHT = { 1280: 800, 760: 800, 700: 800, 620: 800, 390: 844, 320: 640 }; // 760 and 620: light-narrow-rest.mjs alone
 /** Which of them are pictured: 45 in all. In the widest windows the list of bots is in every picture; in dark the narrowest shows three. */
 export const pictured = (screen, theme, width) => !['talk-top', 'find-empty', 'account', 'bots-wide'].includes(screen) && (
   theme === 'light' || (width === 390 ? screen !== 'box' : ['talk', 'lines', 'settings'].includes(screen)));
@@ -42,7 +44,7 @@ const lum = (c) => { const [r, g, b] = c.map((v) => { const s = v / 255; return 
 const ratio = (a, b) => { const [x, y] = [lum(a), lum(b)]; return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05); };
 
 /** A made-up picture: a hill under a pale sky, as a PNG. */
-function drawing(width = 480, height = 320) {
+export function drawing(width = 480, height = 320) {
   const table = Array.from({ length: 256 }, (_, n) => { let c = n; for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1; return c >>> 0; });
   const crc = (b) => { let c = 0xffffffff; for (const v of b) c = table[(c ^ v) & 255] ^ (c >>> 8); return (c ^ 0xffffffff) >>> 0; };
   const part = (type, data) => { const body = Buffer.concat([Buffer.from(type, 'latin1'), data]), len = Buffer.alloc(4), sum = Buffer.alloc(4); len.writeUInt32BE(data.length); sum.writeUInt32BE(crc(body)); return Buffer.concat([len, body, sum]); };
@@ -57,13 +59,13 @@ function drawing(width = 480, height = 320) {
   }
   return Buffer.concat([Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]), part('IHDR', head), part('IDAT', deflateSync(raw)), part('IEND', Buffer.alloc(0))]);
 }
-const PICTURE = drawing(), NOTES = Buffer.from('Seeds: beans, marigold, chard.\nWater in the evening.\n');
-const idOf = (bytes) => createHash('sha256').update(bytes).digest('hex');
-const HARBOR = 'c1d2e3f4-a5b6-4c7d-8e9f-0a1b2c3d4e5f', JUNIPER = 'd2e3f4a5-b6c7-4d8e-9f0a-1b2c3d4e5f6a';
-const SH = '00000000-0000-4000-8000-0000000000c1', SJ = '00000000-0000-4000-8000-0000000000d1';
+export const PICTURE = drawing(), NOTES = Buffer.from('Seeds: beans, marigold, chard.\nWater in the evening.\n');
+export const idOf = (bytes) => createHash('sha256').update(bytes).digest('hex');
+export const HARBOR = 'c1d2e3f4-a5b6-4c7d-8e9f-0a1b2c3d4e5f', JUNIPER = 'd2e3f4a5-b6c7-4d8e-9f0a-1b2c3d4e5f6a';
+export const SH = '00000000-0000-4000-8000-0000000000c1', SJ = '00000000-0000-4000-8000-0000000000d1';
 
 const CODE = "```js\n// how much water each bed takes\nconst beds = [{ name: 'beans', litres: 12 }, { name: 'chard', litres: 8 }];\nexport const total = beds.reduce((sum, bed) => sum + bed.litres, 0);\n```";
-function rows(session) {
+export function rows(session) {
   const file = (bytes, media_type, name) => ({ id: idOf(bytes), media_type, byte_size: bytes.length, url: `/v1/chat/sessions/${session}/attachments/${idOf(bytes)}`, name });
   const early = Array.from({ length: 12 }, (_, i) => (i % 2
     ? { role: 'assistant', source_markdown: `Step ${(i + 1) / 2}: rake the bed level, then mark a row with a string so the seeds stand straight.` }
@@ -77,8 +79,8 @@ function rows(session) {
 }
 
 /** In the page: every word in sight within `roots` with its ink and place, every control, and the faults that show in the layout alone. */
-function look(roots, allowed) {
-  const out = { width: innerWidth, theme: document.documentElement.getAttribute('data-theme') ?? 'dark', words: [], controls: 0, cut: [], sideways: [], over: [], past: [] };
+export function look(roots, allowed, marks) {
+  const out = { width: innerWidth, theme: document.documentElement.getAttribute('data-theme') ?? 'dark', words: [], marks: [], controls: 0, cut: [], sideways: [], over: [], past: [] };
   const force = document.createElement('style'); // so that what the pointer goes through is met too
   force.textContent = '*, *::before, *::after { pointer-events: auto !important; }';
   document.head.append(force);
@@ -170,6 +172,16 @@ function look(roots, allowed) {
         if (typed?.[0] && seen(e)) { const w = getComputedStyle(e, typed[1]); words(typed[0], e, [e.getBoundingClientRect()], w.color, w, cutters(e, false)); }
       }
     }
+    // Marks: what is drawn and not written. `ink` says where a mark's colour is read; an icon's shapes may have several, and the clearest counts.
+    // `outside`: an edge round a picture is read against what lies outside it alone, as the picture may have any colour.
+    for (const m of marks) for (const e of new Set(places.flatMap((p) => [...p.querySelectorAll(m.sel)]))) {
+      if (!seen(e) || (m.not && e.closest(m.not))) continue;
+      const s = getComputedStyle(e), r = e.getBoundingClientRect(), quarter = r.height / 4;
+      const inks = m.ink === 'shapes' ? [...e.querySelectorAll('path, circle, ellipse, rect, line, polyline, polygon')].flatMap((x) => { const c = getComputedStyle(x); return [c.stroke, c.fill].filter((v) => !/^(none|url)/.test(v)); }) : [s[m.ink]];
+      const { q } = inSight(m.outside ? { left: r.left - 4, right: r.left - 1, top: r.top + quarter, bottom: r.bottom - quarter } : m.ink === 'borderLeftColor' ? { left: r.left - 2, right: r.left + 3, top: r.top + quarter, bottom: r.bottom - quarter } : r, cutters(e, false));
+      if (!q || !inks.length || covered(e, Math.max(q.left, r.left) + Math.min(r.width, q.right - q.left) / 2, (q.top + q.bottom) / 2)) continue;
+      out.marks.push({ of: `${name(e)} in ${label(e.closest('button, a, [role]') ?? e.parentElement)}`, off: may('faint', e), a: solid(e), inks: [...new Set(inks)].map(colour), box: [q.left, q.top, q.right, q.bottom] });
+    }
     for (const r of current) {
       const e = r.startContainer.parentElement;
       if (places.some((p) => p.contains(e))) words(r.toString(), e, [...r.getClientRects()], getComputedStyle(e, '::highlight(find-current)').color, getComputedStyle(e), cutters(e, true));
@@ -202,31 +214,22 @@ function look(roots, allowed) {
 const BARE = `*, *::before, *::after, *::placeholder { -webkit-text-fill-color: transparent !important; text-shadow: none !important; transition: none !important; caret-color: transparent !important; }
 ::highlight(find) { -webkit-text-fill-color: transparent; } ::highlight(find-current) { -webkit-text-fill-color: transparent; color: transparent; }`;
 
-export async function lightNarrow({ check, ev, open, base, until, wait, click, key, stub, page, session, host }) {
-  const shots = process.env.BARKBOT_SHOTS;
+/** Looks at what is on the screen, with a picture saved in `shots` as `name` when one is asked for. `marks`: which marks must be seen too,
+ *  [{ sel, not, ink, outside, hide }]; `hide` is the rule that takes them away for the picture their ground is read from. */
+export const measurer = ({ ev, page, shots, allowed = ALLOWED, marks = [] }) => {
   const photo = async () => (await page.send('Page.captureScreenshot', { format: 'png' })).data;
-  const scale = (width) => (width < 600 ? 2 : 1);
   const frame = () => ev(() => new Promise((ok) => requestAnimationFrame(() => requestAnimationFrame(() => ok()))));
-  const shown = (sel) => ev((s) => [...document.querySelectorAll(s)].some((e) => e.checkVisibility({ opacityProperty: true, visibilityProperty: true }) && e.getBoundingClientRect().width > 1), sel);
-  const comes = async (what) => { await until(what, 8000, 'it').catch(() => {}); await wait(350); };
-  const press = async (sel, text = '') => {
-    const at = await ev((s, t) => { const e = [...document.querySelectorAll(s)].find((x) => x.checkVisibility({ visibilityProperty: true }) && x.textContent.trim().startsWith(t)); if (!e) return null; e.scrollIntoView({ block: 'nearest' }); const r = e.getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; }, sel, text);
-    if (at) await click(...at);
-    return !!at;
+  const without = async (rule) => {
+    await ev((css) => { const s = document.createElement('style'); s.id = 'light-narrow-bare'; s.textContent = css; document.head.append(s); }, rule);
+    try { await frame(); return decode(await photo()); } finally { await ev(() => document.getElementById('light-narrow-bare')?.remove()); }
   };
-  const away = async (width) => { await page.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: width - 2, y: HEIGHT[width] - 2 }); }; // so that nothing is lit under the pointer
-  const scrollTo = (where) => ev((w) => { const el = document.querySelector('.transcript'); el.scrollTop = w === 'end' ? el.scrollHeight : w; el.dispatchEvent(new Event('scroll')); }, where);
-
-  /** Looks at what is on the screen: { faint, ... }, with a picture saved as `name` when one is asked for. */
-  const measure = async (roots, width, name) => {
-    const got = await ev(look, roots, ALLOWED);
+  return async (roots, width, name) => {
+    const got = await ev(look, roots, allowed, marks.map(({ sel, not, ink, outside }) => ({ sel, not, ink, outside })));
     if (name && shots) writeFileSync(join(shots, `${name}.png`), Buffer.from(await photo(), 'base64'));
-    await ev((css) => { const s = document.createElement('style'); s.id = 'light-narrow-bare'; s.textContent = css; document.head.append(s); }, BARE);
-    let img;
-    try { await frame(); img = decode(await photo()); } finally { await ev(() => document.getElementById('light-narrow-bare')?.remove()); }
+    const img = await without(BARE);
     const by = img.width / width;
-    let read = 0;
-    const faint = [];
+    let read = 0, marked = 0;
+    const faint = [], dim = [], asked = []; // asked: which marks were measured, by name
     for (const w of got.words) {
       if (w.off) continue;
       const [l, t, r, b] = w.box, floor = w.large ? 3 : 4.5, seen = [];
@@ -241,9 +244,41 @@ export async function lightNarrow({ check, ev, open, base, until, wait, click, k
       const worst = seen[Math.floor(seen.length / 10)];
       if (worst.is < floor) faint.push(`"${w.text}" in ${w.in}: ${worst.is.toFixed(2)}:1 of ${floor}, on ${worst.ground.join(' ')}`);
     }
+    if (got.marks.length) {
+      const clear = await without(`${BARE} ${marks.map((m) => m.hide).join(' ')}`);
+      for (const m of got.marks) {
+        if (m.off) continue;
+        const [l, t, r, b] = m.box, seen = [], parts = [0.1, 0.3, 0.5, 0.7, 0.9];
+        for (const fx of parts) for (const fy of parts) {
+          const ground = clear.at(Math.min(clear.width - 1, Math.max(0, Math.round((l + (r - l) * fx) * by))), Math.min(clear.height - 1, Math.max(0, Math.round((t + (b - t) * fy) * by))));
+          seen.push({ is: Math.max(...m.inks.map(([cr, cg, cb, a]) => ratio(ground.map((v, i) => [cr, cg, cb][i] * a * m.a + v * (1 - a * m.a)), ground))), ground });
+        }
+        marked++;
+        asked.push(m.of);
+        seen.sort((x, y) => x.is - y.is);
+        const worst = seen[Math.floor(seen.length / 10)];
+        if (worst.is < 3) dim.push(`${m.of}: ${worst.is.toFixed(2)}:1 of 3, on ${worst.ground.join(' ')}`);
+      }
+    }
     const few = (list) => [...new Set(list)].slice(0, 12);
-    return { theme: got.theme, width: got.width, roots: got.roots, words: read, controls: got.controls, cut: few(got.cut), sideways: few(got.sideways), over: few(got.over), past: few(got.past), faint: few(faint) };
+    return { theme: got.theme, width: got.width, roots: got.roots, words: read, controls: got.controls, ...(marks.length ? { marks: marked, asked: [...new Set(asked)], dim: few(dim) } : {}), cut: few(got.cut), sideways: few(got.sideways), over: few(got.over), past: few(got.past), faint: few(faint) };
   };
+};
+
+export async function lightNarrow({ check, ev, open, base, until, wait, click, key, stub, page, session, host }) {
+  const shots = process.env.BARKBOT_SHOTS;
+  const scale = (width) => (width < 600 ? 2 : 1);
+  const shown = (sel) => ev((s) => [...document.querySelectorAll(s)].some((e) => e.checkVisibility({ opacityProperty: true, visibilityProperty: true }) && e.getBoundingClientRect().width > 1), sel);
+  const comes = async (what) => { await until(what, 8000, 'it').catch(() => {}); await wait(350); };
+  const press = async (sel, text = '') => {
+    const at = await ev((s, t) => { const e = [...document.querySelectorAll(s)].find((x) => x.checkVisibility({ visibilityProperty: true }) && x.textContent.trim().startsWith(t)); if (!e) return null; e.scrollIntoView({ block: 'nearest' }); const r = e.getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; }, sel, text);
+    if (at) await click(...at);
+    return !!at;
+  };
+  const away = async (width) => { await page.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: width - 2, y: HEIGHT[width] - 2 }); }; // so that nothing is lit under the pointer
+  const scrollTo = (where) => ev((w) => { const el = document.querySelector('.transcript'); el.scrollTop = w === 'end' ? el.scrollHeight : w; el.dispatchEvent(new Event('scroll')); }, where);
+
+  const measure = measurer({ ev, page, shots });
 
   const kept = { rows: stub.rows, fleet: stub.fleet, hosts: stub.hosts, sessions: stub.sessions, prefs: new Map(stub.prefs) };
   const theme = (t) => ev((v) => localStorage.setItem('barkbot.theme', v), t);

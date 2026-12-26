@@ -9,14 +9,29 @@
 // stays), the focus comes back into the viewer, and Download is enabled.
 // Before: every failure read "This picture could not be loaded", with nothing to press and nothing said,
 // and a picture failing just now could only come back by closing the viewer and opening it again.
+// Then the tiles, at 390 in both themes: the one that could not be loaded has its struck-through mark, and shows the picture when Try again
+// has worked in the viewer, with no new page. Controls: the one that is gone for good keeps its mark, and the one that is well was asked
+// for once. Before: the mark stayed till the page was drawn anew.
+// BARKBOT_SHOTS=<folder> saves tile-lost-<theme>-390.png and tile-back-<theme>-390.png.
 // Run on the live page against the stand-in Barkpark (behaviour.mjs, after pictureViewer).
 import { createHash } from 'node:crypto';
+import { writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { crc32, deflateSync } from 'node:zlib';
 
 const NAMES = ['gone.png', 'here.png', 'later.png'];
 const GONE = 'This picture is no longer there';
 const LATER = 'This picture could not be loaded just now';
 
-export async function viewerBroken({ check, precondition, ev, open, base, until, key, stub, click, session }) {
+/** A made-up picture, 96 square: two colours in steps, so that a tile with it is not taken for an empty one. */
+function drawn([r, g, b]) {
+  const part = (type, data) => { const body = Buffer.concat([Buffer.from(type), data]), out = Buffer.alloc(body.length + 8); out.writeUInt32BE(data.length); body.copy(out, 4); out.writeUInt32BE(crc32(body), body.length + 4); return out; };
+  const head = Buffer.alloc(13); head.writeUInt32BE(96, 0); head.writeUInt32BE(96, 4); head[8] = 8; head[9] = 2;
+  const rows = Buffer.concat(Array.from({ length: 96 }, (_, y) => Buffer.from([0, ...Array.from({ length: 96 }, (_, x) => ((x >> 4) + (y >> 4)) % 2 ? [r, g, b] : [r >> 1, g >> 1, b >> 1]).flat()])));
+  return Buffer.concat([Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]), part('IHDR', head), part('IDAT', deflateSync(rows)), part('IEND', Buffer.alloc(0))]);
+}
+
+export async function viewerBroken({ check, precondition, ev, open, base, until, wait, key, stub, click, session, page }) {
   const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==', 'base64');
   const held = { data: PNG.toString('base64'), media_type: 'image/png' };
   const ids = NAMES.map((n) => createHash('sha256').update(`viewer broken ${n}`).digest('hex'));
@@ -24,7 +39,9 @@ export async function viewerBroken({ check, precondition, ev, open, base, until,
   stub.pictures.delete(`${session}/${ids[0]}`);
   stub.pictures.set(`${session}/${ids[1]}`, held);
   stub.pictures.set(`${session}/${ids[2]}`, { status: 500 });
-  stub.rows = [{ seq: 1, role: 'user', source_markdown: 'a missing, a held and a failing picture', attachments: ids.map((id, i) => ({ id, media_type: 'image/png', byte_size: PNG.length, url: `/v1/chat/sessions/${session}/attachments/${id}`, name: NAMES[i] })) }];
+  const made = [], run = Date.now().toString(36);
+  const row = (its) => ({ seq: 1, role: 'user', source_markdown: 'a missing, a held and a failing picture', attachments: its.map((id, i) => ({ id, media_type: 'image/png', byte_size: PNG.length, url: `/v1/chat/sessions/${session}/attachments/${id}`, name: NAMES[i] })) });
+  stub.rows = [row(ids)];
   try {
     await open(`${base}/`);
     const tile = () => ev(() => { const r = document.querySelector('.turn-attached .picture-tiles .tile-open')?.getBoundingClientRect(); return r ? [r.x + r.width / 2, r.y + r.height / 2] : null; });
@@ -74,8 +91,50 @@ export async function viewerBroken({ check, precondition, ev, open, base, until,
     check('Try again, once the picture can be had: it shows in the viewer, which stays open on it (no reload), Download is enabled, the status says it loaded, and the focus is back in the viewer, not on the page',
       back.open && back.img?.alt === NAMES[2] && back.img.loaded && back.line === null && back.caption === `${NAMES[2]} · 3 / 3` && back.download?.disabled === false && back.said === `${NAMES[2]} loaded` && back.focus !== 'body' && back.focus !== 'outside', { back });
     await key('Escape');
+
+    // The tiles.
+    const shot = async (name) => { if (!process.env.BARKBOT_SHOTS) return; const { data } = await page.send('Page.captureScreenshot', { format: 'png' }); writeFileSync(join(process.env.BARKBOT_SHOTS, `${name}.png`), Buffer.from(data, 'base64')); };
+    const tiles = () => ev(() => [...document.querySelectorAll('.turn-attached .picture-tiles .tile')].map((el) => {
+      const img = el.querySelector('img'), mark = el.querySelector('.tile-broken'), r = el.getBoundingClientRect();
+      return { mark: !!mark?.checkVisibility(), loaded: !!img && img.complete && img.naturalWidth > 0, at: [r.x + r.width / 2, r.y + r.height / 2], src: img?.getAttribute('src') ?? null };
+    }));
+    await page.send('Emulation.setDeviceMetricsOverride', { width: 390, height: 800, deviceScaleFactor: 2, mobile: false });
+    for (const theme of ['dark', 'light']) {
+      // Pictures of their own, so that nothing the browser kept from before answers for them.
+      const own = NAMES.map((n) => createHash('sha256').update(`viewer broken tile ${n} ${theme} ${run}`).digest('hex')); made.push(...own);
+      stub.rows = [row(own)];
+      const asked = [0, 0], picture = (n, colour) => ({ data: drawn(colour).toString('base64'), media_type: 'image/png', wait: async () => { asked[n]++; } });
+      stub.pictures.set(`${session}/${own[1]}`, picture(0, [70, 130, 110]));
+      stub.pictures.set(`${session}/${own[2]}`, { status: 500 });
+      await ev((t) => localStorage.setItem('barkbot.theme', t), theme);
+      await open(`${base}/`);
+      await until(async () => { const t = await tiles(); return t.length === 3 && t[0].mark && t[1].loaded && t[2].mark; }, 30000, 'two lost tiles and one that is well').catch(() => {});
+      await wait(300);
+      const before = await tiles(), once = asked[0];
+      await shot(`tile-lost-${theme}-390`);
+      precondition(`${theme}, 390 wide: of three tiles the second shows its picture, and the first and the third have the mark of one that could not be loaded`, before.length === 3 && before[0].mark && !before[0].loaded && before[1].loaded && !before[1].mark && before[2].mark && !before[2].loaded, { before });
+      check(`${theme}: a tile that is well asked for its picture once`, once === 1, { asked });
+      await click(...before[2].at);
+      await until(async () => (await seen()).line === LATER, 8000, 'the could-not-be-loaded-just-now line').catch(() => {});
+      const still = await tiles();
+      stub.pictures.set(`${session}/${own[2]}`, picture(1, [190, 120, 60]));
+      await ev(() => document.querySelector('.viewer-broken button')?.click());
+      await until(async () => (await seen()).img?.loaded, 8000, 'the third picture after Try again').catch(() => {});
+      const inViewer = await seen();
+      await key('Escape');
+      await until(async () => !(await seen()).open, 3000, 'the viewer to close').catch(() => {});
+      await until(async () => (await tiles())[2]?.loaded, 3000, 'the tile').catch(() => {});
+      await wait(300);
+      const after = await tiles();
+      await shot(`tile-back-${theme}-390`);
+      precondition(`${theme}: Try again worked in the viewer, and the mark was there till then`, still[2]?.mark && inViewer.img?.loaded === true, { still, inViewer });
+      check(`${theme}: when Try again has worked in the viewer, the tile in the conversation shows the picture, with no mark`, after[2]?.loaded && !after[2].mark, { after, asked });
+      check(`control, ${theme}: the picture that is gone for good keeps its mark, and the one that was well stands as it did`, after[0]?.mark && !after[0].loaded && after[1]?.loaded && !after[1].mark && after[1].src === before[1].src, { before, after });
+    }
   } finally {
+    await ev(() => localStorage.removeItem('barkbot.theme')).catch(() => {});
+    await page.send('Emulation.clearDeviceMetricsOverride').catch(() => {});
     stub.rows = [];
-    ids.forEach((id) => stub.pictures.delete(`${session}/${id}`));
+    [...ids, ...made].forEach((id) => stub.pictures.delete(`${session}/${id}`));
   }
 }

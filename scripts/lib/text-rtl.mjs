@@ -5,8 +5,14 @@
 // Control first: `first`'s English rows, `second`'s English preview and English typed into Prompt stay ltr.
 // Then `second`'s stored rows become an Arabic message and reply; `first` is opened again so the preview
 // reads them. It leaves `second`'s rows and Prompt as found.
+// Last, a reply with a quote and a table in Arabic and the same in English, at 390 in both themes: an Arabic quote's bar and its cells'
+// words are at the right, the English ones where they were. BARKBOT_SHOTS=<folder> saves rtl-quote-table-390-<theme>.png.
+import { writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+
 const AR_ASK = 'ما هو الطقس اليوم؟';
 const AR_REPLY = 'الطقس مشمس ودافئ اليوم.';
+const SIDES = ['> الحديقة خلف المكتبة.', '| المكان | الوقت |\n|---|---|\n| الحديقة القديمة | الصباح |\n| الميناء | المساء |', '> The garden behind the library.', '| Place | Time |\n|---|---|\n| The old garden | Morning |\n| Harbour | Evening |'].join('\n\n');
 
 export async function textRtl({ check, precondition, ev, open, base, mouse, wait, until, tileOf, live, stub, page, first, second }) {
   const dirs = () => ev(() => {
@@ -59,9 +65,35 @@ export async function textRtl({ check, precondition, ev, open, base, mouse, wait
     check('an Arabic message of yours reads rtl', arabic.own?.text === AR_ASK && arabic.own.dir === 'rtl', arabic.own);
     const arPrompt = await typeIn(AR_ASK);
     check('Arabic typed into Prompt reads rtl', arPrompt?.text.includes(AR_ASK) && arPrompt.dir === 'rtl', arPrompt);
+    await clear();
+
+    stub.rowsBy.set(second.session, [kept[0], { ...kept[1], source_markdown: SIDES }]);
+    for (const theme of ['light', 'dark']) {
+      await page.send('Emulation.setDeviceMetricsOverride', { width: 390, height: 760, deviceScaleFactor: 2, mobile: false });
+      await open(`${base}/?bot=${second.id}`);
+      await until(() => ev(() => document.querySelectorAll('.bubble-assistant .bubble-text blockquote').length === 2), 15000, 'the quotes').catch(() => {});
+      await ev((t) => { document.documentElement.dataset.theme = t; }, theme); await wait(400);
+      const sides = await ev(() => {
+        // A colour as the four numbers it is drawn with, whichever way it is written.
+        const paint = (c) => { const x = Object.assign(document.createElement('canvas'), { width: 1, height: 1 }).getContext('2d'); x.fillStyle = c; x.fillRect(0, 0, 1, 1); return [...x.getImageData(0, 0, 1, 1).data]; };
+        const inside = (e) => { const r = document.createRange(); r.selectNodeContents(e); const w = r.getBoundingClientRect(), b = e.getBoundingClientRect(); return { left: Math.round(10 * (w.left - b.left)) / 10, right: Math.round(10 * (b.right - w.right)) / 10, wide: b.width - w.width }; };
+        const quote = (q) => { const c = getComputedStyle(q); return { bar: [c.borderLeftWidth, c.borderRightWidth], room: [c.paddingLeft, c.paddingRight], left: paint(c.borderLeftColor), right: paint(c.borderRightColor), words: inside(q.querySelector('p')) }; };
+        const at = document.querySelectorAll('.bubble-assistant .bubble-text');
+        const last = [...at].at(-1);
+        return { quotes: [...last.querySelectorAll('blockquote')].map(quote), tables: [...last.querySelectorAll('table')].map((t) => [...t.querySelectorAll('th, td')].map((c) => ({ text: c.textContent, dir: getComputedStyle(c).direction, ...inside(c) }))) };
+      });
+      if (process.env.BARKBOT_SHOTS) { const { data } = await page.send('Page.captureScreenshot', { format: 'png' }); writeFileSync(join(process.env.BARKBOT_SHOTS, `rtl-quote-table-390-${theme}.png`), Buffer.from(data, 'base64')); }
+      const [arQuote, enQuote] = sides.quotes, [arTable, enTable] = sides.tables;
+      precondition(`${theme}: two quotes and two tables of six cells, some with room beside their words`, sides.quotes.length === 2 && sides.tables.length === 2 && sides.tables.every((t) => t.length === 6 && t.some((c) => c.wide > 25)), sides);
+      check(`${theme}: an Arabic quote has its bar at the right, in the same ink as the English one's`, arQuote?.bar.join() === '0px,2px' && arQuote.room.join() === '0px,10px' && arQuote.words.right <= 1 && arQuote.right.every((n, i) => Math.abs(n - enQuote.left[i]) <= 4), sides.quotes);
+      check(`${theme}: the words of an Arabic table's cells stand at the right of them`, !!arTable?.length && arTable.every((c) => c.dir === 'rtl' && c.right >= 9 && c.right <= 12), arTable);
+      check(`control, ${theme}: an English quote's bar and an English table's words are at the left, as before`, enQuote?.bar.join() === '2px,0px' && enQuote.room.join() === '10px,0px' && !!enTable?.length && enTable.every((c) => c.dir === 'ltr' && c.left >= 9 && c.left <= 12), { enQuote, enTable });
+    }
   } catch (e) {
     check('the text-rtl checks ran to their end', false, String(e));
   } finally {
+    await page.send('Emulation.clearDeviceMetricsOverride').catch(() => {});
+    await ev(() => { delete document.documentElement.dataset.theme; }).catch(() => {});
     await clear().catch(() => {});
     stub.rowsBy.set(second.session, kept);
   }

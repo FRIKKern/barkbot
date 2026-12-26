@@ -63,6 +63,24 @@ export function retryUrl(src: string, n: number): string {
   return `${kept}${kept.includes('?') ? '&' : '?'}retry=${n}${tail}`
 }
 
+const lost = new Map<string, Set<(as: string) => void>>()
+
+/** A picture of the page's own that could not be loaded (a tile, Cards.tsx) waits here for `src`: `show` is given the address it has come
+ *  by. Nobody asks for it meanwhile. Call the returned function to wait no more. */
+export function whenBack(src: string, show: (as: string) => void): () => void {
+  const all = lost.get(src) ?? new Set<(as: string) => void>()
+  lost.set(src, all.add(show))
+  return () => {
+    all.delete(show)
+    if (!all.size && lost.get(src) === all) lost.delete(src)
+  }
+}
+
+/** The viewer has loaded the picture `src`, by the address `as` (the same, or Try again's). */
+export function cameBack(src: string, as: string) {
+  for (const show of [...(lost.get(src) ?? [])]) show(as)
+}
+
 /** The text a polite status says for a failure. A live region says nothing when its text does not
  *  change, so the same line said again for a new failure gets a no-break space added or taken off. */
 export function sayAgain(was: string, line: string): string {

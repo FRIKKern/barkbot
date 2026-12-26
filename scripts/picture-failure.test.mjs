@@ -7,8 +7,9 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
+import { pages } from './lib/home-page.mjs';
 
-const { FAILURE, failedAfter, failureOf, probe, retryUrl, sayAgain } = await import('../app/src/components/pictureFailure.ts');
+const { cameBack, FAILURE, failedAfter, failureOf, probe, retryUrl, sayAgain, whenBack } = await import('../app/src/components/pictureFailure.ts');
 const read = (p) => readFileSync(new URL(`../app/src/${p}`, import.meta.url), 'utf8');
 
 test('lasting answers offer nothing to press; passing ones offer Try again; 401 is no access', () => {
@@ -102,6 +103,30 @@ test('the viewer uses it: the line, Try again inside the dialog, and its status 
   const status = v.indexOf('className="sr-only viewer-said" role="status"');
   assert.ok(dialog > 0 && status > dialog, 'the viewer status is inside the dialog');
   assert.match(v, /setSaid\(\(was\) => sayAgain\(was, FAILURE\[w\]\.line\)\)/);
+});
+
+test('a tile whose picture could not be loaded shows it once the viewer has it; one that is well waits for nothing and is left alone', async (t) => {
+  const asked = []; let left = 0;
+  await pages(t, { whenBack: (src, show) => { asked.push(src); const off = whenBack(src, show); return () => { left++; off(); }; } });
+  const { PictureTiles } = await import('../app/src/components/Cards.tsx?tiles'), { render, reset } = await import('react');
+  const flat = (el) => (!el || typeof el !== 'object' ? [] : Array.isArray(el) ? el.flatMap(flat) : [el, ...flat(el.props?.children)]);
+  const tile = flat(PictureTiles({ ids: ['a'], picture: (id) => `/p/${id}` })).find((x) => typeof x.type === 'function' && x.props.src);
+  const drawn = () => { let tree; for (let i = 0; i < 3; i++) tree = render(() => tile.type(tile.props)); const [img, mark] = flat(tree).filter((x) => x.type === 'img' || x.props?.className === 'tile-broken'); return { img, key: img.key, src: img.props.src, mark: !!mark }; };
+  const well = drawn(); assert.deepEqual([well.src, well.mark], ['/p/a', false]);
+  cameBack('/p/a', '/p/a'); assert.deepEqual([drawn().key, drawn().src, asked], [well.key, '/p/a', []], 'opened in the viewer: the same <img>, so nothing is loaded again');
+  well.img.props.onError(); assert.deepEqual([drawn().mark, asked], [true, ['/p/a']]);
+  cameBack('/p/b', '/p/b?retry=1'); assert.equal(drawn().mark, true, 'another picture');
+  cameBack('/p/a', '/p/a?retry=1');
+  const back = drawn(); assert.deepEqual([back.src, back.mark], ['/p/a?retry=1', false]); assert.notEqual(back.key, well.key, 'a new <img>');
+  back.img.props.onError(); assert.equal(drawn().mark, true, 'lost once more');
+  cameBack('/p/a', '/p/a?retry=1');
+  const again = drawn(); assert.deepEqual([again.src, again.mark], ['/p/a?retry=1', false]); assert.notEqual(again.key, back.key, 'the same address, asked for by a new <img>');
+  again.img.props.onError(); drawn(); assert.deepEqual([asked.length, left], [3, 2]);
+  reset(); assert.equal(left, 3, 'a tile that has gone waits no more');
+  // The viewer says so when Try again has the picture, before it asks whether that is still the one shown, and when its own stage has it.
+  const v = read('components/Viewer.tsx');
+  assert.match(v, /im\.onload = \(\) => \{\s+cameBack\(of, as\)[^\n]*\n\s+if \(srcNow\.current !== of\) return/);
+  assert.match(v, /onLoad=\{\(e\) => \{\s+measure\(e\.currentTarget\)\s+cameBack\(src, shown\)/);
 });
 
 // sRGB contrast of `fg` (r, g, b, a) laid on the opaque `bg`.

@@ -2,6 +2,8 @@
 // block shows its Copy button at all times (transcript.css, @media (hover: none)), so a tap finds it.
 // At 390 px the Copy target sits above the code and has AA contrast in both themes.
 // Control: with a mouse and no hover or focus on the block, Copy stays at opacity 0, as on the desktop.
+// Contrast and size need no mouse and no finger, so they are measured first on every machine. Only then does a machine with
+// no mouse (a rented Linux one says hover: none of its own) stop the rule, still as a red.
 // Run inside the stand-in's open conversation (behaviour.mjs, after copyCode).
 export async function touchCopy({ check, precondition, ev, open, base, until, wait, stub, page }) {
   // setEmulatedMedia does not take hover or pointer (matchMedia('(hover: none)') stayed false with
@@ -53,24 +55,22 @@ export async function touchCopy({ check, precondition, ev, open, base, until, wa
     await until(async () => !!(await read()), 30000, 'the stored reply with a code block').catch(() => {});
     await away();
     const mouse = await read();
-    precondition('the live page shows the stored reply with a code block, nothing hovering it', !!mouse && !mouse.hovered && !mouse.none, { mouse });
-    check('control: with a mouse and no hover, a code block\'s Copy is at opacity 0', mouse?.opacity === '0', { mouse });
+    precondition('the live page shows the stored reply with a code block', !!mouse, { mouse });
+    // Where this cannot be measured, the preconditions at the end say so.
+    if (!mouse.none && !mouse.hovered) check('control: with a mouse and no hover, a code block\'s Copy is at opacity 0', mouse.opacity === '0', { mouse });
 
     await page.send('Emulation.setDeviceMetricsOverride', { width: 390, height: 800, deviceScaleFactor: 0, mobile: false });
     await media(true);
     await ev(() => document.querySelector('.code-box')?.scrollIntoView({ block: 'center' }));
     await away();
     const touch = await read();
-    precondition('hover: none is emulated and nothing hovers the block', !!touch && touch.none && !touch.hovered, { touch });
-    check('at 390 px on touch, Copy is visible and hittable above the long code line, which still scrolls sideways',
-      touch.width === 390 && touch.opacity === '1' && touch.inView && touch.hit && touch.above && touch.scrolls
-        && touch.target.every((n) => n >= 24), { touch });
+    check('at 390 px Copy is at least 24 by 24 and stands above the code', !!touch && touch.width === 390 && touch.above && touch.target.every((n) => n >= 24), { touch });
 
     const before = await ev(() => document.documentElement.getAttribute('data-theme'));
     try {
       for (const theme of ['dark', 'light']) {
         await ev((t) => document.documentElement.setAttribute('data-theme', t), theme);
-        const { ink, fill, border, ground, statusInk } = await read();
+        const { ink, fill, border, ground, statusInk } = await read() ?? {};
         const ratios = ground && statusInk && border ? copyContrast({ ink, fill, border, ground, statusInk }) : null;
         check(`in ${theme} mode Copy and its feedback reach 4.5:1, and its border reaches 3:1 against the toolbar`,
           !!ratios && ratios.text >= 4.5 && ratios.status >= 4.5 && ratios.border >= 3, ratios);
@@ -78,6 +78,14 @@ export async function touchCopy({ check, precondition, ev, open, base, until, wa
     } finally {
       await ev((t) => t === null ? document.documentElement.removeAttribute('data-theme') : document.documentElement.setAttribute('data-theme', t), before);
     }
+
+    precondition('hover: none is emulated and nothing hovers the block', !!touch && touch.none && !touch.hovered, { touch });
+    check('at 390 px on touch, Copy is visible and hittable above the long code line, which still scrolls sideways',
+      touch.width === 390 && touch.opacity === '1' && touch.inView && touch.hit && touch.above && touch.scrolls
+        && touch.target.every((n) => n >= 24), { touch });
+
+    precondition('nothing hovers the code block or holds focus in it when the mouse is away (contrast and size are measured above)', !mouse.hovered, { mouse });
+    precondition('this machine has no mouse: its browser says hover: none before any touch is emulated, so Copy hidden at rest cannot be seen here. That is the machine, not the app; contrast and size are measured above', !mouse.none, { mouse });
   } finally {
     await page.send('Emulation.clearDeviceMetricsOverride');
     await page.send('Emulation.setEmulatedMedia', { media: '', features: [] });

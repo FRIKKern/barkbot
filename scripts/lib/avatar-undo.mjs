@@ -4,6 +4,7 @@
 // took. Control: the editor opens with no Undo. Pick Star, then Red: Undo shows after the first pick.
 // Undo twice: the rail tile is an orange heart again, saveLook wrote colour Orange then shape heart
 // back, and Undo is gone. Reset (both looks cleared), then Command+Z inside the editor: the orange heart again.
+// The last Undo goes away under the focus: the focus goes to the picked shape, not out of the editor.
 const ORANGE = 'rgb(249, 103, 14)';
 
 export async function avatarUndo({ check, precondition, ev, open, base, until, wait, click, writes, id, name }) {
@@ -34,8 +35,14 @@ export async function avatarUndo({ check, precondition, ev, open, base, until, w
   await settle(w0 + 2);
   check('the first pick shows Undo beside Reset', one.undo && one.shape === 'star', one);
 
+  const focus = () => ev(() => { const a = document.activeElement; return `${a?.getAttribute('aria-label') ?? a?.tagName} ${a?.getAttribute('aria-pressed')}`; });
   await press('Undo last avatar change');
+  await ev(() => document.querySelector(".overlay[data-overlay='edit-avatar'] [aria-label='Undo last avatar change']")?.focus());
+  const onUndo = await focus();
   await press('Undo last avatar change');
+  const after = await focus();
+  check('the last Undo, pressed with the focus on it, leaves the focus on the picked shape as Undo goes away (control: Undo had it)',
+    onUndo === 'Undo last avatar change null' && after === 'heart character shape true', { onUndo, after });
   await settle(w0 + 4);
   const back = await seen();
   const made = looksWrites().slice(w0);
