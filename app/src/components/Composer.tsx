@@ -6,6 +6,8 @@ import {useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type
 import {Keys, Tooltip, useHover} from './tips'
 import {useBoxMoves} from './useBoxMoves'
 import {caretInSight} from './caretInSight'
+import {pressGuard} from './underLines'
+import {putName, rowsFor} from './shortName'
 import {Attachments, type Arriving, type Picture, type Removed, type WaitingFile} from './Attachments'
 import {DropZone} from './DropZone'
 import {fileSize} from '../chat/useConversation'
@@ -415,6 +417,27 @@ export function Composer({placeholder, onSend, disabled, waits, wordsOnly, unkep
     const t = setTimeout(() => setRemoved(null), 5000)
     return () => clearTimeout(t)
   }, [removed])
+  // Its name is cut to the room there is (shortName.ts), again when the conversation or the window has another size.
+  const goneName = useRef<HTMLSpanElement>(null)
+  useLayoutEffect(() => {
+    const el = goneName.current, row = el?.closest<HTMLElement>('.composer-undo'), its = wrap.current
+    if (!removed || !el || !row || !its) return
+    const name = 'picture' in removed ? removed.picture.name : removed.file.name
+    let last = ''
+    const fit = () => {
+      const rows = rowsFor(window.innerHeight), now = `${its.clientWidth} ${rows}`
+      if (now !== last) putName(el, row, name, rows) // not written again as it is: a screen reader would say it again
+      last = now
+    }
+    fit()
+    const watch = new ResizeObserver(fit) // the box's row, whose size the lines over it do not change
+    watch.observe(its)
+    window.addEventListener('resize', fit)
+    return () => {
+      watch.disconnect()
+      window.removeEventListener('resize', fit)
+    }
+  }, [removed])
   const undoable = (r: Removed) => {
     typedSince.current = false
     lessOne.current = enter.current
@@ -620,6 +643,11 @@ export function Composer({placeholder, onSend, disabled, waits, wordsOnly, unkep
   // draft and the open conversation. The box's own drop (React, at the document) runs first and
   // marks the event taken, so a drop on the box is added once.
   const wrap = useRef<HTMLDivElement>(null)
+  // What the lines over the box hide in the conversation is not pressed through them.
+  useEffect(() => {
+    const convo = wordsOnly ? null : wrap.current?.closest<HTMLElement>('main.convo')
+    return convo ? pressGuard(convo) : undefined
+  }, [wordsOnly])
   const dropped = useRef<(files: File[]) => void>(() => {})
   dropped.current = (files) => void add(files)
   useEffect(() => {
@@ -1194,7 +1222,7 @@ export function Composer({placeholder, onSend, disabled, waits, wordsOnly, unkep
             // Its own place in the column, so the line above reads as it did.
             <div className="composer-undo">
               <span role="status">
-                Removed {'picture' in removed ? removed.picture.name : removed.file.name}{' '}
+                Removed <span ref={goneName}>{'picture' in removed ? removed.picture.name : removed.file.name}</span>{' '}
                 <button type="button" onMouseDown={(e) => e.preventDefault()} onClick={undoRemove}>Undo</button>
               </span>
             </div>

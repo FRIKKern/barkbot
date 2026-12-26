@@ -63,6 +63,7 @@ export const OTHER_RULES = Object.freeze({
   'tile-names': 'the names of picture tiles',
   'long-draft': "the message box's height",
   'panel-bottom': 'where the conversation stands',
+  'line-hides': 'what the lines over the message box hide',
   'narrow-lines': 'where long lines stand in a narrow window',
   // Which key or button sends, and what else a key does.
   'shift-enter': 'Shift+Enter makes a line',

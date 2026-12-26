@@ -352,7 +352,7 @@ async function lineOverRest({ check, precondition, ev, open, base, until, wait, 
       for (let i = 0; i < 6 && await left(); i++) { await ev(() => document.querySelector('.convo .attach-pic-remove')?.click()); await wait(200); }
       await drop([name]);
       await ev(() => document.querySelector('.convo .attach-pic-remove')?.click());
-      await until(() => ev((n) => document.querySelector('.convo > .composer-wrap .composer-undo')?.textContent.includes(n) ?? false, name), 3000, 'the line with Undo').catch(() => {});
+      await until(() => ev((n) => document.querySelector('.convo > .composer-wrap .composer-undo')?.textContent.startsWith(`Removed ${n}`) ?? false, name.slice(0, 12)), 3000, 'the line with Undo').catch(() => {});
       await wait(300);
       const r = await footAt((await read()).undo?.bottom + 10);
       return { ...r, line: r.undo }; // beside() and high() look at `line`

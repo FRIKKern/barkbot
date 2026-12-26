@@ -1,15 +1,17 @@
 // Long lines at 390, and as wide as at 1440 (the live page, against the stand-in Barkpark).
-//  1. The working line with words of 60 wide letters, alone and with the turn's running time: all of it inside the
+//  1. The working line with words of 60 letters, many of them wide (50 at 1440), alone and with the turn's running time: all of it inside the
 //     transcript, the words ending in an ellipsis, the time whole and 8 after them. Before, it ran past the window.
 //  2. The red line above the message box: its lines stand as text of its size does (18 for 13; before, 28), and a line that
 //     is alone stands where it did, its middle 20 above the box.
 //  3. "Removed <long name>" with its Undo, alone and together with a red line of three or more: its lines are 18 apart and
-//     inside the window, and the two never cover each other. One line of each stands where it did, 20 and 48 above the box.
+//     inside the window, two of them at most, and the two never cover each other. One line of each stands where it did, 20 and 48 above the box.
 //  4. A red line of more lines than a window 300 high has room for: it stops under the header, a wheel over it brings its first
 //     and its last words into sight, and Undo, after a long file name, and the message box can be pressed. Before, its top ran out over the window.
-// Control: at 1440 the same words are whole, with no ellipsis, 45 into the row and 6 down, as the oracle's; and at 390 the red line is more than one.
+// Control: at 1440 such words, ten fewer, are whole, with no ellipsis, 45 into the row and 6 down, as the oracle's; and at 390 the red line is more than one.
 // Uses stub.holdSend, and flip (the working line waits for the bot's own state).
-const WORDS = 'Working through every measurement'.padEnd(60, 'W');
+// Fewer at 1440, where they are to fit: Inter, which Linux draws them in, is wider than a Mac's own letters (60 were 683, in a column of 768 that
+// also holds the 45 before them and the time after them).
+const LETTERS = { 1440: 50, 390: 60 }, WORDS = (width) => 'Working through every measurement'.padEnd(LETTERS[width], 'W');
 export async function narrowLines({ check, precondition, ev, open, base, page, key, say, flip, until, wait, stub, shot = async () => {} }) {
   const size = (width, height) => page.send('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 0, mobile: false });
   const row = () => ev(() => {
@@ -40,10 +42,23 @@ export async function narrowLines({ check, precondition, ev, open, base, page, k
     for (const n of all) dt.items.add(/heic$/.test(n) ? new File([new Uint8Array([0, 0, 0, 24, 102, 116, 121, 112])], n, { type: 'image/heic' }) : new File([Uint8Array.from(atob('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg=='), (c) => c.charCodeAt(0))], n, { type: 'image/png' }));
     document.querySelector('.convo > .composer-wrap .composer').dispatchEvent(new DragEvent('drop', { bubbles: true, cancelable: true, dataTransfer: dt }));
   }, names);
+  // The lines stand on the box, which moves to its new height (boxMoves.ts): till it, and they, have stood still for two frames with nothing on its
+  // way, 3 s at most.
+  const still = () => ev(async () => {
+    const box = document.querySelector('.convo > .composer-wrap .composer'), at = () => [box, ...document.querySelectorAll('.convo > .composer-wrap > .composer-lines > *')].map((e) => { const r = e.getBoundingClientRect(); return `${r.top} ${r.bottom}`; }).join();
+    const end = performance.now() + 3000;
+    for (let was = '', n = 0; n < 2 && performance.now() < end;) {
+      await new Promise((ok) => requestAnimationFrame(ok));
+      const now = at();
+      n = now === was && !box.getAnimations().some((a) => a.playState === 'running') ? n + 1 : 0;
+      was = now;
+    }
+  });
   const take = async (withRed) => {
     await until(() => ev(() => !!document.querySelector('.convo > .composer-wrap .attach-pic:not([data-read=reading]) .attach-pic-remove')), 5000, 'the waiting picture').catch(() => {});
     await ev(() => document.querySelector('.convo > .composer-wrap .attach-pic-remove')?.click());
-    await until(async () => { const t = await two(); return !!t.undo && !!t.red === withRed; }, 3000, 'the line with Undo').catch(() => {}); await wait(150);
+    await until(async () => { const t = await two(); return !!t.undo && !!t.red === withRed; }, 3000, 'the line with Undo').catch(() => {});
+    await still();
     return two();
   };
   stub.rows = [{ seq: 1, role: 'user', source_markdown: 'measure it' }];
@@ -54,8 +69,8 @@ export async function narrowLines({ check, precondition, ev, open, base, page, k
       await size(width, 800); await open(`${base}/`);
       await until(() => ev(() => document.querySelectorAll('.bubble').length === 1), 15000, 'the stored message').catch(() => {});
       sid = stub.opened.at(-1); await until(() => stub.fleets.length > 0, 5000, 'the states').catch(() => {}); flip(sid, 'working');
-      say('turn_started'); say('status', { native: { label: WORDS } });
-      await until(async () => (await row())?.words === 60, 5000, 'the working line').catch(() => {}); await wait(400);
+      say('turn_started'); say('status', { native: { label: WORDS(width) } });
+      await until(async () => (await row())?.words === LETTERS[width], 5000, 'the working line').catch(() => {}); await wait(400);
       const alone = await row();
       // The turn is a minute older: its time shows at the next tick.
       await ev(() => { const now = Date.now; window.__now = now; Date.now = () => now() + 65_000; });
@@ -65,10 +80,10 @@ export async function narrowLines({ check, precondition, ev, open, base, page, k
       say('turn_completed'); flip(sid, 'idle'); await until(async () => !(await row()), 4000, 'the end of it').catch(() => {});
       seen[width] = { alone, timed };
     }
-    const inside = (r) => !!r && r.words === 60 && r.right <= r.edge && r.wide && (!r.time || r.time.right <= r.edge);
-    precondition('at both widths the working line has its 60 letters, and then the running time', [1440, 390].every((w) => seen[w].alone?.words === 60 && /^1m/.test(seen[w].timed?.time?.text ?? '')), seen);
-    check('at 390 a long working line stays inside the conversation and ends in an ellipsis, also with its running time, whole and 8 after it', [seen[390].alone, seen[390].timed].every((r) => inside(r) && r.cut && r.dots) && seen[390].timed.time.gap === 8, seen[390]);
-    check('control: at 1440 the same words are whole, 45 in and 6 down, and the time 8 after them', [seen[1440].alone, seen[1440].timed].every((r) => inside(r) && !r.cut && r.x === 45 && r.y === 6) && seen[1440].timed.time.gap === 8, seen[1440]);
+    const inside = (r, width) => !!r && r.words === LETTERS[width] && r.right <= r.edge && r.wide && (!r.time || r.time.right <= r.edge);
+    precondition('at both widths the working line has all its letters, and then the running time', [1440, 390].every((w) => seen[w].alone?.words === LETTERS[w] && /^1m/.test(seen[w].timed?.time?.text ?? '')), seen);
+    check('at 390 a long working line stays inside the conversation and ends in an ellipsis, also with its running time, whole and 8 after it', [seen[390].alone, seen[390].timed].every((r) => inside(r, 390) && r.cut && r.dots) && seen[390].timed.time.gap === 8, seen[390]);
+    check('control: at 1440 words like them are whole, 45 in and 6 down, and the time 8 after them', [seen[1440].alone, seen[1440].timed].every((r) => inside(r, 1440) && !r.cut && r.x === 45 && r.y === 6) && seen[1440].timed.time.gap === 8, seen[1440]);
 
     const lines = {};
     for (const width of [1440, 390]) {

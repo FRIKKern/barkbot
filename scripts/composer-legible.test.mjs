@@ -105,9 +105,11 @@ test('behind the lines over the box the page\'s own colour goes over the whole w
 
 test('the fade over the lines stays off Find\'s match and off a message reached by key, which stand 4 above them', () => {
   const foot = +/export const FOOT = (\d+)/.exec(readFileSync(new URL('../app/src/components/oneMessage.ts', import.meta.url), 'utf8'))[1];
-  const find = block(composer, '.convo:has(> .find-bar) > .jump-dock + .composer-wrap > .composer-lines'), reached = block(composer, '.convo > .transcript:not(:focus):focus-within ~ .jump-dock + .composer-wrap > .composer-lines');
+  const find = block(composer, '.convo:has(> .find-bar) > .jump-dock + .composer-wrap > .composer-lines'), REACHED = '.convo > .transcript:has(:focus-visible, [data-reached], [data-landed]) ~ .jump-dock + .composer-wrap > .composer-lines', reached = block(composer, REACHED);
   for (const it of [find, reached]) assert.ok(parseFloat(it['--fade']) <= foot, `${it['--fade']} of ${foot}`);
   assert.equal(reached['--foot'], '0px', 'what has the focus under the lines is seen');
+  // The mouse gives a message the focus too: nothing about the lines asks for the focus alone.
+  assert.deepEqual(rules(composer).map(([s]) => s).filter((s) => s.includes('.transcript') && s !== REACHED), []);
 });
 
 test("the words on a file's card read at 4.5:1 also where its shimmer is brightest", () => {

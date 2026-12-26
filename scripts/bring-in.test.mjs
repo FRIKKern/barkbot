@@ -3,7 +3,7 @@
 // the last. One taller than the room, already at the conversation's end or start, moves nothing: the end would be let go.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { bringIn } from '../app/src/components/oneMessage.ts';
+import { bringIn, bringOut } from '../app/src/components/oneMessage.ts';
 
 globalThis.HTMLElement ??= class {}; // no page here
 const HIGH = 700, ABOVE = 76, BELOW = 52;
@@ -34,3 +34,16 @@ test('with lines over the message box it comes to stand over them, and from abov
 test('lines that leave no room for a row of a message, or are empty, are not counted', () => {
   for (const lines of [100, HIGH]) { const r = come([900, 100, 900], 1, 0, lines); assert.equal(r.now, r.start + 100 - HIGH + 4); }
 });
+
+/** A link in a conversation 700 high, from `top` to `bottom` in the window, reached by Tab: how far the conversation goes up. */
+const out = (top, bottom, lines) => {
+  const box = { scrollTop: 1000, getBoundingClientRect: () => ({ top: 0, bottom: HIGH }), closest: () => ({ querySelector: () => (lines === undefined ? null : { getBoundingClientRect: () => ({ top: lines, height: HIGH - lines }) }) }) };
+  bringOut(box, { getBoundingClientRect: () => ({ top, bottom }) });
+  return box.scrollTop - 1000;
+};
+test('a link Tab leaves behind the lines over the message box comes up 4 above them; one in sight, and any with no lines there, stays', () => {
+  assert.equal(out(670, 690, 600), 94);
+  assert.equal(out(590, 610, 600), 14, 'half behind them');
+  assert.deepEqual([out(570, 596, 600), out(20, 40, 600), out(670, 690)], [0, 0, 0]);
+});
+test('something taller than the room goes no further than to the header', () => { assert.equal(out(300, 1200, 600), 240); assert.equal(out(60, 1200, 600), 0); });

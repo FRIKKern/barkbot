@@ -6,7 +6,8 @@
 /* One line is 28 high, as before; more stand 18 apart. */
 .picture-refused { font-size: 13px; line-height: 18px; padding: 5px 0; color: rgb(255 140 120); }
 /* The lines above the box stand in one column, the red one nearest it and "Removed <name>" with its Undo above that
-   (Composer.tsx), so neither covers the other however many lines each has. A name with no spaces breaks. */
+   (Composer.tsx), so neither covers the other however many lines each has. A name with no spaces breaks, and one too long for two rows
+   (one in a low window) ends in three dots before Undo (shortName.ts). */
 .composer-lines { --up: 6px; position: absolute; left: 28px; right: 28px; bottom: calc(100% + var(--up)); display: flex; flex-direction: column-reverse; align-items: center; overflow-wrap: anywhere; pointer-events: none; }
 /* Words too many for a low window stop under the header (`--under`: 60; 100% is the box with its room) and scroll, each line in itself, never less than one line of it. */
 .composer-lines { --under: 60px; max-height: max(28px, calc(100dvh - 100% - var(--up) - var(--under))); }
@@ -27,16 +28,17 @@
 .composer-refused { display: flex; }
 /* Behind the lines lies the page's own colour over the whole width of the conversation: a message beside a short line stood there with its
    words cut in the middle. Scrolled up it goes on down to the message box, and over the lines the message fades out in `--fade`: the
-   conversation ends there, with no edge, and no bar between two pieces of it. With no line there is nothing. A press and the wheel go
-   through it. At the end of the conversation nothing fades: its last words stand close above the lines. */
+   conversation ends there, with no edge, and no bar between two pieces of it. With no line there is nothing. The wheel goes
+   through it; a press on what it hides is stopped (underLines.ts). At the end of the conversation nothing fades: its last words stand close above the lines. */
 .convo > .composer-wrap > .composer-lines { --fade: 0px; isolation: isolate; }
 .convo > .jump-dock + .composer-wrap > .composer-lines { --fade: 20px; }
 .convo > .composer-wrap > .composer-lines:has(> :not(:empty))::before { content: ''; position: absolute; z-index: -1; inset: calc(-1 * var(--fade)) -28px calc(-1 * var(--foot, var(--up)));
   background: linear-gradient(transparent, color-mix(in srgb, var(--bg) 11%, transparent) calc(0.25 * var(--fade)), color-mix(in srgb, var(--bg) 38%, transparent) calc(0.5 * var(--fade)), color-mix(in srgb, var(--bg) 74%, transparent) calc(0.75 * var(--fade)), var(--bg) var(--fade)); }
 /* Find's match and a message reached by key or by Show in conversation stand 4 above the lines (oneMessage.ts FOOT): the fade keeps to
-   those 4. With the focus on something in the conversation, what is under the lines is seen too, so the focus is never on a thing hidden there. */
+   those 4. With the keyboard's focus on something in the conversation, what is under the lines is seen too, so that focus is never on a thing
+   hidden there. A press of the mouse gives a message the focus as well, and changes nothing here. */
 .convo:has(> .find-bar) > .jump-dock + .composer-wrap > .composer-lines { --fade: 4px; }
-.convo > .transcript:not(:focus):focus-within ~ .jump-dock + .composer-wrap > .composer-lines { --fade: 4px; --foot: 0px; }
+.convo > .transcript:has(:focus-visible, [data-reached], [data-landed]) ~ .jump-dock + .composer-wrap > .composer-lines { --fade: 4px; --foot: 0px; }
 @media (forced-colors: active) { .convo > .composer-wrap > .composer-lines:has(> :not(:empty))::before { top: 0; background: Canvas; } }
 .convo > .composer-wrap .composer-refused { border-radius: 9px; background: var(--bg); --ground: var(--bg); }
 /* Why Enter sent nothing while the bot works: no fault, so in the page's own quiet ink. On a ground of its own: what the bot
