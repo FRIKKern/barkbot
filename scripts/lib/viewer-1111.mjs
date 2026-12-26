@@ -10,6 +10,9 @@
 //   Low windows: no line of words, and the picture keeps its room; at 390 everything stands inside the window.
 // Controls: the message box stands where it did, and + still steps by 25 %.
 // The page is the oracle scene (/gate/oracle-picture-viewer), its picture the second of five.
+// BARKBOT_SHOTS=<folder> also saves picture-viewer.png there (evidence for a person, no check reads it).
+import { writeFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { decode } from './pixels.mjs';
 import { viewerMenu } from './viewer-menu.mjs';
 
@@ -46,6 +49,10 @@ export async function viewer1111({ check, precondition, ev, open, base, until, w
     check("the name stands at the left after its mark, and Mark up, Download and Back to chat, bare, have their middles at 940, 976 and 1012", near(v.kind, [108, 18, 132, 42]) && near(v.name, [140, 20, null, 40]) && v.buttons.map((b) => b.name).join() === 'Mark up image,Download media,Back to chat' && v.buttons.every((b, i) => b.bare && near(b.at, [940 + 36 * i, 30])), v);
     check('the panel goes from 285 to 845 and 660 to 752, the face, the words from 333 and the arrow\'s middle at 822 on one line in its top 43, and the message box stands where it did, 290 to 840 and 703 to 747, asking about the picture in quotation marks',
       near(v.panel, [285, 660, 845, 752]) && near(v.face, [301, 671, 323, 693]) && near(v.line, [333, null, null, null]) && Math.abs((v.arrow[0] + v.arrow[2]) / 2 - 822) <= 1 && [v.face, v.line, v.arrow].every((b) => Math.abs((b[1] + b[3]) / 2 - 682) <= 1) && near(v.field, [289.5, 703, 840.5, 747]) && v.says === 'Message about “green.png”', v);
+
+    const mark = await ev(() => { const s = document.querySelector('.viewer-kind').getBoundingClientRect(), p = document.querySelector('.viewer-kind svg path').getBoundingClientRect(); return { square: s.top + s.height / 2, mark: p.top + p.height / 2 }; });
+    check("the mark before the name has its middle at y 29, 1 over its square's (25 to 32 in the real picture; ours was 26 to 33)", Math.abs(mark.square - 30) <= 0.3 && Math.abs(mark.mark - 29) <= 0.3, mark);
+    if (process.env.BARKBOT_SHOTS) writeFileSync(join(process.env.BARKBOT_SHOTS, 'picture-viewer.png'), Buffer.from((await page.send('Page.captureScreenshot', { format: 'png' })).data, 'base64'));
 
     const colours = async () => { const img = decode((await page.send('Page.captureScreenshot', { format: 'png' })).data); return (x, y) => [...img.at(2 * x, 2 * y)].slice(0, 3); };
     const at = await colours(), is = (c, want, by = 2) => c.every((x) => Math.abs(x - want) <= by);
