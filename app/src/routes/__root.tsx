@@ -6,6 +6,7 @@ import {THEME_SCRIPT, applyTheme, followTheme, readTheme} from '../chat/theme'
 import {TEXT_SCRIPT} from '../chat/text-size'
 import {TYPING_SCRIPT} from '../chat/typing-on'
 import {COMPOSED_SCRIPT} from '../chat/composed-keys'
+import {aboveKeyboard} from '../chat/above-keyboard'
 import {TAB_ICON} from '../chat/tab-icon'
 import inter from '@fontsource-variable/inter/files/inter-latin-wght-normal.woff2?url'
 
@@ -48,6 +49,7 @@ function Document({children}: {children: ReactNode}) {
     applyTheme(readTheme())
     return followTheme()
   }, [])
+  useEffect(() => aboveKeyboard(), [])
   return (
     // data-theme and data-text are set by THEME_SCRIPT and TEXT_SCRIPT before React hydrates (Settings > General's Theme and Text size).
     <html lang="en" suppressHydrationWarning>

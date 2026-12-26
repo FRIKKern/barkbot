@@ -5,6 +5,10 @@
 // composer and the app at 390x700, and also reads the rules that hold it on a real phone.
 // Control: at 1040x760 the app is 760 tall as captured (oracle-turn-1040).
 // The page is the oracle scene (/gate/oracle-turn-1040): the real Shell and composer.
+// BARKBOT_SHOTS=<folder> also saves iphone-keyboard-played.png: this browser with the part an iPhone would show, never an iPhone.
+import { writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+
 export async function phoneHeight({ check, precondition, ev, open, base, until, wait, page }) {
   const size = (width, height, mobile) => page.send('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: mobile ? 3 : 0, mobile });
   const look = () => ev(() => {
@@ -41,6 +45,34 @@ export async function phoneHeight({ check, precondition, ev, open, base, until, 
     const phone = await look();
     check('at 390x700 with mobile emulation the .app height equals innerHeight', phone.app !== null && phone.app === phone.inner, phone);
     check("at 390x700 with mobile emulation the composer's bottom edge is inside innerHeight", phone.composer !== null && phone.composer > 0 && phone.composer <= phone.inner, phone);
+
+    // An iPhone's keyboard, played by hand: the page keeps its 700, and of it 120 to 500 is seen (chat/above-keyboard.ts).
+    const seen = () => ev(() => {
+      const box = (s) => { const r = document.querySelector(s)?.getBoundingClientRect(); return r ? [Math.round(r.top), Math.round(r.bottom)] : [null, null]; };
+      const words = document.querySelector('.convo > .transcript');
+      return { on: document.documentElement.hasAttribute('data-keyboard'), app: box('.app'), name: box('.convo-head > .bot-pill'), composer: box('main.convo > .composer-wrap .composer'),
+        under: words ? Math.round(words.scrollHeight - words.clientHeight - words.scrollTop) : null, words: box('.convo > .transcript') };
+    });
+    const keyboard = (up, iphone) => ev((up, iphone) => {
+      const view = window.visualViewport;
+      if (iphone) { window.GestureEvent = class {}; Object.defineProperty(navigator, 'maxTouchPoints', { configurable: true, value: 5 }); }
+      document.querySelector('main.convo .prompt')?.focus();
+      for (const [name, value] of [['height', 380], ['pageTop', 120], ['scale', 1]]) { if (up) Object.defineProperty(view, name, { configurable: true, value }); else delete view[name]; }
+      view.dispatchEvent(new Event('resize'));
+    }, up, iphone);
+    const rest = await seen();
+    await keyboard(true, false); await wait(200);
+    const other = await seen();
+    check('control: in another browser a part of the page out of sight changes nothing', !other.on && JSON.stringify(other) === JSON.stringify(rest), { rest, other });
+    await keyboard(true, true); await wait(200);
+    const over = await seen();
+    if (process.env.BARKBOT_SHOTS) writeFileSync(join(process.env.BARKBOT_SHOTS, 'iphone-keyboard-played.png'), Buffer.from((await page.send('Page.captureScreenshot', { format: 'png' })).data, 'base64'));
+    check("an iPhone's keyboard played by hand, 120 to 500 of the page in sight: the app is just that, the bot's name at its top and the message box at its foot",
+      over.on && over.app[0] === 120 && over.app[1] === 500 && over.name[0] >= 120 && over.name[1] < over.composer[0] && over.composer[1] <= 500 && over.composer[1] >= 480, over);
+    check('and the conversation ends right over the message box, as far down as before', over.words[1] <= over.composer[0] && Math.abs(over.under - rest.under) <= 2, { rest, over });
+    await keyboard(false, true); await wait(200);
+    const away = await seen();
+    check('the keyboard gone, all is as it was', JSON.stringify(away) === JSON.stringify(rest), { rest, away });
 
     const r = await rules();
     check('the app follows the visible screen: .app height is 100dvh', r.app.includes('100dvh'), r);

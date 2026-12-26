@@ -8,6 +8,7 @@ import {Preview, Tooltip, useHover} from './tips'
 import {agoWord} from '../chat/when'
 import {RailEdges} from './railEdges'
 import {useTileMenu} from './TileMenu'
+import {railLift, type RailLift} from './railLift'
 import {useHidden} from '../chat/hidden'
 import {useHasWords} from '../chat/drafts'
 import {useMuted} from '../chat/mute'
@@ -75,7 +76,8 @@ export function Rail({scene, onPick, onRename, working = [], waiting = [], unrea
   // place (before it going up, after it going down); the Main Bot stays first. A screen reader hears
   // the new place. Not captured on the oracle.
   const [said, setSaid] = useState('')
-  const [drag, setDrag] = useState<{id: string; over?: string} | null>(null)
+  // `finger`: carried by a finger on an iPhone or iPad (railLift.ts), whose browser drags nothing here: the tile itself follows it.
+  const [drag, setDrag] = useState<{id: string; over?: string; finger?: boolean} | null>(null)
   const refocus = useRef<string | null>(null)
   const move = (id: string, target: string) => {
     const ids = pinned.map((b) => b.id)
@@ -90,6 +92,9 @@ export function Rail({scene, onPick, onRename, working = [], waiting = [], unrea
     setSaid(`${shown(bot)} moved to ${place} of ${others.length} in Pinned Bots`)
     return true
   }
+  const carried = useRef({move})
+  carried.current = {move}
+  const [lift] = useState(() => railLift(() => ({list: listRef.current, show: setDrag, move: carried.current.move})))
   // React moves the tile's node to its new place; the focus is put back on it if that dropped it.
   useEffect(() => {
     const id = refocus.current
@@ -136,7 +141,7 @@ export function Rail({scene, onPick, onRename, working = [], waiting = [], unrea
             key={b.id}
             data-bot={b.id}
             draggable
-            className={drag?.id === b.id ? 'rail-dragged' : drag?.over === b.id ? (others.findIndex((x) => x.id === drag?.id) > i ? 'rail-drop-before' : 'rail-drop-after') : undefined}
+            className={drag?.id === b.id ? (drag.finger ? 'rail-lifted' : 'rail-dragged') : drag?.over === b.id ? (others.findIndex((x) => x.id === drag?.id) > i ? 'rail-drop-before' : 'rail-drop-after') : undefined}
             onDragStart={(e) => {
               e.dataTransfer.effectAllowed = 'move'
               e.dataTransfer.setData('application/x-barkbot-bot', b.id)
@@ -156,7 +161,7 @@ export function Rail({scene, onPick, onRename, working = [], waiting = [], unrea
             }}
             onDragEnd={() => setDrag(null)}
           >
-            <Tile id={b.id} shown={shown(b)} label={busy(b.id, off ? `${shown(b)}, Hidden` : shown(b))} current={b.id === active} line={scene.previews?.[b.id]} when={scene.previewTimes?.[b.id]} working={working.includes(b.id)} ago={ago(b.id)} onPick={pick} onRename={onRename && rename} unread={unread.includes(b.id)} waiting={asking(b.id)} muted={muted.includes(b.id)} hint={off ? undefined : hint(order.indexOf(b.id))} stop={b.id === stop} off={off} shape={b.shape} colour={b.colour} />
+            <Tile id={b.id} shown={shown(b)} label={busy(b.id, off ? `${shown(b)}, Hidden` : shown(b))} current={b.id === active} line={scene.previews?.[b.id]} when={scene.previewTimes?.[b.id]} working={working.includes(b.id)} ago={ago(b.id)} onPick={pick} onRename={onRename && rename} unread={unread.includes(b.id)} waiting={asking(b.id)} muted={muted.includes(b.id)} hint={off ? undefined : hint(order.indexOf(b.id))} stop={b.id === stop} off={off} shape={b.shape} colour={b.colour} lift={lift} />
           </div>
           )
         })}
@@ -194,8 +199,9 @@ export function Rail({scene, onPick, onRename, working = [], waiting = [], unrea
 // `waiting`: it is stopped on a question (not the open bot), so the card reads Waiting for you.
 // Drawn again only when something it is given has changed: the page draws itself many times for one send. So it is given
 // words, yes or no, and functions that stay the same, never something made anew at each drawing (scripts/rail-tiles.test.mjs).
+// `lift`: what carries this bot under a finger; the Main Bot has none, as it stays first.
 // `ago`: not read here; it is what draws the tile again when "5 min ago" turns to 6, or the day turns.
-const Tile = memo(function Tile({id, shown, label, current, line, when, working, onPick, onRename, unread, waiting, muted, hint, stop, off, shape, colour, main}: {id: string; shown: string; label: string; current?: boolean; line?: string; when?: string; working?: boolean; onPick?: (id: string) => void; onRename?: (id: string) => void; unread?: boolean; waiting?: boolean; muted?: boolean; hint?: string; stop?: boolean; off?: boolean; ago?: string | null; shape?: string; colour?: string; main?: boolean}) {
+const Tile = memo(function Tile({id, shown, label, current, line, when, working, onPick, onRename, unread, waiting, muted, hint, stop, off, shape, colour, main, lift}: {id: string; shown: string; label: string; current?: boolean; line?: string; when?: string; working?: boolean; onPick?: (id: string) => void; onRename?: (id: string) => void; unread?: boolean; waiting?: boolean; muted?: boolean; hint?: string; stop?: boolean; off?: boolean; ago?: string | null; shape?: string; colour?: string; main?: boolean; lift?: RailLift}) {
   const h = useHover({focus: true, after: 0})
   const ref = useRef<HTMLButtonElement>(null)
   // Words waiting unsent in this bot's Prompt (chat/drafts.ts) mark its tile with a pencil and end
@@ -241,9 +247,10 @@ const Tile = memo(function Tile({id, shown, label, current, line, when, working,
   // Command (or Ctrl) and a click, or a middle click, opens the bot's page in a new tab as a link
   // would, and this tab stays on the bot it shows: two bots can be watched side by side.
   const away = () => window.open(`/?bot=${encodeURIComponent(id)}`, '_blank', 'noopener')
-  // A right-click, Shift+F10 or the context-menu key opens the tile's own menu (TileMenu.tsx); the
-  // chat preview stays hidden while it shows, as both would sit beside the tile.
-  const menu = useTileMenu({id, name: shown, muted, tile: ref, onOpen: () => onPick?.(id), onAway: away, onRename: onRename && (() => onRename(id))})
+  // A right-click, a finger held, Shift+F10 or the context-menu key opens the tile's own menu (TileMenu.tsx); the
+  // chat preview stays hidden while it shows, as both would sit beside the tile, and once a finger carries the bot away.
+  const menu = useTileMenu({id, name: shown, muted, tile: ref, onOpen: () => onPick?.(id), onAway: away, onRename: onRename && (() => onRename(id)),
+    lift: lift && {take: (y) => { h.hide(); lift.take(id, y) }, to: lift.to, drop: lift.drop}})
   // The hover preview is a dialog at the page's end, tied to no tile, so a screen reader moving along
   // the rail hears the bot's last line and how long ago it came here: "Deploy is green, 5 min ago".
   // A bot with no conversation has no line and no description. Not captured on the oracle.
@@ -267,8 +274,7 @@ const Tile = memo(function Tile({id, shown, label, current, line, when, working,
         onAuxClick={(e) => {
           if (e.button === 1) away()
         }}
-        onContextMenu={menu.on.onContextMenu}
-        onKeyDown={menu.on.onKeyDown}
+        {...menu.on}
         {...h.on}
       >
         <Face size={34} shape={shape} colour={colour} main={main} />

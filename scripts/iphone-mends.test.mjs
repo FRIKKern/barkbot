@@ -1,0 +1,235 @@
+// What is mended for an iPhone, as far as Node can tell: the app's own code over stand-ins for the browser. In Chrome with a finger and a keyboard
+// played by hand: lib/tile-menu.mjs, lib/phone-height.mjs, lib/voice-chat.mjs. That an iPhone itself then does right is not shown anywhere.
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { registerHooks } from 'node:module';
+import { afterEach, test } from 'node:test';
+
+const app = new URL('../app/src/', import.meta.url).href;
+registerHooks({
+  // The app's own imports leave out .ts, as vite reads them.
+  resolve: (name, context, next) => next(context.parentURL?.startsWith(app) && name.startsWith('.') && !/\.[a-z]+$/.test(name) ? `${name}.ts` : name, context),
+});
+const { aboveKeyboard } = await import('../app/src/chat/above-keyboard.ts');
+const { firstSound } = await import('../app/src/chat/first-sound.ts');
+const { longPress, PRESS, DRIFT } = await import('../app/src/components/longPress.ts');
+const { landing, railLift } = await import('../app/src/components/railLift.ts');
+
+const own = Object.getOwnPropertyDescriptor(globalThis, 'navigator');
+afterEach(() => { delete globalThis.requestAnimationFrame; delete globalThis.cancelAnimationFrame; delete globalThis.window; delete globalThis.document; delete globalThis.SpeechSynthesisUtterance; Object.defineProperty(globalThis, 'navigator', own); });
+/** The browser: Safari's own class or not, and how many fingers its screen takes. */
+function browser({ safari = true, fingers = 5, ...more } = {}) {
+  globalThis.window = { ...(safari && { GestureEvent: class {} }), ...more };
+  Object.defineProperty(globalThis, 'navigator', { configurable: true, value: { maxTouchPoints: fingers } });
+}
+const OTHERS = [['Chrome on a computer', { safari: false, fingers: 0 }], ['Chrome with a touch screen', { safari: false }], ['Safari on a Mac', { fingers: 0 }]];
+
+// ── The keyboard ──
+
+function keyboard(which) {
+  const view = Object.assign(new EventTarget(), { height: 700, pageTop: 0, offsetTop: 0, scale: 1 }), style = new Map();
+  let on = false;
+  browser({ ...which, visualViewport: view });
+  const shown = [], field = { matches: () => true, closest: () => ({ scrollIntoView: (how) => shown.push(how.block) }) };
+  globalThis.document = { activeElement: field, documentElement: { clientHeight: 700, toggleAttribute: (_, to) => { on = to; }, style: { setProperty: (k, v) => style.set(k, v), removeProperty: (k) => style.delete(k) } } };
+  const stop = aboveKeyboard();
+  return { shown, stop, now: (change, kind = 'resize') => { Object.assign(view, change); view.dispatchEvent(new Event(kind)); return [on, Object.fromEntries(style)]; } };
+}
+const REST = [false, {}];
+
+test('the keyboard up: the app is told the part still seen, follows it when Safari pushes the page, and is let go when it is down', () => {
+  const { now } = keyboard();
+  assert.deepEqual(now({ height: 380 }), [true, { '--seen': '380px', '--seen-top': '0px', '--seen-from': '0px' }]);
+  assert.deepEqual(now({ pageTop: 120, offsetTop: 90 }, 'scroll'), [true, { '--seen': '380px', '--seen-top': '120px', '--seen-from': '90px' }]);
+  assert.deepEqual(now({ height: 700, pageTop: 0, offsetTop: 0 }), REST);
+});
+
+test('the field a person writes in is brought into sight as the keyboard comes, and not at each push of the page', () => {
+  const { now, shown } = keyboard();
+  now({ height: 380 }); assert.deepEqual(shown, ['nearest']);
+  now({ pageTop: 120 }, 'scroll'); assert.equal(shown.length, 1);
+  now({ height: 700, pageTop: 0 }); assert.equal(shown.length, 1);
+});
+
+test('nothing is told when nobody writes, when the page is enlarged with two fingers, or after the end', () => {
+  const { now, stop } = keyboard();
+  assert.deepEqual(now({ height: 350, scale: 2 }), REST);
+  globalThis.document.activeElement = { matches: () => false };
+  assert.deepEqual(now({ height: 380, scale: 1 }), REST);
+  globalThis.document.activeElement = null;
+  assert.deepEqual(now({}), REST);
+  globalThis.document.activeElement = { matches: () => true };
+  stop();
+  assert.deepEqual(now({}), REST);
+});
+
+for (const [name, which] of OTHERS) test(`${name}: a part of the page out of sight changes nothing`, () => assert.deepEqual(keyboard(which).now({ height: 380, pageTop: 120 }), REST));
+
+test('the style: the name and the message box in that part, with no room for a home bar the keys cover', () => {
+  const css = readFileSync(new URL('styles/phone.css', app), 'utf8');
+  assert.match(css, /:root\[data-keyboard\] \.app \{ position: relative; top: var\(--seen-top\); height: var\(--seen\); \}/);
+  assert.match(css, /:root\[data-keyboard\] \.convo > \.composer-wrap \{ padding-bottom: 16px; \}/);
+  // Go to bot is on no scene Chrome is shown, so its place is read here only.
+  assert.match(css, /:root\[data-keyboard\] \.switcher \{ top: calc\(var\(--seen-from\) \+ 8px\); max-height: calc\(var\(--seen\) - 16px\); \}/);
+});
+
+// ── A finger held on a bot ──
+
+function finger(t, which, carries = true) {
+  browser(which);
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const row = { draggable: true }, place = { top: 100 };
+  let opened = 0;
+  const did = [], lift = { take: (y) => did.push(`take ${y}`), to: (y) => did.push(`to ${y}`), drop: (stays) => did.push(stays ? 'drop' : 'back') };
+  const press = longPress(() => opened++, () => (carries ? lift : undefined));
+  const send = (kind, ...at) => {
+    let kept = false;
+    press.on[kind]({ touches: at.map(([clientX, clientY]) => ({ clientX, clientY })), currentTarget: { closest: () => (row.draggable ? row : null), getBoundingClientRect: () => place }, preventDefault: () => { kept = true; } });
+    return kept;
+  };
+  /** The finger moved; whether the browser is kept from scrolling. */
+  const move = (x, y, cancelable = true) => { let kept = false; press.move({ touches: [{ clientX: x, clientY: y }], cancelable, preventDefault: () => { kept = true; } }); return kept; };
+  return { did, move, row, place, press, send, wait: (ms) => t.mock.timers.tick(ms), opened: () => opened };
+}
+
+test('held, it opens once, while the finger rests; the finger leaving presses nothing', (t) => {
+  const f = finger(t);
+  f.send('onTouchStart', [40, 120]);
+  assert.equal(f.row.draggable, false, 'the browser does not take the finger to drag the bot itself');
+  f.wait(PRESS - 1); assert.equal(f.opened(), 0);
+  f.wait(1); assert.equal(f.opened(), 1);
+  assert.equal(f.send('onTouchEnd'), true);
+  assert.equal(f.row.draggable, true, 'a mouse can still move it');
+  f.wait(PRESS * 2); assert.equal(f.opened(), 1);
+  assert.deepEqual(f.did, [], 'and it moves nothing');
+});
+
+test('held and then moved, it lifts the bot from where it rested and carries it, with no scroll; the finger leaving lets it stay', (t) => {
+  const f = finger(t);
+  f.send('onTouchStart', [40, 120]); f.move(42, 124); f.wait(PRESS);
+  assert.equal(f.move(42, 124 + DRIFT), true, 'the list is held still under a finger that trembles');
+  assert.deepEqual(f.did, []);
+  assert.equal(f.move(42, 160), true); f.move(42, 90);
+  assert.deepEqual(f.did, ['take 124', 'to 160', 'to 90']);
+  assert.equal(f.send('onTouchEnd'), true);
+  assert.deepEqual(f.did.slice(3), ['drop']);
+  assert.equal(f.opened(), 1);
+});
+
+test('carried, and then the browser takes the finger, a second one comes, or the bot goes away: it goes back', (t) => {
+  const f = finger(t);
+  for (const [why, stop] of [['taken', () => f.press.on.onTouchCancel()], ['a second finger', () => f.send('onTouchStart', [40, 160], [60, 160])], ['gone', () => f.press.end()]]) {
+    f.did.length = 0;
+    f.send('onTouchStart', [40, 120]); f.wait(PRESS); f.move(40, 160); stop();
+    assert.deepEqual(f.did, ['take 120', 'to 160', 'back'], why);
+    f.move(40, 200); f.send('onTouchEnd');
+    assert.equal(f.did.length, 3, `${why}: and nothing more`);
+    assert.equal(f.row.draggable, true, why);
+  }
+});
+
+test('a scroll the browser has begun is left to it, and the Main Bot is not carried', (t) => {
+  const f = finger(t);
+  f.send('onTouchStart', [40, 120]); f.wait(PRESS);
+  assert.equal(f.move(40, 160, false), false); assert.deepEqual(f.did, []);
+  f.press.end(); t.mock.timers.reset();
+  const main = finger(t, {}, false);
+  main.send('onTouchStart', [40, 120]); main.wait(PRESS); main.move(40, 160); main.send('onTouchEnd');
+  assert.equal(main.opened(), 1); assert.deepEqual(main.did, []);
+});
+
+test('a tap opens nothing here, and is left to be a tap', (t) => {
+  const f = finger(t);
+  f.send('onTouchStart', [40, 120]); f.wait(120);
+  assert.equal(f.send('onTouchEnd'), false);
+  f.wait(PRESS * 2); assert.equal(f.opened(), 0);
+});
+
+test('a scroll opens nothing: the finger goes far, the browser takes it, or the list moves under it; a small drift is no scroll', (t) => {
+  const f = finger(t), none = (why) => { f.wait(PRESS * 2); assert.equal(f.opened(), 0, why); f.send('onTouchEnd'); };
+  f.send('onTouchStart', [40, 120]); assert.equal(f.move(40, 120 - DRIFT - 1), false, 'a scroll is not held back'); none('far');
+  f.send('onTouchStart', [40, 120]); f.move(40, 120 - DRIFT - 1); f.move(40, 120); none('far and back');
+  f.send('onTouchStart', [40, 120]); f.press.on.onTouchCancel(); none('taken');
+  f.send('onTouchStart', [40, 120], [60, 140]); none('two fingers');
+  f.send('onTouchStart', [40, 120]); f.press.end(); none('the bot is gone');
+  const top = { top: 100 };
+  browser();
+  const list = longPress(() => assert.fail('the list moved'));
+  list.on.onTouchStart({ touches: [{ clientX: 40, clientY: 120 }], currentTarget: { closest: () => null, getBoundingClientRect: () => ({ ...top }) }, preventDefault() {} });
+  top.top = 80; f.wait(PRESS);
+  f.send('onTouchStart', [40, 120]); f.move(43, 125); f.wait(PRESS);
+  assert.equal(f.opened(), 1, 'a small drift');
+});
+
+for (const [name, which] of OTHERS) test(`${name}: a finger held is the browser's own business`, (t) => {
+  const f = finger(t, which);
+  f.send('onTouchStart', [40, 120]);
+  assert.equal(f.row.draggable, true);
+  f.wait(PRESS * 2); assert.equal(f.opened(), 0);
+  assert.equal(f.send('onTouchEnd'), false);
+});
+
+// ── The bot it carries ──
+
+const ROWS = [0, 62, 124, 186].map((top) => ({ top, bottom: top + 54 }));
+
+test('it lands before the bot under the finger going up, after it going down, on its own place nowhere, and past an end at that end', () => {
+  for (const [from, y, to] of [[2, 150, -1], [2, 119, -1], [2, 115, 1], [2, 55, 1], [2, 40, 0], [2, -90, 0], [2, 183, -1], [2, 187, 3], [2, 900, 3], [0, 58, -1], [0, 63, 1], [0, 120, 1], [0, -50, -1], [3, 260, -1]])
+    assert.equal(landing(ROWS, from, y), to, `bot ${from}, finger at ${y}`);
+});
+
+/** Four bots in a list that shows `high` of them and starts at the window's top. */
+function rail(high = 400) {
+  const did = [], ids = ['ada', 'bea', 'cy', 'dan'];
+  let frame = null;
+  globalThis.requestAnimationFrame = (f) => { frame = f; return 1; };
+  globalThis.cancelAnimationFrame = () => { frame = null; };
+  const list = { at: 0, get scrollTop() { return this.at; }, set scrollTop(v) { this.at = Math.max(0, Math.min(Math.max(0, 240 - high), v)); }, getBoundingClientRect: () => ({ top: 0, bottom: high }), querySelectorAll: () => rows };
+  const rows = ids.map((bot, i) => ({ dataset: { bot }, style: { transform: '' }, offsetTop: ROWS[i].top, getBoundingClientRect: () => ({ top: ROWS[i].top - list.at, bottom: ROWS[i].bottom - list.at }) }));
+  const lift = railLift(() => ({ list, show: (drag) => did.push(drag && `${drag.id} ${drag.over ?? '-'}`), move: (id, to) => did.push(`${id} to ${to}`) }));
+  return { did, list, lift, drawn: (i) => rows[i].style.transform, frames: (n) => { for (let i = 1; i <= n; i++) { const f = frame; frame = null; f?.(performance.now() + i * 16); } }, waits: () => !!frame };
+}
+
+test('the bot follows the finger, no further than the first and the last place, and moves where it is let go', () => {
+  const { did, lift, drawn, waits } = rail();
+  lift.take('cy', 150); lift.to(130); assert.equal(drawn(2), 'translateY(-20px)');
+  lift.to(100); lift.to(95); assert.equal(drawn(2), 'translateY(-55px)');
+  lift.to(-300); assert.equal(drawn(2), 'translateY(-124px)'); lift.to(900); assert.equal(drawn(2), 'translateY(62px)');
+  lift.to(100); lift.drop(true);
+  assert.equal(drawn(2), ''); assert.equal(waits(), false);
+  assert.deepEqual(did, ['cy -', 'cy bea', 'cy ada', 'cy dan', 'cy bea', null, 'cy to bea']);
+});
+
+test('let go on its own place, or put back, it moves nowhere', () => {
+  for (const [y, stays] of [[155, true], [40, false]]) {
+    const { did, lift, drawn } = rail();
+    lift.take('cy', 150); lift.to(y); lift.drop(stays); lift.drop(true);
+    assert.equal(did.filter((d) => d?.includes(' to ')).length, 0); assert.equal(did.at(-1), null); assert.equal(drawn(2), '');
+  }
+});
+
+test('near the foot of a list longer than its room the list scrolls to its end and no further, and the bot stays under the finger', () => {
+  const { did, list, lift, drawn, frames } = rail(180);
+  lift.take('ada', 27); lift.to(100); frames(20); assert.equal(list.at, 0, 'in the middle it stands still');
+  lift.to(170); frames(60);
+  assert.equal(list.at, 60); assert.equal(drawn(0), 'translateY(186px)');
+  lift.drop(true); assert.equal(did.at(-1), 'ada to dan');
+});
+
+// ── Voice chat ──
+
+const said = (which) => {
+  const got = [];
+  globalThis.SpeechSynthesisUtterance = class { constructor(text) { this.text = text; } };
+  browser({ ...which, speechSynthesis: { speak: (u) => got.push(u.text), cancel: () => got.push('cancel') } });
+  firstSound();
+  return got;
+};
+
+test('an iPhone: speech is started with no words, and nothing is left standing in the queue', () => assert.deepEqual(said(), ['', 'cancel']));
+for (const [name, which] of OTHERS) test(`${name}: nothing is spoken`, () => assert.deepEqual(said(which), []));
+test('an iPhone that cannot speak: no fault', () => { browser(); firstSound(); });
+test('it is started inside the press, before anything is waited for', () => {
+  const page = readFileSync(new URL('routes/index.tsx', app), 'utf8');
+  assert.match(page, /const toggleVoiceChat = \(\) => \{\s*if \(voiceChat\) hush\(\)\s*else firstSound\(\)/);
+});
