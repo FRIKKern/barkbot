@@ -6,6 +6,7 @@
 // Grok 1.11.1 (film-avatar, 22 December 2026): pointed at, the bot's picture turns upright; with the editor open it leans
 // again, dark behind the pencil, the pointer still on it. Before, ours stood upright until the pointer left. And in dark
 // the editor has a shade under it and half a px of edge outside; before, it had neither.
+// Reached by Tab (films/tabs, Tab 2) the picture is dark under its pencil too, and leans.
 // The page is the oracle scene (/gate/oracle-turn-1040): the real Shell, the panel open, a bot with no look, 1042 x 760 as the film.
 // BARKBOT_SHOTS=<folder> also saves avatar-editor.png there (evidence for a person, no check reads it).
 import { writeFileSync } from 'node:fs';
@@ -39,6 +40,15 @@ export async function avatarPencil({ check, precondition, ev, open, base, click,
     precondition('the oracle scene is up with the panel open: the avatar is there, no editor, the pointer away', before.pencil !== null && !before.editor && !before.hovered, before);
     precondition('the browser says it has a mouse: with none the pencil is always lit (details.css, hover: none). That is the machine, not the app (chrome-launch.mjs)', before.mouse, before);
     check('control: with the pointer away and no editor open, the avatar pencil is not drawn', before.pencil === '0', before);
+
+    const key = async (modifiers) => { for (const type of ['rawKeyDown', 'keyUp']) await page.send('Input.dispatchKeyEvent', { type, key: 'Tab', code: 'Tab', windowsVirtualKeyCode: 9, modifiers }); await wait(60); };
+    // From Close, the stop before it.
+    await ev(() => document.querySelector('aside.details button[aria-label="Close"]').focus());
+    await key(0);
+    const reached = await ev(() => document.activeElement?.className), keyed = await still();
+    await ev(() => document.activeElement?.blur());
+    const left = await still();
+    check('reached by Tab, the picture is dark behind the lit pencil and leans as at rest, and is as before when the keyboard leaves', reached === 'who-face' && !keyed.hovered && keyed.pencil === '1' && keyed.dark === 0.2 && keyed.angle === -14 && left.pencil === '0' && left.dark === 1, { reached, keyed, left });
 
     const at = await face();
     await point(...at);
