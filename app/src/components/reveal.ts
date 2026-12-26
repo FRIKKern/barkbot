@@ -62,10 +62,10 @@ export function centerInTranscript(box: HTMLElement, target: HTMLElement | Range
   cancelCentering(box)
   const node = target instanceof Range ? target.commonAncestorContainer : target
   const topOfTarget = () => {
-    const r = target.getBoundingClientRect(), view = box.getBoundingClientRect(), foot = footOf(box, view)
+    const r = target.getBoundingClientRect(), view = box.getBoundingClientRect(), foot = footOf(box, view, true)
     let down = (box.clientHeight - r.height) / 2
     // In a low window the middle can lie behind the lines over the message box: then it stands just above them, but never under the
-    // header, nor under Find's bar while that is open.
+    // header, nor under Find's bar while that is open. Measured with Jump to latest there: it comes and goes with the end, and takes the lines with it.
     if (foot < view.bottom) {
       const head = [...(box.parentElement?.children ?? [])].some((e) => e.matches('.find-bar')) ? UNDER_BAR : HEAD
       down = Math.min(down, Math.max(head, foot - view.top - FOOT - r.height))

@@ -110,9 +110,9 @@ export async function lineOverJump({ check, precondition, ev, open, base, until,
       return { from, to: await mine() };
     };
     // Beside the red line's words, from their ends to the window's: how many points are not the page's own colour (the colour 2 in from the edge).
-    // `within`: from where to where it looks across, in a window `wide` wide.
-    const beside = async (r, within = { left: 0, right: 390 }, wide = 390) => {
-      const img = decode((await page.send('Page.captureScreenshot', { format: 'png' })).data), by = img.width / wide, page0 = img.at(Math.round((within.left + 2) * by), Math.round((r.line.top + 2) * by));
+    // `within`: from where to where it looks across, in a window `wide` wide. `paper`: where the page's own colour is read.
+    const beside = async (r, within = { left: 0, right: 390 }, wide = 390, paper = within.left + 2) => {
+      const img = decode((await page.send('Page.captureScreenshot', { format: 'png' })).data), by = img.width / wide, page0 = img.at(Math.round(paper * by), Math.round((r.line.top + 2) * by));
       const seen = [];
       for (let y = Math.ceil((r.line.top + 1) * by); y < Math.floor((r.line.bottom - 1) * by); y++) for (let x = Math.ceil(within.left * by); x < Math.floor(within.right * by); x++) {
         if (x >= Math.floor(r.line.left * by) && x < Math.ceil(r.line.right * by)) continue;
@@ -191,7 +191,12 @@ export async function lineOverJump({ check, precondition, ev, open, base, until,
 // beside a red or a quiet line of several rows (read from the picture). Control: a short quiet line is no bar, the message goes on beside it.
 // Last, a picture's own buttons under the pointer, behind the red line: the line looks the same with them and without. Control: above
 // the line they are seen. The quiet line's words are put into it here: only how it looks is held.
-// Pictures: find-above-five-files, find-low-window, red-line-700, quiet-line-700, quiet-short-700, picture-buttons-700.
+// Also: Find in a window 290 high, where the five files' line leaves no room under Find's bar unless it stops lower; Find near the end in
+// one 320 high, where Jump to latest comes and goes: the place never turns back; Show in conversation with the red line, in one 440 high.
+// The quiet line of several rows at 390 too. And "Removed <name>" with Undo over a message, a short name and a long one, at 390 and 700:
+// with its words hidden nothing but the page's own colour is left. Control: the words and the button stand as with no ground.
+// Pictures: find-above-five-files, find-low-window, find-lower-window, find-near-end, show-low-window, red-line-700, quiet-line-700,
+// quiet-short-700, quiet-line-390, undo-short-390, undo-long-390, undo-short-700, undo-long-700, picture-buttons-700.
 async function lineOverRest({ check, precondition, ev, open, base, until, wait, stub, page, read, drop, shot, footAt, beside, high, five }) {
   const size = (width, height = 800) => page.send('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 0, mobile: false });
   // From an empty box: the pictures that wait in it are taken out.
@@ -214,11 +219,17 @@ async function lineOverRest({ check, precondition, ev, open, base, until, wait, 
       await wait(300);
     }
     const from = await found();
-    await ev(() => document.querySelector('.find-field')?.focus());
+    // Every place the conversation has from here on, a frame at a time.
+    await ev(() => {
+      document.querySelector('.find-field')?.focus();
+      const el = document.querySelector('.transcript'), went = window.__went = [el.scrollTop], start = performance.now();
+      const look = () => { if (el.scrollTop !== went.at(-1)) went.push(el.scrollTop); if (performance.now() - start < 1500) requestAnimationFrame(look); };
+      requestAnimationFrame(look);
+    });
     await page.send('Input.dispatchKeyEvent', { type: 'keyDown', key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13, text: '\r' });
     await page.send('Input.dispatchKeyEvent', { type: 'keyUp', key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13 });
     await wait(600);
-    return { from, to: await found() };
+    return { from, to: await found(), went: await ev(() => window.__went) };
   };
   const modifiers = (await ev(() => /Mac|iPhone|iPad/.test(navigator.platform))) ? 4 : 2;
   await ev(() => document.querySelector('.transcript')?.focus());
@@ -228,6 +239,7 @@ async function lineOverRest({ check, precondition, ev, open, base, until, wait, 
   await until(async () => (await found()).count === '1 of 1', 5000, '1 of 1').catch(() => {});
   await wait(300);
 
+  const atEnd = (r) => r.gap !== null && Math.abs(r.gap) < 1 && !r.button;
   const DOWN = 82; // just within what Find takes for in sight with no line: 80 above the box
   const stays = await findFrom(DOWN), centred = await findFrom(60);
   const middle = (r) => (r.match ? (r.match.top + r.match.bottom - r.view.top - r.view.bottom) / 2 : NaN);
@@ -245,9 +257,48 @@ async function lineOverRest({ check, precondition, ev, open, base, until, wait, 
   await shot('find-low-window');
   precondition('in a window 360 high the match lies behind the red line, and so would it in the middle', behindLine(low.from) && (low.from.view.top + low.from.view.bottom + low.from.match.bottom - low.from.match.top) / 2 > low.from.lines.top, low.from);
   check('in a window 360 high Find brings it above the lines too, not to the middle behind them', clear(low.to), low);
+  await size(390, 290); await wait(400);
+  const lower = await findFrom(DOWN);
+  await shot('find-lower-window');
+  precondition('in a window 290 high the match lies behind the red line', high(lower.from) > 0 && !!lower.from.match && lower.from.match.bottom > lower.from.lines.top + 4 && lower.from.match.top < lower.from.lines.bottom, lower.from);
+  check("in a window 290 high Find brings it into clear sight too, between its own bar and the lines", clear(lower.to), lower);
+
+  // The last row's match, with the conversation's own room at the end made such that it stands 112 down there: just above where it is to
+  // come with Jump to latest away, just under where it is to come with it there. The place went back and forth between the two.
+  await size(390, 320);
+  await ev(() => { const f = document.querySelector('.find-field'); f.focus(); f.select(); });
+  await page.send('Input.insertText', { text: 'row 30' });
+  await until(async () => { const f = await found(); return f.count === '1 of 1' && !!f.match && f.gap < 400; }, 5000, 'the last row').catch(() => {});
+  await wait(400);
+  let ending = null, more = 0;
+  for (let i = 0; i < 3; i++) {
+    await ev((px) => { const el = document.querySelector('.transcript'); el.querySelector('.column').style.marginBottom = `${px}px`; el.scrollTop = el.scrollHeight; el.dispatchEvent(new Event('scroll')); }, more);
+    await wait(300);
+    ending = await found();
+    if (!ending.match || Math.abs(ending.match.top - 112) < 0.6) break;
+    more += ending.match.top - 112;
+  }
+  precondition('in a window 320 high, at the end with the red line, the match stands 112 down and Jump to latest is away', !!ending.match && Math.abs(ending.match.top - 112) < 1 && atEnd(ending) && high(ending) > 0, ending);
+  const near = await findFrom(DOWN);
+  await shot('find-near-end');
+  const steps = near.went.slice(1).map((at, i) => at - near.went[i]).filter((by) => Math.abs(by) >= 1);
+  precondition('from there it is taken up behind the red line, with Jump to latest showing', !!near.from.button && !!near.from.match && near.from.match.bottom > near.from.lines.top, near.from);
+  check('Find near the end comes to rest without turning back, the match in clear sight', steps.length > 0 && steps.every((by) => by > 0 === steps[0] > 0) && clear(near.to), { steps, near });
+  await ev(() => { document.querySelector('.transcript .column').style.marginBottom = ''; });
   await page.send('Input.dispatchKeyEvent', { type: 'rawKeyDown', key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 });
   await page.send('Input.dispatchKeyEvent', { type: 'keyUp', key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 });
   await wait(200);
+  // Show in conversation, as a Library item's button asks for it (reveal.ts), of the 23rd row, from the top of the conversation.
+  await size(390, 440); await wait(300);
+  await ev(() => { const el = document.querySelector('.transcript'); el.scrollTop = 0; el.dispatchEvent(new Event('scroll')); });
+  await wait(300);
+  await ev(() => window.dispatchEvent(new CustomEvent('barkbot:reveal', { detail: 'seq-23' })));
+  await until(() => ev(() => document.querySelector('.transcript .turn[data-revealed]')?.textContent.includes('row 23') ?? false), 2000, 'the shown message').catch(() => {});
+  await wait(1800);
+  const shown = { ...await found(), ...await ev(() => { const r = [...document.querySelectorAll('.transcript .turn-user[data-key]')].at(-4).getBoundingClientRect(); return { row: { top: r.top, bottom: r.bottom } }; }) };
+  await shot('show-low-window');
+  precondition('in a window 440 high the middle of the conversation would put that message behind the red line, and there is room above it', high(shown) >= 63 && (shown.view.top + shown.view.bottom + shown.row.bottom - shown.row.top) / 2 > shown.lines.top && shown.lines.top - 64 >= shown.row.bottom - shown.row.top, shown);
+  check('Show in conversation brings a message above the lines too, whole and under the header', shown.row.bottom <= shown.lines.top - 3.5 && shown.row.top >= 59.5, shown);
   await ev(() => document.activeElement?.blur()); // no ring
 
   // The window that gives a conversation 700 wide, whatever the panel takes.
@@ -277,7 +328,8 @@ async function lineOverRest({ check, precondition, ev, open, base, until, wait, 
     const at = await footAt((await line()).bottom + by);
     return { ...at, red: at.line, line: await line() };
   };
-  const long = await quiet('The keeper of the garden, the harbour, the old library and the little boats is waiting for your answer in the conversation. Your message stays here.', -10);
+  const LONG = 'The keeper of the garden, the harbour, the old library and the little boats is waiting for your answer in the conversation. Your message stays here.';
+  const long = await quiet(LONG, -10);
   await shot('quiet-line-700');
   precondition('there one of your messages lies behind a quiet line of two rows or more, out past its end, and no red one shows', !long.red && behind(long) && high(long) >= 46, long);
   const longSides = await across(long);
@@ -288,7 +340,46 @@ async function lineOverRest({ check, precondition, ev, open, base, until, wait, 
   check('control: a short quiet line is no bar across the conversation: the message behind it goes on beside it', behind(brief) && high(brief) < 30 && briefSides.points > 0, { briefSides, brief });
   await ev(() => { document.querySelector('.convo > .composer-wrap .composer-quiet').textContent = ''; });
 
+  // Undo, over a message. Its line goes after 5 seconds: here it stays a minute, so a slow machine has time to look at it.
+  const undoAt = async (wide, all, edge) => {
+    await ev(() => { const real = window.setTimeout; window.setTimeout = (f, ms, ...rest) => real(f, ms === 5000 ? 60000 : ms, ...rest); });
+    const takeOut = async (name) => {
+      const left = () => ev(() => document.querySelectorAll('.convo .attach-pic-remove').length);
+      for (let i = 0; i < 6 && await left(); i++) { await ev(() => document.querySelector('.convo .attach-pic-remove')?.click()); await wait(200); }
+      await drop([name]);
+      await ev(() => document.querySelector('.convo .attach-pic-remove')?.click());
+      await until(() => ev((n) => document.querySelector('.convo > .composer-wrap .composer-undo')?.textContent.includes(n) ?? false, name), 3000, 'the line with Undo').catch(() => {});
+      await wait(300);
+      const r = await footAt((await read()).undo?.bottom + 10);
+      return { ...r, line: r.undo }; // beside() and high() look at `line`
+    };
+    const NAMES = { short: 'the lake.png', long: 'the harbour and the old library and the little boats and the garden by the sea in the first light of a long morning walk in may.png' };
+    for (const [length, name] of Object.entries(NAMES)) {
+      const undo = await takeOut(name);
+      await shot(`undo-${length}-${wide}`);
+      precondition(`in a conversation ${wide} wide, scrolled up, one of your messages lies behind "Removed" with Undo and a ${length} name`,
+        !!undo.line && !!undo.button && undo.bubble.top < undo.line.bottom - 10 && undo.bubble.bottom > undo.line.top + 10 && undo.bubble.right > undo.line.right && (length === 'short' ? high(undo) < 28 : high(undo) >= 30), undo);
+      // Where the words and the button stand, now and as the line was with no ground.
+      const stand = await ev(() => {
+        const g = document.querySelector('.convo > .composer-wrap .composer-undo'); if (!g) return { now: [], was: [] };
+        const w = g.querySelector('[role=status]'), b = g.querySelector('button');
+        const at = () => [...w.getClientRects(), ...b.getClientRects()].map((q) => [q.left, q.top, q.right, q.bottom]);
+        const now = at(); g.style.cssText = 'margin: 0 -5px; padding: 5px; max-width: var(--column)'; const was = at(); g.style.cssText = '';
+        return { now, was };
+      });
+      check(`control: at ${wide}, a ${length} name: the words and Undo stand and break as they do with no ground`, stand.now.length > 1 && stand.now.length === stand.was.length && stand.now.every((q, i) => q.every((v, k) => Math.abs(v - stand.was[i][k]) < 0.1)), stand);
+      const words = (v) => ev((to) => { const w = document.querySelector('.convo > .composer-wrap .composer-undo [role=status]'); if (w) for (const e of [w, w.querySelector('button')]) e.style.visibility = to; }, v);
+      await words('hidden'); await wait(150);
+      // Behind the words of a short one, behind and beside those of a long one: a message on both sides of a short line is calmer than a bar.
+      const through = undo.line ? await beside({ line: { ...undo.line, left: -1, right: -1 } }, length === 'short' ? undo.line : edge, all, edge.left + 2) : { points: null };
+      await words('');
+      check(`at ${wide}, scrolled up, no message is seen through "Removed" with Undo and a ${length} name${length === 'long' ? ', nor beside it' : ''}`, through.points === 0, { through, undo });
+    }
+  };
+  await undoAt(700, c.window, { left: c.left + 3, right: c.right - 3 });
+
   // A picture sent with the 23rd row. Its file is not in the stand-in: the tile is there all the same, with its buttons.
+  const plain = stub.rows;
   stub.rows = stub.rows.map((row) => (row.seq === 23 ? { ...row, attachments: [{ id: 'c3'.repeat(32), media_type: 'image/png', byte_size: 70, url: `/v1/chat/sessions/x/attachments/${'c3'.repeat(32)}`, name: 'the lake.png' }] } : row));
   await open(`${base}/`);
   await until(async () => (await ev(() => document.querySelectorAll('.bubble').length)) >= 30 && (await ev(() => !!document.querySelector('.transcript .pic-actions'))), 30000, "the picture's buttons").catch(() => {});
@@ -333,4 +424,20 @@ async function lineOverRest({ check, precondition, ev, open, base, until, wait, 
   const over = await buttonsAt((p) => p.lines.top - 60);
   check('control: above the lines the same buttons are seen', over.at.shows === '1' && over.points > 50, over);
   await page.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: 1, y: 1 });
+
+  // The same two lines on a phone's width, with the rows as they were.
+  stub.rows = plain;
+  await size(390);
+  await open(`${base}/`);
+  await until(async () => (await ev(() => document.querySelectorAll('.bubble').length)) >= 30, 30000, 'the stored rows, for Undo').catch(() => {});
+  await wait(300);
+  await undoAt(390, 390, { left: 0, right: 390 });
+  await ev(() => document.querySelector('.convo > .composer-wrap .composer-undo button')?.click());
+  await until(async () => !(await read()).undo, 3000, 'the line with Undo to go').catch(() => {});
+  const phone = await quiet(LONG, -10);
+  await shot('quiet-line-390');
+  precondition('at 390 one of your messages lies behind a quiet line of several rows, out past its end', !phone.red && behind(phone) && high(phone) >= 46, phone);
+  const phoneSides = await beside(phone);
+  check('at 390 nothing of a message is seen beside a quiet line of several rows', phoneSides.points === 0, { phoneSides, phone });
+  await ev(() => { document.querySelector('.convo > .composer-wrap .composer-quiet').textContent = ''; });
 }

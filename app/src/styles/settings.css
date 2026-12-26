@@ -190,12 +190,18 @@
 @media (max-width: 389.98px) { .set-sizes { gap: 4px; } .set-sizes .pill { padding: 0 8px; } }
 /* On the narrowest phones that is 171 of 137: there the page stands 12 from its sides, not 32, which gives every row 40 more. */
 @media (max-width: 359.98px) { .set-body { padding-inline: 12px; } .set-head { padding-left: 26px; } }
+/* There "System Default" was 3 short of its room beside Test: Test stands closer round its word, as the sizes do. */
+@media (max-width: 359.98px) { .set-mic-controls .set-pill { padding: 0 8px; } }
 /* A phone (under 600, phone.css): at 390 a card has 207 for a row, less than these need side by side. The account's
    buttons go under the person, Text size's and the Microphone's controls under their label, and the lists of Execution
    on this computer and Approvals, and the buttons of the Computer, Permissions and Updates pages, under their words. */
 @media (max-width: 599.98px) {
   .set-account { height: auto; padding: 14px 16px; flex-wrap: wrap; }
   .set-who { flex: 1 0 100%; }
+  /* The address gives way to its copy button, which stood out over the card's edge. */
+  .set-email, .set-email > span { min-width: 0; }
+  .set-email .ph { max-width: 100%; }
+  .set-email > .set-copy { flex: none; }
   .set-actions, .set-sizes { flex-wrap: wrap; }
   .set-actions .pill { white-space: nowrap; }
   /* A list beside its label (Theme, Accent, Language) stands 8 from it, so "Follow system" has its line; longer words go under the label whole. */

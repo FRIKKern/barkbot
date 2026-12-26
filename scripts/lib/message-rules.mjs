@@ -56,6 +56,7 @@ export const OTHER_RULES = Object.freeze({
   'time-rows': 'the time rows',
   'long-transcript': 'the speed of a long conversation',
   'one-message': "the messages in Tab's way",
+  'light-narrow': 'how the first screens look in light and in narrow windows',
   'text-rtl': 'the direction of the text',
   'work-picture': 'the picture on the working line',
   'file-numbers': 'the names on file cards',

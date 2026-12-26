@@ -163,11 +163,11 @@ for (const [how, mode] of Object.entries(SLOW)) {
     const A = await sent('see this', true, mode), B = await open(); sees(B, '', [], undefined); gone(A, B); sees(await open(), '', [], undefined);
   });
 }
-test('killed at any moment after Enter: a file that stands in the box is not named, nor any file twice; one that is not there is named, if it can not have been sent', async () => {
+test('killed at any moment after Enter: a file that stands in the box is not named, nor any file twice; one that is not there is named', async () => {
   for (const more of [false, true]) for (const before of [true, false]) for (let ticks = 0; ticks < 40; ticks++) {
     reset(); server.ms = 2000; const A = await open(); A.write('', [FILE()]); if (before) await stored(); void A.send('ok'); await tick(ticks); if (more) A.write('', [FILE('other.txt')]); close(A, true); await sleep(0);
-    const noted = Object.keys(W.disk).some((k) => k.startsWith('barkbot.went.')), B = await open(), line = B.says() ?? '', said = line.split('add again: ')[1]?.match(/\w+\.txt/g) ?? [], why = `${ticks} ${more} ${before}: ${names(B)} [${line}]`;
-    assert.ok(!said.some((n) => names(B).includes(n)), why); assert.equal(new Set(said).size, said.length, why); for (const n of ['note.txt', ...(more ? ['other.txt'] : [])]) assert.ok(names(B).includes(n) || said.includes(n) || (n === 'note.txt' && noted), why);
+    const B = await open(), line = B.says() ?? '', said = line.split('add again: ')[1]?.match(/\w+\.txt/g) ?? [], why = `${ticks} ${more} ${before}: ${names(B)} [${line}]`;
+    assert.ok(!said.some((n) => names(B).includes(n)), why); assert.equal(new Set(said).size, said.length, why); for (const n of ['note.txt', ...(more ? ['other.txt'] : [])]) assert.ok(names(B).includes(n) || said.includes(n), why);
   }
 });
 for (const [how, end, line] of [['refused', 'refuse', 'This message was not sent (runtime unavailable). Send it again when the computer is reachable.'], ['closed before it went', null, 'This message was not sent: the page was closed before it went. Send it again.']]) test(`a file alone that the store refused is sent, ${how}, and its tab is closed: the next tab says that and names it, once, also if the bot was left before that was drawn`, async () => {
@@ -183,9 +183,9 @@ for (const nolocks of [false, true]) test(`a file alone that the store refused i
   server.ms = 30; void A.send('refuse'); await A.show('bo'); await sleep(80); const B = await open(); await sleep(20); sees(B, '', [], undefined);
   await A.show('ada'); await sleep(20); sees(A, '', ['note.txt'], 'This message was not sent (runtime unavailable). Send it again when the computer is reachable.');
 });
-test('a file alone that the store refused is sent with no answer, and its tab is closed: it may have been sent, so nothing says that it is lost, and no doubt stands over the words typed next', async () => {
+test('a file alone that the store refused is sent with no answer, and its tab is closed: it may have been sent, so it is said of the file, not that it is lost, and no doubt stands over the words typed next', async () => {
   reset(); store('fail'); const A = await open(); A.write('', [FILE()]); await tick(); await A.send('500'); assert.match(A.says(), /may have been sent/); gone(A);
-  const B = await open(); sees(B, '', [], undefined); B.write('quite new words'); await tick(); sees(B, 'quite new words', [], undefined);
+  const B = await open(), its = 'May have been sent, so look in the conversation before you add again: note.txt.'; sees(B, '', [], its); B.write('quite new words'); await tick(); sees(B, 'quite new words', [], its); assert.ok(!B.o.mayHaveGone(its)); B.write('', []); await tick(); B.write('more'); sees(B, 'more', [], undefined);
 });
 test('words that may have gone stand in the box while a file sent after them is on its way and taken: their doubt is not taken away with it', async () => {
   reset(); const C = await open(); C.write('of another tab'); await tick(); await C.send('500'); assert.match(C.says(), /may have been sent/); await tick();

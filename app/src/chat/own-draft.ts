@@ -63,8 +63,20 @@ function sayOf(botId: string, of: string, id: string, how: How | 'gone', sent = 
     putIn(oldKey(botId, of), JSON.stringify({id, how, ...(sent && {sent})}))
     return true
   } catch {
+    if (sent || how === 'sent') unsaid++
     return false // no room: it stays, in doubt
   }
+}
+// What there was no room to tell other tabs of a message that was taken (outbox.ts drop), by its id. A copy of its words may have had the last room while it was on its way, and goes
+// only after: it is told once there is room, or those words stand in the other tab as unsent, to be sent twice.
+const owed = new Map<string, () => boolean>()
+let unsaid = 0
+/** Whether there was room for all that this says of what was sent. */
+export const saidAll = (f: () => void) => { const was = unsaid; f(); return unsaid === was }
+/** `say` answers whether all of it is told. If not, it is asked again after each write of a box (draft-kept.ts), words first. */
+export const tellSent = (id: string, say: () => boolean) => void (say() ? owed.delete(id) : owed.set(id, say))
+export function tellOwed() {
+  for (const [id, say] of owed) if (say()) owed.delete(id)
 }
 export function unsay(botId: string, of: string) {
   try {
@@ -95,6 +107,42 @@ export function letIn(botId: string): string[] {
     return [...own, ...Object.keys(window.localStorage).filter((k) => k.startsWith(`${LET}${botId}.`)).map((k) => k.slice(LET.length + botId.length + 1))]
   } catch {
     return own
+  }
+}
+// A file that was let go of somewhere and is found all the same, as its tab had no room to list it (draft-kept.ts `stored`): its line is said for as long as it stands in a box, so it
+// is marked by itself and not in a draft's line. In the store as well, under the name of those notes: they give way to words together (sent-notes.ts lighten), and no list of a bot's notes has it.
+const CAME = `${LET}*`, came = new Map<string, Set<string>>()
+let inBox: (botId: string) => What | undefined = () => undefined
+/** `f`: what stands in a bot's box here, kept or not. */
+export const boxes = (f: typeof inBox) => void (inBox = f)
+/** Whether any file of this bot is marked here. */
+export const anyCame = (botId: string) => !!came.get(botId)?.size
+/** Whether a file that came back so stands in this bot's box now. */
+export const cameHere = (botId: string) => anyCame(botId) && !!inBox(botId)?.items.some((i) => came.get(botId)!.has(i.id))
+/** These came back so. With no room for it this page knows it, and says it with a later write (`sayCame`). */
+export function markCame(botId: string, ids: string[]) {
+  if (ids.length) came.set(botId, new Set([...(came.get(botId) ?? []), ...ids])), sayCame(botId, ids)
+}
+/** Those of these that are marked, also one that was taken out and put back (Undo), are so in the store too. */
+export function sayCame(botId: string, ids: string[]) {
+  if (anyCame(botId)) try {
+    for (const id of ids) if (came.get(botId)!.has(id) && window.localStorage.getItem(`${CAME}${botId}.${id}`) === null) putIn(`${CAME}${botId}.${id}`, '1')
+  } catch {}
+}
+/** The store has let go of these: a next page is told nothing of them. This one may put one back. */
+export function noCame(botId: string, ids: string[]) {
+  if (anyCame(botId)) try {
+    for (const id of ids) window.localStorage.removeItem(`${CAME}${botId}.${id}`)
+  } catch {}
+}
+/** Those the store marks are known here from now. Answers which. */
+export function readCame(botId: string): string[] {
+  try {
+    const its = Object.keys(window.localStorage).filter((k) => k.startsWith(`${CAME}${botId}.`)).map((k) => k.slice(CAME.length + botId.length + 1))
+    if (its.length) came.set(botId, new Set([...(came.get(botId) ?? []), ...its]))
+    return its
+  } catch {
+    return []
   }
 }
 const parse = (k: string): Own | null => {
@@ -209,9 +257,21 @@ export function sayPart(botId: string, was: What, bases: Base[], others: (What &
     window.localStorage.setItem(PART + botId, JSON.stringify([...partsOf(botId).filter((p) => p.id !== was.id).slice(-7), {id: was.id, at: Date.now(), of: [...of], w: [...w.values()], f}]))
   } catch {} // no room: nothing is said
 }
+// Those this page has said so of. Their note is the first to go from a full browser (sent-notes.ts `putIn`), and what was sent is sent all the same.
+const told = new Map<string, Part[]>()
+/** The notes of this bot, and those this page knows with no note any more. */
+export function partsHere(botId: string): Part[] {
+  const all = partsOf(botId), its = told.get(botId)
+  return its ? [...its.filter((p) => Date.now() - p.at < DAY_MS && !all.some((x) => x.id === p.id)), ...all] : all
+}
 /** Whether something that was sent from another tab stands in this, that was written on from there. It is asked of what stands there now: taken out, nothing is said of it. */
-export const partIn = (botId: string, o: Pick<Own, 'id' | 'text' | 'items' | 'bases'>) =>
-  partsOf(botId).some((p) => [o.id, ...(o.bases ?? []).map((b) => b.id)].some((id) => p.of.includes(id)) && (o.items.some((i) => p.f.includes(i.id)) || p.w.some(([n, h, first]) => wordsIn(o.text, n, h, first) !== null)))
+export function partIn(botId: string, o: What & {bases?: Base[]}) {
+  const all = partsHere(botId), its = all.filter((p) => [o.id, ...(o.bases ?? []).map((b) => b.id)].some((id) => p.of.includes(id)) && (o.items.some((i) => p.f.includes(i.id)) || p.w.some(([n, h, first]) => wordsIn(o.text, n, h, first) !== null)))
+  if (its.length) told.set(botId, all.filter((p) => its.includes(p) || told.get(botId)?.some((x) => x.id === p.id)).slice(-8))
+  return its.length > 0
+}
+/** What stands in this page's box, for when the browser has no row of it. */
+export const boxHere = (botId: string) => inBox(botId)
 /** The same said in the row itself, of a page that writes there no more. */
 export function sayIn(o: Own, was: What, how: How) {
   const now = parse(keyOf(o))
@@ -280,9 +340,14 @@ export function added(text: string, b: Base): string | null {
 }
 
 type Version = {id: string; text: string; items: string[]; bases?: Base[]}
-/** Whether this later draft still holds all of the older one: its words whole, a mark after them or not, and every file. */
-function holdsAll(y: Version, x: Version): boolean {
-  if (!y.bases?.some((b) => b.id === x.id) || !x.items.every((i) => y.items.includes(i))) return false
+/** Whether some words stand in both of these: all that one of them says, or what one of them began from. */
+export const inBoth = (x: Omit<Version, 'items'>, y: Omit<Version, 'items'>) =>
+  [baseOf(x.id, x.text), baseOf(y.id, y.text), ...(x.bases ?? []), ...(y.bases ?? [])].some((b) => [x, y].every((o) => wordsIn(o.text, b.n, b.h) !== null))
+/** Whether this later draft still holds all of the older one: its words whole, a mark after them or not, and every file. It is known to be of it by its id. With no id that says so
+ *  (a tab that had no room to say what its box has was read by another) it is only the same words beside the same files: what one of two has more than the other may have been taken out there. */
+export function holdsAll(y: Version, x: Version): boolean {
+  if (!x.items.every((i) => y.items.includes(i))) return false
+  if (!y.bases?.some((b) => b.id === x.id)) return !!x.text && x.items.length > 0 && y.text === x.text && y.items.length === x.items.length
   for (let at = y.text.indexOf(x.text); at >= 0; at = x.text ? y.text.indexOf(x.text, at + 1) : -1)
     if (!x.text || ((!at || /\s/.test(y.text[at - 1])) && /^[,.;:!?…)]*(\s|$)/.test(y.text.slice(at + x.text.length)))) return true
   return false

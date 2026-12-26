@@ -36,6 +36,9 @@
   .section:has(.section-hide) .row { height: auto; min-height: 36px; padding: 6px 4px 6px 12px; }
   .section:has(.section-hide) .row-label { white-space: normal; }
 }
+/* Find's own word had the browser's grey, 117, which reads 3.6:1 on the bar in dark; 54% ink reads 5.3:1 (Light's is in light.css).
+   720 and wider in dark is left as it was. WCAG 1.4.3. */
+@media (max-width: 719.98px) { .find-field::placeholder { color: var(--ink-54); opacity: 1; } }
 /* On a touch screen the letters a person writes are at least 16: under that iPhone's Safari can zoom the page in as a field is pressed.
    Each field keeps its height and its line's. (The Bot name is 17 everywhere.) */
 @media (pointer: coarse) {

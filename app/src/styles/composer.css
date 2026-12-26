@@ -8,8 +8,10 @@
 /* The lines above the box stand in one column, the red one nearest it and "Removed <name>" with its Undo above that
    (Composer.tsx), so neither covers the other however many lines each has. A name with no spaces breaks. */
 .composer-lines { --up: 6px; position: absolute; left: 28px; right: 28px; bottom: calc(100% + var(--up)); display: flex; flex-direction: column-reverse; align-items: center; overflow-wrap: anywhere; pointer-events: none; }
-/* Words too many for a low window stop under the header (60; 100% is the box with its room) and scroll, each line in itself, never less than one line of it. */
-.composer-lines { max-height: max(28px, calc(100dvh - 100% - var(--up) - 60px)); }
+/* Words too many for a low window stop under the header (`--under`: 60; 100% is the box with its room) and scroll, each line in itself, never less than one line of it. */
+.composer-lines { --under: 60px; max-height: max(28px, calc(100dvh - 100% - var(--up) - var(--under))); }
+/* While Find is open they stop lower: a match has 28 between its bar (100 with the air under it) and the 4 over the lines (reveal.ts). */
+.convo:has(> .find-bar) > .composer-wrap > .composer-lines { --under: 132px; }
 .composer-lines > * { max-width: var(--column); /* as wide as the box at most (the longest of our own lines needs 751); 12 in from its ends where it is narrower */ min-height: 28px; overflow: hidden auto; scrollbar-width: thin; animation: takes-the-wheel linear both; animation-timeline: scroll(self); }
 /* Only words that scroll take the pointer: with nothing to scroll there is no timeline, and the wheel and a press go through
    to the conversation. */
@@ -42,6 +44,9 @@
 .composer-quiet:not(:empty) { padding: 5px 10px; border-radius: 9px; background: var(--bg); --ground: var(--bg); font-size: 13px; line-height: 18px; text-align: center; color: var(--ink-66); }
 .composer-quiet:empty { min-height: 0; animation: none; /* nothing to scroll, and an animation of scroll() never ends */ }
 .composer-undo { flex-shrink: 0; margin: 0 -5px; padding: 5px; /* room for its button's ring */ font-size: 13px; line-height: 18px; color: var(--ink-66); }
+/* On the same ground over the conversation. 5 more at each side than above, taken back outside, so the round corners cut nothing of the
+   button's ring or press, and the words stand and break as they did. 5 less outside: it ends where a long red or quiet line's does, or 5 past it. */
+.convo > .composer-wrap .composer-undo { margin: 0 -10px; padding: 5px 10px; max-width: calc(var(--column) + 10px); border-radius: 9px; background: var(--bg); --ground: var(--bg); box-shadow: calc(5px - var(--past)) 0 var(--bg), calc(var(--past) - 5px) 0 var(--bg); }
 .composer-undo button { pointer-events: auto; font: inherit; color: var(--ink); background: none; border: 0; padding: 0 4px; text-decoration: underline; cursor: pointer; position: relative; }
 /* A press of 28 round the 18 of the word, in the room the line has for its ring. */
 .composer-undo button::after { content: ''; position: absolute; inset: -5px 0; }

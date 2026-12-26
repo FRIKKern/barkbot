@@ -26,11 +26,19 @@ export const HEAD = 60
 export const FOOT = 4
 /** One row of a message, about: with less than this over the lines there is nowhere above them to bring a message to. */
 const ROW = 40
+/** How much higher the lines stand while Jump to latest shows (composer.css --up: 48 for 6). */
+const LIFT = 42
 /** Where the conversation's clear sight ends below: at the lines over the message box (composer.css .composer-lines) while any lie
- *  there, else at the box. Find and Show in conversation measure by it too (reveal.ts). */
-export function footOf(box: HTMLElement, view: DOMRect) {
-  const lines = box.closest('.convo')?.querySelector(':scope > .composer-wrap > .composer-lines')?.getBoundingClientRect()
-  return lines && lines.height > 0 && lines.top - FOOT - (view.top + HEAD) >= ROW ? Math.min(view.bottom, lines.top) : view.bottom
+ *  there, else at the box. Find and Show in conversation measure by it too (reveal.ts). `lifted`: where the lines stand with Jump to
+ *  latest there, also while it is not: a place found by that stays right when the button comes or goes. */
+export function footOf(box: HTMLElement, view: DOMRect, lifted = false) {
+  const el = box.closest('.convo')?.querySelector(':scope > .composer-wrap > .composer-lines')
+  const lines = el?.getBoundingClientRect()
+  if (!el || !lines || lines.height <= 0) return view.bottom
+  let top = lines.top
+  // Never higher than they may go in a low window (--under, from the window's top).
+  if (lifted && !el.parentElement?.previousElementSibling?.matches('.jump-dock')) top = Math.max(top - LIFT, Math.min(top, parseFloat(getComputedStyle(el).getPropertyValue('--under')) || HEAD))
+  return top - FOOT - (view.top + HEAD) >= ROW ? Math.min(view.bottom, top) : view.bottom
 }
 /** Bring the whole message into sight, its words too, by the shortest way; nothing moves when all of it is there. One
  *  taller than the room shows the row that wears the ring, the last (transcript.css). */
