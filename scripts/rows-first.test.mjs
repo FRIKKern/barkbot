@@ -47,6 +47,19 @@ test('rows that come in two frames: the last of all are built next, and the firs
   for (const k of [...was, 'seq-361', 'seq-400']) assert.ok(now.has(k));
 });
 
+test('a drawing that is no step leaves the rows put off where they are, however few: a first scroll up is one', () => {
+  const all = rows(90), was = rowsNow(all, none, FIRST), late = new Set(all.map((r) => r.key).filter((k) => !was.has(k)));
+  assert.equal(late.size, 50);
+  assert.deepEqual(rowsNow(all, was, FIRST, undefined, 0, late), was);
+  // A reply stands at once, and so does a row that comes higher up; neither brings the late ones with it.
+  assert.deepEqual([...rowsNow(rows(91), was, FIRST, undefined, 0, late)], [...was, 'seq-91']);
+  const read = [...all.slice(0, 45), { key: 'new' }, ...all.slice(45)];
+  assert.deepEqual([...rowsNow(read, was, FIRST, undefined, 0, late)], ['new', ...was]);
+  // Control: a step does, and so does whoever needs them all.
+  assert.equal(rowsNow(all, was, FIRST, undefined, STEP, late), null);
+  assert.equal(rowsNow(all, was, FIRST, undefined, Infinity, late), null);
+});
+
 test('with a New line higher up, everything from it down is built first', () => {
   const now = rowsNow(rows(400), none, FIRST, 200);
   assert.equal(now.size, 200);

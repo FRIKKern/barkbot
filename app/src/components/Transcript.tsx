@@ -22,7 +22,7 @@ import {keep, keptAt, keyOf, rowOf, topOf, type Kept} from '../chat/scroll-kept'
 import {firstUnseen, heardLive, markSeen, markSeenAt, seenAt, seenSeq} from '../chat/seen'
 import {once, remember, statusLine, type Memory} from '../chat/status-line'
 import {cancelCentering, isCentering, onMatch, onReveal, showRow} from './reveal'
-import {findIsOpen, firstRows, onAllRows, painted, PASSING_MS, rowsNow, STEP} from './rowsFirst'
+import {findIsOpen, firstRows, onAllRows, painted, PASSING_MS, QUIET_MS, rowsNow, STEP} from './rowsFirst'
 import {toBox} from './toFind'
 import {bringIn, bringInDrawn, markTillLeft, oneMessage, standOnNewest} from './oneMessage'
 import {useLocalDay} from './useLocalDay'
@@ -502,16 +502,29 @@ export function Transcript({bot, startedAt, bubbles, working, awaited, error, ad
   // Find is open, which reads and counts them. With a New line: from a little over it, as the page opens there.
   const [step, setStep] = useState({more: 0})
   const bar = useRef<HTMLDivElement>(null) // the scroll bar (convoBar.ts)
-  const drawn = useRef<{place?: string; step: object; keys: ReadonlySet<string>; part: boolean}>({place, step, keys: new Set(), part: false})
+  // `late`: the rows put off. Only a step builds them (`build` below), as only it keeps the reader's place. A scroll up draws too.
+  const drawn = useRef<{place?: string; step: object; keys: ReadonlySet<string>; late: ReadonlySet<string>; part: boolean}>({place, step, keys: new Set(), late: new Set(), part: false})
   const building = !live || restore.current || findIsOpen() ? null : (() => {
     const line = m.key === null ? -1 : bubbles.findIndex((b) => b.key === m.key)
-    const stand: ReadonlySet<string> = drawn.current.place === place ? drawn.current.keys : new Set()
-    return rowsNow(bubbles, stand, firstRows(typeof innerHeight === 'number' ? innerHeight : 0), line < 0 ? undefined : line - 10, step === drawn.current.step ? 0 : step.more) ?? null
+    const {keys, late} = drawn.current.place === place ? drawn.current : {keys: new Set<string>(), late: new Set<string>()}
+    return rowsNow(bubbles, keys, firstRows(typeof innerHeight === 'number' ? innerHeight : 0), line < 0 ? undefined : line - 10, step === drawn.current.step ? 0 : step.more, late)
   })()
   const part = building !== null
   useLayoutEffect(() => {
-    drawn.current = {place, step, keys: building ?? new Set(bubbles.map((b) => b.key)), part}
-  }, [bubbles, step, part, place])
+    const late = new Set<string>()
+    if (building) for (const b of bubbles) if (!building.has(b.key)) late.add(b.key)
+    drawn.current = {place, step, keys: building ?? new Set(bubbles.map((b) => b.key)), late, part}
+  }, [bubbles, step, building, place])
+  // The conversation is a `log`, and what is put into one is read aloud. The late rows are old words: it is quiet till a little after
+  // the last of them. A reply that comes meanwhile is told by the status line (status-line.ts). On the element, so nothing is drawn again.
+  useLayoutEffect(() => {
+    const el = box.current
+    if (!el) return
+    if (part) return el.setAttribute('aria-live', 'off')
+    if (!el.hasAttribute('aria-live')) return
+    const t = setTimeout(() => el.removeAttribute('aria-live'), QUIET_MS)
+    return () => clearTimeout(t)
+  }, [part])
   // Builds `more` of the rows that are left, and nothing that is seen moves: the end is followed (the pin below, in the same
   // drawing), or the message at the top stays where it is. The browser sees to that itself where it can, and then a wheel under
   // way goes on; not at the very top, and not before somebody measures in this same turn (`more` Infinity).

@@ -2441,7 +2441,7 @@ else {
     return all;
   };
   if (want('key-cost')) await retry(() => keyCost({ check, precondition, ev, open, base, until, wait, page, seat: (n) => seatBots(n).map((b) => b.id) }));
-  if (want('rows-first')) await retry(() => rowsFirst({ check, precondition, ev, open, base, until, wait, page, click, seat: seatBots, reload: reloadPage }));
+  if (want('rows-first')) await retry(() => rowsFirst({ check, precondition, ev, open, base, until, wait, page, click, windowFocus, seat: seatBots, reload: reloadPage }));
   // A measuring script and no rule (lib/feel-times.mjs): it runs only when it is asked for by name.
   if (only?.has('feel-times')) { seen.add('feel-times'); wanted = 'feel-times'; await feelTimes({ ev, open, base, until, wait, stub, page, key, seat: seatBots, flip, reload: reloadPage }); }
 
