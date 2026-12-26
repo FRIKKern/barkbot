@@ -8,6 +8,14 @@
 // The words go, and are not kept, when the turn was stopped while the person was away, and when somebody asked again.
 // When the turn ended meanwhile, its words stand in the two bubbles they were heard in, on every frame.
 // Control: the words are never in the other bot's conversation, and the watch sees a bubble taken away for a frame.
+//
+// And where the conversation stands. What makes each of these red:
+//   at its end        Bea's conversation is shorter, and stands at its end as she is left. The router gives the page it goes to the
+//                     scroll places of the page it left, so Ada opened where Bea had stood, her newest words under the message box:
+//                     without the name each conversation has for the router (Transcript.tsx, scrollRestorationId).
+//   One, card, Two    the bot says one thing and asks leave; it is given when the person is back. The first words stay over the card as
+//                     the answer's row comes: with the words put where the row is (left-words.ts, withLeft).
+//   scrolled up       into words that have no row yet: it opens there again. Without `heardAs` (shownBefore.ts; Transcript.tsx, isAt).
 // BARKBOT_SHOTS=<folder>: a picture of each part.
 import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -18,11 +26,13 @@ const ASKED = 'Please sort the shelf of made-up books.';
 const ONE = `First words. ${'The shelf has more books than it has room for, so the big ones go to the foot of it. '.repeat(3).trim()}`;
 const TWO = 'Second words. The small ones are sorted by colour now.';
 const THREE = 'Third words. All of it is done.';
+const LONG = `First words. ${'The shelf goes on behind the door, and the books there have not been counted since the spring. '.repeat(60).trim()}`;
+const ASK = { id: 'ask-left-mid-turn', tool: 'Bash', input: { command: 'ls the-shelf' } };
 
 export async function backMidTurn({ check, precondition, ev, open, base, page, click, until, wait, tileOf, stub, say, flip, first, second }) {
   const folder = process.env.BARKBOT_SHOTS;
   const shot = async (name) => { if (folder) writeFileSync(join(folder, `back-mid-turn-${name}.png`), Buffer.from((await page.send('Page.captureScreenshot', { format: 'png' })).data, 'base64')); };
-  const kept = [first, second].map((b) => [b.session, stub.rowsBy.get(b.session)]), state = stub.stateBy.get(first.session);
+  const kept = [first, second].map((b) => [b.session, stub.rowsBy.get(b.session)]), state = stub.stateBy.get(first.session), sent = [stub.answers.length, stub.to.length];
   const older = (name) => Array.from({ length: 24 }, (_, i) => ({ seq: i + 1, role: i % 2 ? 'assistant' : 'user', source_markdown: `${name} row ${i + 1}. A line of made-up words.`, inserted_at: new Date(Date.UTC(2026, 10, 15, 9, i)).toISOString() }));
   const row = (seq, role, source_markdown) => ({ seq, role, source_markdown, inserted_at: new Date().toISOString() });
   const message = (words) => { say('item_started', TEXT); say('text_delta', { native: { delta: words } }); say('item_completed', TEXT); };
@@ -55,16 +65,27 @@ export async function backMidTurn({ check, precondition, ev, open, base, page, c
   });
   const frames = () => ev(() => window.__back.splice(0));
   // The frames that differ from the one before, the first of them: what a red one says.
-  const turns = (seen) => seen.filter((f, i) => !i || ['one', 'two', 'three', 'top1', 'top2', 'asked', 'scroll'].some((k) => f[k] !== seen[i - 1][k])).slice(0, 6);
-  // Each of the two once on every frame, and nothing moved by more than 1.
+  const turns = (seen) => seen.filter((f, i) => !i || ['one', 'two', 'three', 'top1', 'top2', 'asked', 'scroll', 'gap'].some((k) => f[k] !== seen[i - 1][k])).slice(0, 6);
+  // Each of the two once on every frame, nothing moved by more than 1, and the conversation at its end: its newest words are seen.
   const still = (seen) => {
     const at = seen[0];
-    return seen.length > 20 && seen.at(-1).ms - at.ms >= 2000 && seen.every((f) => f.one === 1 && f.two === 1 && ['top1', 'top2', 'asked', 'scroll'].every((k) => f[k] !== null && Math.abs(f[k] - at[k]) <= 1));
+    return seen.length > 20 && seen.at(-1).ms - at.ms >= 2000 && seen.every((f) => f.gap < 2 && f.one === 1 && f.two === 1 && ['top1', 'top2', 'asked', 'scroll'].every((k) => f[k] !== null && Math.abs(f[k] - at[k]) <= 1));
   };
 
   const pick = async (bot) => { const at = await tileOf(bot.name); if (at) await click(...at); await named(bot.name); };
-  // Ada is asked, says two things, starts on a third, and is left for Bea.
-  const leave = async (part) => {
+  /** How far the conversation is from its end, and where its first words stand. */
+  const stands = () => ev(() => {
+    const el = document.querySelector('.transcript'), row = [...el.querySelectorAll('.turn')].find((t) => t.querySelector('.bubble-text')?.textContent.startsWith('First words')), b = el.getBoundingClientRect(), r = row?.getBoundingClientRect();
+    return { gap: el.scrollHeight - el.scrollTop - el.clientHeight, top: r ? r.top - b.top : null, bottom: r ? r.bottom - b.top : null, high: b.height };
+  });
+  // What stands under the question, from the top down: each message by its first sentence, and an answered card.
+  const order = () => ev((asked) => {
+    const all = [...document.querySelectorAll('.transcript .bubble-text, .transcript .decided')].map((x) => (x.matches('.decided') ? 'card' : x.textContent.split('.')[0]));
+    return all.slice(all.lastIndexOf(asked) + 1).join(' | ');
+  }, ASKED.split('.')[0]);
+  const twoThings = async () => { message(ONE); message(TWO); say('item_started', TOOL); await has('Second words.'); };
+  // Ada is asked, says two things (or does `work`), starts on a third, and is left for Bea.
+  const leave = async (part, work = twoThings, said = ['First words', 'Second words'], away = async () => {}) => {
     stub.rowsBy.set(first.session, [...older(first.name), row(25, 'user', ASKED)]);
     stub.rowsBy.set(second.session, older(second.name));
     flip(first.session, 'idle');
@@ -73,12 +94,13 @@ export async function backMidTurn({ check, precondition, ev, open, base, page, c
     await until(() => stub.streams.some((s) => s.sid === first.session), 15000, 'her stream').catch(() => {});
     await wait(1500);
     flip(first.session, 'working');
-    say('turn_started'); message(ONE); message(TWO); say('item_started', TOOL);
-    await has('Second words.'); await wait(600);
-    const before = await replies();
+    say('turn_started'); await work(); await wait(600);
+    const before = await replies(), { gap } = await stands();
+    check(`${part}: the conversation stands at its end before anybody goes`, gap < 2, { gap });
+    await away();
     await pick(second); await has(`${second.name} row 24.`); await wait(500);
     const other = await replies();
-    precondition(`${part}: ${first.name} had said two things and was still at work when she was left for ${second.name}`, before.join('|') === 'First words|Second words', { before });
+    precondition(`${part}: ${first.name} had said ${said.length === 1 ? 'one thing' : 'two things'} and was still at work when she was left for ${second.name}`, before.join('|') === said.join('|'), { before });
     check(`${part}: her words are not in ${second.name}'s conversation`, other.length === 0, { other });
   };
   const back = async () => { await watch(); await pick(first); await has(ASKED); await wait(3200); return frames(); };
@@ -88,9 +110,9 @@ export async function backMidTurn({ check, precondition, ev, open, base, page, c
     await leave('still at work');
     let seen = await back();
     await shot('1-back');
-    check(`${first.name} left in the middle of her work and picked again before the end: what she said is there once on every frame for two seconds, and neither it nor the conversation moves`, still(seen), { frames: seen.length, changes: turns(seen), last: seen.at(-1) });
+    check(`${first.name} left in the middle of her work and picked again before the end: what she said is there once on every frame for two seconds, neither it nor the conversation moves, and the conversation stands at its end`, still(seen), { frames: seen.length, changes: turns(seen), last: seen.at(-1) });
     // The control: one of the two taken away for a frame is seen.
-    await ev(() => new Promise((done) => { const t = [...document.querySelectorAll('.transcript .turn')].find((x) => x.querySelector('.bubble-text')?.textContent.startsWith('Second words')), f = requestAnimationFrame; t.style.display = 'none'; f(() => f(() => { t.style.display = ''; f(() => f(done)); })); }));
+    await ev(() => new Promise((done) => { const t = [...document.querySelectorAll('.transcript .turn')].find((x) => x.querySelector('.bubble-text')?.textContent.startsWith('Second words')), f = requestAnimationFrame; if (!t) return done(); t.style.display = 'none'; f(() => f(() => { t.style.display = ''; f(() => f(done)); })); }));
     await wait(100);
     const gone = await frames();
     check('control: the watch sees the last bubble go for a frame', gone.some((f) => f.top2 === null || Math.abs(f.top2 - gone[0].top2) > 1), turns(gone));
@@ -103,7 +125,7 @@ export async function backMidTurn({ check, precondition, ev, open, base, page, c
     seen = await frames();
     const end = { words: await replies(), stood: await ev(() => [window.__stood.length, window.__stood.every((t) => t.isConnected)]), status: await ev(() => document.querySelector('.sr-status')?.textContent ?? null), line: await ev(() => !!document.querySelector('.working')) };
     await shot('2-answered');
-    check('the turn ends: the two bubbles are the same ones, never gone and never twice, the rest comes under them, and she is said to have replied', end.words.join('|') === 'First words|Second words|Third words' && end.stood[0] === 2 && end.stood[1] && !end.line && / replied$/.test(end.status ?? '') && seen.every((f) => f.one === 1 && f.two === 1 && f.three <= 1), { ...end, changes: turns(seen) });
+    check('the turn ends: the two bubbles are the same ones, never gone and never twice, the rest comes under them, in sight, and she is said to have replied', end.words.join('|') === 'First words|Second words|Third words' && end.stood[0] === 2 && end.stood[1] && !end.line && / replied$/.test(end.status ?? '') && seen.length > 0 && seen.at(-1).gap < 2 && seen.every((f) => f.one === 1 && f.two === 1 && f.three <= 1), { ...end, changes: turns(seen) });
 
     // 2. Done while the person was away: the answer is one row, and stands as it was heard.
     await leave('done meanwhile');
@@ -111,7 +133,7 @@ export async function backMidTurn({ check, precondition, ev, open, base, page, c
     flip(first.session, 'idle');
     seen = await back();
     await shot('3-done-meanwhile');
-    check('she was done while the person was away: her two bubbles stand as they were, once on every frame, and do not become one', still(seen), { frames: seen.length, changes: turns(seen), last: seen.at(-1) });
+    check('she was done while the person was away: her two bubbles stand as they were, once on every frame, at the end of the conversation, and do not become one', still(seen), { frames: seen.length, changes: turns(seen), last: seen.at(-1) });
 
     // 3. Stopped while the person was away: no row will ever have those words.
     await leave('stopped meanwhile');
@@ -125,7 +147,66 @@ export async function backMidTurn({ check, precondition, ev, open, base, page, c
     await back();
     await shot('4-asked-again');
     check('somebody asked her again while the person was away: her words to the message before are not kept', (await replies()).length === 0, { words: await replies() });
+
+    // 5. She says one thing and asks leave. It is given when the person is back.
+    const said = ['First words'], asks = async () => {
+      message(ONE);
+      say('approval_requested', { approval_id: ASK.id, native: { kind: 'approval_requested', approval_id: ASK.id, tool_name: ASK.tool, input: ASK.input } });
+      flip(first.session, 'blocked');
+      await has('First words.');
+      await allow();
+    };
+    // Where Allow stands, or null: no card came.
+    const allow = async () => {
+      const spot = () => ev(() => { const b = document.querySelector('.ask .ask-allow'); if (!b || b.disabled) return null; const r = b.getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; });
+      await until(spot, 10000, 'the card').catch(() => {});
+      return spot();
+    };
+    const its = (status) => ({ ...row(26, 'approval', ASK.tool), metadata: { request_id: ASK.id, tool_name: ASK.tool, input: ASK.input, approval_status: status } });
+    await leave('leave asked for', asks, said, async () => stub.rowsBy.get(first.session).push(its('pending')));
+    seen = await back();
+    check('back at a bot that waits for leave: her words are there once, and she stands at the end of the conversation, with the card', seen.length > 20 && seen.every((f) => f.one === 1) && seen.at(-1).gap < 2 && !!(await allow()), { frames: seen.length, changes: turns(seen), last: seen.at(-1) });
+    const at = await allow(), had = stub.answers.length;
+    if (at) await click(...at);
+    await until(() => stub.answers.length > had, 5000, 'the answer to reach the stand-in').catch(() => {});
+    stub.rowsBy.get(first.session)[25] = its('allowed');
+    say('control_completed', { native: { kind: 'control_completed', operation: 'answer_approval' } });
+    flip(first.session, 'working');
+    await until(async () => (await order()).includes('card'), 5000, 'the answered card').catch(() => {});
+    await wait(600);
+    const pressed = await order();
+    await shot('5-allowed');
+    message(TWO);
+    stub.rowsBy.get(first.session).push(row(27, 'assistant', `${ONE}\n\n${TWO}`));
+    say('turn_completed'); flip(first.session, 'idle');
+    await has('Second words.'); await wait(1500);
+    const answered = await order(), { gap } = await stands();
+    await shot('6-allowed-answered');
+    check('leave given when the person is back: the first words stay over the answered card when the answer is stored, and the new ones come under it, in sight', pressed === 'First words | card' && answered === 'First words | card | Second words' && gap < 2, { sent: stub.answers.length - had, pressed, answered, gap });
+    await pick(second); await has(`${second.name} row 24.`); await wait(500);
+    await pick(first); await has('Second words.'); await wait(1800);
+    const again = await order();
+    check('and so they stand when she is left and picked once more', again === 'First words | card | Second words', { again });
+    // The record: the card's row, then ONE row for the whole answer. Nothing in it says where in the answer she asked.
+    await open(`${base}/?bot=${first.id}`);
+    await has('First words.'); await wait(1500);
+    const anew = await order(), whole = await ev(() => [...document.querySelectorAll('.transcript .bubble-text')].map((x) => x.textContent).filter((x) => /First words\.|Second words\./.test(x)));
+    check('a page opened anew has what is stored: the card, then the whole answer as one message, each word once', anew === 'card | First words' && whole.length === 1 && whole[0].split('First words.').length === 2 && whole[0].split('Second words.').length === 2, { anew, bubbles: whole.length });
+
+    // 6. The person had scrolled up into words that have no row yet.
+    let read = null;
+    await leave('scrolled up', async () => { message(LONG); say('item_started', TOOL); await has('First words.'); }, said, async () => {
+      await ev(() => { document.querySelector('.transcript').scrollTop -= 150; });
+      await wait(400);
+      read = await stands();
+    });
+    precondition('scrolled up: the words with no row fill the conversation from its top down', read.gap > 100 && read.top < 0 && read.bottom > read.high, read);
+    seen = await back();
+    await shot('7-scrolled-up');
+    // The place is set once more in the two frames after the first (Transcript.tsx, `restore`).
+    check('left scrolled up in words that have no row yet: the conversation opens at the same line, and stays there', seen.length > 20 && seen.slice(3).every((f) => f.one === 1 && f.top1 !== null && Math.abs(f.top1 - read.top) <= 1), { read, changes: turns(seen), last: seen.at(-1) });
   } finally {
+    stub.answers.splice(sent[0]); stub.to.splice(sent[1]);
     await ev(() => window.__stopWatch?.()).catch(() => {});
     for (const [session, rows] of kept) if (rows) stub.rowsBy.set(session, rows); else stub.rowsBy.delete(session);
     flip(first.session, 'idle');

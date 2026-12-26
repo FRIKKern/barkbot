@@ -97,6 +97,42 @@ test('an answered card among the words stays where it stood', () => {
   assert.deepEqual(words(put(read, was, row(3, 'assistant', 'One.\n\nTwo.'))), ['sort it', 'One.', '[card]', 'Two.'], 'its row before all was read');
 });
 
+test('leave asked for before the bot was left and given after: the words stay over the card, and the new ones come under it', () => {
+  const was = leave(user('sort it', 1), live('One.'));
+  const back = withOpen(put([], was, row(1, 'user', 'sort it')), was.bubbles);
+  const pressed = [...back, card(2)];
+  const now = put(pressed, was, row(3, 'assistant', 'One.\n\nTwo.'));
+  assert.deepEqual(words(now), ['sort it', 'One.', '[card]', 'Two.']);
+  assert.deepEqual(keys(now), [...keys(pressed), 'seq-3'], 'the same bubbles, none moved');
+  assert.ok(now.filter((b) => b.role === 'assistant' && !b.answered).every((b) => b.seq === 3 && !b.rowless));
+  assert.deepEqual(words(put(pressed, was, row(3, 'assistant', 'One.'))), ['sort it', 'One.', '[card]'], 'nothing new: nothing comes');
+  assert.deepEqual(words(put([...pressed, { ...card(4), key: 'decided-y' }], was, row(5, 'assistant', 'One.\n\nTwo.'))), ['sort it', 'One.', '[card]', '[card]', 'Two.']);
+  assert.deepEqual(words(put([...back, card()], was, row(3, 'assistant', 'One.\n\nTwo.'))).sort(), ['One.', 'Two.', '[card]', 'sort it'].sort(), 'its card has no number yet: every word once');
+  // Left once more and picked again: as it stood.
+  const twice = leave(...now);
+  const again = put(withCards(put([], twice, row(1, 'user', 'sort it')), [card(2)], 2), twice, row(3, 'assistant', 'One.\n\nTwo.'));
+  assert.deepEqual([words(again), keys(again)], [words(now), keys(twice.bubbles)]);
+  // A page opened anew has the rows alone. The answer is one row, stored after the card's: nothing says where in it the bot asked.
+  const anew = withRow(withCards(withRow([], row(1, 'user', 'sort it')), [card(2)], 2), row(3, 'assistant', 'One.\n\nTwo.'));
+  assert.deepEqual(words(anew), ['sort it', '[card]', 'One.\n\nTwo.']);
+});
+
+test('leave given on another device while the person was away: the card comes under the words that stood there', () => {
+  const was = leave(user('sort it', 1), live('One.'));
+  const read = withCards(put([], was, row(1, 'user', 'sort it')), [card(2)], 2);
+  const now = withOpen(read, was.bubbles);
+  assert.deepEqual(words(now), ['sort it', 'One.', '[card]']);
+  assert.ok(now[1].seq > 1 && now[1].seq < 2);
+  for (const all of [now, read]) assert.deepEqual(words(put(all, was, row(3, 'assistant', 'One.\n\nTwo.'))), ['sort it', 'One.', '[card]', 'Two.']);
+  assert.deepEqual(words(put(now, was, row(3, 'assistant', 'No.'))), ['sort it', '[card]', 'No.'], 'another answer than what was heard stands alone');
+});
+
+test('a turn that was stopped, then asked again and answered in the same words: both stand', () => {
+  const was = leave(user('sort it', 1), live('Done.'));
+  const now = withOpen(put([], was, row(1, 'user', 'sort it')), was.bubbles);
+  assert.deepEqual(words(put(now, was, row(2, 'user', 'and now?'), row(3, 'assistant', 'Done.'))), ['sort it', 'Done.', 'and now?', 'Done.']);
+});
+
 test('a message sent since stands under the words', () => {
   const was = leave(user('sort it', 1), live('One.'));
   const now = withOpen([...put([], was, row(1, 'user', 'sort it')), user('and quickly')], was.bubbles);
