@@ -6,9 +6,9 @@
 import * as outbox from './outbox'
 import type {Draft, Left, Lines, Out, Piece} from './outbox'
 import {keepWords, markWaiting, readWords} from './drafts'
-import {baseOf, boxes, elsewhere, goesOn, holdsAll, inLater, justOf, keep, lessWent, letIn, markCame, move, noCame, once, passed, readCame, remove, rowOf, rows, saidOf, sayCame, sayKept, sentOf, takenOver, tellOwed, thread, tidy, unlet, unsay, wordsOf, type Base, type By, type Own} from './own-draft'
+import {baseOf, boxes, elsewhere, goesOn, holdsAll, inBoth, inLater, justOf, keep, lessWent, letIn, markCame, move, noCame, once, passed, readCame, remove, rowOf, rows, saidOf, sayCame, sayKept, sentOf, takenOver, tellOwed, thread, tidy, unlet, unsay, wordsOf, type Base, type By, type Own} from './own-draft'
 import {before, hashOf, noted, notedAt, putIn, taken} from './sent-notes'
-import {boxIs, thisToo, wasEmpty} from './this-tab'
+import {boxIs, thisToo, wasEmpty, wasThis} from './this-tab'
 import {keepWaiting, letGoOf, readOut, readWaiting} from './waiting-kept'
 
 const STUCK_MS = 2000
@@ -664,6 +664,12 @@ export const load = (botId: string, session: string | null, given: Draft | undef
     eachOnce([...come.map((l, i) => ({of: asksOf(both[i], l), at: l})), ...told.map((t) => ({of: {...asksOf(t.b, t.b.l), line: t.line, lost: []}, at: t}))], came.map((b) => b.id), boxAsks)
     // Only of those that are shown or said here: one that is left out would take another's names with it.
     outbox.eachNamed(come.flatMap((l, i) => (l.out.draft && (l.gone || has(l.held)) ? [{l, of: [l.out.id, ...l.out.items.map((x) => x.id), ...(both[i].bases ?? []).map((b) => b.id)]}] : [])))
+    // A message from another tab, and words of it stand beside it as well: its line may ask for it to be sent again, and they would go twice. So it says where it is from, also if it is not drawn yet.
+    const tabOf = (page: string) => (wasThis(page) ? outbox.thisPage() : page), stand = [...inIt.map((b) => ({...b, tab: outbox.thisPage()})), ...both.map((b) => ({...b, tab: tabOf(b.l.from)}))]
+    for (const [i, l] of come.entries()) {
+      const tab = tabOf(l.from)
+      if (!l.out.draft && tab !== outbox.thisPage() && stand.some((b) => b.tab !== tab && inBoth(b, both[i]))) l.line = outbox.withTabs(l.line, [l.line], true) ?? ''
+    }
     const {merged: made, ...all} = outbox.join(come, draft, lines.beside), merged = [...made.filter((o) => !o.draft), ...within.map((l) => l.out)]
     // The box's line is said as it stands here, till its person writes (index.tsx `beside`).
     all.line = outbox.withTabs(all.line && known && has(start) ? lines.beside(all.line) : all.line, [all.line, ...come.map((l) => l.line), draft.line], come.some((l) => l.out.draft) && (new Set(come.map((l) => l.from)).size > 1 || (known && has(start))))
