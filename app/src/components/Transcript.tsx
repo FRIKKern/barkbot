@@ -11,6 +11,7 @@ import {numberSame} from './fileNumbers'
 import {blocks, type List} from './blocks'
 import {OwnText, web} from './OwnText'
 import {CodeBlock} from './CodeBlock'
+import {convoBar} from './convoBar'
 import {linesRoom} from './linesRoom'
 import {MessageActions, MessageMenu} from './MessageActions'
 import {QuoteSelection} from './QuoteSelection'
@@ -658,6 +659,19 @@ export function Transcript({bot, startedAt, bubbles, working, awaited, error, ad
       keepLine(el) // the end has moved up: the New line may have gone under the header with it
     })
   }, [lines])
+  // The scroll bar (convoBar.ts). Taken hold of, the kept place is let go and a jump ends where it is, as at a wheel; that a button
+  // is held (heldDown) says the rest.
+  const bar = useRef<HTMLDivElement>(null)
+  useLayoutEffect(() => {
+    const el = box.current
+    if (!el || !bar.current) return
+    return convoBar(el, bar.current, () => {
+      cancelCentering(el)
+      restore.current = null
+      if (mark.current) mark.current.placed = true
+      if (end.jumping) setAtEnd(end.settle(el, below))
+    })
+  }, [])
   // One message at a time is in Tab's way (oneMessage.ts); the live page only, as the messages' actions.
   useLayoutEffect(() => (live && box.current ? oneMessage(box.current) : undefined), [live])
   // Alt+Down and Alt+Up step the focus from message to message ([data-key] rows), Alt+Home and Alt+End
@@ -889,6 +903,8 @@ export function Transcript({bot, startedAt, bubbles, working, awaited, error, ad
         )}
       </div>
     </div>
+    {/* Drawn before the message box, so it lies behind it. */}
+    <div className="convo-bar" aria-hidden="true" ref={bar} />
     {/* Words selected in one reply: a Quote button just above them (live page only, as Jump to latest).
         Drawn before the dock, so the dock still sits right before the composer (composer.css). */}
     {live && <QuoteSelection within={box} />}
