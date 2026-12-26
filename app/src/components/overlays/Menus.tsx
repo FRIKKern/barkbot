@@ -5,6 +5,7 @@
 import {useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode, type Ref} from 'react'
 import {ATTACH_EVENT, Icon} from '../Composer'
 import {hush, openedByHand} from '../byHand'
+import {attachIcon} from '../menu-icons'
 import {weeklyUsage} from './data'
 import {useCopy} from './copied'
 import {useBeside} from './beside'
@@ -86,7 +87,7 @@ export function ComposerMenu({onPick}: {onPick?: () => void}) {
     <div ref={root} role="presentation" className="pop menu-pop composer-menu">
       <div role="menu" tabIndex={-1} aria-label="Composer actions" className="menu">
         <Item
-          icon={<Icon d="M10.5 5.5l-4.25 4.25a1.25 1.25 0 0 0 1.77 1.77l4.6-4.6a2.5 2.5 0 0 0-3.54-3.54L4.5 8a3.75 3.75 0 0 0 5.3 5.3l3.7-3.7" />}
+          icon={attachIcon}
           label="Attach files"
           onPick={() => {
             onPick?.()

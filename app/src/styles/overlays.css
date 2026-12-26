@@ -38,6 +38,8 @@
    sets --plus-left and --plus-foot; the captured numbers stand until it has. */
 .composer-menu { left: var(--plus-left, calc(var(--rail) + 15px)); bottom: var(--plus-foot, 56.5px); width: 200px; }
 .composer-menu .menu-icon .icon { width: 12px; height: 12px; }
+/* The paperclip is drawn one to one, its line as thin as the real one's (1.11.1, menu-plus), and stands 1 out of its box. */
+.composer-menu .clip { overflow: visible; stroke-width: 1.1; }
 .composer-menu .rec { color: rgb(207 43 53); }
 .composer-menu .rec circle:first-child { fill: none; stroke: currentColor; stroke-width: 1.5; }
 .composer-menu .rec circle:last-child { fill: currentColor; }

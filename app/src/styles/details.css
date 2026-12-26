@@ -58,7 +58,7 @@
 .tabs { display: flex; gap: 2px; height: 26px; }
 .tab { height: 26px; padding: 0 8px; border-radius: 9999px; font-size: 13px; line-height: 18px; letter-spacing: 0.195px; color: var(--ink-66); }
 /* 1 more under these words: the panel's tabs stand on a half, and the real one's words are drawn on the row above
-   (1.11.1, 1x). The bot's own page has whole numbers, and its words stand right (films/botpage.png). */
+   (1.11.1, 1x). The bot's own page has whole numbers, so it needs 2 (bot-page.css). */
 .tabs-row .tab { padding-bottom: 1px; }
 .tab[aria-selected='true'] { background: var(--wash-04); color: var(--ink); }
 /* Library's count after its name ("Library 7"), and a 6 pt dot at its top right for new items. */
