@@ -26,6 +26,12 @@
 /* On a ground of its own over the conversation, as the quiet line below: a message behind it is not read through it. The 10 at each
    side are drawn outside it, so the line is as wide, and breaks, as before. */
 .convo > .composer-wrap .composer-refused { border-radius: 9px; background: var(--bg); --ground: var(--bg); box-shadow: -10px 0 var(--bg), 10px 0 var(--bg); }
+/* On a phone the messages go out past the line's ends, and a short line leaves them bare on both sides. There the ground is as wide as
+   the line may be, however short its words, and 21 more at each side: its round corners then stand outside the messages (16 from the
+   window's edge). It is the page's own colour, so where no message is behind it nothing shows. The words stand and break as before. */
+@media (max-width: 599.98px) {
+  .convo > .composer-wrap .composer-refused { align-self: stretch; justify-content: center; box-shadow: -21px 0 var(--bg), 21px 0 var(--bg); }
+}
 /* Why Enter sent nothing while the bot works: no fault, so in the page's own quiet ink. On a ground of its own: what the bot
    is doing is drawn just there. It always stands there, empty, and takes no room then. */
 .composer-quiet:not(:empty) { padding: 5px 10px; border-radius: 9px; background: var(--bg); --ground: var(--bg); font-size: 13px; line-height: 18px; text-align: center; color: var(--ink-66); }

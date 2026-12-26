@@ -654,6 +654,7 @@ export function Transcript({bot, startedAt, bubbles, working, awaited, error, ad
       over = now
       el.style.setProperty('--over', `${over}px`)
       if (end.following) end.pin(el, below)
+      keepLine(el) // the end has moved up: the New line may have gone under the header with it
     }
     fit()
     const ro = new ResizeObserver(fit)
