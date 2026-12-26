@@ -45,8 +45,25 @@ function heardOf(parts: Bubble[], stored: string): {parts: Bubble[]; after: stri
   return after ? {parts, after} : null
 }
 
+/** Puts `missing` of what stood there back among the bubbles, over `foot` (none: last), each where it stood: above the answered
+ *  card it stood above, and above the cards that were not there when the bot was left. A bot waits while it asks, so what it had
+ *  said by then was said before those. Under it all stands a message sent since from here. */
+function putBack(all: Bubble[], stood: Bubble[], missing: Bubble[], foot?: Bubble): Bubble[] {
+  const now = [...all]
+  const since = (x: Bubble) => x.seq === undefined || (!!x.answered && !stood.some((y) => y.key === x.key))
+  for (const b of missing) {
+    const card = stood.slice(stood.indexOf(b) + 1).find((x) => x.answered && now.some((y) => y.key === x.key))
+    let at = card ? now.findIndex((x) => x.key === card.key) : foot ? now.indexOf(foot) : now.length
+    while (!card && at > 0 && since(now[at - 1])) at--
+    // A number between its neighbours' says where it stands. Its turn's number was the page's that heard it.
+    now.splice(at, 0, {...b, turn: undefined, seq: (now[at - 1]?.seq ?? 0) + 0.0001})
+  }
+  return now
+}
+
 /** Row `seq` has just been put among the bubbles: where it is what was heard before the bot was left, the bubbles that
- *  stood there take its place, each with its own key and time. */
+ *  stood there take its place, each with its own key and time. One that stands there already stays where it is, also over a card
+ *  answered since, and only what is new comes where the row is. */
 export function withLeft(all: Bubble[], seq: number, turns: LeftTurn[]): Bubble[] {
   if (!turns.length) return all
   const at = all.findIndex((x) => x.key === `seq-${seq}`)
@@ -63,13 +80,12 @@ export function withLeft(all: Bubble[], seq: number, turns: LeftTurn[]): Bubble[
     if (t.asked !== asked) continue
     const got = heardOf(t.stands.filter((b) => says(b) && (b.rowless || b.seq === seq) && free(b)), row.text)
     if (!got) continue
-    const stands = t.stands.slice(t.stands.indexOf(got.parts[0]), t.stands.indexOf(got.parts.at(-1)!) + 1).flatMap((b): Bubble[] => {
-      if (!says(b)) return all.filter((x) => x.key === b.key) // an answered card between them, as its own row has it
-      return got.parts.includes(b) ? [{...row, key: b.key, text: b.text, ...(b.at && {at: b.at}), ...(b.heardAs && {heardAs: b.heardAs})}] : []
+    const missing = got.parts.filter((b) => !all.some((x) => x !== row && x.key === b.key))
+    return putBack(all, t.stands, missing, row).flatMap((x): Bubble[] => {
+      if (x === row) return got.after.trim() ? [{...row, text: got.after}] : []
+      const b = got.parts.find((y) => y.key === x.key)
+      return [b ? {...row, key: b.key, text: b.text, ...(b.at && {at: b.at}), ...(b.heardAs && {heardAs: b.heardAs})} : x]
     })
-    const moved = new Set(stands.map((b) => b.key))
-    const others = (x: Bubble) => x !== row && !moved.has(x.key)
-    return [...all.slice(0, at).filter(others), ...stands, ...(got.after.trim() ? [{...row, text: got.after}] : []), ...all.slice(at + 1).filter(others)]
   }
   // The answer to that message is another than what was heard: it says it all, so those words are not said twice.
   return all.some((x, i) => i > above && i < at && x.rowless) ? all.filter((x, i) => !(i > above && i < at && x.rowless)) : all
@@ -86,14 +102,5 @@ export function withOpen(all: Bubble[], left: Bubble[]): Bubble[] {
   // Asked again, or answered, since: by another tab or another device.
   if (!last || !asked.length || rows.filter(person).length !== asked.length) return all
   if (person(last) ? flat(last.text) !== flat(asked.at(-1)!.text) : !open.some((b) => b.key === last.key)) return all
-  const now = [...all]
-  for (const b of missing) {
-    // Above the answered card it stood above; else last, but for a message sent since from here.
-    const card = left.slice(left.indexOf(b) + 1).find((x) => x.answered && now.some((y) => y.key === x.key))
-    let at = card ? now.findIndex((x) => x.key === card.key) : now.length
-    while (!card && at > 0 && now[at - 1].seq === undefined) at--
-    // A number between its neighbours' says where it stands. Its turn's number was the page's that heard it.
-    now.splice(at, 0, {...b, turn: undefined, seq: (now[at - 1]?.seq ?? 0) + 0.0001})
-  }
-  return now
+  return putBack(all, left, missing)
 }

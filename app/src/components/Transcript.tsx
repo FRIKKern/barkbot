@@ -17,6 +17,7 @@ import {dropPlace, holdPlace, placeScrolled, takePlace} from './holdPlace'
 import {linesRoom} from './linesRoom'
 import {MessageActions, MessageMenu} from './MessageActions'
 import {QuoteSelection} from './QuoteSelection'
+import {newId} from '../chat/new-id'
 import {followEnd, goesUp} from '../chat/scroll-end'
 import {keep, keptAt, keyOf, rowOf, topOf, type Kept} from '../chat/scroll-kept'
 import {firstUnseen, heardLive, markSeen, markSeenAt, seenAt, seenSeq} from '../chat/seen'
@@ -763,6 +764,10 @@ export function Transcript({bot, startedAt, bubbles, working, awaited, error, ad
       if (end.jumping) setAtEnd(end.settle(el, below))
     })
   }, [])
+  // The router (scrollRestoration, router.tsx) gives a page it goes to the scroll places of the page it left, each to what stands in the
+  // same spot there: a bot opened where the one before it had stood, over its end where it holds more. A name of its own for each
+  // conversation drawn, and the router finds none to give that place to. Where one opens is said here alone (`restore`, `keepLine`, `end`).
+  useLayoutEffect(() => void (box.current && (box.current.dataset.scrollRestorationId = newId())), [])
   // One message at a time is in Tab's way (oneMessage.ts); the live page only, as the messages' actions.
   useLayoutEffect(() => (live && box.current ? oneMessage(box.current) : undefined), [live])
   // Alt+Down and Alt+Up step the focus from message to message ([data-key] rows), Alt+Home and Alt+End
