@@ -45,5 +45,35 @@
 /* Held sideways, an iPhone's Safari draws letters larger by a rule of its own, and rows of a fixed height cut them: it keeps our sizes.
    Asked by a property only Safari on an iPhone or iPad has, so no other browser's own text setting is touched. */
 @supports (-webkit-touch-callout: none) { html { -webkit-text-size-adjust: 100%; } }
+/* A finger held on a bot opens its menu (longPress.ts), not Safari's own, and marks no words. Moved, it carries the bot (railLift.ts): the tile
+   lies over the others, on a ground of its own, and the line in the gap is the one a mouse has (rail.css). */
+.rail-lifted { position: relative; z-index: 3; }
+.rail-lifted > .rail-tile { --ground: var(--bg-raised); background: var(--bg-raised); box-shadow: inset 0 0 0 1px var(--wash-10), 0 4px 12px rgb(0 0 0 / 0.35); }
+@supports (-webkit-touch-callout: none) { .rail { -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; } }
+/* Held sideways, the camera covers one edge: nothing lies under it, and the panel gives that room, as it gives the conversation's (base.css). */
+@supports (-webkit-touch-callout: none) {
+  @media (min-width: 792px) {
+    .app { --notch: calc(env(safe-area-inset-left, 0px) + env(safe-area-inset-right, 0px)); padding-inline: env(safe-area-inset-left, 0px) env(safe-area-inset-right, 0px);
+      --panel: min(var(--details), calc(100vw - var(--rail) - 424px - var(--notch))); }
+  }
+}
+/* An iPhone's keyboard is up (chat/above-keyboard.ts): the app is the part still seen, and no more, so the bot's name stays at its top and the
+   message box stands over the keys, which cover the home bar. */
+@media screen {
+  :root[data-keyboard] .app { position: relative; top: var(--seen-top); height: var(--seen); }
+  :root[data-keyboard] .convo > .composer-wrap { padding-bottom: 16px; }
+  /* The windows with a field: in the middle of that part, 8 from its edges, and what they hold scrolls. */
+  :root[data-keyboard] :is(.dialog, .view) { top: calc(var(--seen-from) + var(--seen) / 2); max-height: calc(var(--seen) - 16px); }
+  :root[data-keyboard] .switcher { top: calc(var(--seen-from) + 8px); max-height: calc(var(--seen) - 16px); }
+  /* What fills the window fills that part. */
+  :root[data-keyboard] :is(.bot-page, .text-reader) { top: var(--seen-from); bottom: auto; height: var(--seen); }
+  :root[data-keyboard] .convo > .composer-wrap > .composer-lines { max-height: max(28px, calc(var(--seen) - 100% - var(--up) - var(--under))); }
+}
+@media screen and (max-width: 599.98px) { :root[data-keyboard] .app[data-narrow-open] .details { top: var(--seen-from); bottom: auto; height: var(--seen); } }
+/* Held sideways there is no room left between New Bot's title and its buttons: all of it scrolls. */
+@media screen and (max-height: 480px) {
+  :root[data-keyboard] .dialog { overflow-y: auto; }
+  :root[data-keyboard] .dialog > .dialog-body { flex: none; overflow: visible; }
+}
 /* On the smallest phones "Search across apps and skills" in letters of 16 needs the glass's room too: the words say what it is. */
 @media (max-width: 343.98px) and (pointer: coarse) { .ca-search > .icon { display: none; } }

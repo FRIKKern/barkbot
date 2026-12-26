@@ -66,6 +66,19 @@ export async function voiceChat({ check, precondition, ev, open, base, until, wa
   const saidAgain = (again.spoken ?? []).filter((s) => typeof s === 'object');
   check('a second press on Start voice chat stops the speaking and the next reply is not read', again.pressed !== 'true' && again.spoken?.includes('cancel') && saidAgain.length === 1 + md.length, again);
 
+  // An iPhone lets a page speak only once a press has started it (chat/first-sound.ts): there the press itself starts an utterance of no
+  // words and takes it away, before any answer; the next answer is read as elsewhere. Above, not an iPhone, no such utterance was made.
+  await ev(() => { window.GestureEvent = class {}; Object.defineProperty(navigator, 'maxTouchPoints', { configurable: true, value: 5 }); window.__spoken = []; });
+  await press();
+  const first = await spoken();
+  await wait(200);
+  await reply('Now on a phone.');
+  const phone = { first, pressed: await pressed(), spoken: await spoken() };
+  check('played as an iPhone: the press on Start voice chat starts speech with no words and clears it, and the next reply is read, once',
+    phone.pressed === 'true' && first?.length === 2 && first[0].text === '' && first[1] === 'cancel' && phone.spoken.length === 3 && phone.spoken[2].text === 'Now on a phone.', phone);
+  await press();
+  await wait(200);
+
   before.forEach((v, k) => (v === undefined ? stub.prefs.delete(k) : stub.prefs.set(k, v)));
   stub.rows = [];
 }

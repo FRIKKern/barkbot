@@ -1,5 +1,5 @@
-// A bot tile's own menu (Rail.tsx Tile). A right-click on the tile, or Shift+F10 or the context-menu
-// key while it has the focus, opens it beside the tile in place of the browser's menu for a button:
+// A bot tile's own menu (Rail.tsx Tile). A right-click on the tile, a finger held on it, or Shift+F10 or the
+// context-menu key while it has the focus, opens it beside the tile in place of the browser's menu for a button:
 // Open (as a press), Open in new tab (as a Command-click), Copy link to this bot (the page's
 // /?bot=<id> address, with a short Copied note, the focus kept on the tile when the copy
 // command's fallback takes it), Turn off desktop alerts (Turn on desktop alerts while
@@ -19,6 +19,8 @@ import {setMuted} from '../chat/mute'
 import type {Kept} from '../chat/kept-list'
 import {Tooltip} from './tips'
 import {hush, openedByHand} from './byHand'
+import {longPress, type Lift} from './longPress'
+import {appleTouch} from '../chat/apple-touch'
 
 export const MUTE_NOT_SAVED = "Not saved in this browser. The bot's Notifications card says why"
 export const MUTE_MAY_NOT = 'May not have been saved in this browser; reload to see what was kept'
@@ -36,8 +38,9 @@ const rowsFor = (muted: boolean): [Act, string][] => [
 ]
 
 // Spread `on` onto the tile and draw `menu` beside it; `open` while the menu shows. `muted`: this
-// bot's desktop alerts are off in this browser.
-export function useTileMenu({id, name, muted = false, tile, onOpen, onAway, onRename}: {id: string; name: string; muted?: boolean; tile: RefObject<HTMLButtonElement | null>; onOpen: () => void; onAway: () => void; onRename?: () => void}) {
+// bot's desktop alerts are off in this browser. `lift`: what a finger carries that opened the menu and then moves (longPress.ts):
+// the menu goes away then.
+export function useTileMenu({id, name, muted = false, tile, onOpen, onAway, onRename, lift}: {id: string; name: string; muted?: boolean; tile: RefObject<HTMLButtonElement | null>; onOpen: () => void; onAway: () => void; onRename?: () => void; lift?: Lift}) {
   const [at, setAt] = useState<{left: number; top: number} | null>(null)
   const [note, setNote] = useState<{box: DOMRect; text: string} | null>(null)
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined)
@@ -96,6 +99,29 @@ export function useTileMenu({id, name, muted = false, tile, onOpen, onAway, onRe
       show()
     },
   }
+  // An iPhone or iPad sends no contextmenu for a finger held on the tile: there the press is timed here (longPress.ts).
+  const carry: Lift | undefined = lift && {
+    ...lift,
+    take: (y) => {
+      setAt(null)
+      // The focus was on the menu's first row: back to the tile, with no ring, and the list stays where it is under the finger.
+      tile.current?.focus({preventScroll: true})
+      hush(true)
+      lift.take(y)
+    },
+  }
+  const latest = useRef({show, carry})
+  latest.current = {show, carry}
+  const [finger] = useState(() => longPress(() => latest.current.show(), () => latest.current.carry))
+  useEffect(() => {
+    // From the start, not from the touch: Safari may pass by a listener that comes while the finger is down.
+    const el = appleTouch() ? tile.current : null
+    el?.addEventListener('touchmove', finger.move, {passive: false})
+    return () => {
+      el?.removeEventListener('touchmove', finger.move)
+      finger.end()
+    }
+  }, [finger, tile])
   const menu = (
     <>
       {at && <Menu at={at} tile={tile} name={name} items={rowsFor(muted)} onAct={act} onClose={close} />}
@@ -105,7 +131,7 @@ export function useTileMenu({id, name, muted = false, tile, onOpen, onAway, onRe
       </span>
     </>
   )
-  return {open: !!at, on, menu}
+  return {open: !!at, on: {...on, ...finger.on}, menu}
 }
 
 /** The menu itself, a message's too (MessageActions.tsx): `tile` is the control it opened from; `icon` goes before each row, or says which. */

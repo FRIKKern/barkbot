@@ -18,6 +18,7 @@ import {lastMessage, plainLine} from '../chat/previews'
 import {askToNotify, notifyAsk, notifyReply, notifyWaiting} from '../chat/notify'
 import {isMuted} from '../chat/mute'
 import {askWords, hush, speak, speaking} from '../chat/speak'
+import {firstSound} from '../chat/first-sound'
 import {DEFAULT_PREFS, loadSettings, saveSetting, type Prefs} from '../chat/settings'
 import {DEFAULT_VOICE, loadVoice, saveVoice, type Voice, type VoiceField} from '../chat/voice'
 import {inOrder} from '../chat/in-order'
@@ -981,6 +982,7 @@ function Home({opened, openBox, onReturn, chat, described, previews, previewTime
   }, [])
   const toggleVoiceChat = () => {
     if (voiceChat) hush()
+    else firstSound()
     setVoiceChat(!voiceChat)
   }
   // Its stream gives up for good while the message waits: it can never go, so it is answered at once
