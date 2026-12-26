@@ -148,9 +148,9 @@
   box-shadow: inset 0 0 0 1px rgb(17 17 17 / 0.055), 0 0 0 1px rgb(17 17 17 / 0.135), 0 10px 20px -3px rgb(0 0 0 / 0.22), 0 4px 6px -4px rgb(0 0 0 / 0.22);
 }
 :root[data-theme='light'] .ca-templates-menu { border-color: transparent; }
-/* settings.css: the lists of Theme, Accent and Language, and What's new. They hang over a card of their own 240, and their line, 8% ink, read
+/* settings.css: the lists of Theme, Accent and Language, and What's new; and the Voice window's Language list. They hang over a card of their own 240, and their line, 8% ink, read
    1.18:1 on it: the list ran into the rows under it. The small menus' line and shade, for the same reason. */
-:root[data-theme='light'] :is(.set-list, .set-whatsnew-list) {
+:root[data-theme='light'] :is(.set-list, .set-whatsnew-list, .language-picker) {
   box-shadow: inset 0 0 0 1px rgb(17 17 17 / 0.055), 0 0 0 1px rgb(17 17 17 / 0.135), 0 10px 20px -3px rgb(0 0 0 / 0.22), 0 4px 6px -4px rgb(0 0 0 / 0.22);
 }
 /* mobile.css: the QR code's white square lies on a white window here, and its edge was in light ink: no square was to be seen. As a sent picture's. */
