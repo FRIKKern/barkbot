@@ -296,9 +296,10 @@ const Tile = memo(function Tile({id, shown, label, current, line, when, working,
   )
 })
 
-// New Bot, Connect apps: a round icon whose name shows above it on hover (oracle-hover-new-bot, -connect-apps).
+// New Bot, Connect apps: a round icon whose name shows above it on hover (oracle-hover-new-bot, -connect-apps), and stays
+// while the button is held down (1.11.1, film-newbot; Connect apps held is not recorded and follows it).
 function IconTip({label, children}: {label: string; children: ReactNode}) {
-  const h = useHover({focus: true})
+  const h = useHover({focus: true, held: true})
   return (
     <>
       <button className="rail-icon" aria-label={label} {...h.on}>

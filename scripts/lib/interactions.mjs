@@ -19,7 +19,8 @@
 // KNOWN lists, by name, what differs today. A listed gap that now matches is a failure too, so the list only
 // shrinks; a name that is not in the table is one as well. scripts/interactions.mjs measures every control, also
 // those with no recording, with the same functions and writes parity/interactions.json.
-import { readdirSync } from 'node:fs';
+import { readdirSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { path, readJSON, readState } from './data.mjs';
 import { controls } from './controls.mjs';
 import { collect } from '../oracle/collect.mjs';
@@ -39,6 +40,8 @@ export const KNOWN = {
 const OPENS = [0, 350], JUMP = [0, 600], HINT = (real) => [real.ms - real.within, real.ms + real.within + 220];
 const TOO_SLOW = 'too slow to judge';
 const SHOWN = '[role=tooltip], .preview';
+// Whose hint is still there while the button is held down (1.11.1, film-newbot). The avatar's is too (film-avatar); ours goes there.
+const HINT_STAYS = new Set(['New Bot']);
 /** The whole list: this file's, and what only an eye had found (interactions-seen.mjs). */
 export const GAPS = { ...KNOWN, ...SEEN_GAPS };
 const LIGHTS = { Hide: 'aside.details .section-hide', 'Picture tile': '.transcript button[aria-label^="Open image"]', 'Panel edge': 'aside.details .details-edge' };
@@ -382,6 +385,8 @@ export async function drive(rows, { page, ev, wait }) {
     }
   };
   const read = () => ev(collect);
+  // A hint fades in by an animation, which settled() does not wait for: a picture with its shade half there differs from the next.
+  const hintDrawn = () => ev(async () => { for (const end = performance.now() + 2000; performance.now() < end && [...document.querySelectorAll('.tip-wrap')].some((e) => e.getAnimations().some((a) => a.playState === 'running'));) await new Promise((ok) => requestAnimationFrame(ok)); });
   // Where the captures parked the pointer, 8 from the corner. Inside the page: headless Chrome's page is lower than its
   // window, and with the pointer outside it Suggested's Hide is not shown at all.
   const AWAY = (await ev(() => [innerWidth - 8, innerHeight - 8])) ?? [1032, 752];
@@ -448,12 +453,17 @@ export async function drive(rows, { page, ev, wait }) {
     if (of('upright')) ours.set(of('upright').id, before > 0 && (await upright()));
     if (of('press')) {
       // By style and box, and by the picture: a scale, a filter, a shift or a shadow is drawn, whatever moves it.
+      await hintDrawn();
       const around = find(now, control, nth)?.box ?? e.box, was = await shot(around, 4);
       await mouse('mousePressed', ...at, { button: 'left', clickCount: 1 });
       await wait(200); await settled();
       const down = await read(), held = change(now, down, control, nth), box = find(down, control, nth)?.box, after = await shot(around, 4), pixels = differ(was, after);
-      const still = !!held && !Object.keys(held.own).length && !held.parts.length && !held.appears && around.every((v, k) => v === box[k]) && pixels === 0;
-      ours.set(of('press').id, still ? 'nothing changes' : { own: held?.own, parts: held?.parts, box: [around, box], pixels, ...(pixels && { where: changed(was, after), hints: await ev((q) => [...document.querySelectorAll(q)].map((e) => { const b = e.getBoundingClientRect(); return [e.className, b.x, b.y, b.width, b.height, getComputedStyle(e).opacity]; }), SHOWN) }) });
+      // By name too: 8 above its button, a hint that goes takes only the last of its shade out of the picture.
+      const hint = [tip(now, control, nth), tip(down, control, nth)], stays = !HINT_STAYS.has(control) || sameTip(...hint);
+      // BARKBOT_SHOTS=<folder> also saves the bot list's foot with New Bot held down (for a person, no check reads it).
+      if (control === 'New Bot' && process.env.BARKBOT_SHOTS) writeFileSync(join(process.env.BARKBOT_SHOTS, 'new-bot-held.png'), Buffer.from((await page.send('Page.captureScreenshot', { format: 'png', clip: { x: 0, y: Math.max(0, around[1] - 60), width: 120, height: 120, scale: 2 } })).data, 'base64'));
+      const still = !!held && !Object.keys(held.own).length && !held.parts.length && !held.appears && around.every((v, k) => v === box[k]) && pixels === 0 && stays;
+      ours.set(of('press').id, still ? 'nothing changes' : { own: held?.own, parts: held?.parts, box: [around, box], pixels, ...(!stays && { hint: hint.map((h) => h?.words ?? null) }), ...(pixels && { where: changed(was, after), hints: await ev((q) => [...document.querySelectorAll(q)].map((e) => { const b = e.getBoundingClientRect(); return [e.className, b.x, b.y, b.width, b.height, getComputedStyle(e).opacity]; }), SHOWN) }) });
       // Off and up, so nothing is pressed.
       await mouse('mouseMoved', ...AWAY, { button: 'left', buttons: 1 });
       await mouse('mouseReleased', ...AWAY, { button: 'left', clickCount: 1 });
