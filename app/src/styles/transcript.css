@@ -13,6 +13,14 @@
 /* The 52 at the foot hold two rows of the lines over the message box (composer.css). For more, the room they need past that stands
    after the last words (--over: Transcript.tsx), so the end of the conversation is read above them. None with two rows or fewer. */
 @media screen { .transcript::after { content: ''; display: block; height: var(--over, 0); } }
+/* The conversation's scroll bar as 1.11.1 draws it (22 December 2026, 1x): 6 wide, 1 in from the column's edge, 27 on 18, round ends and
+   no track, down to 5 above the window's foot, behind the message box. Ours is an element beside the scroll box (convoBar.ts gives it its
+   place and length), so no message moves for it; the browser's own bar stays hidden, above. Seen while a mouse is over the conversation,
+   Jump to latest or Quote, and while it is held. It takes no press: convoBar.ts reads one on it from the empty edge under it. */
+.convo-bar { position: absolute; top: 0; right: 1px; width: 6px; border-radius: 3px; background: var(--wash-04); pointer-events: none; visibility: hidden; }
+.transcript:hover ~ .convo-bar[data-mouse], .convo:has(> :is(.jump-dock, .quote-selection):hover) > .convo-bar[data-mouse], .convo-bar[data-held] { visibility: visible; }
+@media (forced-colors: active) { .convo-bar { background: GrayText; forced-color-adjust: none; } }
+@media print { .convo-bar { display: none; } }
 .column { position: relative; /* holds its words for a screen reader alone: .sr-only */ max-width: var(--column); margin: 0 auto; display: flex; flex-direction: column; }
 /* The day and time line: the oracle's <time> is the whole 28-tall row, 10 above the row under it
    (1.2.3: oracle-file-sent, -pictures-sent, -pictures-waiting; Gate A's "time" case). The oracle's

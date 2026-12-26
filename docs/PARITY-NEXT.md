@@ -48,6 +48,7 @@ Here BarkBot may be the same or not. Where it had to be something, it is our own
   - a new bot's first greeting, and the line that says it got a new name: BarkBot has neither
   - a Library with something in it: ours lists the pictures, files and web pages of the conversation
 - **The light theme,** windows narrower than 720 pixels, the shape of the mouse pointer, and exactly how things move.
+- **The conversation's scroll bar when it is dragged,** how short it gets in a very long conversation, and whether it is there with the pointer beside the message box. At rest and under the pointer it is drawn as the pictures of 1.11.1 show it.
 - **The newest parts of BarkBot, beside Grok Bot:** BarkBot in its own window, More in the right panel, all the bots' pictures in the Voice window, and the answered card for several choices.
 - **The list of every control,** [`parity/interactions.json`](../parity/interactions.json), is old: some differences in it are mended. Run `npm run interactions` before you quote it.
 
