@@ -312,6 +312,7 @@ import { farTranscriptJump } from './lib/far-transcript-jump.mjs';
 import { jumpLatestFocus } from './lib/jump-latest-focus.mjs';
 import { printAll } from './lib/print-all.mjs';
 import { lineHides } from './lib/line-hides.mjs';
+import { convoBar } from './lib/convo-bar.mjs';
 import { lineOverJump } from './lib/line-over-jump.mjs';
 import { lightNarrow } from './lib/light-narrow.mjs';
 import { lightNarrowRest } from './lib/light-narrow-rest.mjs';
@@ -3237,6 +3238,7 @@ else {
   if (want('jump-latest-focus')) await retry(() => jumpLatestFocus({ check, precondition, ev, open, base, until, wait, stub, key, click }));
   if (want('line-over-jump')) await retry(() => lineOverJump({ check, precondition, ev, open, base, until, wait, stub, page }));
   if (want('line-hides')) await retry(() => lineHides({ check, precondition, ev, open, base, until, wait, stub, page, host }));
+  if (want('convo-bar')) await retry(() => convoBar({ check, precondition, ev, open, base, until, wait, stub, page }));
   if (want('light-narrow')) await retry(() => lightNarrow({ check, ev, open, base, until, wait, click, key, stub, page, session: SESSION, host }));
   if (want('light-narrow-rest')) await retry(() => lightNarrowRest({ check, ev, open, base, until, wait, click, key, stub, page, session: SESSION, host, say, flip, windowFocus }));
   if (want('light-narrow-more')) await retry(() => lightNarrowMore({ check, ev, open, base, until, wait, click, key, stub, page, session: SESSION, host, windowFocus }));

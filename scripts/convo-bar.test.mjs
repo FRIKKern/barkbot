@@ -1,0 +1,116 @@
+// The conversation's scroll bar (app/src/components/convoBar.ts, transcript.css .convo-bar): its size and colour read off the stylesheet,
+// its place and length reckoned as the real app's stand in its pictures, and what a pointer does to it.
+// Node only, with stand-ins for the page: how it looks and what a real mouse does is scripts/lib/convo-bar.mjs's.
+import assert from 'node:assert/strict';
+import { existsSync, readFileSync } from 'node:fs';
+import { test } from 'node:test';
+
+const app = new URL('../app/src/', import.meta.url), read = (name) => readFileSync(new URL(name, app), 'utf8');
+const css = (name) => read(`styles/${name}`).replace(/\/\*[\s\S]*?\*\//g, '');
+const sheet = css('transcript.css');
+const body = (selector, text = sheet) => { const at = text.indexOf(`\n${selector} {`); assert.ok(at >= 0, `no rule ${selector}`); return text.slice(text.indexOf('{', at) + 1, text.indexOf('}', at)); };
+const says = (rule, prop) => new RegExp(`(?:^|;)\\s*${prop}:\\s*([^;]+)`).exec(rule)?.[1].trim();
+const bar = existsSync(new URL('components/convoBar.ts', app)) ? await import(new URL('components/convoBar.ts', app).href) : {};
+
+test('the bar is 6 wide, 1 in from the edge, round, in the faintest wash, and hidden at rest', () => {
+  const rule = body('.convo-bar');
+  assert.deepEqual(['position', 'right', 'width', 'border-radius', 'background', 'visibility'].map((p) => says(rule, p)), ['absolute', '1px', '6px', '3px', 'var(--wash-04)', 'hidden']);
+  assert.equal(says(rule, 'pointer-events'), 'none', 'it takes no press');
+  // 4% of the ink on the page: 27 on 18, and in light the same share of its own ink.
+  const token = (text, name) => new RegExp(`${name}:\\s*rgb\\((\\d+) \\d+ \\d+(?: / ([\\d.]+))?\\)`).exec(text);
+  const [, ink, share] = token(css('base.css'), '--wash-04'), [, page] = token(css('base.css'), '--bg');
+  assert.equal(Math.round(ink * share + page * (1 - share)), 27); assert.equal(+page, 18);
+  assert.equal(token(css('light.css'), '--wash-04')[2], share);
+});
+
+test('it is seen only for a mouse over the conversation, Jump to latest or Quote, and while it is held', () => {
+  const shows = [...sheet.matchAll(/([^{}]+)\{([^{}]*)\}/g)].filter(([, s, d]) => s.includes('.convo-bar') && /visibility:\s*visible/.test(d)).map(([, s]) => s.trim());
+  assert.deepEqual(shows, ['.transcript:hover ~ .convo-bar[data-mouse], .convo:has(> :is(.jump-dock, .quote-selection):hover) > .convo-bar[data-mouse], .convo-bar[data-held]']);
+});
+
+test("the messages give up nothing for it: 16 on both sides, and the browser's own bar hidden", () => {
+  const rule = body('.transcript');
+  assert.equal(says(rule, 'padding'), '76px 16px 52px'); assert.equal(says(rule, 'scrollbar-width'), 'none');
+  assert.equal(/::-webkit-scrollbar|scrollbar-gutter/.test(sheet), false);
+});
+
+test('it is drawn between the conversation and the message box, unheard, and React sets nothing on it', () => {
+  const src = read('components/Transcript.tsx'), at = src.indexOf('<div className="convo-bar" aria-hidden="true" ref={bar} />');
+  assert.ok(at > src.indexOf('<div className="transcript"') && at < src.indexOf('<div className="jump-dock">'), 'after the conversation and before the dock, which stands right before the message box');
+  assert.match(src, /return convoBar\(el, bar\.current, /);
+});
+
+test('its place: 5 free at both ends, as long as the share of the conversation in the window, and none when all fits', () => {
+  // The real app at its end, 1042 x 760: 676 to 754 of 760. A conversation of that length gives ours the same.
+  const box = { clientHeight: 700, scrollHeight: 700 + 6455, scrollTop: 6455 }, whole = 760;
+  assert.deepEqual([bar.barOf(box, whole).top, bar.barOf(box, whole).long], [676, 79]);
+  assert.equal(bar.barOf({ ...box, scrollTop: 0 }, whole).top, 5);
+  assert.equal(bar.barOf({ ...box, scrollTop: 6455 / 2 }, whole).top, 5 + Math.round(671 / 2));
+  // Past both ends, as Safari goes.
+  assert.deepEqual([-80, 6535].map((scrollTop) => bar.barOf({ ...box, scrollTop }, whole).top), [5, 676]);
+  assert.deepEqual([700, 701].map((scrollHeight) => bar.barOf({ clientHeight: 700, scrollHeight, scrollTop: 0 }, whole)), [null, null]);
+  // A very long one keeps something to take hold of, and still ends at 5; a window with no room for it has none.
+  const far = bar.barOf({ clientHeight: 700, scrollHeight: 1e6, scrollTop: 1e6 - 700 }, whole);
+  assert.deepEqual([far.long, far.top + far.long], [24, 755]);
+  assert.equal(bar.barOf({ clientHeight: 20, scrollHeight: 900, scrollTop: 0 }, 30), null);
+});
+
+/** The page's parts: a column 722 wide from 0, 760 high, its scroll box 700 high. */
+function page(t) {
+  const was = globalThis.ResizeObserver, watched = [];
+  let told = () => {}, stopped = false;
+  globalThis.ResizeObserver = class { constructor(f) { told = f; } observe(e) { watched.push(e); } disconnect() { stopped = true; } };
+  t.after(() => { globalThis.ResizeObserver = was; });
+  class El extends EventTarget {
+    attributes = new Set(); style = {};
+    toggleAttribute(name, on) { this.attributes[on ? 'add' : 'delete'](name); } removeAttribute(name) { this.attributes.delete(name); }
+  }
+  const convo = Object.assign(new El(), { clientHeight: 760, getBoundingClientRect: () => ({ top: 0, right: 722 }) }), column = {};
+  const box = Object.assign(new El(), { scrollTop: 6455, scrollHeight: 7155, clientHeight: 700, firstElementChild: column, held: null, stops: [], closest: (q) => (q === '.convo' ? convo : null), setPointerCapture(id) { this.held = id; }, scrollTo(o) { this.stops.push(o); } });
+  const drawn = new El(), said = { taken: 0 };
+  const off = bar.convoBar(box, drawn, () => said.taken++);
+  const fire = (on, type, more = {}, target = on) => { const e = Object.assign(new Event(type, { cancelable: true }), { pointerType: 'mouse', pointerId: 7, button: 0, ctrlKey: false, clientX: 718, clientY: 700, ...more }); Object.defineProperty(e, 'target', { value: target }); on.dispatchEvent(e); return !e.defaultPrevented; };
+  return { box, drawn, said, off, fire, convo, column, watched, resized: () => told(), stopped: () => stopped, place: () => [drawn.style.transform, drawn.style.height] };
+}
+
+test('it goes with the scroll and with every change of size, and is gone when the conversation fits', (t) => {
+  const p = page(t);
+  assert.deepEqual(p.place(), ['translateY(676px)', '79px']); assert.deepEqual(p.watched, [p.box, p.column]);
+  p.box.scrollTop = 0; p.fire(p.box, 'scroll'); assert.deepEqual(p.place(), ['translateY(5px)', '79px']);
+  p.box.scrollHeight = 700; p.resized(); assert.equal(p.place()[1], '0px');
+  p.off(); p.box.scrollHeight = 7155; p.fire(p.box, 'scroll'); assert.equal(p.place()[1], '0px', 'let go of'); assert.equal(p.stopped(), true);
+});
+
+test('a mouse brings it, a finger does not, and takes it away where the mouse had been', (t) => {
+  const p = page(t), there = () => p.drawn.attributes.has('data-mouse');
+  assert.equal(there(), false);
+  p.fire(p.convo, 'pointerover', { pointerType: 'touch' }); assert.equal(there(), false);
+  p.fire(p.convo, 'pointermove'); assert.equal(there(), true);
+  p.fire(p.convo, 'pointerover', { pointerType: 'touch' }); assert.equal(there(), false);
+});
+
+test('dragged, it stays under the pointer to both ends, marks no words, and is let go of with the button', (t) => {
+  const p = page(t);
+  p.fire(p.box, 'pointerdown', { clientY: 700 });
+  assert.deepEqual([p.box.held, p.said.taken, p.drawn.attributes.has('data-held')], [7, 1, true]);
+  assert.deepEqual(p.box.stops, [{ top: 6455, behavior: 'instant' }], 'a smooth scroll under way ends');
+  assert.equal(p.fire(p.box, 'mousedown'), false, 'the browser marks nothing and moves no focus');
+  const to = (y) => { p.fire(p.box, 'pointermove', { clientX: 300, clientY: y }); return bar.barOf(p.box, 760).top; };
+  assert.equal(to(600), 576); assert.equal(to(29), 5);
+  // The conversation grows on the way, as rows are drawn: it is under the pointer still.
+  p.box.scrollHeight = 14000; const long = bar.barOf(p.box, 760); assert.ok(long.long < 79);
+  assert.equal(to(400), 376);
+  p.fire(p.box, 'lostpointercapture'); const at = p.box.scrollTop;
+  to(100); assert.equal(p.box.scrollTop, at); assert.equal(p.drawn.attributes.has('data-held'), false);
+  assert.equal(p.fire(p.box, 'mousedown'), true, 'the next press is the browser\'s');
+});
+
+for (const [what, more, target] of [
+  ['on a message', {}, {}], ['with a finger', { pointerType: 'touch' }], ['of the right button', { button: 2 }], ['with Control, a Mac\'s right click', { ctrlKey: true }],
+  ['above it', { clientY: 400 }], ['9 in from the edge', { clientX: 713 }],
+]) test(`a press ${what} is not the bar's`, (t) => {
+  const p = page(t);
+  p.fire(p.box, 'pointerdown', more, target ?? p.box);
+  assert.deepEqual([p.box.held, p.said.taken, p.fire(p.box, 'mousedown')], [null, 0, true]);
+  p.fire(p.box, 'pointermove', { clientY: 100 }); assert.equal(p.box.scrollTop, 6455);
+});
