@@ -2806,8 +2806,8 @@ else {
   const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==', 'base64');
   const pngPath = path('.cache', `behaviour-picture-${CHROME_PORT}.png`); writeFileSync(pngPath, PNG);
   const pngId = createHash('sha256').update(PNG).digest('hex');
-  // Earlier rules (waiting-reload.mjs) store pictures and files too; this section counts from none.
-  stub.rows = []; stub.fleet = 'idle'; stub.uploads = [];
+  // Earlier rules store pictures and files (waiting-reload.mjs) and send messages (feel-times.mjs, when asked for) too; this section counts from none.
+  stub.rows = []; stub.fleet = 'idle'; stub.uploads = []; stub.sent = [];
   await open(`${base}/`);
   await until(() => stub.streams.length > 0, 30000, 'the conversation stream').catch(() => {});
   await page.send('DOM.enable');
@@ -2859,7 +2859,7 @@ else {
   const pick = async (file) => { const { root: r } = await page.send('DOM.getDocument'); const { nodeId: n } = await page.send('DOM.querySelector', { nodeId: r.nodeId, selector: '.composer-wrap input[type=file]' }); await page.send('DOM.setFileInputFiles', { nodeId: n, files: [file] }); };
   const box = () => ev(() => ({ chips: [...document.querySelectorAll('.composer-attachments [role=listitem]:not([data-read=reading])')].map((x) => x.getAttribute('aria-label')), size: document.querySelector('.composer-attachments .file-size')?.textContent ?? null, words: document.querySelector('.prompt')?.innerText.trim() ?? '', line: document.querySelector('.composer-refused')?.textContent ?? null, cards: [...document.querySelectorAll('.turn-attached .file-card')].map((x) => [x.getAttribute('aria-label'), x.querySelector('.file-size')?.textContent]), bubbles: document.querySelectorAll('.bubble-user').length }));
   const type = async (text) => { await ev(() => document.querySelector('.prompt').focus()); await page.send('Input.insertText', { text }); };
-  const sent0 = stub.sent.length; const up0 = stub.uploads.length;
+  const sent0 = stub.sent.length; const up0 = stub.uploads.length; stub.refused = []; // refusals are counted from none below
   await pick(zipPath);
   await until(async () => (await box()).line !== null, 5000, 'the refusal line').catch(() => {});
   let f = await box();
