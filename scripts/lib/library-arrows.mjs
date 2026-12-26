@@ -1,8 +1,8 @@
 // Library's arrows (Details.tsx listKey): with the focus in Library's search field, Down moves it to
 // the first match; Up and Down walk the items, and Up from the first goes back to the field, its words
-// kept. Enter on an item opens it as a press does. Without a search, Up and Down walk the whole list.
-// Control: before the first Down the focus is in the field, and Up from the first item with no field
-// open stays on it.
+// kept. Enter on an item opens it as a press does. Without a search, Up and Down walk the whole list,
+// and Up from the first goes to the field there too, which is always there (1.11.1, film-libtab).
+// Control: before the first Down the focus is in the field, and Down on the last item stays on it.
 // Run on the live page against the stand-in Barkpark (behaviour.mjs, after libraryItems).
 import { createHash } from 'node:crypto';
 
@@ -18,7 +18,7 @@ export async function libraryArrows({ check, precondition, ev, open, base, until
 
   const look = () => ev(() => {
     const f = document.activeElement;
-    const input = document.querySelector('aside.details .details-head input[aria-label="Search"]');
+    const input = document.querySelector('aside.details .library-find input[aria-label="Search"]');
     return {
       tab: document.querySelector('aside.details [role=tab][aria-selected=true]')?.textContent.trim() ?? null,
       names: [...document.querySelectorAll('aside.details .library-items .library-name')].map((n) => n.textContent),
@@ -36,7 +36,7 @@ export async function libraryArrows({ check, precondition, ev, open, base, until
   const listed = await look();
   precondition('three stored files are listed in the Library, newest first', listed.tab === 'Library' && JSON.stringify(listed.names) === JSON.stringify(['notes-two.txt', 'plan.txt', 'notes-one.txt']), listed);
 
-  const search = await mid('aside.details .details-head button[aria-label="Search"]');
+  const search = await mid('aside.details .library-find input[aria-label="Search"]');
   if (search) await click(...search);
   await until(async () => (await look()).field !== null, 3000, 'the search field').catch(() => {});
   await type('note');
@@ -60,8 +60,8 @@ export async function libraryArrows({ check, precondition, ev, open, base, until
   const opened = await ev(() => window.__opened);
   check('Enter on the item reached by Down opens it at our route by its name', opened.length === 1 && opened[0][0] === `/api/chat/${session}/attachments/${ids[2]}?name=notes-two.txt`, { opened });
 
-  // Without a search: Up and Down walk the whole list; Up from the first stays.
-  const closeSearch = await mid('aside.details .details-head button[aria-label="Close search"]');
+  // Without a search: Up and Down walk the whole list; Up from the first goes to the field, and Up there stays in it.
+  const closeSearch = await mid('aside.details .library-find button[aria-label="Clear search"]');
   if (closeSearch) await click(...closeSearch);
   await until(async () => (await look()).names.length === 3, 3000, 'the full list').catch(() => {});
   await ev(() => document.querySelector('aside.details .library-item')?.focus());
@@ -71,8 +71,9 @@ export async function libraryArrows({ check, precondition, ev, open, base, until
   const back = await press('ArrowUp');
   const top1 = await press('ArrowUp');
   const top2 = await press('ArrowUp');
-  check('without a search, Down from the first item walks to plan.txt then notes-one.txt, Up walks back, and Up from the first stays on it (control: the focus started on notes-two.txt, no field open)',
-    first.focus === 'notes-two.txt' && first.field === null && walk1.focus === 'plan.txt' && walk2.focus === 'notes-one.txt' && back.focus === 'plan.txt' && top1.focus === 'notes-two.txt' && top2.focus === 'notes-two.txt', { first, walk1, walk2, back, top1, top2 });
+  const top3 = await press('ArrowUp');
+  check('without a search, Down from the first item walks to plan.txt then notes-one.txt, Up walks back, and Up from the first goes to the empty field and stays there (control: the focus started on notes-two.txt, the field empty)',
+    first.focus === 'notes-two.txt' && first.field === '' && walk1.focus === 'plan.txt' && walk2.focus === 'notes-one.txt' && back.focus === 'plan.txt' && top1.focus === 'notes-two.txt' && top2.focus === 'field' && top3.focus === 'field' && top3.field === '', { first, walk1, walk2, back, top1, top2, top3 });
 
   stub.rows = [];
   for (const i of ids) stub.pictures.delete(`${session}/${i}`);

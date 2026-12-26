@@ -1,7 +1,8 @@
 // The details panel (aside "Conversation details", 720..1040): the bot, its tabs, and the
 // Activity cards: Suggested, Computer and Voice chat, as the real app's, and under one line, More, our own three: Notifications (live page: this bot's desktop alerts), Open work (the pull requests the bot linked), and Turns (chat/turns.ts). Library lists the conversation's pictures,
-// files and the web pages the bot linked (newest first, by name) or its empty state, and has a Search button in its header (1.3.0)
-// and, while it holds a picture or file, Download all (one zip of those the kind filter shows, chat/zip.ts).
+// files and the web pages the bot linked (newest first, by name) under a search field that is always there (1.11.1, film-libtab),
+// or its empty state, with a Search button in the header (1.3.0); while it holds a picture or file, the header has Download all
+// (one zip of those the kind filter shows, chat/zip.ts).
 // Grok 1.2.3 (decision 0010): Suggested holds Create a routine only (Add to Slack is gone).
 // Grok 1.11.1 (decision 0014): Voice chat is one row, Voice, a button reading the voice's name that opens
 // the Voice window: speed, voices and language in one place.
@@ -60,11 +61,14 @@ export function Details({scene, name, between, onRename, onClose, covered, onGea
   useEffect(() => {
     if (library) markLibrarySeen(active, count)
   }, [library, active, count])
-  // Library's search (Grok 1.3.0, measured 2026-11-29: task-5ead377f77510a2d). A press on Search puts
-  // a field in its place with the focus in it, and a Close search button; what is typed filters the
-  // Library live, and with no match it says so. Close search or Escape closes it and gives the focus
-  // back to Search; the panel stays open. Leaving the Library tab closes it and drops the query; a
-  // press on Library while on it changes nothing.
+  // Library's search. What is typed filters the Library live, and with no match it says so. Leaving the Library tab
+  // drops the query; a press on Library while on it changes nothing.
+  // With things in it: a field, always there, right under the tabs (Grok 1.11.1, film-libtab's last frame: at rest and
+  // empty). The rest of it is ours: once something is typed, Clear search and Escape empty it, the focus stays in it and
+  // the panel stays open; with nothing typed Escape is the panel's.
+  // Empty: the button of Grok 1.3.0 in the head (measured 2026-11-29: task-5ead377f77510a2d; Gate A holds it, and an empty
+  // Library was not recorded on 1.11.1). A press puts a field in its place with the focus in it, and a Close search
+  // button; that or Escape closes it and gives the focus back to Search (`searching`).
   const [searching, setSearching] = useState(false)
   const [query, setQuery] = useState('')
   // Library's filter row: All, Pictures, Files or Links (KindFilter). Leaving the Library drops it, as
@@ -148,11 +152,18 @@ export function Details({scene, name, between, onRename, onClose, covered, onGea
       }),
     [onClose],
   )
+  // Whether the field stands under the tabs: also while the Library is not known to be empty, as it has a full one's place then.
+  const inPanel = library && (listed.length > 0 || waits)
   const searchButton = useRef<HTMLButtonElement>(null)
   const field = useRef<HTMLInputElement>(null)
   const back = useRef(false)
+  const toField = () => {
+    const f = field.current
+    f?.focus()
+    f?.setSelectionRange(f.value.length, f.value.length)
+  }
   useEffect(() => {
-    if (searching) field.current?.focus()
+    if (searching) toField()
     else if (back.current) searchButton.current?.focus()
     back.current = false
   }, [searching])
@@ -161,6 +172,22 @@ export function Details({scene, name, between, onRename, onClose, covered, onGea
     setSearching(false)
     setQuery('')
   }
+  const clearSearch = () => {
+    setQuery('')
+    field.current?.focus()
+  }
+  // A first thing may come, or the Library turn out empty, while someone writes in the field: it changes place then, and
+  // the words and the focus go with it. `writing`: it has the focus (a field taken off the page says no blur).
+  const writing = useRef(false)
+  useLayoutEffect(() => {
+    const held = library && writing.current
+    writing.current = held
+    if (inPanel) {
+      setSearching(false)
+      if (held) toField()
+    } else if (held) setSearching(true)
+    else setQuery('')
+  }, [library, inPanel])
   const pick = (t: 'activity' | 'library') => {
     if (t === tab) return
     setTab(t)
@@ -194,7 +221,7 @@ export function Details({scene, name, between, onRename, onClose, covered, onGea
     tabs.current?.querySelectorAll<HTMLButtonElement>('[role=tab]')[to]?.focus()
   }
   // Library's arrows: Down in the search field moves to the first match; Up and Down walk the items
-  // (a disabled one is skipped), and Up from the first goes back to the field, its words kept.
+  // (a disabled one is skipped), and Up from the first goes to the field, its words kept.
   const list = useRef<HTMLUListElement | null>(null)
   // The list scrolls in itself in an ordinary window, so its bar is measured too. It is there only while it has an item.
   const listBar = useRef<ResizeObserver | null>(null)
@@ -213,6 +240,35 @@ export function Details({scene, name, between, onRename, onClose, covered, onGea
     if (e.key === 'ArrowUp' && at === 0) field.current?.focus()
     else all[Math.max(0, Math.min(all.length - 1, at + (e.key === 'ArrowDown' ? 1 : -1)))]?.focus()
   }
+  // One field, whether it stands under the tabs or in the head.
+  const searchField = (
+    <input
+      ref={field}
+      className="lib-search-field"
+      aria-label="Search"
+      placeholder="Search"
+      value={query}
+      onFocus={() => (writing.current = true)}
+      onBlur={() => (writing.current = false)}
+      onChange={(e) => setQuery(e.target.value)}
+      onKeyDown={(e) => {
+        if (e.key === 'ArrowDown' && !e.nativeEvent.isComposing && !e.altKey && !e.ctrlKey && !e.metaKey && !e.shiftKey) {
+          const first = items()[0]
+          if (first) {
+            e.preventDefault()
+            first.focus()
+          }
+          return
+        }
+        if (e.key !== 'Escape' || e.nativeEvent.isComposing) return // an input method's Escape drops its word only
+        if (inPanel && !query) return // nothing to clear: the key is the panel's
+        e.preventDefault()
+        e.stopPropagation()
+        if (inPanel) clearSearch()
+        else closeSearch()
+      }}
+    />
+  )
   // The live page only: it saves prefs. `notify` is Settings' switch for every bot.
   const alerts = !!scene.onPref && !!active
   const notify = scene.prefs?.notify ?? true
@@ -234,13 +290,13 @@ export function Details({scene, name, between, onRename, onClose, covered, onGea
         )}
       {resize && <PanelEdge {...resize} />}
       <header className="details-head">
-        {/* On both tabs: 1.11.1's Library was not recorded, so the gear stays put there and Search stands beside it. */}
+        {/* On both tabs: the one frame of 1.11.1's Library (film-libtab) starts at the tabs, so the head over it is not seen. */}
         {onGear && (
           <button ref={gearRef} className="close bot-gear" aria-label="Bot settings" onClick={onGear}>
             <Icon d="M8 5.8a2.2 2.2 0 1 1 0 4.4a2.2 2.2 0 1 1 0-4.4M6.19 2.81L6.86 1.12L9.14 1.12L9.81 2.81L11.59 3.84L13.39 3.57L14.53 5.55L13.40 6.97L13.40 9.03L14.53 10.45L13.39 12.43L11.59 12.16L9.81 13.19L9.14 14.88L6.86 14.88L6.19 13.19L4.41 12.16L2.61 12.43L1.47 10.45L2.60 9.03L2.60 6.97L1.47 5.55L2.61 3.57L4.41 3.84z" />
           </button>
         )}
-        {/* Grok 1.3.0 (decision 0011, oracle-library): Library's header gains a Search button at its
+        {/* Grok 1.3.0 (decision 0011, oracle-library): the empty Library's header has a Search button at its
             left, 36 round at 732,12 (the gear's place since 1.11.1; ours is 8 right of it). Unlike Close, the oracle draws its disc on a div (206: the raised
             ground, the hairline, the 90% glyph) and lays the button over it, clear, in white ink (209).
             Pressed, the field takes its place (760,13 194x34 in a 320 panel; ours starts at 776) and Close search sits at
@@ -258,41 +314,21 @@ export function Details({scene, name, between, onRename, onClose, covered, onGea
             <Icon d="M7 2.5a4.5 4.5 0 1 1 0 9a4.5 4.5 0 1 1 0-9M10.5 10.5l3 3" />
           </button>
         )}
-        {library && !searching && (
+        {library && !inPanel && !searching && (
           <div className="close lib-search">
             <Icon d="M7 2.5a4.5 4.5 0 1 1 0 9a4.5 4.5 0 1 1 0-9M10.5 10.5l3 3" />
             <button ref={searchButton} className="lib-search-hit" aria-label="Search" onClick={() => setSearching(true)} />
           </div>
         )}
-        {library && !searching && keepable.length > 0 && (
+        {/* Not while something is typed: it takes all of the kind shown, not what the search found. */}
+        {library && !query && keepable.length > 0 && (
           <button className="close lib-download" aria-label="Download all" aria-busy={getting !== null || undefined} aria-disabled={getting !== null || undefined} onClick={downloadAll}>
             <Icon d="M8 2.5v8M4.5 7l3.5 3.5L11.5 7M3 13.5h10" />
           </button>
         )}
-        {library && searching && (
+        {library && !inPanel && searching && (
           <>
-            <input
-              ref={field}
-              className="lib-search-field"
-              aria-label="Search"
-              placeholder="Search"
-              value={query}
-              onChange={(e) => setQuery(e.target.value)}
-              onKeyDown={(e) => {
-                if (e.key === 'ArrowDown' && !e.nativeEvent.isComposing && !e.altKey && !e.ctrlKey && !e.metaKey && !e.shiftKey) {
-                  const first = items()[0]
-                  if (first) {
-                    e.preventDefault()
-                    first.focus()
-                  }
-                  return
-                }
-                if (e.key !== 'Escape' || e.nativeEvent.isComposing) return // an input method's Escape drops its word only
-                e.preventDefault()
-                e.stopPropagation()
-                closeSearch()
-              }}
-            />
+            {searchField}
             <button className="lib-search-close" aria-label="Close search" onClick={closeSearch}>
               <Icon d="M5 5l6 6M11 5l-6 6" />
             </button>
@@ -337,6 +373,17 @@ export function Details({scene, name, between, onRename, onClose, covered, onGea
         </div>
         {library ? (
           <div role="tabpanel" aria-busy={(waits && stored !== 'failed') || undefined} aria-labelledby={`${ids}-library`} className="tabpanel library">
+            {inPanel && (
+              <div className="library-find">
+                {searchField}
+                <Icon d="M7 2.5a4.5 4.5 0 1 1 0 9a4.5 4.5 0 1 1 0-9M10.5 10.5l3 3" />
+                {query && (
+                  <button className="lib-search-close" aria-label="Clear search" onClick={clearSearch}>
+                    <Icon d="M5 5l6 6M11 5l-6 6" />
+                  </button>
+                )}
+              </div>
+            )}
             {/* None while the Library is empty, so a gate scene keeps the captured empty state. */}
             {listed.length > 0 && <KindFilter kind={kind} onPick={setKind} />}
             {getting?.bot === active && (
@@ -635,7 +682,7 @@ const KINDS = [['all', 'All'], ['pictures', 'Pictures'], ['files', 'Files'], ['l
 type Kind = (typeof KINDS)[number][0]
 const kindOf = (it: LibraryItem): Kind => (it.href ? 'links' : it.picture ? 'pictures' : 'files')
 
-// Library's filter row (ours: no oracle capture holds a filled Library). One Tab stop, the chosen
+// Library's filter row (ours: 1.11.1 has one button for it, right of the tabs, film-libtab; what it opens was not recorded). One Tab stop, the chosen
 // button; Left and Right move to the next one round and choose it, Home and End the first and last,
 // as a radio group's keys do.
 function KindFilter({kind, onPick}: {kind: Kind; onPick: (k: Kind) => void}) {
