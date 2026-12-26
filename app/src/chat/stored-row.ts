@@ -113,12 +113,13 @@ function under(all: Bubble[], i: number): Bubble[] {
   return [...all.slice(0, i), ...all.slice(i + 1, to + 1), mine, ...all.slice(to + 1)]
 }
 
-/** What the stored words hold after the messages `said`, if they begin with exactly them, each a whole number of paragraphs. */
-export function rest(said: string[], stored: string): string | null {
+/** What the stored words hold after the messages `said`, if they begin with exactly them, each a whole number of paragraphs.
+ *  `as`: how two of them are compared. */
+export function rest(said: string[], stored: string, as = flat): string | null {
   const ends = [...stored.matchAll(/\n[^\S\n]*\n\s*/g)].map((m) => ({to: m.index, next: m.index + m[0].length}))
   let at = 0
-  for (const w of said.map(flat)) {
-    const end = w ? ends.find((e) => flat(stored.slice(at, e.to)) === w) : undefined
+  for (const w of said.map((s) => as(s))) {
+    const end = w ? ends.find((e) => as(stored.slice(at, e.to)) === w) : undefined
     if (!end) return null
     at = end.next
   }

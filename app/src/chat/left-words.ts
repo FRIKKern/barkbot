@@ -11,21 +11,28 @@
 // message (its recorder.ex; useConversation.ts gotNoTurn). The page hears of it (ranOn), and that row is the words over the message.
 // Not heard, nothing tells it from an answer to the message in the same words: both stand, for twice is better than gone.
 //
-// The words are told apart by the message they answer, and one conversation's list is only ever put in that conversation.
+// The words are told apart by the message they answer, and one conversation's list is only ever put in that conversation. That message is
+// known by its stored number, not by its words: a person may ask the same twice. One sent while the page was open has no number yet
+// (a fraction, components/shownBefore.ts): it is the first, second, … message with those words.
 import {flat, rest} from './stored-row'
 import type {Bubble} from './useConversation'
 
 const says = (b: Bubble) => b.role === 'assistant' && !b.answered
 const person = (b: Bubble) => b.role === 'user' && !b.answered
+/** The words with one space for any white space: "a part" is not "apart", though a live bubble and its row may break lines differently. */
+const spaced = (s: string) => s.trim().replace(/\s+/g, ' ')
+/** How many of the person's messages in `all` have the words `asked`. */
+const times = (all: Bubble[], asked: string) => all.filter((b) => person(b) && flat(b.text) === asked).length
 
-/** What stood under one message of the person's: its answer's bubbles, and the answered cards among them. */
-export type LeftTurn = {asked: string; stands: Bubble[]}
+/** What stood under one message of the person's: its answer's bubbles, and the answered cards among them. `seq`: that message's stored
+ *  number, if it had one. `nth`: which it is of those with the same words (0: no message stood over them). */
+export type LeftTurn = {asked: string; seq?: number; nth: number; stands: Bubble[]}
 
 /** The turns whose bubbles are not just their rows: heard live and in no row yet, or several with one row. */
 export function leftTurns(left: Bubble[]): LeftTurn[] {
-  const turns: LeftTurn[] = [{asked: '', stands: []}]
-  for (const b of left) {
-    if (person(b)) turns.push({asked: flat(b.text), stands: []})
+  const turns: LeftTurn[] = [{asked: '', nth: 0, stands: []}]
+  for (const [i, b] of left.entries()) {
+    if (person(b)) turns.push({asked: flat(b.text), seq: Number.isInteger(b.seq) ? b.seq : undefined, nth: times(left.slice(0, i + 1), flat(b.text)), stands: []})
     else turns.at(-1)!.stands.push(b)
   }
   return turns.filter(({stands}) => {
@@ -36,16 +43,17 @@ export function leftTurns(left: Bubble[]): LeftTurn[] {
 
 /** Which of `parts` the stored words are, and what these hold after them. */
 function heardOf(parts: Bubble[], stored: string): {parts: Bubble[]; after: string} | null {
-  const want = flat(stored)
+  const want = spaced(stored), said = parts.map((b) => spaced(b.text))
   for (let i = 0; i < parts.length; i++) {
-    let got = ''
-    for (let j = i; j < parts.length && got.length < want.length; j++) {
-      got += flat(parts[j].text)
-      if (got === want) return {parts: parts.slice(i, j + 1), after: ''}
+    // Each goes on where the one before it ended, over the space between two of them.
+    for (let j = i, at = 0; j < parts.length && at < want.length && want.startsWith(said[j], at); j++) {
+      at += said[j].length
+      if (at === want.length) return {parts: parts.slice(i, j + 1), after: ''}
+      if (want[at] === ' ') at++
     }
   }
   if (!parts.length || !parts.every((b) => b.rowless)) return null
-  const after = rest(parts.map((b) => b.text), stored)
+  const after = rest(parts.map((b) => b.text), stored, spaced)
   return after ? {parts, after} : null
 }
 
@@ -100,7 +108,7 @@ export function withLeft(all: Bubble[], seq: number, turns: LeftTurn[]): Bubble[
   while (above >= 0 && !person(all[above])) above--
   const before = saidBefore(all, at, above)
   if (before) return before
-  const asked = above < 0 ? '' : flat(all[above].text)
+  const asked = above < 0 ? '' : flat(all[above].text), nth = times(all.slice(0, above + 1), asked)
   // Words with no row that stand over this row's own question are of an earlier turn, also where both questions and both answers say the
   // same: that turn was stopped, as far as is known here, and its words stay where they are.
   const free = (b: Bubble) => {
@@ -108,7 +116,7 @@ export function withLeft(all: Bubble[], seq: number, turns: LeftTurn[]): Bubble[
     return i < 0 || all[i] === row || (!!all[i].rowless && i > above)
   }
   for (const t of turns) {
-    if (t.asked !== asked) continue
+    if (t.asked !== asked || (t.seq === undefined ? t.nth !== nth : t.seq !== all[above]?.seq)) continue
     const got = heardOf(t.stands.filter((b) => says(b) && (b.rowless || b.seq === seq) && free(b)), row.text)
     if (!got) continue
     const missing = got.parts.filter((b) => !all.some((x) => x !== row && x.key === b.key))

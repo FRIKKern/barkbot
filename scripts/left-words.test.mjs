@@ -88,6 +88,45 @@ test('the same question twice, the same answer twice: each has its own', () => {
   assert.deepEqual([words(read), keys(read)], [['again', 'Done.', 'again', 'Done.'], keys(was.bubbles)]);
 });
 
+// The first answer is stored, the second is heard and in no row yet. `mine`: the second question's stored number, or none: it was sent with the page open.
+const HEARD = '2026-12-26T08:00:00.000Z', STORED = '2026-12-26T08:05:00.000Z';
+const answers = (all) => all.filter((b) => b.role === 'assistant').map((b) => [b.text, b.key, b.at]);
+for (const [first, second] of [['a part', 'apart'], ['Done.', 'Done.']]) for (const mine of [3, undefined]) test(`the same question twice, answered "${first}" and then "${second}", the second ${mine ? 'read' : 'sent'} here, and left at work on it: each answer stands under its own question, with its own key and time`, () => {
+  const was = leave(user('Repeat', 1), live(first, { key: 'seq-2', seq: 2 }), user('Repeat', mine), live(second)), its = was.bubbles[3].key;
+  const rows = [row(1, 'user', 'Repeat'), row(2, 'assistant', first), row(3, 'user', 'Repeat')], end = row(4, 'assistant', second);
+  const now = withOpen(put([], was, ...rows), was.bubbles);
+  assert.deepEqual(words(now), ['Repeat', first, 'Repeat', second], 'before the end');
+  for (const [all, when] of [[now, 'before the end'], [put(now, was, end), 'as it ends'], [put([], was, ...rows, end), 'it ended while the person was away']]) {
+    assert.deepEqual(words(all), ['Repeat', first, 'Repeat', second], when);
+    assert.deepEqual(answers(all), [[first, 'seq-2', STORED], [second, its, HEARD]], when);
+  }
+});
+
+test('the same question twice, and a card between the parts of the second answer: the first answer, in the same letters, takes none of them', () => {
+  const was = leave(user('Repeat', 1), live('a part', { key: 'seq-2', seq: 2 }), user('Repeat', 3), live('ap'), card(), live('art'));
+  const read = withCards(put([], was, row(1, 'user', 'Repeat'), row(2, 'assistant', 'a part'), row(3, 'user', 'Repeat')), [card(4)], 4);
+  const now = withOpen(read, was.bubbles), each = ['Repeat', 'a part', 'Repeat', 'ap', '[card]', 'art'], end = row(5, 'assistant', 'ap\n\nart');
+  assert.deepEqual(words(now), each, 'before the end');
+  for (const [all, when] of [[put(now, was, end), 'as it ends'], [put(read, was, end), 'it ended while the person was away']]) {
+    assert.deepEqual(words(all), each, when);
+    assert.deepEqual(answers(all).filter(([text]) => text), [['a part', 'seq-2', STORED], ['ap', was.bubbles[3].key, HEARD], ['art', was.bubbles[5].key, HEARD]], when);
+  }
+});
+
+test('the row of the same question in other words, if only by a space, stands as it is stored; other line breaks are the same words', () => {
+  const was = leave(user('Repeat', 1), live('apart')), asked = row(1, 'user', 'Repeat');
+  for (const text of ['a part', 'a part\n\nand more']) assert.deepEqual(words(put([], was, asked, row(2, 'assistant', text))), ['Repeat', text]);
+  const broken = leave(user('Repeat', 1), live('One\ntwo.')), read = put([], broken, asked, row(2, 'assistant', 'One two.\n\nThree.'));
+  assert.deepEqual([words(read), keys(read)], [['Repeat', 'One\ntwo.', 'Three.'], [...keys(broken.bubbles), 'seq-2']]);
+});
+
+test('another device asked something else just before the message sent here, unheard: the answer still takes the bubbles that stood there', () => {
+  const was = leave(user('hi', 1), live('Hello.', { key: 'seq-2', seq: 2 }), user('sort it'), live('One.'), live('Two.'));
+  const read = put([], was, row(1, 'user', 'hi'), row(2, 'assistant', 'Hello.'), row(3, 'user', 'count it'), row(5, 'user', 'sort it'), row(6, 'assistant', 'One.\n\nTwo.'));
+  assert.deepEqual(words(read), ['hi', 'Hello.', 'count it', 'sort it', 'One.', 'Two.']);
+  assert.deepEqual(answers(read).slice(1), [['One.', was.bubbles[3].key, HEARD], ['Two.', was.bubbles[4].key, HEARD]]);
+});
+
 test('an answered card among the words stays where it stood', () => {
   const was = leave(user('sort it', 1), live('One.'), card(), live('Two.'));
   const read = withCards(put([], was, row(1, 'user', 'sort it')), [card(2)], 2);
