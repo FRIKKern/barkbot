@@ -41,7 +41,7 @@ export async function libraryTop({ check, precondition, ev, open, base, until, w
     && !!field && by(field.tabs, 20) && by(field.glass, 21.5, 0.5) && by(field.middle, -0.5, 0.5) && field.word === 41 && field.fills && by(field.card, 52, 0.5) && field.ground === 'rgb(22, 22, 22)' && /inset/.test(field.edge) && parseFloat(field.corner) >= 18
     && field.type === '14px/20px' && field.ink === 'rgba(245, 245, 245, 0.54)' && field.glassInk === field.ink && field.says === 'Search' && !field.button, { find: full.find, field });
   const card = await ev(() => {
-    const box = (e) => e.getBoundingClientRect(), panel = box(document.querySelector('aside.details')), list = document.querySelector('.library-items'), l = box(list), rows = [...list.querySelectorAll('li')].map(box);
+    const box = (e) => e.getBoundingClientRect(), panel = box(document.querySelector('aside.details')), list = document.querySelector('.library-card'), l = box(list), rows = [...list.querySelectorAll('li')].map(box);
     const cs = getComputedStyle(list), name = getComputedStyle(list.querySelector('.library-name')), r1 = (n) => Math.round(n * 10) / 10;
     return { left: r1(l.left - panel.left), right: r1(panel.right - l.right), ground: cs.backgroundColor, edge: cs.boxShadow, corner: cs.borderTopLeftRadius,
       inset: [rows[0].left - l.left, l.right - rows[0].right, rows[0].top - l.top].map(r1), line: devicePixelRatio >= 2 ? 0.5 : 1, size: `${name.fontSize}/${name.lineHeight}` };

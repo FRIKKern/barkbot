@@ -24,7 +24,7 @@ import {OpenViewer} from './Viewer'
 import {onReveal, reveal} from './reveal'
 import {FIND_EVENT} from './toFind'
 import {Icon} from './Composer'
-import {hush, openedByHand} from './byHand'
+import {cameByHand, hush, openedByHand} from './byHand'
 import {Face, Row, Section, VoicePick, blankName, fit} from './parts'
 import {Tooltip, useHover} from './tips'
 import {BotAlerts} from './BotAlerts'
@@ -93,6 +93,9 @@ export function Details({scene, name, between, onRename, onClose, covered, onGea
   const listed = useMemo(() => libraryItems(bubbles), [bubbles])
   // Not known to be empty: the Library keeps a full one's place and says nothing (also while a pick loads).
   const waits = library && listed.length === 0 && ((stored !== undefined && stored !== 'known') || between)
+  // The conversation did not load, and is not being tried: nothing is here to search, so no search is offered. The place is
+  // kept, for Listen again. The conversation's own line says what happened.
+  const lost = waits && stored === 'failed' && !between
   // Said once to a screen reader: only to someone who stood in the Library while it was loading, as it turns out empty.
   // Not on a visit to a Library known to be empty, nor as a search is cleared. The words go with the tab, or a first item.
   const [emptied, setEmptied] = useState(false)
@@ -153,8 +156,8 @@ export function Details({scene, name, between, onRename, onClose, covered, onGea
       }),
     [onClose],
   )
-  // Whether the field stands under the tabs: also while the Library is not known to be empty, as it has a full one's place then.
-  const inPanel = library && (listed.length > 0 || waits)
+  // Whether the field stands under the tabs: also while the Library is still loading, as it has a full one's place then.
+  const inPanel = library && (listed.length > 0 || (waits && !lost))
   const searchButton = useRef<HTMLButtonElement>(null)
   const field = useRef<HTMLInputElement>(null)
   const back = useRef(false)
@@ -186,15 +189,22 @@ export function Details({scene, name, between, onRename, onClose, covered, onGea
   }
   // A first thing may come, or the Library turn out empty, while someone writes in the field: it changes place then, and
   // the words and the focus go with it. `writing`: it has the focus (a field taken off the page says no blur).
+  // Where the conversation did not load (`lost`) the field goes, its words too, and the focus goes to the Library's tab.
   const writing = useRef(false)
   useLayoutEffect(() => {
     const held = library && writing.current
-    writing.current = held
+    writing.current = held && !lost
     if (inPanel) {
       setSearching(false)
       if (held) toField()
-    } else if (held) setSearching(true)
-    else setQuery('')
+    } else if (held && !lost) setSearching(true)
+    else {
+      setQuery('')
+      if (!held || document.activeElement !== document.body) return
+      const hand = cameByHand()
+      tabs.current?.querySelector<HTMLButtonElement>('[aria-selected=true]')?.focus()
+      hush(hand)
+    }
   }, [library, inPanel])
   const pick = (t: 'activity' | 'library') => {
     if (t === tab) return
@@ -322,7 +332,7 @@ export function Details({scene, name, between, onRename, onClose, covered, onGea
             <Icon d="M7 2.5a4.5 4.5 0 1 1 0 9a4.5 4.5 0 1 1 0-9M10.5 10.5l3 3" />
           </button>
         )}
-        {library && !inPanel && !searching && (
+        {library && !inPanel && !searching && !lost && (
           <div className="close lib-search">
             <Icon d="M7 2.5a4.5 4.5 0 1 1 0 9a4.5 4.5 0 1 1 0-9M10.5 10.5l3 3" />
             <button ref={searchButton} className="lib-search-hit" aria-label="Search" onClick={() => setSearching(true)} />
@@ -334,7 +344,7 @@ export function Details({scene, name, between, onRename, onClose, covered, onGea
             <Icon d="M8 2.5v8M4.5 7l3.5 3.5L11.5 7M3 13.5h10" />
           </button>
         )}
-        {library && !inPanel && searching && (
+        {library && !inPanel && searching && !lost && (
           <>
             {searchField}
             <button className="lib-search-close" aria-label="Close search" onClick={closeSearch}>
@@ -420,40 +430,42 @@ export function Details({scene, name, between, onRename, onClose, covered, onGea
                   </div>
                 )
               return (
-                <ul ref={listRef} className="library-items" onKeyDown={listKey}>
-                  {shown.map((it) => {
-                    // A web link is a link: it opens its page in a new tab, and the list's arrows walk it as a row.
-                    if (it.href)
+                <div className="library-card">
+                  <ul ref={listRef} className="library-items" onKeyDown={listKey}>
+                    {shown.map((it) => {
+                      // A web link is a link: it opens its page in a new tab, and the list's arrows walk it as a row.
+                      if (it.href)
+                        return (
+                          <li key={it.key}>
+                            <a className="library-item" href={it.href} target="_blank" rel="noopener noreferrer" aria-label={openLabel(it)}>
+                              <span className="library-thumb" aria-hidden="true">
+                                <Icon d="M7 9a2.5 2.5 0 0 0 3.5 0l2.5-2.5a2.5 2.5 0 0 0-3.5-3.5l-1 1M9 7a2.5 2.5 0 0 0-3.5 0L3 9.5a2.5 2.5 0 0 0 3.5 3.5l1-1" />
+                              </span>
+                              <RowText it={it} />
+                            </a>
+                            <ShowIn name={it.name} bubble={it.bubble.key} />
+                          </li>
+                        )
+                      // A picture opens in the viewer at its place in its message; a file as its card opens it.
+                      const src = it.picture && picture?.(it.id ?? '')
+                      const href = !it.picture && it.id && picture ? opened(picture(it.id), it.sent) : null
+                      const press = it.picture
+                        ? src && view && picture ? (e: MouseEvent<HTMLButtonElement>) => view({ids: it.bubble.images!, names: it.bubble.imageNames ?? [], kinds: it.bubble.imageKinds, at: it.at, picture, from: e.currentTarget}) : undefined
+                        : href ? () => window.open(href, '_blank', 'noopener,noreferrer') : undefined
                       return (
                         <li key={it.key}>
-                          <a className="library-item" href={it.href} target="_blank" rel="noopener noreferrer" aria-label={openLabel(it)}>
+                          <button className="library-item" aria-label={openLabel(it)} disabled={!press} onClick={press}>
                             <span className="library-thumb" aria-hidden="true">
-                              <Icon d="M7 9a2.5 2.5 0 0 0 3.5 0l2.5-2.5a2.5 2.5 0 0 0-3.5-3.5l-1 1M9 7a2.5 2.5 0 0 0-3.5 0L3 9.5a2.5 2.5 0 0 0 3.5 3.5l1-1" />
+                              {src ? <img src={src} alt="" loading="lazy" /> : <Icon d="M4 2.5h5l3 3v8H4zM9 2.5v3h3" />}
                             </span>
                             <RowText it={it} />
-                          </a>
+                          </button>
                           <ShowIn name={it.name} bubble={it.bubble.key} />
                         </li>
                       )
-                    // A picture opens in the viewer at its place in its message; a file as its card opens it.
-                    const src = it.picture && picture?.(it.id ?? '')
-                    const href = !it.picture && it.id && picture ? opened(picture(it.id), it.sent) : null
-                    const press = it.picture
-                      ? src && view && picture ? (e: MouseEvent<HTMLButtonElement>) => view({ids: it.bubble.images!, names: it.bubble.imageNames ?? [], kinds: it.bubble.imageKinds, at: it.at, picture, from: e.currentTarget}) : undefined
-                      : href ? () => window.open(href, '_blank', 'noopener,noreferrer') : undefined
-                    return (
-                      <li key={it.key}>
-                        <button className="library-item" aria-label={openLabel(it)} disabled={!press} onClick={press}>
-                          <span className="library-thumb" aria-hidden="true">
-                            {src ? <img src={src} alt="" loading="lazy" /> : <Icon d="M4 2.5h5l3 3v8H4zM9 2.5v3h3" />}
-                          </span>
-                          <RowText it={it} />
-                        </button>
-                        <ShowIn name={it.name} bubble={it.bubble.key} />
-                      </li>
-                    )
-                  })}
-                </ul>
+                    })}
+                  </ul>
+                </div>
               )
             })()}
             <div className="library-end" />

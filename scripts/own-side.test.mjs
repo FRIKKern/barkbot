@@ -120,12 +120,25 @@ test('a quote is marked when its own words begin at the right, and only then', a
   assert.deepEqual(marks(`> > - [x] ${AR}`), [true, true]);
   for (const quote of reply(mod, `> ${AR}`).filter((x) => x.type === 'blockquote')) assert.equal(quote.props.dir, undefined, 'no direction, which code and tables in it would take over');
 });
+/** A reply's list items, outermost first: the first words of each and the room before it, in px (undefined: the sheet's 22). */
+const items = (mod, text) => {
+  const all = (el) => flat(el).flatMap((x) => (typeof x.type === 'function' && x.type.name === 'ListView' ? [x, ...all(x.type(x.props))] : [x]));
+  return all(mod.Rich({ text })).filter((x) => x.type === 'li').map((li) => [flat(li.props.children).find((x) => typeof x.props?.text === 'string').props.text, li.props.style?.marginInlineStart]);
+};
+test('an item read from the other side than the one around it takes the steps outside it too: each level is 22 further in than the last, on its own side', async (t) => {
+  const { mod } = await transcript(t);
+  assert.deepEqual(items(mod, `- ${EN}\n  - Bed\n    - Row\n- ${AR}\n  - ${HE}\n    - ${AR}`).map(([, room]) => room), Array(6).fill(undefined), 'one side all the way: as before');
+  assert.deepEqual(items(mod, `- ${AR}\n  - Bed\n    - Row\n  - ${HE}\n- Path`), [[AR, undefined], ['Bed', 44], ['Row', undefined], [HE, undefined], ['Path', undefined]]);
+  assert.deepEqual(items(mod, `1. Bed\n   - [x] ${HE}\n     - ${AR}\n       - Row`), [['Bed', undefined], [HE, 44], [AR, undefined], ['Row', 66]], 'the last is the fourth level: 88 from the left, 22 of them the first item\'s');
+});
 test('each cell of a table, its head too, takes the direction of its own words; one the reply sets to a side stays there', async (t) => {
   const { mod } = await transcript(t);
   const cells = reply(mod, `| ${AR} | Bed | Row |\n|---|---:|:---:|\n| ${AR} | ${EN} | 3 |`).filter((x) => x.type === 'th' || x.type === 'td');
   assert.equal(cells.length, 6);
   assert.deepEqual(cells.map((x) => x.props.dir), Array(6).fill('auto'));
   assert.deepEqual(cells.map((x) => x.props.style?.textAlign), [undefined, 'right', 'center', undefined, 'right', 'center']);
+  const left = reply(mod, `| ${AR} | ${HE} | ${EN} |\n|:---|---|:-|\n| ${AR} | ${HE} | 3 |`).filter((x) => x.type === 'th' || x.type === 'td');
+  assert.deepEqual(left.map((x) => x.props.style?.textAlign), ['left', undefined, 'left', 'left', undefined, 'left'], 'a column marked :-- stands to the left whatever its words are in, a plain one on its words\' own side');
   const css = readFileSync(new URL('src/styles/transcript.css', app), 'utf8');
   assert.match(css, /\.bubble-text :is\(th, td\) \{[^}]*text-align: start;/, 'from the side its own direction begins on: the left as before, the right for Arabic');
   assert.doesNotMatch(css, /:dir\(|:is\(th, td\)[^{]*\{[^}]*text-align: (?:left|right)/, 'and no other rule sets a side: a built app would ask for the language of the page, which is English');

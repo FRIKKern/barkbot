@@ -1,6 +1,6 @@
 // A reply's table lines its columns up as its rule line says (app/src/components/Transcript.tsx blocks/Rich):
 // "|:--|:-:|--:|" draws the first column left, the second centred and the third right, header and body alike;
-// a plain "---" column stays left. Run inside the stand-in's open conversation (behaviour.mjs, the stored-rows section).
+// a plain "---" column stands on the side its words begin, the left for these. ":--" over Arabic: text-rtl.mjs. Run inside the stand-in's open conversation (behaviour.mjs, the stored-rows section).
 export async function replyTableAlign({ check, precondition, ev, open, base, until, stub }) {
   const table = ['| a | b | c | d |', '|:--|:-:|--:|---|', '| 1 | 2 | 3 | 4 |', '| 10 | 20 | 30 | 40 |'].join('\n');
   stub.rows = [

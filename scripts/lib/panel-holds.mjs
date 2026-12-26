@@ -2,13 +2,14 @@
 // - the account menu in windows 300 to 375 high: with a row's note open every row, and the note, is still reached;
 // - a bot's name of 200 letters stays inside the panel, which does not scroll sideways;
 // - a scroll bar that is always shown (a macOS setting): the panel's middle, its cards and the Voice window stand where they
-//   stand without one;
+//   stand without one, and the Library's card ends in line with its search field;
+// - forced colours: the Library's card has an edge;
 // - a wheel closed the Voice window: Enter on its row brings the row into sight and opens it there;
 // - the avatar editor goes with the avatar as the panel scrolls, and stays under the head once the avatar is behind that;
 // - on a phone the panel is a sheet with no line down its left edge.
 // - no hint of the avatar's shows while it is out of sight.
 // Controls: in an ordinary window the menu, the editor (138, as captured) and the panel stand where they stood.
-// BARKBOT_SHOTS=<folder> also saves library.png there, 1042 x 760 as the film (evidence for a person, no check reads it).
+// BARKBOT_SHOTS=<folder> also saves library.png there, 1042 x 760 as the film, and library-forced-colours.png (evidence for a person, no check reads them).
 import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { drawn, near } from './drawn.mjs';
@@ -93,11 +94,26 @@ export async function panelHolds({ check, precondition, ev, open, base, until, w
       writeFileSync(join(process.env.BARKBOT_SHOTS, 'library.png'), Buffer.from((await page.send('Page.captureScreenshot', { format: 'png' })).data, 'base64'));
       await size(1040, 760);
     }
-    const rows = () => ev(() => { const l = document.querySelector('.library-items'), p = document.querySelector('.details-body').getBoundingClientRect(), at = (q) => { const r = document.querySelector(q).getBoundingClientRect(); return [Math.round((r.left - p.left) * 10) / 10, Math.round((p.right - r.right) * 10) / 10]; }; return { bar: l.offsetWidth - l.clientWidth, room: l.scrollHeight - l.clientHeight, across: l.scrollWidth - l.clientWidth, row: at('.library-item'), show: at('.library-show'), list: at('.library-items') }; });
+    // What draws the card: the box round the list, or the list itself where there is none (as before there was one).
+    const CARD = (await ev(() => !!document.querySelector('.library-card'))) ? '.library-card' : '.library-items';
+    const rows = () => ev((CARD) => { const l = document.querySelector('.library-items'), p = document.querySelector('.details-body').getBoundingClientRect(), at = (q) => { const r = document.querySelector(q).getBoundingClientRect(); return [Math.round((r.left - p.left) * 10) / 10, Math.round((p.right - r.right) * 10) / 10]; }; return { bar: l.offsetWidth - l.clientWidth, room: l.scrollHeight - l.clientHeight, across: l.scrollWidth - l.clientWidth, row: at('.library-item'), show: at('.library-show'), list: at('.library-items'), card: at(CARD), field: at('.library-find') }; }, CARD);
     const shelved = {};
     try { for (const [k, w] of [['none', 0], ['ordinary', BAR]]) { await bars(w > 0, w, '.library-items'); shelved[k] = await rows(); } } finally { await bars(false); }
     precondition('at 760 the Library\'s own list is longer than its room, and has the bar', shelved.none.room > 0 && shelved.none.bar === 0 && shelved.ordinary.bar === BAR, shelved);
     check('the Library at 760 with a scroll bar always shown: its rows and their buttons stand where they stand without one, the bar beside them inside the panel', ['row', 'show', 'across'].every((k) => JSON.stringify(shelved.none[k]) === JSON.stringify(shelved.ordinary[k])) && shelved.none.list[1] === 16 && shelved.none.show[1] === 21 && shelved.ordinary.list[1] >= 0, shelved); // 5 inside the card (its edge and 4), which is 16 in
+    check('the Library at 760 with a scroll bar always shown: its card begins and ends in line with the search field over it, 16 in on both sides, as without one', [shelved.none, shelved.ordinary].every((s) => JSON.stringify(s.card) === '[16,16]' && JSON.stringify(s.field) === '[16,16]'), shelved);
+
+    // Forced colours (Windows' contrast themes) drop its ground and its edge, which is a shadow: an outline stands in for them.
+    const forced = (on) => page.send('Emulation.setEmulatedMedia', { media: '', features: on ? [{ name: 'forced-colors', value: 'active' }] : [] });
+    const line = () => ev((CARD) => { const s = getComputedStyle(document.querySelector(CARD)); return { forced: matchMedia('(forced-colors: active)').matches, style: s.outlineStyle, width: parseFloat(s.outlineWidth), colour: s.outlineColor, ground: s.backgroundColor }; }, CARD);
+    const lined = (l) => l.style !== 'none' && l.width >= 1;
+    const edges = { plain: await line() };
+    try {
+      await forced(true); await wait(150); edges.forced = await line();
+      if (process.env.BARKBOT_SHOTS) writeFileSync(join(process.env.BARKBOT_SHOTS, 'library-forced-colours.png'), Buffer.from((await page.send('Page.captureScreenshot', { format: 'png' })).data, 'base64'));
+    } finally { await forced(false); }
+    precondition('forced colours are emulated on the Library', edges.forced.forced && !edges.plain.forced, edges);
+    check("forced colours: the Library's card has an edge of its own, in another colour than its ground (control: without them it has no outline)", lined(edges.forced) && edges.forced.colour !== edges.forced.ground && !lined(edges.plain), edges);
 
     // The Library in a low window, its rows and its buttons: an ordinary bar, and one wider than the 16 it stands in.
     await live(400); await press('aside.details [role=tab]', 'Library');

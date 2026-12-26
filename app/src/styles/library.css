@@ -1,4 +1,4 @@
-/* Library's search field, always there while the Library is not empty (Details.tsx inPanel). As 1.11.1 at rest (film-libtab's
+/* Library's search field, there while the Library has things in it or is still loading (Details.tsx inPanel). As 1.11.1 at rest (film-libtab's
    last frame, 1x, dark): 16 in, 288 by 36, 20 under the tabs, round ends; its ground 22 on the panel's 18, its edge 32 to 34;
    the glass 12 across, its middle 21.5 in; Search from 41 in, 14/20, both in the 54% ink. Light, the focus, the words typed
    and Clear search are ours. The field fills it, so a press anywhere in it is a press on the field. */

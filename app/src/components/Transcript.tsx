@@ -193,19 +193,26 @@ function TableBox({head, rows, children}: {head: string[]; rows: string[][]; chi
 
 // A list, with the lists indented under an item drawn inside that item. A task item draws its box
 // (not an input: the bot's list is not the person's to tick).
-function ListView({list}: {list: List}) {
-  const items = list.items.map((t, j) => (
-    <li key={j} dir="auto" className={t.done === undefined ? undefined : 'task'}>
-      {t.done !== undefined && <span className="task-box" role="img" aria-label={t.done ? 'Done' : 'Not done'} data-done={t.done || undefined} />}
-      <Inline text={t.text} />
-      {t.lists.map((l, k) => (l.kind === 'pre' ? <CodeBlock key={k} text={l.text} lang={l.lang} /> : <ListView key={k} list={l} />))}
-    </li>
-  ))
+// Each item stands one step of 22 further in than the one around it, on the side its own words begin. The step is its own
+// (transcript.css), so where an English list lies in an Arabic item, or the other way round, the steps outside it were taken
+// on the other side, and it takes those too. `left`, `right`: the steps an item takes that is read from there.
+function ListView({list, left = 1, right = 1}: {list: List; left?: number; right?: number}) {
+  const items = list.items.map((t, j) => {
+    const rtl = fromRight(t.text)
+    const steps = rtl ? right : left
+    return (
+      <li key={j} dir="auto" className={t.done === undefined ? undefined : 'task'} style={steps > 1 ? {marginInlineStart: 22 * steps} : undefined}>
+        {t.done !== undefined && <span className="task-box" role="img" aria-label={t.done ? 'Done' : 'Not done'} data-done={t.done || undefined} />}
+        <Inline text={t.text} />
+        {t.lists.map((l, k) => (l.kind === 'pre' ? <CodeBlock key={k} text={l.text} lang={l.lang} /> : <ListView key={k} list={l} left={rtl ? left + 1 : 1} right={rtl ? 1 : right + 1} />))}
+      </li>
+    )
+  })
   return list.kind === 'ul' ? <ul>{items}</ul> : <ol start={list.start}>{items}</ol>
 }
 
-// Whether words begin at the right: their first letter is Hebrew, Arabic or another of that side, as dir=auto reads them. A quote asks
-// here, not by dir=auto: that one passes over the paragraphs in it, which have a dir of their own, and finds no word. The x of a ticked
+// Whether words begin at the right: their first letter is Hebrew, Arabic or another of that side, as dir=auto reads them. A list asks
+// here how far in its items stand (ListView). A quote asks here, not by dir=auto: that one passes over the paragraphs in it, which have a dir of their own, and finds no word. The x of a ticked
 // task is no letter. The quote is marked and gets no direction, or code and tables in it would turn too.
 const FROM_RIGHT = /^\P{L}*(?=\p{L})[\u0590-\u08FF\uFB1D-\uFDFF\uFE70-\uFEFF\u{10800}-\u{10FFF}\u{1E800}-\u{1EFFF}]/u
 const fromRight = (text: string) => FROM_RIGHT.test(text.replace(/^[ \t>]*[-*+][ \t]+\[[xX]\]/gm, ''))

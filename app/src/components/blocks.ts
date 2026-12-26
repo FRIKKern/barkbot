@@ -15,9 +15,10 @@ export type List = {kind: 'ul' | 'ol'; start: number; items: {text: string; list
 const ITEM = {ul: /^\s*[-*+][ \t](.*)$/, ol: /^\s*(\d+)[.)][ \t](.*)$/}
 const TASK = /^\[([ xX])\][ \t]+(.*)$/
 // A table: "| a | b |" lines, the first with a "|---|---|" line under it; without that line they stay text.
-// A rule cell ":---:" centres its column and "---:" puts it right; "---" and ":---" leave it left.
-export type Align = 'center' | 'right' | undefined
-const align = (cell: string): Align => (/-:$/.test(cell) ? (cell.startsWith(':') ? 'center' : 'right') : undefined)
+// A rule cell ":---" puts its column left, ":---:" centres it and "---:" puts it right, whatever its words are in. A plain
+// "---" sets no side: each cell then stands on the side its own words begin, the left in English and the right in Arabic.
+export type Align = 'left' | 'center' | 'right' | undefined
+const align = (cell: string): Align => (cell.endsWith(':') ? (cell.startsWith(':') ? 'center' : 'right') : cell.startsWith(':') ? 'left' : undefined)
 const ROW = /^\s*\|.*\|\s*$/
 const RULE = /^\s*\|(\s*:?-+:?\s*\|)+\s*$/
 // A "# " to "###### " line is a heading (seven marks stay text). Spaces or tabs follow the marks (CommonMark),

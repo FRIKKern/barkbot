@@ -4,11 +4,16 @@
 // Read on every frame, on the live page against the stand-in, for the ways its rows can come:
 //   late       its stream held 2.5 s; then rows of words, and 0.6 s later the one with files
 //   long       6,000 rows, which are heard faster than they are drawn, the files in the last
-//   refused    its stream refused for good: nothing is said of what was never read; Listen again brings the files
+//   refused    its stream refused for good: nothing is said of what was never read, and no search is offered there; Listen again
+//              brings the files, and the search with them
 //   answered   known to be empty, then a quick answer in words: the words stay
 // Control: with no files it says nothing while its panel is busy, then the empty Library's words, 100.6 under the tabs. A
 // screen reader hears them once: in a status that was there, and empty, all the time it loaded. Not on the next visit to
 // the tab, nor when a search is cleared. Every live region in the panel is read, whichever it is.
+// BARKBOT_SHOTS=<folder> saves library-not-loaded.png there.
+import { writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+
 export async function libraryStill({ check, precondition, ev, open, base, until, wait, stub, say, page, session }) {
   const words = Array.from({ length: 3 }, (_, i) => ({ seq: i + 1, role: i % 2 ? 'assistant' : 'user', source_markdown: `Row ${i + 1}, words only.` }));
   const files = ['one.txt', 'two.txt'].map((name, i) => ({ id: String(i + 1).repeat(64), media_type: 'text/plain', byte_size: 4, url: `/v1/chat/sessions/${session}/attachments/${String(i + 1).repeat(64)}`, name }));
@@ -61,17 +66,27 @@ export async function libraryStill({ check, precondition, ev, open, base, until,
     stub.rowsBy.set(session, [...words, withFiles(4)]);
     script = (await page.send('Page.addScriptToEvaluateOnNewDocument', { source: 'const later = window.setTimeout; window.setTimeout = (f, ms, ...a) => later(f, ms >= 1000 && ms <= 16000 && Number.isInteger(Math.log2(ms / 1000)) ? ms / 10 : ms, ...a);' })).identifier;
     stub.refuseStreams = 6;
+    // Someone writes in the Library's search meanwhile. `search`: the fields and Search buttons the panel offers.
+    const search = () => ev(() => { const a = document.activeElement; return { there: document.querySelectorAll('aside.details :is(.lib-search-field, button[aria-label="Search"])').length, words: document.querySelector('.lib-search-field')?.value ?? null, focus: a === document.body ? null : a?.getAttribute('role') === 'tab' ? `tab ${a.textContent.trim()}` : a?.getAttribute('aria-label') ?? a?.tagName ?? null }; });
     await show();
+    await until(() => ev(() => { const f = document.querySelector('.library-find .lib-search-field'); f?.focus(); return !!f && document.activeElement === f; }), 2000, 'the search field').catch(() => {});
+    await page.send('Input.insertText', { text: 'one' }); await wait(50);
+    const loading = await search();
     const listen = () => ev(() => [...document.querySelectorAll('button')].some((b) => b.textContent.trim() === 'Listen again'));
     await until(listen, 20000, 'Listen again').catch(() => {}); await wait(800);
     const refused = await seen(), offered = await listen();
     precondition('refused: the conversation offers Listen again and no row has come', offered && refused.length > 0 && refused.every((f) => f.items === 0), { offered, refused });
     check('a stream refused for good: the Library says nothing of a conversation it never read', still(refused) && refused.at(-1).busy === false, refused);
+    const gone = await search();
+    check('a stream refused for good: no search stands over the blank Library, neither the field nor a button for it, and the focus that was in it is on the Library\'s tab (control: while it loaded the field was there, one was typed in it)', loading.there === 1 && loading.words === 'one' && loading.focus === 'Search' && gone.there === 0 && gone.focus === 'tab Library', { loading, gone });
+    if (process.env.BARKBOT_SHOTS) writeFileSync(join(process.env.BARKBOT_SHOTS, 'library-not-loaded.png'), Buffer.from((await page.send('Page.captureScreenshot', { format: 'png' })).data, 'base64'));
     stub.refuseStreams = 0;
     await ev(() => [...document.querySelectorAll('button')].find((b) => b.textContent.trim() === 'Listen again')?.click());
     await until(async () => (await items()) === 2, 15000, 'the files after Listen again').catch(() => {}); await wait(400);
     const heard = await seen();
     check('and Listen again brings its files in where it stands, with no word of it being empty before them', heard.at(-1)?.items === 2 && still(heard), heard);
+    const again = await search();
+    check('and the search field is back with them, empty, and does not take the focus', again.there === 1 && again.words === '' && again.focus === gone.focus, again);
     await page.send('Page.removeScriptToEvaluateOnNewDocument', { identifier: script }); script = null;
 
     // The control, and the quick answer after it: known to be empty is known for good.
