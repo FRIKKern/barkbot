@@ -7,9 +7,9 @@
 .viewer[data-bare] { --box: 53px; }
 /* The line lies over a picture grown past the stage's top. */
 .viewer-top { position: absolute; z-index: 2; inset: 0 0 auto; height: 61px; border-bottom: 1px solid var(--wash-10); padding: 0 12px 0 20px; display: flex; align-items: center; gap: 8px; }
-/* The mark of a picture's kind: 10 x 8 in a 24 square with a line of 1. */
+/* The mark of a picture's kind: 10 x 8 in a 24 square with a line of 1, its middle 1 over the square's (25 to 32 of 18 to 41). */
 .viewer-kind { flex: none; width: 24px; height: 24px; display: grid; place-items: center; border: 1px solid var(--wash-06); border-radius: 6px; color: var(--ink-54); }
-.viewer-kind .icon { width: 12px; height: 12px; }
+.viewer-kind .icon { position: relative; top: -1px; width: 12px; height: 12px; }
 #viewer-name { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 14px; font-weight: 500; line-height: 20px; letter-spacing: 0.14px; }
 /* Three bare icons, their middles 36 apart, the last 30 from the edge. */
 .viewer-actions { flex: none; margin-left: auto; display: flex; }
