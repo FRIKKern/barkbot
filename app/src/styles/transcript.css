@@ -118,8 +118,8 @@
 .bubble-text .code-box { --ground: color-mix(in srgb, var(--ink) 8%, var(--bg)); background: var(--wash-04); border-radius: 8px; }
 .bubble-text .code-box pre { background: none; }
 .bubble-text .code-toolbar { --ground: var(--bg-raised); display: flex; align-items: center; gap: 6px; padding: 4px 6px 4px 10px; border-radius: 8px 8px 0 0; background: var(--bg-raised); }
-.bubble-text .code-lang { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 11px; line-height: 14px; user-select: none; }
-.bubble-text .code-status { min-width: 0; margin-inline-start: auto; font-size: 12px; line-height: 16px; user-select: none; }
+.bubble-text .code-lang { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 11px; line-height: 14px; -webkit-user-select: none; user-select: none; }
+.bubble-text .code-status { min-width: 0; margin-inline-start: auto; font-size: 12px; line-height: 16px; -webkit-user-select: none; user-select: none; }
 .bubble-text .code-copy { flex: none; min-height: 24px; padding: 2px 8px; border: 1px solid currentColor; border-radius: 6px; font: inherit; font-size: 12px; line-height: 18px; color: var(--ink); background: var(--wash-08); cursor: pointer; opacity: 0; pointer-events: none; }
 .bubble-text .code-copy:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
 .bubble-text .code-box:is(:hover, :focus-within) .code-copy { opacity: 1; pointer-events: auto; }
@@ -253,7 +253,7 @@
 .ask-diff { white-space: normal; }
 .diff-edit + .diff-edit { margin-top: 8px; }
 .diff-line { white-space: pre-wrap; padding: 0 6px; }
-.diff-mark { display: inline-block; width: 1.5ch; user-select: none; }
+.diff-mark { display: inline-block; width: 1.5ch; -webkit-user-select: none; user-select: none; }
 .diff-del { background: rgb(248 81 73 / 0.18); color: rgb(255 160 155); }
 .diff-add { background: rgb(63 185 80 / 0.18); color: rgb(150 225 160); }
 .ask-buttons { margin-top: 12px; display: flex; justify-content: flex-end; gap: 8px; }
@@ -278,7 +278,7 @@
 .chat-note code { font-size: 12px; }
 .link { text-decoration: underline; color: var(--ink); }
 /* The speaker's name is for screen readers only: unselectable, so a copy across bubbles takes the words alone. */
-.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; user-select: none; }
+.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; -webkit-user-select: none; user-select: none; }
 /* Placed on the page itself, one below the window's foot makes the page higher than the window, and Down then moves everything
    (scripts/lib/page-still.mjs). So what scrolls holds its own (.column, .rail-list, .set-body), the rail has its at
    its top, and one last in <body> (a portal, said.ts) is held to the window. */
