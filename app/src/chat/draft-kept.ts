@@ -75,6 +75,21 @@ const had = (botId: string, d: Pick<Draft, 'pictures' | 'files'>) => {
   for (const x of [...d.pictures, ...d.files]) if (x.id) all.add(x.id)
   return all
 }
+/** The first of these that is no longer than the name that stands there takes its place, so it needs no room. Answers whether there was one. */
+function inPlace(botId: string, names: object[]): boolean {
+  const there = idRow(botId)?.length ?? 0, less = names.map((x) => JSON.stringify(x)).find((x) => x.length <= there)
+  if (less) putIn(idKey(botId), less)
+  return !!less
+}
+// A message with no row stands in the draft all tabs share, under its own id, and there may be no room for the note that it went (sent-notes.ts) either. So the name there says that
+// it may have gone: from when it goes, not before, and no more once it surely did not. The id stays: sent again from the next tab it has the same key, and runs once.
+outbox.whenNoRow((o) => {
+  const n = keptId(o.botId), page = outbox.thisPage(), may = noted(o.id) || outbox.doubtful(o) ? 1 : undefined
+  if (!n || n.id !== o.id || (n.page ?? page) !== page || (may ? n.may || outbox.mayHaveGone(n.line as string | undefined) : !n.may)) return
+  try {
+    inPlace(o.botId, [{id: n.id, of: n.of, may, page}, {id: n.id, of: n.of, may}])
+  } catch {}
+})
 /** `only`: nothing stands in it but messages on their way (`carries`). `lone`: its words are kept nowhere but in the draft all tabs share, and another tab's is named there. With no room
  *  for all of it, whose they are and that they may have gone (`may`) takes that one's place, and is never longer: else the next tab reads that tab's draft, and not these words. */
 function keepId(botId: string, d: Draft & {only?: boolean}, lone = false): boolean {
@@ -84,13 +99,17 @@ function keepId(botId: string, d: Draft & {only?: boolean}, lone = false): boole
     else try {
       putIn(idKey(botId), JSON.stringify({...id, line: d.line, page, at: written.get(botId)?.at}))
     } catch (e) {
-      const may = outbox.mayHaveGone(d.line) ? 1 : undefined, there = idRow(botId)?.length ?? 0
-      const less = lone && [{...id, may, page}, {...id, may}].map((x) => JSON.stringify(x)).find((x) => x.length <= there)
-      if (!less) throw e
-      putIn(idKey(botId), less)
+      if (!lone) throw e
+      // `theirs`: by the name that stands there another tab's row is read, and not these words.
+      const may = outbox.mayHaveGone(d.line) ? 1 : undefined, n = keptId(botId), theirs = rows(botId).some((o) => o.page !== page && o.id === n?.id)
+      if (d.only && typeof n?.id === 'string' && n.of === id.of && outbox.find(n.id) && !theirs) id.id = n.id // just that message, named already
+      if (!inPlace(botId, [{...id, may, page}, {...id, may}])) {
+        if (theirs) window.localStorage.removeItem(idKey(botId)) // with no name they are a draft of their own
+        throw e
+      }
     }
-    ours.set(botId, d.id)
-    if (d.only) carries.set(botId, {id: d.id, text: d.text})
+    ours.set(botId, id.id)
+    if (d.only) carries.set(botId, {id: id.id, text: d.text})
     else carries.delete(botId)
     return true
   } catch {
