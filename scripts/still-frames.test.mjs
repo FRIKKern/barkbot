@@ -3,6 +3,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { jumps } from './lib/jumps.mjs';
+import { OPENING } from './lib/still-frames.mjs';
 import { caughtUp, leftShowing, shownBefore } from '../app/src/components/shownBefore.ts';
 const { bubbleAt, namesOf, renamed } = await import('../app/src/chat/scroll-kept.ts');
 
@@ -31,6 +32,15 @@ test('empty and then full: a jump once it was seen, or from the frame it was to 
   assert.deepEqual(why(at(5, null, 5), 'still'), ['2 gone', '3 back again']);
   assert.deepEqual(why(at(null, null), 'still'), ['2 never seen'], 'nothing followed is no pass');
   assert.deepEqual(why([], 'still'), ['0 never seen']);
+});
+
+test('a page that opens has its name pill and its message box from the first frame looked at: one that comes late is told', () => {
+  const pill = [400, 12, 90], box = [700, 748], page = (...frames) => frames.map((f, i) => ({ n: i + 4, panel: null, rail: '80 140', ...f }));
+  const told = (frames) => Object.fromEntries(OPENING.slice(0, 2).map(([thing, read, way, more]) => [thing, jumps(frames, read, way, more).map((j) => `${j.n} ${j.why}`)]));
+  assert.deepEqual(told(page({ pill, box }, { pill, box })), { 'the name pill': [], 'the box': [] });
+  assert.deepEqual(told(page({ pill, box: null }, { pill, box })), { 'the name pill': [], 'the box': ['4 empty, though it was kept', '5 back again'] }, 'the pill first, the box late');
+  assert.deepEqual(told(page({ pill: null, box }, { pill, box })), { 'the name pill': ['4 empty, though it was kept', '5 back again'], 'the box': [] }, 'the box first, the pill late');
+  assert.deepEqual(told(page({ pill, box: null }, { pill, box: null }))['the box'], ['4 empty, though it was kept'], 'a box that never comes');
 });
 
 test('what is to be something is that on every frame: one that stands still and is another is told', () => {

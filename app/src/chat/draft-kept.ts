@@ -372,20 +372,14 @@ function standIn(text: string, places: string[]): boolean {
   return !left.trim()
 }
 const inLines = (t: string) => `\n${t.split('\n').map((x) => x.trim()).filter(Boolean).join('\n')}\n`
-/** Whether just this is in those, blank lines and all: as one of them, or as several of them, one under another. */
-function justIn(text: string, places: string[]): boolean {
-  let left = `\n${text}\n`
-  for (const t of places.filter(Boolean).sort((a, b) => b.length - a.length)) left = left.replace(`\n${t}\n`, () => '\n')
-  return left === '\n'
-}
-/** Whether the words in this bot's box are in the storage, whole or in the parts they came in: this page's row and those it was filled from, the draft all tabs share if this
- *  page wrote it or read it (another tab's, that reads the same, goes when that tab says so), and the messages that stand in it. Or in no place any more, as just this was sent from another tab, and taken: they are in the conversation. Not if they only went from
+/** Whether the words in this bot's box are in the storage, whole or in the parts they came in: this page's row and those it was filled from, the draft all tabs share, and
+ *  the messages that stand in it. Or in no place any more, as just this was sent from another tab, and taken: they are in the conversation. Not if they only went from
  *  this page's row with no word that they were sent. It only reads. */
 function stands(botId: string): boolean {
   const d = now.get(botId)
   if (!d?.text || seen.get(botId)?.id === d.id) return true
   const from = [outbox.thisPage(), ...(taking.get(botId)?.rows.map((o) => o.page) ?? [])]
-  const all = [...rows(botId).filter((o) => from.includes(o.page)).map((o) => o.text), notOurs(botId) ? '' : (readWords(botId) ?? ''), ...outbox.inBox(botId).map((o) => outbox.storedOne(o)?.text ?? '')]
+  const all = [...rows(botId).filter((o) => from.includes(o.page)).map((o) => o.text), readWords(botId) ?? '', ...outbox.inBox(botId).map((o) => outbox.storedOne(o)?.text ?? '')]
   return standIn(d.text, all) || [outbox.thisPage(), d.id].some((of) => sentOf(botId, of, d.id) === 'it')
 }
 /** Whether what stands in the draft all tabs share is another tab's, or a closed one's: this page neither wrote it nor read it. It may stand there only, so it is not
@@ -396,12 +390,11 @@ function notOurs(botId: string): boolean {
   const id = keptId(botId)?.id
   return !!id && id !== ours.get(botId)
 }
-/** Whether they stand nowhere but there: just so in no row and no message of another tab. What this page has is no copy of them, also if it reads the same: its person may empty it.
- *  Where the page named there has a row the next tab reads that and not these, and what was taken is in the conversation. */
-function onlyThere(botId: string): boolean {
+/** Whether they stand nowhere but there: in no row and no message, and not in this (`text`). Where the page named there has a row the next tab reads that and not these, and what was taken is in the conversation. */
+function onlyThere(botId: string, text: string): boolean {
   const its = readWords(botId), n = keptId(botId)
   if (!its || !notOurs(botId) || (n && n.page !== outbox.thisPage() && (taken(String(n.id)) || rowOf(botId, String(n.page))))) return false
-  return !justIn(its, [...rows(botId), ...outbox.messages(botId)].filter((o) => o.page !== outbox.thisPage()).map((o) => o.text))
+  return !standIn(its, [text, ...rows(botId).map((o) => o.text), ...outbox.messages(botId).map((o) => o.text)])
 }
 let minds = false
 /** Another tab may write over the only place that has them. */
@@ -444,7 +437,7 @@ async function write(botId: string, lines: Lines, first = false, back?: Out[], o
   const mine = !first && ownNow(words)
   // A box with no words forgets its own, not what another tab has written for the bot since. Nor does a message on its way go over that, if this page's row has it.
   // Nor do any words go over the only place that has another tab's: that may be closed, and nobody would hear of it.
-  const name = idRow(botId), stays = !shown() && !!words.text && name !== over && onlyThere(botId)
+  const name = idRow(botId), stays = !shown() && !!words.text && name !== over && onlyThere(botId, words.text)
   const hers = stays || (!shown() && (!words.text || (!!words.only && mine)) && notOurs(botId)), theirs = !!shown() || hers
   if (stays && keptId(botId)?.page === outbox.thisPage()) backTo(botId, null) // by this page's name its row is read, and not those words
   // Emptied, the words go first: words with no id would be another message to a tab that reads them in between.
@@ -460,9 +453,8 @@ async function write(botId: string, lines: Lines, first = false, back?: Out[], o
   if (shared && !theirs) shares.set(botId, words.text)
   if (!shared) backTo(botId, idWas) // no room for the words: the older ones there keep their id
   // With no row here either there is one place for two: an open tab has its words in its box and says that they are not kept (`mind`), a closed one can't, so then it is said here.
-  // So it is with the very same words: written over by them that tab would not hear of it, and they would go as this box is emptied.
   const unplaced = stays && !inOwn, ok = (shared && !unplaced) || mine, stood = idRow(botId)
-  if (unplaced && readWords(botId) !== words.text && (await outbox.pagesOpen())({page: String(n?.page), at: 0})) return write(botId, lines, first, back, name)
+  if (unplaced && (await outbox.pagesOpen())({page: String(n?.page), at: 0})) return write(botId, lines, first, back, name)
   mind()
   sayCame(botId, idList(words)) // after the words: they come first where there is little room
   tellOwed()

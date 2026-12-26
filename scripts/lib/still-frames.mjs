@@ -64,6 +64,12 @@ const WATCH = `(() => {
   window.__frames = () => { const out = kept.splice(0); if (out.length) (out.at(-1).to = n), kept.push(out.at(-1)); return out; };
 })();`;
 
+// What stands on every page: its name, where it is in a frame, and how it may move (jumps.mjs).
+const frame = [['the name pill', (f) => f.pill?.join(' '), 'still'], ['the box', (f) => f.box?.join(' '), 'still'], ['the panel', (f) => f.panel?.join(' '), 'still'], ['the bot list', (f) => f.rail, 'still']];
+// As a page opens, the pill and the box count from the first frame that was looked at: one of them alone, and the other late, is a
+// fault. scripts/still-frames.test.mjs runs these on made-up frames.
+export const OPENING = frame.map(([thing, read, way], i) => (i < 2 ? [thing, read, way, { from: 0 }] : [thing, read, way]));
+
 const PICTURE = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==';
 const TEXT = { native: { params: { item: { type: 'text' } } } };
 const LONG = 'words enough to fill the line and go on to the next one, '.repeat(16);
@@ -90,7 +96,6 @@ export async function stillFrames({ check, precondition, ev, open, base, page, c
     if (!Object.keys(found).length) note('  nothing jumped');
     check(what, !Object.keys(found).length, found);
   };
-  const frame = [['the name pill', (f) => f.pill?.join(' '), 'still'], ['the box', (f) => f.box?.join(' '), 'still'], ['the panel', (f) => f.panel?.join(' '), 'still'], ['the bot list', (f) => f.rail, 'still']];
   const [PILL, BOX, SIDE, RAIL] = frame, LINE = ['the lines over the box', (f) => f.line, 'still'];
   const slides = (name) => ['a stored message slides', (f) => Math.max(0, ...Object.entries(f.rows).filter(([id]) => id.startsWith(`${name} row`)).map(([, r]) => Math.abs(r.slid))), 'still'];
   const ready = (id) => until(() => ev((id) => [...document.querySelectorAll('.transcript .bubble-text')].some((x) => x.textContent.startsWith(id)), id), 15000, id).catch(() => {});
@@ -131,7 +136,7 @@ export async function stillFrames({ check, precondition, ev, open, base, page, c
     let seen = await frames();
     precondition('the kept conversation came after the page', seen[0]?.count === 0 && seen.at(-1).count === 24, { first: seen[0], last: seen.at(-1) });
     await shot('1-opened');
-    part('a fresh opening with a kept conversation: the page stands from its first frame, and the newest message from the frame it comes', seen, [...frame, LINE, ['the newest message', (f) => f.rows[NEWEST(first)]?.foot, 'still'], slides(first.name)]);
+    part('a fresh opening with a kept conversation: the page stands from its first frame, and the newest message from the frame it comes', seen, [...OPENING, LINE, ['the newest message', (f) => f.rows[NEWEST(first)]?.foot, 'still'], slides(first.name)]);
 
     // The control: the watch sees a box that goes 6 down for two frames and back.
     await ev(() => new Promise((done) => { const c = document.querySelector('.convo .composer'), f = requestAnimationFrame; c.style.transform = 'translateY(6px)'; f(() => f(() => f(() => { c.style.transform = ''; f(() => f(done)); }))); }));
@@ -151,7 +156,7 @@ export async function stillFrames({ check, precondition, ev, open, base, page, c
     await opened(none); await wait(1500);
     seen = await frames();
     precondition('the page with no conversation was looked at on more than one frame', seen.length > 0 && seen.at(-1).to > seen[0].n, { frames: seen.length, first: seen[0]?.n, to: seen.at(-1)?.to });
-    part('a fresh opening with no conversation: the page stands from its first frame, and no message shows', seen, [...frame, LINE, ['messages', (f) => f.count, 'still', { is: 0 }]]);
+    part('a fresh opening with no conversation: the page stands from its first frame, and no message shows', seen, [...OPENING, LINE, ['messages', (f) => f.count, 'still', { is: 0 }]]);
     await shot('2-none');
 
     // 2. Another bot, not seen on this page, then the first again. The records are slow as well as the streams.

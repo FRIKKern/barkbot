@@ -3,7 +3,7 @@
 // row seq-N. Before, the kept row was never found (Ada opened at her end) and the replay never ended,
 // so a reply landing while scrolled up showed no dot on Jump to latest. Ada's forty stored rows and
 // one live reply, scrolled 40 px into that reply, Bea picked and Ada again: the reply is at the same
-// top within 4 px; scrolled up a little more, a new reply lights the dot. Control: with only stored
+// top within 4 px; scrolled up a little more, a new reply lights the dot, which was dark till then. Control: with only stored
 // rows (the 10th at the top), the dot already shows. Two bots, `first` (Ada, `session`) and `second` (Bea).
 //
 // And an answer heard in two parts, which has one stored row: 40 px into part two, it opens there again and not that far into part one,
@@ -35,7 +35,9 @@ export async function scrollKeptLive({ check, precondition, ev, open, base, unti
     if (at) await click(...at);
     await until(async () => { const s = await read(text); return s.bot === bot.id && s.header === bot.name && s.bubbles >= rows; }, 10000, `${bot.name}'s page`).catch(() => {});
     await wait(800);
-    return read(text);
+    const s = await read(text);
+    precondition(`a press on ${bot.name}'s tile opens her page, with ${rows} messages or more`, s.bot === bot.id && s.header === bot.name && s.bubbles >= rows, s);
+    return s;
   };
   const scroll = (by) => ev((by) => { const el = document.querySelector('.transcript'); el.scrollTop = by === 'end' ? el.scrollHeight : el.scrollTop + by; el.dispatchEvent(new Event('scroll')); }, by);
   const reply = (text) => { say('turn_started'); say('text_delta', { native: { delta: text } }); say('turn_completed'); };
@@ -46,16 +48,19 @@ export async function scrollKeptLive({ check, precondition, ev, open, base, unti
     await until(async () => (await read(text)).bubbles >= 40 && stub.streams.length > 0 && !!(await tileOf(second.name)), 15000, `${first.name}'s forty rows`).catch(() => {});
     await wait(500);
   };
-  // Back on Ada scrolled up, scrolled 200 px further up (a reader's own scroll), and a new reply lands live.
+  // Back on Ada scrolled up, scrolled 200 px further up (a reader's own scroll), and a new reply lands live. `before`: just before that.
   const fresh = async (tag) => {
     await scroll(-200);
     await wait(400);
     const NEW = `A new reply after the switch (${tag}).`;
+    const before = await read(NEW);
     reply(NEW);
     await until(async () => (await read(NEW)).top !== null, 5000, 'the new reply').catch(() => {});
     await until(async () => (await read(NEW)).dot, 2000, 'the dot').catch(() => {});
-    return read(NEW);
+    return { before, ...(await read(NEW)) };
   };
+  // A lit dot counts only where the button had none before the reply, and the reply is there: one lit by the rows read again is no news.
+  const lights = (d) => d.before.button && !d.before.dot && d.before.top === null && d.top !== null && d.gap > 100 && d.button && d.dot;
 
   await start('Live reply part 1:');
   reply(REPLY);
@@ -78,7 +83,7 @@ export async function scrollKeptLive({ check, precondition, ev, open, base, unti
   check(`a live reply scrolled 40 px into, ${second.name} picked and ${first.name} again: the reply is at the same top within 4 px, with Jump to latest`,
     left.top !== null && Math.abs(left.top + 40) < 2 && left.gap > 400 && back.header === first.name && back.top !== null && Math.abs(back.top - left.top) <= 4 && back.button, { left, back });
   const dot = await fresh('live');
-  check(`after the live turn and the switch, a reply landing while scrolled up lights Jump to latest's dot`, dot.gap > 100 && dot.button && dot.dot, { dot });
+  check(`after the live turn and the switch, a reply landing while scrolled up lights Jump to latest's dot`, lights(dot), { dot });
 
   // An answer in two parts, each taller than the window. One row for both.
   const TEXT = { native: { params: { item: { type: 'text' } } } }, TWO = 'Part two line 1:';
@@ -136,7 +141,7 @@ export async function scrollKeptLive({ check, precondition, ev, open, base, unti
     check('and each part has its code block where it stood in it, under the name it had', now.at.length === 2 && now.at.every((n, i) => Math.abs(n - set.at[i]) <= 1) && now.names.every((n, i) => n && n === set.names[i]) && now.names[0] !== now.names[1], { set, now });
     if (!comes) continue;
     const lit = await fresh('two parts');
-    check("and a reply landing while scrolled up lights Jump to latest's dot", lit.gap > 100 && lit.button && lit.dot, { lit });
+    check("and a reply landing while scrolled up lights Jump to latest's dot", lights(lit), { lit });
   }
 
   // Control: only stored rows (the 10th at the top, 12 px down): the dot already shows.
@@ -148,6 +153,6 @@ export async function scrollKeptLive({ check, precondition, ev, open, base, unti
   const stay = await pick(first, 40, 'Stored row 10:');
   const control = await fresh('stored');
   check(`control: with only stored rows, ${second.name} picked and ${first.name} again, a reply landing while scrolled up lights the dot`,
-    stay.header === first.name && stay.button && control.gap > 100 && control.button && control.dot, { stay, control });
+    stay.header === first.name && stay.button && lights(control), { stay, control });
   stub.rowsBy.set(first.session, kept);
 }

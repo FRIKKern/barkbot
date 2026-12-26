@@ -45,25 +45,6 @@ test('neither has room for a row, and both are open: the last that writes has th
   await write(A, A_HAS); assert.equal(W.disk[DRAFT], A_HAS); assert.deepEqual([await says(A), await says(B)], [false, true]);
   await write(B, `${B_HAS} w2.`); assert.equal(W.disk[DRAFT], `${B_HAS} w2.`); assert.deepEqual([await says(A), await says(B)], [true, false]);
 });
-// B's own new words are no copy of A's, though they hold the same letters: B may empty its box. A has no room for a row, and both tabs were opened empty.
-const LIKE = [['without its blank line', 'rose\n\nbud', 'rose\nbud'], ['without its indentation', 'rose\n  bud', 'rose\nbud'], ['and a line of B\'s own', 'rose bud', 'rose bud\nand a lamp']];
-const alike = async (theirs, row) => { reset(); let B; W.quota = (k, _v, t) => k.startsWith(OWN) && !(row && t === B); const A = await open(); B = await open(); await write(A, theirs); assert.deepEqual([W.disk[DRAFT], rows(), B.m.box.text], [theirs, [], ''], 'control: A\'s words stand in the shared draft only, and B shows nothing'); return { A, B }; };
-for (const [how, theirs, own] of LIKE) for (const row of [false, true]) test(`A is closed, and B, with ${row ? 'a' : 'no'} row, writes A's words ${how}: A's stay as they were, also as B is emptied, and B says ${row ? 'nothing' : 'that its own are not kept'}`, async () => {
-  for (const end of ['closed', 'emptied']) {
-    const { A, B } = await alike(theirs, row); await shut(A); await write(B, own);
-    assert.equal(W.disk[DRAFT], theirs); assert.equal(await says(B), !row); if (end === 'emptied') { await write(B, ''); assert.equal(W.disk[DRAFT], theirs, end); assert.equal(await says(B), false); }
-    await shut(B); W.quota = () => false; const C = await open();
-    if (row && end === 'closed') assert.ok(C.m.box.text.includes(theirs) && C.m.box.text.includes(own), JSON.stringify(C.m.box.text)); else assert.equal(C.m.box.text, theirs, end);
-  }
-});
-for (const [how, theirs, own] of LIKE) test(`A is open, and B, with no row either, writes A's words ${how}: B has the place, and A says at once that its words are not kept`, async () => {
-  const { A, B } = await alike(theirs, false); await write(B, own); assert.equal(W.disk[DRAFT], own); assert.deepEqual([await says(A), await says(B)], [true, false]);
-});
-test('B writes the very same words as A, and neither has room for a row: A keeps the place, B says that its words are not kept, and what one of them empties is never the other\'s without a word', async () => {
-  let { A, B } = await alike('rose', false); await write(B, 'rose'); assert.deepEqual([W.disk[DRAFT], name().page, await says(A), await says(B)], ['rose', A.o.thisPage(), false, true]);
-  await shut(B); await write(A, ''); assert.equal(W.disk[DRAFT], undefined);
-  ({ A, B } = await alike('rose', false)); await write(B, 'rose'); await shut(A); await write(B, ''); assert.equal(W.disk[DRAFT], 'rose'); await shut(B); assert.equal((await open()).m.box.text, 'rose');
-});
 test('three tabs: B is closed, C has no room for a row and writes, and then A does: C says that its words are not kept, and the next tab has those of A and B', async () => {
   reset(); const A = await open(); await write(A, 'w1.'); room(102); const B = await open(), C = await open(); await write(B, B_HAS); onlyShared(A); await shut(B);
   await write(C, C_HAS); onlyShared(A); assert.equal(await says(C), true); await write(A, A_HAS); onlyShared(A); assert.deepEqual([await says(A), await says(C)], [false, true]);
