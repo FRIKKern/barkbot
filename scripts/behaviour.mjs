@@ -1837,11 +1837,9 @@ else {
   if (once) await enterCreates({ check, ev, stub, ids, until, wait, key, openDialog, typeName, dialog });
   // Create new Bot names its computer, and says when it is unreachable now (create-computer.mjs).
   if (want('create-computer')) await createComputer({ check, precondition, ev, stub, host, ids, until, wait, key, openDialog, typeName, press, dialog });
-  if (want('new-bot-draft')) {
-    // It begins after a made bot. Without create-once, Ghost above is still half-made, and the dialog rightly opens holding it: make it now.
-    if (!once) await tryCreate('Ghost');
-    await newBotDraft({ check, precondition, ev, stub, until, wait, key, openDialog, typeName, press, dialog });
-  }
+  // It begins after a made bot. Without create-once, Ghost above is still half-made, and the dialog rightly opens holding it: make it now.
+  if (want('new-bot-draft') && !once) await tryCreate('Ghost');
+  if (want('new-bot-draft')) await newBotDraft({ check, precondition, ev, stub, until, wait, key, openDialog, typeName, press, dialog });
   if (want('create-first')) await createFirst({ check, precondition, ev, stub, page, live, until, wait, key, openDialog, typeName, press, dialog, reload: reloadPage });
   // Connect apps' Bot templates: a pick fills Create new Bot, and its opening words lie unsent in the new bot's Prompt (bot-templates.mjs).
   if (want('bot-templates')) await retry(() => botTemplates({ check, precondition, ev, stub, open, base, live, click, until, wait, key, press, dialog }));
