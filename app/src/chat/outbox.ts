@@ -12,8 +12,8 @@ import type {Picture, WaitingFile} from '../components/Attachments'
 import type {Message} from './useConversation'
 import {beforeMark} from './drafts'
 import {newId} from './new-id'
-import {added, baseOf, elsewhere as inOther, exactly, forget, justOf, keep, lessIfFull, letIn, letNote, older, remove, rowOf, rows, saidOf, sayIn, sentIt, sentOf, settle, stillIn, unlet, unsay, type Base, type Own} from './own-draft'
-import {bodyOf, hashOf, lighten, noted, notedAt, others, taken, tookAll, unsettled, writtenFrom} from './sent-notes'
+import {added, baseOf, elsewhere as inOther, exactly, forget, justOf, keep, lessIfFull, letIn, letNote, older, partIn, partsOf, remove, rowOf, rows, saidOf, sayIn, sayPart, sentIt, sentOf, settle, stillIn, unlet, unsay, type Base, type Own} from './own-draft'
+import {bodyOf, hashOf, lighten, noted, notedAt, others, putIn, taken, tookAll, unsettled, writtenFrom} from './sent-notes'
 import {sentList} from './sent-history'
 import {comesBack, knows, starts, wasThis} from './this-tab'
 import {again, bare as plain, doubts, follow, forOld, fromOld, union, unsafe, went, type Try} from './tries'
@@ -118,6 +118,9 @@ const OLD_MS = 60_000, BEAT_MS = 20_000
 type OfPage = Pick<Out, 'page' | 'at' | 'beat' | 'was'> & Pick<Own, 'left'>
 const lately = (o: OfPage) => o.page !== GONE && !o.left && Math.abs(Date.now() - (o.beat ?? o.at)) < OLD_MS
 const GONE = 'gone'
+/** Whether another tab may have taken this row of this page by now, as it was quiet, also if this page has not heard of it: what is written then goes to a row of its own.
+ *  Some seconds before another tab takes it (`lately`), as that may read it a moment late. */
+export const mayBeTaken = (o: OfPage) => unlocked && Math.abs(Date.now() - (o.beat ?? o.at)) > OLD_MS - 10_000
 const ownLeft = (left: true | undefined) => { for (const o of rows()) if (o.page === page) keep({...o, left}) } // undefined: the page is shown again as it was
 // Written on in the viewer's box, or emptied there: its row is gone for good, and is not written again as the page goes.
 const over = new Set<string>()
@@ -133,6 +136,10 @@ export async function pagesOpen(): Promise<(o: OfPage) => boolean> {
     return (o) => o.page === page || (!wasThis(o.page) && lately(o))
   }
 }
+// The drafts of other tabs that were emptied in this one: they come here no more till their tab is known to be gone. Not once one was sent from there and no answer is known: then
+// it is a message that may have gone, and if its tab says nothing more of it, this one does.
+const leftAlone = new Set<string>()
+const onItsWay = (o: object) => 'state' in o && o.state === 'going'
 /** The same, of what is to come into a box: another tab that is loaded again as this one is counts as open, till it is back or was closed (this-tab.ts). */
 export async function pagesKept(): Promise<(o: OfPage) => boolean> {
   const open = await pagesOpen(), me = thisPage(), all = () => [...rows(), ...stored()]
@@ -140,7 +147,7 @@ export async function pagesKept(): Promise<(o: OfPage) => boolean> {
   for (const p of knows(me, open, !unlocked, () => [...new Set(all().filter((o) => !open(o)).map((o) => ('was' in o && o.was) || o.page))])) if (all().some((o) => o.page === p)) hold(p)
   return (o) => {
     const its = o.was ?? o.page
-    return open(o) || (!wasThis(its) && its !== GONE && comesBack(its))
+    return open(o) || ('id' in o && leftAlone.has(`${o.page}.${o.id}`) && !onItsWay(o) && !surelyGone(o)) || (!wasThis(its) && its !== GONE && comesBack(its))
   }
 }
 /** Whether the page that has this is known to be gone: by its lock, or its own word where there are none, never by age. */
@@ -178,7 +185,7 @@ function write(o: Out): boolean {
   o.sends = known(o)
   const all = lessIfFull(o), set = (x: Out) => {
     try {
-      window.localStorage.setItem(keyOf(o), JSON.stringify(forOld(x)))
+      putIn(keyOf(o), JSON.stringify(forOld(x)))
       return true
     } catch {
       return false
@@ -428,7 +435,7 @@ export const sentHere = (id: string) => (!!here.get(id)?.sent && here.get(id)!.o
 export function copies(botId: string, was: Pick<Out, 'id' | 'text' | 'items'>, from: Base[], how: 'sent' | 'emptied'): Own[] {
   const {files, not} = settle(botId, thisPage(), was, from, how), same = how === 'emptied' ? not.filter((o) => exactly(o, was)) : []
   for (const o of not) void isGone(o).then((gone) => {
-    if (!gone) return
+    if (!gone) return void (same.includes(o) && leftAlone.add(`${o.page}.${o.id}`))
     sayIn(o, was, how)
     // Its files stayed for it as this box let go of them. Not one that stands anywhere again, also here.
     const ids = same.includes(o) ? o.items.map((i) => i.id) : []
@@ -447,6 +454,8 @@ export function copies(botId: string, was: Pick<Out, 'id' | 'text' | 'items'>, f
   if (how === 'sent') for (const o of from.length ? stored(botId) : []) if (o.state === 'back' && o.page !== page && from.some((b) => b.id === o.id)) exactly(o, was) ? sentIt(botId, o.id) : older(botId, o.id, how)
   // Or it began from what was sent, and is just that again (settle asks the same): it stays, and is told.
   if (how === 'sent') for (const o of stored(botId)) if (o.state !== 'going' && o.page !== page && !o.apart && o.bases?.some((b) => b.id === was.id) && exactly(o, was)) sentIt(botId, o.id)
+  // Or it was written on from the same, and has some of it.
+  if (how === 'sent') sayPart(botId, was, from, [...rows(botId), ...stored(botId).filter((o) => !o.apart && !taken(o.id))].filter((o) => o.page !== page))
   return same
 }
 /** The picture viewer closed with `left` in its box: words that stand there go to the bot's own box, sent or not. Its messages that were not sent are one for that box: the one
@@ -491,6 +500,7 @@ export function changed(botId: string, id: string, kept: Promise<boolean>, these
       if (now && ((now.was ?? now.page) === thisPage() || (now.state === 'box' && !open(now) && surelyGone(now) && standsHere(now)))) erase(now)
     }
   })
+  if (partsOf(botId).length) tell() // the line of the open box is drawn by what it holds now (partHere)
 }
 /** Another tab has this one now: it is not this page's to show. */
 export const letGo = (id: string) => { if (here.get(id) && here.get(id)!.out.state !== 'going') here.delete(id) }
@@ -528,6 +538,7 @@ export const messages = (botId: string) => stored(botId)
 export const OTHER_TABS = 'Some of this was written in another tab.'
 export const LATER = 'A later version of this was sent. Look in the conversation before sending it.'
 const SENT_TOO = 'This was sent from another tab. Look in the conversation before sending it again.'
+const PART_SENT = 'Some of this was sent already. Look in the conversation before sending it.'
 const NOT_KEPT = 'Not kept, so add again: ', THERE = 'Left in its own conversation: '
 const MAY = 'may have been sent.', LOOK = 'ook in the conversation before sending it again.', SAFE = /may have been sent, but [^.]*again is safe[^.]*\./
 // One order for all that a line says: what became of these words, and why; what was not kept; what other tabs did; and last, once, to look in the
@@ -587,7 +598,13 @@ export const olderLine = (line: string | undefined, how?: 'sent' | 'emptied' | '
  *  (own-draft.ts), and that is of its id, so it goes as its person writes. */
 export function sentToo(botId: string, id: string, line: string | null): string | null {
   const how = id ? (sentOf(botId, thisPage(), id) ?? sentOf(botId, id, id) ?? sentSeen(botId, id)) : undefined
-  return how ? inOrder(its(line ?? ''), !!line?.includes(OTHER_TABS), how === 'it' ? SENT_TOO : LATER) : line
+  return how ? inOrder(its(line ?? ''), !!line?.includes(OTHER_TABS), how === 'it' ? SENT_TOO : LATER) : id && !line?.includes(LATER) && partHere(botId, id) ? inOrder(its(line ?? ''), !!line?.includes(OTHER_TABS), PART_SENT) : line
+}
+/** Whether some of what this page's box holds was sent from another tab since it was written on from there: of what is kept with this id, or else of this page's own as it was kept last. */
+export function partHere(botId: string, id?: string): boolean {
+  if (!partsOf(botId).length) return false
+  const o = (id && (rows(botId).find((x) => x.id === id) ?? storedOne({botId, id}))) || rowOf(botId, thisPage())
+  return !!o && partIn(botId, o)
 }
 /** A line in three: what stands before the names of what was not kept (or is in another conversation, `THERE`), those names, and what is said after them (`inOrder`). */
 function inThree(line: string, what = NOT_KEPT): [before: string, names: string, after: string] | null {
@@ -676,7 +693,7 @@ export async function left(botId: string, session: string | null, lines: Lines, 
     const may = out.doubt || doubts(sends).length, said = out.line ?? (may ? lines.maybe : CLOSED)
     const besides = (l: string) => withTabs(lines.beside(l), [l]) ?? ''
     const line = may && !mayHaveGone(said) ? asOne([said, lines.maybe])! : out.doubt || risk.length ? besides(said) : said
-    const from = out.page
+    const from = out.was ?? out.page // a page that said it goes is still the one its draft's row names
     const shut = isMine(out) || (!open(out) && surelyGone(out)) // asked before it is taken over: an open tab, also one that is only quiet, still has its files
     if (!shut && !out.text && !has.length) return [] // nothing of it is here: it stays that tab's, with its line
     // A box in another open tab keeps what is its own.
@@ -701,7 +718,7 @@ export function join(left: Left[], draft: Draft, beside: (line: string) => strin
   const own: Draft = itself ? {...(whole ? draft : {...(just ? itself.held : draft), id: newId()}), line: just ? itself.line : beside(itself.line), pieces: [piece(just ? itself.held : draft, itself.out.at)], at: itself.out.at} : draft
   const come = left.filter((l) => l !== itself && (l.held.text || l.held.pictures.length || l.held.files.length))
   if (!come.length) return {...own, merged: itself && !whole ? [itself.out] : []}
-  const theirs = new Set(come.flatMap((l) => l.out.items.map((i) => i.id)))
+  const theirs = new Set(come.flatMap((l) => itemsOf(l.held).map((i) => i.id)))
   const not = <T extends {id?: string}>(all: T[]) => all.filter((x) => !theirs.has(x.id ?? ''))
   const pictures = not(own.pictures), files = not(own.files)
   const empty = !own.text && !pictures.length && !files.length

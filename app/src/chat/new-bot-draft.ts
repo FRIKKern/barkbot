@@ -17,6 +17,7 @@
 //   read as BLANK's. Before, the dialog opened on it with no swatch picked and no preview, and Create
 //   was refused for it ('that shape is not one of the shapes'); the name and the words stay.
 import {colours, shapeRows} from '../components/overlays/data'
+import {putIn} from './sent-notes'
 
 export type NewBotDraft = {name: string; shape: string; colour: string; first: string}
 
@@ -47,7 +48,7 @@ function stored(): NewBotDraft | null {
 function store(d: NewBotDraft) {
   try {
     if (empty(d)) window.localStorage.removeItem(NEW_BOT_KEY)
-    else window.localStorage.setItem(NEW_BOT_KEY, JSON.stringify(d))
+    else putIn(NEW_BOT_KEY, JSON.stringify(d))
   } catch {
     // Kept for the page's life only.
   }

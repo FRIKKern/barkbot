@@ -24,7 +24,7 @@ export const markWaiting = (b, on) => void globalThis.__marks.set(b, on)
 export const beforeMark = () => false // its marks take no room here: line-handed-on.test.mjs has the real one
 export const readWords = (b) => window.localStorage.getItem(k(b)), keepWords = (b, w) => { try { w ? window.localStorage.setItem(k(b), w) : window.localStorage.removeItem(k(b)); return true } catch { return false } }`), context);
   // Each page is its own set of modules: ?page= goes on to what they import.
-  if (context.parentURL?.includes('/app/src/chat/') && name.startsWith('./')) return next(`${name}.ts${new URL(context.parentURL).search}`, context);
+  if (context.parentURL?.includes('/app/src/chat/') && name.startsWith('./')) return next(`${name.replace(/\.ts$/, '')}.ts${new URL(context.parentURL).search}`, context);
   return next(name, context);
 } });
 class Storage { setItem(k, v) { this[k] = String(v); } getItem(k) { return Object.hasOwn(this, k) ? this[k] : null; } removeItem(k) { delete this[k]; } }

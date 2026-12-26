@@ -10,7 +10,7 @@ import {W, close, server, sleep, tab, tick} from './tabs.mjs';
 const app = new URL('../../app/', import.meta.url), src = (p) => readFileSync(new URL(`src/${p}`, app), 'utf8');
 const {transformWithOxc} = await import(pathToFileURL(createRequire(new URL('package.json', app)).resolve('vite')).href);
 const PAGES = ['routes/index.tsx', 'components/Viewer.tsx', 'components/Composer.tsx'];
-const REAL = /^\.\.\/chat\/(outbox|draft-kept|sent-notes|waiting-kept|sent-history|own-draft|typing-on|bot-busy|composer-refusal)$/;
+const REAL = /^\.\.\/chat\/(outbox|draft-kept|sent-notes|waiting-kept|sent-history|own-draft|drafts|typing-on|bot-busy|composer-refusal)$/;
 const code = {};
 for (const p of PAGES) code[p] = (await transformWithOxc(src(p).replaceAll('import.meta.env', '({})'), p, {jsx: {runtime: 'automatic'}})).code;
 const data = (js) => 'data:text/javascript,' + encodeURIComponent(js);

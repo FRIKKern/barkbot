@@ -1,6 +1,7 @@
 // What this tab was before it was loaded again (sessionStorage barkbot.tab, which the browser keeps for one tab and gives a copy of to a tab made
 // from it): the pages it has been, and the bots whose box was empty in it. So a draft that a page left (own-draft.ts) comes back into its own
 // tab, and not into another one that is loaded again in the same moment. A tab with nothing here is a new one: what closed tabs left comes up there.
+import {putIn} from './sent-notes'
 const KEY = 'barkbot.tab'
 const BACK_MS = 30_000 // a tab loaded again is back within this, or it was closed
 const MANY = 50
@@ -32,7 +33,7 @@ const save = (k = me) => {
  *  would be lost: then this is as a new tab, and what the others left comes into its box at once. */
 function room(): boolean {
   try {
-    window.localStorage.setItem(KEY, ' '.repeat(ROOM))
+    putIn(KEY, ' '.repeat(ROOM))
     window.localStorage.removeItem(KEY)
     return true
   } catch {

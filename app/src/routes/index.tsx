@@ -27,9 +27,10 @@ import {setTabIcon} from '../chat/tab-icon'
 import {watchLeft} from '../chat/left-behind'
 import * as draftKept from '../chat/draft-kept'
 import * as outbox from '../chat/outbox'
-import {rowOf} from '../chat/own-draft'
+import {heed, notKept, rowOf} from '../chat/own-draft'
+import {keepWords, readWords} from '../chat/drafts'
 import type {Draft, Held} from '../chat/outbox'
-import {prune, takenIn, took} from '../chat/sent-notes'
+import {prune, putIn, takenIn, took, tookJust} from '../chat/sent-notes'
 import {pruneTries} from '../chat/waiting-kept'
 import {useKeptUnread} from '../chat/unread-kept'
 import {focusAfterVoiceSaved, voiceSaver, voiceWords, type VoiceNote} from '../chat/voice-again'
@@ -39,6 +40,8 @@ import {useFleet} from '../chat/useFleet'
 import {heldBy} from '../chat/bot-busy'
 import {endedFleetTurns} from '../chat/fleet-state'
 
+/** A message with the ids its words were kept under, as they were written in the picture viewer: another tab may have them so. */
+type KeptAs = outbox.Out & {kept?: string[]}
 // The channel a Settings flip is posted on, so the other open tabs apply it too.
 const PREFS_CHANNEL = 'barkbot.settings'
 
@@ -365,7 +368,7 @@ type Parked = {outgoing: Outgoing[]; done: (why: string | null) => void; out: ou
 /** Whether the storage all tabs share has room for so many letters more. */
 function room(letters: number): boolean {
   try {
-    window.localStorage.setItem('barkbot.room', ' '.repeat(letters))
+    putIn('barkbot.room', ' '.repeat(letters))
     window.localStorage.removeItem('barkbot.room')
     return true
   } catch {
@@ -435,6 +438,7 @@ function Home({opened, openBox, onReturn, chat, described, previews, previewTime
   // Messages sent before this page of the bot was up, whose answers are still coming.
   const [since] = useState(outbox.mark)
   const stillOut = useSyncExternalStore(outbox.listen, () => outbox.going(chat.botId, since) > 0, () => false)
+  useSyncExternalStore(outbox.listen, () => outbox.partHere(chat.botId), () => false) // the line over the box is drawn again once what it says is so no more, or is
   const pendingPick = useRef<string | null>(null)
   const gaveUp = useRef(false)
   // The messages that had to wait, until each is over. One of them at most waits still (`next`): only that one may be sent,
@@ -736,6 +740,9 @@ function Home({opened, openBox, onReturn, chat, described, previews, previewTime
     if (out === 'taken') return null
     at.id = out.id
     if (apart) cameAbout.current = cameAbout.current.filter((x) => x.out.id !== out.id)
+    // Written with its row as it goes, where there is room: they are never to cost it its words.
+    const its = justAbout(held).map((x) => x.id)
+    if (its.length && room(2 * JSON.stringify(out).length + 2000)) (out as KeptAs).kept = its
     if (out.items.length && !apart) draftKept.moving(chat.botId)
     const told = {why: ''}
     const {pictures, files} = held
@@ -748,6 +755,7 @@ function Home({opened, openBox, onReturn, chat, described, previews, previewTime
       gone()
       const only = outbox.unkept(chat.botId).some((m) => m.out === out) // its words are in the kept draft still
       outbox.drop(out)
+      wentAbout(out, held)
       if (only) draftKept.again(chat.botId, LINES)
       return null
     }
@@ -848,10 +856,11 @@ function Home({opened, openBox, onReturn, chat, described, previews, previewTime
   useEffect(() => {
     // After the box is drawn with what this browser had kept: it is looked in to be emptied.
     const t = setTimeout(() => {
-      const out = outbox.find(holdsId.current)?.out
-      if (!out || out.state !== 'box' || !outbox.sure(out, convo.bubbles, sessionId) || !openBox.current?.box.take(out.id)) return
+      const {out, held} = outbox.find(holdsId.current) ?? {}
+      if (!out || !held || out.state !== 'box' || !outbox.sure(out, convo.bubbles, sessionId) || !openBox.current?.box.take(out.id)) return
       took(out.id)
       outbox.drop(out)
+      wentAbout(out, held)
       holds(outbox.EMPTY)
     })
     return () => clearTimeout(t)
@@ -1012,11 +1021,46 @@ function Home({opened, openBox, onReturn, chat, described, previews, previewTime
   // finds just what closing the viewer gives (`aboutLeft`). Only for that: sending and closing go as if it was never there (`instead`).
   const keptAbout = useRef<string | null>(null) // its id, which nothing is ever sent under
   const cameAbout = useRef<{out: outbox.Out; held: Held}[]>([]) // the messages that came back to that box, whether or not their words stand there still (outbox.ts viewerLeft)
+  // Without locks another tab can have taken what was kept, under its id, as this one was quiet. Once just those words went with just that picture, it is told
+  // that they did, as it is of a message of the bot's own box: it lets go of them, if it has not changed them since.
+  // `on`: written on after a pause, before it was heard whether another tab has it: that tab is told as well if what went has all of those words.
+  const wereAbout = useRef<{id: string; text: string; of: string; on?: boolean}[]>([])
+  const refs = (all: {id?: string; ref?: string}[]) => String(all.map((x) => x.ref ?? x.id))
+  /** The draft the tabs share (drafts.ts) can be just that too: left there, a later tab would read it as new words. The other tab may stand at another bot, and not write it. */
+  const sharedGoes = (x: {id: string; text: string}) => {
+    try {
+      if (readWords(chat.botId) === x.text && JSON.parse(window.localStorage.getItem(`barkbot.draftid.${chat.botId}`) ?? '{}').id === x.id) keepWords(chat.botId, '')
+    } catch {}
+  }
+  const justAbout = ({text, pictures, files}: Held) => wereAbout.current.filter((x) => (x.text === text || (x.on && text.includes(x.text))) && x.of === refs([...pictures, ...files]))
+  /** `kept`: those that a page before this one knew of, as it sent the message and it did not go. */
+  const wentAbout = (out: KeptAs, held: Held) => {
+    const its = justAbout(held)
+    for (const x of [...its, ...(out.kept ?? []).map((id) => ({id, text: held.text}))]) took(x.id), sharedGoes(x)
+    wereAbout.current = wereAbout.current.filter((x) => !its.includes(x))
+  }
+  // The other way round: the other tab sends them first. What stands in the viewer's box, as the message it is there (another one with each change), and
+  // every id it was kept under as that. Once one of those was taken, with just these words and this picture, they leave the box; the picture stays open.
+  const aboutBox = useRef<Box | null>(null)
+  const standsAbout = useRef<{message: string; ids: string[]; text: string; of: string} | null>(null)
+  const goesAbout = () => {
+    const its = standsAbout.current
+    if (!its || !outbox.noLocks() || !its.ids.some((id) => tookJust(id, its.text, [its.of]))) return
+    // The box looks itself whether it holds just that message still, and else keeps what stands there. It does not tell that it is empty (Composer.tsx take).
+    if (aboutBox.current?.take(its.message)) aboutHolds('', undefined, its.of, '', '')
+  }
+  useEffect(() => {
+    const heard = (e: StorageEvent) => { if (takenIn(e)) goesAbout() }
+    window.addEventListener('storage', heard)
+    window.addEventListener('pageshow', goesAbout) // left and shown again, it was told nothing meanwhile
+    return () => { window.removeEventListener('storage', heard); window.removeEventListener('pageshow', goesAbout) }
+  }, [])
   /** `f` writes what takes its place, and then it goes. With no room for both it goes first: what comes is no longer than it was. */
   const instead = <T,>(f: () => T): T => {
     const its = keptAbout.current ? outbox.find(keptAbout.current)?.out : undefined
     keptAbout.current = null
     if (!its) return f()
+    if (outbox.noLocks()) wereAbout.current.push({id: its.id, text: its.text, of: refs(its.items)})
     // Without locks a page that was quiet can lose it to another tab: then it is that tab's.
     // One this page marked as it was left (`was`), and was then shown again, is its own still.
     const row = outbox.storedOne(its), mine = !row || (row.was ?? row.page) === its.page, both = room(JSON.stringify(its).length + 1000)
@@ -1030,31 +1074,55 @@ function Home({opened, openBox, onReturn, chat, described, previews, previewTime
   const cameGo = (line?: string) => {
     for (const {out} of cameAbout.current) if (outbox.find(out.id)?.out === out && out.state === 'box' && out.apart && (line === undefined || outbox.mayHaveGone(line) || !(outbox.doubtful(out) || outbox.mayHaveGone(out.line)))) outbox.wroteOn(out)
   }
-  const aboutHolds = (text: string, said: string | undefined, id: string, called: string, message: string) => {
+  const keepAbout = (text: string, said: string | undefined, id: string, called: string, message: string) => {
     const came = cameAbout.current
-    if (!text) return instead(cameGo)
+    if (!text) {
+      // Emptied by hand, and not as they go: what is written next is other words, also if they are the same.
+      const byHand = keptAbout.current || came.some(({out}) => outbox.storedOne(out))
+      instead(cameGo)
+      if (byHand) wereAbout.current = []
+      return
+    }
     if (came.some(({out}) => out.id === message)) return instead(() => {}) // just one that came back: it is kept already
     const bare = (t: string) => t.replace(/\s+/g, ''), lines = [said, ...came.filter(({out}) => bare(text).includes(bare(out.text))).map(({out}) => out.line)].filter((l) => !!l) as string[]
     const line = besideOthers(lines.find(outbox.mayHaveGone) ?? lines[0] ?? ''), of = (p: Picture) => p.ref ?? p.id
     const pictures = [...(came.length > 1 ? came.flatMap(({held}) => held.pictures) : []), about(id, called)].filter((p, i, all) => all.findIndex((x) => of(x) === of(p)) === i)
     const its = keptAbout.current ? outbox.find(keptAbout.current) : undefined
-    // The same row as long as it is about the same picture: a letter more is one write, and none to the store of files.
-    const on = its && String(its.held.pictures.map(of)) === String(pictures.map(of)) && outbox.storedOne(its.out)?.page === outbox.thisPage() ? its : undefined
     // The bot's own box may be written anew with these words in it, beside the rows there are: they never cost it its own.
-    const own = rowOf(chat.botId, outbox.thisPage())
-    if (!(on && text.length <= on.held.text.length) && !room(2 * (own ? JSON.stringify(own).length : 0) + 4 * JSON.stringify(text).length + 2000)) return
+    const own = rowOf(chat.botId, outbox.thisPage()), fits = () => room(2 * (own ? JSON.stringify(own).length : 0) + 4 * JSON.stringify(text).length + 2000)
+    // The same row as long as it is about the same picture: a letter more is one write, and none to the store of files. Not after a pause without locks: another tab
+    // may have it, and send it and let go of it, before this one hears of that. With no room for a row beside it, it is that one still.
+    const last = its && String(its.held.pictures.map(of)) === String(pictures.map(of)) && outbox.storedOne(its.out)?.page === outbox.thisPage() ? its : undefined
+    const on = last && outbox.mayBeTaken(last.out) && fits() ? undefined : last
+    if (!(on && text.length <= on.held.text.length) && !fits()) return
     if (on) {
       on.held.text = text
       Object.assign(on.out, {text, line, at: outbox.next()})
       outbox.save(on.out)
     } else {
+      const were = wereAbout.current.length
       const made = instead(() => {
         const out = outbox.enter(chat.botId, {id: outbox.newId(), text, pictures, files: []}, 0, true)
         return out === 'taken' ? null : (outbox.box(out, line, true), out.id)
       })
       keptAbout.current = made
+      if (last && wereAbout.current[were]) wereAbout.current[were].on = true
     }
     if (outbox.find(keptAbout.current ?? '')?.words) cameGo(line)
+  }
+  const [aboutUnkept, setAboutUnkept] = useState(false)
+  const aboutHolds: typeof keepAbout = (text, said, id, called, message) => {
+    keepAbout(text, said, id, called, message)
+    const out = cameAbout.current.find((x) => x.out.id === message)?.out ?? outbox.find(keptAbout.current ?? '')?.out
+    setAboutUnkept(!!text && (!out || outbox.storedOne(out)?.text !== text))
+  }
+  const holdsAbout = (...now: Parameters<typeof aboutHolds>) => {
+    aboutHolds(...now)
+    const [text, , of, , message] = now
+    if (!text) return // sent, it can come back as the same message
+    if (standsAbout.current?.message !== message) standsAbout.current = {message, ids: [message], text, of}
+    if (keptAbout.current) standsAbout.current.ids.push(keptAbout.current)
+    goesAbout() // it came back, and meanwhile the other tab's was taken
   }
   const sendAbout = !chat.host || waiting || leaving ? undefined : (text: string, id: string, called: string, at: {id: string; here: () => boolean}) =>
     instead(() => send({id: at.id, text, pictures: [about(id, called)], files: []}, at, true))
@@ -1068,8 +1136,9 @@ function Home({opened, openBox, onReturn, chat, described, previews, previewTime
   // scene, so the open bot carries the name it has now, not the one the page was read with.
   // The picture viewer's box (inside Shell) follows the same settings as Prompt below.
   const waits = waiting ? ONE_AT_A_TIME : undefined
+  const unkept = useSyncExternalStore(heed, () => notKept(chat.botId), () => false)
   return (
-    <ComposerSettings.Provider value={{sendWithCmd: prefs.sendWithCmdEnter, spellCheck: prefs.spellCheck, lang: languageTags[voice.language], waits, stays, lost}}>
+    <ComposerSettings.Provider value={{sendWithCmd: prefs.sendWithCmdEnter, spellCheck: prefs.spellCheck, lang: languageTags[voice.language], waits, stays, lost, unkept: aboutUnkept, onBox: (box) => void (aboutBox.current = box)}}>
     <Shell
       scene={{bots: chat.bots.map((b) => (b.id === chat.botId ? {...b, name} : b)), active: chat.botId, panelOpen: true, computer, seen: chat.host ? seen : null, computerName: chat.host?.name ?? null, voice, previews: openLine ? {...previews, [chat.botId]: openLine} : previews, previewTimes: openLine && openLast?.at ? {...previewTimes, [chat.botId]: openLast.at} : previewTimes, prefs, onPref, address: typeof location === 'undefined' ? undefined : location.origin}}
       keepWidth
@@ -1087,7 +1156,7 @@ function Home({opened, openBox, onReturn, chat, described, previews, previewTime
       library={leaving ? undefined : {bubbles: convo.bubbles, stored: convo.stored, picture: convo.picture, tools: convo.tools, working: !!convo.working && !convo.working.ended}}
       onSendAbout={sendAbout}
       onAboutLeft={aboutLeft}
-      onAboutHolds={aboutHolds}
+      onAboutHolds={holdsAbout}
       transcript={
         leaving ? (
           <div className="transcript" />
@@ -1102,7 +1171,7 @@ function Home({opened, openBox, onReturn, chat, described, previews, previewTime
           </div>
         )
       }
-      composer={<Composer stays={stays} lost={lost} sentToo={(id, line) => outbox.sentToo(chat.botId, id, line)} placeholder={placeholderFor(name, convo.ask)} onSend={(text, pictures, files, at) => send({id: at.id, text, pictures, files}, at)} disabled={!chat.host || !!waiting || leaving} waits={waits} start={start} restored={stored} onRestored={() => draftKept.drawn(chat.botId)} looked={looked} onBox={(box) => (openBox.current = box && {botId: chat.botId, box})} onDraft={(d) => onDraft(chat.botId, d)} onHolds={holds} onLook={setLook} historyKey={chat.botId} beside={beside} sendWithCmd={prefs.sendWithCmdEnter} spellCheck={prefs.spellCheck} lang={languageTags[voice.language]} onVoiceChat={toggleVoiceChat} voiceChat={voiceChat} />}
+      composer={<Composer stays={stays} lost={lost} unkept={unkept} sentToo={(id, line) => outbox.sentToo(chat.botId, id, line)} placeholder={placeholderFor(name, convo.ask)} onSend={(text, pictures, files, at) => send({id: at.id, text, pictures, files}, at)} disabled={!chat.host || !!waiting || leaving} waits={waits} start={start} restored={stored} onRestored={() => draftKept.drawn(chat.botId)} looked={looked} onBox={(box) => (openBox.current = box && {botId: chat.botId, box})} onDraft={(d) => onDraft(chat.botId, d)} onHolds={holds} onLook={setLook} historyKey={chat.botId} beside={beside} sendWithCmd={prefs.sendWithCmdEnter} spellCheck={prefs.spellCheck} lang={languageTags[voice.language]} onVoiceChat={toggleVoiceChat} voiceChat={voiceChat} />}
     />
     </ComposerSettings.Provider>
   )

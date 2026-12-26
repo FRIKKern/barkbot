@@ -5,9 +5,10 @@
 // end of the conversation its last words end above the lines, however many rows, and go back when the lines go; one who has
 // scrolled up is not moved. Control: a line of two rows moves nothing. There too, scrolled up: nothing of a message is seen beside
 // the red line, with five rows or one (read from the picture), and a message reached by Alt+Up stands whole above the lines (oneMessage.ts
-// bringIn). Control: with no line it stands 4 above the box. Run inside the stand-in's open conversation
+// bringIn). Control: with no line it stands 4 above the box. Then lineOverRest, below: Find, the lines in a conversation 700 wide,
+// and a picture's buttons. Run inside the stand-in's open conversation
 // (behaviour.mjs), right after jumpLatest.
-// BARKBOT_SHOTS=<folder> also saves pictures of the five files there, at the end, scrolled up and with a message reached by Alt+Up, and of the one row (evidence for a person, no check reads it).
+// BARKBOT_SHOTS=<folder> also saves pictures of the five files there, at the end, scrolled up and with a message reached by Alt+Up, and of the one row, and those lineOverRest names (evidence for a person, no check reads it).
 import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { decode } from './pixels.mjs';
@@ -109,10 +110,11 @@ export async function lineOverJump({ check, precondition, ev, open, base, until,
       return { from, to: await mine() };
     };
     // Beside the red line's words, from their ends to the window's: how many points are not the page's own colour (the colour 2 in from the edge).
-    const beside = async (r) => {
-      const img = decode((await page.send('Page.captureScreenshot', { format: 'png' })).data), by = img.width / 390, page0 = img.at(Math.round(2 * by), Math.round((r.line.top + 2) * by));
+    // `within`: from where to where it looks across, in a window `wide` wide.
+    const beside = async (r, within = { left: 0, right: 390 }, wide = 390) => {
+      const img = decode((await page.send('Page.captureScreenshot', { format: 'png' })).data), by = img.width / wide, page0 = img.at(Math.round((within.left + 2) * by), Math.round((r.line.top + 2) * by));
       const seen = [];
-      for (let y = Math.ceil((r.line.top + 1) * by); y < Math.floor((r.line.bottom - 1) * by); y++) for (let x = 0; x < img.width; x++) {
+      for (let y = Math.ceil((r.line.top + 1) * by); y < Math.floor((r.line.bottom - 1) * by); y++) for (let x = Math.ceil(within.left * by); x < Math.floor(within.right * by); x++) {
         if (x >= Math.floor(r.line.left * by) && x < Math.ceil(r.line.right * by)) continue;
         if (img.at(x, y).some((v, i) => Math.abs(v - page0[i]) > 3)) seen.push(x / by);
       }
@@ -175,8 +177,160 @@ export async function lineOverJump({ check, precondition, ev, open, base, until,
     const ends = await beside(short), one = await words();
     check('at 390, scrolled up, nothing of a message is seen beside a red line of one row', ends.points === 0, { ends, short });
     check('control: the words of the one row stand as they do on a ground as wide as they are', same(one), one);
+
+    await lineOverRest({ check, precondition, ev, open, base, until, wait, stub, page, read, drop, shot, footAt, beside, high, five });
   } finally {
     await page.send('Emulation.clearDeviceMetricsOverride').catch(() => {});
     stub.rows = [];
   }
+}
+
+// The rest of what lies over the conversation's foot, with lineOverJump's own hands. Find: a match behind the red line of five files is
+// brought above it, at 390 and in a low window, where the middle lies behind the line too. Control: with no line a match that far down
+// stays, and one lower goes to the middle, as before. In a conversation 700 wide, in a window with the panel: nothing of a message is seen
+// beside a red or a quiet line of several rows (read from the picture). Control: a short quiet line is no bar, the message goes on beside it.
+// Last, a picture's own buttons under the pointer, behind the red line: the line looks the same with them and without. Control: above
+// the line they are seen. The quiet line's words are put into it here: only how it looks is held.
+// Pictures: find-above-five-files, find-low-window, red-line-700, quiet-line-700, quiet-short-700, picture-buttons-700.
+async function lineOverRest({ check, precondition, ev, open, base, until, wait, stub, page, read, drop, shot, footAt, beside, high, five }) {
+  const size = (width, height = 800) => page.send('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 0, mobile: false });
+  // From an empty box: the pictures that wait in it are taken out.
+  for (let i = 0; i < 6 && await ev(() => { const x = document.querySelector('.convo .attach-pic-remove'); x?.click(); return !!x; }); i++) await wait(200);
+  await wait(500);
+  await open(`${base}/`);
+  await until(async () => (await ev(() => document.querySelectorAll('.bubble').length)) >= 30, 30000, 'the stored rows, for Find').catch(() => {});
+  await wait(300);
+
+  const found = async () => ({ ...await read(), ...await ev(() => {
+    const reg = globalThis.CSS?.highlights, cur = reg ? [...(reg.get('find-current') ?? [])][0] : document.querySelector('.find-current');
+    const m = cur?.getBoundingClientRect(), v = document.querySelector('.transcript').getBoundingClientRect();
+    return { count: document.querySelector('.find-count')?.textContent ?? null, match: m ? { top: m.top, bottom: m.bottom } : null, view: { top: v.top, bottom: v.bottom } };
+  }) });
+  // The match with its foot `up` above the message box, then Enter in Find's field, which looks for it again. Twice, as footAt.
+  const findFrom = async (up) => {
+    for (let i = 0; i < 2; i++) {
+      const { match, view } = await found();
+      if (match) await ev((by) => { const el = document.querySelector('.transcript'); el.scrollTop += by; el.dispatchEvent(new Event('scroll')); }, match.bottom - (view.bottom - up));
+      await wait(300);
+    }
+    const from = await found();
+    await ev(() => document.querySelector('.find-field')?.focus());
+    await page.send('Input.dispatchKeyEvent', { type: 'keyDown', key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13, text: '\r' });
+    await page.send('Input.dispatchKeyEvent', { type: 'keyUp', key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13 });
+    await wait(600);
+    return { from, to: await found() };
+  };
+  const modifiers = (await ev(() => /Mac|iPhone|iPad/.test(navigator.platform))) ? 4 : 2;
+  await ev(() => document.querySelector('.transcript')?.focus());
+  for (const type of ['rawKeyDown', 'keyUp']) await page.send('Input.dispatchKeyEvent', { type, key: 'f', code: 'KeyF', windowsVirtualKeyCode: 70, modifiers });
+  await until(() => ev(() => document.activeElement?.classList.contains('find-field') ?? false), 3000, 'the find field').catch(() => {});
+  await page.send('Input.insertText', { text: 'row 23' });
+  await until(async () => (await found()).count === '1 of 1', 5000, '1 of 1').catch(() => {});
+  await wait(300);
+
+  const DOWN = 82; // just within what Find takes for in sight with no line: 80 above the box
+  const stays = await findFrom(DOWN), centred = await findFrom(60);
+  const middle = (r) => (r.match ? (r.match.top + r.match.bottom - r.view.top - r.view.bottom) / 2 : NaN);
+  check('control: at 390 with no line, a match 82 above the message box stays where it is, and one 60 above it goes to the middle, as before',
+    !stays.from.line && stays.from.count === '1 of 1' && !!stays.to.match && Math.abs(stays.from.view.bottom - stays.from.match.bottom - DOWN) < 1 && Math.abs(stays.to.at - stays.from.at) < 0.1 && Math.abs(centred.to.at - centred.from.at) > 10 && Math.abs(middle(centred.to)) <= 1, { stays, centred });
+  const behindLine = ({ match, line, view }) => !!match && !!line && match.top >= line.top && match.bottom <= line.bottom && match.bottom <= view.bottom - 80;
+  const clear = ({ match, lines, view }) => !!match && !!lines && match.bottom <= lines.top - 3.5 && match.top >= view.top + 99.5;
+  await drop(five);
+  const lifted = await findFrom(DOWN);
+  await shot('find-above-five-files');
+  precondition("at 390, Find's one match lies behind the red line of five files, 80 or more above the message box", high(lifted.from) >= 63 && lifted.from.count === '1 of 1' && behindLine(lifted.from), lifted.from);
+  check("at 390, Find brings a match behind the red line into clear sight: 4 or more above the lines, and under Find's own bar", clear(lifted.to), lifted);
+  await size(390, 360); await wait(400);
+  const low = await findFrom(DOWN);
+  await shot('find-low-window');
+  precondition('in a window 360 high the match lies behind the red line, and so would it in the middle', behindLine(low.from) && (low.from.view.top + low.from.view.bottom + low.from.match.bottom - low.from.match.top) / 2 > low.from.lines.top, low.from);
+  check('in a window 360 high Find brings it above the lines too, not to the middle behind them', clear(low.to), low);
+  await page.send('Input.dispatchKeyEvent', { type: 'rawKeyDown', key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 });
+  await page.send('Input.dispatchKeyEvent', { type: 'keyUp', key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 });
+  await wait(200);
+  await ev(() => document.activeElement?.blur()); // no ring
+
+  // The window that gives a conversation 700 wide, whatever the panel takes.
+  const convo = () => ev(() => { const r = document.querySelector('.convo').getBoundingClientRect(); return { left: r.left, right: r.right, width: r.width, window: innerWidth, panel: document.querySelector('.app')?.getAttribute('data-panel') ?? null }; });
+  let window = 1108, c = null;
+  for (let i = 0; i < 4; i++) {
+    await size(window); await wait(600);
+    c = await convo();
+    if (Math.abs(c.width - 700) < 0.5) break;
+    window += Math.round(700 - c.width);
+  }
+  precondition('a conversation 700 wide', Math.abs(c.width - 700) < 0.5, c);
+  const across = (r) => beside(r, { left: c.left + 3, right: c.right - 3 }, c.window);
+  const behind = (r) => !!r.line && !!r.button && r.bubble.top < r.line.bottom - 10 && r.bubble.bottom > r.line.top + 10 && r.bubble.right > r.line.right + 8;
+  const red = await footAt((await read()).line?.bottom - 10);
+  await shot('red-line-700');
+  precondition('there, scrolled up, one of your messages lies behind a red line of several rows, out past its end', behind(red) && high(red) >= 46, red);
+  const redSides = await across(red);
+  check('in a conversation 700 wide nothing of a message is seen beside a red line of several rows', redSides.points === 0, { redSides, red });
+
+  await drop(['the lake.png']); // the red line goes
+  // The quiet line saying `words`, with that message's foot `by` under the line's own.
+  const quiet = async (words, by) => {
+    await ev((w) => { document.querySelector('.convo > .composer-wrap .composer-quiet').textContent = w; }, words);
+    await wait(200);
+    const line = () => ev(() => { const r = document.querySelector('.convo > .composer-wrap .composer-quiet').getBoundingClientRect(); return { top: r.top, bottom: r.bottom, left: r.left, right: r.right }; });
+    const at = await footAt((await line()).bottom + by);
+    return { ...at, red: at.line, line: await line() };
+  };
+  const long = await quiet('The keeper of the garden, the harbour, the old library and the little boats is waiting for your answer in the conversation. Your message stays here.', -10);
+  await shot('quiet-line-700');
+  precondition('there one of your messages lies behind a quiet line of two rows or more, out past its end, and no red one shows', !long.red && behind(long) && high(long) >= 46, long);
+  const longSides = await across(long);
+  check('in a conversation 700 wide nothing of a message is seen beside a quiet line of several rows', longSides.points === 0, { longSides, long });
+  const brief = await quiet('BarkBot is still answering. Send this after.', 10);
+  await shot('quiet-short-700');
+  const briefSides = await across(brief);
+  check('control: a short quiet line is no bar across the conversation: the message behind it goes on beside it', behind(brief) && high(brief) < 30 && briefSides.points > 0, { briefSides, brief });
+  await ev(() => { document.querySelector('.convo > .composer-wrap .composer-quiet').textContent = ''; });
+
+  // A picture sent with the 23rd row. Its file is not in the stand-in: the tile is there all the same, with its buttons.
+  stub.rows = stub.rows.map((row) => (row.seq === 23 ? { ...row, attachments: [{ id: 'c3'.repeat(32), media_type: 'image/png', byte_size: 70, url: `/v1/chat/sessions/x/attachments/${'c3'.repeat(32)}`, name: 'the lake.png' }] } : row));
+  await open(`${base}/`);
+  await until(async () => (await ev(() => document.querySelectorAll('.bubble').length)) >= 30 && (await ev(() => !!document.querySelector('.transcript .pic-actions'))), 30000, "the picture's buttons").catch(() => {});
+  await wait(300);
+  await drop(five);
+  const parts = async () => ({ ...await read(), ...await ev(() => {
+    const box = (s) => { const r = document.querySelector(s)?.getBoundingClientRect(); return r ? { top: r.top, bottom: r.bottom, left: r.left, right: r.right } : null; };
+    const pill = document.querySelector('.transcript .pic-actions');
+    return { pill: box('.transcript .pic-actions'), tile: box('.transcript .tile'), shows: pill ? getComputedStyle(pill).opacity : null };
+  }) });
+  // The buttons with their middle at `y(where all stands)`, the pointer on their picture beside them. How many points of the place they
+  // have change when they are hidden: none, if something covers them.
+  const buttonsAt = async (y) => {
+    await page.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: 1, y: 1 });
+    for (let i = 0; i < 2; i++) {
+      const p = await parts();
+      if (p.pill && p.line) await ev((by) => { const el = document.querySelector('.transcript'); el.scrollTop += by; el.dispatchEvent(new Event('scroll')); }, (p.pill.top + p.pill.bottom) / 2 - y(p));
+      await wait(300);
+    }
+    const at = await parts();
+    if (!at.pill || !at.line) return { at, points: null };
+    await page.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: at.tile.right - 30, y: at.tile.top + 60 });
+    await wait(400);
+    const { shows } = await parts();
+    const look = async () => decode((await page.send('Page.captureScreenshot', { format: 'png' })).data);
+    const hide = (v) => ev((to) => { document.querySelector('.transcript .pic-actions').style.visibility = to; }, v);
+    const seen = await look(); await hide('hidden'); await wait(300);
+    const bare = await look(); await hide('');
+    const by = seen.width / await ev(() => innerWidth);
+    let points = 0;
+    for (let py = Math.ceil(at.pill.top * by); py < Math.floor(at.pill.bottom * by); py++) for (let px = Math.ceil(at.pill.left * by); px < Math.floor(at.pill.right * by); px++) {
+      const b = bare.at(px, py);
+      if (seen.at(px, py).some((v, i) => Math.abs(v - b[i]) > 3)) points++;
+    }
+    return { at: { ...at, shows }, points };
+  };
+  const under = await buttonsAt((p) => (p.line.top + p.line.bottom) / 2);
+  await shot('picture-buttons-700');
+  const { pill, line, shows } = under.at;
+  precondition("scrolled up, the red line covers all of a picture's own buttons, and they are up", !!pill && !!line && shows === '1' && pill.top >= line.top && pill.bottom <= line.bottom && pill.left >= line.left && pill.right <= line.right, under);
+  check("a picture's own buttons do not show through the red line", under.points === 0, under);
+  const over = await buttonsAt((p) => p.lines.top - 60);
+  check('control: above the lines the same buttons are seen', over.at.shows === '1' && over.points > 50, over);
+  await page.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: 1, y: 1 });
 }

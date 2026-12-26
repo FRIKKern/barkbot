@@ -81,8 +81,8 @@ test("a bot's name too long for the empty box ends in three dots on its one line
 });
 
 test('the red line over the box has the page\'s own ground behind it, so that no message is read through it, and is as wide as before', () => {
-  const red = block(composer, '.convo > .composer-wrap .composer-refused');
-  assert.deepEqual([red.background, red['box-shadow'], red.padding, red.margin], ['var(--bg)', '-10px 0 var(--bg), 10px 0 var(--bg)', undefined, undefined]);
+  const red = block(composer, '.convo > .composer-wrap .composer-refused'), past = block(composer, '.convo > .composer-wrap :is(.composer-refused, .composer-quiet:not(:empty))');
+  assert.deepEqual([red.background, past['box-shadow'], red.padding, red.margin], ['var(--bg)', 'calc(-1 * var(--past)) 0 var(--bg), var(--past) 0 var(--bg)', undefined, undefined]);
 });
 
 test("the words on a file's card read at 4.5:1 also where its shimmer is brightest", () => {

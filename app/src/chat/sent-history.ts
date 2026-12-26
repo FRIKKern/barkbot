@@ -4,6 +4,7 @@
 // the page's life only. So is a list storage still reads but would not write (full, or a browser that
 // refuses writes only): the page's own copy, newest send and all, wins until a write is kept again,
 // so a send is never dropped from Up for the older list still in storage.
+import {putIn} from './sent-notes.ts'
 const MAX = 50
 const sentKey = (key: string) => `barkbot.sent.${key}`
 const memory = new Map<string, string[]>()
@@ -27,7 +28,7 @@ export function addSent(key: string, text: string) {
   memory.set(key, kept)
   if (!key) return
   try {
-    window.localStorage.setItem(sentKey(key), JSON.stringify(kept))
+    putIn(sentKey(key), JSON.stringify(kept))
     // Kept: storage holds the newest again, and is read from there (another tab's sends too).
     memory.delete(key)
   } catch {}
