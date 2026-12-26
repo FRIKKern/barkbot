@@ -63,6 +63,26 @@ export async function settingsTheme({ check, precondition, ev, open, base, page,
   const escaped = await read();
   check('Escape on the open Theme list closes the list only: Settings stays open', escaped.dialog && escaped.options.length === 0 && escaped.expanded === 'false', escaped);
 
+  // A second press on the row closes its list. Safari gives a pressed button no focus: the window takes it at the press. Played here by
+  // hand (Chrome focuses the button): the press, the focus to the window, the click. It closed at the first and opened at the last.
+  await clickOn(ROW);
+  const opened = await read();
+  await clickOn(ROW);
+  const again = await read();
+  await clickOn(ROW);
+  const asSafari = await ev((s) => {
+    const row = document.querySelector(s), dialog = row.closest('[role=dialog]');
+    row.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, cancelable: true, detail: 1 }));
+    dialog.focus();
+    return document.activeElement === dialog;
+  }, ROW);
+  await wait(100); // the page has drawn what the press did, as it has by the time a hand lets go
+  await ev((s) => document.querySelector(s).click(), ROW);
+  await wait(200);
+  const shut = await read();
+  precondition('the Theme list was open before the second press, and the window took the focus in the one played as Safari', opened.expanded === 'true' && asSafari, { opened, asSafari });
+  check('a second press on the Theme row closes its list, also where a pressed button takes no focus (Safari)', again.expanded === 'false' && again.options.length === 0 && shut.expanded === 'false' && shut.options.length === 0 && shut.dialog, { again, shut });
+
   const light = await pick('Light');
   check(`picking Light sets data-theme=light, keeps it in this browser and the body turns ${WHITE}; the list closes and Settings stays open`, light.theme === 'light' && light.kept === 'light' && light.bg === WHITE && light.row === 'Light' && light.options.length === 0 && light.dialog, light);
 
