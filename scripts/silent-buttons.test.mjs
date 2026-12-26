@@ -15,7 +15,7 @@ const open = async (o, name) => o.mount('index.tsx', 'Overlay', {name, scene: {b
 
 const SILENT = [
   ['composer-menu', 'Teach a task', 'menuitem'],
-  ...['Get started', 'Change profile photo', 'Add account', 'Sign out'].map((name) => ['settings', name, 'button']),
+  ...['Get started', 'Add account', 'Sign out'].map((name) => ['settings', name, 'button']),
   ['settings', 'Accent', 'combobox', 'Choosing an accent'],
   ['settings', 'Language, Follow system', 'button', "Choosing the app's language"],
   ['settings', 'Microphone', 'combobox', 'Choosing a microphone'],
@@ -52,6 +52,48 @@ test('Account on the live page has a field for the name, no e-mail and nothing t
   const scene = await o.mount('Settings.tsx', 'Settings', {page: 'General'});
   assert.equal(scene.find('Your name'), undefined);
   assert.ok(scene.find('Change profile photo', 'button') && scene.find('Copy email address', 'button'));
+});
+
+// The person's own picture. As the page hands it to Settings (meContext.ts), with a made-up one and what is asked of it written down.
+const PICTURE = 'data:image/jpeg;base64,/9j/2Q==';
+const mine = (more = '') => ({'meContext.ts': (s) => s.replace("picture: ''", `picture: '${PICTURE}'${more}`)
+  .replace('choose: () => {}', 'choose: (f) => void globalThis.__drawing.acts.push(`choose ${f.name}`)').replace('remove: () => {}', "remove: () => void globalThis.__drawing.acts.push('remove')")
+  .replace('again: () => {}', 'again: (f) => void globalThis.__drawing.acts.push(`again ${f}`)')});
+for (const [by, how] of KEYS) test(`Change profile photo by ${by} asks for the file chooser, and says nothing of not being here yet`, async (t) => {
+  const o = await overlays(t), page = await open(o, 'settings');
+  page.press(page.find('Change profile photo', 'button'), how);
+  assert.deepEqual([o.acts, page.lines()], [['file chooser'], []]);
+  assert.equal(page.find('Remove picture'), undefined, 'no picture, nothing to remove');
+});
+
+test('the chosen file is taken, and the same one can be chosen again; a chooser closed with nothing in it takes none', async (t) => {
+  const o = await overlays(t, mine()), page = await open(o, 'settings');
+  const chooser = page.all().find((n) => n.props.type === 'file');
+  assert.deepEqual([chooser.props.accept, chooser.props.hidden, chooser.props.multiple], ['image/*', true, undefined]);
+  const target = {files: [{name: 'made-up.png'}], value: 'made-up.png'};
+  chooser.props.onChange({target});
+  assert.deepEqual([o.acts, target.value], [['choose made-up.png'], '']);
+  chooser.props.onChange({target: {files: [], value: ''}});
+  assert.equal(o.acts.length, 1);
+});
+
+for (const [by, how] of KEYS) test(`Remove picture by ${by} takes it away`, async (t) => {
+  const o = await overlays(t, mine()), page = await open(o, 'settings');
+  page.press(page.find('Remove picture', 'button'), how);
+  assert.deepEqual(o.acts, ['remove']);
+});
+
+const alerts = (page) => page.all().filter((n) => n.props.role === 'alert').map(page.words);
+test('a refused file has a line that is read out and brought into view, with nothing to try again', async (t) => {
+  const page = await open(await overlays(t, mine(", refused: 'Made-up words'")), 'settings');
+  assert.deepEqual([alerts(page), page.shown, page.find('Try again with your picture')], [['Made-up words'], ['Made-up words'], undefined]);
+});
+
+test('a picture that was not saved has a line that is read out and brought into view, with Try again', async (t) => {
+  const o = await overlays(t, {'meContext.ts': (s) => mine()['meContext.ts'](s).replace('lines: {}', "lines: {picture: {text: 'Made-up words', again: true}}")}), page = await open(o, 'settings');
+  assert.deepEqual([alerts(page), page.shown], [['Made-up words Try again'], ['Made-up words Try again']]);
+  page.press(page.find('Try again with your picture', 'button'));
+  assert.deepEqual(o.acts, ['again picture']);
 });
 
 test('one line at a time in Settings: the next such press moves it, and leaving the page clears it', async (t) => {

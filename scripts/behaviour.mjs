@@ -470,6 +470,7 @@ import { tabsMute } from './lib/tabs-mute.mjs';
 import { tabsTheme } from './lib/tabs-theme.mjs';
 import { tabsPrefs } from './lib/tabs-prefs.mjs';
 import { settingsOwnName } from './lib/settings-own-name.mjs';
+import { settingsOwnPicture } from './lib/settings-own-picture.mjs';
 import { fleetOneRead } from './lib/fleet-one-read.mjs';
 import { askLetters } from './lib/ask-letters.mjs';
 import { answerBound } from './lib/answer-bound.mjs';
@@ -2036,6 +2037,8 @@ else {
   if (want('rail-hidden-waiting')) await retry(() => railHiddenWaiting({ check, precondition, ev, open, base, until, wait, live, flip, first: { name: 'Ada', id: ADA }, second: { name: 'Bea', id: BEA, session: SB } }));
   // Bea hidden from the rail works then goes idle with no focus: the account button's dot, 'Unread activity in a hidden bot'; opening her with ⌘K takes it away; Bea shown marks her own tile instead (hidden-unread-dot.mjs).
   if (want('hidden-unread-dot')) await retry(() => hiddenUnreadDot({ check, precondition, ev, open, base, until, wait, windowFocus, live, flip, first: { name: 'Ada', id: ADA }, second: { name: 'Bea', id: BEA, session: SB } }));
+  // The person's own picture, chosen in Settings: there after a reload and at the bottom left, under the same dot, and taken away again (settings-own-picture.mjs).
+  if (want('settings-own-picture')) await retry(() => settingsOwnPicture({ check, precondition, ev, open, base, page, click, key, wait, until, windowFocus, live, flip, stub, path, port: CHROME_PORT, first: { name: 'Ada', id: ADA }, second: { name: 'Bea', id: BEA, session: SB } }));
   // The tab's icon is BarkBot's own, and gains a dot while another bot has a reply not yet read (tab-icon.mjs).
   if (want('tab-icon')) await retry(() => tabIcon({ check, precondition, ev, open, base, until, wait, windowFocus, flip, live, first: { name: 'Ada', id: ADA }, second: { name: 'Bea', id: BEA, session: SB } }));
   // Ada, then Bea, opened; a later reply row for Ada: a reload on Bea shows Ada's dot and '(1) Bea · BarkBot', opening Ada clears it; no new row, no dot (unread-reload.mjs).

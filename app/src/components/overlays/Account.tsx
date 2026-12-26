@@ -1,7 +1,10 @@
-// Settings > General > Account on the live page: the person writes their own name (chat/useMe.ts keeps it). A gate scene
-// keeps the captured bars (Settings.tsx). No e-mail is shown and none can be copied: BarkBot has no source for one.
-import {useContext, useRef, useState, type ReactNode, type RefObject} from 'react'
+// Settings > General > Account on the live page: the person writes their own name and chooses their own picture (chat/useMe.ts
+// keeps them). A gate scene keeps the captured row (Settings.tsx). No e-mail is shown and none can be copied: BarkBot has no
+// source for one.
+import {useContext, useEffect, useRef, useState, type ReactNode, type RefObject} from 'react'
 import {NAME_MAX, nameOf} from '../../chat/me-rules'
+import {AccountFace} from '../AccountFace'
+import {inView} from './Menus'
 import {SETTINGS, fit} from './fit'
 import {MeContext} from './meContext'
 
@@ -9,16 +12,47 @@ import {MeContext} from './meContext'
 export function Account({figure, dead}: {figure: ReactNode; dead: (name: string) => () => void}) {
   const me = useContext(MeContext)
   const name = useRef<HTMLInputElement>(null)
+  const photo = useRef<HTMLButtonElement>(null)
+  const chooser = useRef<HTMLInputElement | null>(null)
+  // Why a file was refused is there till Settings is left, not the next time. (Not in StrictMode's trial run: it comes back at once.)
+  const here = useRef(true)
+  const {forget} = me
+  useEffect(() => {
+    here.current = true
+    return () => {
+      here.current = false
+      queueMicrotask(() => void (here.current || forget()))
+    }
+  }, [forget])
   return (
     <>
       <span role="status" className="sr-only">{me.said}</span>
       <div className="set-account">
         <div className="set-who">
-          <button aria-label="Change profile photo" className="set-photo" onClick={dead('Change profile photo')}>
-            <span className="set-avatar">{figure}</span>
+          <button ref={photo} aria-label="Change profile photo" className="set-photo" onClick={() => chooser.current?.click()}>
+            <span className="set-avatar"><AccountFace figure={figure} /></span>
           </button>
+          <input
+            ref={(at) => void (chooser.current = at)}
+            type="file"
+            accept="image/*"
+            hidden
+            onChange={(e) => {
+              const file = e.target.files?.[0]
+              e.target.value = '' // the same file may be chosen again
+              if (file) me.choose(file)
+            }}
+          />
           <div className="set-id">
             <NameField field={name} />
+            {me.picture && (
+              <button className="set-me-remove" onClick={() => {
+                photo.current?.focus() // the button goes with the picture
+                me.remove()
+              }}>
+                Remove picture
+              </button>
+            )}
           </div>
         </div>
         <div className="set-actions">
@@ -41,6 +75,18 @@ export function Account({figure, dead}: {figure: ReactNode; dead: (name: string)
           </button>
         </p>
       )}
+      {me.lines.picture && (
+        <p ref={inView} role="alert" className="set-note set-me-line">
+          {me.lines.picture.text}{' '}
+          <button className="set-me-again" aria-label="Try again with your picture" onClick={() => {
+            photo.current?.focus()
+            me.again('picture')
+          }}>
+            Try again
+          </button>
+        </p>
+      )}
+      {me.refused !== undefined && <p ref={inView} role="alert" className="set-note set-me-line">{me.refused}</p>}
       {me.unread !== undefined && (
         <p role="status" className="set-note set-me-line">
           {`What you have saved here could not be read: ${me.unread}`}{' '}

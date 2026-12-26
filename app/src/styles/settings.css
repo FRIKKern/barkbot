@@ -83,6 +83,12 @@
 .set-me-line { overflow-wrap: anywhere; }
 .set-me-again { position: relative; color: var(--ink); text-decoration: underline; font-size: 12px; line-height: 16px; }
 .set-me-again::after { content: ''; position: absolute; inset: -4px; }
+/* The person's own picture in the photo's disc (rail.css .own-face), and Remove picture under the name: 4 off the field and 20 high,
+   which with the field's 28 keeps the row at 72; a press takes 24 of it. In a narrow window its words go on two lines, 64 in all. */
+.set-avatar > .own-face { position: absolute; inset: 0; }
+.set-me-remove { position: relative; align-self: flex-start; margin-top: 4px; padding: 2px 0; color: var(--ink-66); text-align: start; text-decoration: underline; font-size: 12px; line-height: 16px; }
+.set-me-remove:hover { color: var(--ink); }
+.set-me-remove::after { content: ''; position: absolute; inset: -2px -4px; }
 .set-email { height: 20px; display: flex; align-items: center; gap: 8px; }
 /* Copy email address: a press takes 28 round the 20 drawn (WCAG 2.5.8); the address stands 8 away. */
 .set-copy { position: relative; width: 20px; height: 20px; border-radius: 6px; display: grid; place-items: center; color: var(--ink-66); }

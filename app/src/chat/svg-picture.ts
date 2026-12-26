@@ -3,7 +3,8 @@
 // at its own size, longest side at most 2048. One that cannot be drawn (broken, or no size) answers null.
 const LONGEST = 2048
 
-const load = (url: string) =>
+/** The picture at a blob address, or null when the browser can not open it as one. Your own picture is loaded so too (own-picture.ts). */
+export const load = (url: string) =>
   new Promise<HTMLImageElement | null>((ok) => {
     const img = new Image()
     img.onload = () => ok(img)

@@ -97,8 +97,8 @@ async function loadPage(asked: string | null) {
   const readAt = typeof window === 'undefined' ? null : performance.now()
   const unread = (e: Error) => ({...DEFAULT_VOICE, readFailed: e.message})
   const voiceRead = asked ? loadVoice({data: asked}).catch(unread) : null
-  // The person's own name: one that could not be read is no reason to show no page.
-  const meRead = loadMe().catch((e: Error) => ({name: '', readFailed: e.message}))
+  // The person's own name and picture: a read of them that failed is no reason to show no page.
+  const meRead = loadMe().catch((e: Error) => ({name: '', picture: '', readFailed: e.message}))
   // A failed bot list can be shown while the settings read is still in flight.
   // A Settings transport failure uses the same retry view, even if the bot list was read.
   const settingsRead = loadSettings().catch(() => null)
@@ -114,7 +114,7 @@ type PageData = Exclude<Awaited<ReturnType<typeof loadPage>>, {loadFailure: unkn
 
 function LoadedPage({data}: {data: PageData}) {
   const {settings, me: meRead, voice, voiceReadFailed, asked, readAt, ...chat} = data
-  // The person's own name, for Settings: above the open bot, so a save outlives a pick and a closed Settings.
+  // The person's own name and picture, for Settings and the rail's foot: above the open bot, so a save outlives a pick and a closed Settings.
   const me = useMe(meRead)
   // The switches as flipped on this page; each flip is saved for the account (a reload reads it back).
   // Flips of one switch are saved in order (chat/in-order.ts), so the last flip is the one kept.

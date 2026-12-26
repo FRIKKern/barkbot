@@ -1,7 +1,7 @@
-// The person's own name (Settings, Account), kept for the account in Barkpark's store of preferences, as the switches are
-// (settings.ts), under a key of its own and one field at a time:
+// The person's own name and picture (Settings, Account), kept for the account in Barkpark's store of preferences, as the
+// switches are (settings.ts), under a key of its own and one field at a time:
 //
-//   barkbot.me    {name: string}   PATCH set, one field
+//   barkbot.me    {name: string, picture: string}   PATCH set, one field
 //
 // Barkpark gives a preference only to the account that wrote it, and holds at most 16,384 bytes under one key.
 // What is kept here is the person's own: it goes in the body of a POST, never in an address, and no log line or error has it.

@@ -119,7 +119,8 @@ function stage(drawing, root, acts) {
     walk(root, '', top, 'test');
     for (const at of made.keys()) if (!seen.has(at)) made.delete(at);
     els.clear();
-    for (const node of fresh) node.props.ref({scrollIntoView: () => void shown.push(words(node))});
+    // A hidden file field pressed from the code asks the browser for its file chooser.
+    for (const node of fresh) node.props.ref({scrollIntoView: () => void shown.push(words(node)), click: () => void acts.push(node.props.type === 'file' ? 'file chooser' : 'click')});
   };
   const words = (node) => (typeof node === 'string' ? node : node.children.map(words).join(''));
   const role = (node) => node.props.role ?? node.tag;

@@ -63,6 +63,12 @@
 .person::before, .person::after { content: ''; position: absolute; border-radius: 50%; background: var(--person); }
 .person::before { left: 31.5%; top: 20.5%; width: 37%; height: 37%; }
 .person::after { left: 18.5%; top: 63%; width: 63%; height: 42%; border-radius: 50% 50% 0 0 / 38% 38% 0 0; } /* round above, straight below */
+/* The person's own picture fills the disc (AccountFace.tsx: here, and in Settings), with a thin ring on it: a white one is
+   then seen on the light page and a black one on the dark. The unread dot and its own ring lie over both. */
+.own-face { overflow: hidden; border-radius: 9999px; background: none; }
+.own-face > img { display: block; width: 100%; height: 100%; object-fit: cover; }
+.own-face::after { content: ''; position: absolute; inset: 0; border-radius: inherit; box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--ink) 25%, transparent); }
+@media (forced-colors: active) { .own-face::after { border: 1px solid CanvasText; } }
 
 /* Hover (oracle-hover-new-bot, -connect-apps, -open-account-menu). */
 .rail-icon:hover { background: var(--wash-04); color: var(--ink-90); }

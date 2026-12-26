@@ -1,9 +1,10 @@
-// The person's own name on the open page: read with it, saved as they change it, and the same in every open window. It lives
-// above the open bot and above Settings, so a save goes on, and says so if it fails, once Settings is closed.
+// The person's own name and picture on the open page: read with it, saved as they change them, and the same in every open window.
+// They live above the open bot and above Settings, so a save goes on, and says so if it fails, once Settings is closed.
 import {useEffect, useRef, useState} from 'react'
 import {inOrder} from './in-order'
 import {loadMe, saveMe} from './me'
 import {ME_FIELDS, meSaver, type Me, type MeShown} from './me-rules'
+import {ownPicture} from './own-picture'
 import type {MeNow} from '../components/overlays/meContext'
 
 // Said to the other open windows when something was kept: that, and nothing of what it is.
@@ -19,7 +20,7 @@ export function useMe({readFailed, ...me}: Me & {readFailed?: string}): MeNow & 
     show: setNow,
     tell: () => channel.current?.postMessage('kept'),
   })
-  const {save, again, reread} = saver.current
+  const {save, again, reread, choose, remove, forget} = saver.current
   useEffect(() => {
     if (typeof BroadcastChannel === 'undefined') return
     const bc = (channel.current = new BroadcastChannel(ME_CHANNEL))
@@ -29,7 +30,7 @@ export function useMe({readFailed, ...me}: Me & {readFailed?: string}): MeNow & 
       channel.current = null
     }
   }, [])
-  // The page's own line, for a save that failed after Settings was closed.
+  // The page's own line, for a save that failed after Settings was closed. A refused file is no failed save: Settings alone says it.
   const line = ME_FIELDS.map((f) => now.lines[f]?.text).find(Boolean) ?? null
-  return {...now, save, again, reread, line}
+  return {...now, save, again, reread, choose: (file) => choose(() => ownPicture(file)), remove, forget, line}
 }

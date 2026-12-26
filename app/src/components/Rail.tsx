@@ -2,6 +2,7 @@
 import {memo, useCallback, useEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactNode} from 'react'
 import {useRouter} from '@tanstack/react-router'
 import type {Scene} from './Shell'
+import {AccountFace} from './AccountFace'
 import {Icon} from './Composer'
 import {Face} from './parts'
 import {Preview, Tooltip, useHover} from './tips'
@@ -178,7 +179,7 @@ export function Rail({scene, onPick, onRename, working = [], waiting = [], unrea
         </div>
         <div className="rail-account">
           <button className="rail-tile rail-me" aria-label="Open account menu" aria-haspopup="menu">
-            <span className="me person" />
+            <AccountFace className="me" figure={<span className="me person" />} />
             {hiddenUnread && <span className="unread" role="status" aria-label="Unread activity in a hidden bot" />}
             {hiddenWaiting && <span className="rail-waiting" role="status" aria-label="Waiting for you in a hidden bot" />}
           </button>

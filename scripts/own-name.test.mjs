@@ -31,7 +31,7 @@ test('200 letters may be kept, 201 may not; the field stops at 200', () => {
 });
 
 test('what the store holds is read by the same rule, and another field is never kept', () => {
-  assert.deepEqual(readMe({ name: 'Ada Test', email: 'made@up' }), { name: 'Ada Test' });
+  assert.deepEqual(readMe({ name: 'Ada Test', email: 'made@up' }), { name: 'Ada Test', picture: '' });
   for (const odd of [null, 'x', { name: 7 }, { name: 'x'.repeat(201) }]) assert.deepEqual(readMe(odd), NO_ME);
   assert.equal(mayKeep('email', 'made@up'), false);
 });

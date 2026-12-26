@@ -238,7 +238,7 @@ function GeneralPage({live, bots}: PageProps) {
       <section>
         <GroupHead title="Account" />
         <div className="set-card">
-          {/* The live page: the person's own name (Account.tsx). A gate scene keeps the captured row. */}
+          {/* The live page: the person's own name and picture (Account.tsx). A gate scene keeps the captured row. */}
           {live ? <Account figure={<Art box={photoArt} className="set-photo-art person" />} dead={dead} /> : <div className="set-account">
             <div className="set-who">
               {/* The owner's photo is theirs (O2): a plain person at the photo's captured box. */}
