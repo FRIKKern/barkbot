@@ -87,6 +87,9 @@
 .file-ext { flex: none; white-space: nowrap; }   /* the name's tracking; ".txt" alone carries a fit of its own (Cards.tsx KIND_FIT) */
 .file-size { margin: 0; font-size: 13px; line-height: 18px; letter-spacing: 0.195px; color: var(--ink-66); }
 .file-actions { flex: none; width: 36px; height: 40px; }
+/* That slot is empty: what a message can do stands beside the card. Under 720, where nothing is captured, the name has its room as
+   well: "garden notes.txt" (111) was cut at 700 and 320, in 92 and 96, beside 46 that held nothing. */
+@media (max-width: 719.98px) { .file-actions { display: none; } }
 /* The page mark: a 32 x 40 sheet, rgb 52, radius 6, in a 40 square; four lines 4 tall and 3
    apart from 4 in, 11, 24, 24, 11 long, 24% ink, radius 2 (spans 139-144). */
 .page-mark { flex: none; width: 40px; height: 40px; display: flex; justify-content: center; }
@@ -130,3 +133,13 @@
 .reader-why { margin: 0; font-size: 14px; line-height: 20px; color: var(--ink-66); }
 .reader-retry { margin-top: 12px; }
 .reader-retry:focus-visible { outline: 2px solid var(--ink-66); outline-offset: 2px; }
+/* On a phone narrower than 390 the buttons left the name 66 at 320: "garden notes.txt" (111) was cut. The name has the row with Close there,
+   and Copy and Download stand under it, as large as before; Find in file comes down with them. */
+@media (max-width: 389.98px) {
+  .reader-top { height: 102px; flex-wrap: wrap; align-content: center; gap: 8px; }
+  .reader-title { flex: 1 0 calc(100% - 44px); }
+  .reader-actions { display: contents; }
+  .reader-top .viewer-round { flex: none; order: 1; }
+  .reader-top .reader-button { flex: none; order: 2; }
+  .reader-find { top: 110px; }
+}

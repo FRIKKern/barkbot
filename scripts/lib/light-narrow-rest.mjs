@@ -6,11 +6,13 @@
 //   voice     the Voice window                     viewer    the picture viewer   reader    a file opened for reading
 //   set-list  the Theme list in Settings           whats-new What's new in Settings
 //   on-message, on-picture, on-bot                 what shows under the pointer only
+//   connect-mac  This Mac in Connect apps, scrolled to, at 390 and in light at 760, where there are two narrow columns
+//   computer  Bot's computer in a narrow panel, light at 700         files  sent files with long names, light at 700
 // On each it fails on what light-narrow fails on (cut, sideways, over, past, faint), and on
 //   dim       an icon, a dot or an edge a person needs to see, under 3:1 on the ground really behind it (WCAG 1.4.11)
 // A screen that does not come up, or where fewer words, controls or marks are found than it must have, fails; and first a
 // control: a pale icon, a pale dot, a pale edge and a pale edge round a picture put on the page are each found, and clear ones are not.
-// BARKBOT_SHOTS=<folder> saves 40 pictures, <screen>-<theme>-<width>.png.
+// BARKBOT_SHOTS=<folder> saves 46 pictures, <screen>-<theme>-<width>.png.
 import { ALLOWED, HARBOR, HEIGHT, JUNIPER, NOTES, PICTURE, SH, SJ, idOf, measurer, rows } from './light-narrow.mjs';
 
 const REST_ALLOWED = [...ALLOWED,
@@ -33,9 +35,10 @@ const MARKS = [
 ];
 
 const COMBOS = [['light', 1280], ['light', 390], ['light', 320], ['dark', 390]];
-const AT_320 = ['question', 'new-bot', 'connect', 'voice', 'whats-new'];
-/** The screens of dark at 390 that are laid out otherwise than dark at 1280, and so are pictured; the others are measured there. */
-const DARK = ['question', 'connect', 'library'];
+const AT_320 = ['question', 'reader', 'new-bot', 'connect', 'voice', 'whats-new'];
+/** The screens of dark at 390 that are laid out otherwise than dark at 1280, and so are pictured, and the Voice window for Speed's blue on
+ *  its track; the others are measured there. */
+const DARK = ['question', 'connect', 'library', 'voice'];
 export const restPictured = (screen, theme, width) => (theme === 'dark' ? DARK.includes(screen) : width !== 320 || AT_320.includes(screen));
 
 const QUESTION = 'Which bed should get the beans this year, now that the wall keeps the evening warm?';
@@ -67,14 +70,33 @@ export async function lightNarrowRest({ check, ev, open, base, until, wait, clic
     await scrollTo('end'); await wait(300);
   };
 
-  /** One screen. `need`: the fewest words, controls and marks it must have. `under`: the pointer stays where it is. */
+  /** One screen. `need`: the fewest words, controls and marks it must have, and by name a mark that must be among the measured. `under`: the
+   *  pointer stays where it is. */
   const screen = async (name, [t, width], roots, there, need, under = false) => {
     if (width === 320 && !AT_320.includes(name)) return;
     if (!under) { await move(width - 2, HEIGHT[width] - 2); await wait(120); }
     const up = await there().catch((e) => String(e)), got = await measure(roots, width, restPictured(name, t, width) ? `${name}-${t}-${width}` : null);
-    const whole = up === true && got.theme === t && got.width === width && got.words >= need[0] && got.controls >= need[1] && got.marks >= need[2];
+    const whole = up === true && got.theme === t && got.width === width && got.words >= need[0] && got.controls >= need[1] && got.marks >= need[2] && (!need[3] || got.asked.some((m) => m.startsWith(`${need[3]} in `)));
     check(`${t}, ${width} wide, ${name}: it is up, no words are cut off or faint, no icon, dot or edge is hard to see, nothing moves sideways and no two controls lie over each other`,
       whole && !got.cut.length && !got.sideways.length && !got.over.length && !got.past.length && !got.faint.length && !got.dim.length, { up, need, ...got });
+  };
+  /** The file reader: the name of "garden notes.txt" is whole, and Copy, Download and Close are whole, 36 high at least, and what a press there meets. */
+  const readerUp = async () => (await shown('.text-reader .reader-line')) && ev(() => {
+    const n = document.querySelector('.text-reader .reader-name'), buttons = [...document.querySelectorAll('.text-reader .reader-top button')];
+    if (!n || n.scrollWidth > n.clientWidth) return `the name "${n?.textContent}" is cut`;
+    const bad = buttons.filter((b) => { const r = b.getBoundingClientRect(), h = document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2); return r.height < 35.9 || r.width < 35.9 || b.scrollWidth > b.clientWidth || r.right > innerWidth || !(h && b.contains(h)); });
+    return (buttons.length === 3 && !bad.length) || `${buttons.length} buttons; not whole or not to be pressed: ${bad.map((b) => b.textContent || b.getAttribute('aria-label')).join(', ')}`;
+  });
+  /** This Mac in Connect apps, scrolled to: its six apps are all in sight, and what each does is read whole. */
+  const MAC = '.connect-apps section:has(.ca-open-mac)';
+  const mac = async (at) => {
+    await ev((s) => document.querySelector(s)?.scrollIntoView({ block: 'start' }), MAC); await wait(250);
+    await screen('connect-mac', at, [MAC], () => ev((s) => {
+      const list = document.querySelector('.connect-apps .view-scroll')?.getBoundingClientRect(), apps = [...document.querySelectorAll(`${s} .ca-app`)];
+      const out = apps.filter((a) => { const r = a.getBoundingClientRect(); return !list || r.top < list.top - 1 || r.bottom > list.bottom + 1; }).length;
+      const cut = apps.flatMap((a) => [...a.querySelectorAll('.ca-name > span')]).filter((e) => e.scrollWidth > e.clientWidth).map((e) => e.textContent);
+      return (apps.length === 6 && !out && !cut.length) || `${apps.length} apps, ${out} out of sight, cut: ${cut.join(', ')}`;
+    }, MAC), [16, 12, 0]);
   };
 
   const kept = { rows: stub.rows, fleet: stub.fleet, hosts: stub.hosts, sessions: stub.sessions, prefs: new Map(stub.prefs), state: stub.stateBy.get(session) };
@@ -135,10 +157,10 @@ export async function lightNarrowRest({ check, ev, open, base, until, wait, clic
         await screen('on-picture', at, ['main.convo'], () => shown('.pic-actions .msg-action'), [2, 5, 3], true);
 
         await press('.transcript .tile-open'); await comes(() => shown('.viewer .viewer-stage img'));
-        await screen('viewer', at, ['.viewer'], () => ev(() => !!document.querySelector('.viewer .viewer-stage img')?.naturalWidth), [2, 4, 3]);
+        await screen('viewer', at, ['.viewer'], () => ev(() => !!document.querySelector('.viewer .viewer-stage img')?.naturalWidth), [2, 4, 3, 'button.viewer-thumb.on']);
         await key('Escape'); await wait(250);
         await press('.transcript .file-card'); await comes(() => shown('.text-reader .reader-line'));
-        await screen('reader', at, ['.text-reader'], async () => (await shown('.text-reader .reader-line')) && ev(() => { const n = document.querySelector('.text-reader .reader-name'); return (!!n && n.scrollWidth <= n.clientWidth) || `the name "${n?.textContent}" is cut`; }), [4, 2, 1]);
+        await screen('reader', at, ['.text-reader'], readerUp, [4, 3, 1]);
         await key('Escape'); await wait(250);
 
         // A reply lands under what is read: the dot on Jump to latest.
@@ -147,7 +169,13 @@ export async function lightNarrowRest({ check, ev, open, base, until, wait, clic
         await comes(() => shown('.jump-dot'));
         await screen('jump', at, ['main.convo'], () => shown('.jump-dot'), [3, 4, 4]);
         await live();
-      } else await live();
+      } else {
+        await live();
+        const card = await middle('.transcript .file-card', '', 'center'); await wait(250);
+        if (card) { await click(...(await middle('.transcript .file-card'))); await comes(() => shown('.text-reader .reader-line')); }
+        await screen('reader', at, ['.text-reader'], readerUp, [4, 3, 1]);
+        await key('Escape'); await wait(250);
+      }
 
       // The panel: the Library, then the Voice window over Activity.
       if (!(await shown('aside.details .close'))) await press('button[aria-label="View conversation details"]');
@@ -174,6 +202,7 @@ export async function lightNarrowRest({ check, ev, open, base, until, wait, clic
       await drawer();
       await press('.rail-icon[aria-label="Connect apps"]'); await comes(() => shown('.connect-apps .ca-app'));
       await screen('connect', at, ['.connect-apps'], () => shown('.connect-apps .ca-app'), [10, 10, 4]);
+      if (width === 390) await mac(at);
       if (width !== 320) {
         await drawer();
         await press('button[aria-label^="Open account menu"]'); await comes(() => shown('.account-menu'));
@@ -210,6 +239,56 @@ export async function lightNarrowRest({ check, ev, open, base, until, wait, clic
         await screen('away', at, ['.away'], () => shown('.away .away-bot'), [4, 2, 0]);
       }
     }
+
+    // Between a phone and a wide window, in light.
+    // Bot's computer in the narrow panel: its picture keeps 64 by 40 and its words are whole, at 700, and at 620, where the panel is 148.
+    await size(700);
+    await ev(() => localStorage.setItem('barkbot.theme', 'light'));
+    await live();
+    const panel = async () => { if (!(await shown('aside.details .close'))) await press('button[aria-label="View conversation details"]'); await comes(() => shown('aside.details .computer .thumb')); };
+    const computer = () => ev(() => {
+      const row = document.querySelector('aside.details .computer'), pic = row?.querySelector('.thumb').getBoundingClientRect(), own = row?.getBoundingClientRect(), words = row?.querySelector('.computer-text');
+      if (!row) return 'no computer';
+      const inside = pic.left >= own.left && pic.right <= own.right && pic.top >= own.top && pic.bottom <= own.bottom;
+      return (Math.abs(pic.width - 64) < 0.6 && Math.abs(pic.height - 40) < 0.6 && inside && words.scrollWidth <= words.clientWidth && words.scrollHeight <= words.clientHeight + 1)
+        || `the picture is ${pic.width} by ${pic.height}, ${inside ? 'inside' : 'outside'} its row; the words need ${words.scrollWidth} by ${words.scrollHeight} of ${words.clientWidth} by ${words.clientHeight}`;
+    });
+    await panel();
+    await screen('computer', ['light', 700], ['aside.details .section:has(.computer)'], computer, [3, 1, 0]);
+    await size(620); await panel();
+    const least = await computer();
+    check("620 wide, where the panel is at its narrowest: the picture of the bot's computer is 64 by 40 inside its row, and the words are whole", least === true, { least });
+
+    // Sent files at 700: a name that fits is whole, and one that does not has no hole between its dots and its kind.
+    await size(700);
+    const long = ['where every bed of beans goes this year.txt', 'marigolds by the old mill wall.txt', 'water and shade in week twelve.txt'];
+    await live([{ seq: 40, role: 'user', source_markdown: 'Three more lists.', attachments: long.map((name) => { const id = idOf(Buffer.from(name)); return { id, media_type: 'text/plain', byte_size: name.length, url: `/v1/chat/sessions/${session}/attachments/${id}`, name }; }) }]);
+    /** Each file's name: whether it is whole, and how much is left between its last letter's dots and its kind; `bare`: the same without our width. */
+    const names = () => ev(() => [...document.querySelectorAll('.transcript .file-card .file-base')].map((e) => {
+      const pen = document.createElement('canvas').getContext('2d'), s = getComputedStyle(e), kept = e.style.cssText;
+      pen.font = `${s.fontWeight} ${s.fontSize} ${s.fontFamily}`;
+      const dots = pen.measureText('…').width, range = document.createRange(), text = e.firstChild, whole = e.scrollWidth <= e.clientWidth;
+      const left = () => {
+        e.style.textOverflow = 'clip';
+        const room = e.getBoundingClientRect().width;
+        for (let n = text.data.length; n >= 0; n--) { range.setStart(text, 0); range.setEnd(text, n); const is = range.getBoundingClientRect().width + dots; if (is <= room) return Math.round((room - is) * 10) / 10; }
+        return room;
+      };
+      const hole = whole ? 0 : left();
+      e.style.maxWidth = '';
+      const bare = whole ? 0 : left();
+      e.style.cssText = kept;
+      return { name: e.textContent, whole, hole, bare };
+    }));
+    await comes(async () => (await names()).length >= 4);
+    const seen = await names(), cut = seen.filter((n) => !n.whole);
+    check('control: without our width at least one of the names cut short has a hole over 2 px before its kind', cut.some((n) => n.bare > 2), seen);
+    await screen('files', ['light', 700], ['main.convo'], async () => (seen.find((n) => n.name === 'garden notes')?.whole === true && cut.length === 3 && cut.every((n) => n.hole <= 2)) || JSON.stringify(seen), [6, 6, 2]);
+
+    // Connect apps with two narrow columns.
+    await size(760); await live();
+    await press('.rail-icon[aria-label="Connect apps"]'); await comes(() => shown('.connect-apps .ca-app'));
+    await mac(['light', 760]);
   } finally {
     await ev(() => localStorage.removeItem('barkbot.theme')).catch(() => {});
     await page.send('Emulation.setEmulatedMedia', { media: '', features: [] }).catch(() => {});

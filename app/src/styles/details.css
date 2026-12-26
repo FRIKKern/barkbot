@@ -70,8 +70,8 @@ a.row { color: inherit; text-decoration: none; }
 .row-label { flex: 1; }
 /* 1.11.1 has these words 1 above the middle of their row, as Bot's computer over Asleep, and Voice. */
 .row:not(.turn) > .row-label, .computer-name, .details-body .pick:has(> .pick-value) > .pick-label, .details-body .pick-line { position: relative; top: -1px; }
-/* A narrow panel (208 at 720, 278 at 790, when pressed open there; 1.2.3's oracle-main-720, -790) shrinks the label boxes and never wraps
-   their words: Create a routine 99.8 in 99, Bot's computer 94.7 in 81, Language 60.7 in 57.9. What
+/* A narrow panel (208 at 720, 278 at 790, when pressed open there; 1.2.3's oracle-main-720, -790) shrinks the label boxes and does not wrap
+   their words, but for Bot's computer: Create a routine 99.8 in 99, Bot's computer 94.7 in 81, Language 60.7 in 57.9. What
    happens to the overhang is not visible in a capture; ours clips it, but Bot's computer is read whole: .computer, below. */
 .row-label, .computer-text, .pick-label { min-width: 0; overflow: hidden; white-space: nowrap; }
 .row-label > span, .pick-label > span, .pick-text > span { display: inline; }
@@ -90,10 +90,16 @@ a.row { color: inherit; text-decoration: none; }
 .more-row[aria-expanded='true'] .icon { transform: rotate(180deg); }
 .computer-text > span { display: block; }
 .computer { width: 100%; height: 52px; display: flex; align-items: center; justify-content: space-between; padding: 0 8px; border-radius: 8px; text-align: left; }
-/* The words keep their width and the picture gives way: 64 wide where there is room, some 50 in a panel of 208 (1.2.3 had
-   81 for the words and 64 there, span 215 and 220). */
+/* The picture keeps its 64 by 40 and the words give way (1.2.3 had 81 for the words and 64 there in a panel of 208, span 215 and
+   220). They are read whole all the same: under 792, where the panel can be 148 to 279 wide, they take a line more, and where
+   not even their longest word has room beside the picture, it stands under them. It was some 30 wide at 700, a thin upright strip. */
 .computer-text { flex: 1 0 auto; display: flex; flex-direction: column; }
 .computer { gap: 6px; }
+.computer > .thumb { flex: none; }
+@media (min-width: 600px) and (max-width: 791.98px) {
+  .computer { height: auto; min-height: 52px; flex-wrap: wrap; padding: 6px 4px 6px 8px; }
+  .computer-text { flex: 1 1 auto; width: min-content; white-space: normal; }
+}
 .pick-label { flex: 1; }
 .pick-value { flex: none; }
 .computer-name { font-size: 13px; line-height: 18px; letter-spacing: 0.195px; }

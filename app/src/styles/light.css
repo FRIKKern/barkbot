@@ -46,7 +46,8 @@
 /* A code block has one wash, its box's, as in the dark (transcript.css). The two rules here for pre and code laid theirs over it as well:
    the ground went to 220, each line had a band of its own, and a number read 4.2:1 and a comment 4.4:1. On 236 both read 5.7:1. WCAG 1.4.3. */
 :root[data-theme='light'] .bubble-text :is(.code-box pre, pre code) { background: none; }
-:root[data-theme='light'] .bubble-text .code-copy { background: rgb(17 17 17 / 0.08); }
+/* Copy's edge was the ink itself, near black, where every other quiet button has a soft one: as strong as Cancel's and Copy link's (below). */
+:root[data-theme='light'] .bubble-text .code-copy { background: rgb(17 17 17 / 0.08); border-color: rgb(17 17 17 / 0.15); }
 :root[data-theme='light'] .bubble-text code { background: rgb(17 17 17 / 0.04); }
 :root[data-theme='light'] .ask-leave { background: rgb(17 17 17 / 0.04); }
 :root[data-theme='light'] .ask-deny { background: rgb(17 17 17 / 0.08); }

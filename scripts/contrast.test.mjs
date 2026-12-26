@@ -241,6 +241,23 @@ for (const theme of ['dark', 'light']) {
     })
   }
 }
+// The Speed slider's fill on its track, dark: the plain blue and all twelve bot colours. (Light's pale ones do not: not held here.)
+for (const [name, own] of [['bot with no colour', undefined], ...colours]) {
+  test(`dark: the Speed slider's fill reads 3:1 on its track, ${name}`, () => {
+    const fill = value('dark', '.slider-fill', 'background')
+    assert.match(fill, /^var\(--accent, rgb\([\d ]+\)\)$/, "the open bot's colour, else the blue")
+    const r = pairRatio('dark', {front: own ?? fill, ground: ['var(--bg-raised)', '.slider-wash background']})
+    assert.ok(r >= 3, `${name} reads ${r.toFixed(2)}:1`)
+  })
+}
+// Copy on a code block, light: its edge was the ink itself, near black. As soft as Cancel's, and its word still reads.
+test("light: Copy on a code block has the soft edge of the other quiet buttons, and its word reads 4.5:1", () => {
+  const edge = colour(value('light', '.bubble-text .code-copy', 'border-color'), tokens('light'))
+  const cancel = all.find((r) => r.body.includes('inset') && r.selectors.some((s) => s.includes('.pill:not(.set-actions .pill)')))
+  assert.deepEqual(edge, colour(/rgb\([^)]*\)/.exec(decl(cancel.body, 'box-shadow'))[0], tokens('light')))
+  const r = pairRatio('light', {front: '.bubble-text .code-copy color', ground: ['var(--bg-raised)', '.bubble-text .code-copy background']})
+  assert.ok(r >= 4.5, `Copy reads ${r.toFixed(2)}:1`)
+})
 test('light: the dark dot is not laid over the green of Online now', () => assert.equal(all.some((r) => r.selectors.includes(":root[data-theme='light'] .set-dot")), false))
 test('a bot with no colour keeps the light knob', () => assert.equal(knobOn(undefined), undefined))
 

@@ -35,7 +35,7 @@ export const ALLOWED = [
 ];
 
 const COMBOS = [['light', 1280], ['light', 700], ['light', 390], ['light', 320], ['dark', 390], ['dark', 320]];
-export const HEIGHT = { 1280: 800, 700: 800, 390: 844, 320: 640 };
+export const HEIGHT = { 1280: 800, 760: 800, 700: 800, 620: 800, 390: 844, 320: 640 }; // 760 and 620: light-narrow-rest.mjs alone
 /** Which of them are pictured: 45 in all. In the widest windows the list of bots is in every picture; in dark the narrowest shows three. */
 export const pictured = (screen, theme, width) => !['talk-top', 'find-empty', 'account', 'bots-wide'].includes(screen) && (
   theme === 'light' || (width === 390 ? screen !== 'box' : ['talk', 'lines', 'settings'].includes(screen)));
@@ -229,7 +229,7 @@ export const measurer = ({ ev, page, shots, allowed = ALLOWED, marks = [] }) => 
     const img = await without(BARE);
     const by = img.width / width;
     let read = 0, marked = 0;
-    const faint = [], dim = [];
+    const faint = [], dim = [], asked = []; // asked: which marks were measured, by name
     for (const w of got.words) {
       if (w.off) continue;
       const [l, t, r, b] = w.box, floor = w.large ? 3 : 4.5, seen = [];
@@ -254,13 +254,14 @@ export const measurer = ({ ev, page, shots, allowed = ALLOWED, marks = [] }) => 
           seen.push({ is: Math.max(...m.inks.map(([cr, cg, cb, a]) => ratio(ground.map((v, i) => [cr, cg, cb][i] * a * m.a + v * (1 - a * m.a)), ground))), ground });
         }
         marked++;
+        asked.push(m.of);
         seen.sort((x, y) => x.is - y.is);
         const worst = seen[Math.floor(seen.length / 10)];
         if (worst.is < 3) dim.push(`${m.of}: ${worst.is.toFixed(2)}:1 of 3, on ${worst.ground.join(' ')}`);
       }
     }
     const few = (list) => [...new Set(list)].slice(0, 12);
-    return { theme: got.theme, width: got.width, roots: got.roots, words: read, controls: got.controls, ...(marks.length ? { marks: marked, dim: few(dim) } : {}), cut: few(got.cut), sideways: few(got.sideways), over: few(got.over), past: few(got.past), faint: few(faint) };
+    return { theme: got.theme, width: got.width, roots: got.roots, words: read, controls: got.controls, ...(marks.length ? { marks: marked, asked: [...new Set(asked)], dim: few(dim) } : {}), cut: few(got.cut), sideways: few(got.sideways), over: few(got.over), past: few(got.past), faint: few(faint) };
   };
 };
 

@@ -169,13 +169,6 @@ test('a waiting file: in a narrow window its card grows with its name, up to the
   assert.deepEqual([card(1040).width, card(1040)['max-width']], [half, undefined], 'oracle-file-waiting');
 });
 
-test("the panel's Bot's computer is read whole: the words keep their width, and the picture beside them gives way", () => {
-  const details = rules(css('details.css')), of = (part) => Object.assign({}, ...details.filter(([s]) => s.split(',').map((x) => x.trim()).includes(part)).map(([, d]) => d));
-  assert.equal(of('.computer-text').flex, '1 0 auto');
-  const { width, flex, 'flex-shrink': shrink, 'min-width': least } = of('.thumb');
-  assert.deepEqual([width, flex, shrink, least], ['64px', undefined, undefined, undefined], 'the picture is 64 where there is room, and may shrink');
-});
-
 // ── Settings ──
 const settings = css('settings.css'), source = (name) => readFileSync(new URL(`../app/src/components/overlays/${name}`, import.meta.url), 'utf8');
 /** What settings.css says of a selector, its last word on each thing; `phone`: under 600 wide. */
@@ -379,6 +372,45 @@ test('A sent file on a phone takes the room its message\'s actions leave, and th
 // ── Rows of words beside a button or a switch, in a small window ──
 /** What a stylesheet says of a selector in a window this wide: every rule outside @media, and those whose max-width reaches it. */
 const inWidth = (file, selector, width) => Object.assign({}, ...rules(css(file), (m) => /max-width/.test(m) && width <= parseFloat(/max-width: ([\d.]+)px/.exec(m)[1])).filter(([s]) => s.split(/,(?![^(]*\))/).map((x) => x.trim()).includes(selector)).map(([, d]) => d));
+
+test("the panel's Bot's computer: the picture keeps its 64 by 40, and in a narrow panel the words take a line more, and are read whole", () => {
+  const at = (part, w) => inWidth('details.css', part, w);
+  assert.deepEqual([at('.thumb', 700).width, at('.thumb', 700).height, at('.computer > .thumb', 700).flex], ['64px', '40px', 'none'], 'never pressed together');
+  for (const w of [600, 700, 720, 791]) {
+    assert.deepEqual([at('.computer', w)['flex-wrap'], at('.computer', w).height, at('.computer', w)['min-height']], ['wrap', 'auto', '52px'], `${w}: the row grows`);
+    assert.deepEqual([at('.computer-text', w)['white-space'], at('.computer-text', w).width], ['normal', 'min-content'], `${w}: the words wrap, and the picture goes under them before one is cut`);
+  }
+  assert.deepEqual([at('.computer', 1040).height, at('.computer', 1040).padding, at('.computer-text', 1040).flex, at('.computer-text', 1040)['white-space']], ['52px', '0 8px', '1 0 auto', 'nowrap'], 'as captured');
+});
+
+test("a sent file's name has the empty room at its card's end under 720; from there up it is as captured", () => {
+  const slot = (w) => inWidth('cards.css', '.file-actions', w);
+  for (const w of [320, 390, 700]) assert.equal(slot(w).display, 'none', `${w}`);
+  for (const w of [720, 1040]) assert.deepEqual([slot(w).display, slot(w).width], [undefined, '36px'], `${w}`);
+  // The narrowest card is 220: 16 at each end, the page 40, and 10. "garden notes.txt" is 111 in our font.
+  assert.ok(220 - 32 - 40 - 10 >= 111);
+});
+
+test('the file reader under 390: the name has a row with Close alone, and Copy and Download stand under it as large as before', () => {
+  const at = (part, w) => inWidth('cards.css', part, w), px = (v) => parseFloat(v);
+  for (const w of [320, 360, 389]) {
+    assert.deepEqual([at('.reader-top', w)['flex-wrap'], at('.reader-title', w).flex, at('.reader-actions', w).display], ['wrap', '1 0 calc(100% - 44px)', 'contents'], `${w}`);
+    assert.ok(w - 12 - 20 - 44 >= 111, `${w}: room for "garden notes.txt"`);
+    assert.deepEqual([at('.reader-top .viewer-round', w).order, at('.reader-top .reader-button', w).order], ['1', '2'], 'Close ends the first row');
+    assert.ok(px(at('.reader-top', w).height) >= 38 + 8 + 36, `${w}: room for both rows`);
+    assert.ok(px(at('.reader-find', w).top) >= px(at('.reader-top', w).height), `${w}: Find in file is under them`);
+    assert.deepEqual([at('.reader-button', w).height, at('.reader-button', w).padding], ['36px', '0 14px']);
+  }
+  assert.deepEqual([at('.reader-top', 390).height, at('.reader-top', 390)['flex-wrap'], at('.reader-actions', 390).display, at('.reader-find', 390).top], ['60px', undefined, 'flex', '68px'], 'at 390 as before');
+});
+
+test('Connect apps: what an app of This Mac does is read whole, on more lines where the two columns are narrow, and on one as captured', () => {
+  const says = (w) => [inWidth('views.css', '.ca-open-mac .ca-name > .ca-desc', w)['white-space'], inWidth('views.css', '.ca-app', w).height, inWidth('views.css', '.ca-open', w).height];
+  for (const w of [320, 390, 700, 701, 760, 842, 900]) assert.deepEqual(says(w), ['normal', 'auto', 'auto'], `${w}`);
+  assert.deepEqual(says(1040), [undefined, '64px', '40px']);
+  // Over 900 the longest, "Look up the people you ask about", has its 196 on one line, in half of the page beside its picture and Connect.
+  assert.ok((901 - 32 - 2 - 64 + 24 - 8) / 2 - 24 - 50 - 12 - 96.9 >= 196);
+});
 
 test('Connect apps: one app to a row where two leave no room for a name, and the longest name is whole or on two lines', () => {
   const cols = (w) => /repeat\(2,/.test(inWidth('views.css', '.ca-grid', w)['grid-template-columns']) ? 2 : 1;

@@ -99,6 +99,13 @@
 /* Side by side a name needs 104 (Google Calendar) beside its picture and Connect: under 700 two columns have less, and on a phone
    they had none. So one app to a row there (ours, not recorded). */
 @media (max-width: 700px) { .ca-grid { grid-template-columns: minmax(0, 1fr); } }
+/* What an app of This Mac does is read whole, on as many lines as it takes, and its row grows with it: on a phone, and in the two columns
+   up to 900, where "Look up the people you ask about" (196) has 126 to 196 as long as the window is under 842. */
+@media (max-width: 900px) {
+  .ca-open-mac .ca-name > .ca-desc { white-space: normal; }
+  .ca-app { height: auto; min-height: 64px; }
+  .ca-open { height: auto; min-height: 40px; }
+}
 /* A phone (under 600, phone.css): the search has a row of its own, so its words are read whole, with Bot templates under it; Your plugins
    goes under the title where it has no room beside it; and a name takes two lines before it is shortened. The first app is met
    above the middle at 390: the title stands beside Close and stays there as the list scrolls under it, the page is 16 in, so the
@@ -126,10 +133,6 @@
   .ca-templates { height: 32px; }
   .ca-templates-menu { max-width: 100%; }
   .ca-name > span > span, .ca-open-mac .ca-name > span:not(.ca-desc) { white-space: normal; }
-  /* What an app of This Mac does is read whole too, on as many lines as it takes, and its row grows with it. */
-  .ca-open-mac .ca-name > .ca-desc { white-space: normal; }
-  .ca-app { height: auto; min-height: 64px; }
-  .ca-open { height: auto; min-height: 40px; }
 }
 
 /* ── Avatar editor: under the avatar, centred on it ── */

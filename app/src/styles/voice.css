@@ -32,7 +32,7 @@
 .slider-track { position: relative; height: 20px; touch-action: none; cursor: pointer; }
 .slider-track::before { content: ''; position: absolute; inset: -4px 0; } /* a press of 28 round the 20 drawn */
 .slider-wash { height: 20px; border-radius: 9999px; background: var(--wash-04); overflow: hidden; position: relative; }
-.slider-fill { display: block; height: 20px; border-radius: 9999px; background: var(--accent, rgb(24 114 216)); } /* the open bot's colour, else blue: the switches' 17 109 210 read 2.9:1 on the dark wash, this 3.2:1 (WCAG 1.4.11) */
+.slider-fill { display: block; height: 20px; border-radius: 9999px; background: var(--accent, rgb(24 114 216)); } /* the open bot's colour, else blue: the switches' 17 109 210 read 2.9:1 on the dark wash, this 3.1:1 (WCAG 1.4.11) */
 /* A stop: 4 round, its centre where the thumb's is at that speed; 54% ink, and on the fill the window's ground at 40%. */
 .slider-stop { position: absolute; top: 8px; width: 4px; height: 4px; margin-left: -2px; border-radius: 9999px; background: var(--ink-54); }
 .slider-stop[data-past] { background: color-mix(in srgb, var(--bg-raised) 40%, transparent); }

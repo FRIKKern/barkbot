@@ -5,6 +5,7 @@
 import {useContext, useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode} from 'react'
 import {OpenViewer} from './Viewer'
 import {TextFile} from './TextFile'
+import {useCloseCut} from './closeCut'
 import {Inline} from './Transcript'
 import {toBox} from './toFind'
 import {moveFrom, PANEL} from './boxMoves'
@@ -221,16 +222,18 @@ const NUMBER_FIT: Record<string, string> = {'(1)': '-0.31px'}
 const KIND_FIT: Record<string, string> = {'.txt': '-0.2px'}
 
 /** The name, its kind kept apart so a long name loses its middle, not its ending (span 148 and 149);
- *  the number that tells two files of the same name apart ("(2)", fileNumbers.ts) follows it. */
-export function FileName({name}: {name: string}) {
+ *  the number that tells two files of the same name apart ("(2)", fileNumbers.ts) follows it.
+ *  `close`: a name cut short has no hole between its dots and its kind (closeCut.ts). */
+export function FileName({name, close = false}: {name: string; close?: boolean}) {
   const [, stem, number] = /^(.*?)(?: (\(\d+\)))?$/.exec(name) ?? [name, name]
   const dot = stem.lastIndexOf('.')
   const [base, ext] = dot > 0 ? [stem.slice(0, dot), stem.slice(dot)] : [stem, '']
+  const cut = useCloseCut(close, name)
   return (
     <p className="file-name">
       <span className="file-label" style={number && NUMBER_FIT[number] ? {letterSpacing: NUMBER_FIT[number]} : undefined}>
         <bdi>
-          <span className="file-base">{base}</span>
+          <span ref={cut} className="file-base">{base}</span>
           {ext && <span className="file-ext" style={KIND_FIT[ext] ? {letterSpacing: KIND_FIT[ext]} : undefined}>{ext}</span>}
         </bdi>
         {number && `\u00a0${number}`}
@@ -265,7 +268,7 @@ export function FileCard({name, size, href = null}: {name: string; size: string;
           <div className="file-body">
             <PageMark />
             <div className="file-text">
-              <FileName name={name} />
+              <FileName name={name} close={!!href} />
               <p className="file-size">{size}</p>
             </div>
             <div className="file-actions" />
