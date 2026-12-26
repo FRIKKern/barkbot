@@ -1205,6 +1205,11 @@ export function Composer({placeholder, onSend, disabled, waits, wordsOnly, unkep
   // The words stand beside the buttons or over them, and the box moves to its new height; the picture viewer's is there at once.
   const outer = useRef<HTMLDivElement>(null)
   useBoxMoves(outer, box, !wordsOnly)
+  // A draft that waited here opens at its end, where its writer goes on. After the line above: words put over the buttons have a lower
+  // box, and more of them are out of sight. The browser's Back gives the box its own place again, after this (the router).
+  useLayoutEffect(() => {
+    if (start?.draft && box.current) box.current.scrollTop = box.current.scrollHeight
+  }, [])
   // Where the red or the quiet line and "Removed" have no room for both, "Removed" is seen alone, then the other.
   useLayoutEffect(() => {
     const row = goneName.current?.closest<HTMLElement>('.composer-undo'), its = wrap.current

@@ -9,6 +9,9 @@
 // of the page it left, by the spot in the page, so without a name of their own (app/src/components/ownPlace.ts, Details.tsx) they
 // stood where Ada's had. Bea is seen once before: only then are her words there as the router gives the places out.
 // Control: the browser's Back gives Ada's their places again, each block its own.
+//
+// A draft of 30 lines waits in Ada's box while Bea is open, and opens at its end (Composer.tsx); control: Back gives the box its own place.
+// And a pick held by Ada's first message, still on its way: Bea's panel stands at its top, and Back gives Ada's its place (Shell.tsx `page`).
 export async function scrollKept({ check, precondition, ev, open, base, until, wait, click, stub, first, second }) {
   const kept = stub.rowsBy.get(first.session);
   stub.rowsBy.set(first.session, Array.from({ length: 40 }, (_, i) => ({ seq: i + 1, role: i % 2 ? 'assistant' : 'user', source_markdown: `Stored row ${i + 1}: words enough to wrap the column at least once, so forty of them overflow the transcript by far.` })));
@@ -76,6 +79,31 @@ export async function scrollKept({ check, precondition, ev, open, base, until, w
   });
   const near = (a, b) => a !== null && Math.abs(a - b) <= 1;
   const scrolls = (p, bot) => p.header === bot.name && p.room.length === 4 && p.room.every((n) => n >= 120);
+  // The message box: its lines, where it is scrolled, and how far that is from its end.
+  const draft = () => ev(() => {
+    const p = document.querySelector('main .prompt');
+    return {
+      bot: new URLSearchParams(location.search).get('bot'), lines: (p?.innerText ?? '').split('\n').filter((l) => l.trim()).length,
+      at: p?.scrollTop ?? null, room: p ? p.scrollHeight - p.clientHeight : 0, toEnd: p ? p.scrollHeight - p.clientHeight - p.scrollTop : null,
+    };
+  });
+  const paste = (text) => ev((text) => {
+    const p = document.querySelector('main .prompt'), d = new DataTransfer();
+    d.setData('text/plain', text);
+    p.focus();
+    p.dispatchEvent(new ClipboardEvent('paste', { clipboardData: d, bubbles: true, cancelable: true }));
+  }, text);
+  const emptyBox = async () => {
+    await ev(() => { const p = document.querySelector('main .prompt'); if (p) { p.replaceChildren(); p.dispatchEvent(new InputEvent('input', { bubbles: true })); } });
+    await wait(400);
+  };
+  const goBack = async () => {
+    await ev(() => history.back());
+    await until(async () => { const s = await read(); return s.bot === first.id && s.header === first.name; }, 10000, `Back to ${first.name}`).catch(() => {});
+    await wait(800);
+    return draft();
+  };
+  const KEY = `barkbot.bot.${first.id}`, record = structuredClone(stub.prefs.get(KEY)), made0 = stub.made.length;
   try {
     stub.rowsBy.set(first.session, same());
     stub.rowsBy.set(other, same());
@@ -109,7 +137,61 @@ export async function scrollKept({ check, precondition, ev, open, base, until, w
     const again2 = await places();
     check(`control: Back gives ${first.name}'s panel, second code block and table their places again, and her first block, of the same words, stands at its start`,
       scrolls(again2, first) && near(again2.at.panel, 70) && near(again2.at.second, 110) && near(again2.at.table, 90) && near(again2.at.code, 0), { set, again2 });
+
+    // A long draft waits in Ada's box while Bea is open.
+    await emptyBox();
+    await paste(Array.from({ length: 30 }, (_, i) => `line ${i + 1} of a made-up draft`).join('\n'));
+    await wait(600); // the box is 300 ms on its way (boxMoves.ts)
+    const wrote = await draft();
+    precondition(`${first.name}'s box holds 30 lines and has 100 px or more to scroll`, wrote.bot === first.id && wrote.lines === 30 && wrote.room >= 100, wrote);
+    const hers = (await pick(second, 2), await draft());
+    const waited = (await pick(first, 2), await draft());
+    check(`30 lines written to ${first.name}, ${second.name} picked and ${first.name} again: the box opens at the end of the draft, the last line in sight`,
+      hers.bot === second.id && hers.lines === 0 && waited.bot === first.id && waited.lines === 30 && waited.room >= 100 && waited.toEnd <= 4, { wrote, hers, waited });
+
+    await ev(() => { document.querySelector('main .prompt').scrollTop = 40; });
+    await wait(400);
+    const up = await draft();
+    await pick(second, 2);
+    const backUp = await goBack();
+    check(`control: ${first.name}'s draft scrolled to 40, ${second.name} picked and the browser's Back: the box stands at 40 again`,
+      near(up.at, 40) && backUp.bot === first.id && backUp.lines === 30 && near(backUp.at, 40), { up, backUp });
+    await emptyBox();
+
+    // A pick held by a first message whose conversation is still being made (routes/index.tsx `parked`): the panel is Bea's before the
+    // router leaves Ada's page. Something tall stands in the panel, as Ada has no reply here to fill it.
+    stub.prefs.set(KEY, { ...record, session_id: null });
+    await open(`${base}/?bot=${first.id}`);
+    await ev(() => document.head.append(Object.assign(document.createElement('style'), { textContent: '.details-body { flex: none !important; height: 200px !important; } .details-body::after { content: ""; display: block; flex: none; height: 600px; }' })));
+    await until(async () => (await places()).header === first.name && !!(await tileOf(second.name)), 15000, `${first.name}'s page`).catch(() => {});
+    await wait(500);
+    await pick(second, 2);
+    await pick(first, 0);
+    await ev(() => { document.querySelector('.details-body').scrollTop = 70; });
+    await paste('hello');
+    await wait(400);
+    const made = stub.made.length;
+    stub.createDelay = 1500;
+    await ev(() => document.querySelector('main .composer button[aria-label="Send message"]')?.click());
+    await until(async () => stub.made.length > made, 5000, 'the conversation being made').catch(() => {});
+    const tile = await tileOf(second.name);
+    if (tile) await click(...tile);
+    await until(async () => (await places()).header === second.name, 3000, 'the held pick').catch(() => {});
+    const held = { ...(await places()), bot: (await read()).bot };
+    stub.createDelay = 0;
+    precondition(`the pick of ${second.name} is held: her name is over the conversation, the address is still ${first.name}'s, and the panel is at 70`, stub.made.length === made + 1 && held.header === second.name && held.bot === first.id && near(held.at.panel, 70), held);
+    await until(async () => (await read()).bot === second.id, 15000, 'the pick to go').catch(() => {});
+    await wait(800);
+    const landed = { ...(await places()), bot: (await read()).bot };
+    check(`${first.name}'s panel scrolled and a held pick of ${second.name} gone through: her panel stands at its top`, landed.bot === second.id && landed.header === second.name && landed.room[3] >= 120 && near(landed.at.panel, 0), { held, landed });
+    await goBack();
+    const home = { ...(await places()), bot: (await read()).bot };
+    check(`Back after that held pick gives ${first.name}'s panel its place again`, home.bot === first.id && home.header === first.name && near(home.at.panel, 70), { held, home });
   } finally {
+    stub.createDelay = 0;
+    await emptyBox().catch(() => {});
+    if (record) stub.prefs.set(KEY, record);
+    stub.sessions = stub.sessions.filter((s) => !stub.made.slice(made0).includes(s.id));
     stub.rowsBy.set(first.session, kept);
     if (other) stub.rowsBy.set(other, keptOther);
   }

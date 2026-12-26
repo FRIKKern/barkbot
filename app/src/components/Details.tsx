@@ -47,7 +47,7 @@ const NONE: Bubble[] = []
 // whether a drag is on (no transition then). Without it no edge is drawn.
 // `onGear`, `gearRef`: the gear at the panel's top left (Grok 1.11.1), which opens the bot's page; `covered`: that
 // page is open over the panel, which is inert meanwhile.
-export function Details({scene, name, between, onRename, onClose, covered, onGear, gearRef, resize, bubbles = NONE, stored, tools, working, picture, suggestedHidden, onHide}: {scene: Scene; resize?: {width: number; set: (w: number) => void; drag: (on: boolean) => void}; name?: string; between?: boolean; onRename?: (name: string) => void; onClose?: () => void; covered?: boolean; onGear?: () => void; gearRef?: RefObject<HTMLButtonElement | null>; bubbles?: Bubble[]; stored?: StoredWord; tools?: ToolUse[]; working?: boolean; picture?: (id: string) => string | null; suggestedHidden?: boolean; onHide?: () => void}) {
+export function Details({scene, page, name, between, onRename, onClose, covered, onGear, gearRef, resize, bubbles = NONE, stored, tools, working, picture, suggestedHidden, onHide}: {scene: Scene; page?: string; resize?: {width: number; set: (w: number) => void; drag: (on: boolean) => void}; name?: string; between?: boolean; onRename?: (name: string) => void; onClose?: () => void; covered?: boolean; onGear?: () => void; gearRef?: RefObject<HTMLButtonElement | null>; bubbles?: Bubble[]; stored?: StoredWord; tools?: ToolUse[]; working?: boolean; picture?: (id: string) => string | null; suggestedHidden?: boolean; onHide?: () => void}) {
   const active = scene.active ?? ''
   const openBot = scene.bots.find((b) => b.id === active)
   const tint = colourFill(openBot?.colour)
@@ -360,8 +360,9 @@ export function Details({scene, name, between, onRename, onClose, covered, onGea
           </span>
         </button>
       </header>
-      {/* Named by its bot for the router, so another bot's panel does not open where this one was scrolled (ownPlace.ts). */}
-      <div ref={body} data-scroll-restoration-id={active ? `panel ${active}` : undefined} className={library ? 'details-body lib' : 'details-body'} data-waits={waits ? '' : undefined}>
+      {/* Named by its bot for the router, so another bot's panel does not open where this one was scrolled (ownPlace.ts). By the page's own bot
+          (`page`): while a pick is held the panel shows the picked bot, and the router notes this page's places only when it goes. */}
+      <div ref={body} data-scroll-restoration-id={page ?? active ? `panel ${page ?? active}` : undefined} className={library ? 'details-body lib' : 'details-body'} data-waits={waits ? '' : undefined}>
         <div className="who">
           <button className="who-face" aria-label="Edit Bot avatar" data-editing={scene.overlay === 'edit-avatar' || undefined} {...avatar.on}>
             <Face size={52} shape={openBot?.shape} colour={openBot?.colour} main={openBot?.main} />

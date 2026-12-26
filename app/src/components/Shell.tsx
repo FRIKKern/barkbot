@@ -491,7 +491,7 @@ export function Shell({scene: start, transcript, composer, onSendAbout, onAboutL
           {composer ?? <Composer placeholder={placeholderFor(shown, talk?.ask)} start={start.composer} />}
         </main>
 
-        <Details scene={{...scene, overlay: opened ?? scene.overlay}} name={shown} between={between} onRename={(n) => {
+        <Details scene={{...scene, overlay: opened ?? scene.overlay}} page={start.active} name={shown} between={between} onRename={(n) => {
           // While a pick loads the field belongs to no page yet: a change to it is not a rename.
           if (between) return
           setNames((m) => ({...m, [active]: n}))
