@@ -22,7 +22,7 @@ export async function tileDescription({ check, precondition, ev, open, base, unt
     await until(async () => /Deploy is green/.test((await said(second.name)).description ?? ''), 8000, `${second.name}'s tile description`).catch(() => {});
     const got = await said(second.name);
     check(`with a stored last row Deploy is green, ${second.name}'s tile's aria-description includes Deploy is green and 5 min ago`,
-      got.tile && /Deploy is green/.test(got.description ?? '') && /5 min ago/.test(got.description ?? ''), { ...got, stamped });
+      got.tile && /Deploy is green/.test(got.description ?? '') && /, 5 min ago$/.test(got.description ?? ''), { ...got, stamped });
     const bare = await said(none);
     check(`control: ${none}, a bot with no conversation, has no description on its tile`, bare.tile && bare.description === null, bare);
   } finally {

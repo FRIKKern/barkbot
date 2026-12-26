@@ -146,7 +146,7 @@ export const PAIRS = [
   {where: 'details, library, settings on the page: .row-note, .computer-state, .fleet-note, .set-note, .viewer-caption', front: 'var(--ink-54)', ground: ['var(--bg)'], min: 4.5, fixed: '--ink-54 (Light)'},
   {where: 'a hovered library row: .library-name', front: 'var(--ink)', ground: ['var(--bg)', 'var(--wash-04)'], min: 4.5},
   {where: 'the button beside a library row: .library-show (on the wash too)', front: 'var(--ink-54)', ground: ['var(--bg)', 'var(--wash-04)'], min: 4.5, fixed: '--ink-54 (Light)'},
-  {where: 'menus, tips, cards, dialogs: .menu-note, .menu-usage, .preview-when, .find-count, .decided-detail, .set-rule p, .voice-system', front: 'var(--ink-54)', ground: ['var(--bg-raised)'], min: 4.5, fixed: '--ink-54 (Light)'},
+  {where: 'menus, tips, cards, dialogs: .menu-note, .menu-usage, .find-count, .decided-detail, .set-rule p, .voice-system', front: 'var(--ink-54)', ground: ['var(--bg-raised)'], min: 4.5, fixed: '--ink-54 (Light)'},
   {where: 'a highlighted template or Settings list row: .ca-template-does', front: 'var(--ink-54)', ground: ['var(--bg-raised)', 'var(--wash-04)'], min: 4.5, fixed: '--ink-54 (Light)'},
   // Faint words, 40% ink: a turn's running time, field placeholders, the Working shimmer's dim part.
   {where: 'a turn\'s running time (.work-time), the Working label\'s dim part (.work-label)', front: 'var(--ink-40)', ground: ['var(--bg)'], min: 4.5, fixed: '--ink-40'},
