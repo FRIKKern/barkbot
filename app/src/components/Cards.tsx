@@ -6,6 +6,7 @@ import {useContext, useEffect, useLayoutEffect, useRef, useState, type KeyboardE
 import {OpenViewer} from './Viewer'
 import {TextFile} from './TextFile'
 import {useCloseCut} from './closeCut'
+import {whenBack} from './pictureFailure'
 import {Inline} from './Transcript'
 import {toBox} from './toFind'
 import {moveFrom, PANEL} from './boxMoves'
@@ -282,13 +283,24 @@ export function FileCard({name, size, href = null}: {name: string; size: string;
 
 const MAX_TILES = 3
 
-/** A tile's picture. One that could not be loaded has a picture's mark over its empty square; a press on the tile says why (Viewer.tsx). */
+/** A tile's picture. One that could not be loaded has a picture's mark over its empty square; a press on the tile says why (Viewer.tsx).
+ *  Once the viewer has it, by Try again or as it opens, the tile shows it by the address it came by; a tile that is well waits for nothing. */
 function TilePicture({src, own}: {src: string; own: boolean}) {
   const [lost, setLost] = useState<string | null>(null)
+  const [back, setBack] = useState<{of: string; as: string; n: number} | null>(null)
+  const gone = lost === src, its = back?.of === src ? back : null
+  useEffect(() => {
+    if (!gone) return
+    return whenBack(src, (as) => {
+      setBack((was) => ({of: src, as, n: (was?.n ?? 0) + 1}))
+      setLost(null)
+    })
+  }, [gone, src])
   return (
     <>
-      <img src={src} alt="" loading={own ? 'eager' : 'lazy'} decoding={own ? 'sync' : undefined} onError={() => setLost(src)} />
-      {lost === src && (
+      {/* A new <img> for each time it is back: the one that failed would not ask for the same address again. */}
+      <img key={its?.n ?? 0} src={its?.as ?? src} alt="" loading={own ? 'eager' : 'lazy'} decoding={own ? 'sync' : undefined} onError={() => setLost(src)} />
+      {gone && (
         <span className="tile-broken" aria-hidden="true">
           <svg className="icon" viewBox="0 0 16 16">
             <path d="M1.6 3.2h12.8v9.6H1.6zM2 11.4l3.4-3.3 2.9 2.8 2.2-2.1 3.5 3.2M2 1l12 14" />

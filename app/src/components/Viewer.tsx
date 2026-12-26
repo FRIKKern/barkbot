@@ -13,7 +13,7 @@ import {type Box, type Lost, ATTACH_FILES_EVENT, Composer, Icon, type ComposerSt
 import {MarkUp} from './MarkUp'
 import {toBox} from './toFind'
 import {downloadIcon, copyIcon} from './menu-icons'
-import {FAILURE, failedAfter, probe, retryUrl, sayAgain, type PictureFailure} from './pictureFailure'
+import {cameBack, FAILURE, failedAfter, probe, retryUrl, sayAgain, type PictureFailure} from './pictureFailure'
 import {saveName, savePicture} from './savePicture'
 import {Menu} from './TileMenu'
 
@@ -327,6 +327,7 @@ export function Viewer({viewing, bot, onClose, onSend, onLeft, onHolds}: {viewin
     refocus.current = true
     const im = new Image()
     im.onload = () => {
+      cameBack(of, as) // its tile in the conversation shows it too, also when another picture is open by now
       if (srcNow.current !== of) return
       setRetried((m) => ({...m, [of]: as}))
       setFailed(null)
@@ -506,7 +507,10 @@ export function Viewer({viewing, bot, onClose, onSend, onLeft, onHolds}: {viewin
             <img
               src={shown}
               alt={name}
-              onLoad={(e) => measure(e.currentTarget)}
+              onLoad={(e) => {
+                measure(e.currentTarget)
+                cameBack(src, shown) // one its tile could not load came at once here
+              }}
               onError={() => fail(src, shown)}
               draggable={scaled || zoomed ? false : undefined}
               // Its corners grow with it (1.11.1).

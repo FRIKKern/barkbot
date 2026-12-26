@@ -5,6 +5,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { pressGuard, underLines } from '../app/src/components/underLines.ts';
+import { linesRoom } from '../app/src/components/linesRoom.ts';
 import { onlyRemoved } from '../app/src/components/onlyRemoved.ts';
 import { putName, rowsFor, saidOf, shortName } from '../app/src/components/shortName.ts';
 
@@ -147,7 +148,46 @@ test('where the red line and "Removed" have no room for both, "Removed" is seen 
   // Out of sight only: a screen reader does not have what is not displayed.
   const [, css] = /^\.composer-lines\[data-one\] > \.composer-refused \{([^}]*)\}/m.exec(read('styles/composer.css'));
   assert.match(css, /position: absolute;.*clip-path: inset\(50%\)/); assert.doesNotMatch(css, /display|visibility/);
-  assert.match(read('components/Composer.tsx'), /removed && shown && row && its \? onlyRemoved\(row, its\) : undefined\s+\}, \[removed, shown, quiet\?\.line\]\)/);
+  assert.match(read('components/Composer.tsx'), /removed && \(shown \|\| quiet\?\.line\) && row && its \? onlyRemoved\(row, its\) : undefined\s+\}, \[removed, shown, quiet\?\.line\]\)/);
+});
+
+test('the quiet line steps aside for "Removed" as the red one does; of all three the red one first, and the quiet one only where there is still no room', (t) => {
+  const was = { ResizeObserver: globalThis.ResizeObserver, MutationObserver: globalThis.MutationObserver, window: globalThis.window }; t.after(() => Object.assign(globalThis, was));
+  const idle = class { observe() {} disconnect() {} };
+  Object.assign(globalThis, { ResizeObserver: idle, MutationObserver: idle, window: new EventTarget() });
+  // Lines of 28 on a foot at 142, in `room`. As the stylesheet has it: '' hides the red one, 'all' the quiet one too.
+  let room = 28, one = null, red = false, quiet = true;
+  const high = () => 28 + (red && one === null ? 28 : 0) + (quiet && one !== 'all' ? 28 : 0);
+  const lines = { setAttribute: (n, v) => { assert.equal(n, 'data-one'); one = v; }, removeAttribute: () => { one = null; }, getBoundingClientRect: () => ({ top: 142 - Math.min(room, high()) }) };
+  const row = { parentElement: lines, getBoundingClientRect: () => ({ top: 142 - high() }) }, wrap = { parentElement: {} };
+  const off = onlyRemoved(row, wrap), at = (n) => { room = n; window.dispatchEvent(new Event('resize')); return [high(), one]; };
+  assert.deepEqual([high(), one], [28, 'all'], 'the quiet line alone with "Removed"');
+  assert.deepEqual(at(56), [56, null], 'room for both');
+  red = true;
+  assert.deepEqual(at(84), [84, null], 'room for all three');
+  assert.deepEqual(at(56), [56, ''], 'the red one steps aside, as before, and the quiet one is seen');
+  assert.deepEqual(at(28), [28, 'all'], '"Removed" alone');
+  off(); assert.equal(one, null, '"Removed" has gone: both are seen');
+  const css = read('styles/composer.css'), [, aside] = /^\.composer-lines\[data-one='all'\] > \.composer-quiet,\n\.composer-lines\[data-one\] > \.composer-refused \{([^}]*)\}/m.exec(css);
+  assert.match(aside, /clip-path: inset\(50%\)/); assert.doesNotMatch(aside, /display|visibility/, 'a screen reader still has it');
+});
+test('the room at the conversation\'s end follows a line that goes while the lines are as high as before', (t) => {
+  const was = { ResizeObserver: globalThis.ResizeObserver, MutationObserver: globalThis.MutationObserver }; t.after(() => Object.assign(globalThis, was));
+  const looks = {}, seen = (name) => class { constructor(f) { this.f = f; } observe(el, how) { looks[name] = { f: this.f, el, how }; } disconnect() { delete looks[name]; } };
+  Object.assign(globalThis, { ResizeObserver: seen('size'), MutationObserver: seen('words') });
+  const style = new Map(), el = { clientHeight: 148, style: { setProperty: (k, v) => style.set(k, v), removeProperty: (k) => style.delete(k) } };
+  const red = { scrollHeight: 46 }, removed = { scrollHeight: 28 }, lines = { children: [red, { scrollHeight: 0 }, removed] };
+  let moved = 0;
+  const off = linesRoom(el, lines, () => { moved++; });
+  assert.deepEqual([style.get('--over'), moved], ['28px', 1]);
+  assert.equal(looks.size.el, lines); assert.equal(looks.words.el, lines);
+  assert.deepEqual(looks.words.how, { childList: true, characterData: true, subtree: true });
+  lines.children = [red, { scrollHeight: 0 }]; looks.words.f(); // "Removed" has gone; nothing has another size
+  assert.deepEqual([style.get('--over'), moved], ['0px', 2]);
+  looks.words.f(); looks.size.f(); assert.equal(moved, 2, 'the same room again moves nothing');
+  lines.children = [red, { scrollHeight: 28 }, removed]; looks.size.f(); assert.equal(style.get('--over'), '36px', 'no more than leaves 60 at the top');
+  off(); assert.deepEqual([style.size, Object.keys(looks)], [0, []], 'nothing is left behind');
+  assert.match(read('components/Transcript.tsx'), /linesRoom\(el, lines, \(\) => \{\s+if \(end\.following\) end\.pin\(el, below\)/);
 });
 
 test('a name with room is as it is; a longer one is as long as there is room for, ends in three dots, and is never cut in the middle of an emoji', () => {

@@ -26,8 +26,10 @@
 /* Scrolled up, Jump to latest (32 round, 8 above the box: transcript.css) takes that spot: they sit 8 above it. */
 .jump-dock + .composer-wrap > .composer-lines { --up: 48px; }
 .composer-refused { display: flex; }
-/* In a window too low for the red line and "Removed" both, the red one is not seen till "Removed" has gone (onlyRemoved.ts). It is still read
-   out, and as wide and high as its words: the room at the conversation's end is measured from them (Transcript.tsx --over). */
+/* In a window too low for "Removed" and the lines under it, the red one is not seen till "Removed" has gone, nor the quiet one if there is still
+   no room (onlyRemoved.ts). They are still read out, and as wide and high as their words: the room at the conversation's end is measured from
+   them (linesRoom.ts --over). */
+.composer-lines[data-one='all'] > .composer-quiet,
 .composer-lines[data-one] > .composer-refused { position: absolute; bottom: 0; left: 0; right: 0; width: fit-content; margin: 0 auto; clip-path: inset(50%); }
 /* Behind the lines lies the page's own colour over the whole width of the conversation: a message beside a short line stood there with its
    words cut in the middle. Scrolled up it goes on down to the message box, and over the lines the message fades out in `--fade`: the
@@ -113,7 +115,9 @@
 .attach-file { flex: none; width: calc((100% - 8px) / 2); }
 /* In a narrow window half the row is too little for a name, where the capture (1040 wide) has 80 to spare: there the card grows with its
    name, up to the whole row, before the name is shortened. */
-@media (max-width: 791.98px) { .attach-file { width: fit-content; min-width: calc((100% - 8px) / 2); max-width: 100%; } }
+@media (max-width: 791.98px) { .attach-file { width: fit-content; min-width: calc((100% - 8px) / 2); max-width: 100%; }
+  /* One whose name is still cut has the whole row, also when the name's box is made as narrow as its letters (closeCut.ts). */
+  .attach-file:has(.file-base[style*='max-width']) { width: 100%; } }
 .attach-file-box { --ground: rgb(37 37 37); height: 56px; padding: 0 8px; display: flex; align-items: center; gap: 8px; border-radius: 10px; background-color: rgb(37, 37, 37); box-shadow: rgba(245, 245, 245, 0.12) 0 0 0 0.5px, rgba(245, 245, 245, 0) 0 1px 4px 0, rgba(245, 245, 245, 0) 0 6px 12px 0; }
 /* While it is read a picture's shimmer lies on the card, under its mark and words, and nothing else of it changes as it goes. */
 .attach-file[data-read='reading'] .attach-file-box { background-image: linear-gradient(90deg, var(--wash-04) 25%, var(--wash-10) 50%, var(--wash-04) 75%); background-size: 200% 100%; animation: pic-waits 1400ms linear infinite; }

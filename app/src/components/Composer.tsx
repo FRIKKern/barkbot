@@ -1205,10 +1205,10 @@ export function Composer({placeholder, onSend, disabled, waits, wordsOnly, unkep
   // The words stand beside the buttons or over them, and the box moves to its new height; the picture viewer's is there at once.
   const outer = useRef<HTMLDivElement>(null)
   useBoxMoves(outer, box, !wordsOnly)
-  // Where the red line and "Removed" have no room for both, "Removed" is seen alone, then the red line.
+  // Where the red or the quiet line and "Removed" have no room for both, "Removed" is seen alone, then the other.
   useLayoutEffect(() => {
     const row = goneName.current?.closest<HTMLElement>('.composer-undo'), its = wrap.current
-    return removed && shown && row && its ? onlyRemoved(row, its) : undefined
+    return removed && (shown || quiet?.line) && row && its ? onlyRemoved(row, its) : undefined
   }, [removed, shown, quiet?.line])
   // When Shift+Command+V was pressed in Prompt (the paste it makes follows its keydown), else null.
   const plainPaste = useRef<number | null>(null)

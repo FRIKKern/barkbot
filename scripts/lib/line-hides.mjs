@@ -10,6 +10,8 @@
 //  6. The pointer stands still on a link, and a line comes over it and goes again: the arrow, then the hand, with no move.
 //  7. 300 high with Find open and a file waiting, "Removed" is seen alone, under Find's bar, and the red line when it has gone. A screen reader
 //     has the red line all the time. Controls: without Find, and 800 high, both are seen; with the red line there Undo would be over the bar.
+//     When "Removed" goes, the lines as high as before, the room at the conversation's end is what the red line alone needs (linesRoom.ts).
+//     The same with the quiet line: busy-keeps-words.mjs, 8.
 //  4. "Removed <a very long name>" is two rows at most, one in a low window, with Undo whole and pressable, at 390 and 320 in both themes.
 //     A name with no spaces begins beside "Removed" too. Of both a screen reader has the whole.
 //  5. A very long bot name in the empty box is one line at 390 and 320 in both themes. Control: the words are wider than their room.
@@ -154,7 +156,9 @@ export async function lineHides({ check, precondition, ev, open, base, until, wa
       const seen = !!red && css.clipPath === 'none' && red.getBoundingClientRect().height >= 27;
       // Where Undo's line would be with the red one seen too, as it was.
       const one = lines.hasAttribute('data-one'); lines.removeAttribute('data-one'); const both = box(undo); if (one) lines.setAttribute('data-one', '');
-      return { seen, heard: words && css.display !== 'none' && getComputedStyle(words).visibility === 'visible' && !words.closest('[aria-hidden=true]') ? words.textContent : null, red: box(red), undo: box(undo), both, bar: box(q('.find-bar')), composer: box(q('.composer-wrap .composer')), jump: !!q('.jump-dock') };
+      // The room after the last words, as it is and as the lines there now need it.
+      const talk = q('.transcript'), sum = [...lines.children].reduce((n, e) => n + e.scrollHeight, 0), room = { is: parseFloat(talk.style.getPropertyValue('--over')) || 0, needs: Math.max(0, Math.min(sum + 6, talk.clientHeight - 60) - 52) };
+      return { room, tall: lines.getBoundingClientRect().height, seen, heard: words && css.display !== 'none' && getComputedStyle(words).visibility === 'visible' && !words.closest('[aria-hidden=true]') ? words.textContent : null, red: box(red), undo: box(undo), both, bar: box(q('.find-bar')), composer: box(q('.composer-wrap .composer')), jump: !!q('.jump-dock') };
     });
     const modifiers = (await ev(() => /Mac|iPhone|iPad/.test(navigator.platform))) ? 4 : 2;
     for (const theme of ['dark', 'light']) {
@@ -178,6 +182,8 @@ export async function lineHides({ check, precondition, ev, open, base, until, wa
       precondition(`${theme}, 300 high with Find open and a file waiting: a red line and "Removed", and with both seen Undo's line would lie over Find's bar`, !!low.bar && !!low.undo && !!low.red && low.both.top < low.bar.bottom && !!again.undo && !after.undo, all);
       check(`${theme}: there "Removed" is seen alone, whole, under Find's bar and over the box`, !low.seen && low.undo?.top >= low.bar?.bottom && low.undo.high >= 27 && low.undo.bottom <= low.composer.top && !again.seen && again.undo?.top >= again.bar?.bottom, all);
       check(`${theme}: and the red line when "Removed" has gone, under the bar too`, after.seen && after.red.top >= after.bar?.bottom && after.red.bottom <= after.composer.top, all);
+      precondition(`${theme}: the lines there are as high when "Removed" has gone as before, and need less room at the conversation's end`, Math.abs(after.tall - again.tall) < 0.5 && after.room.needs < again.room.needs, all);
+      check(`${theme}: with "Removed" gone the last words stand no higher than the red line needs`, again.room.is === again.room.needs && after.room.is === after.room.needs, all);
       check(`${theme}: a screen reader has the same red line all the time`, !!low.heard?.includes('a.heic') && [noFind, high, again, after].every((p) => p.heard === low.heard), all);
       check(`control, ${theme}: with room for both, without Find or 800 high, both are seen, Undo's over the red one`, [noFind, high].every((p) => p.seen && !!p.undo && p.undo.bottom <= p.red.top + 0.5), all);
       await empty();
