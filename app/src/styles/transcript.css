@@ -176,6 +176,8 @@
 .turn-user .msg-action[data-act='reply']::before { transform: scaleX(-1); }
 /* A picture's own two: a pill 6 in and 13 down; the picture a touch brighter under the pointer (220 to 229). */
 .pic-actions { --ground: var(--bg-raised); --lit: var(--wash-06); position: absolute; z-index: 1; left: 6px; top: 13px; padding: 3px; border-radius: 9px; background: var(--bg-raised); box-shadow: inset 0 0 0 1px var(--wash-06), 0 1px 3px rgb(0 0 0 / 0.32); } /* its shade read from 1.11.1: a fifth darker just under it, gone 5 lower */
+/* The pill's layer counts within its picture only: else it is drawn over the lines over the message box (composer.css), which have none. */
+.picture-tiles .tile { isolation: isolate; }
 .picture-tiles .tile:hover .tile-open { filter: brightness(1.04); }
 /* Their menu (TileMenu.tsx Menu): the row a press opened it on is not lit until the pointer or a key is on it. */
 .msg-menu .menu-icon .icon { width: 18px; height: 18px; stroke-width: 1.1; }

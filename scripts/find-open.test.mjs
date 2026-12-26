@@ -289,7 +289,7 @@ test('… and with two to the other, once', async (t) => {
 // where the browser had it, and the page hears of that some frames later.
 const FIRST = 1100, SECOND = 1500, THIRD = 1550;
 async function jumped(t, { ahead, news = 2, frame = 16, atEnd = false, third = false }) {
-  const hooks = registerHooks({ resolve: (from, context, next) => (context.parentURL?.includes('/reveal.ts') ? next(asData('export const standOn = () => {}'), context) : next(from, context)) });
+  const hooks = registerHooks({ resolve: (from, context, next) => (context.parentURL?.includes('/reveal.ts') ? next(asData('export const HEAD = 60, FOOT = 4, footOf = (_, view) => view.bottom, standOn = () => {}'), context) : next(from, context)) });
   t.after(() => hooks.deregister());
   const reveal = await import(`${new URL('src/components/reveal.ts', app)}?${Math.random()}`);
   let known = 1000, there = 1000, wait = 0, jumping = false, now = performance.now(), queue = [];
@@ -327,7 +327,7 @@ test('… and still in sight where the jump was stopped: nothing moves', async (
   assert.deepEqual([p.inSight(), p.at(), p.made, p.told], [true, 1200, [1000], [false]]);
 });
 test('a match behind the Find bar is not in sight: it is brought out from under it, and the first message can always be', async () => {
-  const hooks = registerHooks({ resolve: (from, context, next) => (context.parentURL?.includes('/reveal.ts') ? next(asData('export const standOn = () => {}'), context) : next(from, context)) });
+  const hooks = registerHooks({ resolve: (from, context, next) => (context.parentURL?.includes('/reveal.ts') ? next(asData('export const HEAD = 60, FOOT = 4, footOf = (_, view) => view.bottom, standOn = () => {}'), context) : next(from, context)) });
   const { inSight } = await import(`${new URL('src/components/reveal.ts', app)}?${Math.random()}`); hooks.deregister();
   const css = (name) => readFileSync(new URL(`src/styles/${name}`, app), 'utf8'), bar = /^\.find-bar \{.*$/m.exec(css('convo.css'))[0], foot = [/top: (\d+)px/, /height: (\d+)px/].reduce((sum, x) => sum + +x.exec(bar)[1], 0);
   assert.equal(foot, 96);
