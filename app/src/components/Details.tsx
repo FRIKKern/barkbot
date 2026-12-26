@@ -247,6 +247,7 @@ export function Details({scene, page, name, between, onRename, onClose, covered,
     else if (away.current) b.scrollTop = own.current
     away.current = !!between
     if (!between) {
+      own.current = b.scrollTop // after a reload it is scrolled before anyone listens
       const scrolled = () => void (own.current = b.scrollTop)
       b.addEventListener('scroll', scrolled)
       return () => b.removeEventListener('scroll', scrolled)
