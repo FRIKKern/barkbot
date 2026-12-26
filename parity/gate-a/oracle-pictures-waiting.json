@@ -220,7 +220,7 @@
    "why": "extra: the oracle draws no box here"
   },
   {
-   "key": "box:extra › alert@254,574,300,28",
+   "key": "box:extra › div@254,574,300,28",
    "pass": false,
    "why": "extra: the oracle draws no box here"
   },

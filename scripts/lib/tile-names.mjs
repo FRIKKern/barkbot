@@ -11,7 +11,7 @@ const PNG = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwA
 const NAMES = ['red.png', 'green.png', 'blue.png'];
 const LABEL = 'Open image full screen';
 const TILES = '.turn-attached .picture-tiles .tile-open';
-const WAITING = '.convo > .composer-wrap .attach-pic-open';
+const WAITING = '.convo > .composer-wrap .attach-pic:not([data-read=reading]) .attach-pic-open';
 
 export async function tileNames({ check, precondition, ev, open, base, until, stub, session, page }) {
   // The accessible name and description the browser gives each element matching `sel`, in order.

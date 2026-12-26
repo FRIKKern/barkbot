@@ -26,7 +26,7 @@ export function hands({ ev, open, reload, base, until, wait, page, stub }) {
     bot: new URLSearchParams(location.search).get('bot'),
     header: document.querySelector('.convo-head [role=heading]')?.textContent.trim() ?? null,
     prompt: document.querySelector('.prompt')?.innerText.trim() ?? null,
-    chips: [...document.querySelectorAll('.composer-attachments [role=listitem]')].map((x) => x.getAttribute('aria-label')),
+    chips: [...document.querySelectorAll('.composer-attachments [role=listitem]:not([data-read=reading])')].map((x) => x.getAttribute('aria-label')),
     said: document.querySelector('.transcript')?.textContent ?? '',
     line: document.querySelector('.composer-refused')?.textContent ?? null, over: document.querySelector('.chat-error')?.textContent ?? null, srcs: [...document.querySelectorAll('.composer-attachments img')].map((x) => x.src),
     drafts: [...document.querySelectorAll('.rail-main .rail-tile, .rail-list .rail-tile')].filter((t) => /Draft/.test(t.getAttribute('aria-label') + t.textContent)).map((t) => t.getAttribute('aria-label').split(', ')[0]),

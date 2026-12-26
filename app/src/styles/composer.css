@@ -23,12 +23,23 @@
 /* Scrolled up, Jump to latest (32 round, 8 above the box: transcript.css) takes that spot: they sit 8 above it. */
 .jump-dock + .composer-wrap > .composer-lines { --up: 48px; }
 .composer-refused { display: flex; }
+/* On a ground of its own over the conversation, as the quiet line below: a message behind it is not read through it. The 10 at each
+   side are drawn outside it, so the line is as wide, and breaks, as before. */
+.convo > .composer-wrap .composer-refused { border-radius: 9px; background: var(--bg); --ground: var(--bg); box-shadow: -10px 0 var(--bg), 10px 0 var(--bg); }
+/* On a phone the messages go out past the line's ends, and a short line leaves them bare on both sides. There the ground is as wide as
+   the line may be, however short its words, and 21 more at each side: its round corners then stand outside the messages (16 from the
+   window's edge). It is the page's own colour, so where no message is behind it nothing shows. The words stand and break as before. */
+@media (max-width: 599.98px) {
+  .convo > .composer-wrap .composer-refused { align-self: stretch; justify-content: center; box-shadow: -21px 0 var(--bg), 21px 0 var(--bg); }
+}
 /* Why Enter sent nothing while the bot works: no fault, so in the page's own quiet ink. On a ground of its own: what the bot
    is doing is drawn just there. It always stands there, empty, and takes no room then. */
 .composer-quiet:not(:empty) { padding: 5px 10px; border-radius: 9px; background: var(--bg); --ground: var(--bg); font-size: 13px; line-height: 18px; text-align: center; color: var(--ink-66); }
 .composer-quiet:empty { min-height: 0; animation: none; /* nothing to scroll, and an animation of scroll() never ends */ }
 .composer-undo { flex-shrink: 0; margin: 0 -5px; padding: 5px; /* room for its button's ring */ font-size: 13px; line-height: 18px; color: var(--ink-66); }
-.composer-undo button { pointer-events: auto; font: inherit; color: var(--ink); background: none; border: 0; padding: 0 4px; text-decoration: underline; cursor: pointer; }
+.composer-undo button { pointer-events: auto; font: inherit; color: var(--ink); background: none; border: 0; padding: 0 4px; text-decoration: underline; cursor: pointer; position: relative; }
+/* A press of 28 round the 18 of the word, in the room the line has for its ring. */
+.composer-undo button::after { content: ''; position: absolute; inset: -5px 0; }
 /* A long draft grows the box with its words (one line keeps it 44: 8, the border counted, 28 and 8) up to
    about 40% of the window; past that Prompt scrolls, the caret kept in view. */
 /* One row: the + (28), the words, the mic, the voice button, 8 apart and 8 in from the box's own edge, its border
@@ -46,6 +57,14 @@
 .composer.waiting { height: auto; border-radius: 18px; padding: calc(8.5px - var(--edge)) calc(8px - var(--edge)); row-gap: 6px; grid-template-areas: 'list list list list' 'prompt prompt prompt prompt' 'act . mic send'; }
 .composer.waiting .prompt { margin: 0 4px; }
 .composer.waiting .round { margin-top: 3px; }
+/* Words that do not fit beside the buttons on one line stand over them, across the box (components/boxWords.ts). Recorded: 76 high with
+   one long line (1.0.3), 96 with two (1.2.3), and with a file waiting words 9 over buttons that stand 8.5 over the foot. So 10.5 is left over
+   the words. The corners, 18, and the words 12 in are as with a file; how high it may grow is not recorded: as before, 40% of the window. */
+.composer[data-over]:not(.waiting) { border-radius: 18px; padding: calc(10.5px - var(--edge)) calc(8px - var(--edge)) calc(8.5px - var(--edge)); row-gap: 9px; grid-template-areas: 'prompt prompt prompt prompt' 'act . mic send'; }
+.composer[data-over]:not(.waiting) .prompt { margin: 0 4px; max-height: max(40vh - 56px, 2 * (var(--text) + 5px)); }
+/* However high the box, its buttons stand at its foot, 8 from the edge, as recorded on 1.0.3: in a box of 76 the send arrow's
+   middle is 22.5 over the foot (traces/2026-11-14-ask-leave.json, 721.5 of 744), as with a file waiting there and on 1.2.3. */
+.composer > .round { align-self: end; }
 .prompt p { margin: 0; }
 /* More than fit one row (a third file) wrap to a second row inside the box, never out of sight past its edge. */
 /* 4 in and 4 out again: it cuts what it holds, and the keyboard's ring needs the room. */
@@ -57,18 +76,31 @@
 .attach-pic-open img { display: block; width: 100%; height: 100%; object-fit: cover; }
 .attach-pic-remove { position: absolute; top: 2px; right: 2px; width: 20px; height: 20px; display: grid; place-items: center; border-radius: 9999px; background-color: var(--ink); color: var(--bg); opacity: 0; }
 .attach-pic:hover .attach-pic-remove, .attach-pic-remove:focus-visible { opacity: 1; }
-/* A touch screen has no pointer to rest on a picture, so its remove button always shows there, and its
-   press takes 28 round (2 past the picture's corner), not the 20 drawn: WCAG 2.5.8. */
-@media (hover: none) {
-  .attach-pic-remove { opacity: 1; }
-  .attach-pic-remove::after { content: ''; position: absolute; inset: -4px; border-radius: 9999px; }
-}
+/* A picture just added stands there at once and shimmers till it is read, then fades in (1.2.3, traces/2026-11-19-pictures-waiting.json:
+   1.4 s, ease-in-out, from 200% to -200%; 180 ms ease). Its colours were not recorded: ours. */
+.attach-pic[data-read='reading'] .attach-pic-open { position: relative; }
+.attach-pic[data-read='reading'] .attach-pic-open::before { content: ''; display: block; height: 100%; background: linear-gradient(90deg, var(--wash-04) 25%, var(--wash-10) 50%, var(--wash-04) 75%) 0 0 / 200% 100%; animation: pic-waits 1400ms linear infinite; }
+.attach-pic[data-read='reading'] img { position: absolute; inset: 0; opacity: 0; }
+.attach-pic[data-read='read'] img { animation: pic-in 180ms ease; }
+@keyframes pic-waits { from { background-position: 200% 0; animation-timing-function: ease-in-out; } to { background-position: -200% 0; } }
+@keyframes pic-in { from { opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .attach-pic[data-read='reading'] .attach-pic-open::before, .attach-pic[data-read='read'] img { animation: none; } }
+/* Its press takes 28 round (2 past the picture's corner, the next picture 8 away), not the 20 drawn: WCAG 2.5.8. */
+.attach-pic-remove::after { content: ''; position: absolute; inset: -4px; border-radius: 9999px; }
+/* A touch screen has no pointer to rest on a picture, so its remove button always shows there. */
+@media (hover: none) { .attach-pic-remove { opacity: 1; } }
 .attach-x-mark { width: 16px; height: 16px; display: grid; place-items: center; }
 .attach-x-mark .icon { width: 12px; height: 12px; }
 /* A file: half the row, 56 tall on rgb 37, radius 10, the sent card's ring; 8 in, the page mark,
    8, the name and size, 8, a 32 round remove in a 36 slot, 8 (oracle-file-waiting 161-180). */
 .attach-file { flex: none; width: calc((100% - 8px) / 2); }
+/* In a narrow window half the row is too little for a name, where the capture (1040 wide) has 80 to spare: there the card grows with its
+   name, up to the whole row, before the name is shortened. */
+@media (max-width: 791.98px) { .attach-file { width: fit-content; min-width: calc((100% - 8px) / 2); max-width: 100%; } }
 .attach-file-box { --ground: rgb(37 37 37); height: 56px; padding: 0 8px; display: flex; align-items: center; gap: 8px; border-radius: 10px; background-color: rgb(37, 37, 37); box-shadow: rgba(245, 245, 245, 0.12) 0 0 0 0.5px, rgba(245, 245, 245, 0) 0 1px 4px 0, rgba(245, 245, 245, 0) 0 6px 12px 0; }
+/* While it is read a picture's shimmer lies on the card, under its mark and words, and nothing else of it changes as it goes. */
+.attach-file[data-read='reading'] .attach-file-box { background-image: linear-gradient(90deg, var(--wash-04) 25%, var(--wash-10) 50%, var(--wash-04) 75%); background-size: 200% 100%; animation: pic-waits 1400ms linear infinite; }
+@media (prefers-reduced-motion: reduce) { .attach-file[data-read='reading'] .attach-file-box { animation: none; } }
 /* The file's mark and name are the button that opens it; it keeps the card's look, a ring on focus only. */
 .attach-file-open { flex: 1; min-width: 0; height: 40px; display: flex; align-items: center; gap: 8px; text-align: start; border-radius: 8px; }
 .attach-file-open:focus-visible { outline: 2px solid var(--ink-66); outline-offset: 2px; }
@@ -93,8 +125,8 @@
 .prompt { flex: 1; min-width: 0; max-height: calc(40vh - 16px); overflow-y: auto; overscroll-behavior: contain; outline: none; font-size: calc(var(--text) - 1px); line-height: calc(var(--text) + 5px); letter-spacing: 0.14px; margin-left: 0; }
 /* The placeholder says whom you write to, or that a question can be answered here: words, so 4.5:1 on
    the box (the oracle's 40% ink reads 3.6:1 dark, 2.6:1 light). 54% reads 5.3:1 on rgb 31; Light's
-   own match is in light.css. Parity check: WCAG 1.4.3. */
-.prompt:empty::before { content: attr(data-placeholder); color: var(--ink-54); pointer-events: none; }
+   own match is in light.css. Parity check: WCAG 1.4.3. A bot's name too long for the room ends in three dots: one line, always. */
+.prompt:empty::before { content: attr(data-placeholder); display: block; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; color: var(--ink-54); pointer-events: none; }
 
 
 /* Hover (oracle-hover-composer-actions, -start-voice-input, -start-voice-chat). */

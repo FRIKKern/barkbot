@@ -6,7 +6,7 @@ export async function sourceFiles({ check, precondition, ev, open, base, until, 
   stub.rows = [];
   await open(`${base}/`);
   await until(() => ev(() => !!document.querySelector('.composer-wrap input[type=file]')), 15000, 'the composer').catch(() => {});
-  const empty = await ev(() => document.querySelectorAll('.composer-attachments [role=listitem]').length === 0);
+  const empty = await ev(() => document.querySelectorAll('.composer-attachments [role=listitem]:not([data-read=reading])').length === 0);
   precondition('the composer has its file chooser and nothing waits in it', empty, { empty });
   if (!empty) return;
   // Set on the chooser as a pick sets it: the files land in input.files and a change event fires.
@@ -18,7 +18,7 @@ export async function sourceFiles({ check, precondition, ev, open, base, until, 
     input.dispatchEvent(new Event('change', { bubbles: true }));
   }, [name, type, text]);
   const seen = () => ev(() => ({
-    waiting: [...document.querySelectorAll('.composer-attachments [role=listitem]')].map((x) => x.getAttribute('aria-label') ?? ''),
+    waiting: [...document.querySelectorAll('.composer-attachments [role=listitem]:not([data-read=reading])')].map((x) => x.getAttribute('aria-label') ?? ''),
     line: document.querySelector('.composer-wrap .composer-refused')?.textContent ?? null,
     accept: document.querySelector('.composer-wrap input[type=file]')?.getAttribute('accept') ?? '',
   }));

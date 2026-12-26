@@ -34,14 +34,15 @@ export type Desc = {lines: 2; len?: number} | {width: number}
 
 // A gate scene (no live page under it): a wrapped description its capture shows is placeholder words
 // of the captured length, marked so Gate A judges it as the oracle's redacted text, a text box by
-// its place (the Weekly usage rule, task-f19cd92181342b3b). The live page keeps the bars: it has no
-// copy to show.
+// its place (the Weekly usage rule, task-f19cd92181342b3b). The live page draws no stand-in: it has
+// one short line of our own (`says`), or nothing.
 export const SceneText = createContext(false)
 
-export function Description({desc}: {desc: Desc}) {
+export function Description({desc, says}: {desc: Desc; says?: string}) {
   const two = 'lines' in desc
   const scene = useContext(SceneText)
-  if (two && scene && desc.len)
+  if (!scene) return says ? <span className="set-desc">{says}</span> : null
+  if (two && desc.len)
     return (
       <span className="set-desc two" data-barkbot-placeholder="">
         {filler(desc.len)}
@@ -79,13 +80,14 @@ export function Label({text, nested, children}: {text: string; nested?: boolean;
   )
 }
 
-// A row with a label (and its info mark), a description under it and an optional control at its right.
-export function DescRow({label, desc, nested, children}: {label: string; desc: Desc; nested?: boolean; children?: ReactNode}) {
+// A row with a label (and its info mark), a description under it and an optional control at its right. `stack`: a list or
+// button too wide to stand beside the words on a phone goes under them there, as in SettingRow.
+export function DescRow({label, desc, says, nested, stack, children}: {label: string; desc: Desc; says?: string; nested?: boolean; stack?: boolean; children?: ReactNode}) {
   return (
-    <div className={`set-drow${'lines' in desc ? ' fill' : ''}`}>
+    <div className={`set-drow${'lines' in desc ? ' fill' : ''}${stack ? ' stack' : ''}`}>
       <div>
         <Label text={label} nested={nested} />
-        <Description desc={desc} />
+        <Description desc={desc} says={says} />
       </div>
       {children && <div>{children}</div>}
     </div>
@@ -93,25 +95,26 @@ export function DescRow({label, desc, nested, children}: {label: string; desc: D
 }
 
 // 1.2.3's plain row: 56 tall, the label with no info mark over a one-line description
-// (General's Send with ⌘↵, Permissions' App permissions).
-export function PlainRow({label, width, children}: {label: string; width: number; children: ReactNode}) {
+// (General's Send with ⌘↵, Permissions' App permissions). `stack`: as in DescRow.
+export function PlainRow({label, width, says, stack, children}: {label: string; width: number; says?: string; stack?: boolean; children: ReactNode}) {
   return (
-    <div className="set-prow">
+    <div className={`set-prow${stack ? ' stack' : ''}`}>
       <div>
         <div className="set-plabel">
           <span style={fit(SETTINGS, label)}>{label}</span>
         </div>
-        <Description desc={{width}} />
+        <Description desc={{width}} says={says} />
       </div>
       <div>{children}</div>
     </div>
   )
 }
 
-// General's rows: a label with its info mark, the control at the right.
-export function SettingRow({label, short, children}: {label: string; short?: boolean; children: ReactNode}) {
+// General's rows: a label with its info mark, the control at the right. `stack`: a control too wide to
+// stand beside its label on a phone goes under it there.
+export function SettingRow({label, short, stack, children}: {label: string; short?: boolean; stack?: boolean; children: ReactNode}) {
   return (
-    <div className={`set-row${short ? ' short' : ''}`}>
+    <div className={`set-row${short ? ' short' : ''}${stack ? ' stack' : ''}`}>
       <div>
         <Label text={label} />
       </div>

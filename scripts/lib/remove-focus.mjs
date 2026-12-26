@@ -21,7 +21,7 @@ export async function removeFocus({ check, precondition, ev, open, base, until, 
     const w = document.querySelector('.convo > .composer-wrap');
     const a = document.activeElement;
     return {
-      waiting: [...w.querySelectorAll('.attach-file, .attach-pic')].map((x) => x.getAttribute('aria-label')),
+      waiting: [...w.querySelectorAll('.attach-file:not([data-read=reading]), .attach-pic:not([data-read=reading])')].map((x) => x.getAttribute('aria-label')),
       focus: a?.matches('.attach-file-remove, .attach-pic-remove') ? a.getAttribute('aria-label') : a?.matches('.prompt') && w.contains(a) ? 'Prompt' : a?.tagName ?? null,
     };
   });

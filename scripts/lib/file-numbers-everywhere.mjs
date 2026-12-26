@@ -38,7 +38,7 @@ export async function fileNumbersEverywhere({ check, precondition, ev, open, bas
     input.files = dt.files;
     input.dispatchEvent(new Event('change', { bubbles: true }));
   }, n);
-  const waiting = () => ev(() => [...document.querySelectorAll('.composer-attachments .attach-file')].map((x) => ({
+  const waiting = () => ev(() => [...document.querySelectorAll('.composer-attachments .attach-file:not([data-read=reading])')].map((x) => ({
     item: x.getAttribute('aria-label'),
     open: x.querySelector('.attach-file-open')?.getAttribute('aria-label') ?? null,
     shown: x.querySelector('.file-name')?.textContent.replace(/ /g, ' ').trim() ?? null,

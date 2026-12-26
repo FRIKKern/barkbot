@@ -24,10 +24,18 @@ function rowsOf(row: HTMLElement): HTMLElement[] {
 const HEAD = 60
 /** Room for the ring and the edge under it. */
 const FOOT = 4
+/** One row of a message, about: with less than this over the lines there is nowhere above them to bring a message to. */
+const ROW = 40
+/** Where the conversation's clear sight ends below: at the lines over the message box (composer.css .composer-lines) while any lie
+ *  there, else at the box. */
+function footOf(box: HTMLElement, view: DOMRect) {
+  const lines = box.closest('.convo')?.querySelector(':scope > .composer-wrap > .composer-lines')?.getBoundingClientRect()
+  return lines && lines.height > 0 && lines.top - FOOT - (view.top + HEAD) >= ROW ? Math.min(view.bottom, lines.top) : view.bottom
+}
 /** Bring the whole message into sight, its words too, by the shortest way; nothing moves when all of it is there. One
  *  taller than the room shows the row that wears the ring, the last (transcript.css). */
 export function bringIn(box: HTMLElement, row: HTMLElement) {
-  const view = box.getBoundingClientRect(), from = view.top + HEAD, to = view.bottom - FOOT
+  const view = box.getBoundingClientRect(), from = view.top + HEAD, to = footOf(box, view) - FOOT
   const at = rowsOf(row).map((r) => r.getBoundingClientRect())
   const whole = {top: at[0].top, bottom: at[at.length - 1].bottom}
   const {top, bottom} = whole.bottom - whole.top <= to - from ? whole : at[at.length - 1]

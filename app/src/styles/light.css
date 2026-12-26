@@ -83,6 +83,8 @@
 /* An off switch's track: 12% read 1.3:1 on the list, so the switch was a lone knob; 46% reads 3:1 and the
    white knob 3.4:1 on it. WCAG 1.4.11. */
 :root[data-theme='light'] .set-switch[aria-checked='false'] { background: rgb(17 17 17 / 0.46); }
+/* The dot of a computer that is not online: light ink read 1.0:1 on the card. Online now keeps its green. */
+:root[data-theme='light'] .set-dot:not(.on) { background: rgb(17 17 17 / 0.5); }
 
 /* Words and marks on a fill of their own (WCAG 1.4.3, 1.4.11). settings.css and views.css write the
    words on the ink fill as rgb(18 18 18): on Light's dark ink that read 1.0:1, so they turn white

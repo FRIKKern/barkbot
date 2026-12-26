@@ -13,7 +13,7 @@ const LOG = '[role=log][aria-label="Conversation transcript"]';
 
 export async function settingsOpens({ check, precondition, ev, open, base, until, key, wait, page }) {
   const look = () => ev(() => {
-    const d = document.querySelector('.overlay [role=dialog][aria-label="Grok Bot settings"]');
+    const d = document.querySelector('.overlay [role=dialog][aria-label="BarkBot settings"]');
     const f = document.activeElement;
     return {
       open: !!d,

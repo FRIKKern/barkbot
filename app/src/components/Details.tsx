@@ -21,6 +21,7 @@ import {dayWord} from '../chat/when'
 import {colourFill, matchWords} from './overlays/data'
 import {OpenViewer} from './Viewer'
 import {onReveal, reveal} from './reveal'
+import {FIND_EVENT} from './toFind'
 import {Icon} from './Composer'
 import {Face, Row, Section, VoicePick, blankName, fit} from './parts'
 import {Tooltip, useHover} from './tips'
@@ -51,7 +52,7 @@ export function Details({scene, name, between, onRename, onClose, covered, onGea
   const view = useContext(OpenViewer)
   const [tab, setTab] = useState(scene.tab ?? 'activity')
   const library = tab === 'library'
-  const avatar = useHover({focus: true})
+  const avatar = useHover({focus: true, touch: false})
   // The Library tab reads "Library 7" (none when empty), and a dot marks pictures and files that
   // came while another tab was on show; the Library tab on show counts them seen.
   const count = libraryCount(bubbles)
@@ -244,6 +245,19 @@ export function Details({scene, name, between, onRename, onClose, covered, onGea
             ground, the hairline, the 90% glyph) and lays the button over it, clear, in white ink (209).
             Pressed, the field takes its place (760,13 194x34 in a 320 panel; ours starts at 776) and Close search sits at
             its right end (954,18 24x24). The field's look is not captured. */}
+        {/* A phone's way to Find in the conversation (phone.css: drawn there alone). The sheet goes first, so Find is seen. */}
+        {!library && (
+          <button
+            className="close convo-find"
+            aria-label="Find in conversation"
+            onClick={() => {
+              onClose?.()
+              window.dispatchEvent(new Event(FIND_EVENT))
+            }}
+          >
+            <Icon d="M7 2.5a4.5 4.5 0 1 1 0 9a4.5 4.5 0 1 1 0-9M10.5 10.5l3 3" />
+          </button>
+        )}
         {library && !searching && (
           <div className="close lib-search">
             <Icon d="M7 2.5a4.5 4.5 0 1 1 0 9a4.5 4.5 0 1 1 0-9M10.5 10.5l3 3" />

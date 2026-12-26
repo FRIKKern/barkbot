@@ -2707,7 +2707,7 @@ else {
   const { nodeId } = await page.send('DOM.querySelector', { nodeId: root.nodeId, selector: '.composer-wrap input[type=file]' });
   precondition('the composer has a file chooser, and nothing has been stored or sent', !!nodeId && stub.uploads.length === 0 && stub.sent.length === 0, { nodeId, uploads: stub.uploads, sent: stub.sent });
   await page.send('DOM.setFileInputFiles', { nodeId, files: [pngPath] });
-  const waiting = () => ev(() => ({ chips: [...document.querySelectorAll('.composer-attachments [role=listitem]')].map((x) => x.getAttribute('aria-label')), send: document.querySelector('.composer .round.voice')?.getAttribute('aria-label') }));
+  const waiting = () => ev(() => ({ chips: [...document.querySelectorAll('.composer-attachments [role=listitem]:not([data-read=reading])')].map((x) => x.getAttribute('aria-label')), send: document.querySelector('.composer .round.voice')?.getAttribute('aria-label') }));
   await until(async () => (await waiting()).chips.length === 1, 5000, 'the chip').catch(() => {});
   let w = await waiting();
   check('a picked picture waits as a thumbnail in the box, the round button says Send message, and nothing is stored or sent yet', w.chips.length === 1 && /behaviour-picture/.test(w.chips[0]) && w.send === 'Send message' && stub.uploads.length === 0 && stub.sent.length === 0, { w, uploads: stub.uploads.length, sent: stub.sent.length });
@@ -2749,7 +2749,7 @@ else {
   const zipPath = path('.cache', `bundle-${CHROME_PORT}.zip`); writeFileSync(zipPath, Buffer.from('504b0304140000000000', 'hex'));
   const binPath = path('.cache', `blob-${CHROME_PORT}`); /* no extension: the browser gives it no type, so Barkpark judges it */ writeFileSync(binPath, Buffer.from([0, 1, 2, 3, 0xff, 0]));
   const pick = async (file) => { const { root: r } = await page.send('DOM.getDocument'); const { nodeId: n } = await page.send('DOM.querySelector', { nodeId: r.nodeId, selector: '.composer-wrap input[type=file]' }); await page.send('DOM.setFileInputFiles', { nodeId: n, files: [file] }); };
-  const box = () => ev(() => ({ chips: [...document.querySelectorAll('.composer-attachments [role=listitem]')].map((x) => x.getAttribute('aria-label')), size: document.querySelector('.composer-attachments .file-size')?.textContent ?? null, words: document.querySelector('.prompt')?.innerText.trim() ?? '', line: document.querySelector('.composer-refused')?.textContent ?? null, cards: [...document.querySelectorAll('.turn-attached .file-card')].map((x) => [x.getAttribute('aria-label'), x.querySelector('.file-size')?.textContent]), bubbles: document.querySelectorAll('.bubble-user').length }));
+  const box = () => ev(() => ({ chips: [...document.querySelectorAll('.composer-attachments [role=listitem]:not([data-read=reading])')].map((x) => x.getAttribute('aria-label')), size: document.querySelector('.composer-attachments .file-size')?.textContent ?? null, words: document.querySelector('.prompt')?.innerText.trim() ?? '', line: document.querySelector('.composer-refused')?.textContent ?? null, cards: [...document.querySelectorAll('.turn-attached .file-card')].map((x) => [x.getAttribute('aria-label'), x.querySelector('.file-size')?.textContent]), bubbles: document.querySelectorAll('.bubble-user').length }));
   const type = async (text) => { await ev(() => document.querySelector('.prompt').focus()); await page.send('Input.insertText', { text }); };
   const sent0 = stub.sent.length; const up0 = stub.uploads.length;
   await pick(zipPath);
@@ -4100,7 +4100,7 @@ else {
     {
       const picA = path('.cache', `unsent-a-${CHROME_PORT}.png`), picB = path('.cache', `unsent-b-${CHROME_PORT}.png`); writeFileSync(picA, PNG); writeFileSync(picB, PNG);
       const pickPic = async (file) => { await page.send('DOM.enable'); const { root: r } = await page.send('DOM.getDocument'); const { nodeId: n } = await page.send('DOM.querySelector', { nodeId: r.nodeId, selector: '.composer-wrap input[type=file]' }); await page.send('DOM.setFileInputFiles', { nodeId: n, files: [file] }); };
-      const chips = () => ev(() => [...document.querySelectorAll('.composer-attachments [role=listitem]')].map((x) => x.getAttribute('aria-label')));
+      const chips = () => ev(() => [...document.querySelectorAll('.composer-attachments [role=listitem]:not([data-read=reading])')].map((x) => x.getAttribute('aria-label')));
       stub.hosts = host(true); stub.sessions = [session(SQ)]; freshStore(); stub.opened = [];
       await open(`${base}/`); await until(() => stub.opened.includes(SQ), 15000, "the Main Bot's conversation to open").catch(() => {}); await wait(800);
       await clearPrompt();
@@ -4174,7 +4174,7 @@ else {
     // Its own file: the picture rules above remove theirs (pngPath) when they are done.
     const keyPic = path('.cache', `key-picture-${CHROME_PORT}.png`); writeFileSync(keyPic, PNG);
     await page.send('DOM.setFileInputFiles', { nodeId, files: [keyPic] });
-    const chipCount = () => ev(() => document.querySelectorAll('.composer-attachments [role=listitem]').length);
+    const chipCount = () => ev(() => document.querySelectorAll('.composer-attachments [role=listitem]:not([data-read=reading])').length);
     // The chip shows once the picture is read; Enter before that sends the words alone.
     await until(async () => (await chipCount()) === 1, 10000, 'the picture chip').catch(() => {});
     const chipsBefore = await chipCount();
@@ -4432,7 +4432,7 @@ else {
     const SR = '00000000-0000-4000-8000-0000000003a1';
     stub.hosts = host(true); stub.fleet = null; stub.rows = []; freshStore(); stub.sessions = [session(SR)]; stub.failShow.clear(); stub.opened = [];
     await open(`${base}/`); await until(() => stub.opened.includes(SR), 15000, 'the conversation to open').catch(() => {}); await wait(800); await clearPrompt();
-    const chipNames = () => ev(() => [...document.querySelectorAll('.composer-attachments [role=listitem]')].map((x) => x.getAttribute('aria-label')));
+    const chipNames = () => ev(() => [...document.querySelectorAll('.composer-attachments [role=listitem]:not([data-read=reading])')].map((x) => x.getAttribute('aria-label')));
     const pickFile = async (file) => { const { root } = await page.send('DOM.getDocument'); const { nodeId } = await page.send('DOM.querySelector', { nodeId: root.nodeId, selector: '.composer-wrap input[type=file]' }); await page.send('DOM.setFileInputFiles', { nodeId, files: [file] }); };
     // Two pictures, different bytes (so different stored ids). The browser reads "slow-…" 1.5 s late.
     const fastPic = path('.cache', `fast-${CHROME_PORT}.png`), slowPic = path('.cache', `slow-${CHROME_PORT}.png`);
@@ -4478,7 +4478,7 @@ else {
     const SB = '00000000-0000-4000-8000-0000000003b1';
     stub.hosts = host(true); stub.fleet = null; stub.rows = []; freshStore(); stub.sessions = [session(SB)]; stub.failShow.clear(); stub.opened = [];
     await open(`${base}/`); await until(() => stub.opened.includes(SB), 15000, 'the conversation to open').catch(() => {}); await wait(800); await clearPrompt();
-    const chipNames = () => ev(() => [...document.querySelectorAll('.composer-attachments [role=listitem]')].map((x) => x.getAttribute('aria-label')));
+    const chipNames = () => ev(() => [...document.querySelectorAll('.composer-attachments [role=listitem]:not([data-read=reading])')].map((x) => x.getAttribute('aria-label')));
     // The browser fails to read any file named "broken-…", as it does for a file gone from disk.
     await ev(() => {
       window.__unhandled = 0;
@@ -4520,7 +4520,7 @@ else {
   if (want('inline:a-file-refused-after-a-send-had-no-answer')) {
   console.log('Behaviour · a file refused after a send had no answer (the live page, against the stand-in Barkpark)');
     const SN = '00000000-0000-4000-8000-0000000003d1';
-    const chipNames = () => ev(() => [...document.querySelectorAll('.composer-attachments [role=listitem]')].map((x) => x.getAttribute('aria-label')));
+    const chipNames = () => ev(() => [...document.querySelectorAll('.composer-attachments [role=listitem]:not([data-read=reading])')].map((x) => x.getAttribute('aria-label')));
     const pick = async (files) => { const { root } = await page.send('DOM.getDocument'); const { nodeId } = await page.send('DOM.querySelector', { nodeId: root.nodeId, selector: '.composer-wrap input[type=file]' }); await page.send('DOM.setFileInputFiles', { nodeId, files }); };
     const SAFE = /may have been sent, but sending it again is safe/;
     // Sent, its answer lost after Barkpark took it: the words (and pictures) come back with the safe line.
@@ -4618,7 +4618,7 @@ else {
     const SF = '00000000-0000-4000-8000-0000000003c1';
     stub.hosts = host(true); stub.fleet = null; stub.rows = []; freshStore(); stub.sessions = [session(SF)]; stub.failShow.clear(); stub.opened = [];
     await open(`${base}/`); await until(() => stub.opened.includes(SF), 15000, 'the conversation to open').catch(() => {}); await wait(800); await clearPrompt();
-    const chipNames = () => ev(() => [...document.querySelectorAll('.composer-attachments [role=listitem]')].map((x) => x.getAttribute('aria-label')));
+    const chipNames = () => ev(() => [...document.querySelectorAll('.composer-attachments [role=listitem]:not([data-read=reading])')].map((x) => x.getAttribute('aria-label')));
     const pick = async (files) => { const { root } = await page.send('DOM.getDocument'); const { nodeId } = await page.send('DOM.querySelector', { nodeId: root.nodeId, selector: '.composer-wrap input[type=file]' }); await page.send('DOM.setFileInputFiles', { nodeId, files }); };
     const make = (tag) => [0, 1, 2, 3].map((i) => { const f = path('.cache', `${tag}-${i}-${CHROME_PORT}.png`); writeFileSync(f, Buffer.concat([PNG, Buffer.from(`${tag}${i}`)])); return f; });
     const first = make('first'), more = make('more');

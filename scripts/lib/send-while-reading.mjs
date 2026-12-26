@@ -12,7 +12,7 @@ export async function sendWhileReading({ check, precondition, ev, open, base, un
   await wait(500);
   const seen = () => ev(() => ({
     words: document.querySelector('.convo > .composer-wrap .prompt')?.innerText.trim() ?? null,
-    waiting: document.querySelectorAll('.convo > .composer-wrap .attach-pic, .convo > .composer-wrap .attach-file').length,
+    waiting: document.querySelectorAll('.convo > .composer-wrap .attach-pic:not([data-read=reading]), .convo > .composer-wrap .attach-file:not([data-read=reading])').length,
     busy: document.querySelector('.convo > .composer-wrap .round-send')?.getAttribute('aria-busy') ?? null,
   }));
   const start = await seen();

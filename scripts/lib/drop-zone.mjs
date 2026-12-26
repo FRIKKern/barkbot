@@ -6,7 +6,7 @@ export async function dropZone({ check, precondition, ev, open, base, until, stu
   stub.rows = [];
   await open(`${base}/`);
   await until(() => ev(() => !!document.querySelector('.convo > .composer-wrap .composer') && !!document.querySelector('.convo [role=log]')), 15000, 'the composer and transcript').catch(() => {});
-  const ready = await ev(() => !!document.querySelector('.convo [role=log]') && document.querySelectorAll('.convo > .composer-wrap .attach-pic, .convo > .composer-wrap .attach-file').length === 0 && !document.querySelector('.drop-zone'));
+  const ready = await ev(() => !!document.querySelector('.convo [role=log]') && document.querySelectorAll('.convo > .composer-wrap .attach-pic:not([data-read=reading]), .convo > .composer-wrap .attach-file:not([data-read=reading])').length === 0 && !document.querySelector('.drop-zone'));
   precondition('the conversation shows its transcript, nothing waits in the composer and no drop outline shows', ready, { ready });
   if (!ready) return;
   const drag = (type, withFile) => ev(([t, f]) => {

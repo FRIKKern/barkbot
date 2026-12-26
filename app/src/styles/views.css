@@ -5,7 +5,7 @@
 .ph { display: inline-block; vertical-align: middle; border-radius: 4px; background: var(--wash-08); }
 
 /* ── Shared: 900 x 666 centred, 1 pt border, over the scrim (overlays.css); a smaller window keeps it 16 pt in, its page scrolling ── */
-.view { position: fixed; z-index: 31; left: 50%; top: 50%; transform: translate(-50%, -50%); width: 900px; height: 666px; max-width: calc(100vw - 32px); max-height: calc(100vh - 32px); border: 1px solid var(--wash-10); border-radius: 14px; font-size: 13px; letter-spacing: normal; color: var(--ink); overflow: hidden; display: flex; flex-direction: column; }
+.view { position: fixed; z-index: 31; left: 50%; top: 50%; transform: translate(-50%, -50%); width: 900px; height: 666px; max-width: calc(100vw - 32px); max-height: calc(100vh - 32px); max-height: calc(100dvh - 32px); border: 1px solid var(--wash-10); border-radius: 14px; font-size: 13px; letter-spacing: normal; color: var(--ink); overflow: hidden; display: flex; flex-direction: column; }
 .view-close { position: absolute; z-index: 1; top: 10px; right: 10px; border-radius: 9999px; display: grid; place-items: center; }
 .view-scroll { flex: 1; min-height: 0; overflow-y: auto; scrollbar-width: none; }
 .view-scroll::-webkit-scrollbar { display: none; }
@@ -56,10 +56,12 @@
 .ca-cat .icon { width: 12px; height: 12px; }
 .ca-sections { margin: 20px -12px 0; display: flex; flex-direction: column; gap: 24px; }
 .ca-empty { margin: 0; padding: 7px 12px; font-size: 14px; line-height: 20px; letter-spacing: 0.14px; color: var(--ink-54); }
-.ca-elsewhere { margin-left: 8px; padding: 0 6px; border-radius: 9999px; color: var(--ink); text-decoration: underline; text-underline-offset: 2px; }
+.ca-elsewhere { position: relative; margin-left: 8px; padding: 0 6px; border-radius: 9999px; color: var(--ink); text-decoration: underline; text-underline-offset: 2px; }
 .ca-sec-head { height: 34px; display: flex; align-items: center; justify-content: space-between; }
 .ca-sec-head h3 { margin: 0; padding: 7px 12px; font-size: 14px; font-weight: 500; line-height: 20px; letter-spacing: 0.14px; }
-.ca-viewall { height: 20px; margin-right: 4px; padding: 0 6px; border-radius: 9999px; color: var(--ink-66); font-size: 12px; line-height: 16px; letter-spacing: 0.505px; } /* 0.18px in the oracle; the stand-in face runs 2.6 pt short */
+.ca-viewall { position: relative; height: 20px; margin-right: 4px; padding: 0 6px; border-radius: 9999px; color: var(--ink-66); font-size: 12px; line-height: 16px; letter-spacing: 0.505px; } /* 0.18px in the oracle; the stand-in face runs 2.6 pt short */
+/* Small words, a press of 28 or more round them (WCAG 2.5.8): the look is the captured one. */
+.ca-viewall::after, .ca-elsewhere::after { content: ''; position: absolute; inset: -4px; }
 /* Two equal columns as captured; minmax(0, …) lets a narrow window shrink them, so a long name ellipsizes instead of widening the page. */
 .ca-grid { margin-top: 8px; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 2px 8px; }
 .ca-app { position: relative; height: 64px; padding: 12px; border-radius: 16px; display: flex; align-items: center; gap: 12px; }
@@ -87,11 +89,44 @@
 .ca-note { position: absolute; left: 62px; right: 12px; bottom: 1px; margin: 0; font-size: 11px; line-height: 13px; color: var(--ink-54); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; pointer-events: none; }
 /* Your plugins, More or View all pressed: the same line on the title row, between the title and Your plugins. */
 .ca-note-view { left: 130px; right: 180px; top: 0; bottom: auto; line-height: 24px; text-align: right; }
+/* On a phone there is no room between them, so the line is drawn by what was pressed instead (below), and the one above is for a screen reader. */
+.ca-note-near { display: none; }
 .ca-connect { height: 26px; padding: 4px 10px; border: 1px solid transparent; border-radius: 13px; background: var(--wash-04); font-size: 12px; line-height: 16px; letter-spacing: 0.18px; }
 /* The label sits centred in a slot of at least 74.9 pt, so Connect and its other states keep one
    width; a longer label (Location's Open settings) widens it. */
 .ca-connect > span { display: flex; justify-content: center; min-width: 74.9px; }
 .ca-connect > span > span { display: flex; align-items: center; }
+/* Side by side a name needs 104 (Google Calendar) beside its picture and Connect: under 700 two columns have less, and on a phone
+   they had none. So one app to a row there (ours, not recorded). */
+@media (max-width: 700px) { .ca-grid { grid-template-columns: minmax(0, 1fr); } }
+/* A phone (under 600, phone.css): the search has a row of its own, so its words are read whole, with Bot templates under it; Your plugins
+   goes under the title where it has no room beside it; and a name takes two lines before it is shortened. The first app is met
+   above the middle at 390: the title stands beside Close and stays there as the list scrolls under it, the page is 16 in, so the
+   filters take three lines at 390 and four at 320, and the gaps are less. Nothing is smaller, and the order is the wide one's. */
+@media (max-width: 599.98px) {
+  .connect-apps .ca-head { display: none; }
+  .connect-apps .ca-close { z-index: 4; }
+  .connect-apps .view-scroll { scroll-padding-top: 94px; } /* what the focus moves to stops under the title */
+  .ca-body { padding-top: 0; padding-inline: 16px; }
+  .ca-title { --ground: var(--bg-raised); position: sticky; z-index: 3; /* over the open list of Bot templates (2) as it scrolls */ top: 0; height: auto; margin: 0 -16px; padding: 18px 48px 20px 16px; background: var(--bg-raised); display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 2px 8px; }
+  .ca-plugins-wrap { position: static; margin: -2px 0 -2px -4px; }
+  .ca-plugins { gap: 6px; padding-right: 4px; }
+  .ca-tools { margin-top: 0; gap: 8px; }
+  .ca-cats { position: relative; gap: 6px; }
+  .ca-sections { margin-top: 20px; gap: 16px; } /* room for the line under More: it stands nearer the filters than the next title */
+  .ca-sec-head { position: relative; }
+  .ca-grid { margin-top: 4px; }
+  /* Your plugins, More or View all pressed: the line stands under it with air on both sides, in room that is there already, so nothing moves. */
+  .ca-note-view { left: 0; right: auto; width: 1px; height: 1px; clip-path: inset(50%); }
+  .ca-note-near { display: block; left: 16px; right: 16px; bottom: 2px; }
+  .ca-cats > .ca-note-near { left: 8px; right: 8px; top: calc(100% + 4px); bottom: auto; }
+  .ca-sec-head > .ca-note-near { left: 12px; right: 10px; top: calc(100% - 4px); bottom: auto; text-align: right; }
+  .ca-search-row { height: auto; flex-wrap: wrap; }
+  .ca-search { flex: 1 0 100%; height: 32px; }
+  .ca-templates { height: 32px; }
+  .ca-templates-menu { max-width: 100%; }
+  .ca-name > span > span, .ca-open-mac .ca-name > span:not(.ca-desc) { white-space: normal; }
+}
 
 /* ── Avatar editor: under the avatar, centred on it ── */
 /* --at: 6 under the avatar, wherever the panel is scrolled to, and higher in a low window (Views.tsx). */
@@ -100,7 +135,8 @@
 .avatar-tabs { display: flex; gap: 2px; }
 .avatar-tab { height: 26px; padding: 0 8px; border-radius: 9999px; color: var(--ink-66); }
 .avatar-tab[aria-selected='true'] { background: var(--wash-04); color: var(--ink); }
-.avatar-reset { height: 22px; margin-top: 2px; padding: 0 8px; border: 1px solid transparent; border-radius: 8px; color: var(--ink-66); }
+.avatar-reset { position: relative; height: 22px; margin-top: 2px; padding: 0 8px; border: 1px solid transparent; border-radius: 8px; color: var(--ink-66); }
+.avatar-reset::after { content: ''; position: absolute; inset: -4px -1px; } /* a press of 28 round the 22 drawn */
 .avatar-actions { display: flex; gap: 2px; }
 .avatar-body { min-height: 0; padding: 12px; overflow: hidden auto; scrollbar-width: thin; }
 /* In a low window (ours) it goes up over the avatar as far as it must, and in one lower still its looks scroll. */

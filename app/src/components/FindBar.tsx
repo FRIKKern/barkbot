@@ -19,6 +19,7 @@ import {Icon} from './Composer'
 import {centerInTranscript, inSight, matchShown} from './reveal'
 import {goTo, standOn} from './oneMessage'
 import {takeEscape} from './takeEscape'
+import {FIND_EVENT} from './toFind'
 
 // Where a match may be: a bubble's text and an answered card, never a button's label or the
 // screen reader's speaker name or a copy status.
@@ -187,15 +188,7 @@ export function FindBar() {
   }
 
   useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      // A Command+F already taken (Settings' search) is left alone.
-      if (e.key.toLowerCase() !== 'f' || !(mac ? e.metaKey : e.ctrlKey) || e.altKey || e.shiftKey || e.isComposing || e.defaultPrevented) return
-      // A second Command+F from the bar itself: the browser's own find.
-      if (bar.current?.contains(document.activeElement)) return
-      // An open picture viewer or text reader makes the conversation inert: the bar could not take
-      // the focus and would wait behind it, so the browser's own find is left to run.
-      if (document.querySelector('.transcript')?.closest('[inert]')) return
-      e.preventDefault()
+    const show = () => {
       const from = document.activeElement
       before.current = from instanceof HTMLElement && from !== document.body ? from : null
       quiet.current = false
@@ -205,8 +198,23 @@ export function FindBar() {
         field.current?.select()
       })
     }
+    const onKey = (e: KeyboardEvent) => {
+      // A Command+F already taken (Settings' search) is left alone.
+      if (e.key.toLowerCase() !== 'f' || !(mac ? e.metaKey : e.ctrlKey) || e.altKey || e.shiftKey || e.isComposing || e.defaultPrevented) return
+      // A second Command+F from the bar itself: the browser's own find.
+      if (bar.current?.contains(document.activeElement)) return
+      // An open picture viewer or text reader makes the conversation inert: the bar could not take
+      // the focus and would wait behind it, so the browser's own find is left to run.
+      if (document.querySelector('.transcript')?.closest('[inert]')) return
+      e.preventDefault()
+      show()
+    }
     window.addEventListener('keydown', onKey)
-    return () => window.removeEventListener('keydown', onKey)
+    window.addEventListener(FIND_EVENT, show)
+    return () => {
+      window.removeEventListener('keydown', onKey)
+      window.removeEventListener(FIND_EVENT, show)
+    }
   }, [mac])
 
   // Command+G and Shift+Command+G, the standard Find Next and Previous keys, step while the bar is

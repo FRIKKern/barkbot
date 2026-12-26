@@ -22,7 +22,7 @@ export async function fileNumbers({ check, precondition, ev, open, base, until, 
       const { nodeId } = await page.send('DOM.querySelector', { nodeId: root.nodeId, selector: '.composer-wrap input[type=file]' });
       await page.send('DOM.setFileInputFiles', { nodeId, files: [file] });
     };
-    const chips = () => ev(() => [...document.querySelectorAll('.composer-attachments [role=listitem]')].map((x) => x.getAttribute('aria-label')));
+    const chips = () => ev(() => [...document.querySelectorAll('.composer-attachments [role=listitem]:not([data-read=reading])')].map((x) => x.getAttribute('aria-label')));
     // Each message's file cards, top to bottom: [its Open name, the name the card shows].
     const cards = () => ev(() => [...document.querySelectorAll('.turn-attached')].map((t) => [...t.querySelectorAll('.file-card')]
       .map((c) => [c.getAttribute('aria-label'), c.querySelector('.file-name')?.textContent.replace(/ /g, ' ').trim() ?? null])).filter((g) => g.length));

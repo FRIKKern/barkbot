@@ -173,6 +173,9 @@ export const PAIRS = [
   {where: 'a switch that is off (.set-switch[aria-checked=\'false\'])', front: ".set-switch[aria-checked='false'] background", ground: ['var(--bg-raised)'], min: 3, fixed: '.set-switch off track'},
   {where: 'a switch that is off, on the page (.set-switch[aria-checked=\'false\'])', front: ".set-switch[aria-checked='false'] background", ground: ['var(--bg)'], min: 3, fixed: '.set-switch off track'},
   {where: 'an off switch\'s knob on its track (.set-switch > span)', front: '.set-switch > span background', ground: ['var(--bg-raised)', ".set-switch[aria-checked='false'] background"], min: 3, fixed: '.set-switch off track (Light)'},
+  // Settings > Computer: light ink on Light's card, 1.0:1.
+  {where: 'the dot of a computer that is not online (.set-dot)', front: '.set-dot:not(.on) background | .set-dot background', ground: ['var(--bg-raised)'], min: 3, fixed: '.set-dot (Light)'},
+  {where: 'the dot of a computer that is online (.set-dot.on)', front: '.set-dot.on background', ground: ['var(--bg-raised)'], min: 3},
   {where: 'Unread above or below the rail (.rail-edge)', front: '.rail-edge color', ground: ['var(--bg-rail)', '.rail-edge background'], min: 4.5, fixed: '.rail-edge words'},
   {where: 'the unread dot on a bot (--unread)', front: 'var(--unread)', ground: ['var(--bg-rail)'], min: 3, fixed: '--unread (Light)'},
   // Create new Bot: on the page's own ground (1.11.1), its field and looks on a card.
@@ -234,6 +237,7 @@ for (const theme of ['dark', 'light']) {
     })
   }
 }
+test('light: the dark dot is not laid over the green of Online now', () => assert.equal(all.some((r) => r.selectors.includes(":root[data-theme='light'] .set-dot")), false))
 test('a bot with no colour keeps the light knob', () => assert.equal(knobOn(undefined), undefined))
 
 // Still a hierarchy: the faint and muted inks stay fainter than the words they sit beside.

@@ -166,7 +166,7 @@ function TextSizeRow() {
     e.currentTarget.querySelectorAll<HTMLButtonElement>('[role=radio]')[to]?.focus()
   }
   return (
-    <SettingRow label="Text size">
+    <SettingRow label="Text size" stack>
       <div role="radiogroup" aria-label="Text size" className="set-sizes" onKeyDown={keys}>
         {TEXT_SIZES.map(([s, name]) => (
           <button key={s} role="radio" aria-checked={s === size} tabIndex={s === size ? 0 : -1} className="pill" onClick={() => pick(s)}>
@@ -180,8 +180,8 @@ function TextSizeRow() {
 
 // The promo's copy under its title: oracle-settings keeps it as a length only (p 368, 154 characters,
 // three 13/18 lines in 340 x 54). A gate scene shows that length as placeholder words, so Gate A
-// scores the oracle's text box (box:page › p#1); the live page keeps its bars (check.mjs holds the
-// length to the capture).
+// scores the oracle's text box (box:page › p#1); the live page has no copy to show and draws none
+// (check.mjs holds the length to the capture).
 const PROMO_LEN = 154
 
 // The pictures General shows, as plain squares at their captured boxes (Art; O2: never the pictures
@@ -212,13 +212,7 @@ function GeneralPage({live, bots}: PageProps) {
         <div className="set-promo-text">
           <div>
             <p style={fit(SETTINGS, 'Unlock the ultimate AI subscription')}>Unlock the ultimate AI subscription</p>
-            {live ? (
-              <p className="set-promo-copy">
-                <Bar w="100%" />
-                <Bar w="100%" />
-                <Bar w="60%" />
-              </p>
-            ) : (
+            {!live && (
               <p className="set-promo-copy set-promo-words" data-barkbot-placeholder="">
                 {filler(PROMO_LEN)}
               </p>
@@ -305,7 +299,7 @@ function GeneralPage({live, bots}: PageProps) {
           <SettingRow label="Check spelling while typing" short>
             <Switch label="Check spelling while typing" />
           </SettingRow>
-          <PlainRow label="Send with ⌘↵" width={351.3}>
+          <PlainRow label="Send with ⌘↵" width={351.3} says="When on, Enter makes a new line">
             <Switch label="Send with ⌘↵" on={false} />
           </PlainRow>
         </div>
@@ -397,17 +391,35 @@ export function Settings({page, seen, computerName, computer, online, bots, pref
     got.row.scrollIntoView({block: 'nearest'})
     setTimeout(() => got.row.classList.remove('set-found'), 1500)
   }, [found, shown])
-  // Command+F inside Settings goes to the field, not the conversation's find bar behind it.
+  // Command+F inside Settings goes to the field, not the conversation's find bar behind it. Under 700 wide the field is
+  // not drawn (settings.css): the key is left alone and the browser's own find runs, on the page that shows.
   useEffect(() => {
     if (!live) return
     const onKey = (e: globalThis.KeyboardEvent) => {
       if (e.key.toLowerCase() !== 'f' || !e.metaKey || e.ctrlKey || e.altKey || e.shiftKey || e.isComposing) return
+      if (!field.current?.getClientRects().length) return
       e.preventDefault()
-      field.current?.focus()
-      field.current?.select()
+      field.current.focus()
+      field.current.select()
     }
     document.addEventListener('keydown', onKey)
     return () => document.removeEventListener('keydown', onKey)
+  }, [live])
+  // A window made too narrow to draw the field takes the focus from it. Wide again, the field has it back, the caret where it stood
+  // (the words are in `query`), unless something else has the focus by then.
+  const writing = useRef(false)
+  useEffect(() => {
+    if (!live) return
+    const sized = () => {
+      const el = field.current, has = document.activeElement
+      if (!writing.current || !el || has === el || !el.getClientRects().length) return
+      if (has && has !== document.body) return void (writing.current = false)
+      const {selectionStart, selectionEnd, selectionDirection} = el
+      el.focus({preventScroll: true})
+      el.setSelectionRange(selectionStart, selectionEnd, selectionDirection ?? undefined)
+    }
+    window.addEventListener('resize', sized)
+    return () => window.removeEventListener('resize', sized)
   }, [live])
   const searchKey = (e: KeyboardEvent<HTMLInputElement>) => {
     if (e.nativeEvent.isComposing || e.altKey || e.ctrlKey || e.metaKey) return
@@ -440,9 +452,9 @@ export function Settings({page, seen, computerName, computer, online, bots, pref
   return (
     <>
       <div className="scrim" />
-      <div role="dialog" tabIndex={-1} aria-modal="true" aria-label="Grok Bot settings" className="view settings">
+      <div role="dialog" tabIndex={-1} aria-modal="true" aria-label="BarkBot settings" className="view settings">
         <div className="set-wrap">
-          <nav ref={nav} aria-label="Settings sections" className="set-nav" onKeyDown={walk}>
+          <nav ref={nav} aria-label="Settings sections" className="set-nav" data-searching={(live && !!query.trim()) || undefined} onKeyDown={walk}>
             {/* A gate scene keeps the captured sidebar: the field is the live page's only. */}
             {live && (
               <div className="set-search">
@@ -453,11 +465,14 @@ export function Settings({page, seen, computerName, computer, online, bots, pref
                     setAt(0)
                   }}
                   onKeyDown={searchKey}
+                  onFocus={() => (writing.current = true)}
+                  // Not left by its person if it is not drawn, or if the whole window lost the focus.
+                  onBlur={(e) => { if (e.currentTarget.getClientRects().length && document.activeElement !== e.currentTarget) writing.current = false }}
                 />
                 <span role="status" aria-live="polite" className="sr-only set-count">{said}</span>
               </div>
             )}
-            {live && query.trim() ? (
+            {live && query.trim() && (
               <div id={listId} role="listbox" aria-label="Matching settings" className="set-hits">
                 {hits.length ? hits.map((h, i) => (
                   <div key={`${h.page}:${h.label}:${i}`} id={`${listId}-${i}`} role="option" aria-selected={i === active} className="set-hit" onMouseDown={(e) => e.preventDefault()} onClick={() => pick(h)}>
@@ -465,7 +480,10 @@ export function Settings({page, seen, computerName, computer, online, bots, pref
                   </div>
                 )) : <p className="set-nohits">No settings match</p>}
               </div>
-            ) : settingsSections.map((s) => (
+            )}
+            {/* Always here: while the field has words settings.css hides them for the matches, but not in a window too
+                narrow to draw the field, where they are the only way to another page. */}
+            {settingsSections.map((s) => (
               <button key={s} aria-current={s === section ? 'page' : undefined} tabIndex={s === shown ? 0 : -1} className="set-tab" onClick={() => setSection(s)}>
                 <Icon d={sectionIcons[s]} />
                 <span style={fit(SETTINGS, s)}>{s}</span>

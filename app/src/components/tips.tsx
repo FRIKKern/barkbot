@@ -52,14 +52,21 @@ const still = (e: {clientX: number; clientY: number}) => Object.values(last).som
 // What takes away the one box that shows, and the one that waits.
 let showing: (() => void) | null = null
 let waiting: (() => void) | null = null
+let finger = false // what a person used last was a finger, not a mouse, a pen or a key
 const checks = new Set<() => void>() // each control's own, run when anything turns inert and as the phone's list opens or shuts
 if (typeof document !== 'undefined') {
-  const note = (e: PointerEvent) => void (last[e.pointerType] = {x: e.clientX, y: e.clientY})
+  const note = (e: PointerEvent) => {
+    last[e.pointerType] = {x: e.clientX, y: e.clientY}
+    finger = e.pointerType === 'touch'
+  }
+  document.addEventListener('keydown', () => void (finger = false), {capture: true, passive: true})
   for (const type of ['pointermove', 'pointerdown'] as const) document.addEventListener(type, note, {capture: true, passive: true})
   new MutationObserver(() => checks.forEach((check) => check())).observe(document, {attributeFilter: ['inert', 'data-rail-open'], subtree: true})
 }
 
-export function useHover({focus = false, after = TIP_AFTER}: {focus?: boolean; after?: number} = {}) {
+// `touch` false: a focus that a finger's press leaves, or gives back as what it opened closes, brings nothing. A browser may
+// call that one visible too (a script's focus, with none or a visible one before it), and no pointer is there to leave and take the box away.
+export function useHover({focus = false, after = TIP_AFTER, touch = true}: {focus?: boolean; after?: number; touch?: boolean} = {}) {
   const [box, setBox] = useState<Box | null>(null)
   const keyed = useRef(false) // the keyboard's focus is on the control, whatever brought its box up
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined)
@@ -145,7 +152,7 @@ export function useHover({focus = false, after = TIP_AFTER}: {focus?: boolean; a
     onPointerDown: hide,
     ...(focus && {
       onFocus: (e: {currentTarget: Element}) => {
-        keyed.current = e.currentTarget.matches(':focus-visible')
+        keyed.current = (touch || !finger) && e.currentTarget.matches(':focus-visible')
         if (!keyed.current) return
         // A bot's card waits for the list, which scrolls to the bot right after this event, so it comes once and in place.
         // A tooltip comes with the focus itself, unless its control is out of sight: then it is looked at again once the

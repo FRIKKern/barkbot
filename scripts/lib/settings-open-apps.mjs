@@ -10,7 +10,7 @@ const LOG = '[role=log][aria-label="Conversation transcript"]';
 
 export async function settingsOpenApps({ check, precondition, ev, open, base, until, key, wait, page }) {
   const look = () => ev(() => {
-    const s = document.querySelector('.overlay [role=dialog][aria-label="Grok Bot settings"]');
+    const s = document.querySelector('.overlay [role=dialog][aria-label="BarkBot settings"]');
     const c = document.querySelector('.overlay [role=dialog][aria-label="Connect apps"]');
     const f = document.activeElement;
     return {

@@ -36,3 +36,15 @@ test('in Light each has a line of 1.31:1 or more on every ground under it, and a
     assert.ok(layers.some((s) => /^0 \d+px \d+px (?:-?\d+px )?rgb\(0 0 0 \/ 0\.\d+\)$/.test(s)), `${classes.at(-1)}: no shade under it`);
   }
 });
+
+test('in Dark, in a window under 792, the account menu and Support have the + menu\'s edge; wider they stand as captured', () => {
+  // It lies on the conversation's cards there, of its own ground: 31 on 31.
+  const overlays = read('app/src/styles/overlays.css').replace(/\/\*[\s\S]*?\*\//g, ''), small = /@media \(max-width: 791\.98px\) \{([^@]*?\})\s*\}/.exec(overlays)?.[1] ?? '';
+  const edge = (text, name) => [...text.matchAll(/([^{}]+)\{([^{}]*)\}/g)].filter(([, head]) => head.split(',').some((s) => s.trim() === name)).map(([, , body]) => /box-shadow:\s*([^;]+)/.exec(body)?.[1].trim()).filter(Boolean).at(-1);
+  const plus = edge(overlays.replace(/@media[^{]*\{[^@]*?\}\s*\}/g, ''), '.composer-menu');
+  assert.match(plus ?? '', /0 0 0 1px var\(--wash-10\)/);
+  for (const name of ['.account-menu', '.support-menu']) {
+    assert.equal(edge(small, name), plus, name);
+    assert.equal(edge(overlays.replace(small, ''), name), undefined, `${name} at 792 and up`);
+  }
+});

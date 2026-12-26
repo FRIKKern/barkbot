@@ -7,7 +7,7 @@ import { path, readState } from './lib/data.mjs';
 import { controls, namedElements } from './lib/controls.mjs';
 import { boxElements, inZone } from './lib/box-cases.mjs';
 import { DIFFERENCES, SEEN } from './lib/grok-1.11.1.mjs';
-import { builtCases, builtControls, casesOf, fitProblems, judged, listProblems, lostCases, missingChecks, onto, scorer } from './lib/versions.mjs';
+import { builtCases, builtControls, casesOf, fitProblems, judged, listProblems, lostCases, missingChecks, onto, scorer, withOwn } from './lib/versions.mjs';
 
 const states = readdirSync(path('fixtures', 'states')).filter((f) => f.endsWith('.json')).map((f) => judged(readState(f)));
 const get = (id) => states.find((s) => s.id === `oracle-${id}`);
@@ -21,7 +21,8 @@ const run = (state, ours, list) => score(state, ours, list)(onto(state, done(lis
 const reds = (cases) => cases.filter((c) => !c.pass).map((c) => c.key);
 
 // Our language list as the gate reads it: every row, in a box that scrolls. `y` is where the list starts, `see` what of it shows.
-const [{ names: LANGUAGES }, { names: VOICES }] = DIFFERENCES.find((d) => d.id === 'voice-row').whole;
+const [LISTED, { names: VOICES }] = DIFFERENCES.find((d) => d.id === 'voice-row').whole;
+const LANGUAGES = withOwn(LISTED); // the captures' 29 and our own Norwegian
 function hang(ours, { names = LANGUAGES, y, see }) {
   const pick = (f) => ({ ...ours.elements.find(f) }), of = pick((e) => e.role === 'listbox'), text = pick((e) => e.unplaced && e.text), option = pick((e) => e.role === 'option');
   for (const e of ours.elements) if (e.unplaced) Object.assign(e, { box: [0, 0, 0, 0], role: undefined, text: undefined });
@@ -62,7 +63,7 @@ function inPageOrder(state) {
 function app1111(state, list = all) {
   const ours = inPageOrder(copy(onto(state, done(list))));
   if (ours.list?.role === 'radiogroup') grid(ours);
-  if (ours.list?.role === 'listbox') { hang(ours, state.act ? { y: -489.5, see: [146.5, 360] } : { y: 146.5, see: [146.5, 360] }); for (const e of ours.elements) delete e.scroll; }
+  if (ours.list?.role === 'listbox') { hang(ours, state.act ? { y: -523.5, see: [146.5, 360] } : { y: 146.5, see: [146.5, 360] }); for (const e of ours.elements) delete e.scroll; }
   const aside = ours.elements.find((e) => e.tag === 'aside' && e.label === 'Conversation details');
   for (const p of state.changed ? [] : done(list).flatMap((d) => d.probes || []).filter((x) => x.states.includes(state.id.slice(7)))) {
     const dx = p.side === 'left' ? 0 : p.side === 'panel' ? aside.box[0] - 720 : aside.box[0] + aside.box[2] - 1040;
@@ -93,6 +94,20 @@ test('an entry that is wrong, incomplete or not needed is refused', () => {
   assert.match(edit((e) => { delete e.date; }), /picture and date/);
   const later = states.map((s) => (s.id === 'oracle-turn-1040' ? { ...s, version: 'GrokBot 1.11.1' } : s));
   assert.match(listProblems(later, [d]).join('\n'), /captured on GrokBot 1\.11\.1 itself/);
+});
+
+test('our own name stands in three places instead of Grok Bot: each keeps its check, by the new words, and the old words fail', () => {
+  const d = DIFFERENCES.find((x) => x.id === 'our-name'), list = as(['our-name']);
+  for (const [id, was, now] of [['account-menu', ['control:Get Grok Bot for mobile', 'span:Get Grok Bot for mobile'], ['control:Get BarkBot for mobile', 'span:Get BarkBot for mobile']], ['get-mobile', ['h2:Grok Bot on your phone'], ['h2:BarkBot on your phone']], ['settings-updates', ['h3:Grok Bot updates'], ['h3:BarkBot updates']]]) {
+    const s = get(id), before = run(s, s, none).map((c) => c.key), after = run(s, copy(onto(s, [d])), list);
+    assert.deepEqual([before.filter((k) => !after.some((c) => c.key === k)), after.map((c) => c.key).filter((k) => !before.includes(k))], [was, now], `${id}: these names, and nothing else`);
+    assert.deepEqual(reds(after), [], id);
+    assert.deepEqual(reds(run(s, copy(s), list)), now, `${id}: with the old words exactly these fail`);
+    assert.deepEqual(missingChecks(before, after.map((c) => c.key), s, list), [], `${id}: a record with the old names loses no check`);
+  }
+  assert.ok(d.edits.every(([, , , more]) => more.ours && /BarkBot/.test(more.text)));
+  const broken = structuredClone(d); delete broken.edits[0][3].text;
+  assert.match(listProblems(states, [broken]).join(), /say which look or words are ours/);
 });
 
 test('with nothing built, every state is judged exactly as before', () => {
@@ -216,7 +231,7 @@ const languages = (id, at) => { const list = as(['voice-row']), s = get(id); ret
 test('our language list is read whole: the right one passes in both states, wherever it hangs', () => {
   const names = LANGUAGES;
   const change = (f) => { const n = [...names]; f(n); return n; };
-  const top = { y: 90, see: [90, 360] }, end = { y: 90 - 636, see: [90, 360] };
+  const top = { y: 90, see: [90, 360] }, end = { y: 90 - 670, see: [90, 360] };
   assert.deepEqual(languages('language-picker', { names, ...top }), []);
   assert.deepEqual(languages('language-picker', { names, y: 390, see: [390, 360] }), []);
   assert.deepEqual(languages('language-picker-end', { names, ...end }), []);
@@ -224,11 +239,23 @@ test('our language list is read whole: the right one passes in both states, wher
   // The reviewer's three: the wheel does nothing and the last rows are renamed; one out of the window is another; no rows.
   refused('language-picker-end', names, top, 'list:Vietnamese in sight');
   refused('language-picker-end', names, { y: -250, see: [90, 360] }, 'list:Vietnamese in sight'); // inside the window, under the list's own edge
-  refused('language-picker-end', change((n) => { for (let i = 18; i < 29; i++) n[i] += '!'; }), top, 'list:names', 'list:Vietnamese in sight', 'span:Korean');
+  refused('language-picker-end', change((n) => { for (let i = 18; i < names.length; i++) n[i] += '!'; }), top, 'list:names', 'list:Vietnamese in sight', 'span:Korean');
   for (const word of ['French', 'German', 'Hindi']) refused('language-picker', change((n) => { n[n.indexOf(word)] = 'Klingon'; }), { y: 390, see: [390, 360] }, 'list:names', `span:${word}`);
   refused('language-picker', [], top, 'list:names', 'list:Auto-detect in sight');
   // One missing, one too many, two swapped: also where only the other state's capture shows them.
   for (const id of ['language-picker', 'language-picker-end']) for (const f of [(n) => n.splice(2, 1), (n) => n.splice(25, 1), (n) => n.splice(5, 0, 'Klingon'), (n) => n.push('Klingon'), (n) => { [n[25], n[26]] = [n[26], n[25]]; }, (n) => { [n[2], n[3]] = [n[3], n[2]]; }]) refused(id, change(f), top, 'list:names');
+});
+
+test('Norwegian is ours and said to be: the captures have none, and the page must have it, in its place', () => {
+  assert.deepEqual(LISTED.own.map((o) => o.name), ['Norwegian']);
+  assert.ok(!LISTED.names.includes('Norwegian') && LISTED.names.length === 29);
+  const top = { y: 90, see: [90, 360] };
+  for (const id of ['language-picker', 'language-picker-end']) for (const names of [LISTED.names, LISTED.names.toSpliced(3, 0, 'Norwegian')]) assert.ok(languages(id, { ...top, names }).includes('list:names'), id);
+  const edit = (f) => { const d = structuredClone(DIFFERENCES.find((x) => x.id === 'voice-row')); f(d.whole[0]); return listProblems(states, [d]).join('\n'); };
+  assert.equal(edit(() => {}), '');
+  assert.match(edit((w) => { w.names = withOwn(w); }), /no capture shows Norwegian/);
+  assert.match(edit((w) => { w.own[0].name = 'Danish'; }), /Danish is in the captures: it is not ours/);
+  assert.match(edit((w) => { delete w.own[0].why; }), /say why Norwegian is ours/);
 });
 
 test('our voice grid is read whole: every card, by name, order, number, place and look, in all three states', () => {

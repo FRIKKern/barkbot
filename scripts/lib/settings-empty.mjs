@@ -10,7 +10,7 @@ const LOG = '[role=log][aria-label="Conversation transcript"]';
 
 export async function settingsEmpty({ check, precondition, ev, open, base, until, key, wait, page }) {
   const look = () => ev(() => {
-    const d = document.querySelector('.overlay [role=dialog][aria-label="Grok Bot settings"]');
+    const d = document.querySelector('.overlay [role=dialog][aria-label="BarkBot settings"]');
     return {
       open: !!d,
       current: d?.querySelector('nav[aria-label="Settings sections"] [aria-current=page]')?.textContent.trim() ?? null,

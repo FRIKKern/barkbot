@@ -12,12 +12,13 @@
 // difference that is none, or that the app already shows while it is listed as not built, fails.
 //
 //   edits    [case, was, now, more]   the case's box then and now; more: { states, text, look, ours, into } (into: the dialog it is in now;
-//                                     ours: why this look is ours on purpose and not 1.11.1's)
+//                                     ours: why this look, or these words, are ours on purpose and not 1.11.1's)
 //   gone     [case, was, states, why] 1.11.1 does not draw it. That case only: what it holds stays checked, unless it has a line too
 //   inside   { of, by, grow, states } everything in the pop-up whose box is `of` moves by `by`
 //   added    [what, box, states, case] 1.11.1 draws it and 1.3.0 does not; ours must have it at that place: a word by its case, else a painted box
 //   whole    { role, row, names, seen }  a list read whole from our page, also where it is scrolled out of sight: every
-//            name, in order, and no other; `seen` says for each state which row must be in sight
+//            name, in order, and no other; `seen` says for each state which row must be in sight. `own`: { name, after, why }, a row
+//            the captures do not have and we add on purpose; `names` stays what they show
 //   column   { widest, at: { state: { was, now } } }  the conversation's column, [x, width]: every row in it goes along, the bot's
 //            by its left edge and your own by its right. `at` must hold every state whose column was wider, and no other
 //   probes   what Gate A had no case for: { name, kind, area, was, now }, read by place, since the names
@@ -83,6 +84,8 @@ const boxIn = ([x, w], edge) => ({
 const VIEWERS = ['picture-viewer', 'picture-viewer-rest'];
 const thumb = (n) => 428 + 56 * (n - 1);
 const BARE = { states: VIEWERS, look: { 'background-color': 'rgba(0, 0, 0, 0)', color: 'rgba(245, 245, 245, 0.64)' } };
+
+const OUR_NAME = 'a person is in BarkBot, not in Grok Bot, so our app says its own name wherever they meet it';
 
 export const DIFFERENCES = [
   {
@@ -194,7 +197,8 @@ export const DIFFERENCES = [
     unplaced: [{ of: [785.5, 146.5, 230.9, 360], zone: [716, 0, 324, 760], states: LISTS }],
     // The move takes the picker's first cards out of the window; and a list in an unknown place can lie partly outside it.
     whole: [
-      { role: 'listbox', row: 'option', names: LANGUAGES, seen: { 'language-picker': 'Auto-detect', 'language-picker-end': 'Vietnamese' } },
+      { role: 'listbox', row: 'option', names: LANGUAGES, seen: { 'language-picker': 'Auto-detect', 'language-picker-end': 'Vietnamese' },
+        own: [{ name: 'Norwegian', after: 'Korean', why: 'the real app has none: ours, for those who speak and are read to in Norwegian' }] },
       { role: 'radiogroup', row: 'radio', names: VOICES, seen: { 'voice-picker': 'Helix', 'voice-picker-start': 'Altair', 'voice-picker-end': 'Zenith' } },
     ],
   },
@@ -248,6 +252,19 @@ export const DIFFERENCES = [
     says: 'the conversation and the message box are up to 960 wide', shows: 'up to 768, in the middle of the room between the rail and the panel; where that room is less, all of it but 16 a side, as before',
     column: { widest: 768, at: COLUMN },
     edits: Object.entries(COLUMN).flatMap(([state, { was, now }]) => { const to = boxIn(now, 8); return Object.entries(boxIn(was, 8.5)).map(([key, box]) => [key, box, to[key], { states: [state] }]); }),
+  },
+  {
+    // Not a difference of 1.11.1's: a name of ours, in the three places where the captures read «Grok Bot» as a text. Each is still checked for its
+    // place and look, by its new words; the old ones no longer pass. The control round the menu's row takes its name from the row's words.
+    id: 'our-name', item: 'F8', built: true, picture: 'none: the name is ours', date: '2026-12-25',
+    says: 'the app calls itself Grok Bot', shows: 'BarkBot, as ours is called',
+    edits: [
+      ['span:Get Grok Bot for mobile', [54, 516.5, 177, 18], [54, 516.5, 177, 18], { states: ['account-menu'], text: 'Get BarkBot for mobile', ours: OUR_NAME }],
+      // 5.5 shorter in our font (173.0 and 167.5), and in the middle as before.
+      ['h2:Grok Bot on your phone', [434.9, 481.5, 170.1, 20], [437.6, 481.5, 164.6, 20], { states: ['get-mobile'], text: 'BarkBot on your phone', ours: OUR_NAME }],
+      // 96 for the words in our font, and the 17.8 a group's title has after it.
+      ['h3:Grok Bot updates', [301, 132, 117, 16], [301, 132, 113.8, 16], { states: ['settings-updates'], text: 'BarkBot updates', ours: OUR_NAME }],
+    ],
   },
 ];
 

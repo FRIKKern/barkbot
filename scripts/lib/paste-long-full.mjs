@@ -9,7 +9,7 @@ export async function pasteLongFull({ check, precondition, ev, open, base, until
   await until(() => ev(() => !!document.querySelector('.convo > .composer-wrap .prompt')), 15000, 'Prompt').catch(() => {});
   const ready = await ev(() => {
     const p = document.querySelector('.convo > .composer-wrap .prompt');
-    return !!p && !p.innerText.trim() && document.querySelectorAll('.convo > .composer-wrap .attach-pic, .convo > .composer-wrap .attach-file').length === 0;
+    return !!p && !p.innerText.trim() && document.querySelectorAll('.convo > .composer-wrap .attach-pic:not([data-read=reading]), .convo > .composer-wrap .attach-file:not([data-read=reading])').length === 0;
   });
   precondition('Prompt is there, empty, and nothing waits in the composer', ready, { ready });
   if (!ready) return;
@@ -28,7 +28,7 @@ export async function pasteLongFull({ check, precondition, ev, open, base, until
     const p = document.querySelector('.convo > .composer-wrap .prompt');
     return {
       words: p.innerText.length,
-      files: [...document.querySelectorAll('.convo > .composer-wrap .attach-file')].map((x) => x.getAttribute('aria-label')),
+      files: [...document.querySelectorAll('.convo > .composer-wrap .attach-file:not([data-read=reading])')].map((x) => x.getAttribute('aria-label')),
       line: document.querySelector('.convo > .composer-wrap .composer-refused')?.textContent ?? null,
     };
   });

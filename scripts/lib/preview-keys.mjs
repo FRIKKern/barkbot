@@ -13,7 +13,7 @@ export async function previewKeys({ check, precondition, ev, open, base, until, 
     panel: document.querySelector('.app')?.getAttribute('data-panel') ?? null,
     expanded: document.querySelector('button[aria-label="View conversation details"]')?.getAttribute('aria-expanded') ?? null,
     preview: !!document.querySelector('.preview[role=dialog]'),
-    settings: !!document.querySelector('.overlay [role=dialog][aria-label="Grok Bot settings"]'),
+    settings: !!document.querySelector('.overlay [role=dialog][aria-label="BarkBot settings"]'),
   }));
   const isOpen = (l) => l.panel === 'open' && l.expanded === 'true';
   const isShut = (l) => l.panel === 'closed' && l.expanded === 'false';

@@ -51,7 +51,7 @@ export async function viewerCopyKey({ check, precondition, ev, open, base, until
       const dt = new DataTransfer(); dt.items.add(new File([Uint8Array.from(atob(b64), (c) => c.charCodeAt(0))], 'waits.png', { type: 'image/png' }));
       document.querySelector('.convo > .composer-wrap .composer').dispatchEvent(new DragEvent('drop', { bubbles: true, cancelable: true, dataTransfer: dt }));
     }, B64);
-    const THUMB = '.convo > .composer-wrap .attach-pic-open';
+    const THUMB = '.convo > .composer-wrap .attach-pic:not([data-read=reading]) .attach-pic-open';
     await until(() => middle(THUMB, 0), 5000, 'the waiting picture').catch(() => {});
     const thumb = await middle(THUMB, 0);
     precondition('a picture waits in the message box', !!thumb, { thumb });

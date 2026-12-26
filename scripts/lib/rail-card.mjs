@@ -134,7 +134,7 @@ export async function railCard({ check, precondition, ev, open, base, page, mous
         await Promise.all([mouse('mouseMoved', ...at), ...(close ? [key('Escape')] : [])]);
         await wait(900);
         const w = await ev(() => ({ ...window.__wait, came: window.__hints, open: !!document.querySelector('.app[data-rail-open]') }));
-        if (!close || (w.in !== null && w.esc - w.in >= 0 && w.esc - w.in < 220) || n === 4) return { ...w, now: await hinted() };
+        if (!close || (w.in !== null && w.esc > w.in && w.esc - w.in < 220) || n === 4) return { ...w, now: await hinted() };
       }
     };
     const comes = await hint(false), cancelled = await hint(true);

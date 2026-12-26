@@ -9,7 +9,7 @@ export async function pasteLong({ check, precondition, ev, open, base, until, st
   await until(() => ev(() => !!document.querySelector('.convo > .composer-wrap .prompt')), 15000, 'Prompt').catch(() => {});
   const ready = await ev(() => {
     const p = document.querySelector('.convo > .composer-wrap .prompt');
-    return !!p && !p.innerText.trim() && document.querySelectorAll('.convo > .composer-wrap .attach-pic, .convo > .composer-wrap .attach-file').length === 0;
+    return !!p && !p.innerText.trim() && document.querySelectorAll('.convo > .composer-wrap .attach-pic:not([data-read=reading]), .convo > .composer-wrap .attach-file:not([data-read=reading])').length === 0;
   });
   precondition('Prompt is there, empty, and nothing waits in the composer', ready, { ready });
   if (!ready) return;
@@ -28,8 +28,8 @@ export async function pasteLong({ check, precondition, ev, open, base, until, st
     const p = document.querySelector('.convo > .composer-wrap .prompt');
     return {
       words: p.textContent.length,
-      files: [...document.querySelectorAll('.convo > .composer-wrap .attach-file')].map((x) => x.getAttribute('aria-label')),
-      sizes: [...document.querySelectorAll('.convo > .composer-wrap .attach-file .file-size')].map((x) => x.textContent),
+      files: [...document.querySelectorAll('.convo > .composer-wrap .attach-file:not([data-read=reading])')].map((x) => x.getAttribute('aria-label')),
+      sizes: [...document.querySelectorAll('.convo > .composer-wrap .attach-file:not([data-read=reading]) .file-size')].map((x) => x.textContent),
       line: document.querySelector('.convo > .composer-wrap .composer-refused')?.textContent ?? null,
     };
   });

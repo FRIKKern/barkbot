@@ -11,7 +11,7 @@ export async function railDraftWaiting({ check, precondition, ev, open, base, un
     bot: new URLSearchParams(location.search).get('bot'),
     header: document.querySelector('.convo-head [role=heading]')?.textContent.trim() ?? null,
     prompt: document.querySelector('.prompt')?.innerText.trim() ?? null,
-    chips: [...document.querySelectorAll('.convo > .composer-wrap .attach-file, .convo > .composer-wrap .attach-pic')].map((x) => x.getAttribute('aria-label')),
+    chips: [...document.querySelectorAll('.convo > .composer-wrap .attach-file:not([data-read=reading]), .convo > .composer-wrap .attach-pic:not([data-read=reading])')].map((x) => x.getAttribute('aria-label')),
     tiles: [...document.querySelectorAll('.rail-main .rail-tile, .rail-list .rail-tile')].map((t) => ({ label: t.getAttribute('aria-label'), mark: !!t.querySelector('.rail-draft') })),
   }));
   const tileOf = (n) => ev((n) => { const t = [...document.querySelectorAll('.rail-main .rail-tile, .rail-list .rail-tile')].find((x) => x.getAttribute('aria-label').split(', ')[0] === n); const r = t?.getBoundingClientRect(); return r ? [r.x + r.width / 2, r.y + r.height / 2] : null; }, n);
