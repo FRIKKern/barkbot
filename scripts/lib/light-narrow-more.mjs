@@ -93,6 +93,14 @@ export async function lightNarrowMore({ check, ev, open, base, until, wait, clic
     return true;
   }, sel);
 
+  /** What is wrong when the word on the button `sel` stands on more than one line; '' when it does not. */
+  const broken = (sel) => ev((q) => {
+    const e = document.querySelector(q); if (!e) return `no ${q}`;
+    const range = document.createRange(); range.selectNodeContents(e);
+    const tops = [...range.getClientRects()].filter((r) => r.width > 0).map((r) => r.top);
+    return !tops.length || Math.max(...tops) - Math.min(...tops) > 8 ? `"${e.textContent}" is broken over lines` : '';
+  }, sel);
+
   /** One place. `there`: true when it is up, else what is missing. `need`: the fewest words, controls and marks it must have. */
   const place = async (name, [t, width], roots, there, need) => {
     await mouse('mouseMoved', width - 2, HEIGHT[width] - 2); await wait(120); // nothing is lit under the pointer
@@ -141,7 +149,7 @@ export async function lightNarrowMore({ check, ev, open, base, until, wait, clic
       }
       const pressed = () => ev(() => document.querySelectorAll(".ask .ask-choice[aria-pressed='true'] .ask-letter.picked").length);
       await comes(() => shown('.ask .ask-choice')); await toEnd();
-      await place('several', at, ['main.convo'], async () => ((await ev(() => document.querySelectorAll('.ask .ask-choice').length)) === 3 && (await pressed()) === 0 && (await shown('.ask .ask-missing')) ? inside('.ask.qcard') : 'no card with three choices, none picked'), [8, 5, 2]);
+      await place('several', at, ['main.convo'], async () => ((await ev(() => document.querySelectorAll('.ask .ask-choice').length)) === 3 && (await pressed()) === 0 && (await shown('.ask .ask-missing')) ? (await broken('.ask .ask-allow')) || inside('.ask.qcard') : 'no card with three choices, none picked'), [8, 5, 2]);
       for (const label of [FILE, LAST]) { await ev((l) => [...document.querySelectorAll('.ask .ask-choice')].find((b) => b.textContent.includes(l))?.scrollIntoView({ block: 'center' }), label); await wait(120); await press('.ask .ask-choice', `${label === FILE ? 'A' : 'C'}${label}`); await wait(150); }
       await toEnd();
       await place('picked', at, ['main.convo'], async () => ((await pressed()) === 2 && (await ev(() => document.querySelector('.ask .ask-allow')?.disabled === false)) ? inside('.ask.qcard') : 'not two picked, with Send on'), [8, 5, 3]);

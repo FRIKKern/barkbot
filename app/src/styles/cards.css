@@ -53,6 +53,8 @@
 .ask-note { display: block; font-size: 13px; line-height: 18px; color: var(--ink-66); }
 .ask-question:disabled .ask-choice { opacity: 0.5; }
 .qcard .ask-buttons { margin: 0; padding: 0 16px 14px; align-items: center; }
+/* The card lets a long word break anywhere, and Send broke too, "Sen / d", beside the line that says a choice is missing. */
+.qcard .ask-buttons button { flex: none; }
 /* Not read on the oracle: beside a grey Send, how many questions still need a choice. */
 .ask-missing { margin: 0; font-size: 13px; line-height: 18px; color: var(--ink-54); }
 /* Not read on the oracle: an Allow or Deny answered, one row; its detail's first line muted, cut to one line. */
