@@ -12,6 +12,7 @@ import {blocks, type List} from './blocks'
 import {OwnText, web} from './OwnText'
 import {CodeBlock} from './CodeBlock'
 import {convoBar} from './convoBar'
+import {dropPlace, holdPlace, placeScrolled, takePlace} from './holdPlace'
 import {linesRoom} from './linesRoom'
 import {MessageActions, MessageMenu} from './MessageActions'
 import {QuoteSelection} from './QuoteSelection'
@@ -571,6 +572,7 @@ export function Transcript({bot, startedAt, bubbles, working, awaited, error, ad
           // After replay, an offset beyond either scroll bound has gone as far as it can.
           if (Math.abs(remaining) < 1 || (!replaying.current && (atIt && remaining > 0 || el.scrollTop <= 0 && remaining < 0))) restore.current = null
           if (restore.current) end.letGo()
+          else if (!atIt) takePlace(el) // no word of a scroll need come after this
           setAtEnd(atIt)
         })
       })
@@ -618,7 +620,9 @@ export function Transcript({bot, startedAt, bubbles, working, awaited, error, ad
   const halt = (el: HTMLDivElement) => {
     if (!end.jumping) return
     el.scrollTo({top: el.scrollTop, behavior: 'instant'})
-    setAtEnd(end.settle(el, below))
+    const atIt = end.settle(el, below)
+    if (!atIt) takePlace(el)
+    setAtEnd(atIt)
   }
   // Show in conversation (a Library item, reveal.ts): the message's row, let go of the end.
   useEffect(
@@ -631,6 +635,7 @@ export function Transcript({bot, startedAt, bubbles, working, awaited, error, ad
         restore.current = null
         if (mark.current) mark.current.placed = true
         showRow(el, row)
+        takePlace(el) // a row in the middle already moves nothing, so no word of a scroll comes
       }),
     [],
   )
@@ -649,12 +654,14 @@ export function Transcript({bot, startedAt, bubbles, working, awaited, error, ad
       }),
     [],
   )
-  // Pinned also when the words reflow (a font arrives, a panel opens or closes, the window resizes).
+  // Pinned also when the words reflow (a font arrives, a panel opens or closes, the window resizes). One who reads further up keeps the line
+  // they read where it is (holdPlace.ts).
   useLayoutEffect(() => {
     const el = box.current
     if (!el || typeof ResizeObserver === 'undefined') return
     const ro = new ResizeObserver(() => {
       if (end.following) end.pin(el, below)
+      else if (!restore.current) holdPlace(el)
       keepLine(el)
     })
     el.dataset.hydrated = '' // the server's HTML is not scrolled; Gate A measures after this
@@ -771,6 +778,8 @@ export function Transcript({bot, startedAt, bubbles, working, awaited, error, ad
       if (restore.current) return
       const el = e.currentTarget
       const atIt = end.heard(el, below)
+      if (atIt || end.jumping) dropPlace(el)
+      else placeScrolled(el)
       if (live && place) {
         const t = atIt ? null : topOf(el)
         const named = (key: string) => {

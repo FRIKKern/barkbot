@@ -19,6 +19,7 @@ import {useEffect, useId, useLayoutEffect, useRef, useState, useSyncExternalStor
 import {Icon} from '../Composer'
 import {hush, openedByHand} from '../byHand'
 import {FacePicture, PICK_CHEVRON, fit, type Pictured} from '../parts'
+import {firstSound} from '../../chat/first-sound'
 import {systemVoice, voiceLines, voicesReady, type VoiceLine} from '../../chat/speak'
 import {useHidden} from '../../chat/hidden'
 import {arrange, useRailOrder} from '../../chat/railOrder'
@@ -185,8 +186,10 @@ export function VoiceDialog({picked = 'Helix', speed: startSpeed = 1, language, 
       if (v) u.voice = v
       s.speak(u)
     }
-    if (s.getVoices().length) say()
-    else void voicesReady(s).then(say)
+    if (s.getVoices().length) return say()
+    // The voices come after the press is over, and an iPhone lets only a press start speech: it is started here, with no words.
+    firstSound()
+    void voicesReady(s).then(say)
   }
   // A speed change while a preview plays says it again at the new speed once the slider settles
   // (250 ms with no further move); the button stays pressed. With nothing playing the slider only moves.
