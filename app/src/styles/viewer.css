@@ -44,8 +44,8 @@
 .viewer-retry:hover:not([aria-disabled='true']) { background: var(--wash-08); }
 .viewer-retry:focus-visible { outline: 2px solid var(--ink-66); outline-offset: 2px; }
 .viewer-retry[aria-disabled='true'] { cursor: default; }
-/* Download for it is disabled: dimmed, no pointer. */
-.viewer-button:disabled { opacity: 0.4; cursor: default; }
+/* Download and Mark up for it are off: both dimmed, no pointer. (Mark up alone stood at full strength.) */
+.viewer-button:is(:disabled, [aria-disabled='true']) { opacity: 0.4; cursor: default; }
 /* A picture's see-through parts show on a soft grey checkerboard (8 squares), clipped to its own box
    and radius, so dark lines on clear stay visible; an opaque picture covers it whole. */
 .viewer-stage img, .viewer-thumb img { background: repeating-conic-gradient(rgb(204 204 204) 0 25%, rgb(240 240 240) 0 50%) 0 0 / 16px 16px; }
@@ -119,10 +119,14 @@
 .markup-pen > span { width: 16px; height: 16px; border-radius: 9999px; }
 /* A border, not a shadow: the keyboard's ring takes the shadow (base.css). */
 .markup-pen[aria-pressed='true'] { border: 2px solid var(--ink); }
+/* In Light the yellow pen read 1.3:1 on the bar, 240: it has a thin edge there, a darker shade of itself, 4.7:1. Red and blue read 3.1:1 and 3.2:1. WCAG 1.4.11. */
+:root[data-theme='light'] .markup-pen[aria-label='Yellow pen'] > span { border: 1px solid rgb(140 100 0); }
 .markup-word { height: 28px; padding: 0 12px; border-radius: 9999px; font-size: 13px; color: var(--ink-90); }
 .markup-word:disabled { opacity: 0.4; cursor: default; }
 /* Under the bar: why Done kept the drawing (a message already holding four). One too long for the window takes two lines, 16 in. */
 .markup-said { position: absolute; z-index: 1; top: 128px; left: 50%; transform: translateX(-50%); margin: 0; width: max-content; max-width: calc(100% - 32px); font-size: 13px; text-align: center; overflow-wrap: anywhere; color: var(--ink-90); pointer-events: none; }
+/* A tall picture goes up behind it, and pale words on a pale sky read 1.1:1: it stands on the bar's own ground. */
+.markup-said:not(:empty) { --ground: var(--bg-raised); padding: 4px 10px; border-radius: 13px; background: var(--bg-raised); }
 /* Forced colours drop opacity and fills: the shown thumb differed only by those and its ring, so the
    strip read as alike squares. The shown thumb gets a 2 Highlight outline,
    the others a 1 text-colour edge, and the buttons a 1 text-colour border. */

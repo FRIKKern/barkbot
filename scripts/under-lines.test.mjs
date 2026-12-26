@@ -17,7 +17,9 @@ function page(t, ground = { content: '""', top: '-20px', bottom: '-48px', left: 
   const lines = { getBoundingClientRect: () => ({ top: 500, bottom: 560, left: 28, right: 362 }) };
   Object.assign(globalThis, { Element: El, MouseEvent: Mouse, getComputedStyle: (el, part) => (assert.deepEqual([el, part], [lines, '::before']), ground) });
   t.after(() => Object.assign(globalThis, was));
-  const convo = Object.assign(new EventTarget(), { querySelector: (q) => (assert.equal(q, ':scope > .composer-wrap > .composer-lines'), lines) });
+  // Node's removeEventListener does not take a plain `true` for { capture: true }, as every browser does: without this nothing is let go of.
+  class Convo extends EventTarget { removeEventListener(type, heard, how) { super.removeEventListener(type, heard, typeof how === 'boolean' ? { capture: how } : how); } }
+  const convo = Object.assign(new Convo(), { querySelector: (q) => (assert.equal(q, ':scope > .composer-wrap > .composer-lines'), lines) });
   const box = new El(); box.inside = box;
   const link = new El(box), jump = new El();
   /** One press as a browser gives it, heard by the conversation on its way down: whether each part was stopped. */

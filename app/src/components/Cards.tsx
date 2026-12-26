@@ -282,6 +282,23 @@ export function FileCard({name, size, href = null}: {name: string; size: string;
 
 const MAX_TILES = 3
 
+/** A tile's picture. One that could not be loaded has a picture's mark over its empty square; a press on the tile says why (Viewer.tsx). */
+function TilePicture({src, own}: {src: string; own: boolean}) {
+  const [lost, setLost] = useState<string | null>(null)
+  return (
+    <>
+      <img src={src} alt="" loading={own ? 'eager' : 'lazy'} decoding={own ? 'sync' : undefined} onError={() => setLost(src)} />
+      {lost === src && (
+        <span className="tile-broken" aria-hidden="true">
+          <svg className="icon" viewBox="0 0 16 16">
+            <path d="M1.6 3.2h12.8v9.6H1.6zM2 11.4l3.4-3.3 2.9 2.8 2.2-2.1 3.5 3.2M2 1l12 14" />
+          </svg>
+        </span>
+      )}
+    </>
+  )
+}
+
 /** A message's pictures: square tiles in a row above its bubble, three at most; past three the third
  *  is dimmed and says how many more (oracle-pictures-sent, article 128: 156 squares 6 apart, "+3" for five).
  *  A press opens the picture viewer (Viewer.tsx) at the tile's picture; the +N tile opens the first
@@ -302,7 +319,7 @@ export function PictureTiles({ids, names = [], kinds, picture, srcs, still, acti
         return (
           <div className="tile" key={i}>
             <button className="tile-open" aria-label={rest ? `Open the remaining ${more} images full screen` : 'Open image full screen'} aria-description={[names[i], `${i + 1} of ${ids.length}`].filter(Boolean).join(', ')} aria-disabled={still || undefined} onClick={src && view && picture && !still ? (e) => view({ids, names, kinds, at: i, picture, from: e.currentTarget}) : undefined}>
-              {src && <img src={src} alt="" loading={srcs?.[i] ? 'eager' : 'lazy'} decoding={srcs?.[i] ? 'sync' : undefined} />}
+              {src && <TilePicture src={src} own={!!srcs?.[i]} />}
             </button>
             {rest && <span className="tile-more" aria-hidden="true">+{more}</span>}
             {own?.(i)}
