@@ -592,7 +592,9 @@ function Home({opened, openBox, onReturn, chat, described, previews, previewTime
   const [started, setStarted] = useState<Started | null>(null)
   const sessionId = started?.sessionId ?? chat.sessionId ?? unsaved?.sessionId ?? null
   const startedAt = started?.startedAt ?? (chat.sessionId ? chat.startedAt : (unsaved?.startedAt ?? chat.startedAt))
-  const convo = useConversation(sessionId, live, state)
+  // A bot seen before starts with what it showed, till its rows have been read as far again (components/shownBefore.ts).
+  const [before] = useState(() => shownBefore(chat.botId, sessionId))
+  const convo = useConversation(sessionId, live, state, before && before.sessionId === sessionId ? before.bubbles : undefined)
   const [opening, setOpening] = useState(false)
   const [waiting, setWaiting] = useState<Parked | null>(null)
   // Your messages from Enter until they are over. One is the same bubble all the way, by its key: it stands here while its files
@@ -600,8 +602,6 @@ function Home({opened, openBox, onReturn, chat, described, previews, previewTime
   // from when it goes. Last, so what the bot says meanwhile stands above it.
   // One sent again whose earlier try has its row on the page (outbox.sure) is that row: it is not drawn on its way beside it.
   const [standing, setStanding] = useState<{b: Bubble; out: outbox.Out}[]>([])
-  // A bot seen before starts with what it showed, till its rows have been read as far again (components/shownBefore.ts).
-  const [before] = useState(() => shownBefore(chat.botId, sessionId))
   const was = before && before.sessionId === sessionId && convo.stored !== 'known' && !caughtUp(before, convo.bubbles) ? before : undefined
   const showing = useRef<LeftAs | null>(null)
   showing.current = sessionId && chat.host && !was ? {sessionId, hostId: chat.host.id, startedAt, bubbles: convo.bubbles, picture: convo.picture} : null

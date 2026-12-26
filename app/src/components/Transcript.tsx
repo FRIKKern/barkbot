@@ -294,6 +294,8 @@ const sentWords = (b: Bubble, bot: string) => {
   return `${b.role === 'user' ? 'You' : bot}: ${[...(b.files ?? []).map((f) => f.name), ...(n ? [n === 1 ? '1 picture' : `${n} pictures`] : [])].join(', ')}`
 }
 const STANDS = {animation: 'none'}
+/** Whether a kept place means this bubble: a message heard live had a key of its own as its bot was left (shownBefore.ts). */
+const isAt = (b: Bubble, key?: string) => key !== undefined && (keyOf(b) === key || b.heardAs === key)
 type RowProps = {b: Bubble; prev?: Bubble; next?: Bubble; before?: Bubble; fresh: boolean; live: boolean; bot: string; picture?: (id: string) => string | null; day: string; far: boolean}
 const Row = memo(function Row({b, prev, next, before, fresh, live, bot, picture, far}: RowProps) {
   // On the live page every message has its actions (MessageActions.tsx), shown on hover or keyboard focus;
@@ -552,7 +554,7 @@ export function Transcript({bot, startedAt, bubbles, working, awaited, error, ad
       setFresh(false)
     }
     const at = restore.current
-    const hit = at && bubbles.find((b) => keyOf(b) === at.key)
+    const hit = at && bubbles.find((b) => isAt(b, at.key))
     const row = hit ? rowOf(el, hit.key) : null
     if (at && row) {
       const shift = () => row.getBoundingClientRect().top - el.getBoundingClientRect().top - at.offset
@@ -580,13 +582,13 @@ export function Transcript({bot, startedAt, bubbles, working, awaited, error, ad
     const last = newest
     // The replay has landed once the newest bubble seen when it was left is back (kept by keyOf).
     if (replaying.current) {
-      const back = bubbles.find((b) => keyOf(b) === seen.current)
+      const back = bubbles.find((b) => isAt(b, seen.current))
       if (!back) return
       replaying.current = false
       seen.current = back.key
       // A kept row that did not come back with it never will: the place is let go, so scrolls are kept again.
       const at = restore.current
-      if (at && !bubbles.some((b) => keyOf(b) === at.key)) restore.current = null
+      if (at && !bubbles.some((b) => isAt(b, at.key))) restore.current = null
     }
     if (end.following) seen.current = last?.key
     else if (last?.role === 'assistant' && last.key !== seen.current) setFresh(true)

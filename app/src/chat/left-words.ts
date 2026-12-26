@@ -1,0 +1,99 @@
+// A bot left in the middle of its work, and picked again (components/shownBefore.ts keeps what it showed). What it had said
+// of that turn is in no stored row till the turn is over, and the stream does not say it again. Two things happen to it here:
+//
+//   its row comes          the row is ONE for the whole turn. Where it says what was heard, or begins with it, the bubbles
+//                          stay as they are and only what is new is added under them. Else the row stands, alone.
+//   all rows are read      no row had it: it is kept only if its turn runs still. That is so when a turn runs, nobody has
+//                          asked anything since, and nothing was answered since. In doubt it goes: words that are no longer
+//                          true are worse than words that come back with the answer.
+//
+// The words are told apart by the message they answer, and one conversation's list is only ever put in that conversation.
+import {flat, rest} from './stored-row'
+import type {Bubble} from './useConversation'
+
+const says = (b: Bubble) => b.role === 'assistant' && !b.answered
+const person = (b: Bubble) => b.role === 'user' && !b.answered
+
+/** What stood under one message of the person's: its answer's bubbles, and the answered cards among them. */
+export type LeftTurn = {asked: string; stands: Bubble[]}
+
+/** The turns whose bubbles are not just their rows: heard live and in no row yet, or several with one row. */
+export function leftTurns(left: Bubble[]): LeftTurn[] {
+  const turns: LeftTurn[] = [{asked: '', stands: []}]
+  for (const b of left) {
+    if (person(b)) turns.push({asked: flat(b.text), stands: []})
+    else turns.at(-1)!.stands.push(b)
+  }
+  return turns.filter(({stands}) => {
+    const words = stands.filter(says)
+    return words.some((b, i) => b.rowless || (i > 0 && b.seq === words[i - 1].seq))
+  })
+}
+
+/** Which of `parts` the stored words are, and what these hold after them. */
+function heardOf(parts: Bubble[], stored: string): {parts: Bubble[]; after: string} | null {
+  const want = flat(stored)
+  for (let i = 0; i < parts.length; i++) {
+    let got = ''
+    for (let j = i; j < parts.length && got.length < want.length; j++) {
+      got += flat(parts[j].text)
+      if (got === want) return {parts: parts.slice(i, j + 1), after: ''}
+    }
+  }
+  if (!parts.length || !parts.every((b) => b.rowless)) return null
+  const after = rest(parts.map((b) => b.text), stored)
+  return after ? {parts, after} : null
+}
+
+/** Row `seq` has just been put among the bubbles: where it is what was heard before the bot was left, the bubbles that
+ *  stood there take its place, each with its own key and time. */
+export function withLeft(all: Bubble[], seq: number, turns: LeftTurn[]): Bubble[] {
+  if (!turns.length) return all
+  const at = all.findIndex((x) => x.key === `seq-${seq}`)
+  const row = all[at]
+  if (!row || !says(row) || row.rowless || row.images || row.files) return all
+  let above = at - 1
+  while (above >= 0 && !person(all[above])) above--
+  const asked = above < 0 ? '' : flat(all[above].text)
+  const free = (b: Bubble) => {
+    const here = all.find((x) => x.key === b.key)
+    return !here || here === row || !!here.rowless
+  }
+  for (const t of turns) {
+    if (t.asked !== asked) continue
+    const got = heardOf(t.stands.filter((b) => says(b) && (b.rowless || b.seq === seq) && free(b)), row.text)
+    if (!got) continue
+    const stands = t.stands.slice(t.stands.indexOf(got.parts[0]), t.stands.indexOf(got.parts.at(-1)!) + 1).flatMap((b): Bubble[] => {
+      if (!says(b)) return all.filter((x) => x.key === b.key) // an answered card between them, as its own row has it
+      return got.parts.includes(b) ? [{...row, key: b.key, text: b.text, ...(b.at && {at: b.at}), ...(b.heardAs && {heardAs: b.heardAs})}] : []
+    })
+    const moved = new Set(stands.map((b) => b.key))
+    const others = (x: Bubble) => x !== row && !moved.has(x.key)
+    return [...all.slice(0, at).filter(others), ...stands, ...(got.after.trim() ? [{...row, text: got.after}] : []), ...all.slice(at + 1).filter(others)]
+  }
+  // The answer to that message is another than what was heard: it says it all, so those words are not said twice.
+  return all.some((x, i) => i > above && i < at && x.rowless) ? all.filter((x, i) => !(i > above && i < at && x.rowless)) : all
+}
+
+/** All rows are read, and a turn runs: what was heard of it before the bot was left, under its question. */
+export function withOpen(all: Bubble[], left: Bubble[]): Bubble[] {
+  const open = left.filter((b) => b.rowless === 'open')
+  const missing = open.filter((b) => !all.some((x) => x.key === b.key))
+  if (!missing.length) return all
+  const asked = left.filter(person)
+  const rows = all.filter((b) => b.seq !== undefined && !b.answered)
+  const last = rows.at(-1)
+  // Asked again, or answered, since: by another tab or another device.
+  if (!last || !asked.length || rows.filter(person).length !== asked.length) return all
+  if (person(last) ? flat(last.text) !== flat(asked.at(-1)!.text) : !open.some((b) => b.key === last.key)) return all
+  const now = [...all]
+  for (const b of missing) {
+    // Above the answered card it stood above; else last, but for a message sent since from here.
+    const card = left.slice(left.indexOf(b) + 1).find((x) => x.answered && now.some((y) => y.key === x.key))
+    let at = card ? now.findIndex((x) => x.key === card.key) : now.length
+    while (!card && at > 0 && now[at - 1].seq === undefined) at--
+    // A number between its neighbours' says where it stands. Its turn's number was the page's that heard it.
+    now.splice(at, 0, {...b, turn: undefined, seq: (now[at - 1]?.seq ?? 0) + 0.0001})
+  }
+  return now
+}

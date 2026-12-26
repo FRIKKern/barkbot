@@ -434,6 +434,7 @@ import { dropMidAnswer } from './lib/drop-mid-answer.mjs';
 import { sendOrder } from './lib/send-order.mjs';
 import { shownAtOnce } from './lib/shown-at-once.mjs';
 import { stillFrames } from './lib/still-frames.mjs';
+import { backMidTurn } from './lib/back-mid-turn.mjs';
 import { narrowLines } from './lib/narrow-lines.mjs';
 import { askGoneAfterDrop } from './lib/ask-gone-after-drop.mjs';
 import { streamNotEvents } from './lib/stream-not-events.mjs';
@@ -2124,6 +2125,8 @@ else {
   stub.rowsBy.set(SB, beaRows);
   // Nothing jumps, flashes or stands empty while a person opens, picks, sends, hears an answer and moves the panel (still-frames.mjs).
   if (want('still-frames')) await retry(() => stillFrames({ check, precondition, ev, open, base, page, click, key, until, wait, tileOf, stub, say, flip, windowFocus, first: { name: 'Ada', id: ADA, session: SA }, second: { name: 'Bea', id: BEA, session: SB }, none: { name: 'BarkBot', id: ids().find((id) => id !== ADA && id !== BEA) } }));
+  // Ada left in the middle of her work, after her first words, and picked again before the end: the words stand on every frame, and are the same bubbles when the answer's row comes; not when she was stopped or asked again meanwhile (back-mid-turn.mjs).
+  if (want('back-mid-turn')) await retry(() => backMidTurn({ check, precondition, ev, open, base, page, click, until, wait, tileOf, stub, say, flip, first: { name: 'Ada', id: ADA, session: SA }, second: { name: 'Bea', id: BEA, session: SB } }));
   // Ada's English rows, Bea's English preview and English in Prompt read ltr; Bea's rows in Arabic: her reply, your message, her preview line and Arabic typed into Prompt read rtl (text-rtl.mjs).
   if (want('text-rtl')) await retry(() => textRtl({ check, precondition, ev, open, base, mouse, wait, until, tileOf, live, stub, page, first: { name: 'Ada', id: ADA }, second: { name: 'Bea', id: BEA, session: SB, line: 'Here are the bananas.' } }));
   // Ada open, Bea ends a turn in the background: with the window focused no notification; without focus one, titled Bea over her new reply; a click opens Bea (other-bot-notify.mjs).
