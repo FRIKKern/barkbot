@@ -8,7 +8,7 @@
 // had a box for one). The dialog does not show them; Create hands them on, and they lie unsent in the new bot's Prompt.
 // What was typed and picked is a half-made bot (chat/new-bot-draft.ts): the next open, and on the live
 // page a reload, carries on from it; a Create that lands clears it.
-import {useEffect, useRef, useState, type KeyboardEvent, type CSSProperties} from 'react'
+import {useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type CSSProperties} from 'react'
 import {Icon} from '../Composer'
 import {colourFill, colourName, colours, eyeInk, shapes, shapeRows} from './data'
 import {blankName, fit} from '../parts'
@@ -62,8 +62,9 @@ export function freshLooks(looks: {shape?: string; colour?: string}[]): {shape: 
 // `names`: the names of the bots already in the rail. A typed name that is one of them (trimmed, case
 // aside) says so in a quiet line under the field; Create stays on, as two bots may share a name.
 // `computerName`: the computer Barkpark lists, which the bot will run on; `computer`: the page's card
-// word for it ('Unreachable' while the page's check cannot reach it). A quiet line above Create names
-// it, and says when it is unreachable now; Create stays on. A gate scene has neither, and no line.
+// word for it ('Unreachable' while the page's check cannot reach it). While it is unreachable a quiet line above Create
+// names it and says so; Create stays on. When it answers, or that is not known, no line is seen, as in Grok Bot, and only
+// a screen reader has the words. A gate scene has neither, and no words.
 export function NewBotDialog({onClose, onCreate, pick, names = [], looks = [], computerName, computer}: {onClose?: () => void; onCreate?: CreateBot; pick?: {shape: string; colour: string}; names?: string[]; looks?: {shape?: string; colour?: string}[]; computerName?: string | null; computer?: string}) {
   // The live page (it can Create) keeps the half-made bot in the browser too; a gate scene never does.
   const live = !!onCreate
@@ -115,6 +116,27 @@ export function NewBotDialog({onClose, onCreate, pick, names = [], looks = [], c
       setCreating(false)
     }
   }
+  const unreachable = computer === 'Unreachable'
+  // The line may come or go while the window is open. The window stands in the page's middle, so its foot would move, and a
+  // press on its way to Create would land beside it, or on the dark page, which closes the window. So the window grows and
+  // shrinks from its foot: Cancel and Create stay where they were as it opened. Only a window with no room over it is held
+  // 16 inside the page instead, and there they do move, straight up or down.
+  const line = useRef<HTMLSpanElement>(null)
+  const began = useRef<number | null>(null)
+  useLayoutEffect(() => {
+    const words = line.current, box = button.current?.closest<HTMLElement>('.dialog')
+    const stay = () => {
+      const takes = words?.matches('.new-bot-computer') ? words.getBoundingClientRect().bottom - words.previousElementSibling!.getBoundingClientRect().bottom : 0
+      began.current ??= takes
+      const more = takes - began.current
+      if (box) box.style.transform = more ? `translate(-50%, clamp(16px - 50dvh, -50% - ${more / 2}px, 50dvh - 16px - 100%))` : ''
+    }
+    stay()
+    if (!words) return
+    const seen = new ResizeObserver(stay)
+    seen.observe(words)
+    return () => seen.disconnect()
+  }, [!!computerName])
   // A kept draft carries on; a blank one, or only words, opens on looks no bot has (a gate scene's pick wins over both).
   const [opening] = useState(() => pick ?? (draft === BLANK || wordsOnly(draft) ? freshLooks(looks) : draft))
   const [shape, setShape] = useState(opening.shape)
@@ -184,8 +206,8 @@ export function NewBotDialog({onClose, onCreate, pick, names = [], looks = [], c
               disabled={!!retry}
             />
             {computerName && (
-              <span className="new-bot-computer" aria-live="polite">
-                {computer === 'Unreachable' ? `Runs on ${computerName}, unreachable now: messages wait until it is back` : `Runs on ${computerName}`}
+              <span ref={line} className={unreachable ? 'new-bot-computer' : 'sr-only'} aria-live="polite">
+                {unreachable ? `Runs on ${computerName}, unreachable now: messages wait until it is back` : `Runs on ${computerName}`}
               </span>
             )}
           </div>

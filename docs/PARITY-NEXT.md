@@ -63,6 +63,7 @@ Here BarkBot may be the same or not. Where it had to be something, it is our own
 | Tab stops at one message, not at all of them. Alt with the up or down arrow goes to the others | Grok Bot stops at every message and each of its buttons, so a hundred messages take hundreds of presses | Item N2 in [PARITY.md](PARITY.md) |
 | A sent picture's menu has Copy as well as Download | An addition of ours | [`grok-1.11.1.mjs`](../scripts/lib/grok-1.11.1.mjs) |
 | Under a question the message box says "Choose an answer above" | In BarkBot you answer with the choices. In 1.0.3 the box said "Type your answer, or talk about something else" | Item Q2 in [PARITY.md](PARITY.md) |
+| While a bot's computer does not answer, the New Bot window has one line more, which says so | Grok Bot has no such line. Without it you would write to a bot that can't answer, and not know why | Decided. [`NewBotDialog.tsx`](../app/src/components/overlays/NewBotDialog.tsx) |
 | At most four files in a message | Barkpark's limit | [`Composer.tsx`](../app/src/components/Composer.tsx) |
 
 ## The measured part

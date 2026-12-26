@@ -1835,8 +1835,8 @@ else {
   if (want('create-lost')) await createLost({ check, ev, stub, ids, live, until, wait, key, openDialog, typeName, press, failLine, dialog });
   const once = want('create-once');
   if (once) await enterCreates({ check, ev, stub, ids, until, wait, key, openDialog, typeName, dialog });
-  // Create new Bot names its computer, and says when it is unreachable now (create-computer.mjs).
-  if (want('create-computer')) await createComputer({ check, precondition, ev, stub, host, ids, until, wait, key, openDialog, typeName, press, dialog });
+  // Create new Bot shows its computer's line only while that computer is unreachable, and Cancel and Create stay put as it comes and goes (create-computer.mjs).
+  if (want('create-computer')) await createComputer({ check, precondition, ev, page, click, stub, host, ids, until, wait, key, openDialog, typeName, dialog });
   // It begins after a made bot. Without create-once, Ghost above is still half-made, and the dialog rightly opens holding it: make it now.
   if (want('new-bot-draft') && !once) await tryCreate('Ghost');
   if (want('new-bot-draft')) await newBotDraft({ check, precondition, ev, stub, until, wait, key, openDialog, typeName, press, dialog });
