@@ -2270,7 +2270,7 @@ else {
   // A PNG dropped on Ada's box with no words, then Bea picked: Ada's tile reads Ada, Draft; removed, the mark goes; Bea never reads Draft (rail-draft-waiting.mjs).
   if (want('rail-draft-waiting')) await retry(() => railDraftWaiting({ check, precondition, ev, open, base, until, wait, click, stub, first: { name: 'Ada', id: ADA }, second: { name: 'Bea', id: BEA } }));
   // Ada's forty rows scrolled to the 10th, Bea picked and Ada again: the 10th is at the same top; left at its end, Ada opens at its end (scroll-kept.mjs).
-  if (want('scroll-kept')) await retry(() => scrollKept({ check, precondition, ev, open, base, until, wait, click, stub, first: { name: 'Ada', id: ADA, session: SA }, second: { name: 'Bea', id: BEA } }));
+  if (want('scroll-kept')) await retry(() => scrollKept({ check, precondition, ev, open, base, until, wait, click, stub, page, reload: reloadPage, first: { name: 'Ada', id: ADA, session: SA }, second: { name: 'Bea', id: BEA } }));
   if (want('scroll-kept-bounds')) await retry(() => scrollKeptBounds({ check, precondition, ev, open, base, until, wait, stub, first: { name: 'Ada', id: ADA, session: SA }, second: { name: 'Bea', id: BEA } }));
   // A live reply on Ada scrolled 40 px into, Bea picked and Ada again: the same top, and a reply landing while scrolled up lights the dot; control: stored rows only (scroll-kept-live.mjs).
   if (want('scroll-kept-live')) await retry(() => scrollKeptLive({ check, precondition, ev, open, base, until, wait, click, stub, say, first: { name: 'Ada', id: ADA, session: SA }, second: { name: 'Bea', id: BEA } }));

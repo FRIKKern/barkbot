@@ -5,15 +5,18 @@
 //   one way  it moves one way or the other, and never turns
 //   once     it changes at most once, and at once (the name in the pill, on a pick)
 // Whatever the way: seen once, it is there on every frame after; `from`: and from that frame on (what was kept already).
+// `is`: what it is to be on every frame, the first one too: a thing that stands is not thereby what it should be.
 // `meant(before, now, by)`: a movement the rule names, with its reason; it is left out, and counted in no direction.
 export const NEAR = 1; // half a point is one pixel at 2x; places are rounded to a tenth
 
-export function jumps(frames, read, way, { from = null, meant = () => false, near = NEAR } = {}) {
+export function jumps(frames, read, way, { from = null, is, meant = () => false, near = NEAR } = {}) {
   const out = [];
-  let was = null, last = null, seen = from !== null, gone = false, changed = 0, dir = way === 'up' ? -1 : way === 'down' ? 1 : 0, far = null;
+  let off = false, was = null, last = null, seen = from !== null, gone = false, changed = 0, dir = way === 'up' ? -1 : way === 'down' ? 1 : 0, far = null;
   for (const f of frames) {
     if (from !== null && f.n < from) continue;
-    const at = read(f);
+    const at = read(f), wrong = is !== undefined && at !== is;
+    if (wrong && !off) out.push({ n: f.n, why: `not ${JSON.stringify(is)}`, from: was, to: at ?? null });
+    off = wrong;
     if (at === null || at === undefined || at === '') {
       if (seen && !gone) out.push({ n: f.n, why: was === null ? 'empty, though it was kept' : 'gone', from: was, to: null });
       gone = seen;

@@ -64,6 +64,13 @@ test('nothing is told when nobody writes, when the page is enlarged with two fin
   assert.deepEqual(now({}), REST);
 });
 
+test('the end while the keyboard is up leaves nothing of it on the page', () => {
+  const { now, stop } = keyboard();
+  assert.equal(now({ height: 380 })[0], true);
+  stop();
+  assert.deepEqual(now({}), REST);
+});
+
 for (const [name, which] of OTHERS) test(`${name}: a part of the page out of sight changes nothing`, () => assert.deepEqual(keyboard(which).now({ height: 380, pageTop: 120 }), REST));
 
 test('the style: the name and the message box in that part, with no room for a home bar the keys cover', () => {

@@ -1,6 +1,6 @@
 // What each bot's conversation showed when it was left, in page memory (not across reloads). A pick remounts the page and its
 // stream reads every row again from the first, so a bot seen a moment ago stood empty until they had come. Its page starts
-// with these instead, and the rows take their places as they are read: they have the same keys (scroll-kept.ts keyOf).
+// with these instead, and the rows take their places as they are read: they have the same keys (scroll-kept.ts namesOf).
 import type {Bubble} from '../chat/useConversation'
 
 export type LeftAs = {sessionId: string; hostId: string; startedAt: string | null; bubbles: Bubble[]; picture: (id: string) => string | null}

@@ -115,8 +115,9 @@ export async function rowsFirst({ check, precondition, ev, open, base, until, wa
     precondition('scrolled up while earlier messages were still to come', !!two.up && two.up.rows < ROWS && two.held.length > 1, { up: two.up, frames: two.held.length });
     check('scrolled up meanwhile: the message at the top stays where it is as the earlier ones come', off(two).length === 0 && two.held.at(-1).rows === ROWS, { up: two.up, off: off(two).slice(0, 3) });
 
-    // Alt+Up last: it stays at the end, where the presses below begin.
-    for (const [way, what] of [['show', 'Show in conversation'], ['alt', 'Alt+Up']]) {
+    // Alt+Up last: it stays at the end, where the presses below begin. `to`: Show goes to the message it is told (WATCH), and Alt+Up from the
+    // conversation itself to the last one.
+    for (const [way, what, to] of [['show', 'Show in conversation', 'seq-5'], ['alt', 'Alt+Up', `seq-${ROWS}`]]) {
       const did = await doing(way);
       const loose = await ev(() => {
         const all = [...document.querySelectorAll('.transcript [data-key]')];
@@ -124,7 +125,7 @@ export async function rowsFirst({ check, precondition, ev, open, base, until, wa
         return { rows: all.length, at: document.activeElement?.closest('[data-key]')?.dataset.key ?? null, buttons: all[0]?.querySelectorAll('button').length ?? 0, reached: reached.length, some: reached.slice(0, 3).map((r) => r.dataset.key) };
       });
       precondition(`${what} while earlier messages were still to come: all are built, and the focus is on one`, !!did.acted && did.acted.rows < ROWS && did.acted.focus && loose.rows === ROWS && loose.at !== null && loose.buttons > 0, { acted: did.acted, loose });
-      check(`${what} meanwhile: only the message it goes to has its buttons in Tab's way`, loose.reached === 1 && loose.some[0] === loose.at, loose);
+      check(`${what} meanwhile: the focus is on the message it goes to, ${to}, and only that one has its buttons in Tab's way`, loose.at === to && loose.reached === 1 && loose.some[0] === to, loose);
     }
 
     // Both have been seen, so what the pressed one showed is there at once.

@@ -5,6 +5,7 @@
 // picture that comes late; the panel closed and opened; the message box growing and shrinking. The stand-in is slow in each.
 // It fails when something moves that nobody moved, moves there and back, or is empty and then full though its words were
 // kept (jumps.mjs). It counts frames and places, never milliseconds: a slow machine draws fewer frames, not other ones.
+// A name pill or a message box that is gone for a frame is a fault like any other, from the first frame that has either of them on.
 //
 // Movement that is meant, and why it is no jump:
 //   the messages go up as something new comes under them    the conversation follows its end
@@ -26,12 +27,13 @@ import { jumps, told } from './jumps.mjs';
 const WATCH = `(() => {
   if (window.top !== window) return;
   const r1 = (x) => Math.round(x * 10) / 10, kept = [], ch = new MessageChannel();
-  let n = 0, was = '';
+  let n = 0, was = '', stood = false;
   const rect = (q) => document.querySelector(q)?.getBoundingClientRect() ?? null;
   const read = () => {
     n++;
     const pill = rect('.bot-pill'), box = rect('.convo > .composer-wrap .composer'), panel = rect('aside.details');
-    if (!pill || !box) return;
+    if (!stood && !pill && !box) return; // nothing of the page is drawn yet
+    stood = true;
     const rows = {}, all = [...document.querySelectorAll('.transcript .turn')], work = rect('.transcript .working'), tile = [...document.querySelectorAll('.transcript .tile')].at(-1);
     for (const t of all.slice(-6)) {
       const b = t.querySelector('.bubble'), words = t.querySelector('.bubble-text')?.textContent.split('.')[0].concat('.') ?? 'pictures'; // its first sentence
@@ -42,12 +44,12 @@ const WATCH = `(() => {
     const card = rect('aside.details .computer'), said = rect('aside.details .computer-name');
     const img = tile?.querySelector('img'), tr = tile?.getBoundingClientRect();
     const now = {
-      name: document.querySelector('.bot-pill [role=heading]')?.textContent ?? '', pill: [r1(pill.left), r1(pill.top), r1(pill.width)],
-      box: [r1(box.top), r1(box.bottom)], panel: panel && [r1(panel.right), r1(panel.width)], who: document.querySelector('.who-name')?.value ?? '',
+      name: document.querySelector('.bot-pill [role=heading]')?.textContent ?? '', pill: pill && [r1(pill.left), r1(pill.top), r1(pill.width)],
+      box: box && [r1(box.top), r1(box.bottom)], panel: panel && [r1(panel.right), r1(panel.width)], who: document.querySelector('.who-name')?.value ?? '',
       state: '=' + (document.querySelector('.computer-state')?.textContent ?? ''), turns: document.querySelectorAll('aside.details button.turn').length || null,
       rail: [...document.querySelectorAll('.rail-main .rail-tile, .rail-list .rail-tile')].map((t) => r1(t.getBoundingClientRect().top)).join(' '),
       card: card && said ? [r1(card.height), r1(said.top - card.top)].join(' ') : null,
-      count: all.length, rows, work: work ? r1(work.height) : 0, clear: work ? r1(box.top - work.bottom) : null,
+      count: all.length, rows, work: work ? r1(work.height) : 0, clear: work && box ? r1(box.top - work.bottom) : null,
       tile: tr ? [r1(tr.width), r1(tr.height)].join(' x ') : null, drawn: !!img && img.complete && img.naturalWidth > 0,
       line: '=' + [...document.querySelectorAll('.composer-lines, .chat-note')].map((e) => e.textContent.trim()).filter(Boolean).join(' | '),
     };
@@ -58,8 +60,8 @@ const WATCH = `(() => {
   ch.port1.onmessage = read;
   const frame = () => { ch.port2.postMessage(0); requestAnimationFrame(frame); };
   requestAnimationFrame(frame);
-  // What was seen since last asked, the look it has now first in the next.
-  window.__frames = () => { const out = kept.splice(0); if (out.length) kept.push(out.at(-1)); return out; };
+  // What was seen since last asked, the look it has now first in the next. to: the last frame that was looked at with it.
+  window.__frames = () => { const out = kept.splice(0); if (out.length) (out.at(-1).to = n), kept.push(out.at(-1)); return out; };
 })();`;
 
 const PICTURE = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==';
@@ -75,7 +77,7 @@ export async function stillFrames({ check, precondition, ev, open, base, page, c
   const id = `${randomUUID()}${randomUUID()}`.replaceAll('-', ''); // the late picture's: 64 of 0-9 and a-f, as Barkpark's
   const NEWEST = (b) => `${b.name} row 24.`;
   const frames = () => ev(() => window.__frames());
-  const foot = (id) => (f) => (f.rows[id] ? Math.round((f.rows[id].foot - f.box[0]) * 10) / 10 : null);
+  const foot = (id) => (f) => (f.rows[id] && f.box ? Math.round((f.rows[id].foot - f.box[0]) * 10) / 10 : null);
   // One part: each thing that was followed, every jump of it to the file, and one check for them all.
   const part = (what, seen, things) => {
     note(`\n${what}: ${seen.length} different frames`);
@@ -88,7 +90,7 @@ export async function stillFrames({ check, precondition, ev, open, base, page, c
     if (!Object.keys(found).length) note('  nothing jumped');
     check(what, !Object.keys(found).length, found);
   };
-  const frame = [['the name pill', (f) => f.pill.join(' '), 'still'], ['the box', (f) => f.box.join(' '), 'still'], ['the panel', (f) => f.panel?.join(' '), 'still'], ['the bot list', (f) => f.rail, 'still']];
+  const frame = [['the name pill', (f) => f.pill?.join(' '), 'still'], ['the box', (f) => f.box?.join(' '), 'still'], ['the panel', (f) => f.panel?.join(' '), 'still'], ['the bot list', (f) => f.rail, 'still']];
   const [PILL, BOX, SIDE, RAIL] = frame, LINE = ['the lines over the box', (f) => f.line, 'still'];
   const slides = (name) => ['a stored message slides', (f) => Math.max(0, ...Object.entries(f.rows).filter(([id]) => id.startsWith(`${name} row`)).map(([, r]) => Math.abs(r.slid))), 'still'];
   const ready = (id) => until(() => ev((id) => [...document.querySelectorAll('.transcript .bubble-text')].some((x) => x.textContent.startsWith(id)), id), 15000, id).catch(() => {});
@@ -136,10 +138,20 @@ export async function stillFrames({ check, precondition, ev, open, base, page, c
     await wait(200);
     const nudged = jumps(await frames(), BOX[1], 'still');
     check('control: a box put 6 lower for two frames and back is seen to jump, twice', nudged.length === 2, nudged);
+    // And it sees each of the two taken away for two frames: out of the watch's reach by its class, which React does not write again.
+    const gone = {};
+    for (const [what, sel, read] of [['the name pill', '.bot-pill', PILL[1]], ['the box', '.convo > .composer-wrap .composer', BOX[1]]]) {
+      await frames();
+      await ev((sel) => new Promise((done) => { const c = document.querySelector(sel), its = sel.split('.').at(-1), f = requestAnimationFrame; c.classList.remove(its); f(() => f(() => f(() => { c.classList.add(its); f(() => f(done)); }))); }), sel);
+      await wait(200);
+      gone[what] = jumps(await frames(), read, 'still').map((j) => j.why);
+    }
+    check('control: a name pill and a message box that are not there for two frames are each seen to go and to come back', Object.values(gone).every((why) => why[0] === 'gone' && why[1] === 'back again'), gone);
 
     await opened(none); await wait(1500);
     seen = await frames();
-    part('a fresh opening with no conversation: the page stands from its first frame, and no message shows', seen, [...frame, LINE, ['messages', (f) => `=${f.count}`, 'still']]);
+    precondition('the page with no conversation was looked at on more than one frame', seen.length > 0 && seen.at(-1).to > seen[0].n, { frames: seen.length, first: seen[0]?.n, to: seen.at(-1)?.to });
+    part('a fresh opening with no conversation: the page stands from its first frame, and no message shows', seen, [...frame, LINE, ['messages', (f) => f.count, 'still', { is: 0 }]]);
     await shot('2-none');
 
     // 2. Another bot, not seen on this page, then the first again. The records are slow as well as the streams.
@@ -150,7 +162,7 @@ export async function stillFrames({ check, precondition, ev, open, base, page, c
     const picked = [['the name in the pill', (f) => f.name, 'once'], ['the name pill', PILL[1], 'once'], ['the name in the panel', (f) => f.who, 'once'], BOX, SIDE, RAIL, LINE, ["the computer's card and its name", (f) => f.card, 'still'], ["the computer's word", (f) => f.state, 'still', { meant: (before, now) => before.state === '=' || now.state === '=' }]];
     // Gone once at most: a word that flickers is no pick that loads.
     const wordGoes = (seen) => seen.filter((f, i) => i > 0 && f.state === '=' && seen[i - 1].state !== '=').length;
-    const other = (bot, not) => [`${not.name}'s words under ${bot.name}'s name`, (f) => (f.name === bot.name && Object.keys(f.rows).some((id) => id.startsWith(`${not.name} row`)) ? 'there' : 'none'), 'still'];
+    const other = (bot, not) => [`${not.name}'s words under ${bot.name}'s name`, (f) => (f.name === bot.name && Object.keys(f.rows).some((id) => id.startsWith(`${not.name} row`)) ? 'there' : 'none'), 'still', { is: 'none' }];
     seen = await pick(second);
     precondition(`${second.name} was not seen before and her words came late`, seen.some((f) => f.name === second.name && f.count === 0) && seen.at(-1).count === 24, { frames: seen.length, last: seen.at(-1) });
     await shot('3-picked');
@@ -169,7 +181,7 @@ export async function stillFrames({ check, precondition, ev, open, base, page, c
     stub.readDelay = delay;
 
     // 3. Enter, and an answer. Each message's turn is played to its end, so the next one does not wait for it.
-    const sent = (id) => [PILL, SIDE, RAIL, LINE, ["the box's foot", (f) => f.box[1], 'still'], ["the box's top", (f) => f.box[0], 'down', { near: 2 }], ['the message', foot(id), 'up'], ['the message before it', foot(NEWEST(first)), 'up']];
+    const sent = (id) => [PILL, SIDE, RAIL, LINE, ["the box's foot", (f) => f.box?.[1], 'still'], ["the box's top", (f) => f.box?.[0], 'down', { near: 2 }], ['the message', foot(id), 'up'], ['the message before it', foot(NEWEST(first)), 'up']];
     await opened(first); await ready(NEWEST(first)); await wait(800);
     await type('One line sent.');
     part('Enter with one line: the message stands from the frame it comes, and what is over it goes up for it once', await enter('One line sent.'), sent('One line sent.'));
@@ -190,7 +202,7 @@ export async function stillFrames({ check, precondition, ev, open, base, page, c
     await wait(500);
     const five = 'Five of them.';
     seen = await enter(five);
-    precondition('the box had five lines, and shrank', seen.at(-1).box[0] - seen[0].box[0] > 40, { from: seen[0].box, to: seen.at(-1).box });
+    precondition('the box had five lines, and shrank', seen.at(-1).box?.[0] - seen[0].box?.[0] > 40, { from: seen[0].box, to: seen.at(-1).box });
     part('Enter with five lines: the box goes down to one line one way, its foot stands, and the message comes once', seen, sent(five).map((t) => (t[0] === 'the message before it' ? [t[0], foot('Answer three.'), 'up'] : t)));
     await shot('7-five-lines');
     await begin(); await answers('Short answer.'); await ends();
@@ -228,20 +240,20 @@ export async function stillFrames({ check, precondition, ev, open, base, page, c
       await ev(() => document.querySelector('.bot-pill').click()); await wait(1000);
       seen = await frames();
       precondition(`the panel was ${what}`, Math.abs(seen.at(-1).panel[1] - seen[0].panel[1]) > 200, { from: seen[0].panel, to: seen.at(-1).panel });
-      part(`the panel ${what}: it slides one way, the pill with it, and the newest message, the box and the bot list keep their height`, seen, [["the panel's width", (f) => f.panel[1], way], ["the pill's middle", (f) => f.pill[0] + f.pill[2] / 2, 'one way'], ["the pill's top", (f) => f.pill[1], 'still'], ["the pill's width", (f) => f.pill[2], 'still'], BOX, RAIL, LINE, ['the newest message', (f) => f.rows[NEWEST(first)]?.foot, 'still']]);
+      part(`the panel ${what}: it slides one way, the pill with it, and the newest message, the box and the bot list keep their height`, seen, [["the panel's width", (f) => f.panel[1], way], ["the pill's middle", (f) => f.pill && f.pill[0] + f.pill[2] / 2, 'one way'], ["the pill's top", (f) => f.pill?.[1], 'still'], ["the pill's width", (f) => f.pill?.[2], 'still'], BOX, RAIL, LINE, ['the newest message', (f) => f.rows[NEWEST(first)]?.foot, 'still']]);
       await shot(`10-panel-${what}`);
     }
 
     // 6. The message box, a line at a time, and emptied.
     for (const [i, words] of ['one', 'two', 'three', 'four', 'five'].entries()) { if (i) await newLine(); await type(words); await wait(450); }
     seen = await frames();
-    precondition('the box grew', seen[0].box[0] - seen.at(-1).box[0] > 40, { from: seen[0].box, to: seen.at(-1).box });
-    const grows = (way) => [PILL, SIDE, RAIL, LINE, ["the box's foot", (f) => f.box[1], 'still'], ["the box's top", (f) => f.box[0], way, { near: 2 }], ['the newest message, over the box', foot(NEWEST(first)), 'still']];
+    precondition('the box grew', seen[0].box?.[0] - seen.at(-1).box?.[0] > 40, { from: seen[0].box, to: seen.at(-1).box });
+    const grows = (way) => [PILL, SIDE, RAIL, LINE, ["the box's foot", (f) => f.box?.[1], 'still'], ["the box's top", (f) => f.box?.[0], way, { near: 2 }], ['the newest message, over the box', foot(NEWEST(first)), 'still']];
     part('the message box grows, line by line: its top goes up one way, its foot stands, the conversation keeps to it', seen, grows('up'));
     await shot('11-box');
     await ev(() => { const p = document.querySelector('.convo .prompt'); p.focus(); getSelection().selectAllChildren(p); }); await key('Backspace'); await wait(700);
     seen = await frames();
-    precondition('the box shrank', seen.at(-1).box[0] - seen[0].box[0] > 40, { from: seen[0].box, to: seen.at(-1).box });
+    precondition('the box shrank', seen.at(-1).box?.[0] - seen[0].box?.[0] > 40, { from: seen[0].box, to: seen.at(-1).box });
     part('the message box is emptied: its top goes down one way, its foot stands, the conversation keeps to it', seen, grows('down'));
   } finally {
     stub.holdSend = false; stub.heldSends.splice(0).forEach((answer) => answer(true)); stub.holdUpload = false; stub.heldUploads.splice(0).forEach((take) => take());

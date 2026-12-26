@@ -1,6 +1,6 @@
 // The conversation: a time row, the bubbles, and the working line, pinned to the bottom while
 // anything lands (measured on the oracle: 0 pt from the bottom on every frame).
-import {createElement, Fragment, memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type MouseEvent, type ReactElement, type ReactNode} from 'react'
+import {createElement, Fragment, memo, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type MouseEvent, type ReactElement, type ReactNode} from 'react'
 import {flushSync} from 'react-dom'
 import type {MinMacsAdvisory} from '../chat/minmacsAdvisory'
 import {picksKey} from '../chat/askPicks'
@@ -15,12 +15,12 @@ import {CodeBlock} from './CodeBlock'
 import {convoBar} from './convoBar'
 import {dropPlace, holdPlace, placeHand, placeScrolled, takePlace} from './holdPlace'
 import {linesRoom} from './linesRoom'
-import {ownPlace} from './ownPlace'
+import {OwnPlace, ownPlace} from './ownPlace'
 import {MessageActions, MessageMenu} from './MessageActions'
 import {QuoteSelection} from './QuoteSelection'
 import {newId} from '../chat/new-id'
 import {followEnd, goesUp} from '../chat/scroll-end'
-import {keep, keptAt, keyOf, rowOf, topOf, type Kept} from '../chat/scroll-kept'
+import {bubbleAt, keep, keptAt, namesOf, renamed, rowOf, topOf, type Kept} from '../chat/scroll-kept'
 import {firstUnseen, heardLive, markSeen, markSeenAt, seenAt, seenSeq} from '../chat/seen'
 import {once, remember, statusLine, type Memory} from '../chat/status-line'
 import {cancelCentering, isCentering, onMatch, onReveal, showRow} from './reveal'
@@ -178,17 +178,18 @@ function TableBox({head, rows, children}: {head: string[]; rows: string[][]; chi
   const cells = JSON.stringify([head, rows])
   const [wide, setWide] = useState(false)
   const box = useRef<HTMLDivElement>(null)
+  const message = useContext(OwnPlace)
   useLayoutEffect(() => {
     const el = box.current
     if (!el) return
-    ownPlace(el, cells)
+    ownPlace(el, cells, message)
     const measure = () => setWide(el.scrollWidth > el.clientWidth)
     measure()
     if (typeof ResizeObserver === 'undefined') return
     const watch = new ResizeObserver(measure)
     watch.observe(el)
     return () => watch.disconnect()
-  }, [cells])
+  }, [cells, message])
   const name = `Table: ${head.map((t) => t.replace(/[*`]/g, '').trim()).join(', ')}`
   return (
     <div ref={box} className="table-box" {...(wide ? {tabIndex: 0, role: 'region', 'aria-label': name} : {})}>
@@ -300,10 +301,9 @@ const sentWords = (b: Bubble, bot: string) => {
   return `${b.role === 'user' ? 'You' : bot}: ${[...(b.files ?? []).map((f) => f.name), ...(n ? [n === 1 ? '1 picture' : `${n} pictures`] : [])].join(', ')}`
 }
 const STANDS = {animation: 'none'}
-/** Whether a kept place means this bubble: a message heard live had a key of its own as its bot was left (shownBefore.ts). */
-const isAt = (b: Bubble, key?: string) => key !== undefined && (keyOf(b) === key || b.heardAs === key)
-type RowProps = {b: Bubble; prev?: Bubble; next?: Bubble; before?: Bubble; fresh: boolean; live: boolean; bot: string; picture?: (id: string) => string | null; day: string; far: boolean}
-const Row = memo(function Row({b, prev, next, before, fresh, live, bot, picture, far}: RowProps) {
+/** `named`: what the router knows the message by, for what is scrolled in it (ownPlace.ts). */
+type RowProps = {b: Bubble; named: string; prev?: Bubble; next?: Bubble; before?: Bubble; fresh: boolean; live: boolean; bot: string; picture?: (id: string) => string | null; day: string; far: boolean}
+const Row = memo(function Row({b, named, prev, next, before, fresh, live, bot, picture, far}: RowProps) {
   // On the live page every message has its actions (MessageActions.tsx), shown on hover or keyboard focus;
   // tabIndex -1 lets a tap on a touch screen focus the row to show them.
   // On its way, till Barkpark has answered the send or has its row. The bot's words under it are no sign: they can be to the
@@ -362,7 +362,9 @@ const Row = memo(function Row({b, prev, next, before, fresh, live, bot, picture,
           <div role="article" id={live ? said : undefined} className={`bubble bubble-${b.role}`} style={stands} data-role={b.role} data-sending={b.sending ? '' : undefined}>
             <span className="sr-only">{b.role === 'user' ? 'You' : bot}</span>
             <div className="bubble-text" id={live && attached ? `${said}-words` : undefined}>
-              {b.role === 'assistant' ? <Reply text={b.text} heights={b.heights} /> : <OwnText text={b.text} style={heightStyle(b.heights?.[0])} />}
+              <OwnPlace.Provider value={named}>
+                {b.role === 'assistant' ? <Reply text={b.text} heights={b.heights} /> : <OwnText text={b.text} style={heightStyle(b.heights?.[0])} />}
+              </OwnPlace.Provider>
             </div>
           </div>
           {away ? <OnItsWay /> : b.text.trim() && actions}
@@ -412,19 +414,24 @@ const SLOW_MS = 2000
 const WORKING = 49
 const OnItsWay = () => <span className="on-its-way" aria-hidden="true" />
 
-/** A button held down (words being marked can drag the conversation up): a hand until it is let go, wherever that is. */
+/** A button held down (words being marked can drag the conversation up): a hand until it is let go, wherever that is. The answer lets go
+ *  of it, if nothing has: at the next press, and as the conversation goes. */
 const heldDown = (end: ReturnType<typeof followEnd>, box: HTMLElement, drags: boolean) => {
   end.touched(Infinity)
   if (drags) placeHand(box, Infinity) // a right click may never say that it is let go
   const stop = new AbortController()
-  const up = (e: Event) => {
-    // The window's own blur, not that of what had the focus: the press itself takes it from the message box.
-    if (e.type === 'blur' && e.target !== window) return
+  const letGo = () => {
+    if (stop.signal.aborted) return
     stop.abort()
     end.touched()
     if (drags) placeHand(box)
   }
+  const up = (e: Event) => {
+    // The window's own blur, not that of what had the focus: the press itself takes it from the message box.
+    if (e.type !== 'blur' || e.target === window) letGo()
+  }
   for (const what of ['pointerup', 'pointercancel', 'dragend', 'blur']) window.addEventListener(what, up, {signal: stop.signal, capture: true})
+  return letGo
 }
 /** Something between here and the transcript takes the wheel up itself: a box of its own that is not at its top. */
 const scrollsUpItself = (from: Element, box: Element) => {
@@ -491,8 +498,9 @@ export function Transcript({bot, startedAt, bubbles, working, awaited, error, ad
   m.key = m.seen === null ? null : (m.key ?? firstUnseen(bubbles, m.seen, m.at, m.watched))
   const latest = useRef(bubbles)
   latest.current = bubbles
-  // Each bubble by its key, so a scroll event names its top bubble without searching them all.
   const byKey = useMemo(() => new Map(bubbles.map((b) => [b.key, b] as const)), [bubbles])
+  // Each bubble's name in a kept place by its key, so a scroll event names its top bubble without searching them all.
+  const names = useMemo(() => namesOf(bubbles), [bubbles])
   // Each bubble's nearest earlier bubble with a time (its time row reads it), in one pass: each row
   // sliced every row before it, n squared over 2 for a long conversation.
   const timedBefore = useMemo(() => {
@@ -624,8 +632,10 @@ export function Transcript({bot, startedAt, bubbles, working, awaited, error, ad
       setAtEnd(true)
       setFresh(false)
     }
+    const left = place ? keptAt(place) : null // `restore` too, while there is one
+    if (left) renamed(left, bubbles, names)
     const at = restore.current
-    const hit = at && bubbles.find((b) => isAt(b, at.key))
+    const hit = at && bubbleAt(bubbles, names, at.key)
     const row = hit ? rowOf(el, hit.key) : null
     if (at && row) {
       const shift = () => row.getBoundingClientRect().top - el.getBoundingClientRect().top - at.offset
@@ -652,15 +662,15 @@ export function Transcript({bot, startedAt, bubbles, working, awaited, error, ad
   }, [bubbles, step, working, error, ask, advisory])
   useEffect(() => {
     const last = newest
-    // The replay has landed once the newest bubble seen when it was left is back (kept by keyOf).
+    // The replay has landed once the newest bubble seen when it was left is back (kept by its name).
     if (replaying.current) {
-      const back = bubbles.find((b) => isAt(b, seen.current))
+      const back = bubbleAt(bubbles, names, seen.current)
       if (!back) return
       replaying.current = false
       seen.current = back.key
       // A kept row that did not come back with it never will: the place is let go, so scrolls are kept again.
       const at = restore.current
-      if (at && !bubbles.some((b) => isAt(b, at.key))) restore.current = null
+      if (at && !bubbleAt(bubbles, names, at.key)) restore.current = null
     }
     if (end.following) seen.current = last?.key
     else if (last?.role === 'assistant' && last.key !== seen.current) setFresh(true)
@@ -772,6 +782,8 @@ export function Transcript({bot, startedAt, bubbles, working, awaited, error, ad
   // same spot there: a bot opened where the one before it had stood, over its end where it holds more. A name of its own for each
   // conversation drawn, and the router finds none to give that place to. Where one opens is said here alone (`restore`, `keepLine`, `end`).
   useLayoutEffect(() => void (box.current && (box.current.dataset.scrollRestorationId = newId())), [])
+  const press = useRef<(() => void) | null>(null)
+  useEffect(() => () => press.current?.(), [])
   // One message at a time is in Tab's way (oneMessage.ts); the live page only, as the messages' actions.
   useLayoutEffect(() => (live && box.current ? oneMessage(box.current) : undefined), [live])
   // Alt+Down and Alt+Up step the focus from message to message ([data-key] rows), Alt+Home and Alt+End
@@ -813,11 +825,12 @@ export function Transcript({bot, startedAt, bubbles, working, awaited, error, ad
     const before = timedBefore[i]
     const fresh = b.key === m.key
     const far = i < bubbles.length - NEAR
+    const named = b.heardAs ?? names.get(b.key)!
     const had = made.current.get(b)
     const prior = had?.props
     if (prior && prior.prev === prev && prior.next === next && prior.before === before && prior.fresh === fresh &&
-        prior.live === live && prior.bot === bot && prior.picture === picture && prior.day === day && prior.far === far) return had.el
-    const props: RowProps = {b, prev, next, before, fresh, live, bot, picture, day, far}
+        prior.live === live && prior.named === named && prior.bot === bot && prior.picture === picture && prior.day === day && prior.far === far) return had.el
+    const props: RowProps = {b, named, prev, next, before, fresh, live, bot, picture, day, far}
     const el = <Row key={b.key} {...props} />
     made.current.set(b, {props, el})
     return el
@@ -836,7 +849,9 @@ export function Transcript({bot, startedAt, bubbles, working, awaited, error, ad
       // Only on the conversation or a message: in a control or a box of its own the key has work of its own.
       if (end.goesOn(e) && (e.target === e.currentTarget || (e.target as Element).matches('[data-key], .turn'))) e.preventDefault()
     }} onPointerDown={(e) => {
-      if (e.pointerType !== 'touch') heldDown(end, e.currentTarget, e.button === 0 && !e.ctrlKey)
+      if (e.pointerType === 'touch') return
+      press.current?.()
+      press.current = heldDown(end, e.currentTarget, e.button === 0 && !e.ctrlKey)
     }} onWheel={(e) => {
       placeHand(e.currentTarget)
       if (e.deltaY >= 0 || !scrollsUpItself(e.target as Element, e.currentTarget)) {
@@ -863,10 +878,7 @@ export function Transcript({bot, startedAt, bubbles, working, awaited, error, ad
       else placeScrolled(el)
       if (live && place) {
         const t = atIt ? null : topOf(el)
-        const named = (key: string) => {
-          const b = byKey.get(key)
-          return b ? keyOf(b) : key
-        }
+        const named = (key: string) => names.get(key) ?? key
         keep(place, t && {...t, key: named(t.key), last: seen.current && named(seen.current)})
       }
       if (end.jumping) return

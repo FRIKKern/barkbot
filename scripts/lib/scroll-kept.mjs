@@ -8,13 +8,17 @@
 // what it holds. Ada's are scrolled and Bea is picked: hers stand at their start. The router gives a page it goes to the scroll places
 // of the page it left, by the spot in the page, so without a name of their own (app/src/components/ownPlace.ts, Details.tsx) they
 // stood where Ada's had. Bea is seen once before: only then are her words there as the router gives the places out.
-// Control: the browser's Back gives Ada's their places again, each block its own.
+// Control: the browser's Back gives Ada's their places again, each block its own. That holds for two messages with the same blocks too,
+// each scrolled to a column of its own, and once more after the page has read its rows again.
 //
 // A draft of 30 lines waits in Ada's box while Bea is open, and opens at its end (Composer.tsx); control: Back gives the box its own place.
 // And a pick held by Ada's first message, still on its way: Bea's panel stands at its top meanwhile and once it has gone (Details.tsx `between`),
 // Ada's is where she had it when the pick is taken back, and Back gives it that place too (Shell.tsx `page`), also when Bea's was scrolled
 // meanwhile and then was too short to be scrolled at all.
-export async function scrollKept({ check, precondition, ev, open, base, until, wait, click, stub, first, second }) {
+// Last, a reload. The router's script puts the panel back in the server's page, before the app has it: it stays there, over what a change of
+// tab goes to (right under the tabs, the height of .who) and under it, and a pick held and taken back finds it there. Controls: Back to that
+// deep a place, and to a panel that no longer holds so much, which then stands at its end.
+export async function scrollKept({ check, precondition, ev, open, base, until, wait, click, stub, page, reload, first, second }) {
   const kept = stub.rowsBy.get(first.session);
   stub.rowsBy.set(first.session, Array.from({ length: 40 }, (_, i) => ({ seq: i + 1, role: i % 2 ? 'assistant' : 'user', source_markdown: `Stored row ${i + 1}: words enough to wrap the column at least once, so forty of them overflow the transcript by far.` })));
   const ROW = 'Stored row 10:';
@@ -105,6 +109,7 @@ export async function scrollKept({ check, precondition, ev, open, base, until, w
     await wait(800);
     return draft();
   };
+  let sheet = null;
   const KEY = `barkbot.bot.${first.id}`, record = structuredClone(stub.prefs.get(KEY)), made0 = stub.made.length, sent0 = stub.sent.length, to0 = stub.to.length;
   try {
     stub.rowsBy.set(first.session, same());
@@ -139,6 +144,29 @@ export async function scrollKept({ check, precondition, ev, open, base, until, w
     const again2 = await places();
     check(`control: Back gives ${first.name}'s panel, second code block and table their places again, and her first block, of the same words, stands at its start`,
       scrolls(again2, first) && near(again2.at.panel, 70) && near(again2.at.second, 110) && near(again2.at.table, 90) && near(again2.at.code, 0), { set, again2 });
+
+    // The same reply twice in her conversation: six things to scroll, in twos of the same words.
+    stub.rowsBy.set(first.session, [...same(), { seq: 3, role: 'user', source_markdown: 'And once more, please.' }, { seq: 4, role: 'assistant', source_markdown: reply }]);
+    await open(`${base}/?bot=${first.id}`);
+    const aside = () => ev(() => { const all = [...document.querySelectorAll('.transcript .bubble-text :is(pre, .table-box)')]; return { header: document.querySelector('.convo-head [role=heading]')?.textContent.trim() ?? null, at: all.map((x) => x.scrollLeft), room: all.map((x) => x.scrollWidth - x.clientWidth), names: all.map((x) => x.dataset.scrollRestorationId ?? null) }; });
+    await until(async () => (await aside()).room.length === 6, 15000, 'the reply twice').catch(() => {});
+    await wait(500);
+    const COLUMNS = [0, 110, 90, 60, 30, 45];
+    await ev((to) => [...document.querySelectorAll('.transcript .bubble-text :is(pre, .table-box)')].forEach((x, i) => { x.scrollLeft = to[i]; }), COLUMNS);
+    await wait(400);
+    const six = await aside(), stand = (s) => s.header === first.name && s.at.length === 6 && s.at.every((n, i) => near(n, COLUMNS[i]));
+    precondition(`${first.name}'s two equal replies: four code blocks and two tables have 120 px to scroll, each in a column of its own`, stand(six) && six.room.every((n) => n >= 120), six);
+    const home6 = [];
+    for (let i = 0; i < 2; i++) {
+      await pick(second, 2);
+      await ev(() => history.back());
+      await until(async () => (await aside()).header === first.name, 10000, `Back to ${first.name}`).catch(() => {});
+      await wait(800); // her rows have been read again
+      home6.push(await aside());
+    }
+    check(`two messages of ${first.name}'s with the same code blocks and table, scrolled aside: Back gives each its own column again`, stand(home6[0]), { six, home: home6[0] });
+    check('and Back once more, after her rows were read again', stand(home6[1]), { six, home: home6[1] });
+    check('each has a name of its own for the router, the same before and after', new Set(six.names).size === 6 && !six.names.includes(null) && home6.every((s) => s.names.join() === six.names.join()), { six: six.names, home: home6.map((s) => s.names) });
 
     // A long draft waits in Ada's box while Bea is open.
     await emptyBox();
@@ -209,8 +237,58 @@ export async function scrollKept({ check, precondition, ev, open, base, until, w
     await goBack();
     const home = { ...(await places()), bot: (await read()).bot };
     check(`Back after that held pick gives ${first.name}'s panel its place again`, home.bot === first.id && home.header === first.name && near(home.at.panel, 70), { low, moved, short, home });
+
+    // A reload. The low panel has to be so in the server's page too, before anything of the app runs: a sheet the document has from its start.
+    await page.send('Page.enable');
+    ({ identifier: sheet } = await page.send('Page.addScriptToEvaluateOnNewDocument', { source: `if (window.top === window) { const s = new CSSStyleSheet(); s.replaceSync('.details-body { flex: none !important; height: 200px !important; } .details-body::after { content: ""; display: block; flex: none; height: 600px; }'); document.adoptedStyleSheets = [s]; }` }));
+    const adas = async (id) => { await until(async () => { const p = await places(); return p.header === first.name && p.room.at(-1) >= 300 && !!(await tileOf(second.name)); }, 15000, id).catch(() => {}); await wait(500); };
+    const under = () => ev(() => document.querySelector('.details-body .who')?.offsetHeight ?? null); // where a tab opens at most: right under the tabs' own place
+    for (const [side, by] of [['under', 40], ['over', -40]]) {
+      stub.createDelay = 0;
+      stub.prefs.set(KEY, { ...record, session_id: null });
+      await open(`${base}/?bot=${first.id}`);
+      await adas(`${first.name}'s page`);
+      const border = await under(), to = border + by;
+      await ev((to) => { document.querySelector('.details-body').scrollTop = to; }, to);
+      await wait(400);
+      const put = await now();
+      await reload();
+      await adas('the reload');
+      const loaded = await now();
+      precondition(`${first.name}'s panel is scrolled 40 ${side} where a tab opens, and the page loaded again`, border > 60 && near(put.at.panel, to) && put.bot === first.id && loaded.header === first.name && loaded.room.at(-1) >= 300, { border, put, loaded });
+      check(`a reload with ${first.name}'s panel 40 ${side} where a tab opens: it stands where it was left`, near(loaded.at.panel, to), { border, put, loaded });
+      await paste('hello');
+      await wait(400);
+      const made1 = stub.made.length, gone = stub.sent.length;
+      stub.createDelay = 3500;
+      await ev(() => document.querySelector('main .composer button[aria-label="Send message"]')?.click());
+      await until(async () => stub.made.length > made1, 5000, 'the conversation being made').catch(() => {});
+      const waits1 = await press(second, 'the held pick after a reload'), taken1 = await press(first, 'that pick taken back');
+      precondition(`the pick of ${second.name} is held after the reload, her panel at its top`, waits(waits1) && near(waits1.at.panel, 0), { waits1 });
+      check(`and a pick of ${second.name} held then and taken back: ${first.name}'s panel is there still`, taken1.header === first.name && taken1.bot === first.id && near(taken1.at.panel, to), { border, to, waits1, taken1 });
+      stub.createDelay = 0;
+      await until(async () => stub.sent.length > gone, 10000, 'the message to go').catch(() => {});
+      await wait(300);
+    }
+    stub.prefs.set(KEY, record);
+    await open(`${base}/?bot=${first.id}`);
+    await adas(`${first.name}'s page`);
+    const low2 = (await under()) + 40;
+    await ev((to) => { document.querySelector('.details-body').scrollTop = to; }, low2);
+    await wait(400);
+    const put2 = await places();
+    await pick(second, 2);
+    await goBack();
+    const deep = await places();
+    check(`control: Back to ${first.name}'s panel left 40 under where a tab opens: it stands there`, near(put2.at.panel, low2) && deep.header === first.name && near(deep.at.panel, low2), { low2, put2, deep });
+    await pick(second, 2);
+    await ev(() => document.head.append(Object.assign(document.createElement('style'), { id: 'short-panel', textContent: '.details-body > :not(.who) { display: none !important; } .details-body::after { height: 140px !important; }' })));
+    await goBack();
+    const less = await places();
+    check(`control: Back to it when it holds less than that: it stands at its end`, less.header === first.name && less.room.at(-1) > 0 && less.room.at(-1) < low2 - 20 && near(less.at.panel, less.room.at(-1)), { low2, less });
   } finally {
     stub.createDelay = 0;
+    if (sheet) await page.send('Page.removeScriptToEvaluateOnNewDocument', { identifier: sheet }).catch(() => {});
     await ev(() => document.getElementById('short-panel')?.remove()).catch(() => {});
     await emptyBox().catch(() => {});
     if (record) stub.prefs.set(KEY, record);

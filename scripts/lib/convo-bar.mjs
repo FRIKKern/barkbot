@@ -35,7 +35,7 @@ export async function convoBar({ check, precondition, ev, open, base, until, wai
       top: t.scrollTop, run: t.scrollHeight - t.clientHeight, room: t.clientHeight, bubbles: document.querySelectorAll('.transcript .bubble').length,
       // As far right as a message's bubble or a button that can be pressed goes.
       furthest: Math.max(...[...document.querySelectorAll('.transcript .bubble, .convo button')].filter((e) => { const s = getComputedStyle(e); return s.visibility === 'visible' && s.pointerEvents !== 'none'; }).map((e) => e.getBoundingClientRect().right)),
-      focus: document.activeElement?.className ?? null, marked: String(getSelection()),
+      focus: document.activeElement?.className ?? null, held: !!window.__hadFocus && document.activeElement === window.__hadFocus, marked: String(getSelection()),
     });
   }))));
   const middle = (sel, last = false) => ev((sel, last) => { const all = [...document.querySelectorAll(sel)].filter((e) => { const r = e.getBoundingClientRect(); return r.width && r.top >= 60 && r.bottom <= innerHeight - 80; }), e = last ? all.at(-1) : all[0], r = e?.getBoundingClientRect(); return r ? [r.x + r.width / 2, r.y + r.height / 2] : null; }, sel, last);
@@ -102,7 +102,8 @@ export async function convoBar({ check, precondition, ev, open, base, until, wai
 
     // A drag, in the conversation's middle. The words have the focus first, so a drag that took it would show.
     await scroll(0.5);
-    await ev(() => document.querySelector('.convo > .composer-wrap .composer textarea, .convo > .composer-wrap .prompt')?.focus());
+    // That very element: another one may be called the same.
+    await ev(() => { document.querySelector('.convo > .composer-wrap .composer textarea, .convo > .composer-wrap .prompt')?.focus(); window.__hadFocus = document.activeElement === document.body ? null : document.activeElement; });
     const from = await point(over(rest)), hold = from.bar && [from.bar.left + 3, (from.bar.top + from.bar.bottom) / 2];
     let held = null, there = null, after = null, beside = null, under = null;
     if (hold) {
@@ -130,7 +131,7 @@ export async function convoBar({ check, precondition, ev, open, base, until, wai
     }
     check('dragged, it stays under the pointer and takes the conversation with it, also with the pointer out over the messages, until the button is let go',
       !!held && held.shown && near(held.bar.top, from.bar.top - 60, 2) && held.top < from.top - 60 && there.shown && near(there.bar.top, from.bar.top - 100, 2) && near(after.top, there.top, 1), { from, held, there, after });
-    check('the drag marks no words and takes no focus', !!after && after.marked === '' && after.focus === from.focus, { from: from.focus, after });
+    check('the drag marks no words and takes no focus', !!after && after.marked === '' && [from, held, there, after].every((l) => l.held), { from: from.focus, held: [from, held, there, after].map((l) => l?.held), after });
     check('a press on it lands on the conversation under it, not on the bar; control: one beside its length moves nothing', under === 'transcript' && !!beside && near(beside.top, after.top, 1), { under, after: after?.top, beside: beside?.top });
     await scroll(1);
     const foot = await point(over(rest)), below = foot.bar && (await ev((at) => { const e = document.elementFromPoint(...at); return !!e?.closest('.composer-wrap') && !e.closest('.convo-bar'); }, [foot.bar.left + 3, foot.bar.bottom - 4]));

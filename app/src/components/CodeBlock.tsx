@@ -7,27 +7,28 @@
 // A block wider than the bubble takes the keyboard focus (arrow keys scroll it); one that fits stays out of the tab order.
 // A screen reader hears the block by its language (codeName.ts): the box is a group named "TypeScript code",
 // and so is a wide block's scroll area; the caption itself is hidden from it, so "ts" is not read as letters.
-import {useLayoutEffect, useRef, useState} from 'react'
+import {useContext, useLayoutEffect, useRef, useState} from 'react'
 import {codeName} from './codeName'
 import {highlight} from './highlight'
 import {useCopy} from './overlays/copied'
-import {ownPlace} from './ownPlace'
+import {OwnPlace, ownPlace} from './ownPlace'
 
 export function CodeBlock({text, lang}: {text: string; lang?: string}) {
   const [said, copy] = useCopy()
   const [wide, setWide] = useState(false)
   const pre = useRef<HTMLPreElement>(null)
+  const of = useContext(OwnPlace)
   useLayoutEffect(() => {
     const el = pre.current
     if (!el) return
-    ownPlace(el, text)
+    ownPlace(el, text, of)
     const measure = () => setWide(el.scrollWidth > el.clientWidth)
     measure()
     if (typeof ResizeObserver === 'undefined') return
     const watch = new ResizeObserver(measure)
     watch.observe(el)
     return () => watch.disconnect()
-  }, [text])
+  }, [text, of])
   const name = codeName(lang)
   return (
     <div className="code-box" data-lang={lang} role="group" aria-label={name}>

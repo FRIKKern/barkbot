@@ -227,9 +227,13 @@ export function Details({scene, page, name, between, onRename, onClose, covered,
   }, [])
   // Where the page's own bot has the panel scrolled, and whether a picked bot's stands there instead (below).
   const own = useRef(0), away = useRef(false)
+  // Only as the tab changes. At the first drawing after a reload the panel stands where it was left: the router's script has put it there
+  // before this runs, and does not come back (react-router draws the page in a Suspense of its own, and says onRendered before it).
+  const tabWas = useRef(library)
   useLayoutEffect(() => {
     const b = body.current
-    if (!b) return
+    if (!b || tabWas.current === library) return
+    tabWas.current = library
     const top = b.querySelector<HTMLElement>('.who')?.offsetHeight ?? 0
     b.scrollTop = Math.min(b.scrollTop, top)
     own.current = Math.min(own.current, top)

@@ -2,7 +2,7 @@
  "id": "N3",
  "slice": "S7",
  "journey": null,
- "title": "Suggested card: Create a routine (1.2.3 has no Add to Slack); it opens 1:1 and stops before acting outside the page; its Hide button shows while the pointer is over the window (oracle-hover-*)",
+ "title": "Suggested card: Create a routine (1.2.3 has no Add to Slack); the target is that it opens 1:1 and stops before acting outside the page, and today a press only says that it is not in BarkBot yet; its Hide button shows while the pointer is over the window (oracle-hover-*)",
  "status": "partial",
  "controls": [
   "Create a routine",

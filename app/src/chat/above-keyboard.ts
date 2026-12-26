@@ -17,15 +17,18 @@ export function aboveKeyboard(): () => void {
   const view = window.visualViewport
   if (!view) return () => {}
   const root = document.documentElement
-  const look = () => {
-    // Enlarged with two fingers, what is seen is a small part of the page: then the page is left as it is.
-    const over = appleTouch() && view.scale < 1.01 && view.height < root.clientHeight - 1 && !!document.activeElement?.matches(FIELD)
+  const tell = (over: boolean) => {
     root.toggleAttribute('data-keyboard', over)
     // Two tops: from the page's, for the app, and from the window's, for what is fixed in it.
     for (const [name, px] of [['--seen', view.height], ['--seen-top', view.pageTop], ['--seen-from', view.offsetTop]] as const) {
       if (over) root.style.setProperty(name, `${px}px`)
       else root.style.removeProperty(name)
     }
+  }
+  const look = () => {
+    // Enlarged with two fingers, what is seen is a small part of the page: then the page is left as it is.
+    const over = appleTouch() && view.scale < 1.01 && view.height < root.clientHeight - 1 && !!document.activeElement?.matches(FIELD)
+    tell(over)
     return over
   }
   // A window made lower scrolls inside: the field a person writes in is kept in sight there. Not as Safari pushes the page, which is no change of its height.
@@ -37,5 +40,6 @@ export function aboveKeyboard(): () => void {
   return () => {
     view.removeEventListener('resize', sized)
     view.removeEventListener('scroll', look)
+    tell(false)
   }
 }

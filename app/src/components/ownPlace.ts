@@ -4,16 +4,20 @@
 //
 //   the bots' list      no name: it is the same list for every bot, and keeps its place
 //   panel, message box  named by the bot, where they are drawn (Details.tsx, Composer.tsx)
-//   code, wide table    named here: the bot, which one it is in its message, and a sum of its words
+//   code, wide table    named here: the bot, its message, which one it is in that, and a sum of its words
+import {createContext} from 'react'
 
-/** Names a code block or a table's box in a bot's conversation. By its words, not its row: a row heard live has another key when its
- *  bot is picked again (chat/scroll-kept.ts keyOf), and the rows above it may not be built yet (rowsFirst.ts). */
-export function ownPlace(el: HTMLElement, words: string) {
+/** The message a block stands in, by a name that is the same when its bot has been left and is picked again (Transcript.tsx Row). Two
+ *  messages may hold the same block, so its words are not enough. Not by where it stands: the rows above it may not be built yet (rowsFirst.ts). */
+export const OwnPlace = createContext('')
+
+/** Names a code block or a table's box in a bot's conversation. `of`: its message (OwnPlace). */
+export function ownPlace(el: HTMLElement, words: string, of: string) {
   const bot = el.closest<HTMLElement>('[data-bot-id]')?.dataset.botId
   const message = el.closest('.bubble-text')
   if (!bot || !message) return
   let sum = 0
   for (let i = 0; i < words.length; i++) sum = (Math.imul(sum, 31) + words.charCodeAt(i)) | 0
   const nth = [...message.querySelectorAll('pre, .table-box')].indexOf(el)
-  el.dataset.scrollRestorationId = `${bot} ${nth} ${sum}`
+  el.dataset.scrollRestorationId = `${bot} ${of} ${nth} ${sum}`
 }
