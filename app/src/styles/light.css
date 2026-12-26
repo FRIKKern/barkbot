@@ -75,6 +75,8 @@
 /* A sent picture's and a question's edge were written in light ink, not to be seen on white: a pale picture ran into the page.
    As strong as the dark theme's, in dark ink. */
 :root[data-theme='light'] .tile { box-shadow: rgb(17 17 17 / 0.06) 0 0 0 0.5px; }
+/* The edge inside it, in dark ink too: a guess, as nothing is recorded in Light. A pale picture is told from the page by it. */
+:root[data-theme='light'] .tile-open::after { box-shadow: inset 0 0 0 0.5px rgb(17 17 17 / 0.1); }
 :root[data-theme='light'] .qcard-box { box-shadow: rgb(17 17 17 / 0.1) 0 0 0 0.5px; --shade: 0 2px 8px rgb(0 0 0 / 0.09); } /* half the dark's shade, as the file's below */
 /* A picked answer's letter: dark ink on the blue read 3.7:1, white 5.1:1. WCAG 1.4.3. */
 :root[data-theme='light'] .ask-letter.picked { color: rgb(255 255 255); }

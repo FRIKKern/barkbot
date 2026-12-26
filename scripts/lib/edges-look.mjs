@@ -5,8 +5,12 @@
 // - Reply and More keep their ink under the pointer, on your message and the bot's: only their ground lights up, 18 to 27 (in Light 1.25:1, our own);
 // - the microphone stands on its stem, with no foot;
 // - the message box is 44 tall also where an edge of half a pixel is drawn as a whole one, at 1x (it was 45, which moved
-//   every message up by one).
+//   every message up by one);
+// - a sent picture has a thin edge just inside it, a tenth of white over half a pixel: 220,30,30 is 222,41,41 there, half of
+//   that under a +3 (in Light dark ink, our own guess).
 // Control: beside the line, inside the name and 14 below it there is only the ground.
+import { writeFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { decode, brightest, ground } from './pixels.mjs';
 import { liveMessages } from './interactions.mjs';
 
@@ -15,6 +19,54 @@ const TONES = {
   dark: { rail: 14, page: 18, line: 28, name: 31, outer: 42, inner: 42, shade: [10, 15], lit: 27, ink: [168, 171] },
   light: { rail: 246, page: 255, line: 232, name: 239, outer: 225, inner: 228, shade: [205, 242], lit: 229, ink: null },
 };
+
+/** The edge inside a sent picture, on plain squares of our own: a red one as in the real app's picture, a white one and a near black one. */
+async function pictureEdge({ check, precondition, ev, page, theme, move, box }) {
+  const COLOURS = { red: [220, 30, 30], white: [255, 255, 255], black: [8, 8, 8] };
+  const paint = (colour) => ev(async (c) => {
+    const board = document.createElement('canvas'); board.width = board.height = 8;
+    const ink = board.getContext('2d'); ink.fillStyle = `rgb(${c.join()})`; ink.fillRect(0, 0, 8, 8);
+    const src = board.toDataURL('image/png'), row = document.querySelector('.picture-tiles');
+    for (const img of row.querySelectorAll('.tile-open img')) { img.src = src; await img.decode(); }
+    return row.querySelectorAll('.tile-open img').length;
+  }, colour);
+  const alone = (on) => ev((on) => { [...document.querySelectorAll('.picture-tiles')][0].querySelectorAll('.tile').forEach((t, i) => { t.style.display = on && i ? 'none' : ''; }); }, on);
+  const cut = async (x, y, width, height) => { const { data } = await page.send('Page.captureScreenshot', { format: 'png', clip: { x, y, width, height, scale: 1 } }); const img = decode(data); return { img, k: img.width / width, data }; };
+  // A point's colour, the mean of its pixels, so a screen of two pixels to a point reads as one of one.
+  const point = ({ img, k }, i, j) => [0, 1, 2].map((c) => { let sum = 0; for (let a = 0; a < k; a++) for (let b = 0; b < k; b++) sum += img.at(i * k + a, j * k + b)[c]; return Math.round(sum / (k * k)); });
+  const same = (a, b, by = 2) => a.every((v, c) => Math.abs(v - b[c]) <= by);
+  // The first point inside at the left and the right, and one well inside, half way down.
+  const sides = async (nth) => {
+    const t = await box('.picture-tiles .tile', nth), y = Math.round(t.y + t.h / 2), left = await cut(t.x, y, 4, 1), right = await cut(t.x + t.w - 4, y, 4, 1);
+    return { left: point(left, 0, 0), right: point(right, 3, 0), inside: point(left, 3, 0) };
+  };
+  const tiles = await ev(() => { const r = document.querySelector('.picture-tiles'); return { n: r?.querySelectorAll('.tile').length ?? 0, more: !!r?.querySelector('.tile:nth-child(3) > .tile-more'), whole: [...(r?.querySelectorAll('.tile') ?? [])].every((t) => Number.isInteger(t.getBoundingClientRect().x)) }; });
+  precondition('three sent pictures stand on whole points, the third with its +3', tiles.n === 3 && tiles.more && tiles.whole, tiles);
+  // Beside the pictures, on the page: on one it would brighten and show its buttons.
+  const start = await box('.picture-tiles', 0), away = [start.x - 40, start.y + start.h / 2];
+  try {
+    for (const t of ['dark', 'light']) {
+      await theme(t); await move(...away);
+      const ink = t === 'dark' ? 255 : 17, seen = {};
+      const edge = (colour, share) => colour.map((v) => Math.round(v + (ink - v) * share));
+      let right = true;
+      for (const [name, colour] of Object.entries(COLOURS)) {
+        await paint(colour);
+        const [first, second, last] = [await sides(0), await sides(1), await sides(2)];
+        await alone(true); const one = await sides(0); await alone(false);
+        seen[name] = { first, second, last, one, want: edge(colour, 0.05) };
+        right &&= [first, second, one].every((s) => same(s.inside, colour) && same(s.left, edge(colour, 0.05)) && same(s.right, edge(colour, 0.05)));
+        const under = edge(colour, 0.025).map((v) => Math.round(v / 2));
+        right &&= same(last.left, under) && same(last.right, under);
+        if (process.env.BARKBOT_SHOTS && name !== 'white') { const r = await box('.picture-tiles'), { data } = await cut(r.x - 8, r.y - 8, r.w + 16, r.h + 16); writeFileSync(join(process.env.BARKBOT_SHOTS, `picture-edge-${t}-${name}.png`), Buffer.from(data, 'base64')); }
+      }
+      check(`${t}: a sent picture has a thin edge just inside it, one alone, several, and half of it under the +3; on red, white and near black`, right, seen);
+    }
+  } finally {
+    await alone(false).catch(() => {});
+    await theme('dark'); await move(...away);
+  }
+}
 
 export async function edgesLook({ check, precondition, ev, open, base, until, wait, windowFocus, page }) {
   const move = async (x, y) => { await page.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x, y }); await wait(450); };
@@ -54,6 +106,8 @@ export async function edgesLook({ check, precondition, ev, open, base, until, wa
       check(`${t}: the name's edge is a line outside and one inside it, over a soft shade gone below`, near(seen.inside, tone.name, 1) && seen.inner.every((v) => near(v, tone.inner, 2)) && near(seen.outer, tone.outer, 6) && seen.under[0] >= tone.shade[0] && seen.under[0] <= tone.shade[1] && deepens && near(seen.gone, tone.page, 1), seen);
     }
     await theme('dark');
+
+    await pictureEdge({ check, precondition, ev, page, theme, move, box });
 
     // The microphone's icon, read below its cup: the last two points that hold ink, and how wide it is there.
     const icon = await box('button[aria-label="Start voice input"] svg'), cut = await drawn(icon.x, icon.y, icon.w, icon.h), under = ground(cut.img)[0];

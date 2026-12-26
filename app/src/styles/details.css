@@ -82,12 +82,16 @@ a.row { color: inherit; text-decoration: none; }
 .row-note { margin: 0; padding: 0 12px 6px 36px; font-size: 12px; line-height: 16px; color: var(--ink-54); }
 .row-note.pick-note { padding-left: 8px; }
 /* Turns (Activity; our own look, rows as the cards' are): a row of up to three lines, each clipped. */
-.row.turn { height: auto; padding: 7px 12px; }
+/* They begin with words and not with an icon, so where Voice, Bot's computer and the titles do: 8 in, not a row's 12, which Open work's
+   Show more keeps, under its rows' icons. */
+.row.turn { height: auto; padding: 7px 8px; }
+.turns-more { padding-inline: 8px; }
 .row.turn .row-label > * { display: block; overflow: hidden; text-overflow: ellipsis; }
 .turn-words, .turn-tools { color: var(--ink-66); }
 /* More, the line over our own cards (Details.tsx More; the real app has neither). Its quiet words stand at the row's right,
    and under More where the panel is too narrow for both (208 at 720): never cut. */
-.more-row { height: auto; min-height: 36px; padding-block: 8px; }
+/* More begins where Voice does, and its arrow stands right under Voice's: 8 and 5 in (it was 12 on both sides). */
+.more-row { height: auto; min-height: 36px; padding: 8px 5px 8px 8px; }
 .more-row > .row-label { display: flex; flex-wrap: wrap; justify-content: space-between; column-gap: 10px; }
 .more-quiet { color: var(--ink-66); }
 .more-row[aria-expanded='true'] .icon { transform: rotate(180deg); }
