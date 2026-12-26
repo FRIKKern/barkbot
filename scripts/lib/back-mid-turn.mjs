@@ -7,7 +7,9 @@
 // bubbles as they are, and only what is new comes under them.
 // The words go, and are not kept, when the turn was stopped while the person was away, and when somebody asked again.
 // When the turn ended meanwhile, its words stand in the two bubbles they were heard in, on every frame.
-// Control: the words are never in the other bot's conversation, and the watch sees a bubble taken away for a frame.
+// Asked twice in the same words, each answer stands under its own question, also where they differ in a space only.
+// Control: the words are never in the other bot's conversation, and the watch sees a bubble taken away for a frame, and a
+// conversation that is empty in its first frames, or in the first after the watch was read.
 //
 // And where the conversation stands. What makes each of these red:
 //   at its end        Bea's conversation is shorter, and stands at its end as she is left. The router gives the page it goes to the
@@ -41,28 +43,40 @@ export async function backMidTurn({ check, precondition, ev, open, base, page, c
   const has = (words) => until(() => ev((w) => [...document.querySelectorAll('.transcript .bubble-text')].some((x) => x.textContent.startsWith(w)), words), 10000, words).catch(() => {});
 
   // Reads after each frame, in a task of its own, so what is read was drawn. It starts before the pick, and keeps what it saw
-  // from the first frame that has the first words.
-  const watch = () => ev(() => {
+  // from the first frame that has the bot's name, or its first words, for good: a frame with no words is kept too, first of all
+  // or right after `frames`. Words that are not drawn (no box, or hidden) are not there.
+  const watch = () => ev((name) => {
     window.__stopWatch?.();
     const seen = (window.__back = []), ch = new MessageChannel(), r1 = (x) => Math.round(x * 10) / 10;
-    let on = true, n = 0;
+    let on = true, n = 0, its = false;
     ch.port1.onmessage = () => {
       n++;
       const el = document.querySelector('.transcript');
       const top = el?.getBoundingClientRect().top ?? 0, tops = {}, times = {};
       for (const t of el?.querySelectorAll('.turn') ?? []) {
         const w = t.querySelector('.bubble-text')?.textContent.split('.')[0];
-        if (!w) continue;
+        if (!w || !t.getClientRects().length || getComputedStyle(t).visibility === 'hidden') continue;
         times[w] = (times[w] ?? 0) + 1;
         tops[w] = r1(t.getBoundingClientRect().top - top);
       }
-      if (!seen.length && !times['First words']) return;
+      its ||= !!times['First words'] || document.querySelector('.bot-pill [role=heading]')?.textContent === name;
+      if (!its) return;
       if (seen.length < 3000) seen.push({ n, ms: Math.round(performance.now()), one: times['First words'] ?? 0, two: times['Second words'] ?? 0, three: times['Third words'] ?? 0, top1: tops['First words'] ?? null, top2: tops['Second words'] ?? null, asked: tops['Please sort the shelf of made-up books'] ?? null, scroll: el ? r1(el.scrollTop) : null, gap: el ? r1(el.scrollHeight - el.scrollTop - el.clientHeight) : null });
     };
     const frame = () => { if (on) ch.port2.postMessage(0), requestAnimationFrame(frame); };
     requestAnimationFrame(frame);
     window.__stopWatch = () => { on = false; };
-  });
+  }, first.name);
+  // For the control: the page is drawn empty for the first frames that have the bot's name, from the moment the name is there.
+  const blankFirst = () => ev((name) => {
+    const root = document.documentElement, f = requestAnimationFrame;
+    const o = new MutationObserver(() => {
+      if (document.querySelector('.bot-pill [role=heading]')?.textContent !== name) return;
+      o.disconnect(); root.style.visibility = 'hidden';
+      f(() => f(() => f(() => { root.style.visibility = ''; })));
+    });
+    o.observe(document.body, { childList: true, subtree: true, characterData: true });
+  }, first.name);
   const frames = () => ev(() => window.__back.splice(0));
   // The frames that differ from the one before, the first of them: what a red one says.
   const turns = (seen) => seen.filter((f, i) => !i || ['one', 'two', 'three', 'top1', 'top2', 'asked', 'scroll', 'gap'].some((k) => f[k] !== seen[i - 1][k])).slice(0, 6);
@@ -85,8 +99,8 @@ export async function backMidTurn({ check, precondition, ev, open, base, page, c
   }, ASKED.split('.')[0]);
   const twoThings = async () => { message(ONE); message(TWO); say('item_started', TOOL); await has('Second words.'); };
   // Ada is asked, says two things (or does `work`), starts on a third, and is left for Bea.
-  const leave = async (part, work = twoThings, said = ['First words', 'Second words'], away = async () => {}) => {
-    stub.rowsBy.set(first.session, [...older(first.name), row(25, 'user', ASKED)]);
+  const leave = async (part, work = twoThings, said = ['First words', 'Second words'], away = async () => {}, since = [row(25, 'user', ASKED)]) => {
+    stub.rowsBy.set(first.session, [...older(first.name), ...since]);
     stub.rowsBy.set(second.session, older(second.name));
     flip(first.session, 'idle');
     await open(`${base}/?bot=${first.id}`);
@@ -103,7 +117,7 @@ export async function backMidTurn({ check, precondition, ev, open, base, page, c
     precondition(`${part}: ${first.name} had said ${said.length === 1 ? 'one thing' : 'two things'} and was still at work when she was left for ${second.name}`, before.join('|') === said.join('|'), { before });
     check(`${part}: her words are not in ${second.name}'s conversation`, other.length === 0, { other });
   };
-  const back = async () => { await watch(); await pick(first); await has(ASKED); await wait(3200); return frames(); };
+  const back = async (more = async () => {}) => { await watch(); await more(); await pick(first); await has(ASKED); await wait(3200); return frames(); };
 
   try {
     // 1. Still at work.
@@ -116,6 +130,11 @@ export async function backMidTurn({ check, precondition, ev, open, base, page, c
     await wait(100);
     const gone = await frames();
     check('control: the watch sees the last bubble go for a frame', gone.some((f) => f.top2 === null || Math.abs(f.top2 - gone[0].top2) > 1), turns(gone));
+    // And all of them not drawn from the moment the frames were taken out of the watch: its next frames are empty, and are kept.
+    await ev(() => new Promise((done) => { const el = document.querySelector('.transcript'), f = requestAnimationFrame; window.__back.splice(0); el.style.visibility = 'hidden'; f(() => f(() => { el.style.visibility = ''; f(() => f(done)); })); }));
+    await wait(100);
+    const empty = await frames();
+    check('control: the watch sees a conversation that is empty in the very next frames after it was read', empty[0]?.one === 0 && empty[0].two === 0 && empty.at(-1).one === 1, turns(empty));
     // The turn ends: one row for all three. The bubbles are the ones that stood there.
     await ev(() => { window.__stood = [...document.querySelectorAll('.transcript .turn')].filter((t) => /^(First|Second) words/.test(t.querySelector('.bubble-text')?.textContent ?? '')); });
     message(THREE);
@@ -135,6 +154,11 @@ export async function backMidTurn({ check, precondition, ev, open, base, page, c
     await shot('3-done-meanwhile');
     check('she was done while the person was away: her two bubbles stand as they were, once on every frame, at the end of the conversation, and do not become one', still(seen), { frames: seen.length, changes: turns(seen), last: seen.at(-1) });
 
+    // The control: her page drawn empty in its first frames is no still one.
+    await pick(second); await has(`${second.name} row 24.`); await wait(500);
+    seen = await back(blankFirst);
+    check(`control: the watch sees ${first.name}'s conversation empty in the first frames that have her name, and full after them, and does not call that still`, seen[0]?.one === 0 && seen[0].two === 0 && seen.at(-1).one === 1 && !still(seen), { frames: seen.length, changes: turns(seen) });
+
     // 3. Stopped while the person was away: no row will ever have those words.
     await leave('stopped meanwhile');
     flip(first.session, 'idle');
@@ -142,11 +166,13 @@ export async function backMidTurn({ check, precondition, ev, open, base, page, c
     check('she was stopped while the person was away: her words of that turn are not kept', (await replies()).length === 0, { words: await replies() });
 
     // 4. Asked again while the person was away (another device), and at work on that.
-    await leave('asked again');
-    stub.rowsBy.get(first.session).push(row(26, 'user', 'Leave the shelf. Count the made-up chairs.'));
-    await back();
-    await shot('4-asked-again');
-    check('somebody asked her again while the person was away: her words to the message before are not kept', (await replies()).length === 0, { words: await replies() });
+    for (const [how, again] of [['', 'Leave the shelf. Count the made-up chairs.'], [', in the same words', ASKED]]) {
+      await leave(`asked again${how}`);
+      stub.rowsBy.get(first.session).push(row(26, 'user', again));
+      await back();
+      await shot(`4-asked-again${how ? '-same-words' : ''}`);
+      check(`somebody asked her again${how} while the person was away: her words to the message before are not kept`, (await replies()).length === 0, { words: await replies() });
+    }
 
     // 5. She says one thing and asks leave. It is given when the person is back.
     const said = ['First words'], asks = async () => {
@@ -204,7 +230,26 @@ export async function backMidTurn({ check, precondition, ev, open, base, page, c
     seen = await back();
     await shot('7-scrolled-up');
     // The place is set once more in the two frames after the first (Transcript.tsx, `restore`).
-    check('left scrolled up in words that have no row yet: the conversation opens at the same line, and stays there', seen.length > 20 && seen.slice(3).every((f) => f.one === 1 && f.top1 !== null && Math.abs(f.top1 - read.top) <= 1), { read, changes: turns(seen), last: seen.at(-1) });
+    check('left scrolled up in words that have no row yet: the conversation opens at the same line, and stays there', seen.length > 20 && seen.every((f) => f.one === 1) && seen.slice(3).every((f) => f.top1 !== null && Math.abs(f.top1 - read.top) <= 1), { read, changes: turns(seen), last: seen.at(-1) });
+
+    // 7. The same question twice. The first answer is stored, and has the same letters as what she says to the second: only the
+    // spaces differ. Each stands under its own question, before the end and after it.
+    const CLOSE = `${ONE}\n\n${TWO}`.replace('First words', 'Firstwords');
+    const twice = async () => ({ under: await order(), first: await ev((all) => [...document.querySelectorAll('.transcript .bubble-text')].filter((x) => x.textContent.startsWith(all)).length, CLOSE.split('.')[0]) });
+    const each = (x) => x.under === 'First words | Second words' && x.first === 1;
+    await leave('the same question twice', twoThings, undefined, undefined, [row(25, 'user', ASKED), row(26, 'assistant', CLOSE), row(27, 'user', ASKED)]);
+    seen = await back();
+    let stood = await twice();
+    await shot('8-asked-twice');
+    check('the same question twice, and she is at work on the second: the first keeps its own answer, and what she said to the second stands under that, once on every frame', still(seen) && each(stood), { ...stood, changes: turns(seen), last: seen.at(-1) });
+    stub.rowsBy.get(first.session).push(row(28, 'assistant', `${ONE}\n\n${TWO}`));
+    say('turn_completed'); flip(first.session, 'idle'); await wait(2500);
+    stood = await twice();
+    check('and so when that turn has ended', each(stood), stood);
+    await pick(second); await has(`${second.name} row 24.`); await wait(500);
+    seen = await back();
+    stood = await twice();
+    check('and so when she is left and picked once more', still(seen) && each(stood), { ...stood, changes: turns(seen), last: seen.at(-1) });
   } finally {
     stub.answers.splice(sent[0]); stub.to.splice(sent[1]);
     await ev(() => window.__stopWatch?.()).catch(() => {});
