@@ -4,7 +4,8 @@
 
 /** Gives the conversation (`el`) that room for as long as the lines need it, until the returned function is called. `moved`: it changed.
  *  Counted again when the lines have another size, and when a line comes, goes or says something else: in a low window they are held to
- *  one height, so "Removed" could go with nothing changing size, and the last words stood a row too high. */
+ *  one height, so "Removed" could go with nothing changing size, and the last words stood a row too high. And when the conversation has
+ *  another height: the room is never more than leaves 60 at its top, and a low window made a little higher or lower keeps the lines' size. */
 export function linesRoom(el: HTMLElement, lines: Element, moved: () => void): () => void {
   if (typeof ResizeObserver === 'undefined') return () => {}
   let over = 0
@@ -21,6 +22,7 @@ export function linesRoom(el: HTMLElement, lines: Element, moved: () => void): (
   fit()
   const size = new ResizeObserver(fit), words = new MutationObserver(fit)
   size.observe(lines)
+  size.observe(el)
   words.observe(lines, {childList: true, characterData: true, subtree: true})
   return () => {
     size.disconnect()

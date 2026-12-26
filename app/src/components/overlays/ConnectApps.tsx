@@ -103,7 +103,8 @@ function AppRow({app, mac, today, note, onPress}: {app: App; mac?: boolean; toda
         </span>
       </button>
       <span className="ca-action">
-        <button aria-label={labelledConnect.has(app.name) ? `Connect ${app.name}` : undefined} className="ca-connect" onClick={onPress}>
+        {/* The label is the captured one, which the comparison with the recording reads; which app it is, a screen reader has beside it. */}
+        <button aria-label={labelledConnect.has(app.name) ? `Connect ${app.name}` : undefined} aria-description={labelledConnect.has(app.name) ? undefined : app.name} className="ca-connect" onClick={onPress}>
           <span>
             <span>
               {action}

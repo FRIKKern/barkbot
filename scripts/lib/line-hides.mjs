@@ -11,7 +11,8 @@
 //  7. 300 high with Find open and a file waiting, "Removed" is seen alone, under Find's bar, and the red line when it has gone. A screen reader
 //     has the red line all the time. Controls: without Find, and 800 high, both are seen; with the red line there Undo would be over the bar.
 //     When "Removed" goes, the lines as high as before, the room at the conversation's end is what the red line alone needs (linesRoom.ts).
-//     The same with the quiet line: busy-keeps-words.mjs, 8.
+//     The same with the quiet line: busy-keeps-words.mjs, 8. And with the window 20 lower, then as before, the lines as high all the time:
+//     the room is what they need there each time, and the last words are at the end of it.
 //  4. "Removed <a very long name>" is two rows at most, one in a low window, with Undo whole and pressable, at 390 and 320 in both themes.
 //     A name with no spaces begins beside "Removed" too. Of both a screen reader has the whole.
 //  5. A very long bot name in the empty box is one line at 390 and 320 in both themes. Control: the words are wider than their room.
@@ -175,6 +176,15 @@ export async function lineHides({ check, precondition, ev, open, base, until, wa
       const high = await lowLines();
       await size(390, 300, 2);
       const again = await lowLines();
+      const atEnd = () => ev(() => { const t = document.querySelector('.convo > .transcript'); return Math.round(t.scrollHeight - t.clientHeight - t.scrollTop); });
+      const ends = [await atEnd()];
+      await size(390, 280, 2);
+      const lower = await lowLines(); ends.push(await atEnd());
+      await size(390, 300, 2);
+      const back = await lowLines(); ends.push(await atEnd());
+      const heights = { again, lower, back, ends };
+      precondition(`${theme}: 280 high the lines are as high as 300 high, and need less room at the conversation's end, read there`, Math.abs(lower.tall - again.tall) < 0.5 && lower.room.needs < again.room.needs && ends[0] <= 1, heights);
+      check(`${theme}: the window a little lower, then higher again: the room at the conversation's end is what the lines need, and the last words stay over them`, lower.room.is === lower.room.needs && back.room.is === back.room.needs && ends.every((e) => e <= 1), heights);
       await undoThere(false, 25000); await wait(300);
       const after = await lowLines();
       await shot(`low-find-${theme}-after`);

@@ -2,7 +2,12 @@
 // error line: a press sends the person's last message once more, as a new message, naming its
 // pictures by their stored ids and its text files by stored id and name, so nothing is uploaded twice.
 // Before, the line was all, and the person had to retype or re-attach. Control: a turn that completes
-// shows no Send again. Run on the live page against the stand-in Barkpark (behaviour.mjs, beside turnEnds).
+// shows no Send again. The first time, Send again alone on the row under its line begins at the line's left edge, at 390 in both themes
+// (BARKBOT_SHOTS=<folder> saves send-again-alone-390-<theme>.png). Run on the live page against the stand-in Barkpark (behaviour.mjs, beside turnEnds).
+import { writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { actsRight, backTo, lineActs } from './line-acts.mjs';
+
 const PNG = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==';
 const NOTE = 'a note to send again\n';
 
@@ -38,6 +43,21 @@ export async function sendAgain({ check, precondition, ev, say, until, wait, stu
     say('turn_started'); say('turn_failed', { error: 'The model gave up on purpose' });
     await until(async () => (await seen()).button, 3000, 'Send again').catch(() => {});
     const failed = await seen();
+    if (failed.button && chip.startsWith('.attach-pic')) {
+      const alone = {};
+      try {
+        for (const theme of ['light', 'dark']) {
+          await page.send('Emulation.setDeviceMetricsOverride', { width: 390, height: 760, deviceScaleFactor: 2, mobile: false });
+          await ev((t) => { document.documentElement.dataset.theme = t; }, theme); await wait(350);
+          alone[theme] = await lineActs(ev, '.chat-error .chat-retry'); await wait(300);
+          if (process.env.BARKBOT_SHOTS) { const { data } = await page.send('Page.captureScreenshot', { format: 'png' }); writeFileSync(join(process.env.BARKBOT_SHOTS, `send-again-alone-390-${theme}.png`), Buffer.from(data, 'base64')); }
+          if (alone[theme]) await backTo(ev, alone[theme].was);
+        }
+      } finally {
+        await page.send('Emulation.clearDeviceMetricsOverride'); await ev(() => { delete document.documentElement.dataset.theme; }); await wait(350);
+      }
+      check('Send again at 390, light and dark: beside its line\'s words with the room before it, and alone on the next row from the line\'s left edge', actsRight(alone.light) && actsRight(alone.dark), alone);
+    }
     const up1 = stub.uploads.length, sent1 = stub.sent.length, keyed1 = stub.keyed.length;
     await ev(() => document.querySelector('.chat-error .chat-retry')?.click());
     await until(() => stub.sent.length > sent1, 10000, 'the message sent again').catch(() => {});

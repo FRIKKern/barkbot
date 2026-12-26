@@ -203,10 +203,17 @@ function ListView({list}: {list: List}) {
   return list.kind === 'ul' ? <ul>{items}</ul> : <ol start={list.start}>{items}</ol>
 }
 
+// Whether words begin at the right: their first letter is Hebrew, Arabic or another of that side, as dir=auto reads them. A quote asks
+// here, not by dir=auto: that one passes over the paragraphs in it, which have a dir of their own, and finds no word. The x of a ticked
+// task is no letter. The quote is marked and gets no direction, or code and tables in it would turn too.
+const FROM_RIGHT = /^\P{L}*(?=\p{L})[\u0590-\u08FF\uFB1D-\uFDFF\uFE70-\uFEFF\u{10800}-\u{10FFF}\u{1E800}-\u{1EFFF}]/u
+const fromRight = (text: string) => FROM_RIGHT.test(text.replace(/^[ \t>]*[-*+][ \t]+\[[xX]\]/gm, ''))
+
 // A reply's paragraphs, headings, rules, quotes, lists, tables and code blocks, with its marks. Your own message stays as typed.
 // A quote's lines are read the same way, so a list, code block, heading or quote inside it shows formatted.
 // A gate scene holds only paragraphs, so its heights still fall one to a paragraph.
-// Each paragraph, heading and list item takes its direction from its own words (dir=auto), so an Arabic one reads right to left.
+// Each paragraph, heading, list item and table cell takes its direction from its own words (dir=auto), so an Arabic one reads right to left.
+// A quote's bar stands on the side its words begin (data-rtl, transcript.css).
 export function Rich({text, heights}: {text: string; heights?: number[]}) {
   return (
     <>
@@ -220,7 +227,7 @@ export function Rich({text, heights}: {text: string; heights?: number[]}) {
         ) : b.kind === 'hr' ? (
           <hr key={i} />
         ) : b.kind === 'quote' ? (
-          <blockquote key={i}>
+          <blockquote key={i} data-rtl={fromRight(b.text) || undefined}>
             <Rich text={b.text} />
           </blockquote>
         ) : b.kind === 'pre' ? (
@@ -231,7 +238,7 @@ export function Rich({text, heights}: {text: string; heights?: number[]}) {
               <thead>
                 <tr>
                   {b.head.map((t, j) => (
-                    <th key={j} style={b.align[j] ? {textAlign: b.align[j]} : undefined}>
+                    <th key={j} dir="auto" style={b.align[j] ? {textAlign: b.align[j]} : undefined}>
                       <Inline text={t} br />
                     </th>
                   ))}
@@ -241,7 +248,7 @@ export function Rich({text, heights}: {text: string; heights?: number[]}) {
                 {b.rows.map((row, r) => (
                   <tr key={r}>
                     {row.map((t, j) => (
-                      <td key={j} style={b.align[j] ? {textAlign: b.align[j]} : undefined}>
+                      <td key={j} dir="auto" style={b.align[j] ? {textAlign: b.align[j]} : undefined}>
                         <Inline text={t} br />
                       </td>
                     ))}
@@ -400,6 +407,9 @@ const scrollsUpItself = (from: Element, box: Element) => {
   for (let e: Element | null = from; e && e !== box; e = e.parentElement) if (e.scrollTop > 0) return true
   return false
 }
+
+// The room between a line's words and its buttons. It stays on the line of the words when the buttons go down, so they begin at its left edge.
+const ROOM = '\u00a0 '
 
 export function Transcript({bot, startedAt, bubbles, working, awaited, error, advisory, picture, ask, onAnswer, onChoose, onRetry, onDismiss, onListen, listening = false, relistened = 0, lift = 0, of, place}: {bot: string; startedAt: string | null; bubbles: Bubble[]; working: Working; awaited?: boolean; error: ReactNode; advisory?: MinMacsAdvisory | null; picture?: (id: string) => string | null; ask?: Ask | null; onAnswer?: (decision: 'allow' | 'deny') => void; onChoose?: (answers: Answers) => void; onRetry?: () => void; onDismiss?: () => void; onListen?: () => void; listening?: boolean; relistened?: number; lift?: number; of?: {botId: string; hostId: string}; place?: string}) {
   const going = of && lift === 0 ? bubbles.filter((b) => b.sending).at(-1)?.key : undefined
@@ -808,51 +818,60 @@ export function Transcript({bot, startedAt, bubbles, working, awaited, error, ad
             {error}
             {/* A failed run's line: Send again sends the last message once more (useConversation's retry).
                 The send clears the line, so the button goes: the focus moves to Prompt first, not to the page. */}
-            {onDismiss && '\u00a0 ' /* The room before them stays on the line of the words when they go down. */}
-            <span className={onDismiss && 'chat-acts'}>
-              {onRetry && (
-                <button
-                  type="button"
-                  className="chat-retry"
-                  onClick={(e) => {
-                    toBox(e.currentTarget.closest('.convo')?.querySelector<HTMLElement>(':scope > .composer-wrap .prompt'))
-                    onRetry()
-                  }}
-                >
-                  Send again
-                </button>
-              )}
-              {/* A line that may be wrong, and stays: its person can take it away. The focus goes as Send again's does. */}
-              {onDismiss && (
-                <button
-                  type="button"
-                  className="chat-retry chat-dismiss"
-                  onClick={(e) => {
-                    toBox(e.currentTarget.closest('.convo')?.querySelector<HTMLElement>(':scope > .composer-wrap .prompt'))
-                    onDismiss()
-                  }}
-                >
-                  Dismiss
-                </button>
-              )}
-            </span>
+            {(onRetry || onDismiss) && (
+              <>
+                {ROOM}
+                <span className="chat-acts">
+                  {onRetry && (
+                    <button
+                      type="button"
+                      className="chat-retry"
+                      onClick={(e) => {
+                        toBox(e.currentTarget.closest('.convo')?.querySelector<HTMLElement>(':scope > .composer-wrap .prompt'))
+                        onRetry()
+                      }}
+                    >
+                      Send again
+                    </button>
+                  )}
+                  {/* A line that may be wrong, and stays: its person can take it away. The focus goes as Send again's does. */}
+                  {onDismiss && (
+                    <button
+                      type="button"
+                      className="chat-retry chat-dismiss"
+                      onClick={(e) => {
+                        toBox(e.currentTarget.closest('.convo')?.querySelector<HTMLElement>(':scope > .composer-wrap .prompt'))
+                        onDismiss()
+                      }}
+                    >
+                      Dismiss
+                    </button>
+                  )}
+                </span>
+              </>
+            )}
             {/* The stream gave up: Listen again tries it once more, no reload. Pressed, it stays where it is,
                 focused and marked busy, until the try is answered (the line says which). */}
             {onListen && (
-              <button
-                type="button"
-                ref={listenButton}
-                className="chat-retry chat-listen"
-                aria-disabled={listening || undefined}
-                onClick={() => {
-                  if (listening) return
-                  listenHeld.current = document.activeElement === listenButton.current
-                  setListenSaid('')
-                  onListen()
-                }}
-              >
-                Listen again
-              </button>
+              <>
+                {ROOM}
+                <span className="chat-acts">
+                  <button
+                    type="button"
+                    ref={listenButton}
+                    className="chat-retry chat-listen"
+                    aria-disabled={listening || undefined}
+                    onClick={() => {
+                      if (listening) return
+                      listenHeld.current = document.activeElement === listenButton.current
+                      setListenSaid('')
+                      onListen()
+                    }}
+                  >
+                    Listen again
+                  </button>
+                </span>
+              </>
             )}
           </p>
         )}

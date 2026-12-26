@@ -2,8 +2,9 @@
 // this sheet listing the keys BarkBot answers, grouped by where they work. Send follows Settings >
 // General's Send with ⌘↵, so the sheet says which key sends now. Escape or Close dialog closes it and
 // gives focus back (overlays/index.tsx holds the key). scripts/lib/shortcut-sheet.mjs holds it.
-// The list is a Tab stop, so its last keys can be scrolled to without a mouse (scripts/lib/overlay-hold.mjs).
+// In a window too low for the whole list it is a Tab stop, so its last keys can be scrolled to without a mouse (scrolls.ts).
 import {Icon} from '../Composer'
+import {useScrolls} from './scrolls'
 
 type Row = {keys: string[]; what: string}
 
@@ -53,6 +54,7 @@ function groups(sendWithCmd: boolean): {name: string; rows: Row[]}[] {
 }
 
 export function Shortcuts({onClose, sendWithCmd}: {onClose?: () => void; sendWithCmd?: boolean}) {
+  const {box, scrolls} = useScrolls()
   return (
     <>
       <div className="scrim" />
@@ -63,7 +65,7 @@ export function Shortcuts({onClose, sendWithCmd}: {onClose?: () => void; sendWit
           </span>
         </button>
         <h2>Keyboard shortcuts</h2>
-        <div className="shortcuts-body" role="region" aria-label="List of shortcuts" tabIndex={0}>
+        <div ref={box} className="shortcuts-body" role="region" aria-label="List of shortcuts" tabIndex={scrolls ? 0 : undefined}>
           {groups(!!sendWithCmd).map((g) => (
             <section key={g.name} aria-label={g.name}>
               <h3>{g.name}</h3>

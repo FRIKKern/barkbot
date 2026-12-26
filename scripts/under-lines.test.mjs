@@ -173,19 +173,24 @@ test('the quiet line steps aside for "Removed" as the red one does; of all three
 });
 test('the room at the conversation\'s end follows a line that goes while the lines are as high as before', (t) => {
   const was = { ResizeObserver: globalThis.ResizeObserver, MutationObserver: globalThis.MutationObserver }; t.after(() => Object.assign(globalThis, was));
-  const looks = {}, seen = (name) => class { constructor(f) { this.f = f; } observe(el, how) { looks[name] = { f: this.f, el, how }; } disconnect() { delete looks[name]; } };
+  const looks = {}, seen = (name) => class { constructor(f) { this.f = f; } observe(el, how) { looks[name] = { f: this.f, els: [...(looks[name]?.els ?? []), el], how }; } disconnect() { delete looks[name]; } };
   Object.assign(globalThis, { ResizeObserver: seen('size'), MutationObserver: seen('words') });
   const style = new Map(), el = { clientHeight: 148, style: { setProperty: (k, v) => style.set(k, v), removeProperty: (k) => style.delete(k) } };
   const red = { scrollHeight: 46 }, removed = { scrollHeight: 28 }, lines = { children: [red, { scrollHeight: 0 }, removed] };
   let moved = 0;
   const off = linesRoom(el, lines, () => { moved++; });
   assert.deepEqual([style.get('--over'), moved], ['28px', 1]);
-  assert.equal(looks.size.el, lines); assert.equal(looks.words.el, lines);
+  assert.ok(looks.size.els.includes(lines)); assert.deepEqual(looks.words.els, [lines]);
   assert.deepEqual(looks.words.how, { childList: true, characterData: true, subtree: true });
   lines.children = [red, { scrollHeight: 0 }]; looks.words.f(); // "Removed" has gone; nothing has another size
   assert.deepEqual([style.get('--over'), moved], ['0px', 2]);
   looks.words.f(); looks.size.f(); assert.equal(moved, 2, 'the same room again moves nothing');
   lines.children = [red, { scrollHeight: 28 }, removed]; looks.size.f(); assert.equal(style.get('--over'), '36px', 'no more than leaves 60 at the top');
+  // The window a little higher and lower: the lines keep their size, and only the conversation has another.
+  assert.ok(looks.size.els.includes(el), 'the conversation\'s own height is watched');
+  const before = moved;
+  el.clientHeight = 168; looks.size.f(); assert.deepEqual([style.get('--over'), moved], ['56px', before + 1]);
+  el.clientHeight = 128; looks.size.f(); assert.deepEqual([style.get('--over'), moved], ['16px', before + 2]);
   off(); assert.deepEqual([style.size, Object.keys(looks)], [0, []], 'nothing is left behind');
   assert.match(read('components/Transcript.tsx'), /linesRoom\(el, lines, \(\) => \{\s+if \(end\.following\) end\.pin\(el, below\)/);
 });

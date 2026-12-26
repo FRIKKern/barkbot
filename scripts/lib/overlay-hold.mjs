@@ -4,10 +4,11 @@
 //   rest of the window is inert), and a Create that failed left the next Enter without a button. Now Tab goes to the
 //   dialog's first control, and a Create that failed has the focus back, so Enter tries again.
 // - Keyboard shortcuts: in a window too low for the whole list, Tab went round on Close dialog alone, and no key reached the
-//   last rows. Now the list is a Tab stop, and End shows its foot.
+//   last rows. Now the list is a Tab stop, and End shows its foot. Get BarkBot for mobile in a low window: the same of its middle.
+//   Each is a stop only while there is something to scroll, also when the window changes size with it open.
 // - Connect apps: Bot templates says that it opens a menu and whether it is open, and Down opens it, as it does Language.
 // The Shell is mounted on its own (gate/behaviour.tsx) with a Create the rule fails or lands, as in overlay-keys.
-// BARKBOT_SHOTS=<folder> saves hold-create-failed.png, hold-shortcuts-foot.png and hold-templates.png.
+// BARKBOT_SHOTS=<folder> saves hold-create-failed.png, hold-shortcuts-foot.png, hold-mobile-foot.png and hold-templates.png.
 import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 
@@ -84,6 +85,40 @@ export async function overlayHold({ check, precondition, ev, open, base, click, 
     await press('Tab'); ks.round = await focused();
     check('Keyboard shortcuts: Tab goes from Close dialog to the list, End shows its foot, and Tab goes round to Close dialog',
       ks.first === 'button Close dialog' && ks.second === 'region List of shortcuts' && ks.end.top >= ks.end.most - 1 && ks.round === 'button Close dialog', ks);
+
+    // Its window made high enough for all of it, the focus on the list: no stop is left there, and the focus is not lost to the page.
+    const size = async (height) => { await page.send('Emulation.setDeviceMetricsOverride', { width: 1040, height, deviceScaleFactor: 0, mobile: false }); await wait(400); };
+    const on = async (n) => { const all = []; for (let i = 0; i < n; i++) { await press('Tab'); all.push(await focused()); } return all; };
+    const tall = {};
+    await press('Tab'); tall.from = await focused();
+    await size(1000);
+    tall.list = await list(); tall.kept = await focused(); tall.tabs = await on(3);
+    await size(520); tall.low = await list(); tall.again = await on(2);
+    precondition('Keyboard shortcuts 1000 high has nothing to scroll, and 520 high it has again', tall.from === 'region List of shortcuts' && tall.list?.most === 0 && tall.low?.most > 40, tall);
+    check('Keyboard shortcuts with nothing to scroll: the list is no Tab stop, the focus it had is the dialog\'s, and in a low window it is a stop again',
+      tall.kept === 'dialog Keyboard shortcuts' && tall.tabs.every((f) => f === 'button Close dialog') && tall.again.includes('region List of shortcuts'), tall);
+
+    // Get BarkBot for mobile, opened in a low window and made higher.
+    await size(400); await fresh();
+    await clickOn('button[aria-label^="Open account menu"]');
+    await ev(() => { const r = [...document.querySelectorAll('.overlay [role=menuitem]')].find((x) => x.textContent.trim().startsWith('Get BarkBot for mobile')); r?.setAttribute('data-test-mobile', ''); r?.scrollIntoView({ block: 'nearest' }); });
+    await clickOn('.overlay [data-test-mobile]');
+    const middle = () => ev(() => { const b = document.querySelector('.mobile-body'), f = document.querySelector('.mobile-foot')?.getBoundingClientRect(), n = document.querySelector('.mobile-note')?.getBoundingClientRect(); return b && { top: Math.round(b.scrollTop), most: b.scrollHeight - b.clientHeight, noteSeen: n.bottom <= f.top + 1 }; });
+    const REGION = 'region The code and how to use it';
+    const gm = { shown: await shown(), start: await middle() };
+    precondition('Get BarkBot for mobile is open in a window 400 high, its last line under its foot', gm.shown === 'get-mobile' && gm.start?.top === 0 && gm.start.most > 40 && !gm.start.noteSeen, gm);
+    await ev(() => document.querySelector('.mobile-close')?.focus());
+    gm.tabs = await on(1);
+    await press('End');
+    await until(async () => { const m = await middle(); return m.top >= m.most - 1; }, 2000, 'the foot of the middle').catch(() => {});
+    gm.end = await middle();
+    await shot('hold-mobile-foot');
+    gm.on = await on(3);
+    check('Get BarkBot for mobile in a low window: Tab goes from Close dialog to its middle, End shows its last line, and Tab goes on to the two buttons and round',
+      gm.tabs[0] === REGION && gm.end?.top >= gm.end?.most - 1 && gm.end?.noteSeen && gm.on[1] === 'button Done' && gm.on[2] === 'button Close dialog' && !gm.on.includes(REGION), gm);
+    await size(760);
+    const high = { middle: await middle(), tabs: await on(4) };
+    check('Get BarkBot for mobile 760 high: nothing to scroll, and no stop there', high.middle?.most === 0 && high.tabs.length === 4 && !high.tabs.includes(REGION) && high.tabs.includes('button Close dialog') && high.tabs.includes('button Done'), high);
   } finally {
     await page.send('Emulation.clearDeviceMetricsOverride');
   }

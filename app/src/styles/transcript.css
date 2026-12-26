@@ -71,6 +71,8 @@
 .bubble-text :is(h5, h6) { font-size: calc(var(--text) - 1px); line-height: calc(var(--text) + 5px); color: var(--ink-66); }
 /* A reply's "> " lines: one quote, indented behind a thin left bar, in muted ink. */
 .bubble-text blockquote { margin: 0; padding-left: 10px; border-left: 2px solid rgb(245 245 245 / 0.24); color: var(--ink-66); }
+/* One whose words begin at the right (Transcript.tsx fromRight) has it there. */
+.bubble-text blockquote[data-rtl] { padding: 0 10px 0 0; border-left: 0; border-right: 2px solid color-mix(in srgb, var(--ink) 24%, transparent); }
 .bubble-text hr { margin: 0; border: 0; border-top: 0.5px solid rgb(245 245 245 / 0.16); }
 /* A reply's table scrolls inside the bubble: a wide one never widens it. */
 .bubble-text .table-box { max-width: 100%; overflow-x: auto; }
@@ -78,6 +80,8 @@
 .bubble-text .table-box:focus-visible { outline: 2px solid var(--ink-66); outline-offset: 2px; }
 .bubble-text table { border-collapse: collapse; white-space: normal; overflow-wrap: normal; }
 .bubble-text :is(th, td) { padding: 4px 10px; border: 0.5px solid rgb(245 245 245 / 0.16); text-align: left; vertical-align: top; }
+/* A cell whose own words begin at the right (dir=auto, Transcript.tsx); a side the reply sets for a column is the cell's own style, and wins. */
+.bubble-text :is(th, td):dir(rtl) { text-align: right; }
 .bubble-text th { font-weight: 600; }
 .bubble-text :is(ul, ol) { margin: 0; padding-left: 22px; }
 /* A bullet to each item (base.css takes them off every other list), a ring in a list inside another. The 22 it stands in are
@@ -259,7 +263,7 @@
 .ask-buttons button:disabled { opacity: 0.5; }
 /* The question card: styles/cards.css. */
 .chat-error { margin: 12px 0 0; font-size: 13px; line-height: 18px; color: rgb(255 140 120); }
-/* Send again and Dismiss: one piece, so neither goes to the next line alone, and with no indent there. */
+/* Send again and Dismiss: one piece, so neither goes to the next line alone, and with no indent there. Each alone, and Listen again, too. */
 .chat-acts { display: inline-block; white-space: nowrap; }
 .chat-acts > .chat-retry:first-child { margin-left: 0; }
 .chat-acts > .chat-retry + .chat-retry { margin-left: 12px; }
