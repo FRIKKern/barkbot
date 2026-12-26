@@ -1,15 +1,17 @@
 // A pinned bot carried by a finger on an iPhone or an iPad (longPress.ts, Rail.tsx). It lands as one dragged with a mouse does: before the bot
-// under the finger going up, after it going down, with the same line in the gap. The bot itself follows the finger up and down, and near the
+// it has come to going up, after it going down, with the same line in the gap. It has come to a bot when its own edge is past that one's middle:
+// as far for every bot, wherever on it the finger rests. The bot itself follows the finger up and down, and near the
 // list's top or foot the list scrolls. Only the drawing moves until the finger leaves.
 
 type Place = {top: number; bottom: number}
 
-/** Which of the places the bot at `from` lands on with the finger at `y`, or -1 for its own. Past either end is the end. */
-export function landing(places: Place[], from: number, y: number): number {
-  const up = places.findIndex((p, i) => i < from && y < p.bottom)
+/** Which of the places the bot at `from` lands on, carried `by` px down the list (up is less than 0), or -1 for its own. Past either end is the end. */
+export function landing(places: Place[], from: number, by: number): number {
+  const middle = (p: Place) => (p.top + p.bottom) / 2, own = places[from]
+  const up = places.findIndex((p, i) => i < from && own.top + by < middle(p))
   if (up >= 0) return up
   let down = -1
-  places.forEach((p, i) => { if (i > from && y > p.top) down = i })
+  places.forEach((p, i) => { if (i > from && own.bottom + by > middle(p)) down = i })
   return down
 }
 
@@ -37,8 +39,10 @@ export function railLift(rail: () => Rail) {
     if (!list || !row) return
     // No further than the first and the last bot's places: past them the list would grow, and scroll on for ever.
     const least = rows[0].offsetTop - row.offsetTop, most = rows[rows.length - 1].offsetTop - row.offsetTop
-    row.style.transform = `translateY(${Math.max(least, Math.min(most, y + list.scrollTop - start))}px)`
-    const now = rows[landing(rows.map((r) => r.getBoundingClientRect()), from, y)]?.dataset.bot
+    const by = Math.max(least, Math.min(most, y + list.scrollTop - start))
+    row.style.transform = `translateY(${by}px)`
+    // By their places in the list, which the drawing does not move.
+    const now = rows[landing(rows.map((r) => ({top: r.offsetTop, bottom: r.offsetTop + r.offsetHeight})), from, by)]?.dataset.bot
     if (now !== over) show({id: row.dataset.bot!, over: (over = now), finger: true})
   }
   const scroll = (was: number) => {

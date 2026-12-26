@@ -1,6 +1,7 @@
 // The keyboard's ring is for the keyboard (app/src/components/byHand.ts). What the mouse opened and Escape closes gives the
 // focus back to the control it opened from, with no ring round it, as 1.11.1 draws it; the first key that moves the focus or
-// works the control brings the ring. Control: what the keyboard opened gives the focus back with the ring. Through every
+// works the control brings the ring. Control: what the keyboard opened gives the focus back with the ring. And what the mouse
+// opened and the person then walked in, with Tab or an arrow, gives it back with the ring at once. Through every
 // place on the open page that gives the focus back: the +, the gear's page, Voice and its Language, Create new Bot, the
 // avatar editor, the picture viewer, your own picture's menu, a bot's menu, and More in a live conversation.
 // So with what else shows where the keyboard is: a small label or a bot's card (tips.tsx), the bot's picture dark under its
@@ -24,19 +25,19 @@ const LINE = 'aside.details .more-row'; // the line More, under Voice
 // `at`: the control; `opens`: what it opens; `first`: a control pressed before it, and what that opens; `round`: Tab and
 // Shift+Tab are tried from it; `last`: no control comes after it on its page; `right`: opened by the right button, and by
 // Shift+F10; `tip`: its small label's words, or true for a bot's card; `lit`: what the keyboard on it shows besides,
-// [element, its opacity at rest, and then].
+// [element, its opacity at rest, and then]; `down`: a list, walked with the arrow down, where Tab goes nowhere. The others with Tab.
 const PLACES = [
-  { id: 'plus', name: 'the +', at: '.convo > .composer-wrap button[aria-label="Composer actions"]', opens: '.composer-menu', round: true },
+  { id: 'plus', name: 'the +', at: '.convo > .composer-wrap button[aria-label="Composer actions"]', opens: '.composer-menu', round: true, down: true },
   { id: 'gear', name: "the gear's page", at: GEAR, opens: '.bot-page', round: true },
   { id: 'voice', name: 'Voice', at: VOICE, opens: '.voice-dialog', round: true, last: true },
-  { id: 'language', name: 'Language in the Voice window', first: [VOICE, '.voice-dialog'], at: '.voice-dialog button[aria-haspopup="listbox"]', opens: '.language-picker' },
+  { id: 'language', name: 'Language in the Voice window', first: [VOICE, '.voice-dialog'], at: '.voice-dialog button[aria-haspopup="listbox"]', opens: '.language-picker', down: true },
   { id: 'new-bot', name: 'Create new Bot', at: 'button[aria-label="New Bot"]', opens: '[data-overlay="new-bot-dialog"]', round: true, tip: 'New Bot' },
   { id: 'avatar', name: 'the avatar editor', at: '.who-face', opens: '.avatar-editor', round: true, tip: 'Edit avatar', lit: [['.who-face .who-pencil .icon', '0', '1'], ['.who-face > :is(.face, .face-looks)', '1', '0.2']] },
   { id: 'viewer', name: 'the picture viewer', at: '.tile-open', opens: '.viewer' },
-  { id: 'account', name: "your own picture's menu", at: '.rail-me', opens: '.account-menu' },
-  { id: 'bot', name: "a bot's menu", at: '.rail-tile:not(.rail-me)', opens: '[role="menu"]', right: true, tip: true },
+  { id: 'account', name: "your own picture's menu", at: '.rail-me', opens: '.account-menu', down: true },
+  { id: 'bot', name: "a bot's menu", at: '.rail-tile:not(.rail-me)', opens: '[role="menu"]', right: true, tip: true, down: true },
 ];
-const MORE = { id: 'more', name: "a message's More", live: true, at: '.turn-assistant[data-key="m8"] .msg-action[data-act="more"]', over: '.turn-assistant[data-key="m8"] .bubble', opens: '.msg-menu', lit: [['.turn-assistant[data-key="m8"] .msg-actions', '0', '1']] };
+const MORE = { id: 'more', name: "a message's More", live: true, at: '.turn-assistant[data-key="m8"] .msg-action[data-act="more"]', over: '.turn-assistant[data-key="m8"] .bubble', opens: '.msg-menu', down: true, lit: [['.turn-assistant[data-key="m8"] .msg-actions', '0', '1']] };
 
 export const mouseRing = (tools) => clean(tools, drive);
 
@@ -124,6 +125,20 @@ async function drive({ check, precondition, ev, page, click, key, press, tab, se
     const again = await opened(p.opens), gone = again && (await shut(p.opens)), keyed = await look(p.at, p.lit);
     check(`control: ${p.name}, opened with the keyboard and closed with Escape: its control has the focus and the ring`, again && gone && ringed(keyed), { again, gone, keyed });
     if (p.tip || p.lit) check(`control: ${p.name}, opened with the keyboard and closed with Escape: what else the keyboard shows there is there`, again && gone && keyed.back && (!p.tip || tipped(p, keyed)) && (p.lit ?? []).every(([, , then], i) => keyed.lit[i] === then), { again, gone, keyed });
+
+    // The mouse opens it, and the person walks in it by the keyboard: from there on they are one who uses the keyboard.
+    await mouse(p);
+    const third = await opened(p.opens);
+    await ev(() => { window.__from = document.activeElement; });
+    // On past a control with a small label: the first Escape there puts the label away, and only the next one closes the window.
+    for (let i = 0; i < (p.down ? 1 : 8); i++) {
+      if (p.down) await key('ArrowDown'); else await tab();
+      await settled();
+      if (!(await up('[role="tooltip"]'))) break;
+    }
+    const inside = await ev((s) => { const e = document.activeElement; return e !== window.__from && !!e.closest(s); }, p.opens);
+    const closed = third && (await shut(p.opens)), walked = await look(p.at);
+    check(`${p.name}, opened with the mouse, walked in with ${p.down ? 'the arrow down' : 'Tab'} and closed with Escape: its control has the focus and the ring at once`, third && inside && closed && ringed(walked), { third, inside, closed, walked });
   };
   const hovers = await ev(() => matchMedia('(hover: hover)').matches);
   precondition('the browser says it has a mouse: with none the pencil is always lit (details.css, hover: none)', hovers, { hovers });

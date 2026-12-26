@@ -121,11 +121,12 @@
 .new-bot-form { gap: 0; container-type: inline-size; }
 .new-bot-label { margin: 11px 0 4px; padding: 0 16px; line-height: 18px; color: var(--ink-66); }
 .new-bot-preview + .new-bot-label { margin: 2px 0 5px; }
-.new-bot .new-bot-name { height: 38px; padding: 0 16px; border: 1px solid var(--wash-10); border-radius: 12px; background: var(--bg-raised); }
+/* Brought into sight over a phone's keyboard (chat/above-keyboard.ts), the field brings the place of the line under it too: 4, 16 and 8. */
+.new-bot .new-bot-name { height: 38px; padding: 0 16px; border: 1px solid var(--wash-10); border-radius: 12px; background: var(--bg-raised); scroll-margin-bottom: 28px; }
 /* Written in, its edge is as bright as the message box's (composer.css): 78 on 31 in film-newbot, 53 at rest. */
 .new-bot .new-bot-name:focus { border-color: color-mix(in srgb, var(--ink) 22%, transparent); }
 .new-bot-name::placeholder { color: var(--ink-64); opacity: 1; }
-.new-bot .new-bot-same { margin: 4px 16px 0; }
+.new-bot .new-bot-same { margin: 4px 16px 0; scroll-margin-bottom: 8px; }
 .new-bot .new-bot-computer { margin: 8px 16px 0; }
 .new-bot .dialog-foot { flex-wrap: wrap; border-top: 0; padding: 16px 16px 15.5px; }
 .new-bot .dialog-foot > .pill { flex: 1; }

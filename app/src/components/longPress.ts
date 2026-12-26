@@ -27,7 +27,12 @@ export function longPress(open: () => void, lift?: () => Lift | undefined) {
     lifted = null
     was?.drop(stays)
   }
+  // The page is hidden (a call, another app) and the browser may tell nothing of the finger: as when it takes the finger.
+  const hidden = () => {
+    if (document.visibilityState === 'hidden') end()
+  }
   const end = () => {
+    document.removeEventListener('visibilitychange', hidden)
     clearTimeout(timer)
     letGo(false)
     from = null
@@ -60,6 +65,7 @@ export function longPress(open: () => void, lift?: () => Lift | undefined) {
       onTouchStart: (e: Touching) => {
         end()
         if (!appleTouch() || e.touches.length !== 1) return
+        document.addEventListener('visibilitychange', hidden)
         from = at = {x: e.touches[0].clientX, y: e.touches[0].clientY}
         // A finger held on something that can be dragged lifts it there, at about the same time: not while this finger is down, or the browser
         // takes the finger and the menu stands there alone.

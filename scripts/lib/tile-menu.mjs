@@ -7,7 +7,7 @@
 // opens that bot and its panel with the focus in Bot name, its text selected; Open opens a bot as a
 // press does. Control: a right-click on the transcript opens no menu and leaves the browser's own.
 // Last, a phone's finger: held it opens the same menu, held and moved it carries the bot in the list and no menu stands, moved or lifted at once
-// it does neither. BARKBOT_SHOTS=<folder> also saves bot-menu-long-press.png and bot-carried-by-finger.png there: this browser with a finger
+// it does neither, and a bot held by its top edge and moved a little up stays where it is. BARKBOT_SHOTS=<folder> also saves bot-menu-long-press.png and bot-carried-by-finger.png there: this browser with a finger
 // played, never an iPhone.
 import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -171,9 +171,9 @@ export async function tileMenu({ check, precondition, ev, open, base, until, wai
     await noMenu();
     await drawer();
     const at = await tileAt(second.name);
-    await touch('touchStart', at); await wait(250);
+    await touch('touchStart', at); await wait(100); // the menu comes at 500: a slow machine has 400 to spare
     const early = await look();
-    await wait(550);
+    await wait(700);
     const held = await look();
     if (process.env.BARKBOT_SHOTS) writeFileSync(join(process.env.BARKBOT_SHOTS, 'bot-menu-long-press.png'), Buffer.from((await page.send('Page.captureScreenshot', { format: 'png' })).data, 'base64'));
     await touch('touchEnd'); await wait(400);
@@ -204,6 +204,17 @@ export async function tileMenu({ check, precondition, ev, open, base, until, wai
     const one = await carry();
     await touch('touchCancel'); await wait(300);
     const back = await rail();
+    // By its top edge, and 20 up: the finger is over the bot above by then, and the bot it carries has hardly moved.
+    await drawer();
+    const mid = await tileAt(second.name), edge = mid && [mid[0], mid[1] - 25];
+    await touch('touchStart', edge); await wait(800);
+    for (const d of [12, 16, 20]) await touch('touchMove', edge && [edge[0], edge[1] - d]);
+    await wait(200);
+    const little = await rail();
+    await touch('touchEnd'); await wait(400);
+    const same = await rail();
+    check(`held by its top edge and moved 20 up, ${second.name} is carried with no line, and let go there it stands where it stood`,
+      !!edge && little.carried === second.name && little.line === null && same.carried === null && same.order.join() === was.order.join(), { edge, was, little, same });
     const on = await carry();
     if (process.env.BARKBOT_SHOTS) writeFileSync(join(process.env.BARKBOT_SHOTS, 'bot-carried-by-finger.png'), Buffer.from((await page.send('Page.captureScreenshot', { format: 'png' })).data, 'base64'));
     await touch('touchEnd'); await wait(400);
