@@ -49,7 +49,7 @@ export async function avatarPencil({ check, precondition, ev, open, base, click,
     await click(...at);
     await wait(300);
     const pressed = await still();
-    check("with the editor open and the pointer still on it, the bot's picture leans as at rest, dark behind the lit pencil (1.11.1, film-avatar)", pressed.editor && pressed.hovered && pressed.angle === -14 && pressed.dark === 0.2 && pressed.pencil === '1', pressed);
+    check("with the editor open and the pointer still on it, the bot's picture leans as at rest, dark behind the lit pencil (1.11.1, film-avatar)", pressed.editor && pressed.hovered && pressed.angle === -14 && pressed.dark === 0.18 && pressed.pencil === '1', pressed);
     check('in dark the editor has a shade under it and half a px of edge outside (1.11.1, film-avatar)', !!pressed.shade && pressed.shade !== 'none' && pressed.shade.split(/,\s*(?![^(]*\))/).length === 3 && /0px 0px 0px 0\.5px/.test(pressed.shade), pressed);
     if (process.env.BARKBOT_SHOTS) writeFileSync(join(process.env.BARKBOT_SHOTS, 'avatar-editor.png'), Buffer.from((await page.send('Page.captureScreenshot', { format: 'png' })).data, 'base64'));
     await away();
