@@ -10,7 +10,12 @@ import { existsSync, rmSync } from 'node:fs';
 import { setTimeout as wait } from 'node:timers/promises';
 
 export const CHROME = process.env.CHROME || '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome';
-export const CHROME_ARGS = Object.freeze(['--headless=new', '--use-mock-keychain', '--disable-gpu', '--hide-scrollbars']);
+// A rented Linux machine has no mouse, so its Chrome says (hover: none) and (pointer: none), and the app is drawn as on a touch
+// screen: the avatar's pencil always lit, its picture never dark, the name with no arrow. The rules hold the app as it is beside a mouse, so there
+// Chrome is told that it has one (hover 2 = hover, pointer 4 = fine; Playwright starts its own headless Chrome the same way). Its letters are
+// smoothed in grey, as on macOS, and not in colour. On macOS nothing is added.
+export const LINUX_ARGS = Object.freeze(['--blink-settings=primaryHoverType=2,availableHoverTypes=2,primaryPointerType=4,availablePointerTypes=4', '--disable-lcd-text']);
+export const CHROME_ARGS = Object.freeze(['--headless=new', '--use-mock-keychain', '--disable-gpu', '--hide-scrollbars', ...(process.platform === 'linux' ? LINUX_ARGS : [])]);
 export const LAUNCH_MS = 60000;
 
 // One start's arguments: the shared ones, DevTools on `port` (when given), the profile, then the caller's own.

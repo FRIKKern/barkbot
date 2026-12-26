@@ -248,6 +248,9 @@ function Lines({name, lines, find, onFindClose}: {name: string; lines: string[];
   }, [])
   const first = Math.max(0, at - MORE)
   const last = Math.min(lines.length, at + rows + MORE)
+  // The width counted in "0"s is for lines that are not drawn. With all of them drawn they say it themselves: on a machine with no
+  // fixed-width letters a "0" is wider than most, and a short file went a little sideways for nothing.
+  const all = first === 0 && last === lines.length
   return (
     <>
       {find > 0 && (
@@ -289,7 +292,7 @@ function Lines({name, lines, find, onFindClose}: {name: string; lines: string[];
         </div>
       )}
       <div className="reader-text" tabIndex={0} role="region" aria-label={`Text of ${name}`} ref={box} onScroll={look}>
-        <div style={{height: lines.length * LINE, paddingTop: first * LINE, minWidth: `calc(${wide}ch + 76px)`}}>
+        <div style={{height: lines.length * LINE, paddingTop: first * LINE, minWidth: all ? undefined : `calc(${wide}ch + 76px)`}}>
           {lines.slice(first, last).map((line, j) => (
             <div className="reader-line" key={first + j}>
               <span className="reader-num" aria-hidden="true">{first + j + 1}</span>

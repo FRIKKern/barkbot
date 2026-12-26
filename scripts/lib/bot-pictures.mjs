@@ -60,6 +60,8 @@ export async function botPictures({ check, precondition, ev, open, base, page, m
 
     const state = await ev(() => document.querySelector('.computer-state')?.textContent ?? null);
     check('while the computer is asleep its card\'s Labrador has its eyes closed (control: the name pill\'s has not)', state === 'Asleep' && none.card?.ink === ASLEEP && !!none.pill?.ink && none.pill.ink !== ASLEEP, { state, card: none.card, pill: none.pill });
+    const hovers = await ev(() => matchMedia('(hover: hover)').matches);
+    precondition('the browser says it has a mouse: with none the pencil is always lit and the picture never dark (details.css, hover: none). That is the machine, not the app (chrome-launch.mjs)', hovers, { mouse: hovers });
     const pencil = () => ev(() => { const o = (e) => Number(getComputedStyle(e).opacity); return { pencil: o(document.querySelector('.who-pencil .icon')), dog: [...document.querySelectorAll('.who-face .mark path')].map(o) }; });
     const clear = { rest: await pencil() };
     await mouse('mouseMoved', ...(await at('.who-face'))); await wait(300);

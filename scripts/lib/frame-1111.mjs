@@ -45,6 +45,9 @@ export async function frame1111({ check, precondition, ev, open, base, until, pa
     check("the panel's cards start at y 268, 365 and 478 at 2x, the first two 45 and 61 tall, each title's line 29 above its card and the tabs stand at y 194",
       near(suggested.card, [null, 268, null, 45]) && near(computer.card, [null, 365, null, 61]) && near(voice.card, [null, 478]) && l.sections.slice(0, 3).every((s) => Math.abs(s.card[1] - s.at[1] - 29) <= 0.6) && Math.abs(l.tabs[1] - 194) <= 0.6, { tabs: l.tabs, sections: l.sections });
 
+    const hover = await ev(() => matchMedia('(hover: hover)').matches);
+    precondition('the browser says it has a mouse: with none the pencil is drawn smaller, 12 for 14 (details.css, hover: none). That is the machine, not the app (chrome-launch.mjs)', hover, { hover });
+
     // An icon's outer size: its drawing's own box and its line, in the size it is drawn at; `x`: its middle against its button's.
     const icons = await ev((all) => Object.fromEntries(Object.entries(all).map(([k, s]) => {
       const g = document.querySelector(s); if (!g) return [k, null];

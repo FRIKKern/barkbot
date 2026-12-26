@@ -43,6 +43,18 @@ export function line(img) {
   const colour = columns.reduce((a, b) => (sum(b) > sum(a) ? b : a));
   return { colour, columns: columns.filter((c) => c.every((v, i) => Math.abs(v - colour[i]) <= 3)).length };
 }
+/** Where two pictures of one place differ: the box of it [x0, y0, x1, y1] in pixels, and the pixel that differs most, on both sides. For a red line to
+ *  say what it saw. */
+export function changed(a, b) {
+  const box = [Infinity, Infinity, -1, -1]; let most = 0, seen = null;
+  for (let y = 0; y < Math.min(a.height, b.height); y++) for (let x = 0; x < Math.min(a.width, b.width); x++) {
+    const p = a.at(x, y), q = b.at(x, y), by = Math.max(...p.map((v, k) => Math.abs(v - q[k])));
+    if (by <= 2) continue;
+    box[0] = Math.min(box[0], x); box[1] = Math.min(box[1], y); box[2] = Math.max(box[2], x); box[3] = Math.max(box[3], y);
+    if (by > most) { most = by; seen = { at: [x, y], was: p, now: q }; }
+  }
+  return seen && { of: [a.width, a.height], box, most: seen };
+}
 /** How many pixels two pictures of one place differ in. */
 export function differ(a, b) {
   if (a.width !== b.width || a.height !== b.height) return Infinity;

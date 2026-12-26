@@ -21,6 +21,7 @@ export async function avatarPencil({ check, precondition, ev, open, base, click,
       hovered: !!document.querySelector('.who-face:hover'),
       angle: m && Math.round((Math.atan2(m.b, m.a) * 180) / Math.PI), dark: face && Number(getComputedStyle(face).opacity),
       turning: !!face?.getAnimations().some((a) => a.transitionProperty === 'transform'),
+      mouse: matchMedia('(hover: hover)').matches,
       shade: editor && getComputedStyle(editor).boxShadow, theme: document.documentElement.dataset.theme ?? null,
     };
   });
@@ -36,6 +37,7 @@ export async function avatarPencil({ check, precondition, ev, open, base, click,
     await away();
     const before = await still();
     precondition('the oracle scene is up with the panel open: the avatar is there, no editor, the pointer away', before.pencil !== null && !before.editor && !before.hovered, before);
+    precondition('the browser says it has a mouse: with none the pencil is always lit (details.css, hover: none). That is the machine, not the app (chrome-launch.mjs)', before.mouse, before);
     check('control: with the pointer away and no editor open, the avatar pencil is not drawn', before.pencil === '0', before);
 
     const at = await face();
