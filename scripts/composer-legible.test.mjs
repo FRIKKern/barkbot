@@ -80,9 +80,13 @@ test("a bot's name too long for the empty box ends in three dots on its one line
   assert.deepEqual(['content', 'display', 'overflow', 'white-space', 'text-overflow'].map(says), ['attr(data-placeholder)', 'block', 'hidden', 'nowrap', 'ellipsis']);
 });
 
-test('the red line over the box has the page\'s own ground behind it, so that no message is read through it, and is as wide as before', () => {
+test('the red line over the box and the one with Undo have the page\'s own ground behind them, so that no message is read through them, and are as wide as before', () => {
   const red = block(composer, '.convo > .composer-wrap .composer-refused'), past = block(composer, '.convo > .composer-wrap :is(.composer-refused, .composer-quiet:not(:empty))');
   assert.deepEqual([red.background, past['box-shadow'], red.padding, red.margin], ['var(--bg)', 'calc(-1 * var(--past)) 0 var(--bg), var(--past) 0 var(--bg)', undefined, undefined]);
+  // What Undo's has more of at its sides is taken back outside, and its height is the same.
+  const was = block(composer, '.composer-undo'), undo = block(composer, '.convo > .composer-wrap .composer-undo');
+  assert.deepEqual([undo.background, undo['box-shadow']], ['var(--bg)', 'calc(5px - var(--past)) 0 var(--bg), calc(var(--past) - 5px) 0 var(--bg)']);
+  assert.deepEqual([was.margin, was.padding, undo.margin, undo.padding, undo['max-width']], ['0 -5px', '5px', '0 -10px', '5px 10px', 'calc(var(--column) + 10px)']);
 });
 
 test("the words on a file's card read at 4.5:1 also where its shimmer is brightest", () => {
