@@ -38,8 +38,16 @@
    blurs the recordings name, where they have no colour. On a layer of its own, for Gate A holds the card's own shadow to those
    recordings. In light, where nothing is recorded, half of it (light.css). */
 .qcard-box::before, .file-box::before { content: ''; position: absolute; inset: 0; border-radius: inherit; box-shadow: var(--shade); pointer-events: none; }
-/* The words sent with a file stand 4 under it, over its shade. */
-.turn-attached + .turn > .bubble { position: relative; }
+@media print { .qcard-box::before, .file-box::before { display: none; } }
+/* The words sent with a file, or said right after it, stand 4 under it, over its shade. A bubble's colour is see-through, so the shade was
+   seen in its upper part. A layer in it, over its own ground and under its words, draws the same look on a ground nothing is seen through:
+   --ground is the bubble's colour laid on the page. The bubble's own colour stays, for Gate A holds it to the recording. Printed bubbles
+   have colours of their own (convo.css) and forced colours no shade, so neither has the layer. A question's shade ends before what is
+   under it, 12 down. */
+.turn-attached + .turn > .bubble { position: relative; isolation: isolate; }
+@media screen and (forced-colors: none) {
+  .turn-attached + .turn > .bubble::before { content: ''; position: absolute; z-index: -1; inset: 0; border-radius: inherit; background-color: var(--ground); background-image: inherit; box-shadow: inherit; pointer-events: none; }
+}
 /* The choices: 8 around them, a row each, 40 tall and 1 apart (508, 549, 590), radius 16. */
 .qcard-rows { margin: 0; padding: 8px; display: flex; flex-direction: column; gap: 1px; }
 .ask-choice, .qcard-row { display: flex; align-items: flex-start; gap: 4px; min-height: 40px; padding: 7px; border: 1px solid transparent; border-radius: 16px; text-align: left; font-size: 13px; line-height: 18px; letter-spacing: 0.195px; color: var(--ink); }

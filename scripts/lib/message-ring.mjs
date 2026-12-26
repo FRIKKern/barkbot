@@ -4,6 +4,7 @@
 // bringIn), whichever way you came: Alt+Down from above, Alt+Up from below, Tab from the header, Shift+Tab from Prompt.
 // Reply and More stand where the ring is: 18 and 44 from what wears it and level with its middle, one pair only, and Tab
 // comes to the two once, Reply first. Control: with the pointer on a picture they stand beside the pictures.
+// The words under a file have the same even colour as words alone, in both themes, yours and the bot's: the file's shade is not seen through them.
 // Controls: with the message whole in sight already nothing scrolls; in a window too low for the whole of it the words,
 // which wear the ring, are what shows.
 import { createHash } from 'node:crypto';
@@ -76,6 +77,18 @@ export async function messageRing({ check, precondition, ev, open, base, until, 
     for (let n = way === 'ArrowDown' ? k : rows - 1 - k; n > 0; n--) await press(way, ALT);
     return look();
   };
+  // The colour of a message of one line, clear of its ring and its words: five rows under its top edge and five over its foot, each the mean of 8 px.
+  const plain = async (words, role) => {
+    const box = () => ev((w) => { const b = [...document.querySelectorAll('.transcript .bubble')].find((x) => x.querySelector('.bubble-text')?.textContent.trim() === w), r = b?.getBoundingClientRect(); return r ? { x: r.x + r.width / 2, top: r.top, bottom: r.bottom } : null; }, words);
+    // The bot's look on the same bubble: its colour alone is another, not its place.
+    const as = (to) => ev(([w, to]) => { const b = [...document.querySelectorAll('.transcript .bubble')].find((x) => x.querySelector('.bubble-text')?.textContent.trim() === w); b.classList.remove('bubble-user', 'bubble-assistant'); b.classList.add(`bubble-${to}`); b.scrollIntoView({ block: 'center' }); }, [words, to]);
+    if (!(await box())) return null;
+    await as(role); await still();
+    const r = await box(), img = decode((await page.send('Page.captureScreenshot', { format: 'png' })).data), x = Math.round(r.x), top = Math.round(r.top), foot = Math.round(r.bottom);
+    await as('user');
+    const row = (y) => Array.from({ length: 8 }, (_, i) => img.at(x + i, y)[0]).reduce((a, b) => a + b) / 8;
+    return { tall: foot - top, upper: [2, 3, 4, 5, 6].map((n) => row(top + n)), lower: [7, 6, 5, 4, 3].map((n) => row(foot - n)) };
+  };
   const size = (width, height) => page.send('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: false });
 
   const id = createHash('sha256').update(picture).digest('hex'), file = 'f'.repeat(64);
@@ -100,6 +113,12 @@ export async function messageRing({ check, precondition, ev, open, base, until, 
           const l = await go(KINDS[kind], way), d = await drawn(l), p = await pairs();
           check(`${width}, ${theme}, Alt+${way} to ${kind}: a ring of 2 px in ${inkOf(theme, kind)} round ${kind === 'pictures' ? 'each picture' : 'the words alone'}, and the whole message in sight`, rightly(l, kind) && inside(...l.whole, l.view) && inked(d, inkOf(theme, kind)), { l, d });
           check(`${width}, ${theme}, Alt+${way} to ${kind}: Reply and More, one pair, stand 18 and 44 from ${kind === 'pictures' ? 'the pictures' : 'the words'} and level with their middle`, beside(p, kind === 'pictures' ? p.first : p.words), p);
+        }
+        await ev(() => document.activeElement.blur());
+        for (const role of ['user', 'assistant']) {
+          const alone = await plain('Only words here.', role), under = await plain('What does this file say?', role);
+          const off = alone && under && ['upper', 'lower'].map((k) => under[k].map((v, i) => Math.round((v - alone[k][i]) * 100) / 100)), sum = (a) => a.reduce((n, v) => n + v, 0);
+          check(`${width}, ${theme}: ${role === 'user' ? 'your' : "the bot's"} words under a file have the colour of words alone, as even at the top as at the foot`, !!off && alone.tall === under.tall && off.flat().every((v) => Math.abs(v) <= 1) && Math.abs(sum(off[0]) - sum(off[1])) <= 2, { off, alone, under });
         }
       }
       await ev(() => document.documentElement.removeAttribute('data-theme'));

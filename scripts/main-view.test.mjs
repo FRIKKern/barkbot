@@ -26,7 +26,22 @@ test("a question's card and a file's have the real ones' shade, on a layer of it
     const pale = shades(declarations(light, `${lightRoot} ${card}`)['--shade']);
     assert.deepEqual(pale, shades(its['--shade']).map(([down, blur, part]) => [down, blur, part / 2]), `${card} in light`);
   }
-  assert.equal(declarations(cards, '.turn-attached + .turn > .bubble').position, 'relative', 'the words 4 under a file lie over its shade');
+  assert.match(cards, /@media print \{ \.qcard-box::before, \.file-box::before \{ display: none; \} \}/, 'no shade on paper');
+});
+
+test("a file's shade is not seen through the words right under it: a layer of their own look on a whole ground, on a screen only", () => {
+  const words = declarations(cards, '.turn-attached + .turn > .bubble');
+  assert.deepEqual([words.position, words.isolation], ['relative', 'isolate'], 'over the shade, and the layer stays in the bubble');
+  const layer = declarations(/@media screen and \(forced-colors: none\) \{\n([\s\S]*?)\n\}/.exec(cards)?.[1] ?? '', '.turn-attached + .turn > .bubble::before');
+  assert.deepEqual([layer.content, layer.position, layer.inset, layer['z-index'], layer['pointer-events']], ["''", 'absolute', '0', '-1', 'none']);
+  assert.deepEqual([layer['background-color'], layer['background-image'], layer['box-shadow'], layer['border-radius']], ['var(--ground)', 'inherit', 'inherit', 'inherit']);
+  // --ground is the bubble's own colour laid on the page, in both themes, so the layer looks as the bubble does elsewhere.
+  const talk = css('transcript');
+  for (const who of ['.bubble-assistant', '.bubble-user']) for (const [sheet, at, ink] of [[talk, who, '245 245 245'], [light, `${lightRoot} ${who}`, '17 17 17']]) {
+    const own = declarations(sheet, at), ground = own['--ground'] ?? declarations(talk, who)['--ground'];
+    const part = Number(/^color-mix\(in srgb, var\(--ink\) (\d+)%, var\(--bg\)\)$/.exec(ground)[1]) / 100;
+    assert.equal(own['background-color'], `rgb(${ink} / ${part})`, at);
+  }
 });
 
 test('a bot with no look is the real one\'s grey, 119; the picture of its computer keeps the tint it was measured with', () => {
