@@ -40,3 +40,16 @@ test("the Library's items lie in a card like Activity's, their names as large as
   const row = declarations(details, '.row'), item = declarations(details, '.library-item');
   for (const k of ['font-size', 'line-height', 'letter-spacing', 'border-radius']) assert.equal(item[k], row[k], k);
 });
+
+test("the Library's search field is 1.11.1's, under the tabs, and there while the Library has things in it or is not known to be empty", () => {
+  const library = css('library'), box = declarations(library, '.library-find'), field = declarations(library, '.library-find > .lib-search-field'), tsx = read('app/src/components/Details.tsx');
+  assert.deepEqual([box.height, box.background, box['--ground'], box['border-radius']], ['36px', 'rgb(22 22 22)', 'rgb(22 22 22)', '9999px']);
+  assert.match(box['box-shadow'], /^inset 0 0 0 1px /);
+  assert.deepEqual([field.width, field.height, field.padding], ['100%', '100%', '0 36px 0 41px'], 'the field fills it, so a press anywhere in it is on the field');
+  assert.equal(declarations(library, '.library-find > .icon')['pointer-events'], 'none');
+  assert.equal(declarations(details, '.lib-search-field')['font-size'], '14px');
+  // An empty Library has no field here: Gate A holds the button in the head (oracle-library).
+  assert.match(tsx, /const inPanel = library && \(listed\.length > 0 \|\| waits\)/);
+  assert.match(tsx, /\{inPanel && \(\s+<div className="library-find">\s+\{searchField\}/);
+  assert.match(tsx, /\{library && !inPanel && !searching && \(\s+<div className="close lib-search">/);
+});

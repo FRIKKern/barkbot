@@ -15,7 +15,7 @@ export async function librarySearchCost({ check, precondition, ev, open, base, u
   const look = () => ev(() => ({
     tab: document.querySelector('aside.details [role=tab][aria-selected=true]')?.textContent.trim() ?? null,
     names: [...document.querySelectorAll('aside.details .library-items .library-name')].map((n) => n.textContent),
-    value: document.querySelector('aside.details .details-head input[aria-label="Search"]')?.value ?? null,
+    value: document.querySelector('aside.details .library-find input[aria-label="Search"]')?.value ?? null,
   }));
 
   stub.rows = Array.from({ length: REPLIES }, (_, i) => ({
@@ -29,7 +29,7 @@ export async function librarySearchCost({ check, precondition, ev, open, base, u
   const listed = await look();
   precondition('the 300 stored replies are listed in the open Library, one link each', listed.tab === 'Library' && listed.names.length === REPLIES, { tab: listed.tab, count: listed.names.length });
 
-  const search = await ev(() => { const r = document.querySelector('aside.details .details-head button[aria-label="Search"]')?.getBoundingClientRect(); return r ? [r.x + r.width / 2, r.y + r.height / 2] : null; });
+  const search = await ev(() => { const r = document.querySelector('aside.details .library-find input[aria-label="Search"]')?.getBoundingClientRect(); return r ? [r.x + r.width / 2, r.y + r.height / 2] : null; });
   if (search) await click(...search);
   await until(async () => (await look()).value !== null, 3000, 'the search field').catch(() => {});
 
@@ -66,7 +66,7 @@ export async function librarySearchCost({ check, precondition, ev, open, base, u
   const typed = await look();
   const made = await ev(() => window.__urlCount);
   const meanwhile = await ev(() => { window.__watch?.disconnect(); return { ...window.__meanwhile, to: Math.round(performance.now()), now: document.querySelectorAll('.transcript .turn').length }; });
-  await ev(() => document.querySelector('aside.details .details-head button[aria-label="Close search"]')?.click());
+  await ev(() => document.querySelector('aside.details .library-find button[aria-label="Clear search"]')?.click());
   stub.rows = [];
 
   check(`300 replies with one web link each: typing ${WORD.length} letters into Library's search makes at most ${WORD.length} new URL calls (about 3,000 before)`, typed.value === WORD && typeof made === 'number' && made <= WORD.length, { value: typed.value, made, meanwhile });

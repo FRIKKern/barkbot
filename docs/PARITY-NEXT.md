@@ -1,6 +1,6 @@
 # What still differs from Grok Bot 1.11.1
 
-BarkBot is built to look and work like Grok Bot, the real app. This page says where you would still notice a difference, what you meet first at the top. Read in BarkBot's code on 25 December 2026. Barkpark is the server BarkBot talks to. Numbers such as 1.3.0 are older versions of Grok Bot, and "not recorded" means that we have no picture or measurement of it. "The owner" is the person who decides for BarkBot.
+BarkBot is built to look and work like Grok Bot, the real app. This page says where you would still notice a difference, what you meet first at the top. Read in BarkBot's code on 25 December 2026, the Library on 26 December. Barkpark is the server BarkBot talks to. Numbers such as 1.3.0 are older versions of Grok Bot, and "not recorded" means that we have no picture or measurement of it. "The owner" is the person who decides for BarkBot.
 
 ```
 +- 1 the window ---------------------------------------+
@@ -8,7 +8,7 @@ BarkBot is built to look and work like Grok Bot, the real app. This page says wh
 |      |  the bot's message   4        |  Suggested  9 |
 |      |  what it is doing    2        |  Computer  10 |
 |   11 |                               |  Voice chat   |
-| you  |  +---------------------+      |               |
+| you  |  +---------------------+      |  Library   13 |
 | 5 6 7|  | + 9   message 3   8 |      |               |
 +-----------------------------------------------------+
 ```
@@ -30,6 +30,7 @@ The numbers are the rows of the table.
 | 10 | The bot's computer, starting | "Waking up…" in 0.79.3 | Never says so. It says Asleep, Working, Waiting for you or Unreachable | Barkpark does not tell us that it is starting | Barkpark, then a recording |
 | 11 | The edge of the bot list | 1.3.0 had a "Resize sidebar" handle | The list has one width | Not built, and not tried on 1.11.1 | A recording |
 | 12 | The rest of Settings | Pages and choices that were there in 1.3.0, and Microphone in 0.79.3. What they do is not recorded | Vault and Usage & billing hold only a line, "not in BarkBot yet". Approvals, Execution on this computer, Add rule, Microphone, and the switches for texts and traffic say the same when pressed | What acts outside the page waits for a decision ([0005](decisions/0005-recreate-first.md)) | A decision, then a recording |
+| 13 | The Library with things in it | Rows 36 high with the same small grey sheet before each name, no time and no button at rest, under the heading "Older". One button of three lines, right of the tabs, for choosing a kind of thing | Higher rows with the picture itself, the time, and a button that shows the thing in the conversation. Four words, All, Pictures, Files and Links, and no headings | Ours shows more. The rest of theirs is not recorded | The owner for the rows, a recording for the button and the headings |
 
 The New Bot window no longer has a "First message" box: Grok Bot has none.
 
@@ -38,7 +39,7 @@ The New Bot window no longer has a "First message" box: Grok Bot has none.
 Here BarkBot may be the same or not. Where it had to be something, it is our own guess.
 
 - **While the bot answers,** and the Send button, on 1.11.1. Only older versions are recorded. BarkBot has no Stop button, as 1.0.3 had none ([0012](decisions/0012-j05-out-of-phase-1.md)).
-- **Not recorded open on 1.11.1:** Settings, the menu on your picture and its Support menu, Connect apps, the Library, the list of languages, a bot's Knowledge, and the field for its description.
+- **Not recorded open on 1.11.1:** Settings, the menu on your picture and its Support menu, Connect apps, the Library with nothing in it, the list of languages, a bot's Knowledge, and the field for its description.
 - **No press recorded on 1.11.1:** React, Reply, Share, Create a routine, Hide, the microphone, voice chat, the bot's computer, Teach a task, and the arrow by the bot's words under a large picture.
 - **Never seen in any version:**
   - the card where the bot asks for permission (1.0.3 did not ask when we tried)
@@ -46,7 +47,7 @@ Here BarkBot may be the same or not. Where it had to be something, it is our own
   - the size of a file over 1 KB: "12KB" and "1.2MB" are written as we think
   - two bots on the same voice in the Voice window
   - a new bot's first greeting, and the line that says it got a new name: BarkBot has neither
-  - a Library with something in it: ours lists the pictures, files and web pages of the conversation
+- **Parts of the Library with things in it.** One picture of it, at rest, was taken on 1.11.1, from the tabs down. Ours has its search field from it, and the card the names lie in. Not recorded: what stands above the tabs, the search in use, a row under the pointer, what the button of three lines opens, and which headings there are besides "Older".
 - **The light theme,** windows narrower than 720 pixels, the shape of the mouse pointer, and exactly how things move.
 - **The conversation's scroll bar when it is dragged,** how short it gets in a very long conversation, and whether it is there with the pointer beside the message box. At rest and under the pointer it is drawn as the pictures of 1.11.1 show it.
 - **The newest parts of BarkBot, beside Grok Bot:** BarkBot in its own window, More in the right panel, all the bots' pictures in the Voice window, and the answered card for several choices.

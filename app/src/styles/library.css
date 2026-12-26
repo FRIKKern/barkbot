@@ -1,6 +1,22 @@
+/* Library's search field, always there while the Library is not empty (Details.tsx inPanel). As 1.11.1 at rest (film-libtab's
+   last frame, 1x, dark): 16 in, 288 by 36, 20 under the tabs, round ends; its ground 22 on the panel's 18, its edge 32 to 34;
+   the glass 12 across, its middle 21.5 in; Search from 41 in, 14/20, both in the 54% ink. Light, the focus, the words typed
+   and Clear search are ours. The field fills it, so a press anywhere in it is a press on the field. */
+.library-find { --ground: rgb(22 22 22); position: relative; flex: none; height: 36px; margin-top: 1px; border-radius: 9999px; background: rgb(22 22 22); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--ink) 5%, transparent); }
+:root[data-theme='light'] .library-find { --ground: rgb(251 251 251); background: rgb(251 251 251); }
+.library-find > .lib-search-field { display: block; width: 100%; height: 100%; padding: 0 36px 0 41px; border-radius: inherit; text-overflow: ellipsis; }
+.library-find > .lib-search-field:placeholder-shown { padding-right: 16px; } /* no Clear search yet: Search is whole in the narrowest panel, 148 */
+.library-find > .lib-search-field:focus { box-shadow: inset 0 0 0 1px var(--ink-40); }
+.library-find > .icon { position: absolute; top: 9.5px; left: 13.5px; color: var(--ink-54); pointer-events: none; }
+.library-find > .lib-search-close { position: absolute; top: 6px; right: 6px; }
+/* Forced colours drop the ground and the shadows: the field keeps an edge, thicker while it has the focus. */
+@media (forced-colors: active) {
+  .library-find > .lib-search-field { outline: 1px solid CanvasText; outline-offset: -1px; }
+  .library-find > .lib-search-field:focus { outline: 2px solid Highlight; outline-offset: -2px; }
+}
 /* Library's filter row: All, Pictures, Files, Links (Details.tsx KindFilter). Our own: small pills drawn as the panel's
    tabs are. 1.11.1 has one button for it, right of the tabs (film-libtab); what it opens was not recorded. */
-.library-kinds { display: flex; flex-wrap: wrap; gap: 4px; margin-bottom: -12px; }
+.library-kinds { display: flex; flex-wrap: wrap; gap: 4px; margin: -6px 0 -12px; } /* 16 under the field and 10 over the card, so the card starts 52 under the field, as 1.11.1's */
 .library-kind { height: 26px; padding: 0 10px; border: 0; border-radius: 9999px; background: none; color: var(--ink-66); font: inherit; font-size: 13px; line-height: 18px; letter-spacing: 0.195px; cursor: pointer; }
 .library-kind:hover:not([aria-checked='true']) { background: var(--wash-04); }
 .library-kind[aria-checked='true'] { background: var(--wash-08); color: var(--ink); }
@@ -18,10 +34,9 @@
 /* Open work's rows carry Library's Show in conversation beside them (Details.tsx, parts.tsx Row `after`). */
 .row-after { display: flex; align-items: center; gap: 2px; }
 .row-after > .row { flex: 1; min-width: 0; }
-/* The gear has the panel's top left on 1.11.1 (Details.tsx .bot-gear), where 1.3.0 drew Search. The Library was
-   not recorded on 1.11.1, so this is ours: Search 8 right of the gear, its field from there to where 1.3.0's
-   ends (86 from the right), and Download all 8 right of Search. */
+/* The gear has the panel's top left on 1.11.1 (Details.tsx .bot-gear), where 1.3.0 drew Search. The one frame of 1.11.1's
+   Library (film-libtab) has things in it and does not show the head, so an empty one's Search is ours: 8 right of the gear,
+   its field from there to where 1.3.0's ends (86 from the right). A full one has Download all in that place (details.css). */
 .close.bot-gear { right: auto; left: 12px; }
 .close.lib-search { left: 56px; }
 .details-head > .lib-search-field { left: 56px; }
-.close.lib-download { left: 100px; }

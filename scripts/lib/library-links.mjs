@@ -12,7 +12,7 @@ export async function libraryLinks({ check, precondition, ev, open, base, until,
     names: [...document.querySelectorAll('aside.details .library-items .library-name')].map((n) => n.textContent),
     links: [...document.querySelectorAll('aside.details .library-items a.library-item')].map((a) => ({ href: a.getAttribute('href'), target: a.getAttribute('target'), rel: a.getAttribute('rel') })),
     empty: document.querySelector('aside.details .library-empty p')?.textContent ?? null,
-    field: !!document.querySelector('aside.details .details-head input[aria-label="Search"]'),
+    field: !!document.querySelector('aside.details .library-find input[aria-label="Search"]'),
   }));
 
   stub.rows = [
@@ -32,18 +32,18 @@ export async function libraryLinks({ check, precondition, ev, open, base, until,
   ]), listed);
   check('control: a link in the person\'s own message is not listed', !listed.names.some((n) => /example\.net/.test(n)), listed);
 
-  const search = await ev(() => { const r = document.querySelector('aside.details .details-head button[aria-label="Search"]')?.getBoundingClientRect(); return r ? [r.x + r.width / 2, r.y + r.height / 2] : null; });
+  const search = await ev(() => { const r = document.querySelector('aside.details .library-find input[aria-label="Search"]')?.getBoundingClientRect(); return r ? [r.x + r.width / 2, r.y + r.height / 2] : null; });
   if (search) await click(...search);
   await until(async () => (await look()).field, 3000, 'the search field').catch(() => {});
   await type('docs');
   await until(async () => (await look()).names.length === 1, 3000, 'the filter').catch(() => {});
   const narrowed = await look();
   check('typing docs in Library search leaves Docs alone (control: two before)', listed.names.length === 2 && JSON.stringify(narrowed.names) === JSON.stringify(['Docs']), narrowed);
-  await ev(() => document.querySelector('aside.details .details-head input[aria-label="Search"]')?.focus());
+  await ev(() => document.querySelector('aside.details .library-find input[aria-label="Search"]')?.focus());
   await type('zzqx');
   await until(async () => (await look()).names.length === 0, 3000, 'the filter').catch(() => {});
   const address = await look();
-  await ev(() => document.querySelector('aside.details .details-head button[aria-label="Close search"]')?.click());
+  await ev(() => document.querySelector('aside.details .library-find button[aria-label="Clear search"]')?.click());
 
   stub.rows = [];
   check('a query neither link\'s name nor address fits lists none', address.names.length === 0 && address.empty === 'No matches for “docszzqx”', address);
