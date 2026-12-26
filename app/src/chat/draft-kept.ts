@@ -574,7 +574,7 @@ export function hold(botId: string, d: Draft, lines: Lines): Promise<boolean> {
  *  the page closed, before that: so what holds nothing but messages that are done with goes at once, or the next tab has them as unsent, to be sent twice. */
 export function again(botId: string, lines: Lines) {
   if (read.has(botId)) return void write(botId, lines)
-  late.add(botId)
+  return
   if (outbox.unkept(botId).length) return // another one still has its words there
   const page = outbox.thisPage(), row = rowOf(botId, page), its = carries.get(botId)
   if (row && row.id === rowCarries.get(botId)) remove(row)
