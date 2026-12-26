@@ -1,7 +1,6 @@
-// The Library tab says how many pictures and files the conversation holds, "Library 2" (none when
-// empty), and a dot marks those that came while the Library was not on show, until it is opened.
-// The number and dot are drawn by CSS from data-count and data-new, so the tab's text stays Library;
-// its accessible name says "Library, 2 items, 2 new".
+// A dot on the Library tab marks pictures and files that came while the Library was not on show, until it is
+// opened. The tab reads Library and no number, as 1.11.1's: how many the conversation holds is only in its
+// accessible name, "Library, 2 items, 2 new". The dot is drawn by CSS from data-new.
 // Control: a conversation with no files shows Library with no number, no dot and no extra name.
 // Run on the live page against the stand-in Barkpark (behaviour.mjs, after libraryItems).
 import { createHash } from 'node:crypto';
@@ -19,10 +18,11 @@ export async function libraryCount({ check, precondition, ev, open, base, until,
     return {
       tab: tabs.find((t) => t.getAttribute('aria-selected') === 'true')?.textContent.trim() ?? null,
       text: lib?.textContent.trim() ?? null,
-      count: lib?.getAttribute('data-count') ?? null,
       dot: lib ? lib.hasAttribute('data-new') : null,
       name: lib?.getAttribute('aria-label') ?? null,
+      // What is drawn beside the word: the dot before it, and nothing after it (a number stood there).
       after: lib ? getComputedStyle(lib, '::after').content : null,
+      dotted: lib ? getComputedStyle(lib, '::before').width === '6px' : null,
     };
   });
   const tab = (n) => ev((n) => [...document.querySelectorAll('aside.details [role=tab]')].find((t) => t.textContent.trim() === n)?.click(), n);
@@ -38,23 +38,23 @@ export async function libraryCount({ check, precondition, ev, open, base, until,
   await toActivity();
   const bare = await look();
   precondition('the live page is up with the panel on Activity', bare.tab === 'Activity' && bare.text === 'Library', bare);
-  check('control: a conversation with no files shows Library with no number, no dot and no extra name', bare.count === null && bare.dot === false && bare.name === null, bare);
+  check('control: a conversation with no files shows Library with no number, no dot and no extra name', bare.after === 'none' && bare.dot === false && bare.dotted === false && bare.name === null, bare);
 
-  // A stored row adding two files, the Library never opened on this page: Library 2 with a dot.
+  // A stored row adding two files, the Library never opened on this page: Library with a dot.
   stub.rows = [{ seq: 1, role: 'user', source_markdown: 'two files', attachments: names.map(ref) }];
   await open(`${base}/`);
   await until(async () => (await ev(() => document.querySelectorAll('.turn-attached').length)) >= 1, 30000, 'the stored row').catch(() => {});
   await toActivity();
-  await until(async () => (await look()).count === '2', 5000, 'the count').catch(() => {});
+  await until(async () => (await look()).dot === true, 5000, 'the dot').catch(() => {});
   const fresh = await look();
   precondition('the stored row is on the page with the panel on Activity', fresh.tab === 'Activity', fresh);
-  check('with Activity open, a stored row adding two files makes the tab read Library 2 with a dot, named "Library, 2 items, 2 new" (control: no number or dot before)', fresh.text === 'Library' && fresh.count === '2' && fresh.dot === true && fresh.name === 'Library, 2 items, 2 new' && bare.count === null, fresh);
+  check('with Activity open, a stored row adding two files makes the tab read Library with a dot and no number, named "Library, 2 items, 2 new" (control: no dot before)', fresh.text === 'Library' && fresh.after === 'none' && fresh.dot === true && fresh.dotted === true && fresh.name === 'Library, 2 items, 2 new' && bare.dot === false, fresh);
 
   await tab('Library');
   await until(async () => (await look()).tab === 'Library', 5000, 'the Library tab').catch(() => {});
   const opened = await look();
-  check('opening Library clears the dot and keeps the number', opened.count === '2' && opened.dot === false && opened.name === 'Library, 2 items', opened);
+  check('opening Library clears the dot, and the tab still draws no number', opened.after === 'none' && opened.dot === false && opened.dotted === false && opened.name === 'Library, 2 items', opened);
   await toActivity();
   const back = await look();
-  check('back on Activity the dot stays gone: nothing came since the Library was on show (control: it showed before the Library opened)', fresh.dot === true && back.tab === 'Activity' && back.count === '2' && back.dot === false && back.name === 'Library, 2 items', back);
+  check('back on Activity the dot stays gone: nothing came since the Library was on show (control: it showed before the Library opened)', fresh.dot === true && back.tab === 'Activity' && back.after === 'none' && back.dot === false && back.name === 'Library, 2 items', back);
 }

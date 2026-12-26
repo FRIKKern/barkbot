@@ -1,40 +1,44 @@
-// Each Library row says when its item came, from its message's time (Details.tsx RowText): a quiet
-// line under the name, "Yesterday 4:12 PM" or "Today 9:05 AM" (dayWord, as the transcript's time rows
-// read), and the row's accessible name says it too, "Open plan.txt, Today 9:05 AM". Two files of the
-// same name, sent on two days, so tell apart.
-// Control: the gate scene's Library is empty, and stays its empty line with no time line.
+// A Library row is its item's name alone, 36 high, one right under the other, as Grok Bot 1.11.1's (Details.tsx, a picture
+// of 26 December 2026). A quiet line under the name said when the item came: it is gone, and two files of one name, sent on
+// two days, look the same. Its time is still in the row's accessible name, "Open plan.txt, Today 9:05 AM" (dayWord, as the
+// transcript's time rows read). A name has at least the room it had with the line: the row less 88 (28 and 2 for the button
+// beside it, 8 and 8 at its sides, 32 for the mark, 10 after it), beside the conversation, at 720 and on a phone.
+// Control: the gate scene's Library is empty, and stays its empty line.
 // Run on the live page against the stand-in Barkpark (behaviour.mjs, beside libraryKinds).
 import { createHash } from 'node:crypto';
 
-export async function libraryWhen({ check, precondition, ev, open, base, until, stub, session }) {
+const LONG = 'notes from the long walk along the river with all the names of the birds we saw and where we saw them.txt';
+
+export async function libraryWhen({ check, precondition, ev, page, open, base, until, stub, session }) {
   const TXT = Buffer.from('library when\n');
   const id = (s) => createHash('sha256').update(`library when ${s}`).digest('hex');
-  const ref = (day) => ({ id: id(day), media_type: 'text/plain', byte_size: TXT.length, url: `/v1/chat/sessions/${session}/attachments/${id(day)}`, name: 'plan.txt' });
-  for (const day of ['yesterday', 'today']) stub.pictures.set(`${session}/${id(day)}`, { data: TXT.toString('base64'), media_type: 'text/plain' });
+  const ref = (day, name = 'plan.txt') => ({ id: id(day), media_type: 'text/plain', byte_size: TXT.length, url: `/v1/chat/sessions/${session}/attachments/${id(day)}`, name });
+  const DAYS = ['yesterday', 'today', 'long'];
+  for (const day of DAYS) stub.pictures.set(`${session}/${id(day)}`, { data: TXT.toString('base64'), media_type: 'text/plain' });
 
   const look = () => ev(() => ({
     tab: document.querySelector('aside.details [role=tab][aria-selected=true]')?.textContent.trim() ?? null,
-    rows: [...document.querySelectorAll('aside.details .library-items .library-item')].map((r) => ({
-      name: r.querySelector('.library-name')?.textContent ?? null,
-      when: r.querySelector('.library-when')?.textContent ?? null,
-      label: r.getAttribute('aria-label'),
-    })),
-    whens: document.querySelectorAll('aside.details .library-when').length,
+    rows: [...document.querySelectorAll('aside.details .library-items .library-item')].map((r) => ({ text: r.textContent, label: r.getAttribute('aria-label') })),
     empty: document.querySelector('aside.details .library-empty p')?.textContent ?? null,
   }));
+  // Each row's height, how far under the one before it it begins, and the room its name has.
+  const places = () => ev(() => {
+    const r1 = (n) => Math.round(n * 10) / 10, rows = [...document.querySelectorAll('aside.details .library-items > li')].map((li) => ({ li: li.getBoundingClientRect(), item: li.querySelector('.library-item').getBoundingClientRect(), name: li.querySelector('.library-name').getBoundingClientRect(), of: li.querySelector('.library-name') }));
+    return { window: innerWidth, rows: rows.map(({ li, item, name, of }, i) => ({ height: r1(item.height), step: i ? r1(li.top - rows[i - 1].li.top) : null, row: r1(li.width), name: r1(name.width), room: r1(item.right - 8 - name.left), cut: of.scrollWidth > of.clientWidth, inside: name.right <= item.right && name.top >= item.top && name.bottom <= item.bottom })) };
+  });
   const toLibrary = async () => {
     await ev(() => [...document.querySelectorAll('aside.details [role=tab]')].find((t) => t.textContent.trim() === 'Library')?.click());
     await until(async () => (await look()).tab === 'Library', 5000, 'the Library tab').catch(() => {});
   };
 
   try {
-    // Control: the gate scene's empty Library reads its empty line, with no time line.
+    // Control: the gate scene's empty Library reads its empty line.
     await open(`${base}/gate/oracle-turn-1040`);
     await until(async () => (await look()).tab !== null, 15000, 'the oracle scene').catch(() => {});
     await toLibrary();
     const gate = await look();
-    check('control: the gate scene\'s Library is empty as captured, its empty line and no time line',
-      gate.tab === 'Library' && gate.rows.length === 0 && gate.whens === 0 && gate.empty === 'Pages, files, and apps this Bot makes show up here', gate);
+    check('control: the gate scene\'s Library is empty as captured, with its empty line',
+      gate.tab === 'Library' && gate.rows.length === 0 && gate.empty === 'Pages, files, and apps this Bot makes show up here', gate);
 
     // The times are made in the page, so its own time zone reads them: yesterday 4:12 PM, today 9:05 AM.
     stub.rows = [];
@@ -44,22 +48,36 @@ export async function libraryWhen({ check, precondition, ev, open, base, until, 
       return [new Date(n.getFullYear(), n.getMonth(), n.getDate() - 1, 16, 12).toISOString(), new Date(n.getFullYear(), n.getMonth(), n.getDate(), 9, 5).toISOString()];
     });
     stub.rows = [
-      { seq: 1, role: 'user', source_markdown: 'the plan', inserted_at: yesterday, attachments: [ref('yesterday')] },
-      { seq: 2, role: 'user', source_markdown: 'the plan again', inserted_at: today, attachments: [ref('today')] },
+      { seq: 1, role: 'user', source_markdown: 'the notes', inserted_at: yesterday, attachments: [ref('long', LONG)] },
+      { seq: 2, role: 'user', source_markdown: 'the plan', inserted_at: yesterday, attachments: [ref('yesterday')] },
+      { seq: 3, role: 'user', source_markdown: 'the plan again', inserted_at: today, attachments: [ref('today')] },
     ];
-    await open(`${base}/`);
-    await until(async () => (await ev(() => document.querySelectorAll('.turn-attached').length)) >= 2, 30000, 'the stored rows').catch(() => {});
-    await toLibrary();
-    await until(async () => (await look()).rows.length === 2, 5000, 'the Library rows').catch(() => {});
-    const live = await look();
-    precondition('two stored rows, each with a plan.txt, the Library on show', live.tab === 'Library' && live.rows.length === 2 && live.rows.every((r) => r.name === 'plan.txt'), live);
-    check('a stored row from yesterday and one from today: their Library rows read Today 9:05 AM (newest first) and Yesterday 4:12 PM under the name, and each row\'s name says it ("Open plan.txt, Today 9:05 AM")',
-      JSON.stringify(live.rows) === JSON.stringify([
-        { name: 'plan.txt', when: 'Today 9:05 AM', label: 'Open plan.txt, Today 9:05 AM' },
-        { name: 'plan.txt', when: 'Yesterday 4:12 PM', label: 'Open plan.txt, Yesterday 4:12 PM' },
-      ]), live);
+    const at = {};
+    for (const [w, h] of [[1040, 760], [720, 760], [390, 844]]) {
+      await page.send('Emulation.setDeviceMetricsOverride', { width: w, height: h, deviceScaleFactor: 0, mobile: false });
+      await open(`${base}/`);
+      await until(async () => (await ev(() => document.querySelectorAll('.turn-attached').length)) >= 3, 30000, 'the stored rows').catch(() => {});
+      if (w < 792) { await ev(() => { if (document.querySelector('aside.details').inert) document.querySelector('button[aria-label="View conversation details"]')?.click(); }); await until(() => ev(() => !document.querySelector('aside.details').inert), 5000, 'the panel').catch(() => {}); }
+      await toLibrary();
+      await until(async () => (await look()).rows.length === 3, 5000, 'the Library rows').catch(() => {});
+      if (w === 1040) {
+        const live = await look();
+        precondition('three stored rows, two of them with a plan.txt, the Library on show', live.tab === 'Library' && live.rows.length === 3, live);
+        check('a file from yesterday and one from today, both plan.txt: each row shows the name and nothing else, and says when it came to a screen reader ("Open plan.txt, Today 9:05 AM"), newest first',
+          JSON.stringify(live.rows) === JSON.stringify([
+            { text: 'plan.txt', label: 'Open plan.txt, Today 9:05 AM' },
+            { text: 'plan.txt', label: 'Open plan.txt, Yesterday 4:12 PM' },
+            { text: LONG, label: `Open ${LONG}, Yesterday 4:12 PM` },
+          ]), live);
+      }
+      at[w] = await places();
+    }
+    const each = (f) => [1040, 720, 390].every((w) => at[w].window === w && at[w].rows.length === 3 && at[w].rows.every(f));
+    check('the rows are 36 high and 36 apart, at 1040, at 720 and on a phone, and the words stand inside them', each((r, i) => r.height === 36 && (i === 0 || r.step === 36) && r.inside), at);
+    check('a name has at least the room it had: the row less 88, and one too long fills it and ends in three dots', each((r) => r.room >= r.row - 88) && [1040, 720, 390].every((w) => { const r = at[w].rows[2]; return r.cut && Math.abs(r.name - r.room) <= 0.5; }), at);
   } finally {
+    await page.send('Emulation.clearDeviceMetricsOverride').catch(() => {});
     stub.rows = [];
-    for (const day of ['yesterday', 'today']) stub.pictures.delete(`${session}/${id(day)}`);
+    for (const day of DAYS) stub.pictures.delete(`${session}/${id(day)}`);
   }
 }
