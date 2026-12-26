@@ -29,7 +29,7 @@ export async function libraryTop({ check, precondition, ev, open, base, until, w
   precondition('the same Library with six made-up items is up', full?.items === 6, full);
   check('a Library with items starts right under its tabs, its filter row 10 below them as Activity\'s cards are', full.space === 0 && full.kinds === 10, full);
   const card = await ev(() => {
-    const box = (e) => e.getBoundingClientRect(), panel = box(document.querySelector('aside.details')), list = document.querySelector('.library-items'), l = box(list), rows = [...list.querySelectorAll('li')].map(box);
+    const box = (e) => e.getBoundingClientRect(), panel = box(document.querySelector('aside.details')), list = document.querySelector('.library-card') ?? document.querySelector('.library-items'), l = box(list), rows = [...list.querySelectorAll('li')].map(box);
     const cs = getComputedStyle(list), name = getComputedStyle(list.querySelector('.library-name')), r1 = (n) => Math.round(n * 10) / 10;
     return { left: r1(l.left - panel.left), right: r1(panel.right - l.right), ground: cs.backgroundColor, edge: cs.boxShadow, corner: cs.borderTopLeftRadius,
       inset: [rows[0].left - l.left, l.right - rows[0].right, rows[0].top - l.top].map(r1), line: devicePixelRatio >= 2 ? 0.5 : 1, size: `${name.fontSize}/${name.lineHeight}` };

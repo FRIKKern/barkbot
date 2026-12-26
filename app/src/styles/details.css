@@ -169,10 +169,14 @@ a.row { color: inherit; text-decoration: none; }
 :root[data-theme='light'] .library-empty p { color: var(--ink-64); }
 /* Library's items lie in one card like Activity's, the names 13/18 (1.11.1, film-libtab's last frame: the card 288 wide, 16 in; a
    name of 15 letters 91 wide). Its rows are 36 there, with a small sheet for a mark and no time; ours are higher, with the picture
-   and the time. The edge, 44 on 31, is a shadow and not a border: `--own-bar` (Details.tsx barWidth) would count a border as a bar. It is as
-   wide as the cards' border is drawn: 1, and 0.5 where the screen has two to a point. */
-.library-items { --ground: var(--bg-raised); list-style: none; margin: 0 calc(-1 * min(16px, var(--own-bar, 0px))) 0 0; --line: 1px; padding: calc(4px + var(--line)); border-radius: 12px; background: var(--bg-raised); box-shadow: inset 0 0 0 var(--line) var(--wash-06); overflow-y: auto; scrollbar-width: thin; } /* its bar stands in the panel's edge, beside the rows */
-@media (min-resolution: 2dppx) { .library-items { --line: 0.5px; } }
+   and the time. The edge, 44 on 31, is a shadow, as wide as the cards' border is drawn: 1, and 0.5 where the screen has two to a point.
+   The card keeps its width, always. The list in it is what scrolls: a scroll bar that is always shown (`--own-bar`, Details.tsx
+   barWidth) makes the list alone wider, so the bar stands beside the card, in the panel's edge, and no row moves. */
+.library-card { --ground: var(--bg-raised); --line: 1px; display: flex; flex-direction: column; min-height: 0; border-radius: 12px; background: var(--bg-raised); box-shadow: inset 0 0 0 var(--line) var(--wash-06); }
+@media (min-resolution: 2dppx) { .library-card { --line: 0.5px; } }
+.library-items { list-style: none; margin: 0 calc(-1 * min(16px, var(--own-bar, 0px))) 0 0; padding: calc(4px + var(--line)); border-radius: 12px; overflow-y: auto; scrollbar-width: thin; }
+/* Forced colours drop the ground and the shadow: the card keeps an edge. */
+@media (forced-colors: active) { .library-card { outline: 1px solid CanvasText; outline-offset: -1px; } }
 /* In a low window the list has no room of its own: it stands whole, and the panel scrolls. */
 @media (max-height: 559.98px) { .tabpanel.library { flex: none; } .library-items { overflow: visible; } }
 .library-item { display: flex; align-items: center; gap: 10px; width: 100%; padding: 6px 8px; border: 0; border-radius: 8px; background: none; color: inherit; font: inherit; font-size: 13px; line-height: 18px; letter-spacing: 0.195px; text-align: left; cursor: pointer; }
