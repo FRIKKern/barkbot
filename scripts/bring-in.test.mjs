@@ -7,9 +7,9 @@ import { bringIn } from '../app/src/components/oneMessage.ts';
 
 globalThis.HTMLElement ??= class {}; // no page here
 const HIGH = 700, ABOVE = 76, BELOW = 52;
-/** A conversation of messages this tall, `at` scrolled, and what is under the last: brings `row` in, returns the scroll. */
-const come = (heights, row, at) => {
-  const all = ABOVE + heights.reduce((a, b) => a + b, 0) + BELOW, box = { scrollTop: at === 'end' ? all - HIGH : at, scrollHeight: all, clientHeight: HIGH, getBoundingClientRect: () => ({ top: 0, bottom: HIGH }) };
+/** A conversation of messages this tall, `at` scrolled, and what is under the last: brings `row` in, returns the scroll. `lines`: where the lines over the message box begin, when any lie there. */
+const come = (heights, row, at, lines) => {
+  const all = ABOVE + heights.reduce((a, b) => a + b, 0) + BELOW, box = { scrollTop: at === 'end' ? all - HIGH : at, scrollHeight: all, clientHeight: HIGH, getBoundingClientRect: () => ({ top: 0, bottom: HIGH }), closest: () => ({ querySelector: () => lines === undefined ? null : { getBoundingClientRect: () => ({ top: lines, height: HIGH - lines }) } }) };
   const start = ABOVE + heights.slice(0, row).reduce((a, b) => a + b, 0), was = box.scrollTop;
   bringIn(box, { matches: () => false, getBoundingClientRect: () => ({ top: start - box.scrollTop, bottom: start + heights[row] - box.scrollTop }) });
   return { was, now: box.scrollTop, start, all };
@@ -25,4 +25,12 @@ test('one that has room comes in by the shortest way, and one in sight stays', (
   assert.equal(down.now, down.start + 100 - HIGH + 4);
   assert.equal(up.now, up.start - 60);
   assert.equal(come([900, 100, 900], 1, 600).now, 600);
+});
+test('with lines over the message box it comes to stand over them, and from above as before', () => {
+  const down = come([900, 100, 900], 1, 0, 500), up = come([900, 100, 900], 1, 'end', 500);
+  assert.equal(down.now, down.start + 100 - 500 + 4);
+  assert.equal(up.now, up.start - 60);
+});
+test('lines that leave no room for a row of a message, or are empty, are not counted', () => {
+  for (const lines of [100, HIGH]) { const r = come([900, 100, 900], 1, 0, lines); assert.equal(r.now, r.start + 100 - HIGH + 4); }
 });
