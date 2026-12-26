@@ -340,6 +340,9 @@ export function added(text: string, b: Base): string | null {
 }
 
 type Version = {id: string; text: string; items: string[]; bases?: Base[]}
+/** Whether some words stand in both of these: all that one of them says, or what one of them began from. */
+export const inBoth = (x: Omit<Version, 'items'>, y: Omit<Version, 'items'>) =>
+  [baseOf(x.id, x.text), baseOf(y.id, y.text), ...(x.bases ?? []), ...(y.bases ?? [])].some((b) => [x, y].every((o) => wordsIn(o.text, b.n, b.h) !== null))
 /** Whether this later draft still holds all of the older one: its words whole, a mark after them or not, and every file. It is known to be of it by its id. With no id that says so
  *  (a tab that had no room to say what its box has was read by another) it is only the same words beside the same files: what one of two has more than the other may have been taken out there. */
 export function holdsAll(y: Version, x: Version): boolean {
