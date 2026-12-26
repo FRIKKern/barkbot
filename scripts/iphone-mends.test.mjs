@@ -135,6 +135,7 @@ test('a picture smaller than the stage stands in its middle, so it is not scroll
 
 function finger(t, which, carries = true) {
   browser(which);
+  const doc = globalThis.document = Object.assign(new EventTarget(), { visibilityState: 'visible' });
   t.mock.timers.enable({ apis: ['setTimeout'] });
   const row = { draggable: true }, place = { top: 100 };
   let opened = 0;
@@ -147,7 +148,9 @@ function finger(t, which, carries = true) {
   };
   /** The finger moved; whether the browser is kept from scrolling. */
   const move = (x, y, cancelable = true) => { let kept = false; press.move({ touches: [{ clientX: x, clientY: y }], cancelable, preventDefault: () => { kept = true; } }); return kept; };
-  return { did, move, row, place, press, send, wait: (ms) => t.mock.timers.tick(ms), opened: () => opened };
+  /** Another app comes over the page, or the page is back: the browser says so, and nothing of the finger. */
+  const page = (visibilityState) => { doc.visibilityState = visibilityState; doc.dispatchEvent(new Event('visibilitychange')); };
+  return { did, move, row, place, press, send, page, wait: (ms) => t.mock.timers.tick(ms), opened: () => opened };
 }
 
 test('held, it opens once, while the finger rests; the finger leaving presses nothing', (t) => {
@@ -184,6 +187,18 @@ test('carried, and then the browser takes the finger, a second one comes, or the
     assert.equal(f.did.length, 3, `${why}: and nothing more`);
     assert.equal(f.row.draggable, true, why);
   }
+});
+
+test('carried, and then the page is hidden with no word of the finger: it goes back; a page that comes back into sight puts nothing back', (t) => {
+  const f = finger(t);
+  f.send('onTouchStart', [40, 120]); f.wait(PRESS); f.move(40, 160);
+  f.page('visible'); assert.deepEqual(f.did, ['take 120', 'to 160'], 'control');
+  f.page('hidden'); assert.deepEqual(f.did, ['take 120', 'to 160', 'back']);
+  assert.equal(f.row.draggable, true);
+  f.page('visible'); f.move(40, 200); f.send('onTouchEnd'); f.page('hidden');
+  assert.equal(f.did.length, 3, 'and nothing more');
+  f.send('onTouchStart', [40, 120]); f.wait(PRESS - 1); f.page('hidden'); f.wait(PRESS * 2);
+  assert.equal(f.opened(), 1, 'nor does a finger that only rested open anything over a hidden page');
 });
 
 test('a scroll the browser has begun is left to it, and the Main Bot is not carried', (t) => {
@@ -231,9 +246,9 @@ for (const [name, which] of OTHERS) test(`${name}: a finger held is the browser'
 
 const ROWS = [0, 62, 124, 186].map((top) => ({ top, bottom: top + 54 }));
 
-test('it lands before the bot under the finger going up, after it going down, on its own place nowhere, and past an end at that end', () => {
-  for (const [from, y, to] of [[2, 150, -1], [2, 119, -1], [2, 115, 1], [2, 55, 1], [2, 40, 0], [2, -90, 0], [2, 183, -1], [2, 187, 3], [2, 900, 3], [0, 58, -1], [0, 63, 1], [0, 120, 1], [0, -50, -1], [3, 260, -1]])
-    assert.equal(landing(ROWS, from, y), to, `bot ${from}, finger at ${y}`);
+test('it lands before a bot going up, after it going down, once its edge is past that one\'s middle, 35 away; before that nowhere, and past an end at that end', () => {
+  for (const [from, by, to] of [[2, 0, -1], [2, -11, -1], [2, -35, -1], [2, -36, 1], [2, -97, 1], [2, -98, 0], [2, -300, 0], [2, 11, -1], [2, 35, -1], [2, 36, 3], [2, 900, 3], [0, 35, -1], [0, 36, 1], [0, 97, 1], [0, 98, 2], [0, -50, -1], [3, 200, -1]])
+    assert.equal(landing(ROWS, from, by), to, `bot ${from}, carried ${by}`);
 });
 
 /** Four bots in a list that shows `high` of them and starts at the window's top. */
@@ -243,7 +258,7 @@ function rail(high = 400) {
   globalThis.requestAnimationFrame = (f) => { frame = f; return 1; };
   globalThis.cancelAnimationFrame = () => { frame = null; };
   const list = { at: 0, get scrollTop() { return this.at; }, set scrollTop(v) { this.at = Math.max(0, Math.min(Math.max(0, 240 - high), v)); }, getBoundingClientRect: () => ({ top: 0, bottom: high }), querySelectorAll: () => rows };
-  const rows = ids.map((bot, i) => ({ dataset: { bot }, style: { transform: '' }, offsetTop: ROWS[i].top, getBoundingClientRect: () => ({ top: ROWS[i].top - list.at, bottom: ROWS[i].bottom - list.at }) }));
+  const rows = ids.map((bot, i) => ({ dataset: { bot }, style: { transform: '' }, offsetTop: ROWS[i].top, offsetHeight: ROWS[i].bottom - ROWS[i].top, getBoundingClientRect: () => ({ top: ROWS[i].top - list.at, bottom: ROWS[i].bottom - list.at }) }));
   const lift = railLift(() => ({ list, show: (drag) => did.push(drag && `${drag.id} ${drag.over ?? '-'}`), move: (id, to) => did.push(`${id} to ${to}`) }));
   return { did, list, lift, drawn: (i) => rows[i].style.transform, frames: (n) => { for (let i = 1; i <= n; i++) { const f = frame; frame = null; f?.(performance.now() + i * 16); } }, waits: () => !!frame };
 }
@@ -256,6 +271,14 @@ test('the bot follows the finger, no further than the first and the last place, 
   lift.to(100); lift.drop(true);
   assert.equal(drawn(2), ''); assert.equal(waits(), false);
   assert.deepEqual(did, ['cy -', 'cy bea', 'cy ada', 'cy dan', 'cy bea', null, 'cy to bea']);
+});
+
+test('a small movement swaps nothing, wherever on the bot the finger rests, and what the line shows is what happens', () => {
+  for (const at of [126, 151, 176]) for (const [by, over] of [[-11, null], [-34, null], [-40, 'bea'], [11, null], [34, null], [40, 'dan']]) {
+    const { did, lift } = rail();
+    lift.take('cy', at); lift.to(at + by); lift.drop(true);
+    assert.deepEqual(did, over ? ['cy -', `cy ${over}`, null, `cy to ${over}`] : ['cy -', null], `finger at ${at}, moved ${by}`);
+  }
 });
 
 test('let go on its own place, or put back, it moves nowhere', () => {
