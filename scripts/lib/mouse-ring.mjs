@@ -6,6 +6,9 @@
 // So with what else shows where the keyboard is: a small label or a bot's card (tips.tsx), the bot's picture dark under its
 // pencil, its name lit, a message's actions. After the mouse and Escape none of them; the label comes when the pointer comes
 // to rest there anew. Control: after the keyboard and Escape all of them.
+// Tab goes on from each of those controls, but from Voice on a gate scene: it is the last control there, so Tab leaves the
+// page for the browser's own bar, and Shift+Tab comes back to it. Where bots are saved (the live page) the line More comes
+// after Voice (Details.tsx), and Tab goes to it. Control: with More out of the keyboard's way the same reading says no.
 // Keys and presses are real (CDP input). The pages are gate scenes. BARKBOT_SHOTS=<folder> also saves mouse-ring-<place>.png
 // there, the window after the mouse and Escape, and mouse-ring-<place>-rest.png, the same with the pointer moved away
 // (for a person, no check reads them).
@@ -16,14 +19,16 @@ import { BLUE, VOICE, clean } from './keyboard-ring.mjs';
 
 const OWN = 'rgb(56, 150, 255)'; // the ring in your own messages (transcript.css .bubble-user)
 const GEAR = 'aside.details button[aria-label="Bot settings"]';
+const LINE = 'aside.details .more-row'; // the line More, under Voice
 
 // `at`: the control; `opens`: what it opens; `first`: a control pressed before it, and what that opens; `round`: Tab and
-// Shift+Tab are tried from it; `right`: opened by the right button, and by Shift+F10; `tip`: its small label's words, or
-// true for a bot's card; `lit`: what the keyboard on it shows besides, [element, its opacity at rest, and then].
+// Shift+Tab are tried from it; `last`: no control comes after it on its page; `right`: opened by the right button, and by
+// Shift+F10; `tip`: its small label's words, or true for a bot's card; `lit`: what the keyboard on it shows besides,
+// [element, its opacity at rest, and then].
 const PLACES = [
   { id: 'plus', name: 'the +', at: '.convo > .composer-wrap button[aria-label="Composer actions"]', opens: '.composer-menu', round: true },
   { id: 'gear', name: "the gear's page", at: GEAR, opens: '.bot-page', round: true },
-  { id: 'voice', name: 'Voice', at: VOICE, opens: '.voice-dialog', round: true },
+  { id: 'voice', name: 'Voice', at: VOICE, opens: '.voice-dialog', round: true, last: true },
   { id: 'language', name: 'Language in the Voice window', first: [VOICE, '.voice-dialog'], at: '.voice-dialog button[aria-haspopup="listbox"]', opens: '.language-picker' },
   { id: 'new-bot', name: 'Create new Bot', at: 'button[aria-label="New Bot"]', opens: '[data-overlay="new-bot-dialog"]', round: true, tip: 'New Bot' },
   { id: 'avatar', name: 'the avatar editor', at: '.who-face', opens: '.avatar-editor', round: true, tip: 'Edit avatar', lit: [['.who-face .who-pencil .icon', '0', '1'], ['.who-face > :is(.face, .face-looks)', '1', '0.2']] },
@@ -51,6 +56,14 @@ async function drive({ check, precondition, ev, page, click, key, press, tab, se
       lit: lit.map((s) => { const x = document.querySelector(s); return x && getComputedStyle(x).opacity; }),
     };
   }, [at, [BLUE, OWN], lit.map(([s]) => s)]);
+  // The controls a person sees after this one on the page, told by what they are and not by whether Tab reaches them: one
+  // that has lost its place is still named here.
+  const later = (at) => ev((s) => {
+    const from = document.querySelector(s);
+    return [...document.querySelectorAll('a[href], button, input, select, textarea, summary, [tabindex], [contenteditable]:not([contenteditable="false"]), [role="button"], [role="link"], [role="switch"], [role="checkbox"]')]
+      .filter((e) => from && from.compareDocumentPosition(e) & Node.DOCUMENT_POSITION_FOLLOWING && !e.matches(':disabled') && !e.closest('[inert]') && e.checkVisibility({ visibilityProperty: true }) && e.getClientRects().length)
+      .map((e) => (e.getAttribute('aria-label') || e.textContent.trim() || e.className || e.tagName).slice(0, 40));
+  }, at);
   const bare = (s) => s.back && s.ring === 'none' && !s.others.length;
   const ringed = (s) => s.back && [BLUE, OWN].some((b) => s.ring === `solid 2px ${b}`);
   const tipped = (p, s) => s.tips.length === 1 && (p.tip === true || s.tips[0] === p.tip);
@@ -100,9 +113,11 @@ async function drive({ check, precondition, ev, page, click, key, press, tab, se
     }
 
     if (p.round) {
+      const rest = p.last ? await later(p.at) : null;
       await tab(); await settled(); const next = await look(p.at);
       await tab(true); await settled(); const again = await look(p.at, p.lit);
-      check(`${p.name}: Tab goes on from its control, and Shift+Tab comes back to it with the ring${p.tip ? ' and the label' : ''}`, !!next.on && !next.back && ringed(again) && (!p.tip || tipped(p, again)) && (p.lit ?? []).every(([, , then], i) => again.lit[i] === then), { next, again });
+      if (p.last) check(`${p.name}: no control comes after it on this page, so Tab leaves the page, and Shift+Tab comes back to it with the ring`, rest.length === 0 && next.on === null && ringed(again), { rest, next, again });
+      else check(`${p.name}: Tab goes on from its control, and Shift+Tab comes back to it with the ring${p.tip ? ' and the label' : ''}`, !!next.on && !next.back && ringed(again) && (!p.tip || tipped(p, again)) && (p.lit ?? []).every(([, , then], i) => again.lit[i] === then), { next, again });
     }
     // The control has the focus: a key opens it, and Escape gives the ring back, and all that goes with it.
     await work(p);
@@ -113,6 +128,25 @@ async function drive({ check, precondition, ev, page, click, key, press, tab, se
   const hovers = await ev(() => matchMedia('(hover: hover)').matches);
   precondition('the browser says it has a mouse: with none the pencil is always lit (details.css, hover: none)', hovers, { hovers });
   for (const p of PLACES) await run(p);
+
+  // Voice with a control after it: the same Shell, told that bots are saved, as on the live page, draws the line More there.
+  await scene();
+  await ev(async () => {
+    const { mount } = await import('/src/gate/behaviour.tsx');
+    document.body.innerHTML = '<div id="t"></div>';
+    mount(document.getElementById('t'), undefined, { onPref: () => {} });
+  });
+  await until(() => up(LINE), 5000, 'the line More').catch(() => {});
+  await settled();
+  const after = await later(VOICE);
+  precondition('where bots are saved the line More is drawn after Voice', (await up(VOICE)) && (await up(LINE)) && after.length > 0, { after });
+  const fromVoice = async () => { await ev((s) => document.querySelector(s).focus(), VOICE); await tab(); await settled(); return look(LINE); };
+  const on = await fromVoice();
+  await tab(true); await settled(); const back = await look(VOICE);
+  check('Voice with the line More after it: Tab goes to More, with the ring, and Shift+Tab comes back to Voice with the ring', ringed(on) && ringed(back), { on, back, after });
+  await ev((s) => { document.querySelector(s).tabIndex = -1; }, LINE);
+  const past = await fromVoice(), still = await later(VOICE);
+  check("control: with More taken out of the keyboard's way Tab from Voice does not come to it, and it still counts as a control after Voice", !past.back && still.length === after.length, { past, still, after });
 
   // The gear's page and then its panel, by two Escapes: the panel hands the focus on to the bot's name.
   const gear = PLACES.find((p) => p.id === 'gear');

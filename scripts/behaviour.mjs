@@ -2075,7 +2075,7 @@ else {
   stub.prefs.set(`barkbot.bot.${BEA}`, { ...beaRec, shape: 'heart', colour: 'Blue' });
   if (want('bot-looks')) await retry(() => botLooks({ check, precondition, ev, open, base, until, wait, id: BEA, name: 'Bea', mainName: 'BarkBot', plain: 'Ada' }));
   // Hovering Bea's tile shows her preview with the blue heart for a face; Ada's keeps the plain face (preview-face.mjs).
-  if (want('preview-face')) await previewFace({ check, ev, mouse, wait, until, tileOf, name: 'Bea', plain: 'Ada' });
+  if (want('preview-face')) await retry(() => previewFace({ check, precondition, ev, open, base, mouse, wait, until, tileOf, id: BEA, name: 'Bea', plain: 'Ada' }));
   stub.prefs.set(`barkbot.bot.${BEA}`, beaRec);
   // The Main Bot is the Labrador in every place, or its chosen look in every place; a tilted picture turns upright under the pointer (bot-pictures.mjs).
   if (want('bot-pictures')) await retry(() => botPictures({ check, precondition, ev, open, base, page, mouse, until, wait, live, flip, stub, tileOf, session, mainId: ids().find((id) => id !== ADA && id !== BEA), mainName: 'BarkBot', plain: { name: 'Ada', id: ADA } }));
