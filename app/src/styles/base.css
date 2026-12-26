@@ -126,6 +126,8 @@ ul { list-style: none; margin: 0; padding: 0; }
   box-shadow: inset 0 0 0 1px var(--wash-10), 0 0 0 1px var(--wash-10), 0 10px 20px -3px var(--card-shade), 0 4px 6px -4px var(--card-shade); }
 .preview-body { display: flex; flex-direction: column; gap: 4px; }
 .preview-head { height: 18px; display: flex; align-items: center; gap: 4px; }
+/* The small face keeps its 16 beside a name too long for the card: the name is what gives way. */
+.preview-head > .face-picture { flex: none; }
 .preview-face { width: 16px; height: 16px; border-radius: 5px; background: var(--face); }
 .preview-name { font-weight: 500; letter-spacing: 0.195px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .preview-line { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; color: var(--ink-66); letter-spacing: 0.195px; overflow: hidden; }
