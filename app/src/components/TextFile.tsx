@@ -12,6 +12,7 @@ import {useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEven
 import {createPortal} from 'react-dom'
 import {copyText} from '../chat/share'
 import {Icon} from './Composer'
+import {hush, openedByHand} from './byHand'
 
 const MAX = 1_000_000
 /** A line's height in px: .reader-text's line-height (styles/cards.css). */
@@ -67,11 +68,13 @@ export function TextFile({name, size, href, from, onClose}: {name: string; size:
   }
   // The page behind is let go before the focus goes back to the card.
   const behind = useRef<Element[]>([])
+  const [byHand] = useState(openedByHand)
   const shut = () => {
     behind.current.forEach((c) => c.removeAttribute('inert'))
     behind.current = []
     close.current()
     from?.focus()
+    hush(byHand)
   }
   useEffect(() => {
     const el = root.current

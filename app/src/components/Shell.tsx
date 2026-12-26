@@ -28,6 +28,7 @@ import {Switcher} from './Switcher'
 import {FindBar} from './FindBar'
 import {BotPage} from './BotPage'
 import {askRename, canTakeFocus, takeRename} from './renameAsk'
+import {cameByHand, hush, openedByHand} from './byHand'
 
 /** A bot as the page knows it: by its id; the name is only its label, so two bots may share one.
  *  `shape` and `colour`: the looks it was made with, drawn on its tile, pill and avatar (parts.tsx Face). */
@@ -175,12 +176,16 @@ export function Shell({scene: start, transcript, composer, onSendAbout, onAboutL
   const [railOpen, setRailOpen] = useState(false)
   const botsRef = useRef<HTMLButtonElement>(null)
   const pageBots = useRef<HTMLButtonElement>(null) // the same button on the bot's page, while that is open
+  const railByHand = useRef(false)
   const closeRail = useCallback(() => {
     setRailOpen(false)
-    if (document.activeElement?.closest('aside.rail')) (pageBots.current ?? botsRef.current)?.focus()
+    if (!document.activeElement?.closest('aside.rail')) return
+    ;(pageBots.current ?? botsRef.current)?.focus()
+    hush(railByHand.current)
   }, [])
   useEffect(() => {
     if (!railOpen || !matchMedia(PHONE).matches) return
+    railByHand.current = openedByHand()
     // The drawer is drawn now (its visibility flips at once on open), so its tiles take the focus.
     drawerStart(botsRef.current?.closest('.app')?.querySelector('aside.rail'))?.focus()
     const shut = (e: FocusEvent) => {
@@ -192,14 +197,18 @@ export function Shell({scene: start, transcript, composer, onSendAbout, onAboutL
   }, [railOpen])
   const closePanel = useCallback(() => {
     const inPanel = !!document.activeElement?.closest('aside.details')
+    const byHand = cameByHand() // the panel stands open from the start: what counts is how the person came into it
     if (isNarrow()) setNarrowOpen(false)
     else setWanted(false)
-    if (inPanel) pillRef.current?.focus()
+    if (!inPanel) return
+    pillRef.current?.focus()
+    hush(byHand)
   }, [])
   // The bot's own page (BotPage.tsx), opened by the panel's gear, stands over the conversation and the panel;
   // both stay drawn and are inert meanwhile. X or Escape closes it and the focus goes back to the gear, or to
   // the pill if the panel went (a window made narrow). A pick in the rail closes it for the bot picked.
   const [paged, setPaged] = useState(false)
+  const pagedByHand = useRef(false)
   const gearRef = useRef<HTMLButtonElement>(null)
   const pageShare = useRef<HTMLButtonElement>(null)
   const leavePage = useCallback(() => {
@@ -209,6 +218,7 @@ export function Shell({scene: start, transcript, composer, onSendAbout, onAboutL
   const closePage = useCallback(() => {
     flushSync(() => setPaged(false))
     leavePage()
+    hush(pagedByHand.current)
   }, [leavePage])
   // Escape closes the details panel as a press on the pill does (Grok 1.0.3; parity/items/C1.json),
   // wherever the focus is. An Escape something already took (a menu, picker or dialog, the picture
@@ -486,7 +496,10 @@ export function Shell({scene: start, transcript, composer, onSendAbout, onAboutL
           if (between) return
           setNames((m) => ({...m, [active]: n}))
           onRenameBot?.(active, n)
-        }} onClose={closePanel} covered={paged} gearRef={gearRef} onGear={openBot && (() => setPaged(true))} resize={{width, set: setWidth, drag: setSizing}} bubbles={library?.bubbles} stored={library?.stored} tools={library?.tools} working={library?.working} picture={library?.picture} suggestedHidden={scene.prefs?.suggestedHidden} onHide={scene.onPref && (() => scene.onPref?.('suggestedHidden', true))} />
+        }} onClose={closePanel} covered={paged} gearRef={gearRef} onGear={openBot && (() => {
+          pagedByHand.current = openedByHand()
+          setPaged(true)
+        })} resize={{width, set: setWidth, drag: setSizing}} bubbles={library?.bubbles} stored={library?.stored} tools={library?.tools} working={library?.working} picture={library?.picture} suggestedHidden={scene.prefs?.suggestedHidden} onHide={scene.onPref && (() => scene.onPref?.('suggestedHidden', true))} />
         {paged && openBot && <BotPage key={openBot.id} bot={openBot} onLine={onDescribeBot && ((line) => onDescribeBot(openBot.id, line))} lineNote={lineNote?.(openBot.id)} name={shown} bots={botsButton(pageBots)} said={shareNote?.text} shareRef={pageShare} onShare={(button) => share(button, {none: 'No conversation to share yet', done: 'Conversation copied', failed: 'Could not copy the conversation'})} onClose={closePage} />}
         <Overlay name={scene.overlay} scene={scene} onOpenChange={setOpened} onCreateBot={onCreateBot} look={{pick: pickLook, note: lookLine}} onChoose={(overlay, value) => {
           const key = voiceRows[overlay]

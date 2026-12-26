@@ -17,7 +17,7 @@
 //             (traced on 0.79.3's Speed list; 1.2.3's Voice dialog focuses its checked voice: ours)
 //   arrows    move focus and data-highlighted through the rows (no wrap)
 //   Escape    closes without choosing; focus goes back to what had it when the overlay opened
-//             (the trigger, when the trigger took focus on the click)
+//             (the trigger, when the trigger took focus on the click); with no ring if a mouse or a finger opened it (../byHand.ts)
 //             The Language list inside the Voice window closes first, back to its own box (VoiceDialog.tsx).
 //             A view opened from a menu's row (account menu > Settings): what had it before the
 //             menu opened (the trace: Connect apps, not the account menu's button)
@@ -26,6 +26,7 @@
 // letters as a prefix) move focus as a listbox's do. The oracle probe pressed none of these: ours.
 import {useEffect, useRef, useState, type CSSProperties, type FocusEvent, type KeyboardEvent, type ReactNode} from 'react'
 import type {Scene} from '../Shell'
+import {hush, openedByHand} from '../byHand'
 import {AccountMenu, ComposerMenu} from './Menus'
 import {VoiceDialog} from './VoiceDialog'
 import {NewBotDialog, startFrom} from './NewBotDialog'
@@ -146,6 +147,8 @@ export function Overlay({name, scene, onOpenChange, onCreateBot, onChoose, look}
   const prior = useRef<Element | null>(null)
   const returnFocus = useRef(true)
   const stay = useRef(false) // the focus goes back without a scroll
+  const byHand = useRef(false) // a mouse or a finger opened it
+  const opener = useRef<HTMLElement | null>(null) // the trigger it was opened from: the Voice window with its Language list open or closed is one opening
   const close = (focusBack: boolean) => {
     returnFocus.current = focusBack
     setOpen(null)
@@ -259,6 +262,8 @@ export function Overlay({name, scene, onOpenChange, onCreateBot, onChoose, look}
     const el = layer.current
     if (open && el) {
       if (open.back !== undefined) back.current = open.back
+      if (!open.trigger || open.trigger !== opener.current) byHand.current = openedByHand()
+      opener.current = open.trigger ?? null
       returnFocus.current = true
       if (el.contains(document.activeElement)) return
       // A non-modal dialog (the avatar editor) takes it on its picked shape, so its keys work at once:
@@ -275,7 +280,11 @@ export function Overlay({name, scene, onOpenChange, onCreateBot, onChoose, look}
     if (!open) {
       const to = back.current
       back.current = null
-      if (returnFocus.current && to?.isConnected) to.focus({preventScroll: stay.current})
+      opener.current = null
+      if (returnFocus.current && to?.isConnected) {
+        to.focus({preventScroll: stay.current})
+        hush(byHand.current)
+      }
       stay.current = false
     }
   }, [open, modal, held])

@@ -24,6 +24,7 @@ import {OpenViewer} from './Viewer'
 import {onReveal, reveal} from './reveal'
 import {FIND_EVENT} from './toFind'
 import {Icon} from './Composer'
+import {hush, openedByHand} from './byHand'
 import {Face, Row, Section, VoicePick, blankName, fit} from './parts'
 import {Tooltip, useHover} from './tips'
 import {BotAlerts} from './BotAlerts'
@@ -157,14 +158,20 @@ export function Details({scene, name, between, onRename, onClose, covered, onGea
   const searchButton = useRef<HTMLButtonElement>(null)
   const field = useRef<HTMLInputElement>(null)
   const back = useRef(false)
+  const byHand = useRef(false) // a mouse or a finger opened the search
   const toField = () => {
     const f = field.current
     f?.focus()
     f?.setSelectionRange(f.value.length, f.value.length)
   }
   useEffect(() => {
-    if (searching) toField()
-    else if (back.current) searchButton.current?.focus()
+    if (searching) {
+      byHand.current = openedByHand()
+      toField()
+    } else if (back.current) {
+      searchButton.current?.focus()
+      hush(byHand.current)
+    }
     back.current = false
   }, [searching])
   const closeSearch = () => {

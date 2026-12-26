@@ -331,6 +331,7 @@ import { readerFind } from './lib/reader-find.mjs';
 import { keyboardRing } from './lib/keyboard-ring.mjs';
 import { ringVoice } from './lib/ring-voice.mjs';
 import { ringSurfaces } from './lib/ring-surfaces.mjs';
+import { mouseRing } from './lib/mouse-ring.mjs';
 import { ringReader } from './lib/ring-reader.mjs';
 import { readerCopy } from './lib/reader-copy.mjs';
 import { ownSessionDoors, ownSessionComposer, ownFleet } from './lib/own-session.mjs';
@@ -1463,6 +1464,10 @@ console.log('Behaviour · what Tab reaches draws one whole blue ring (control: a
 if (want('keyboard-ring')) await retry(() => keyboardRing({ check, precondition, ev, open, base, click, wait, until, windowFocus, page }));
 if (want('ring-voice')) await retry(() => ringVoice({ check, precondition, ev, open, base, click, wait, until, windowFocus, page }));
 if (want('ring-surfaces')) await retry(() => ringSurfaces({ check, precondition, ev, open, base, click, wait, until, windowFocus, page }));
+
+// ── What the mouse opened gives the focus back with no ring, what the keyboard opened with it (lib/mouse-ring.mjs) ──
+console.log('Behaviour · what the mouse opened and Escape closes leaves no keyboard ring (control: what the keyboard opened does)');
+if (want('mouse-ring')) await retry(() => mouseRing({ check, precondition, ev, open, base, click, key, wait, until, windowFocus, page }));
 
 // ── Edges, shades and ink as 1.11.1 draws them, read from the screen (lib/edges-look.mjs) ──
 console.log("Behaviour · the bot list's line, the name's edge, the message buttons' ink, the microphone and the message box's height");

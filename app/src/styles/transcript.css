@@ -207,6 +207,8 @@
 .turn-attached[data-key]:is(:focus-visible, [data-reached]):has(+ .turn:not([data-key]) > .bubble) :is(.file-box, .tile) { outline: none; }
 .turn-attached[data-key]:is(:focus-visible, [data-reached]) + .turn:not([data-key]) > .bubble { outline: 2px solid var(--focus); outline-offset: -2px; }
 .turn-attached[data-key]:is(:focus-visible, [data-reached]) + .turn-user:not([data-key]) > .bubble { outline-color: var(--ink-60); }
+/* The focus is back on the message after something the mouse opened (components/byHand.ts): no ring. */
+.turn[data-key][data-no-ring]:not([data-reached]) :is(.bubble, .qcard-box, .file-box, .tile), .turn-attached[data-key][data-no-ring]:not([data-reached]) + .turn:not([data-key]) > .bubble { outline: none; }
 @media (prefers-reduced-motion: reduce) { .msg-actions { transition: none; } }
 /* Not printed (convo.css @media print). Here, after .msg-actions, so it wins the cascade. */
 @media print { .msg-actions { display: none; } }

@@ -12,6 +12,7 @@ import {besideOthers} from '../chat/useConversation'
 import {type Box, type Lost, ATTACH_FILES_EVENT, Composer, Icon, type ComposerStart} from './Composer'
 import {MarkUp} from './MarkUp'
 import {toBox} from './toFind'
+import {hush, openedByHand} from './byHand'
 import {downloadIcon, copyIcon} from './menu-icons'
 import {cameBack, FAILURE, failedAfter, probe, retryUrl, sayAgain, type PictureFailure} from './pictureFailure'
 import {saveName, savePicture} from './savePicture'
@@ -87,6 +88,7 @@ export function Viewer({viewing, bot, onClose, onSend, onLeft, onHolds}: {viewin
   // Mark up: the shown picture's <img> while it is marked, fitted (Escape leaves it before the viewer).
   const [marking, setMarking] = useState<HTMLImageElement | null>(null)
   const markingNow = useRef(false)
+  const markedByHand = useRef(false)
   markingNow.current = !!marking
   // A picture that no longer outgrows the stage lets go of its zoom too.
   const measure = (img: HTMLImageElement) => {
@@ -220,6 +222,7 @@ export function Viewer({viewing, bot, onClose, onSend, onLeft, onHolds}: {viewin
   // Tab and Shift+Tab wrap at its ends, so focus never leaves it.
   // The page behind is let go before onClose, which gives focus back to the tile behind it.
   const behind = useRef<Element[]>([])
+  const [byHand] = useState(openedByHand)
   const letGo = () => {
     behind.current.forEach((c) => c.removeAttribute('inert'))
     behind.current = []
@@ -227,6 +230,7 @@ export function Viewer({viewing, bot, onClose, onSend, onLeft, onHolds}: {viewin
   const shut = () => {
     letGo()
     close.current()
+    hush(byHand)
   }
   // A send that answers after the viewer closed (Escape meanwhile) closes nothing more. Set again on
   // each mount: React's strict mode (the dev page) runs the cleanup once right after the first mount,
@@ -255,6 +259,7 @@ export function Viewer({viewing, bot, onClose, onSend, onLeft, onHolds}: {viewin
         e.preventDefault()
         setMarking(null)
         root.current?.querySelector<HTMLElement>('[aria-label="Mark up image"]')?.focus()
+        hush(markedByHand.current)
         return
       }
       const arrow = e.key === 'ArrowLeft' || e.key === 'ArrowRight' || e.key === 'ArrowUp' || e.key === 'ArrowDown'
@@ -451,6 +456,7 @@ export function Viewer({viewing, bot, onClose, onSend, onLeft, onHolds}: {viewin
     if (broken || !img?.complete || !img.naturalWidth) return
     setScale(1)
     setZoomAt(null)
+    markedByHand.current = openedByHand()
     setMarking(img)
   }
   const marked = (file: File) => {

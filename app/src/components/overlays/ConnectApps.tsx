@@ -17,6 +17,7 @@
 // nothing; after Create its opening words (`first`) lie unsent in the new bot's Prompt. Escape, a second press or a click elsewhere closes the list, the view open.
 import {useEffect, useRef, useState, type KeyboardEvent} from 'react'
 import {Icon} from '../Composer'
+import {hush, openedByHand} from '../byHand'
 import {appCategories, appSections, filterSections, labelledConnect, pluginAvatars, type App} from './data'
 import {APP, CATEGORY, SECTION, fit} from './fit'
 import {Art} from './Art'
@@ -124,7 +125,9 @@ export function ConnectApps({onClose, today, onTemplate}: {onClose?: () => void;
   const [templates, setTemplates] = useState(false)
   const templatesButton = useRef<HTMLButtonElement>(null)
   const templatesMenu = useRef<HTMLDivElement>(null)
+  const byHand = useRef(false)
   useEffect(() => {
+    if (templates) byHand.current = openedByHand()
     if (templates) templatesMenu.current?.querySelector<HTMLElement>('[role=menuitem]')?.focus()
   }, [templates])
   const [category, setCategory] = useState('All')
@@ -245,6 +248,7 @@ export function ConnectApps({onClose, today, onTemplate}: {onClose?: () => void;
                       e.stopPropagation()
                       setTemplates(false)
                       templatesButton.current?.focus()
+                      hush(byHand.current)
                     }}>
                     {botTemplates.map((t) => (
                       <div key={t.name} role="menuitem" tabIndex={-1} className="ca-template" onMouseEnter={(e) => e.currentTarget.focus()}
