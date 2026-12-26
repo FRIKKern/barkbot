@@ -1,6 +1,8 @@
 // Library lists the open conversation's pictures and files, newest first, by name; Search narrows
 // them, and with none left it reads No matches for “<query>”. A press on a picture opens our viewer
 // at it; a press on a file opens it at our route as its card does.
+// Before each name stands a mark of 16 by 20, the size of 1.11.1's grey sheet: a picture is its own mark, filling it, a
+// file has a sheet. The name begins 10 after it.
 // Control: an empty conversation shows the empty line, once no stored row has come for a second (stored-known.ts).
 // Run on the live page against the stand-in Barkpark (behaviour.mjs, after the picture viewer).
 import { createHash } from 'node:crypto';
@@ -50,6 +52,16 @@ export async function libraryItems({ check, precondition, ev, open, base, until,
   const listed = await look();
   precondition('the stored rows are on the page with the Library open', listed.tab === 'Library', listed);
   check('stored rows with a file and two pictures: Library lists three names newest first (second.png, first.png, notes.txt), no empty line', JSON.stringify(listed.names) === JSON.stringify(['second.png', 'first.png', 'notes.txt']) && listed.empty === null, listed);
+
+  // The marks: their size, what is in them, and where the name begins, from the row's own left side (8 in, 16 wide, 10 more).
+  await until(() => ev(() => [...document.querySelectorAll('aside.details .library-thumb img')].every((i) => i.complete && i.naturalWidth > 0)), 5000, 'the pictures').catch(() => {});
+  const marks = await ev(() => [...document.querySelectorAll('aside.details .library-item')].map((row) => {
+    const r = row.getBoundingClientRect(), m = row.querySelector('.library-thumb'), b = m.getBoundingClientRect(), img = m.querySelector('img'), i = img?.getBoundingClientRect(), s = m.querySelector('svg')?.getBoundingClientRect();
+    return { name: row.querySelector('.library-name').textContent, size: [b.width, b.height], left: Math.round(b.left - r.left), middle: Math.abs(b.top + b.bottom - r.top - r.bottom) / 2, words: Math.round(row.querySelector('.library-name').getBoundingClientRect().left - r.left),
+      picture: img ? { size: [i.width, i.height], drawn: img.naturalWidth > 0, fit: getComputedStyle(img).objectFit } : null, sheet: s ? s.left >= b.left - 0.5 && s.right <= b.right + 0.5 && s.top >= b.top && s.bottom <= b.bottom : null };
+  }));
+  check('before each name stands a mark of 16 by 20, 8 in and in the row\'s middle, the name 10 after it: a picture is its own mark and fills it, not stretched, a file has its sheet, whole', marks.length === 3 && marks.every((m) => m.size.join() === '16,20' && m.left === 8 && m.middle <= 0.5 && m.words === 34)
+    && marks.slice(0, 2).every((m) => m.picture?.drawn && m.picture.size.join() === '16,20' && m.picture.fit === 'cover') && marks[2].picture === null && marks[2].sheet === true, marks);
 
   const mid = (sel) => ev((s) => { const r = document.querySelector(s)?.getBoundingClientRect(); return r ? [r.x + r.width / 2, r.y + r.height / 2] : null; }, sel);
   const search = await mid('aside.details .details-head button[aria-label="Search"]');
