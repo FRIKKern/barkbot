@@ -38,7 +38,7 @@ The New Bot window no longer has a "First message" box: Grok Bot has none.
 Here BarkBot may be the same or not. Where it had to be something, it is our own guess.
 
 - **While the bot answers,** and the Send button, on 1.11.1. Only older versions are recorded. BarkBot has no Stop button, as 1.0.3 had none ([0012](decisions/0012-j05-out-of-phase-1.md)).
-- **Not recorded open on 1.11.1:** Settings, the menu on your picture and its Support menu, Connect apps, the Library, the list of languages, a bot's Knowledge, and the field for its description.
+- **Not recorded open on 1.11.1:** Settings, the menu on your picture and its Support menu, Connect apps, the Library with nothing in it, the list of languages, a bot's Knowledge, and the field for its description.
 - **No press recorded on 1.11.1:** React, Reply, Share, Create a routine, Hide, the microphone, voice chat, the bot's computer, Teach a task, and the arrow by the bot's words under a large picture.
 - **Never seen in any version:**
   - the card where the bot asks for permission (1.0.3 did not ask when we tried)
@@ -46,7 +46,7 @@ Here BarkBot may be the same or not. Where it had to be something, it is our own
   - the size of a file over 1 KB: "12KB" and "1.2MB" are written as we think
   - two bots on the same voice in the Voice window
   - a new bot's first greeting, and the line that says it got a new name: BarkBot has neither
-  - a Library with something in it: ours lists the pictures, files and web pages of the conversation
+- **Parts of the Library with things in it.** One picture of it, at rest, was taken on 1.11.1, from the tabs down. Ours has the card and the size of the names from it. Still different: there the search field always stands under the tabs, and each row is lower, with the same small grey sheet before each name and no time. Ours has the search behind a button, and shows the picture itself and the time.
 - **The light theme,** windows narrower than 720 pixels, the shape of the mouse pointer, and exactly how things move.
 - **The newest parts of BarkBot, beside Grok Bot:** BarkBot in its own window, More in the right panel, all the bots' pictures in the Voice window, and the answered card for several choices.
 - **The list of every control,** [`parity/interactions.json`](../parity/interactions.json), is old: some differences in it are mended. Run `npm run interactions` before you quote it.

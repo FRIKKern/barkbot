@@ -25,6 +25,7 @@
 .details-head { height: 60px; flex: none; position: relative; }
 .close { position: absolute; top: 12px; right: 12px; width: 36px; height: 36px; border-radius: 9999px; display: grid; place-items: center; background: var(--bg-raised); box-shadow: inset 0 0 0 1px var(--wash-06); color: var(--ink-90); font-size: 13px; }
 .close:hover { background-image: linear-gradient(var(--wash-06), var(--wash-06)); } /* oracle-hover-close: as Share */
+.close-mark { place-self: stretch; display: grid; place-items: center; } /* all of the button, so its label comes wherever the pointer rests */
 .lib-search { right: auto; left: 12px; } /* oracle-library 1.3.0: 732,12, the disc (div 206) */
 .lib-search-hit { position: absolute; inset: 0; border-radius: 9999px; color: #fff; } /* the button over it, clear (209) */
 /* The open search (Grok 1.3.0, task-5ead377f77510a2d, a 320 panel at 720): the field 760,13 194x34,
@@ -166,11 +167,19 @@ a.row { color: inherit; text-decoration: none; }
 .library-empty > div { padding: 16px 0; }
 .library-empty p { margin: 0; font-size: 14px; line-height: 20px; letter-spacing: 0.14px; color: var(--ink-54); }
 :root[data-theme='light'] .library-empty p { color: var(--ink-64); }
-/* Library's items (no oracle capture holds one: the look is our own, rows as Activity's are). */
-.library-items { list-style: none; margin: 0 calc(-1 * min(16px, var(--own-bar, 0px))) 0 0; padding: 0; overflow-y: auto; scrollbar-width: thin; } /* its bar stands in the panel's edge, beside the rows */
+/* Library's items lie in one card like Activity's, the names 13/18 (1.11.1, film-libtab's last frame: the card 288 wide, 16 in; a
+   name of 15 letters 91 wide). Its rows are 36 there, with a small sheet for a mark and no time; ours are higher, with the picture
+   and the time. The edge, 44 on 31, is a shadow, as wide as the cards' border is drawn: 1, and 0.5 where the screen has two to a point.
+   The card keeps its width, always. The list in it is what scrolls: a scroll bar that is always shown (`--own-bar`, Details.tsx
+   barWidth) makes the list alone wider, so the bar stands beside the card, in the panel's edge, and no row moves. */
+.library-card { --ground: var(--bg-raised); --line: 1px; display: flex; flex-direction: column; min-height: 0; border-radius: 12px; background: var(--bg-raised); box-shadow: inset 0 0 0 var(--line) var(--wash-06); }
+@media (min-resolution: 2dppx) { .library-card { --line: 0.5px; } }
+.library-items { list-style: none; margin: 0 calc(-1 * min(16px, var(--own-bar, 0px))) 0 0; padding: calc(4px + var(--line)); border-radius: 12px; overflow-y: auto; scrollbar-width: thin; }
+/* Forced colours drop the ground and the shadow: the card keeps an edge. */
+@media (forced-colors: active) { .library-card { outline: 1px solid CanvasText; outline-offset: -1px; } }
 /* In a low window the list has no room of its own: it stands whole, and the panel scrolls. */
 @media (max-height: 559.98px) { .tabpanel.library { flex: none; } .library-items { overflow: visible; } }
-.library-item { display: flex; align-items: center; gap: 10px; width: 100%; padding: 6px 8px; border: 0; border-radius: 12px; background: none; color: inherit; font: inherit; font-size: 14px; line-height: 20px; text-align: left; cursor: pointer; }
+.library-item { display: flex; align-items: center; gap: 10px; width: 100%; padding: 6px 8px; border: 0; border-radius: 8px; background: none; color: inherit; font: inherit; font-size: 13px; line-height: 18px; letter-spacing: 0.195px; text-align: left; cursor: pointer; }
 .library-item:hover:not(:disabled) { background: var(--wash-04); }
 a.library-item { text-decoration: none; }
 /* Show in conversation: a small button at each item's right end (reveal.ts). */
