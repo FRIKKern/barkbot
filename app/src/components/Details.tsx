@@ -1,11 +1,13 @@
 // The details panel (aside "Conversation details", 720..1040): the bot, its tabs, and the
 // Activity cards: Suggested, Computer and Voice chat, as the real app's, and under one line, More, our own three: Notifications (live page: this bot's desktop alerts), Open work (the pull requests the bot linked), and Turns (chat/turns.ts). Library lists the conversation's pictures,
-// files and the web pages the bot linked (newest first, by name) or its empty state, and has a Search button in its header (1.3.0)
-// and, while it holds a picture or file, Download all (one zip of those the kind filter shows, chat/zip.ts).
+// files and the web pages the bot linked (newest first, by name) under a search field that is always there (1.11.1, film-libtab),
+// or its empty state, with a Search button in the header (1.3.0); while it holds a picture or file, the header has Download all
+// (one zip of those the kind filter shows, chat/zip.ts).
 // Grok 1.2.3 (decision 0010): Suggested holds Create a routine only (Add to Slack is gone).
 // Grok 1.11.1 (decision 0014): Voice chat is one row, Voice, a button reading the voice's name that opens
 // the Voice window: speed, voices and language in one place.
 import {createPortal} from 'react-dom'
+import {useRouter} from '@tanstack/react-router'
 import {useCallback, useContext, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type KeyboardEvent, type MouseEvent, type PointerEvent, type RefObject, type CSSProperties, type ReactNode} from 'react'
 import type {Scene} from './Shell'
 import type {Bubble} from '../chat/useConversation'
@@ -23,6 +25,7 @@ import {OpenViewer} from './Viewer'
 import {onReveal, reveal} from './reveal'
 import {FIND_EVENT} from './toFind'
 import {Icon} from './Composer'
+import {cameByHand, hush, openedByHand} from './byHand'
 import {Face, Row, Section, VoicePick, blankName, fit} from './parts'
 import {Tooltip, useHover} from './tips'
 import {BotAlerts} from './BotAlerts'
@@ -45,14 +48,14 @@ const NONE: Bubble[] = []
 // whether a drag is on (no transition then). Without it no edge is drawn.
 // `onGear`, `gearRef`: the gear at the panel's top left (Grok 1.11.1), which opens the bot's page; `covered`: that
 // page is open over the panel, which is inert meanwhile.
-export function Details({scene, name, between, onRename, onClose, covered, onGear, gearRef, resize, bubbles = NONE, stored, tools, working, picture, suggestedHidden, onHide}: {scene: Scene; resize?: {width: number; set: (w: number) => void; drag: (on: boolean) => void}; name?: string; between?: boolean; onRename?: (name: string) => void; onClose?: () => void; covered?: boolean; onGear?: () => void; gearRef?: RefObject<HTMLButtonElement | null>; bubbles?: Bubble[]; stored?: StoredWord; tools?: ToolUse[]; working?: boolean; picture?: (id: string) => string | null; suggestedHidden?: boolean; onHide?: () => void}) {
+export function Details({scene, page, name, between, onRename, onClose, covered, onGear, gearRef, resize, bubbles = NONE, stored, tools, working, picture, suggestedHidden, onHide}: {scene: Scene; page?: string; resize?: {width: number; set: (w: number) => void; drag: (on: boolean) => void}; name?: string; between?: boolean; onRename?: (name: string) => void; onClose?: () => void; covered?: boolean; onGear?: () => void; gearRef?: RefObject<HTMLButtonElement | null>; bubbles?: Bubble[]; stored?: StoredWord; tools?: ToolUse[]; working?: boolean; picture?: (id: string) => string | null; suggestedHidden?: boolean; onHide?: () => void}) {
   const active = scene.active ?? ''
   const openBot = scene.bots.find((b) => b.id === active)
   const tint = colourFill(openBot?.colour)
   const view = useContext(OpenViewer)
   const [tab, setTab] = useState(scene.tab ?? 'activity')
   const library = tab === 'library'
-  const avatar = useHover({focus: true, touch: false})
+  const avatar = useHover({focus: true, touch: false, held: true})
   // The Library tab reads "Library 7" (none when empty), and a dot marks pictures and files that
   // came while another tab was on show; the Library tab on show counts them seen.
   const count = libraryCount(bubbles)
@@ -60,11 +63,14 @@ export function Details({scene, name, between, onRename, onClose, covered, onGea
   useEffect(() => {
     if (library) markLibrarySeen(active, count)
   }, [library, active, count])
-  // Library's search (Grok 1.3.0, measured 2026-11-29: task-5ead377f77510a2d). A press on Search puts
-  // a field in its place with the focus in it, and a Close search button; what is typed filters the
-  // Library live, and with no match it says so. Close search or Escape closes it and gives the focus
-  // back to Search; the panel stays open. Leaving the Library tab closes it and drops the query; a
-  // press on Library while on it changes nothing.
+  // Library's search. What is typed filters the Library live, and with no match it says so. Leaving the Library tab
+  // drops the query; a press on Library while on it changes nothing.
+  // With things in it: a field, always there, right under the tabs (Grok 1.11.1, film-libtab's last frame: at rest and
+  // empty). The rest of it is ours: once something is typed, Clear search and Escape empty it, the focus stays in it and
+  // the panel stays open; with nothing typed Escape is the panel's.
+  // Empty: the button of Grok 1.3.0 in the head (measured 2026-11-29: task-5ead377f77510a2d; Gate A holds it, and an empty
+  // Library was not recorded on 1.11.1). A press puts a field in its place with the focus in it, and a Close search
+  // button; that or Escape closes it and gives the focus back to Search (`searching`).
   const [searching, setSearching] = useState(false)
   const [query, setQuery] = useState('')
   // Library's filter row: All, Pictures, Files or Links (KindFilter). Leaving the Library drops it, as
@@ -88,6 +94,9 @@ export function Details({scene, name, between, onRename, onClose, covered, onGea
   const listed = useMemo(() => libraryItems(bubbles), [bubbles])
   // Not known to be empty: the Library keeps a full one's place and says nothing (also while a pick loads).
   const waits = library && listed.length === 0 && ((stored !== undefined && stored !== 'known') || between)
+  // The conversation did not load, and is not being tried: nothing is here to search, so no search is offered. The place is
+  // kept, for Listen again. The conversation's own line says what happened.
+  const lost = waits && stored === 'failed' && !between
   // Said once to a screen reader: only to someone who stood in the Library while it was loading, as it turns out empty.
   // Not on a visit to a Library known to be empty, nor as a search is cleared. The words go with the tab, or a first item.
   const [emptied, setEmptied] = useState(false)
@@ -148,19 +157,56 @@ export function Details({scene, name, between, onRename, onClose, covered, onGea
       }),
     [onClose],
   )
+  // Whether the field stands under the tabs: also while the Library is still loading, as it has a full one's place then.
+  const inPanel = library && (listed.length > 0 || (waits && !lost))
   const searchButton = useRef<HTMLButtonElement>(null)
   const field = useRef<HTMLInputElement>(null)
   const back = useRef(false)
+  const byHand = useRef(false) // a mouse or a finger opened the search
+  const toField = () => {
+    const f = field.current
+    f?.focus()
+    f?.setSelectionRange(f.value.length, f.value.length)
+  }
   useEffect(() => {
-    if (searching) field.current?.focus()
-    else if (back.current) searchButton.current?.focus()
+    if (searching) {
+      byHand.current = openedByHand()
+      toField()
+    } else if (back.current) {
+      searchButton.current?.focus()
+      hush(byHand.current)
+    }
     back.current = false
   }, [searching])
   const closeSearch = () => {
     back.current = true
+    writing.current = false // the field is taken off the page with the focus in it, and says no blur
     setSearching(false)
     setQuery('')
   }
+  const clearSearch = () => {
+    setQuery('')
+    field.current?.focus()
+  }
+  // A first thing may come, or the Library turn out empty, while someone writes in the field: it changes place then, and
+  // the words and the focus go with it. `writing`: it has the focus (a field taken off the page says no blur).
+  // Where the conversation did not load (`lost`) the field goes, its words too, and the focus goes to the Library's tab.
+  const writing = useRef(false)
+  useLayoutEffect(() => {
+    const held = library && writing.current
+    writing.current = held && !lost
+    if (inPanel) {
+      setSearching(false)
+      if (held) toField()
+    } else if (held && !lost) setSearching(true)
+    else {
+      setQuery('')
+      if (!held || document.activeElement !== document.body) return
+      const hand = cameByHand()
+      tabs.current?.querySelector<HTMLButtonElement>('[aria-selected=true]')?.focus()
+      hush(hand)
+    }
+  }, [library, inPanel])
   const pick = (t: 'activity' | 'library') => {
     if (t === tab) return
     setTab(t)
@@ -179,10 +225,46 @@ export function Details({scene, name, between, onRename, onClose, covered, onGea
     const seen = body.current && barWidth(body.current, '--bar')
     return () => seen?.disconnect()
   }, [])
+  // Where the page's own bot has the panel scrolled, and whether a picked bot's stands there instead (below).
+  const own = useRef(0), away = useRef(false)
   useLayoutEffect(() => {
     const b = body.current
-    if (b) b.scrollTop = Math.min(b.scrollTop, b.querySelector<HTMLElement>('.who')?.offsetHeight ?? 0)
+    if (!b) return
+    const top = b.querySelector<HTMLElement>('.who')?.offsetHeight ?? 0
+    b.scrollTop = Math.min(b.scrollTop, top)
+    own.current = Math.min(own.current, top)
   }, [library])
+  // While a pick is on its way (`between`, up to 6 s) this is the picked bot's panel, in the same element: it is shown from its top. The page's
+  // own bot gets her place back if the pick is taken back or fails. It is noted as it is scrolled: a shorter panel has moved it before it can be asked.
+  // For the browser's Back the router reads scrollTop as the page goes, whatever was scrolled before (router-core's scroll-restoration.ts, on
+  // onBeforeLoad). onBeforeNavigate comes just before, in the same task: from there until it has read, scrollTop answers with the own bot's
+  // place. Nothing is moved, so nothing is seen, and a picked bot's panel too short to be scrolled that far does not cut it.
+  const router = useRouter({warn: false})
+  useLayoutEffect(() => {
+    const b = body.current
+    if (!b) return
+    if (between) b.scrollTop = 0
+    else if (away.current) b.scrollTop = own.current
+    away.current = !!between
+    if (!between) {
+      own.current = b.scrollTop // after a reload it is scrolled before anyone listens
+      const scrolled = () => void (own.current = b.scrollTop)
+      b.addEventListener('scroll', scrolled)
+      return () => b.removeEventListener('scroll', scrolled)
+    }
+    const answer = () => void Object.defineProperty(b, 'scrollTop', {value: own.current, writable: true, configurable: true})
+    const asItIs = () => void Reflect.deleteProperty(b, 'scrollTop')
+    const goes = router?.subscribe('onBeforeNavigate', answer), read = router?.subscribe('onBeforeLoad', asItIs)
+    window.addEventListener('pagehide', answer, true) // a reload: the router reads there too, and listens without capture
+    window.addEventListener('pageshow', asItIs)
+    return () => {
+      goes?.()
+      read?.()
+      window.removeEventListener('pagehide', answer, true)
+      window.removeEventListener('pageshow', asItIs)
+      asItIs()
+    }
+  }, [between, active, router])
   const [routineNoted, setRoutineNoted] = useState(false)
   const tabKey = (e: KeyboardEvent<HTMLDivElement>) => {
     const order = ['activity', 'library'] as const
@@ -194,7 +276,7 @@ export function Details({scene, name, between, onRename, onClose, covered, onGea
     tabs.current?.querySelectorAll<HTMLButtonElement>('[role=tab]')[to]?.focus()
   }
   // Library's arrows: Down in the search field moves to the first match; Up and Down walk the items
-  // (a disabled one is skipped), and Up from the first goes back to the field, its words kept.
+  // (a disabled one is skipped), and Up from the first goes to the field, its words kept.
   const list = useRef<HTMLUListElement | null>(null)
   // The list scrolls in itself in an ordinary window, so its bar is measured too. It is there only while it has an item.
   const listBar = useRef<ResizeObserver | null>(null)
@@ -213,6 +295,35 @@ export function Details({scene, name, between, onRename, onClose, covered, onGea
     if (e.key === 'ArrowUp' && at === 0) field.current?.focus()
     else all[Math.max(0, Math.min(all.length - 1, at + (e.key === 'ArrowDown' ? 1 : -1)))]?.focus()
   }
+  // One field, whether it stands under the tabs or in the head.
+  const searchField = (
+    <input
+      ref={field}
+      className="lib-search-field"
+      aria-label="Search"
+      placeholder="Search"
+      value={query}
+      onFocus={() => (writing.current = true)}
+      onBlur={() => (writing.current = false)}
+      onChange={(e) => setQuery(e.target.value)}
+      onKeyDown={(e) => {
+        if (e.key === 'ArrowDown' && !e.nativeEvent.isComposing && !e.altKey && !e.ctrlKey && !e.metaKey && !e.shiftKey) {
+          const first = items()[0]
+          if (first) {
+            e.preventDefault()
+            first.focus()
+          }
+          return
+        }
+        if (e.key !== 'Escape' || e.nativeEvent.isComposing) return // an input method's Escape drops its word only
+        if (inPanel && !query) return // nothing to clear: the key is the panel's
+        e.preventDefault()
+        e.stopPropagation()
+        if (inPanel) clearSearch()
+        else closeSearch()
+      }}
+    />
+  )
   // The live page only: it saves prefs. `notify` is Settings' switch for every bot.
   const alerts = !!scene.onPref && !!active
   const notify = scene.prefs?.notify ?? true
@@ -234,13 +345,13 @@ export function Details({scene, name, between, onRename, onClose, covered, onGea
         )}
       {resize && <PanelEdge {...resize} />}
       <header className="details-head">
-        {/* On both tabs: 1.11.1's Library was not recorded, so the gear stays put there and Search stands beside it. */}
+        {/* On both tabs: the one frame of 1.11.1's Library (film-libtab) starts at the tabs, so the head over it is not seen. */}
         {onGear && (
           <button ref={gearRef} className="close bot-gear" aria-label="Bot settings" onClick={onGear}>
             <Icon d="M8 5.8a2.2 2.2 0 1 1 0 4.4a2.2 2.2 0 1 1 0-4.4M6.19 2.81L6.86 1.12L9.14 1.12L9.81 2.81L11.59 3.84L13.39 3.57L14.53 5.55L13.40 6.97L13.40 9.03L14.53 10.45L13.39 12.43L11.59 12.16L9.81 13.19L9.14 14.88L6.86 14.88L6.19 13.19L4.41 12.16L2.61 12.43L1.47 10.45L2.60 9.03L2.60 6.97L1.47 5.55L2.61 3.57L4.41 3.84z" />
           </button>
         )}
-        {/* Grok 1.3.0 (decision 0011, oracle-library): Library's header gains a Search button at its
+        {/* Grok 1.3.0 (decision 0011, oracle-library): the empty Library's header has a Search button at its
             left, 36 round at 732,12 (the gear's place since 1.11.1; ours is 8 right of it). Unlike Close, the oracle draws its disc on a div (206: the raised
             ground, the hairline, the 90% glyph) and lays the button over it, clear, in white ink (209).
             Pressed, the field takes its place (760,13 194x34 in a 320 panel; ours starts at 776) and Close search sits at
@@ -258,51 +369,37 @@ export function Details({scene, name, between, onRename, onClose, covered, onGea
             <Icon d="M7 2.5a4.5 4.5 0 1 1 0 9a4.5 4.5 0 1 1 0-9M10.5 10.5l3 3" />
           </button>
         )}
-        {library && !searching && (
+        {library && !inPanel && !searching && !lost && (
           <div className="close lib-search">
             <Icon d="M7 2.5a4.5 4.5 0 1 1 0 9a4.5 4.5 0 1 1 0-9M10.5 10.5l3 3" />
             <button ref={searchButton} className="lib-search-hit" aria-label="Search" onClick={() => setSearching(true)} />
           </div>
         )}
-        {library && !searching && keepable.length > 0 && (
+        {/* Not while something is typed: it takes all of the kind shown, not what the search found. */}
+        {library && !query && keepable.length > 0 && (
           <button className="close lib-download" aria-label="Download all" aria-busy={getting !== null || undefined} aria-disabled={getting !== null || undefined} onClick={downloadAll}>
             <Icon d="M8 2.5v8M4.5 7l3.5 3.5L11.5 7M3 13.5h10" />
           </button>
         )}
-        {library && searching && (
+        {library && !inPanel && searching && !lost && (
           <>
-            <input
-              ref={field}
-              className="lib-search-field"
-              aria-label="Search"
-              placeholder="Search"
-              value={query}
-              onChange={(e) => setQuery(e.target.value)}
-              onKeyDown={(e) => {
-                if (e.key === 'ArrowDown' && !e.nativeEvent.isComposing && !e.altKey && !e.ctrlKey && !e.metaKey && !e.shiftKey) {
-                  const first = items()[0]
-                  if (first) {
-                    e.preventDefault()
-                    first.focus()
-                  }
-                  return
-                }
-                if (e.key !== 'Escape' || e.nativeEvent.isComposing) return // an input method's Escape drops its word only
-                e.preventDefault()
-                e.stopPropagation()
-                closeSearch()
-              }}
-            />
+            {searchField}
             <button className="lib-search-close" aria-label="Close search" onClick={closeSearch}>
               <Icon d="M5 5l6 6M11 5l-6 6" />
             </button>
           </>
         )}
+        {/* The system's own small label after about 2 s, as on 1.11.1 (film-close). It is on what lies inside, hidden from a
+            screen reader: a title on the button itself would be read after its name, "Close" twice. */}
         <button className="close" aria-label="Close" onClick={onClose}>
-          <Icon d="M2.7 2.7l10.6 10.6M13.3 2.7L2.7 13.3" />
+          <span className="close-mark" title="Close" aria-hidden="true">
+            <Icon d="M2.7 2.7l10.6 10.6M13.3 2.7L2.7 13.3" />
+          </span>
         </button>
       </header>
-      <div ref={body} className={library ? 'details-body lib' : 'details-body'} data-waits={waits ? '' : undefined}>
+      {/* Named by its bot for the router, so another bot's panel does not open where this one was scrolled (ownPlace.ts). By the page's own bot
+          (`page`): while a pick is held the panel shows the picked bot, and the router notes this page's places only when it goes. */}
+      <div ref={body} data-scroll-restoration-id={page ?? active ? `panel ${page ?? active}` : undefined} className={library ? 'details-body lib' : 'details-body'} data-waits={waits ? '' : undefined}>
         <div className="who">
           <button className="who-face" aria-label="Edit Bot avatar" data-editing={scene.overlay === 'edit-avatar' || undefined} {...avatar.on}>
             <Face size={52} shape={openBot?.shape} colour={openBot?.colour} main={openBot?.main} />
@@ -333,6 +430,17 @@ export function Details({scene, name, between, onRename, onClose, covered, onGea
         </div>
         {library ? (
           <div role="tabpanel" aria-busy={(waits && stored !== 'failed') || undefined} aria-labelledby={`${ids}-library`} className="tabpanel library">
+            {inPanel && (
+              <div className="library-find">
+                {searchField}
+                <Icon d="M7 2.5a4.5 4.5 0 1 1 0 9a4.5 4.5 0 1 1 0-9M10.5 10.5l3 3" />
+                {query && (
+                  <button className="lib-search-close" aria-label="Clear search" onClick={clearSearch}>
+                    <Icon d="M5 5l6 6M11 5l-6 6" />
+                  </button>
+                )}
+              </div>
+            )}
             {/* None while the Library is empty, so a gate scene keeps the captured empty state. */}
             {listed.length > 0 && <KindFilter kind={kind} onPick={setKind} />}
             {getting?.bot === active && (
@@ -361,40 +469,42 @@ export function Details({scene, name, between, onRename, onClose, covered, onGea
                   </div>
                 )
               return (
-                <ul ref={listRef} className="library-items" onKeyDown={listKey}>
-                  {shown.map((it) => {
-                    // A web link is a link: it opens its page in a new tab, and the list's arrows walk it as a row.
-                    if (it.href)
+                <div className="library-card">
+                  <ul ref={listRef} className="library-items" onKeyDown={listKey}>
+                    {shown.map((it) => {
+                      // A web link is a link: it opens its page in a new tab, and the list's arrows walk it as a row.
+                      if (it.href)
+                        return (
+                          <li key={it.key}>
+                            <a className="library-item" href={it.href} target="_blank" rel="noopener noreferrer" aria-label={openLabel(it)}>
+                              <span className="library-thumb" aria-hidden="true">
+                                <Icon d="M7 9a2.5 2.5 0 0 0 3.5 0l2.5-2.5a2.5 2.5 0 0 0-3.5-3.5l-1 1M9 7a2.5 2.5 0 0 0-3.5 0L3 9.5a2.5 2.5 0 0 0 3.5 3.5l1-1" />
+                              </span>
+                              <RowText it={it} />
+                            </a>
+                            <ShowIn name={it.name} bubble={it.bubble.key} />
+                          </li>
+                        )
+                      // A picture opens in the viewer at its place in its message; a file as its card opens it.
+                      const src = it.picture && picture?.(it.id ?? '')
+                      const href = !it.picture && it.id && picture ? opened(picture(it.id), it.sent) : null
+                      const press = it.picture
+                        ? src && view && picture ? (e: MouseEvent<HTMLButtonElement>) => view({ids: it.bubble.images!, names: it.bubble.imageNames ?? [], kinds: it.bubble.imageKinds, at: it.at, picture, from: e.currentTarget}) : undefined
+                        : href ? () => window.open(href, '_blank', 'noopener,noreferrer') : undefined
                       return (
                         <li key={it.key}>
-                          <a className="library-item" href={it.href} target="_blank" rel="noopener noreferrer" aria-label={openLabel(it)}>
+                          <button className="library-item" aria-label={openLabel(it)} disabled={!press} onClick={press}>
                             <span className="library-thumb" aria-hidden="true">
-                              <Icon d="M7 9a2.5 2.5 0 0 0 3.5 0l2.5-2.5a2.5 2.5 0 0 0-3.5-3.5l-1 1M9 7a2.5 2.5 0 0 0-3.5 0L3 9.5a2.5 2.5 0 0 0 3.5 3.5l1-1" />
+                              {src ? <img src={src} alt="" loading="lazy" /> : <Icon d="M4 2.5h5l3 3v8H4zM9 2.5v3h3" />}
                             </span>
                             <RowText it={it} />
-                          </a>
+                          </button>
                           <ShowIn name={it.name} bubble={it.bubble.key} />
                         </li>
                       )
-                    // A picture opens in the viewer at its place in its message; a file as its card opens it.
-                    const src = it.picture && picture?.(it.id ?? '')
-                    const href = !it.picture && it.id && picture ? opened(picture(it.id), it.sent) : null
-                    const press = it.picture
-                      ? src && view && picture ? (e: MouseEvent<HTMLButtonElement>) => view({ids: it.bubble.images!, names: it.bubble.imageNames ?? [], kinds: it.bubble.imageKinds, at: it.at, picture, from: e.currentTarget}) : undefined
-                      : href ? () => window.open(href, '_blank', 'noopener,noreferrer') : undefined
-                    return (
-                      <li key={it.key}>
-                        <button className="library-item" aria-label={openLabel(it)} disabled={!press} onClick={press}>
-                          <span className="library-thumb" aria-hidden="true">
-                            {src ? <img src={src} alt="" loading="lazy" /> : <Icon d="M4 2.5h5l3 3v8H4zM9 2.5v3h3" />}
-                          </span>
-                          <RowText it={it} />
-                        </button>
-                        <ShowIn name={it.name} bubble={it.bubble.key} />
-                      </li>
-                    )
-                  })}
-                </ul>
+                    })}
+                  </ul>
+                </div>
               )
             })()}
             <div className="library-end" />
@@ -631,7 +741,7 @@ const KINDS = [['all', 'All'], ['pictures', 'Pictures'], ['files', 'Files'], ['l
 type Kind = (typeof KINDS)[number][0]
 const kindOf = (it: LibraryItem): Kind => (it.href ? 'links' : it.picture ? 'pictures' : 'files')
 
-// Library's filter row (ours: no oracle capture holds a filled Library). One Tab stop, the chosen
+// Library's filter row (ours: 1.11.1 has one button for it, right of the tabs, film-libtab; what it opens was not recorded). One Tab stop, the chosen
 // button; Left and Right move to the next one round and choose it, Home and End the first and last,
 // as a radio group's keys do.
 function KindFilter({kind, onPick}: {kind: Kind; onPick: (k: Kind) => void}) {
@@ -672,6 +782,8 @@ function barWidth(box: HTMLElement, name: string): ResizeObserver {
 function BotName({name, readOnly, onRename}: {name: string; readOnly?: boolean; onRename?: (name: string) => void}) {
   const [draft, setDraft] = useState(name)
   const cancelled = useRef(false)
+  // The mouse or a finger put the focus here, not the keyboard: then the field draws no ring (details.css).
+  const [pressed, setPressed] = useState(false)
   // Saves what the field holds, not `draft`: the same native change event can update draft
   // after this closure was made, and the field is what the person sees.
   const save = (field: HTMLInputElement) => {
@@ -691,6 +803,8 @@ function BotName({name, readOnly, onRename}: {name: string; readOnly?: boolean; 
   return (
     <input
       className="who-name"
+      data-pressed={pressed ? '' : undefined}
+      onPointerDown={() => setPressed(true)}
       aria-label="Bot name"
       readOnly={readOnly}
       maxLength={200}
@@ -713,6 +827,8 @@ function BotName({name, readOnly, onRename}: {name: string; readOnly?: boolean; 
         }
       }}
       onBlur={(e) => {
+        // Another window in front takes the focus for a while; the field is still the one that has it here.
+        if (document.activeElement !== e.currentTarget) setPressed(false)
         if (cancelled.current) cancelled.current = false
         else save(e.currentTarget)
       }}

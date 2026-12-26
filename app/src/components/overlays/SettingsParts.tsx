@@ -3,6 +3,7 @@
 // size: a wrapped one fills its row (lines: 2), a one-line one has its measured width.
 import {createContext, useContext, useEffect, useRef, useState, type CSSProperties, type ReactNode} from 'react'
 import {Icon} from '../Composer'
+import {hush, openedByHand} from '../byHand'
 import {SETTINGS, fit} from './fit'
 import {filler} from '../../chat/turn'
 import {inView} from './Menus'
@@ -132,15 +133,21 @@ export function Select({label, value, options, onPick, onPress}: {label: string;
   const button = useRef<HTMLButtonElement>(null)
   const list = useRef<HTMLDivElement>(null)
   const live = !!options && !!onPick
+  const byHand = useRef(false)
+  // Safari gives a pressed button no focus: the open list loses it to the window at the press, and closed by that it would be opened
+  // again by the click of the same press. So the press on the row closes it by its click alone.
+  const pressed = useRef(false)
   useEffect(() => {
+    if (open) byHand.current = openedByHand()
     if (open) (list.current?.querySelector<HTMLElement>('[aria-selected=true]') ?? list.current?.querySelector<HTMLElement>('[role=option]'))?.focus()
   }, [open])
   const shut = () => {
     setOpen(false)
     button.current?.focus()
+    hush(byHand.current)
   }
   const select = (
-    <button ref={button} role="combobox" aria-expanded={open} aria-label={label} className="set-select" onClick={live ? () => setOpen(!open) : onPress}>
+    <button ref={button} role="combobox" aria-expanded={open} aria-label={label} className="set-select" onMouseDown={live ? () => { pressed.current = open } : undefined} onClick={live ? () => { pressed.current = false; setOpen(!open) } : onPress}>
       <span>
         <span style={fit(SETTINGS, value)}>{value}</span>
       </span>
@@ -152,7 +159,11 @@ export function Select({label, value, options, onPick, onPress}: {label: string;
   return (
     <span
       className="set-select-wrap"
-      onBlur={(e) => open && !e.currentTarget.contains(e.relatedTarget as Node | null) && setOpen(false)}
+      onBlur={(e) => {
+        const byRow = pressed.current
+        pressed.current = false
+        if (open && !byRow && !e.currentTarget.contains(e.relatedTarget as Node | null)) setOpen(false)
+      }}
       onKeyDown={(e) => {
         if (e.nativeEvent.isComposing) return
         if (open && e.key === 'Escape') {

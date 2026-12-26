@@ -19,7 +19,9 @@ for (const how of Object.keys(NOROOM)) for (const files of [[], [ONE]]) for (con
 });
 test('it is taken in any moment while its bot is being opened: it does not come back in the next tab', async () => {
   for (const how of Object.keys(NOROOM)) for (let n = 0; n < 40; n += 2) {
-    const { A, B, answer } = await onItsWay(how); await A.show('bo'); const p = A.show('ada'); for (let i = 0; i < n; i++) await new Promise((r) => setImmediate(r)); await answer('ok'); await p; await quiet(); await write(B, 'typed in B'); assert.equal(A.m.box.text, '', `${n}`); works(); await shut(A, B); await later('typed in B', []);
+    const { A, B, answer } = await onItsWay(how); await A.show('bo'); const p = A.show('ada'); for (let i = 0; i < n; i++) await new Promise((r) => setImmediate(r)); await answer('ok'); await p; await quiet(); await write(B, 'typed in B'); assert.equal(A.m.box.text, '', `${n}`); works(); const rows = () => Object.entries(W.disk).map(([k, v]) => `${k}: ${v.slice(0, 300)}`), before = rows(); await shut(A, B); const left = rows();
+    // Red once, on a rented machine, 26 December 2026: which moment, and what the browser had, is said.
+    try { await later('typed in B', []); } catch (e) { e.message = `${how}, moment ${n}: ${e.message}\n  before the tabs closed:\n  ${before.join('\n  ')}\n  after:\n  ${left.join('\n  ')}`; throw e; }
   }
 });
 

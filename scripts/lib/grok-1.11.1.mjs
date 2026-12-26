@@ -128,10 +128,11 @@ export const DIFFERENCES = [
     probes: [{ name: 'Gear', kind: 'control', side: 'panel', area: [722, 0, 58, 60], was: null, now: { box: [732, 12, 36, 36], fill: [31, 31, 31] }, states: CARDS }],
   },
   {
-    // Ours, not a recording: the Library was never open on 1.11.1, and the gear has the place 1.3.0 gave Search.
-    // Recorded one day? Then this entry takes what the picture shows.
+    // Ours, not a recording: an empty Library was never seen on 1.11.1, and the gear has the place 1.3.0 gave Search. One
+    // with things in it was (film-libtab's last frame, from the tabs down): its field stands under the tabs (Details.tsx).
+    // An empty one recorded one day? Then this entry takes what the picture shows.
     id: 'library-search', item: 'A3', built: true, picture: 'h-rest', date: DATE,
-    says: 'Search at the Library\'s top left, 12 in', shows: 'the gear in that place on Activity; the Library was not recorded, so Search beside the gear, 8 apart, is our choice',
+    says: 'Search at the Library\'s top left, 12 in', shows: 'the gear in that place on Activity; an empty Library was not recorded, so Search beside the gear, 8 apart, is our choice there',
     edits: [
       ['control:Search', [732, 12, 36, 36], [776, 12, 36, 36], { states: ['library'] }],
       ['box:aside:Conversation details › div#1', [732, 12, 36, 36], [776, 12, 36, 36], { states: ['library'] }],
@@ -291,6 +292,10 @@ export const SEEN = [
   ['Jump to newest lights up to 44', 'h-jump', HOVER],
   ['tooltips come after about 0.3 s', 'h-newbot, h-avatar', HOVER],
   ['a blue ring on what the keyboard has reached', 't-00 to t-18', HOVER],
+  ['the bot\'s name in the panel has that ring too, and its picture darkens under a lit pencil', 'films/tabs, Tab 3 and Tab 2', `${HOVER}: scripts/lib/keyboard-ring.mjs and avatar-pencil.mjs`],
+  ['a soft shade under a question\'s card and under a file\'s', 'h-rest, t-12', 'Gate A reads a card\'s shadow from the capture itself, which has none: scripts/lib/card-look.mjs and main-view.test.mjs hold ours, on a layer of its own'],
+  ['a bot with no look is 119, where 1.3.0 had 108', 'h-rest, h-oracle', 'art: Gate A scores its box, not its drawing; scripts/lib/card-look.mjs holds it'],
+  ['the face is cut away 2 round the unread dot, and the line under the main bot is 54 wide', 'h-rest', `${SMALL}: scripts/lib/card-look.mjs holds the dot, main-view.test.mjs both`],
   ['the focused message box has a brighter edge', 'h-prompt', HOVER],
   ['the icons of New Bot, Connect apps and Create a routine are 1 to 4 px larger (ours are drawn as large), the first two half a pixel left of their button\'s middle', 'h-rest', `${SMALL}: scripts/lib/frame-1111.mjs holds them`],
   ['the + in the message box is 13.4 across with a line of 2, the microphone 10 x 13 with a filled head, the pencil 12.5 (ours are as large, in drawings of our own)', 'h-rest, h-avatar', `${SMALL}: scripts/lib/frame-1111.mjs holds them`],
@@ -300,7 +305,7 @@ export const SEEN = [
   ['the picked shape has a 1 px ring along its outline, 3 out, rgb 78 on 31, as the picked dot has; ours is stronger on purpose (parity F12, N5)', 'film-newbot, film-avatar', 'Gate A scores the 44 square it is cut from, by its place and that it paints, not its look; shape-grid.mjs and contrast.test.mjs hold it'],
   ['faces have eyes, and the open bot\'s picture is a slanted square', 'h-rest', 'art: Gate A scores its box, not its drawing'],
   ['the Voice picker has a line under Speed and over Language, and stops on the slider', 'h-voicerow-open', `${SMALL}: scripts/lib/voice-window.mjs holds them`],
-  ['whether the gear shares the Library tab\'s top row, where 1.3.0 has Search in the gear\'s very place', 'h-libtab', 'not recorded: the Library tab was pointed at, not opened; ours keeps both (library-search above)'],
+  ['whether the gear shares the Library tab\'s top row, where 1.3.0 has Search in the gear\'s very place', 'h-libtab', 'not recorded: the one picture of an open Library, with things in it, starts at the tabs and has its search field under them; ours keeps the gear, and an empty Library both (library-search above)'],
   ['the page behind the gear, on General', 'botpage', 'no 1.3.0 state to start from: scripts/lib/bot-page.mjs judges its places and what it does'],
   ['that page\'s Knowledge tab, what its Share shares, and how it opens and closes', 'botpage', 'not recorded: ours says so or does it at once'],
   ['that page\'s description field, open: how it looks and saves', 'botpage', 'not recorded: only the empty line was seen, so ours goes as the Bot name does'],

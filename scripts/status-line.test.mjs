@@ -83,7 +83,7 @@ test('the transcript\'s status says statusLine, timed from when the conversation
 
 // The transcript as it is drawn (Transcript.tsx), alone: what is said out of sight, and Jump to latest's dot.
 async function drawn(t) {
-  const p = await pages(t, {firstUnseen: () => null, seenSeq: () => null, seenAt: () => null, useLocalDay: () => 'today', keptAt: () => null, keyOf: (b) => b.key, topOf: () => null, laterRow: () => null});
+  const p = await pages(t, {firstUnseen: () => null, seenSeq: () => null, seenAt: () => null, useLocalDay: () => 'today', keptAt: () => null, namesOf: (all) => new Map(all.map((b) => [b.key, b.key])), topOf: () => null, laterRow: () => null});
   const page = await p.mount('components/Transcript.tsx');
   const el = { scrollTop: 500, scrollHeight: 1000, clientHeight: 500, dataset: {}, querySelector: () => null, querySelectorAll: () => [], getBoundingClientRect: () => ({ top: 0, bottom: 500 }), contains: () => false, closest: () => null, addEventListener() {}, removeEventListener() {} };
   let v;

@@ -15,9 +15,10 @@ export type List = {kind: 'ul' | 'ol'; start: number; items: {text: string; list
 const ITEM = {ul: /^\s*[-*+][ \t](.*)$/, ol: /^\s*(\d+)[.)][ \t](.*)$/}
 const TASK = /^\[([ xX])\][ \t]+(.*)$/
 // A table: "| a | b |" lines, the first with a "|---|---|" line under it; without that line they stay text.
-// A rule cell ":---:" centres its column and "---:" puts it right; "---" and ":---" leave it left.
-export type Align = 'center' | 'right' | undefined
-const align = (cell: string): Align => (/-:$/.test(cell) ? (cell.startsWith(':') ? 'center' : 'right') : undefined)
+// A rule cell ":---" puts its column left, ":---:" centres it and "---:" puts it right, whatever its words are in. A plain
+// "---" sets no side: each cell then stands on the side its own words begin, the left in English and the right in Arabic.
+export type Align = 'left' | 'center' | 'right' | undefined
+const align = (cell: string): Align => (cell.endsWith(':') ? (cell.startsWith(':') ? 'center' : 'right') : cell.startsWith(':') ? 'left' : undefined)
 const ROW = /^\s*\|.*\|\s*$/
 const RULE = /^\s*\|(\s*:?-+:?\s*\|)+\s*$/
 // A "# " to "###### " line is a heading (seven marks stay text). Spaces or tabs follow the marks (CommonMark),
@@ -65,7 +66,21 @@ const blank = (line: string | undefined) => line !== undefined && /^[ \t]*$/.tes
 // Paragraphs part at a blank line; a run of "- " or "1. " lines is a list; a code fence keeps its lines.
 // A \r\n (or lone \r) line end is a line end as \n is: split on \n alone, a Windows-ended reply kept a \r
 // on every line, so no line was blank and no list item or quote matched, and the whole reply drew as one paragraph.
+// Kept by its words, the newest KEPT of them: a press on another bot draws that conversation twice (the page being left, then
+// its own), and each drawing read every reply again. In the browser only: a server holds nobody's words. What is given back is
+// shared, so it is only read.
+const KEPT = 1000
+const known = new Map<string, Block[]>()
 export function blocks(text: string): Block[] {
+  if (typeof window === 'undefined') return blocksIn(text)
+  const had = known.get(text)
+  if (had) return had
+  const its = blocksIn(text)
+  if (known.size >= KEPT) known.delete(known.keys().next().value!)
+  known.set(text, its)
+  return its
+}
+function blocksIn(text: string): Block[] {
   const out: Block[] = []
   const lines = text.replace(/\r\n?/g, '\n').split('\n')
   let para: {kind: 'p'; text: string} | null = null

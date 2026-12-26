@@ -84,7 +84,7 @@ const list = (l: List): string => {
   const items = l.items.map((t) => `<li>${t.done === undefined ? '' : t.done ? '\u2611 ' : '\u2610 '}${inline(t.text)}${t.lists.map((c) => (c.kind === 'pre' ? `<pre><code>${esc(c.text)}</code></pre>` : list(c))).join('')}</li>`).join('')
   return l.kind === 'ul' ? `<ul>${items}</ul>` : `<ol start="${l.start}">${items}</ol>`
 }
-// A centred or right column keeps its side in the pasted table.
+// A column the reply sets to a side, or centres, keeps that in the pasted table.
 const at = (a: string | undefined) => (a ? ` align="${a}"` : '')
 const block = (b: Block): string =>
   b.kind === 'p'

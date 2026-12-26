@@ -295,11 +295,18 @@ export function enter(botId: string, held: Held, since: number, apart = false, l
   tell()
   return out
 }
+let noRow: (o: Out) => void = () => {}
+/** `f`: told each time the browser has no room for what a message on its way has learned (draft-kept.ts). */
+export const whenNoRow = (f: typeof noRow) => void (noRow = f)
+let gotRow: (o: Out) => void = () => {}
+/** `f`: told as a message on its way that had no room for a row of its own has got one (draft-kept.ts). */
+export const whenRow = (f: typeof gotRow) => void (gotRow = f)
 /** Keeps what the send has learned of the try on its way: its key, its files' ids, how it went. */
 export const save = (o: Out) => {
-  const mine = here.get(o.id)
+  const mine = here.get(o.id), had = mine?.words
   if (mine?.now) learn(o, mine.now)
-  if (mine) mine.words = write(o)
+  if (mine && !(mine.words = write(o))) noRow(o)
+  else if (mine && !had) gotRow(o)
 }
 function learn(o: Out, t: Try) {
   if (o.parts) Object.assign(t, {parts: o.parts, files: o.parts.refs.length ? true : undefined})

@@ -1,6 +1,6 @@
-// The gear at the panel's top left and the clock beside Create a routine, against Grok Bot 1.11.1: read from a picture of the
+// The gear at the panel's top left, the clock beside Create a routine and the paperclip before Attach files, against Grok Bot 1.11.1: read from pictures of the
 // real app at 1x, dark, 22 December 2026, about ±0.2 of a pixel by how much of each edge pixel is inked. No browser: the
-// drawings are read from Details.tsx, 16 by 16, with the icons' line of 1.3 (base.css .icon) round them.
+// drawings are read from Details.tsx, 16 by 16, with the icons' line of 1.3 (base.css .icon) round them; the clip's from menu-icons.tsx.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { read } from './lib/data.mjs';
@@ -34,4 +34,20 @@ test('the clock\'s hands stand at nine: one straight up, one straight to the lef
   near(2 * Number(r) + line, 15.1, 0.2, 'the disc, across');
   near(8 - Number(up) + line / 2, 4, 0.2, 'the hand up');
   near(8 - Number(left) + line / 2, 4, 0.2, 'the hand to the left');
+});
+
+test('the paperclip before Attach files stands straight up, as large as the real one', () => {
+  const [, box, d] = /export const attachIcon = \(\s*<svg className="icon clip" viewBox="([^"]+)"[^>]*>\s*<path d="([^"]+)"/.exec(read('app/src/components/menu-icons.tsx')) ?? assert.fail('no drawing for the paperclip');
+  assert.match(read('app/src/components/overlays/Menus.tsx'), /icon=\{attachIcon\}\s*label="Attach files"/, 'the + menu draws it');
+  // Only lines straight up or down and half rounds between them, so it leans neither way.
+  const [, x, start, down, outer, across, top, bend, back] = /^M([\d.]+) ([\d.]+)v([\d.]+)a([\d.]+) \4 0 0 0 ([\d.]+) 0V([\d.]+)a([\d.]+) \7 0 0 0-([\d.]+) 0v[\d.]+a[\d.]+ [\d.]+ 0 0 0 [\d.]+ 0V[\d.]+$/.exec(d)?.map(Number) ?? assert.fail(`the clip leans: ${d}`);
+  const overlays = read('app/src/styles/overlays.css');
+  const [, thin] = /\.composer-menu \.clip \{ overflow: visible; stroke-width: ([\d.]+); \}/.exec(overlays) ?? assert.fail('no line for the clip');
+  assert.deepEqual([across, back], [2 * outer, 2 * bend], 'half rounds');
+  near(across + Number(thin), 9.8, 0.2, 'side to side');
+  near(start + down + outer - (top - bend) + Number(thin), 13.15, 0.2, 'top to bottom');
+  // One to one: 12 of the drawing in the 12 its box is wide, the box 3 in from the row's square of 18.
+  const wide = /\.composer-menu \.menu-icon \.icon \{ width: ([\d.]+)px; height: \1px; \}/.exec(overlays)?.[1];
+  assert.equal(box, `3 3 ${wide} ${wide}`);
+  near(x - Number(thin) / 2, 4.1, 0.2, 'its left, in the square');
 });

@@ -155,6 +155,13 @@ test('5: a scale while Close is held down is a change, by its box and by its pic
   assert.equal(await said('press Close', { box, elements: () => [button('Close', box)] }), 'nothing changes'); // control
 });
 
+test('5: New Bot\'s hint stays while the button is held down: one that goes is a change, with the same picture', async () => {
+  const box = [30, 624, 28, 28], hint = { i: 1, tag: 'div', role: 'tooltip', text: 'New Bot', box: [16, 592, 56, 24], style: { color: 'rgb(245, 245, 245)', 'background-color': 'rgb(31, 31, 31)' } };
+  const press = (kept) => said('press New Bot', { box, hintAt: 300, elements: (over, held, shown) => [button('New Bot', box), ...(shown && (kept || !held) ? [hint] : [])] });
+  assert.deepEqual((await press(false)).hint, ['New Bot', null]);
+  assert.equal(await press(true), 'nothing changes'); // control
+});
+
 test('6: a message\'s actions that are always on screen are a difference, right place or not', async () => {
   const box = [380, 78, 328, 36], right = { at: [544, 96], centres: [-44, -18], below: [0, 0], sizes: [24, 24, 24, 24], places: [[336, 96], [362, 96]] };
   const actions = (away) => ({ box, elements: () => [], picture: (over) => () => (over ? [18, 18, 18] : [27, 27, 27]), answers: { centres: (over) => (over || away ? { ...right, any: 2 } : { at: right.at, any: 0, centres: [], below: [], sizes: [], places: [] }), 'b.x + b.width / 2, b.y + b.height / 2]': () => right.at } });

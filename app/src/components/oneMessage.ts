@@ -181,7 +181,7 @@ export function oneMessage(box: HTMLElement): () => void {
     if (inside()) missed = true
     else chosen = null
   }
-  const watch = new MutationObserver((records) => {
+  const heard = (records: MutationRecord[]) => {
     for (const r of records) {
       if (r.type === 'childList') r.addedNodes.forEach((n) => n instanceof Element && parkIn(n))
       // React gives a wide table or code block its tabindex, or takes it back, whenever it is measured.
@@ -193,8 +193,13 @@ export function oneMessage(box: HTMLElement): () => void {
     news()
     sync()
     watch.takeRecords() // its own writes
-  })
+  }
+  const watch = new MutationObserver(heard)
+  // Rows can have come in this same turn (Alt with an arrow and Show in conversation build those not built yet, then go to one): they
+  // are looked at first, or the news of them would go with its own writes and leave their controls in Tab's way.
   const write = (f: () => void) => {
+    const came = watch.takeRecords()
+    if (came.length) heard(came)
     f()
     watch.takeRecords()
   }

@@ -72,9 +72,15 @@ it('a second tab fills it: what the first has kept is kept, and what it writes f
   assert.equal(a.box.line, null); assert.equal(b.box.line, null);
   await a.type(`see you. ${BIG}`); assert.equal(a.box.line, LINE); assert.equal(b.box.line, null);
 });
-it('a second tab writes over the only place that has the words: the first says so with no letter more', async () => {
+it('a second tab that has a row of its own does not write over the only place that has the words: nothing is said in either', async () => {
   const a = await person(), b = await person();
   W.quota = (k, _, t) => k.startsWith('barkbot.own.') && t === a.t; // no room for its own row, but for the draft all tabs share
+  await a.type(LONG); await b.type('something else'); await sleep(5); await a.rest();
+  assert.equal(W.disk['barkbot.draft.ada'], LONG); assert.equal(a.box.line, null); assert.equal(b.box.line, null);
+});
+it('a second tab, with no row either, writes over the only place that has the words: the first says so with no letter more', async () => {
+  const a = await person(), b = await person();
+  W.quota = (k) => k.startsWith('barkbot.own.');
   await a.type(LONG); assert.equal(a.box.line, null, 'kept in the one place');
   await b.type('something else'); await sleep(5); await a.rest();
   assert.equal(a.box.text, LONG); assert.equal(a.box.line, LINE); assert.equal(b.box.line, null);

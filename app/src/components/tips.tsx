@@ -33,8 +33,10 @@ const inSight = (el: Element) => {
 // a control the keyboard is on and is taken (Shell's Escape skips a taken one), so the panel stays open and the
 // focus stays put. Under the pointer the box waits `after` ms (1.11.1: a tooltip comes about 0.3 s after the
 // pointer lands), and never comes if the pointer has left by then; the keyboard's focus waits for
-// nothing. A bot's preview passes 0: its wait is not recorded.
-// A press takes the box away, or the one still waiting; so do a window that loses the focus or changes its size and a
+// nothing. A bot's preview passes 0: its wait is not recorded. Focus given back after something the mouse opened
+// ([data-no-ring], byHand.ts) brings nothing; the next enter does, or the keyboard as it moves the focus there.
+// A press takes the box away, or the one still waiting (with `held`, the one that shows goes first as the button is let go:
+// 1.11.1, film-newbot, New Bot's name stands while the button is down and is gone with the dialog there); so do a window that loses the focus or changes its size and a
 // control that goes out of sight (inSight). Only an enter starts one, so the pointer has to leave and come again.
 // Never two at once: the control reached last, by pointer or keyboard, cancels one that waits, and as its own box shows
 // it takes away the one before it, which does not come back by itself. So passing over a button whose hint never comes
@@ -53,7 +55,8 @@ const still = (e: {clientX: number; clientY: number}) => Object.values(last).som
 let showing: (() => void) | null = null
 let waiting: (() => void) | null = null
 let finger = false // what a person used last was a finger, not a mouse, a pen or a key
-const checks = new Set<() => void>() // each control's own, run when anything turns inert and as the phone's list opens or shuts
+const quiet = (el: Element | null) => !!el?.matches('[data-no-ring]')
+const checks = new Set<() => void>() // each control's own, run when anything turns inert or quiet and as the phone's list opens or shuts
 if (typeof document !== 'undefined') {
   const note = (e: PointerEvent) => {
     last[e.pointerType] = {x: e.clientX, y: e.clientY}
@@ -61,14 +64,15 @@ if (typeof document !== 'undefined') {
   }
   document.addEventListener('keydown', () => void (finger = false), {capture: true, passive: true})
   for (const type of ['pointermove', 'pointerdown'] as const) document.addEventListener(type, note, {capture: true, passive: true})
-  new MutationObserver(() => checks.forEach((check) => check())).observe(document, {attributeFilter: ['inert', 'data-rail-open'], subtree: true})
+  new MutationObserver(() => checks.forEach((check) => check())).observe(document, {attributeFilter: ['inert', 'data-rail-open', 'data-no-ring'], subtree: true})
 }
 
 // `touch` false: a focus that a finger's press leaves, or gives back as what it opened closes, brings nothing. A browser may
 // call that one visible too (a script's focus, with none or a visible one before it), and no pointer is there to leave and take the box away.
-export function useHover({focus = false, after = TIP_AFTER, touch = true}: {focus?: boolean; after?: number; touch?: boolean} = {}) {
+export function useHover({focus = false, after = TIP_AFTER, touch = true, held = false}: {focus?: boolean; after?: number; touch?: boolean; held?: boolean} = {}) {
   const [box, setBox] = useState<Box | null>(null)
   const keyed = useRef(false) // the keyboard's focus is on the control, whatever brought its box up
+  const alone = useRef(false) // and the focus alone brought it: the pointer had none up or waiting there
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined)
   const of = useRef<Element | null>(null) // the control a box shows or waits for
   // One function for the control's whole life, so `showing` and `waiting` can tell whose box it is.
@@ -90,7 +94,14 @@ export function useHover({focus = false, after = TIP_AFTER, touch = true}: {focu
     setBox(el.getBoundingClientRect())
   }
   useEffect(() => {
-    const check = () => of.current && !inSight(of.current) && hide()
+    const check = () => {
+      // The focus comes first and is made quiet right after (byHand.ts hush), before anything is drawn.
+      if (keyed.current && quiet(document.activeElement)) {
+        keyed.current = false
+        if (alone.current) hide()
+      }
+      if (of.current && !inSight(of.current)) hide()
+    }
     checks.add(check)
     window.addEventListener('blur', hide)
     window.addEventListener('resize', hide)
@@ -149,11 +160,16 @@ export function useHover({focus = false, after = TIP_AFTER, touch = true}: {focu
     onPointerLeave: (e: ReactPointerEvent) => {
       if (!keyed.current || !still(e)) hide()
     },
-    onPointerDown: hide,
+    // Only a plain press waits for its end: a finger's, or one that opens a menu of the browser's own, may never tell of it.
+    onPointerDown: (e: ReactPointerEvent) => {
+      if (!held || !up || e.pointerType === 'touch' || e.button !== 0 || e.ctrlKey) hide()
+    },
+    ...(held && {onPointerUp: hide, onPointerCancel: hide}),
     ...(focus && {
       onFocus: (e: {currentTarget: Element}) => {
-        keyed.current = (touch || !finger) && e.currentTarget.matches(':focus-visible')
+        keyed.current = (touch || !finger) && e.currentTarget.matches(':focus-visible') && !quiet(e.currentTarget) // quiet already: the window is used again
         if (!keyed.current) return
+        alone.current = !of.current
         // A bot's card waits for the list, which scrolls to the bot right after this event, so it comes once and in place.
         // A tooltip comes with the focus itself, unless its control is out of sight: then it is looked at again once the
         // browser has scrolled to it, or has not.

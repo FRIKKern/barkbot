@@ -15,6 +15,8 @@ export async function activityTurns({ check, precondition, ev, open, base, until
         time: r.querySelector('.turn-time')?.textContent ?? '',
         words: r.querySelector('.turn-words')?.textContent ?? '',
       })) : [],
+      // Where the card's title and its rows' words begin.
+      begin: card ? [...card.querySelectorAll('.section-title > span, .turn-time')].map((e) => { const r = document.createRange(); r.selectNodeContents(e); return Math.round(r.getBoundingClientRect().left * 100) / 100; }) : [],
     };
   });
   stub.rows = [
@@ -31,6 +33,7 @@ export async function activityTurns({ check, precondition, ev, open, base, until
   const [last, first] = seen.rows;
   check('stored rows asked 09:00:00 and replied 09:01:12 show a Turns row reading replied in 1m 12s, with the words asked', seen.rows.length === 2 && !!first?.time.endsWith('replied in 1m 12s') && first.words === 'what changed in the app?', seen);
   check('control: a question with no reply after it reads no reply yet, and is the newest row', !!last?.time.endsWith('no reply yet') && last.words === 'and the tests?', seen);
+  check('its rows begin where its title does', seen.begin.length === 3 && seen.begin.every((x) => Math.abs(x - seen.begin[0]) <= 1), seen);
   check('the Turns card sits under Open work', seen.titles.includes('Open work') && seen.titles.indexOf('Turns') === seen.titles.indexOf('Open work') + 1, seen);
   stub.rows = [];
 }

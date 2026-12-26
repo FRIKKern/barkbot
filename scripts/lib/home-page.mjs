@@ -9,7 +9,8 @@ import {REACT} from './conversation-hook.mjs';
 const app = new URL('../../app/', import.meta.url);
 const vite = createRequire(new URL('package.json', app)).resolve('vite');
 const PAGES = {'routes/index.tsx': 'Home', 'components/Composer.tsx': 'Composer', 'components/Transcript.tsx': 'Transcript', 'components/Cards.tsx': 'QuestionCard', 'components/Attachments.tsx': 'Attachments'};
-const REAL = /\/chat\/(outbox|sent-notes|waiting-kept|composer-refusal|cut|notOwn|bot-busy|status-line|scroll-end)(\.ts)?$/;
+// rowsFirst.ts too: it says which rows are drawn, and its null is "all of them". A stand-in's undefined was taken for "some are left".
+const REAL = /\/chat\/(outbox|sent-notes|waiting-kept|composer-refusal|cut|notOwn|bot-busy|status-line|scroll-end)(\.ts)?$|\/rowsFirst(\.ts)?$/;
 let turns = 0;
 const asData = (js) => 'data:text/javascript,' + encodeURIComponent(js);
 

@@ -9,7 +9,7 @@ import { tmpdir } from 'node:os';
 import { join, relative } from 'node:path';
 import { test } from 'node:test';
 import { path } from './lib/data.mjs';
-import { CHROME_ARGS, LAUNCH_MS, chromeArgs, chromeReady, dropChrome, runChrome, startChrome } from './lib/chrome-launch.mjs';
+import { CHROME_ARGS, LAUNCH_MS, LINUX_ARGS, chromeArgs, chromeReady, dropChrome, runChrome, startChrome } from './lib/chrome-launch.mjs';
 
 function temp(t) {
   const dir = mkdtempSync(join(tmpdir(), 'barkbot-chrome-launch-'));
@@ -33,6 +33,13 @@ test('every start has --use-mock-keychain and a profile of its own, and the laun
   const args = chromeArgs({ port: 9, profile: '/tmp/p' }, 'about:blank');
   assert.ok(args.includes('--use-mock-keychain') && args.includes('--user-data-dir=/tmp/p') && args.includes('--remote-debugging-port=9'));
   assert.throws(() => chromeArgs({ port: 9 }), /--user-data-dir of its own/);
+});
+
+test('on Linux, where a rented machine has no mouse, Chrome is told that it has one; elsewhere nothing is added', () => {
+  const args = chromeArgs({ profile: '/tmp/p' }), told = (a) => LINUX_ARGS.every((x) => a.includes(x));
+  assert.match(LINUX_ARGS[0], /^--blink-settings=(?=.*primaryHoverType=2)(?=.*availableHoverTypes=2)(?=.*primaryPointerType=4)(?=.*availablePointerTypes=4)/);
+  assert.equal(told(args), process.platform === 'linux');
+  if (process.platform !== 'linux') assert.ok(!args.some((a) => /blink-settings|lcd-text/.test(a)));
 });
 
 // A file that quotes one of these flags builds Chrome arguments of its own. Only chrome-launch.mjs may. The mark

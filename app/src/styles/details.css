@@ -25,14 +25,18 @@
 .details-head { height: 60px; flex: none; position: relative; }
 .close { position: absolute; top: 12px; right: 12px; width: 36px; height: 36px; border-radius: 9999px; display: grid; place-items: center; background: var(--bg-raised); box-shadow: inset 0 0 0 1px var(--wash-06); color: var(--ink-90); font-size: 13px; }
 .close:hover { background-image: linear-gradient(var(--wash-06), var(--wash-06)); } /* oracle-hover-close: as Share */
+.close-mark { place-self: stretch; display: grid; place-items: center; } /* all of the button, so its label comes wherever the pointer rests */
+/* The empty Library's Search button; one with things in it has its field under the tabs (library.css .library-find). */
 .lib-search { right: auto; left: 12px; } /* oracle-library 1.3.0: 732,12, the disc (div 206) */
 .lib-search-hit { position: absolute; inset: 0; border-radius: 9999px; color: #fff; } /* the button over it, clear (209) */
 /* The open search (Grok 1.3.0, task-5ead377f77510a2d, a 320 panel at 720): the field 760,13 194x34,
    40 in and 86 short of the panel's right; Close search 954,18 24x24, 62 short of it. Its look
    (fill, border, type) is not captured: the field is drawn bare, in the panel's 14/20 type. */
-.lib-search-field { position: absolute; top: 13px; left: 40px; right: 86px; height: 34px; padding: 0; border: 0; background: none; outline: none; color: var(--ink-90); font: inherit; font-size: 14px; line-height: 20px; letter-spacing: 0.14px; }
+.details-head > .lib-search-field { position: absolute; top: 13px; right: 86px; } /* its left: library.css */
+.details-head > .lib-search-close { position: absolute; top: 18px; right: 62px; }
+.lib-search-field { height: 34px; padding: 0; border: 0; background: none; outline: none; color: var(--ink-90); font: inherit; font-size: 14px; line-height: 20px; letter-spacing: 0.14px; }
 .lib-search-field::placeholder { color: var(--ink-54); }
-.lib-search-close { position: absolute; top: 18px; right: 62px; width: 24px; height: 24px; border-radius: 9999px; display: grid; place-items: center; color: var(--ink-64); }
+.lib-search-close { width: 24px; height: 24px; border-radius: 9999px; display: grid; place-items: center; color: var(--ink-64); }
 /* All under the head scrolls in one box, the tabs sticky in it, as the oracle's (1.3.0: oracle-new-bot-dialog div 720,60
    320 x 700, y; its tabs' div sticky). A bar only where it does not fit, thin; the oracle's bar was not recorded. What the
    keyboard reaches stops clear of the tabs and their fade. */
@@ -43,6 +47,9 @@
 .who { flex: none; padding: 8px max(0px, 16px - var(--bar)) 12px max(16px, var(--bar)); display: flex; flex-direction: column; align-items: center; gap: 16px; }
 .who-face { width: 64px; height: 64px; display: grid; place-items: center; color: #fff; }
 .who-name { max-width: 100%; text-overflow: ellipsis; transition: border-color 0.12s, background-color 0.12s; field-sizing: content; min-width: 2ch; text-align: center; height: 29px; padding: 2px 10px; border: 0.5px solid transparent; border-radius: 8px; font-size: 17px; font-weight: 500; line-height: 24px; letter-spacing: 0.17px; outline: none; }
+/* Reached by the keyboard the name has the ring every control has (1.11.1, films/tabs, Tab 3); it had nothing to show it. After a press of
+   the mouse there is the text cursor, as before: a field counts as `focus-visible` then too, so Details.tsx says which it was. */
+.who-name:focus-visible:not([data-pressed]) { outline: 2px solid var(--focus); outline-offset: 1px; box-shadow: 0 0 0 4px var(--ground); }
 /* The tabs stand at 194 on 1.11.1 at 1x, 193 on 1.3.0 at 2x (oracle-turn-1040): half way draws both. */
 .tabs-row { --ground: var(--bg); flex: none; height: 40px; padding: 4.5px 0 0 var(--bar); display: flex; justify-content: center; background: var(--bg); }
 /* A 12 pt fade from the panel's ground hangs under the tabs (span 182 / 216, 720,229,320,12). */
@@ -51,7 +58,7 @@
 .tabs { display: flex; gap: 2px; height: 26px; }
 .tab { height: 26px; padding: 0 8px; border-radius: 9999px; font-size: 13px; line-height: 18px; letter-spacing: 0.195px; color: var(--ink-66); }
 /* 1 more under these words: the panel's tabs stand on a half, and the real one's words are drawn on the row above
-   (1.11.1, 1x). The bot's own page has whole numbers, and its words stand right (films/botpage.png). */
+   (1.11.1, 1x). The bot's own page has whole numbers, so it needs 2 (bot-page.css). */
 .tabs-row .tab { padding-bottom: 1px; }
 .tab[aria-selected='true'] { background: var(--wash-04); color: var(--ink); }
 /* Library's count after its name ("Library 7"), and a 6 pt dot at its top right for new items. */
@@ -79,12 +86,15 @@ a.row { color: inherit; text-decoration: none; }
 .row-note { margin: 0; padding: 0 12px 6px 36px; font-size: 12px; line-height: 16px; color: var(--ink-54); }
 .row-note.pick-note { padding-left: 8px; }
 /* Turns (Activity; our own look, rows as the cards' are): a row of up to three lines, each clipped. */
-.row.turn { height: auto; padding: 7px 12px; }
+/* Rows that begin with words and not with an icon begin where Voice, Bot's computer and the titles do: 8 in, not a row's 12. */
+.row.turn { height: auto; padding: 7px 8px; }
+.turns-more { padding-inline: 8px; }
 .row.turn .row-label > * { display: block; overflow: hidden; text-overflow: ellipsis; }
 .turn-words, .turn-tools { color: var(--ink-66); }
 /* More, the line over our own cards (Details.tsx More; the real app has neither). Its quiet words stand at the row's right,
    and under More where the panel is too narrow for both (208 at 720): never cut. */
-.more-row { height: auto; min-height: 36px; padding-block: 8px; }
+/* More begins where Voice does, and its arrow stands right under Voice's: 8 and 5 in (it was 12 on both sides). */
+.more-row { height: auto; min-height: 36px; padding: 8px 5px 8px 8px; }
 .more-row > .row-label { display: flex; flex-wrap: wrap; justify-content: space-between; column-gap: 10px; }
 .more-quiet { color: var(--ink-66); }
 .more-row[aria-expanded='true'] .icon { transform: rotate(180deg); }
@@ -106,13 +116,14 @@ a.row { color: inherit; text-decoration: none; }
 .computer-state { min-height: 16px; font-size: 12px; line-height: 16px; letter-spacing: 0.12px; color: var(--ink-54); }
 /* The picture's ground is the bot's colour, lit from the top left (the two rounds of 1.3.0's capture, their strengths
    and the even tint under them read from 1.11.1's picture: 87 at the top left, 54 at the left foot, 59 at the right). In
-   light, where nothing is recorded, the tint is weaker: the bot must stand out from it. */
+   light, where nothing is recorded, the tint is weaker: the bot must stand out from it. A bot with no colour tints it with 108,
+   which those three were met with; its own grey is 119. */
 /* What rises out of it is cut at its edge, as the real one's z's are. */
-.thumb { overflow: hidden; --tint: var(--bot, var(--face)); --even: 20%; width: 64px; height: 40px; border-radius: 8px; display: grid; place-items: center;
+.thumb { overflow: hidden; --tint: var(--bot, rgb(108 108 108)); --even: 20%; width: 64px; height: 40px; border-radius: 8px; display: grid; place-items: center;
   background: radial-gradient(115% 90% at 15% 8%, color-mix(in srgb, color-mix(in oklab, var(--tint) 51%, white) 30%, transparent), transparent 68%),
     radial-gradient(95% 75% at 90% 82%, color-mix(in srgb, var(--tint) 14%, transparent), transparent 55%),
     linear-gradient(color-mix(in srgb, var(--tint) var(--even), transparent) 0 0) var(--wash-04); }
-:root[data-theme='light'] .thumb { --even: 8%; }
+:root[data-theme='light'] .thumb { --tint: var(--bot, var(--face)); --even: 8%; }
 /* Asleep (F4): the oracle's face sits in a 24 box centred in the tile and breathes; three z's (11 pt,
    600, ink 54%, drawn by ::before as the capture shows no text of theirs) start 20, 24 and 28 in from
    that box's left and 7 above its top, each rising 12 and growing from 0.6 as it fades in and out.
@@ -166,11 +177,19 @@ a.row { color: inherit; text-decoration: none; }
 .library-empty > div { padding: 16px 0; }
 .library-empty p { margin: 0; font-size: 14px; line-height: 20px; letter-spacing: 0.14px; color: var(--ink-54); }
 :root[data-theme='light'] .library-empty p { color: var(--ink-64); }
-/* Library's items (no oracle capture holds one: the look is our own, rows as Activity's are). */
-.library-items { list-style: none; margin: 0 calc(-1 * min(16px, var(--own-bar, 0px))) 0 0; padding: 0; overflow-y: auto; scrollbar-width: thin; } /* its bar stands in the panel's edge, beside the rows */
+/* Library's items lie in one card like Activity's, the names 13/18 (1.11.1, film-libtab's last frame: the card 288 wide, 16 in; a
+   name of 15 letters 91 wide). Its rows are 36 there, with a small sheet for a mark and no time; ours are higher, with the picture
+   and the time. The edge, 44 on 31, is a shadow, as wide as the cards' border is drawn: 1, and 0.5 where the screen has two to a point.
+   The card is as wide as the search field over it, always. The list in it is what scrolls: a scroll bar that is always shown
+   (`--own-bar`, Details.tsx barWidth) makes the list alone wider, so the bar stands beside the card, in the panel's edge, and no row moves. */
+.library-card { --ground: var(--bg-raised); --line: 1px; display: flex; flex-direction: column; min-height: 0; border-radius: 12px; background: var(--bg-raised); box-shadow: inset 0 0 0 var(--line) var(--wash-06); }
+@media (min-resolution: 2dppx) { .library-card { --line: 0.5px; } }
+.library-items { list-style: none; margin: 0 calc(-1 * min(16px, var(--own-bar, 0px))) 0 0; padding: calc(4px + var(--line)); border-radius: 12px; overflow-y: auto; scrollbar-width: thin; }
+/* Forced colours drop the ground and the shadow: the card keeps an edge, as the search field does (library.css). */
+@media (forced-colors: active) { .library-card { outline: 1px solid CanvasText; outline-offset: -1px; } }
 /* In a low window the list has no room of its own: it stands whole, and the panel scrolls. */
 @media (max-height: 559.98px) { .tabpanel.library { flex: none; } .library-items { overflow: visible; } }
-.library-item { display: flex; align-items: center; gap: 10px; width: 100%; padding: 6px 8px; border: 0; border-radius: 12px; background: none; color: inherit; font: inherit; font-size: 14px; line-height: 20px; text-align: left; cursor: pointer; }
+.library-item { display: flex; align-items: center; gap: 10px; width: 100%; padding: 6px 8px; border: 0; border-radius: 8px; background: none; color: inherit; font: inherit; font-size: 13px; line-height: 18px; letter-spacing: 0.195px; text-align: left; cursor: pointer; }
 .library-item:hover:not(:disabled) { background: var(--wash-04); }
 a.library-item { text-decoration: none; }
 /* Show in conversation: a small button at each item's right end (reveal.ts). */
@@ -208,12 +227,24 @@ a.library-item { text-decoration: none; }
 .who-pencil { position: absolute; left: 25px; top: 25px; width: 14px; height: 14px; display: grid; place-items: center; font-style: normal; font-size: 14px; font-weight: 400; line-height: 14px; color: var(--ink); }
 .who-pencil .icon { width: 14px; height: 14px; opacity: 0; }
 .who-face:hover .who-pencil .icon, .who-face[data-editing] .who-pencil .icon { opacity: 1; }
-/* The picture darkens behind the lit pencil (1.11.1: 119 to 36 on the panel's 18). */
-.who-face:hover > :is(.face, .face-looks), .who-face[data-editing] > :is(.face, .face-looks) { opacity: 0.2; }
+/* The picture darkens behind the lit pencil (1.11.1: 119 to 36 on the panel's 18, which is 18%; 20% was for the grey before, 108). */
+.who-face:hover > :is(.face, .face-looks), .who-face[data-editing] > :is(.face, .face-looks) { opacity: 0.18; }
 /* The other faces' eyes darken with them and stay faintly there, darker than the face, under the pencil (1.11.1: 18 on
    36, so their ink is 18 here). The Labrador's eyes and nose are light and would be mixed up with the pencil: they go while it shows. */
 .who-face:is(:hover, [data-editing]) { --eye: rgb(18 18 18); }
 .who-face:hover .mark > :last-child, .who-face[data-editing] .mark > :last-child { opacity: 0; }
+/* The keyboard on the picture shows the same as the pointer does, but it does not turn (1.11.1, films/tabs, Tab 2). Our ring stays, too:
+   the real one shows none here. */
+@media (hover: hover) {
+  .who-face:focus-visible { --eye: rgb(18 18 18); }
+  .who-face:focus-visible .who-pencil .icon { opacity: 1; }
+  .who-face:focus-visible > :is(.face, .face-looks) { opacity: 0.18; }
+  .who-face:focus-visible .mark > :last-child { opacity: 0; }
+  /* The focus is back on it after something the mouse opened (components/byHand.ts): as at rest. */
+  .who-face[data-no-ring]:not(:hover, [data-editing]) { --eye: inherit; }
+  .who-face[data-no-ring]:not(:hover, [data-editing]) .who-pencil .icon { opacity: 0; }
+  .who-face[data-no-ring]:not(:hover, [data-editing]) > :is(.face, .face-looks), .who-face[data-no-ring]:not(:hover, [data-editing]) .mark > :last-child { opacity: 1; }
+}
 /* A touch screen has no pointer to light it, so there the pencil always shows that the picture can be pressed: small, on a round of
    its own at the picture's lower corner, and the picture is never darkened, also not by a press that stays as a hover. Ours. */
 @media (hover: none) {
@@ -222,7 +253,7 @@ a.library-item { text-decoration: none; }
   .who-face:is(:hover, [data-editing]) { --eye: rgb(8 8 8); }
   .who-face:is(:hover, [data-editing]) > :is(.face, .face-looks), .who-face:is(:hover, [data-editing]) .mark > :last-child { opacity: 1; }
 }
-.lib-download { right: auto; left: 56px; } /* Download all, beside Search (ours: not on the oracle) */
+.lib-download { right: auto; left: 56px; } /* Download all, 8 right of the gear (ours: not on the oracle) */
 /* .library-getting: Download all's Getting n of N while it gathers (Details.tsx). */
 .library-note, .library-getting { margin: 0 0 8px; padding: 0 16px; font-size: 13px; line-height: 18px; color: var(--ink-54); }
 /* A switch's not-saved line (chat/kept-list.ts: Desktop alerts for this bot here, Bots in the rail in

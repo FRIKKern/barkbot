@@ -40,6 +40,7 @@ const UP = 4
 const scrollKeys = ['ArrowUp', 'ArrowDown', 'PageUp', 'PageDown', 'Home', 'End', ' ']
 
 export const cancelCentering = (box: HTMLElement) => centering.get(box)?.()
+export const isCentering = (box: HTMLElement) => centering.has(box)
 
 /** The bar's foot, 96 down (convo.css .find-bar: 60 and 36), and a little air: a match higher up can lie behind it, which until now was
  *  taken for in sight. The first message starts lower than this when the conversation is at its top, so every match can be shown. */

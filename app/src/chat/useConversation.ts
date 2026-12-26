@@ -15,7 +15,8 @@ import {gotNoTurn, runFailure} from './run-failure'
 import {newId} from './new-id'
 import {note, took, unnote} from './sent-notes'
 import {storedRows, type StoredWord} from './stored-known'
-import {lastReply} from './status-line'
+import {leftTurns, ranOn, withLeft, withOpen} from './left-words'
+import {lastReply, unstored} from './status-line'
 import {begun, closed, flat, withCards, withHeard, withRow} from './stored-row'
 import type {ToolUse} from './turns'
 
@@ -48,6 +49,13 @@ export type Bubble = {
   turn?: number
   /** An answer heard live, of a turn heard from its start to its end. */
   whole?: true
+  /** Heard live on this page before its bot was left, and in no row read yet (components/shownBefore.ts); its `seq` only says
+   *  where it stands. `open`: of the turn that ran as the bot was left. `over`: of one before. */
+  rowless?: 'open' | 'over'
+  /** With `rowless`: its turn ran on when another message got none, so its row comes under that message (left-words.ts). */
+  ranOn?: true
+  /** Its key before the bot was left: a kept place names it so (Transcript.tsx). */
+  heardAs?: string
   /** The page's own message, shown from Enter and before Barkpark has answered the send. */
   sending?: true
   /** The page's own pictures, in the order of `images`: the box's own copies, drawn for as long as this page is open. */
@@ -375,8 +383,9 @@ export const barkpark: Transport = {
 
 /** One conversation. `transport` must be stable (module-level or memoized): a new one reconnects.
  *  `fleetState`: the bot's state as the page's one fleet stream says it (useFleet). Given, the
- *  conversation opens no fleet stream of its own; left out, it opens `transport.fleet` (Gate B). */
-export function useConversation(sessionId: string | null, transport: Transport = barkpark, fleetState?: BotState) {
+ *  conversation opens no fleet stream of its own; left out, it opens `transport.fleet` (Gate B).
+ *  `leftAs`: what this conversation showed when its bot was left, the same list for as long as the page is open (left-words.ts). */
+export function useConversation(sessionId: string | null, transport: Transport = barkpark, fleetState?: BotState, leftAs?: Bubble[]) {
   const [bubbles, setNow] = useState<Bubble[]>([])
   // Stored rows come in a burst on every stream open (a long conversation: thousands); each its own
   // render made opening one roughly cubic in its length. They are gathered and drawn once a frame;
@@ -390,7 +399,21 @@ export function useConversation(sessionId: string | null, transport: Transport =
   // Whether the stored rows are all here (stored-known.ts), told of what the stream does below.
   const [known, setKnown] = useState<StoredWord>(sessionId ? 'waiting' : 'known')
   const kept = useRef<ReturnType<typeof storedRows> | null>(null)
-  const stored = (kept.current ??= storedRows(setKnown, () => gathered.current.length > 0, sessionId))
+  const [turnsLeft] = useState(() => leftTurns(leftAs ?? []))
+  const wasLeft = useRef<{bubbles: Bubble[]; turns: typeof turnsLeft} | null>(null)
+  wasLeft.current = leftAs ? {bubbles: leftAs, turns: turnsLeft} : null
+  const atWorkHere = useRef(false) // a turn has run since this conversation was opened, by the bot's state or by its stream
+  const knownNow = useRef(known)
+  knownNow.current = known
+  // The rows are all here: what the bot had said of a turn that still runs is in none of them, and is put under them, in the
+  // same drawing as the page lets go of what it showed before (routes/index.tsx `was`). With no turn running it was stopped,
+  // or failed: its words go.
+  const heardAll = (word: StoredWord) => {
+    const left = wasLeft.current?.bubbles
+    if (word === 'known' && left && atWorkHere.current) (filled.current = true), setNow((all) => withOpen(all, left))
+    setKnown(word)
+  }
+  const stored = (kept.current ??= storedRows(heardAll, () => gathered.current.length > 0, sessionId))
   const frame = useRef<(() => void) | null>(null) // stops the frame (or timer) asked for
   const draw = useCallback((most = Infinity) => {
     if (frame.current) frame.current(), (frame.current = null)
@@ -470,7 +493,7 @@ export function useConversation(sessionId: string | null, transport: Transport =
     bot.current = s
     setBotState(s)
     heard.current.heardAt = Date.now()
-    if (s === 'working' || s === 'blocked') turned().workedAt = Date.now()
+    if (s === 'working' || s === 'blocked') (atWorkHere.current = true), (turned().workedAt = Date.now())
     else if (worked) heard.current.endedAt = Date.now()
     if (busy(s)) setWorking((w) => (w?.held ? {...w, held: false} : w))
     stateHeard.current?.(s, was)
@@ -510,7 +533,10 @@ export function useConversation(sessionId: string | null, transport: Transport =
     // the page showed live instead of doubling it (stored-row.ts; Gate B replays it after a reconnect);
     // a live message shows at once (after the rows gathered before it).
     const seq = b.seq
-    if (seq !== undefined) later((all) => withRow(all, {...b, seq}, running))
+    if (seq !== undefined) later((all) => {
+      const now = withRow(all, {...b, seq}, running)
+      return now === all || !wasLeft.current ? now : withLeft(now, seq, wasLeft.current.turns)
+    })
     else {
       const [mine, of] = [{...b, key: key()}, turn.current]
       setBubbles((all) => withHeard(all, mine, of))
@@ -545,6 +571,7 @@ export function useConversation(sessionId: string | null, transport: Transport =
     setAsk(null)
     answered.current = null // another conversation: an answer given in the last one stays there
     heard.current = nothingHeard(heard.current.going)
+    atWorkHere.current = false
     setNotGot(!!sessionId && owedOf(sessionId).line)
     setResting(null)
     setReady(false)
@@ -798,6 +825,10 @@ export function useConversation(sessionId: string | null, transport: Transport =
     let pulseShown = false
     let started = false
     let tail = false
+    // Words of the turn that ran as the bot was left may stand here, and its end has not been heard. What it said while the person
+    // was away was heard by nobody, so the rest of it is a tail, whatever it begins with.
+    let begunBefore = !!wasLeft.current?.bubbles.some(unstored)
+    const joinedLate = () => begunBefore && (knownNow.current !== 'known' || said.current.some(unstored))
     let spoke = false // the turn has sent text: a summary label that comes after it is too late
     let failure: string | null = null // the line a run failure set, which the next turn clears
     const told = (why: string) => {
@@ -878,12 +909,12 @@ export function useConversation(sessionId: string | null, transport: Transport =
     }
     // The person's message that stands last on the page, if one does.
     const question = () => {
-      const last = [...said.current].reverse().find((b) => !b.answered)
+      const last = [...said.current].reverse().find((b) => !b.answered && !unstored(b))
       return gathered.current.length ? (newest === 'user' ? `seq-${top}` : null) : last?.role === 'user' ? last.key : null
     }
     const finish = () => {
       clearTimeout(late), (late = undefined)
-      started = tail = spoke = ran = lost = done = answer = lives = false
+      started = tail = spoke = ran = lost = done = answer = lives = begunBefore = false
       text.current = null
       running = undefined
     }
@@ -996,6 +1027,7 @@ export function useConversation(sessionId: string | null, transport: Transport =
         another()
         missed = opened > 0 && (!up || lost)
       } else if (over(s)) {
+        if (s === 'idle' && atWorkHere.current) begunBefore = false
         if (s === 'idle') lives = false // that turn is over: it says nothing of the next
         // Of a turn not yet said Working, idle is an older word (the state as the page opened, or the turn before's end):
         // counted as this turn's end, its own Working is taken for one more turn, whose answer never comes, and nobody says "replied".
@@ -1019,10 +1051,10 @@ export function useConversation(sessionId: string | null, transport: Transport =
       unsure = false // that was of the turn before: this one has an end of its own
       turned()
       if (!half) owedOf(sessionId).began = Date.now()
-      started = true
+      started = atWorkHere.current = true
       const of = (running = ++turn.current)
       setNow((all) => begun(all, of))
-      tail = half
+      tail = half || joinedLate()
       ran = real || busy(bot.current)
       idled = false
       more = Math.max(0, more - 1)
@@ -1159,6 +1191,7 @@ export function useConversation(sessionId: string | null, transport: Transport =
           if (gotNoTurn(ev)) {
             // The turn that runs goes on. Barkpark stores its answer so far as a message, and the rest as another.
             if (text.current !== null) text.current = ''
+            setNow(ranOn)
             const over = cutting || (done && short) // called unknown first, and taken for a turn that stopped
             alive()
             if (over) {

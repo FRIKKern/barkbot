@@ -12,6 +12,7 @@ import {useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEven
 import {createPortal} from 'react-dom'
 import {copyText} from '../chat/share'
 import {Icon} from './Composer'
+import {hush, openedByHand} from './byHand'
 
 const MAX = 1_000_000
 /** A line's height in px: .reader-text's line-height (styles/cards.css). */
@@ -67,11 +68,13 @@ export function TextFile({name, size, href, from, onClose}: {name: string; size:
   }
   // The page behind is let go before the focus goes back to the card.
   const behind = useRef<Element[]>([])
+  const [byHand] = useState(openedByHand)
   const shut = () => {
     behind.current.forEach((c) => c.removeAttribute('inert'))
     behind.current = []
     close.current()
     from?.focus()
+    hush(byHand)
   }
   useEffect(() => {
     const el = root.current
@@ -248,6 +251,9 @@ function Lines({name, lines, find, onFindClose}: {name: string; lines: string[];
   }, [])
   const first = Math.max(0, at - MORE)
   const last = Math.min(lines.length, at + rows + MORE)
+  // The width counted in "0"s is for lines that are not drawn. With all of them drawn they say it themselves: on a machine with no
+  // fixed-width letters a "0" is wider than most, and a short file went a little sideways for nothing.
+  const all = first === 0 && last === lines.length
   return (
     <>
       {find > 0 && (
@@ -289,7 +295,7 @@ function Lines({name, lines, find, onFindClose}: {name: string; lines: string[];
         </div>
       )}
       <div className="reader-text" tabIndex={0} role="region" aria-label={`Text of ${name}`} ref={box} onScroll={look}>
-        <div style={{height: lines.length * LINE, paddingTop: first * LINE, minWidth: `calc(${wide}ch + 76px)`}}>
+        <div style={{height: lines.length * LINE, paddingTop: first * LINE, minWidth: all ? undefined : `calc(${wide}ch + 76px)`}}>
           {lines.slice(first, last).map((line, j) => (
             <div className="reader-line" key={first + j}>
               <span className="reader-num" aria-hidden="true">{first + j + 1}</span>

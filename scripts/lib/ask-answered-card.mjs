@@ -5,7 +5,8 @@
 // comes once, keyed by the ask, however often the stream replays the row. Before, the ask card went
 // and nothing said what was let through or refused. Control: a pending stored row of the ask still
 // up leaves the live ask as it is and makes no card. Runs in behaviour.mjs's 'the bot asks leave'
-// section, after askDetail (whose last card, a Bash ask for ls -la, is still up), with its helpers.
+// section, with its helpers. It lets the card that is up go and asks with one of its own, a Bash ask for ls -la, so it
+// needs none of the section's other rules (it once took the one askDetail left, and without askDetail met a denied card).
 
 const decided = (ev) => ev(() => [...document.querySelectorAll('.turn-card .decided')].map((c) => ({ what: c.querySelector('.decided-what')?.textContent ?? null, detail: c.querySelector('.decided-detail')?.textContent ?? null })));
 
@@ -13,6 +14,13 @@ export async function askAnsweredCard({ check, precondition, ev, until, wait, cl
   // A stored row, as the stand-in sends it when a stream opens; written straight to the open stream.
   const row = (r) => stub.streams.forEach((res) => res.write(`event: message\ndata: ${JSON.stringify(r)}\n\n`));
   const allowed = (all) => all.filter((d) => d.what === 'You allowed: run a command' && d.detail === 'ls -la');
+  say('control_completed', { native: { kind: 'control_completed', operation: 'answer_approval' } });
+  await until(async () => !(await card()).shown, 5000, 'the card before to go').catch(() => {});
+  const gone = await card();
+  precondition('no ask is up before this rule asks', !gone.shown, gone);
+  asks('ask-own', 'Bash', { command: 'ls -la' });
+  await until(async () => { const c = await card(); return c.shown && c.detail === 'ls -la' && !c.locked; }, 5000, 'the ask for ls -la').catch(() => {});
+  await wait(600); // the card slides in; the press goes to where it stands
   const k = await card();
   precondition('the Bash ask for ls -la is up and not answered', k.shown && /asks to run a command/.test(k.what ?? '') && k.detail === 'ls -la' && !k.locked, k);
   const answers0 = stub.answers.length;

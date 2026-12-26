@@ -10,9 +10,19 @@
 :root[data-text='small'] { --text: 13px; }
 :root[data-text='large'] { --text: 18px; }
 .transcript { flex: 1; min-height: 0; contain: size; overflow-y: auto; padding: 76px 16px 52px; scrollbar-width: none; }
+/* Safari before 18.2 does not know scrollbar-width, and drew its own bar beside ours. */
+@supports not (scrollbar-width: none) { .transcript::-webkit-scrollbar { display: none; } }
 /* The 52 at the foot hold two rows of the lines over the message box (composer.css). For more, the room they need past that stands
    after the last words (--over: Transcript.tsx), so the end of the conversation is read above them. None with two rows or fewer. */
 @media screen { .transcript::after { content: ''; display: block; height: var(--over, 0); } }
+/* The conversation's scroll bar as 1.11.1 draws it (22 December 2026, 1x): 6 wide, 1 in from the column's edge, 27 on 18, round ends and
+   no track, down to 5 above the window's foot, behind the message box. Ours is an element beside the scroll box (convoBar.ts gives it its
+   place and length), so no message moves for it; the browser's own bar stays hidden, above. Seen while a mouse is over the conversation,
+   Jump to latest or Quote, and while it is held. It takes no press: convoBar.ts reads one on it from the empty edge under it. */
+.convo-bar { position: absolute; top: 0; right: 1px; width: 6px; border-radius: 3px; background: var(--wash-04); pointer-events: none; visibility: hidden; }
+.transcript:hover ~ .convo-bar[data-mouse], .convo:has(> :is(.jump-dock, .quote-selection):hover) > .convo-bar[data-mouse], .convo-bar[data-held] { visibility: visible; }
+@media (forced-colors: active) { .convo-bar { background: GrayText; forced-color-adjust: none; } }
+@media print { .convo-bar { display: none; } }
 .column { position: relative; /* holds its words for a screen reader alone: .sr-only */ max-width: var(--column); margin: 0 auto; display: flex; flex-direction: column; }
 /* The day and time line: the oracle's <time> is the whole 28-tall row, 10 above the row under it
    (1.2.3: oracle-file-sent, -pictures-sent, -pictures-waiting; Gate A's "time" case). The oracle's
@@ -36,6 +46,11 @@
   .transcript .turn.far.turn-attached { contain-intrinsic-block-size: auto 80px; }
   /* A stored bubble revealed by scrolling already has a place. Keep its entry animation from moving it. */
   .transcript .turn.far .bubble { animation: none; }
+}
+/* The browser holds the reader's place while a guessed height above it turns into a real one (scroll anchoring). Safari 18 to 26 does
+   not: there every row is laid out from the start, so nothing jumps under somebody who scrolls up. Safari 27 does, and is not in here. */
+@supports not (overflow-anchor: auto) {
+  .transcript .turn.far { content-visibility: visible !important; }
 }
 .bubble { max-width: min(80%, 560px, calc(100% - 82px)); padding: 7px 12px; border-radius: 18px; font-size: var(--text); line-height: calc(var(--text) + 5px); letter-spacing: 0.15px; white-space: pre-wrap; overflow-wrap: anywhere;
   box-shadow: rgb(255 255 255 / 0.03) 0 0.5px 0 0 inset, rgb(255 255 255 / 0.03) 0 -0.5px 0 0 inset, rgb(245 245 245 / 0.04) 0 0 0 0.5px inset;
@@ -79,29 +94,25 @@
 /* A wide table's box takes the keyboard focus to scroll (Transcript.tsx TableBox): a visible ring when it has it. */
 .bubble-text .table-box:focus-visible { outline: 2px solid var(--ink-66); outline-offset: 2px; }
 .bubble-text table { border-collapse: collapse; white-space: normal; overflow-wrap: normal; }
-.bubble-text :is(th, td) { padding: 4px 10px; border: 0.5px solid rgb(245 245 245 / 0.16); text-align: left; vertical-align: top; }
-/* A cell whose own words begin at the right (dir=auto, Transcript.tsx); a side the reply sets for a column is the cell's own style, and wins. */
-.bubble-text :is(th, td):dir(rtl) { text-align: right; }
+.bubble-text :is(th, td) { padding: 4px 10px; border: 0.5px solid rgb(245 245 245 / 0.16); text-align: start; vertical-align: top; }
+/* `start`: the side its own words begin on (dir=auto, Transcript.tsx), the left in English and the right in Arabic, also in a built app, whose
+   minifier may ask for the page's language where a rule asks for a direction. A side the reply sets for a column (`:--`, `:-:`, `--:`, blocks.ts)
+   is the cell's own style, and wins, also over Arabic; a plain `---` sets none. */
 .bubble-text th { font-weight: 600; }
-.bubble-text :is(ul, ol) { margin: 0; padding-left: 22px; }
-/* A bullet to each item (base.css takes them off every other list), a ring in a list inside another. The 22 it stands in are
-   the item's own, on the side its words begin: beside an Arabic one the bullet would else hang outside the bubble. */
-.bubble-text ul { padding-left: 0; list-style: disc; }
+.bubble-text :is(ul, ol) { margin: 0; padding-left: 0; }
+/* A bullet to each item (base.css takes them off every other list), a ring in a list inside another. The 22 it or a number stands in are
+   the item's own, on the side its words begin: beside an Arabic one it would else hang outside the bubble. An item
+   inside one read from the other side takes more than one 22, its own style (Transcript.tsx ListView).
+   `text-align`: by the browser's own sheet an item takes its list's side (match-parent). Safari reckons that from the list, which is read
+   from the left, and an Arabic item's words stood at the left, far from their dot. `start` is the side of the item's own words. */
+.bubble-text ul { list-style: disc; }
 .bubble-text :is(ul, ol) ul { list-style: circle; }
-.bubble-text ul > li { margin-inline-start: 22px; }
-/* A task item ("- [ ]", "- [x]"): a drawn box where its bullet was, ticked when done (Transcript.tsx ListView). */
+.bubble-text :is(ul, ol) > li { margin-inline-start: 22px; text-align: start; }
+/* A task item ("- [ ]", "- [x]"): a drawn box where its bullet was, ticked when done (Transcript.tsx ListView), with its room on that side too. */
 .bubble-text li.task { list-style: none; }
-.bubble-text .task-box { display: inline-block; position: relative; box-sizing: border-box; width: 14px; height: 14px; margin: 0 8px 0 -22px; vertical-align: -2px; border: 1px solid rgb(245 245 245 / 0.4); border-radius: 4px; }
+.bubble-text .task-box { display: inline-block; position: relative; box-sizing: border-box; width: 14px; height: 14px; margin: 0; margin-inline: -22px 8px; vertical-align: -2px; border: 1px solid rgb(245 245 245 / 0.4); border-radius: 4px; }
 .bubble-text .task-box[data-done] { background: rgb(245 245 245 / 0.16); }
 .bubble-text .task-box[data-done]::after { content: ''; position: absolute; left: 4px; top: 1px; width: 3px; height: 7px; border: solid currentColor; border-width: 0 1.5px 1.5px 0; transform: rotate(45deg); }
-/* An Arabic item begins at the right. The 22 for its number and the room round its task's box lay at the left all the same: the number hung out
-   over the message's side, and the box lay on the words. Now both are on the side the words begin; one read from the left stands as it did.
-   In light at every width (light.css). */
-@media (max-width: 719.98px) {
-  .bubble-text ol { padding-left: 0; }
-  .bubble-text ol > li { margin-inline-start: 22px; }
-  .bubble-text .task-box { margin-inline: -22px 8px; }
-}
 .bubble-text a { color: inherit; text-decoration: underline; text-underline-offset: 2px; }
 .bubble-text pre { margin: 0; padding: 8px 10px; border-radius: 8px; background: rgb(245 245 245 / 0.04); overflow-x: auto; white-space: pre; }
 .bubble-text pre code { padding: 0; background: none; border-radius: 0; }
@@ -118,8 +129,8 @@
 .bubble-text .code-box { --ground: color-mix(in srgb, var(--ink) 8%, var(--bg)); background: var(--wash-04); border-radius: 8px; }
 .bubble-text .code-box pre { background: none; }
 .bubble-text .code-toolbar { --ground: var(--bg-raised); display: flex; align-items: center; gap: 6px; padding: 4px 6px 4px 10px; border-radius: 8px 8px 0 0; background: var(--bg-raised); }
-.bubble-text .code-lang { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 11px; line-height: 14px; user-select: none; }
-.bubble-text .code-status { min-width: 0; margin-inline-start: auto; font-size: 12px; line-height: 16px; user-select: none; }
+.bubble-text .code-lang { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 11px; line-height: 14px; -webkit-user-select: none; user-select: none; }
+.bubble-text .code-status { min-width: 0; margin-inline-start: auto; font-size: 12px; line-height: 16px; -webkit-user-select: none; user-select: none; }
 .bubble-text .code-copy { flex: none; min-height: 24px; padding: 2px 8px; border: 1px solid currentColor; border-radius: 6px; font: inherit; font-size: 12px; line-height: 18px; color: var(--ink); background: var(--wash-08); cursor: pointer; opacity: 0; pointer-events: none; }
 .bubble-text .code-copy:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
 .bubble-text .code-box:is(:hover, :focus-within) .code-copy { opacity: 1; pointer-events: auto; }
@@ -160,18 +171,18 @@
   .turn-user .file-stack > .msg-actions { right: clamp(220px, 100% - 64px, 280px); }
   .turn-assistant .file-stack > .msg-actions { left: clamp(220px, 100% - 64px, 280px); }
 }
-.turn.has-actions:is(:hover, :focus-visible, :has(:focus-visible), [data-reached], [data-menu]) .msg-actions:not(.pic-actions),
-.tile:is(:hover, :has(:focus-visible), [data-menu]) .pic-actions { opacity: 1; pointer-events: auto; }
+.turn.has-actions:is(:hover, :focus-visible:where(:not([data-no-ring])), :has(:focus-visible:where(:not([data-no-ring]))), [data-reached], [data-menu]) .msg-actions:not(.pic-actions),
+.tile:is(:hover, :has(:focus-visible:where(:not([data-no-ring]))), [data-menu]) .pic-actions { opacity: 1; pointer-events: auto; }
 @media (hover: none) { .turn.has-actions:focus-within .msg-actions { opacity: 1; pointer-events: auto; } }
 /* Beside a message taller than the window they stay in sight. Only while shown: a long conversation holds none.
    Counted from inside the transcript's own 76 and 52 (padding): 68 from its top, 12 from its bottom, which is level with a
    message of one line where the keyboard brings it in, 60 from the top and 4 from the bottom (oneMessage.ts bringIn). */
-.turn.has-actions:is(:hover, :focus-visible, :has(:focus-visible), [data-reached], [data-menu]) > .msg-actions { position: sticky; top: -8px; bottom: -40px; }
+.turn.has-actions:is(:hover, :focus-visible:where(:not([data-no-ring])), :has(:focus-visible:where(:not([data-no-ring]))), [data-reached], [data-menu]) > .msg-actions { position: sticky; top: -8px; bottom: -40px; }
 /* Files or pictures sent with words hold the pair twice, beside each row. The keyboard, anywhere in such a message, shows
    the words' own, where the ring is (1.11.1, picture t-09: 18 and 44 from the words); the pointer on the files or pictures
    shows theirs, unless the keyboard is in the message too. Theirs is out of Tab's way else, so the keyboard meets the two once, after what stands above the words. */
-.turn-attached:is(:focus-visible, :has(:focus-visible), [data-reached]):not(:has(.msg-actions:not(.pic-actions):focus-within)) + .turn:not([data-key]) > .msg-actions { opacity: 1; pointer-events: auto; position: sticky; top: -8px; bottom: -40px; }
-.turn-attached:is(:focus-visible, :has(:focus-visible, + .turn:not([data-key]) :focus-visible, + .turn:not([data-key])[data-menu]), [data-reached]):not([data-menu]):has(+ .turn:not([data-key]) > .msg-actions) .msg-actions:not(.pic-actions, :focus-within) { visibility: hidden; }
+.turn-attached:is(:focus-visible:where(:not([data-no-ring])), :has(:focus-visible:where(:not([data-no-ring]))), [data-reached]):not(:has(.msg-actions:not(.pic-actions):focus-within)) + .turn:not([data-key]) > .msg-actions { opacity: 1; pointer-events: auto; position: sticky; top: -8px; bottom: -40px; }
+.turn-attached:is(:focus-visible:where(:not([data-no-ring])), :has(:focus-visible:where(:not([data-no-ring])), + .turn:not([data-key]) :focus-visible:where(:not([data-no-ring])), + .turn:not([data-key])[data-menu]), [data-reached]):not([data-menu]):has(+ .turn:not([data-key]) > .msg-actions) .msg-actions:not(.pic-actions, :focus-within) { visibility: hidden; }
 @media (hover: hover) { .turn-attached:not(:hover, [data-menu]):has(+ .turn:not([data-key]) > .msg-actions) .msg-actions:not(.pic-actions, :focus-within) { visibility: hidden; } }
 .msg-action { position: relative; flex: none; width: 24px; height: 24px; border-radius: 7px; color: var(--ink-66); }
 /* Under the pointer only its ground changes, 18 to 27; the icon keeps its ink (1.11.1: 168 at rest, 171 on the lit ground).
@@ -207,6 +218,8 @@
 .turn-attached[data-key]:is(:focus-visible, [data-reached]):has(+ .turn:not([data-key]) > .bubble) :is(.file-box, .tile) { outline: none; }
 .turn-attached[data-key]:is(:focus-visible, [data-reached]) + .turn:not([data-key]) > .bubble { outline: 2px solid var(--focus); outline-offset: -2px; }
 .turn-attached[data-key]:is(:focus-visible, [data-reached]) + .turn-user:not([data-key]) > .bubble { outline-color: var(--ink-60); }
+/* The focus is back on the message after something the mouse opened (components/byHand.ts): no ring. */
+.turn[data-key][data-no-ring]:not([data-reached]) :is(.bubble, .qcard-box, .file-box, .tile), .turn-attached[data-key][data-no-ring]:not([data-reached]) + .turn:not([data-key]) > .bubble { outline: none; }
 @media (prefers-reduced-motion: reduce) { .msg-actions { transition: none; } }
 /* Not printed (convo.css @media print). Here, after .msg-actions, so it wins the cascade. */
 @media print { .msg-actions { display: none; } }
@@ -253,7 +266,7 @@
 .ask-diff { white-space: normal; }
 .diff-edit + .diff-edit { margin-top: 8px; }
 .diff-line { white-space: pre-wrap; padding: 0 6px; }
-.diff-mark { display: inline-block; width: 1.5ch; user-select: none; }
+.diff-mark { display: inline-block; width: 1.5ch; -webkit-user-select: none; user-select: none; }
 .diff-del { background: rgb(248 81 73 / 0.18); color: rgb(255 160 155); }
 .diff-add { background: rgb(63 185 80 / 0.18); color: rgb(150 225 160); }
 .ask-buttons { margin-top: 12px; display: flex; justify-content: flex-end; gap: 8px; }
@@ -263,7 +276,7 @@
 .ask-buttons button:disabled { opacity: 0.5; }
 /* The question card: styles/cards.css. */
 .chat-error { margin: 12px 0 0; font-size: 13px; line-height: 18px; color: rgb(255 140 120); }
-/* Send again and Dismiss: one piece, so neither goes to the next line alone, and with no indent there. Each alone, and Listen again, too. */
+/* Send again and Dismiss: one piece, so neither goes to the next line alone, and with no indent there. Each alone, Listen again, Try again and No thanks too. */
 .chat-acts { display: inline-block; white-space: nowrap; }
 .chat-acts > .chat-retry:first-child { margin-left: 0; }
 .chat-acts > .chat-retry + .chat-retry { margin-left: 12px; }
@@ -278,7 +291,7 @@
 .chat-note code { font-size: 12px; }
 .link { text-decoration: underline; color: var(--ink); }
 /* The speaker's name is for screen readers only: unselectable, so a copy across bubbles takes the words alone. */
-.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; user-select: none; }
+.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; -webkit-user-select: none; user-select: none; }
 /* Placed on the page itself, one below the window's foot makes the page higher than the window, and Down then moves everything
    (scripts/lib/page-still.mjs). So what scrolls holds its own (.column, .rail-list, .set-body), the rail has its at
    its top, and one last in <body> (a portal, said.ts) is held to the window. */

@@ -2,7 +2,7 @@ import {createFileRoute, useNavigate, useRouter} from '@tanstack/react-router'
 import {flushSync} from 'react-dom'
 import {useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore} from 'react'
 import {Shell, useUnread} from '../components/Shell'
-import {Transcript} from '../components/Transcript'
+import {ROOM, Transcript} from '../components/Transcript'
 import {Away} from '../components/Away'
 import {ChatLoadFailure} from '../components/ChatLoadFailure'
 import {ComposerSettings} from '../components/Viewer'
@@ -18,6 +18,7 @@ import {lastMessage, plainLine} from '../chat/previews'
 import {askToNotify, notifyAsk, notifyReply, notifyWaiting} from '../chat/notify'
 import {isMuted} from '../chat/mute'
 import {askWords, hush, speak, speaking} from '../chat/speak'
+import {firstSound} from '../chat/first-sound'
 import {DEFAULT_PREFS, loadSettings, saveSetting, type Prefs} from '../chat/settings'
 import {DEFAULT_VOICE, loadVoice, saveVoice, type Voice, type VoiceField} from '../chat/voice'
 import {inOrder} from '../chat/in-order'
@@ -35,6 +36,7 @@ import {pruneTries} from '../chat/waiting-kept'
 import {useKeptUnread} from '../chat/unread-kept'
 import {focusAfterVoiceSaved, voiceSaver, voiceWords, type VoiceNote} from '../chat/voice-again'
 import {languageTags} from '../components/overlays/data'
+import {caughtUp, leftShowing, shownBefore, type LeftAs} from '../components/shownBefore'
 import {barkpark, besideOthers, key, MAY_HAVE_GONE, MAYBE_NOT_GOT, useConversation, type BotState, type Bubble, type Outgoing, type Shown, type Transport} from '../chat/useConversation'
 import {useFleet} from '../chat/useFleet'
 import {heldBy} from '../chat/bot-busy'
@@ -319,6 +321,11 @@ function LoadedPage({data}: {data: PageData}) {
   )
 }
 
+// The bot just pressed, while its record is read: the words it showed when it was left, not an empty conversation.
+function LeavingTo({was, botId, name}: {was: LeftAs; botId: string; name: string}) {
+  return <Transcript key={botId} bot={name} startedAt={was.startedAt} bubbles={was.bubbles} working={null} error={null} picture={was.picture} of={{botId, hostId: was.hostId}} place={was.sessionId} passing />
+}
+
 // The conversation's own events and sends; the bot's state comes from the page's fleet stream.
 const live: Transport = {...barkpark, fleet: undefined}
 
@@ -585,7 +592,9 @@ function Home({opened, openBox, onReturn, chat, described, previews, previewTime
   const [started, setStarted] = useState<Started | null>(null)
   const sessionId = started?.sessionId ?? chat.sessionId ?? unsaved?.sessionId ?? null
   const startedAt = started?.startedAt ?? (chat.sessionId ? chat.startedAt : (unsaved?.startedAt ?? chat.startedAt))
-  const convo = useConversation(sessionId, live, state)
+  // A bot seen before starts with what it showed, till its rows have been read as far again (components/shownBefore.ts).
+  const [before] = useState(() => shownBefore(chat.botId, sessionId))
+  const convo = useConversation(sessionId, live, state, before && before.sessionId === sessionId ? before.bubbles : undefined)
   const [opening, setOpening] = useState(false)
   const [waiting, setWaiting] = useState<Parked | null>(null)
   // Your messages from Enter until they are over. One is the same bubble all the way, by its key: it stands here while its files
@@ -593,14 +602,25 @@ function Home({opened, openBox, onReturn, chat, described, previews, previewTime
   // from when it goes. Last, so what the bot says meanwhile stands above it.
   // One sent again whose earlier try has its row on the page (outbox.sure) is that row: it is not drawn on its way beside it.
   const [standing, setStanding] = useState<{b: Bubble; out: outbox.Out}[]>([])
+  const was = before && before.sessionId === sessionId && convo.stored !== 'known' && !caughtUp(before, convo.bubbles) ? before : undefined
+  const showing = useRef<LeftAs | null>(null)
+  showing.current = sessionId && chat.host && !was ? {sessionId, hostId: chat.host.id, startedAt, bubbles: convo.bubbles, picture: convo.picture} : null
+  useEffect(
+    () => () => {
+      if (showing.current) leftShowing(chat.botId, showing.current)
+    },
+    [],
+  )
+  const goesTo = shownBefore(target)
   const [drawn, onItsWay] = useMemo(() => {
-    const has = convo.resting ? [...convo.bubbles, convo.resting] : convo.bubbles
+    const read = was ? [...was.bubbles, ...convo.bubbles.filter((b) => b.seq === undefined)] : convo.bubbles
+    const has = convo.resting ? [...read, convo.resting] : read
     const left = standing.filter(({b}) => !has.some((x) => x.key === b.key)).map(({b}) => b)
     const all = left.length ? [...has, ...left] : has
     const went = new Set(standing.filter(({out}) => outbox.sure(out, convo.bubbles, sessionId)).map(({b}) => b.key))
     // `onItsWay`: Barkpark has not taken one of them yet, so a line of the conversation's is of an earlier one.
     return [went.size ? all.filter((b) => !(b.sending && went.has(b.key))) : all, all.some((b) => b.sending)] as const
-  }, [convo.bubbles, convo.resting, standing, sessionId])
+  }, [was, convo.bubbles, convo.resting, standing, sessionId])
   // Closing or reloading while a message waits asks first, as while one is on its way (useConversation.ts).
   useEffect(() => {
     const stay = (e: BeforeUnloadEvent) => {
@@ -676,7 +696,10 @@ function Home({opened, openBox, onReturn, chat, described, previews, previewTime
   const voiceNote = useMemo(() => voiceFailed ? (
     <>
       {voiceWords(voiceFailed)}
-      <button type="button" className="chat-retry voice-again" aria-disabled={voiceFailed.trying || undefined} onClick={() => void voiceSaves.current!.again()}>Try again</button>
+      {ROOM}
+      <span className="chat-acts">
+        <button type="button" className="chat-retry voice-again" aria-disabled={voiceFailed.trying || undefined} onClick={() => void voiceSaves.current!.again()}>Try again</button>
+      </span>
     </>
   ) : voiceUnreadNote, [voiceFailed, voiceUnreadNote])
   const [unsavedNote, setUnsavedNote] = useState<string | null>(null)
@@ -705,7 +728,10 @@ function Home({opened, openBox, onReturn, chat, described, previews, previewTime
   const renameNote = useMemo(() => renameFailed && (
     <>
       {renameWords(renameFailed)}
-      <button type="button" className="chat-retry rename-again" aria-disabled={renameFailed.trying || undefined} onClick={() => void renames.current!.again()}>Try again</button>
+      {ROOM}
+      <span className="chat-acts">
+        <button type="button" className="chat-retry rename-again" aria-disabled={renameFailed.trying || undefined} onClick={() => void renames.current!.again()}>Try again</button>
+      </span>
     </>
   ), [renameFailed])
   // A description that was not saved, by the bot it was typed for: under its field on that bot's page, and over the open
@@ -715,7 +741,14 @@ function Home({opened, openBox, onReturn, chat, described, previews, previewTime
     return note && (
       <>
         {lineWords(note)}
-        {note.tries > 0 && lineHolds(note) && <button type="button" className="chat-retry line-again" data-bot={id} aria-disabled={note.trying || undefined} onClick={() => described.again(id)}>Try again</button>}
+        {note.tries > 0 && lineHolds(note) && (
+          <>
+            {ROOM}
+            <span className="chat-acts">
+              <button type="button" className="chat-retry line-again" data-bot={id} aria-disabled={note.trying || undefined} onClick={() => described.again(id)}>Try again</button>
+            </span>
+          </>
+        )}
       </>
     )
   }
@@ -949,6 +982,7 @@ function Home({opened, openBox, onReturn, chat, described, previews, previewTime
   }, [])
   const toggleVoiceChat = () => {
     if (voiceChat) hush()
+    else firstSound()
     setVoiceChat(!voiceChat)
   }
   // Its stream gives up for good while the message waits: it can never go, so it is answered at once
@@ -1022,8 +1056,14 @@ function Home({opened, openBox, onReturn, chat, described, previews, previewTime
       <button className="link" onClick={() => location.reload()}>Reload</button>
     </>
   ), [newer])
-  const openLast = [...convo.bubbles].reverse().find((b) => plainLine(b.text))
-  const openLine = plainLine(openLast?.text ?? '')
+  // Read when a message comes, not at each drawing: any bot's state draws this page, and the last reply can be long.
+  const [openLast, openLine] = useMemo(() => {
+    for (let i = convo.bubbles.length - 1; i >= 0; i--) {
+      const line = plainLine(convo.bubbles[i].text)
+      if (line) return [convo.bubbles[i], line] as const
+    }
+    return [undefined, ''] as const
+  }, [convo.bubbles])
   const offline = chat.host && !online ? `${name}'s computer is unreachable. Only accepted messages wait until it is back. Start it with: npm run host` : null
   // While a pick loads, this page still holds the bot it is leaving, but the panel already names the
   // picked one: say nothing about a computer until the picked bot's own page knows its own.
@@ -1164,12 +1204,14 @@ function Home({opened, openBox, onReturn, chat, described, previews, previewTime
       workingBots={working}
       waitingBots={waitingBots}
       unreadBots={unread}
-      library={leaving ? undefined : {bubbles: convo.bubbles, stored: convo.stored, picture: convo.picture, tools: convo.tools, working: !!convo.working && !convo.working.ended}}
+      library={leaving ? (goesTo && {bubbles: goesTo.bubbles, stored: 'waiting', picture: goesTo.picture}) : {bubbles: was ? was.bubbles : convo.bubbles, stored: convo.stored, picture: convo.picture, tools: convo.tools, working: !!convo.working && !convo.working.ended}}
       onSendAbout={sendAbout}
       onAboutLeft={aboutLeft}
       onAboutHolds={holdsAbout}
       transcript={
-        leaving ? (
+        target && goesTo ? (
+          <LeavingTo was={goesTo} botId={target} name={chat.bots.find((b) => b.id === target)?.name ?? name} />
+        ) : leaving ? (
           <div className="transcript" />
         ) : chat.host ? (
           <Transcript bot={name} startedAt={startedAt} bubbles={drawn} working={convo.working} awaited={convo.awaited} error={(convo.error === MAYBE_NOT_GOT ? `${name} was busy and may not have got ${onItsWay ? 'an earlier message' : 'this one'}. Look in the conversation first.` : refusal && without.current.has(refusal) ? outbox.unasked(refusal) : refusal) ?? (stillOut ? STILL_OUT : null) ?? renameNote ?? lineNote ?? voiceNote ?? prefsNote ?? unsavedNote ?? chat.notice ?? offline ?? updateNote} advisory={convo.advisory} picture={convo.picture} ask={convo.ask} onAnswer={convo.answer} onChoose={convo.choose} onRetry={convo.ready && convo.retry && !onItsWay ? sendAgain : undefined} onDismiss={convo.dismiss} onListen={convo.error ? convo.listen : undefined} listening={convo.trying} relistened={convo.relistened} of={{botId: chat.botId, hostId: chat.host.id}} place={sessionId ?? undefined} />

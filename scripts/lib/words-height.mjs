@@ -5,7 +5,8 @@
 // The bubble's size is held beside it (36, and 58 with two lines), so the words cannot be right by moving the bubble.
 //
 // 1x is a Chrome of its own, started at 1x: the run's own is started at 2x, and the override does not make it a 1x screen
-// (edges-look.mjs, cmd-hints.mjs). Judged on macOS: another system draws another face, and other rows.
+// (edges-look.mjs, cmd-hints.mjs). Judged on macOS: another system draws another face, and other rows. There the bubble's size is
+// held at 1x all the same, and the row of the words, where it is another, stops the rule at the end: a red that says it is the machine's letters.
 import { connect } from '../oracle/cdp.mjs';
 import { CHROME, chromeReady, dropProfile, startChrome, stopChrome } from './chrome-launch.mjs';
 import { path } from './data.mjs';
@@ -53,6 +54,7 @@ const PLACES = () => {
 
 export async function wordsHeight({ check, precondition, ev, open, base, page, until, freePort, own }) {
   // The oracle's scene in the window of the pictures. The bot's last message is made narrow, so it has two lines too.
+  const others = [], mac = process.platform === 'darwin';
   const hold = async (k, { ev, send }) => {
     await send('Emulation.setDeviceMetricsOverride', { width: 1042, height: 760, deviceScaleFactor: k, mobile: false });
     await until(() => ev(() => !!document.querySelector('.transcript .qcard-q') && document.querySelectorAll('.transcript .bubble').length >= 5), 30000, `the oracle scene at ${k}x`).catch(() => {});
@@ -79,6 +81,11 @@ export async function wordsHeight({ check, precondition, ev, open, base, page, u
       // Said also when it holds, so the numbers can be read in every run.
       console.log(`  · ${k}x, ${theme}, pixels: ${read.map((b) => `${b.who} ${b.tall} tall, baseline ${b.rows.join(' and ')}`).join(' · ')} · question card, baseline ${card[0]}`);
       const want = WANT[k];
+      if (k === 1 && !mac) {
+        check(`1x, ${theme}: every message's bubble is ${want.one.tall} tall, ${want.two.tall} with two lines`, read.every((b) => b.tall === (b.lines === 1 ? want.one : want.two).tall), { read });
+        if (card[0] !== want.card[0] || read.some((b) => b.rows.join() !== (b.lines === 1 ? want.one : want.two).rows.join())) others.push({ theme, face: screen.face, rows: read.map((b) => b.rows), card });
+        continue;
+      }
       check(`${k}x, ${theme}: every message's words stand ${want.two.rows.join(' and ')} under its top, in a bubble ${want.one.tall} tall, ${want.two.tall} with two lines`, read.every((b) => { const w = b.lines === 1 ? want.one : want.two; return b.tall === w.tall && b.rows.join() === w.rows.join(); }), { read });
       check(`${k}x, ${theme}: a question card's words stand ${want.card[0]} under its top`, card[0] === want.card[0], { card });
     }
@@ -109,4 +116,5 @@ export async function wordsHeight({ check, precondition, ev, open, base, page, u
     await stopChrome(child);
     dropProfile(profile);
   }
+  precondition("at 1x the words' rows are judged by the letters of macOS, which this machine does not have: that is the machine, not the app; sizes, and all at 2x, are held above", others.length === 0, { platform: process.platform, others });
 }

@@ -30,5 +30,5 @@ export async function botLooks({ check, precondition, ev, open, base, until, wai
   precondition(`${name}'s page is open after a reload`, seen.header === name, seen);
   const heart = (x) => x?.shape === 'heart' && x.d === HEART && x.fill === BLUE;
   check(`a bot made as a blue heart shows a blue heart on its tile, pill and avatar after a reload`, heart(seen.tile) && heart(seen.pill) && heart(seen.avatar), seen);
-  check(`control: the Main Bot keeps the default face, and ${plain}, made with no looks, keeps today's grey face`, seen.main.looks === null && seen.main.face && seen.plain.looks === null && seen.plain.face && seen.plain.bg === 'rgb(108, 108, 108)', seen);
+  check(`control: the Main Bot keeps the default face, and ${plain}, made with no looks, keeps today's grey face`, seen.main.looks === null && seen.main.face && seen.plain.looks === null && seen.plain.face && seen.plain.bg === 'rgb(119, 119, 119)', seen);
 }

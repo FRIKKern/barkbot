@@ -284,6 +284,7 @@ export function Composer({placeholder, onSend, disabled, waits, wordsOnly, unkep
   const [refused, setRefused] = useState<string | null>(start?.line ?? null)
   // The box's words as a send takes them.
   const [words, setWords] = useState(start?.draft?.trim() ?? '')
+  const [cameIn, setCameIn] = useState(false) // what this browser kept came into an empty box; drawn together with its words and files
   // Which message the box holds. Any change, by any path (typing, a paste, a picture or file added or taken out, another
   // send's words coming back), makes it another one with an id of its own, also when it is changed back; what is put
   // back whole in an empty box keeps its id (`coming`: the id, and the words and files it is for, which may be drawn later).
@@ -593,6 +594,7 @@ export function Composer({placeholder, onSend, disabled, waits, wordsOnly, unkep
     cameBack.current = text
     setDraft(!!text)
     setWords(text)
+    setCameIn(true)
   }, [restored])
   // Looked for, and there was none.
   useLayoutEffect(() => { if (looked) awaits.current = false }, [looked])
@@ -1205,6 +1207,17 @@ export function Composer({placeholder, onSend, disabled, waits, wordsOnly, unkep
   // The words stand beside the buttons or over them, and the box moves to its new height; the picture viewer's is there at once.
   const outer = useRef<HTMLDivElement>(null)
   useBoxMoves(outer, box, !wordsOnly)
+  // A draft that waited here opens at its end, where its writer goes on. After the line above: words put over the buttons have a lower
+  // box, and more of them are out of sight. The browser's Back gives the box its own place again, after this (the router).
+  useLayoutEffect(() => {
+    if (start?.draft && box.current) box.current.scrollTop = box.current.scrollHeight
+  }, [])
+  // So does one that comes back after a reload (`restored`), on a phone or with the focus elsewhere: once, when its words and its files are
+  // all drawn. Whoever has the caret in the box is left there: it is in sight already (boxWords.ts).
+  useLayoutEffect(() => {
+    const el = box.current
+    if (cameIn && el && document.activeElement !== el) el.scrollTop = el.scrollHeight
+  }, [cameIn])
   // Where the red or the quiet line and "Removed" have no room for both, "Removed" is seen alone, then the other.
   useLayoutEffect(() => {
     const row = goneName.current?.closest<HTMLElement>('.composer-undo'), its = wrap.current
@@ -1267,15 +1280,19 @@ export function Composer({placeholder, onSend, disabled, waits, wordsOnly, unkep
           suppressHydrationWarning
           spellCheck={spellCheck === false ? false : undefined}
           data-bot={historyKey || undefined}
+          // Named by its bot for the router, so a long draft does not open where another bot's was scrolled (ownPlace.ts).
+          data-scroll-restoration-id={historyKey ? `prompt ${historyKey}` : undefined}
           data-placeholder={placeholder}
           onInput={(e) => {
             const el = e.currentTarget
+            // Read once for each letter: innerText goes through the whole draft, and asks for the layout, each time.
+            const text = read(el)
             // An emptied box keeps a stray <br>: clear it so the placeholder comes back.
-            if (!el.innerText.trim() && !awaits.current) el.replaceChildren()
+            if (!text && !awaits.current) el.replaceChildren()
             typedSince.current = true
             wrote()
-            setDraft(!!el.innerText.trim())
-            setWords(read(el))
+            setDraft(!!text)
+            setWords(text)
           }}
           onBlur={() => stopVoice()}
           onPaste={(e) => {

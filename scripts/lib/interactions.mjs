@@ -19,12 +19,13 @@
 // KNOWN lists, by name, what differs today. A listed gap that now matches is a failure too, so the list only
 // shrinks; a name that is not in the table is one as well. scripts/interactions.mjs measures every control, also
 // those with no recording, with the same functions and writes parity/interactions.json.
-import { readdirSync } from 'node:fs';
+import { readdirSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { path, readJSON, readState } from './data.mjs';
 import { controls } from './controls.mjs';
 import { collect } from '../oracle/collect.mjs';
 import { built, judged, onto } from './versions.mjs';
-import { brightest, decode, differ, ground, line } from './pixels.mjs';
+import { brightest, changed, decode, differ, ground, line } from './pixels.mjs';
 import { SEEN_GAPS, readSeen, sameSeen, seenRows } from './interactions-seen.mjs';
 
 export const REST = 'oracle-turn-1040';
@@ -39,6 +40,8 @@ export const KNOWN = {
 const OPENS = [0, 350], JUMP = [0, 600], HINT = (real) => [real.ms - real.within, real.ms + real.within + 220];
 const TOO_SLOW = 'too slow to judge';
 const SHOWN = '[role=tooltip], .preview';
+// Whose hint is still there while the button is held down (1.11.1, film-newbot). The avatar's is too (film-avatar), and so is ours.
+const HINT_STAYS = new Set(['New Bot', 'Edit Bot avatar']);
 /** The whole list: this file's, and what only an eye had found (interactions-seen.mjs). */
 export const GAPS = { ...KNOWN, ...SEEN_GAPS };
 const LIGHTS = { Hide: 'aside.details .section-hide', 'Picture tile': '.transcript button[aria-label^="Open image"]', 'Panel edge': 'aside.details .details-edge' };
@@ -382,6 +385,8 @@ export async function drive(rows, { page, ev, wait }) {
     }
   };
   const read = () => ev(collect);
+  // A hint fades in by an animation, which settled() does not wait for: a picture with its shade half there differs from the next.
+  const hintDrawn = () => ev(async () => { for (const end = performance.now() + 2000; performance.now() < end && [...document.querySelectorAll('.tip-wrap')].some((e) => e.getAnimations().some((a) => a.playState === 'running'));) await new Promise((ok) => requestAnimationFrame(ok)); });
   // Where the captures parked the pointer, 8 from the corner. Inside the page: headless Chrome's page is lower than its
   // window, and with the pointer outside it Suggested's Hide is not shown at all.
   const AWAY = (await ev(() => [innerWidth - 8, innerHeight - 8])) ?? [1032, 752];
@@ -448,12 +453,17 @@ export async function drive(rows, { page, ev, wait }) {
     if (of('upright')) ours.set(of('upright').id, before > 0 && (await upright()));
     if (of('press')) {
       // By style and box, and by the picture: a scale, a filter, a shift or a shadow is drawn, whatever moves it.
+      await hintDrawn();
       const around = find(now, control, nth)?.box ?? e.box, was = await shot(around, 4);
       await mouse('mousePressed', ...at, { button: 'left', clickCount: 1 });
       await wait(200); await settled();
-      const down = await read(), held = change(now, down, control, nth), box = find(down, control, nth)?.box, pixels = differ(was, await shot(around, 4));
-      const still = !!held && !Object.keys(held.own).length && !held.parts.length && !held.appears && around.every((v, k) => v === box[k]) && pixels === 0;
-      ours.set(of('press').id, still ? 'nothing changes' : { own: held?.own, parts: held?.parts, box: [around, box], pixels });
+      const down = await read(), held = change(now, down, control, nth), box = find(down, control, nth)?.box, after = await shot(around, 4), pixels = differ(was, after);
+      // By name too: 8 above its button, a hint that goes takes only the last of its shade out of the picture.
+      const hint = [tip(now, control, nth), tip(down, control, nth)], stays = !HINT_STAYS.has(control) || sameTip(...hint);
+      // BARKBOT_SHOTS=<folder> also saves the bot list's foot with New Bot held down (for a person, no check reads it).
+      if (control === 'New Bot' && process.env.BARKBOT_SHOTS) writeFileSync(join(process.env.BARKBOT_SHOTS, 'new-bot-held.png'), Buffer.from((await page.send('Page.captureScreenshot', { format: 'png', clip: { x: 0, y: Math.max(0, around[1] - 60), width: 120, height: 120, scale: 2 } })).data, 'base64'));
+      const still = !!held && !Object.keys(held.own).length && !held.parts.length && !held.appears && around.every((v, k) => v === box[k]) && pixels === 0 && stays;
+      ours.set(of('press').id, still ? 'nothing changes' : { own: held?.own, parts: held?.parts, box: [around, box], pixels, ...(!stays && { hint: hint.map((h) => h?.words ?? null) }), ...(pixels && { where: changed(was, after), hints: await ev((q) => [...document.querySelectorAll(q)].map((e) => { const b = e.getBoundingClientRect(); return [e.className, b.x, b.y, b.width, b.height, getComputedStyle(e).opacity]; }), SHOWN) }) });
       // Off and up, so nothing is pressed.
       await mouse('mouseMoved', ...AWAY, { button: 'left', buttons: 1 });
       await mouse('mouseReleased', ...AWAY, { button: 'left', clickCount: 1 });
@@ -635,6 +645,10 @@ export async function drive(rows, { page, ev, wait }) {
   return ours;
 }
 
+// Two readings of the live messages are of the letters themselves: where a line breaks (one more line moves all above it up by 22), and how light thin
+// grey words get. Another system than macOS has another face, so there they stop the rule after the check, as a red that says it is the machine.
+const LETTERS = ['seen where the messages and the message box stand', 'seen grey words in the message box'];
+
 export async function interactions({ check, precondition, ev, open, base, wait, until, windowFocus, page, leave }) {
   const rows = recorded();
   const motion = (value) => page.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value }] });
@@ -649,13 +663,15 @@ export async function interactions({ check, precondition, ev, open, base, wait, 
     await leave(() => page.send('Page.navigate', { url: `${base}/gate/${EMPTY}` }));
     await until(() => ev((at) => location.pathname === at && document.readyState === 'complete' && document.fonts.status === 'loaded', `/gate/${EMPTY}`), 30000, 'a page with no Shell');
     for (const [id, v] of await readSeen({ page, ev, wait }, liveMessages)) ours.set(id, v);
-    const red = judge(rows, ours);
+    const every = judge(rows, ours), letters = process.platform === 'darwin' ? [] : every.filter((x) => LETTERS.some((id) => x.startsWith(`${id}:`))), red = every.filter((x) => !letters.includes(x));
+    const mouse = await ev(() => matchMedia('(hover: hover)').matches);
     const gaps = Object.keys(GAPS).length;
     // The list, with both sides, in every log: a gap is read, not taken on trust.
     for (const r of rows) if (Object.hasOwn(GAPS, r.id)) console.log(`  · gap ${r.id}: ${GAPS[r.id].why ?? GAPS[r.id]}; oracle ${JSON.stringify(r.real)}, ours ${JSON.stringify(ours.get(r.id) ?? null)}`);
     // Each red line carries both sides, so the log says what to change.
     const sides = Object.fromEntries(rows.filter((r) => red.some((x) => x.startsWith(`${r.id}:`))).map((r) => [r.id, { oracle: r.real, ours: ours.get(r.id) ?? null }]));
-    check(`Under the pointer, held down, by keyboard and as it opens, every control with a recording is as the oracle's (${rows.length} recorded, ${gaps} listed as gaps); a listed gap that matches again is taken off the list`, red.length === 0, { red, sides });
+    check(`Under the pointer, held down, by keyboard and as it opens, every control with a recording is as the oracle's (${rows.length} recorded, ${gaps} listed as gaps); a listed gap that matches again is taken off the list`, red.length === 0, { red, sides, mouse });
+    precondition("what is read from the letters themselves is judged by macOS's, which this machine does not have: that is the machine, not the app; every other row is held above", letters.length === 0, { platform: process.platform, letters, ours: Object.fromEntries(LETTERS.map((id) => [id, ours.get(id) ?? null])) });
   } finally {
     await motion('').catch(() => {});
   }

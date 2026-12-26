@@ -42,5 +42,72 @@
   .prompt { font-size: max(16px, var(--text) - 1px); }
   .find-field, .lib-search-field, .new-bot-name, .bot-page-line, .switcher-field, .set-search input, .ca-search input { font-size: 16px; }
 }
+/* Held sideways, an iPhone's Safari draws letters larger by a rule of its own, and rows of a fixed height cut them: it keeps our sizes.
+   Asked by a property only Safari on an iPhone or iPad has, so no other browser's own text setting is touched. */
+@supports (-webkit-touch-callout: none) { html { -webkit-text-size-adjust: 100%; } }
+/* A finger held on a bot opens its menu (longPress.ts), not Safari's own, and marks no words. Moved, it carries the bot (railLift.ts): the tile
+   lies over the others, on a ground of its own, and the line in the gap is the one a mouse has (rail.css). */
+.rail-lifted { position: relative; z-index: 3; }
+.rail-lifted > .rail-tile { --ground: var(--bg-raised); background: var(--bg-raised); box-shadow: inset 0 0 0 1px var(--wash-10), 0 4px 12px rgb(0 0 0 / 0.35); }
+@supports (-webkit-touch-callout: none) { .rail { -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; } }
+/* Held sideways, the camera covers one edge: nothing lies under it, and the panel gives that room, as it gives the conversation's (base.css). */
+@supports (-webkit-touch-callout: none) {
+  @media (min-width: 792px) {
+    .app { --notch: calc(env(safe-area-inset-left, 0px) + env(safe-area-inset-right, 0px)); padding-inline: env(safe-area-inset-left, 0px) env(safe-area-inset-right, 0px);
+      --panel: min(var(--details), calc(100vw - var(--rail) - 424px - var(--notch))); }
+  }
+}
+/* An iPhone's keyboard is up (chat/above-keyboard.ts): the app is the part still seen, and no more, so the bot's name stays at its top and the
+   message box stands over the keys, which cover the home bar. */
+@media screen {
+  :root[data-keyboard] .app { position: relative; top: var(--seen-top); height: var(--seen); }
+  :root[data-keyboard] .convo > .composer-wrap { padding-bottom: 16px; }
+  /* Held sideways that part may be lower than the conversation's own air (76 over it, 52 under) and the message box (60) need: 188. The box then
+     went under the keys. The air under the last words gives way first; with a taller box what is too much goes out at the top, under the name. */
+  :root[data-keyboard] .convo > .transcript { padding-bottom: clamp(0px, calc(var(--seen) - 136px), 52px); }
+  :root[data-keyboard] .convo:has(> .transcript) { min-height: 0; justify-content: flex-end; }
+  /* The windows with a field: in the middle of that part, 8 from its edges, and what they hold scrolls. */
+  :root[data-keyboard] :is(.dialog, .view) { top: calc(var(--seen-from) + var(--seen) / 2); max-height: calc(var(--seen) - 16px); }
+  :root[data-keyboard] .switcher { top: calc(var(--seen-from) + 8px); max-height: calc(var(--seen) - 16px); }
+  /* What fills the window fills that part. */
+  :root[data-keyboard] :is(.bot-page, .text-reader) { top: var(--seen-from); bottom: auto; height: var(--seen); }
+  :root[data-keyboard] .convo > .composer-wrap > .composer-lines { max-height: max(28px, calc(var(--seen) - 100% - var(--up) - var(--under))); }
+}
+@media screen and (max-width: 599.98px) { :root[data-keyboard] .app[data-narrow-open] .details { top: var(--seen-from); bottom: auto; height: var(--seen); } }
+/* Held sideways there is no room left between New Bot's title and its buttons: all of it scrolls. */
+@media screen and (max-height: 480px) {
+  :root[data-keyboard] .dialog { overflow-y: auto; }
+  :root[data-keyboard] .dialog > .dialog-body { flex: none; overflow: visible; }
+}
+/* The picture viewer over the keyboard: it fills that part, in a column. The message box is 8 over the keys, as high as its words need, and the
+   picture has all that is left between the bar and the box, however the box grows. So what a person can do without while writing is away
+   till the keyboard is: the bot's last words (as in any low window, viewer.css), the name under the picture, which the bar has too, and the
+   strip. Its ground goes on behind the keys: the page is not seen under them as they come and go. */
+@media screen {
+  :root[data-keyboard] .viewer { top: var(--seen-from); bottom: auto; height: var(--seen); display: flex; flex-direction: column; }
+  :root[data-keyboard] .viewer::before { content: ''; position: fixed; z-index: -1; inset: 0 0 0 var(--rail); --ground: var(--bg); background: var(--bg); }
+  :root[data-keyboard] .viewer-media { position: relative; inset: auto; flex: 1; min-height: 0; padding-bottom: 0; }
+  :root[data-keyboard] .viewer-composer { position: relative; bottom: auto; left: auto; transform: none; flex: none; margin: 8px auto; }
+  :root[data-keyboard] :is(.viewer-words, .viewer-all, .viewer-caption, .viewer-strip) { display: none; }
+  :root[data-keyboard] .viewer-compose { padding-top: 4px; }
+  /* A fitted picture: 8 under the bar at least, and 8 over the box (Viewer.tsx WRITING_ROOM). */
+  :root[data-keyboard] .viewer-stage:not(.zoomed):not(.scaled):has(> img) { grid-template-rows: minmax(8px, 1fr) auto minmax(0, 1fr); }
+  :root[data-keyboard] .viewer-stage:not(.zoomed):not(.scaled) > img { max-height: max(1px, calc(100cqh - 8px)); }
+  /* Many words scroll in the box, and so does a line over it: the picture keeps some room. */
+  :root[data-keyboard] .viewer-compose .composer .prompt { max-height: max(2 * (var(--text) + 5px), calc(var(--seen) * 0.3)); }
+  :root[data-keyboard] .viewer .composer-lines { max-height: max(36px, calc(var(--seen) * 0.2)); }
+  :root[data-keyboard] .viewer .composer-lines:has(> :not(:empty)) { min-height: 0; padding-inline: 12px; }
+}
+/* Held sideways there is hardly any height: the picture goes up between the name and the buttons, and no line is drawn across it. */
+@media screen and (max-height: 480px) {
+  :root[data-keyboard] .viewer-top { border-bottom-color: transparent; pointer-events: none; }
+  :root[data-keyboard] .viewer-actions { pointer-events: auto; }
+  :root[data-keyboard] #viewer-name { max-width: 108px; }
+  :root[data-keyboard] .viewer-media { padding: 0 168px; }
+  :root[data-keyboard] .viewer-compose .composer .prompt { max-height: calc(2 * (var(--text) + 5px)); }
+  :root[data-keyboard] .viewer-zoom { top: 8px; }
+  :root[data-keyboard] .markup-tools { top: 8px; }
+  :root[data-keyboard] .markup-said { top: 50px; }
+}
 /* On the smallest phones "Search across apps and skills" in letters of 16 needs the glass's room too: the words say what it is. */
 @media (max-width: 343.98px) and (pointer: coarse) { .ca-search > .icon { display: none; } }

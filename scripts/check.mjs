@@ -929,22 +929,23 @@ for (const [name, c, want] of [
 // comes from. Ungated, a rule would run in every gate-fast run; under another name, it would run when that
 // other file changed and not when its own did. A call that loads its own page (passes open) runs through
 // retry(() => …), so a flake is FLAKY and not a red; one that goes on from the page before it does not, as a
-// second run would start on its own leftovers.
+// second run would start on its own leftovers: it runs through oneTry(() => …). Either way one that stops ends alone,
+// and the rules after it still run; called bare, it would take the whole run with it.
 {
   const lines = read('scripts', 'behaviour.mjs').split('\n');
   const from = new Map();
   for (const l of lines) { const m = /^import \{ ([^}]+) \} from '\.\/lib\/([\w-]+)\.mjs';$/.exec(l); if (m) for (const n of m[1].split(',')) from.set(n.trim().split(' as ').pop().trim(), m[2]); }
   lines.forEach((l, i) => {
-    const m = /^\s*(?:if \(want\('([^']+)'\)\) )?await (retry\(\(\) => )?([\w$]+)\(/.exec(l);
+    const m = /^\s*(?:if \(want\('([^']+)'\)\) )?await (?:(retry|oneTry)\(\(\) => )?([\w$]+)\(/.exec(l);
     if (!m || !from.has(m[3])) return;
     rule('behaviour by name', 1);
     const [, id, again, fn] = m;
     const end = callEnd(lines, i);
     const opens = /\bopen\b/.test(lines.slice(i, end + 1).join('\n'));
-    const want = opens ? `if (want('${from.get(fn)}')) await retry(() => ${fn}(…))` : `if (want('${from.get(fn)}')) await ${fn}(…)`;
+    const want = opens ? `if (want('${from.get(fn)}')) await retry(() => ${fn}(…))` : `if (want('${from.get(fn)}')) await oneTry(() => ${fn}(…))`;
     if (!id) fail(`behaviour by name: behaviour.mjs line ${i + 1} runs ${fn} for every pull request: write ${want}`);
     else if (id !== from.get(fn)) fail(`behaviour by name: behaviour.mjs line ${i + 1} runs ${fn} as '${id}', but it comes from lib/${from.get(fn)}.mjs`);
-    else if (!!again !== opens) fail(`behaviour by name: behaviour.mjs line ${i + 1}: ${fn} ${opens ? 'loads its own page, so a flake should be retried' : 'goes on from the page before it, so it cannot be retried'}: write ${want}`);
+    else if (again !== (opens ? 'retry' : 'oneTry')) fail(`behaviour by name: behaviour.mjs line ${i + 1}: ${fn} ${opens ? 'loads its own page, so a flake should be retried' : 'goes on from the page before it, so it runs once and ends alone'}: write ${want}`);
   });
 }
 

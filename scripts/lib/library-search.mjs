@@ -1,4 +1,5 @@
-// Library's header gains a Search button in Grok 1.3.0 (oracle-library: a 36 round button at the
+// The empty Library: one with things in it has its field under the tabs, always there (1.11.1), and is library-items.mjs's.
+// Its header gains a Search button in Grok 1.3.0 (oracle-library: a 36 round button at the
 // panel's left, 732,12; since 1.11.1 the gear is there and ours stands 8 right of it, 776,12; a disc as Close is, drawn on a div under a clear button). It belongs to the Library tab: Activity has none.
 // What it does, measured on Grok 1.3.0 (2026-11-29, task-5ead377f77510a2d): a press puts a field
 // (aria-label and placeholder Search, 760,13 194x34; ours 776,13 178x34, clear of the gear) in its place with the focus in it, and a Close
@@ -8,6 +9,7 @@
 // a press on Library while on it keeps the field and its query.
 // The oracle scene's Library is empty, so here every query matches nothing; a query that leaves some
 // items is library-items.mjs's (the live page, stored rows).
+// Control: with nothing in it no field stands under the tabs, which is as Gate A holds it.
 // Control: on Activity no Search is drawn, and Close stays at the right on both tabs.
 // The page is the oracle scene (/gate/oracle-turn-1040): the real Shell, the panel open on Activity.
 export async function librarySearch({ check, precondition, ev, open, base, until, click, key, type }) {
@@ -22,6 +24,7 @@ export async function librarySearch({ check, precondition, ev, open, base, until
       field: at('aside.details .details-head input[aria-label="Search"]'),
       placeholder: document.querySelector('aside.details .details-head input[aria-label="Search"]')?.placeholder ?? null,
       value: document.querySelector('aside.details .details-head input[aria-label="Search"]')?.value ?? null,
+      under: !!document.querySelector('aside.details .tabpanel input'),
       closeSearch: at('aside.details .details-head button[aria-label="Close search"]'),
       focus: (() => { const f = document.activeElement; return f && f !== document.body ? `${f.tagName.toLowerCase()} ${f.getAttribute('aria-label') ?? ''}`.trim() : null; })(),
       empty: document.querySelector('aside.details .library-empty p')?.textContent ?? null,
@@ -56,7 +59,7 @@ export async function librarySearch({ check, precondition, ev, open, base, until
   check('Search is drawn as the oracle draws it (oracle-library 206, 209): a clear button in white ink over a div disc of the same box on the raised ground, at 90% ink, holding the glyph',
     !!disc && disc.button[0] === 'rgba(0, 0, 0, 0)' && disc.button[1] === 'rgb(255, 255, 255)' && disc.disc === 'div' && disc.ground === 'rgb(31, 31, 31)' && disc.ink === 'rgba(245, 245, 245, 0.9)' && disc.same && disc.glyph && disc.empty, disc);
 
-  check('control: before a press there is no search field, and the Library says its empty line', library.field === null && library.empty === 'Pages, files, and apps this Bot makes show up here', library);
+  check('control: before a press there is no search field, and the Library says its empty line', library.field === null && !library.under && library.empty === 'Pages, files, and apps this Bot makes show up here', library);
 
   const mid = (b) => [b[0] + b[2] / 2, b[1] + b[3] / 2];
   const openSearch = async () => { const l = await look(); if (l.search) await click(...mid(l.search)); await until(async () => (await look()).field !== null, 3000, 'the search field').catch(() => {}); return look(); };

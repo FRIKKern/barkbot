@@ -91,6 +91,11 @@ export function NewBotDialog({onClose, onCreate, pick, names = [], looks = [], c
     const b = button.current
     ;(b?.disabled ? b.closest<HTMLElement>('[role=dialog]') : b)?.focus()
   }, [creating])
+  // Over an iPhone's keyboard there is room for little more than the field: the line under it is scrolled into sight as it comes.
+  const sameLine = useRef<HTMLSpanElement>(null)
+  useEffect(() => {
+    if (same) sameLine.current?.scrollIntoView({block: 'nearest', behavior: 'instant'})
+  }, [same])
   const create = async () => {
     if (!onCreate || creating || unsure || blankName(name)) return
     pressed.current = document.activeElement === button.current
@@ -161,7 +166,7 @@ export function NewBotDialog({onClose, onCreate, pick, names = [], looks = [], c
               }}
             />
             {same && (
-              <span id="new-bot-same" className="new-bot-same" aria-live="polite">
+              <span ref={sameLine} id="new-bot-same" className="new-bot-same" aria-live="polite">
                 You already have a bot named {same.trim()}
               </span>
             )}

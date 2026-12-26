@@ -64,19 +64,19 @@ export async function libraryKinds({ check, precondition, ev, open, base, until,
   const home = await press('Home');
   check('Home goes back to All, which lists all 6 again', home.chosen === 'All' && home.focus === 'All' && home.names.length === 6, home);
 
-  const search = await ev(() => { const r = document.querySelector('aside.details .details-head button[aria-label="Search"]')?.getBoundingClientRect(); return r ? [r.x + r.width / 2, r.y + r.height / 2] : null; });
+  const search = await ev(() => { const r = document.querySelector('aside.details .library-find input[aria-label="Search"]')?.getBoundingClientRect(); return r ? [r.x + r.width / 2, r.y + r.height / 2] : null; });
   if (search) await click(...search);
-  await until(async () => (await ev(() => !!document.querySelector('aside.details .details-head input[aria-label="Search"]'))), 3000, 'the search field').catch(() => {});
+  await until(async () => (await ev(() => !!document.querySelector('aside.details .library-find input[aria-label="Search"]'))), 3000, 'the search field').catch(() => {});
   await type('readme final');
   await until(async () => (await look()).names.length === 1, 3000, 'the filter').catch(() => {});
   const words = await look();
   check('Library search for readme final, words out of order and in other case, finds final README.md alone', JSON.stringify(words.names) === JSON.stringify(['final README.md']), words);
-  await ev(() => document.querySelector('aside.details .details-head input[aria-label="Search"]')?.select());
+  await ev(() => document.querySelector('aside.details .library-find input[aria-label="Search"]')?.select());
   await type('cafe');
   await until(async () => (await look()).names.length === 1 && (await look()).names[0] !== 'final README.md', 3000, 'the filter').catch(() => {});
   const accent = await look();
   check('Library search for cafe finds Café notes.txt, accents aside', JSON.stringify(accent.names) === JSON.stringify(['Café notes.txt']), accent);
-  await ev(() => document.querySelector('aside.details .details-head button[aria-label="Close search"]')?.click());
+  await ev(() => document.querySelector('aside.details .library-find button[aria-label="Clear search"]')?.click());
 
   stub.rows = [];
 }
