@@ -29,8 +29,10 @@ export function keepWords(botId: string, words: string): boolean {
       return false
     }
   }
+  const had = !!readWords(botId)
   if (!set() && !beforeMark(set)) return false
-  told.forEach((f) => f())
+  // The tiles say only whether there are words. Told of each letter, every bot's tile read the storage again.
+  if (had !== !!words) told.forEach((f) => f())
   return true
 }
 

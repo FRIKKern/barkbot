@@ -1056,8 +1056,14 @@ function Home({opened, openBox, onReturn, chat, described, previews, previewTime
       <button className="link" onClick={() => location.reload()}>Reload</button>
     </>
   ), [newer])
-  const openLast = [...convo.bubbles].reverse().find((b) => plainLine(b.text))
-  const openLine = plainLine(openLast?.text ?? '')
+  // Read when a message comes, not at each drawing: any bot's state draws this page, and the last reply can be long.
+  const [openLast, openLine] = useMemo(() => {
+    for (let i = convo.bubbles.length - 1; i >= 0; i--) {
+      const line = plainLine(convo.bubbles[i].text)
+      if (line) return [convo.bubbles[i], line] as const
+    }
+    return [undefined, ''] as const
+  }, [convo.bubbles])
   const offline = chat.host && !online ? `${name}'s computer is unreachable. Only accepted messages wait until it is back. Start it with: npm run host` : null
   // While a pick loads, this page still holds the bot it is leaving, but the panel already names the
   // picked one: say nothing about a computer until the picked bot's own page knows its own.

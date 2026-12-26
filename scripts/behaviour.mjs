@@ -308,6 +308,8 @@ import { messageCopyFocus } from './lib/message-copy-focus.mjs';
 import { jumpLatest } from './lib/jump-latest.mjs';
 import { jumpLatestNew } from './lib/jump-latest-new.mjs';
 import { longTranscript } from './lib/long-transcript.mjs';
+import { keyCost } from './lib/key-cost.mjs';
+import { feelTimes } from './lib/feel-times.mjs';
 import { farTranscriptJump } from './lib/far-transcript-jump.mjs';
 import { placeHeld } from './lib/place-held.mjs';
 import { jumpLatestFocus } from './lib/jump-latest-focus.mjs';
@@ -2424,6 +2426,22 @@ else {
   check("a given-up message whose stream opens late, while the page is leaving: it is never sent then or after; back on the bot, the words wait with the not-sent line", kim.early.leaving && kim.early.sent === 0 && kim.early.held && kim.left.length === 0 && kim.sent.length === 0 && kim.bot === KIM && kim.prompt === 'hello kim' && /not sent/.test(kim.line ?? ''), kim);
   await clearPrompt();
   stub.sessions = []; stub.rowsBy.clear(); stub.stateBy.clear(); stub.fleet = null; freshStore(); stub.sent = []; stub.to = []; stub.made = []; stub.refused = [];
+
+  // `n` bots in the rail, all but the first two at work (`of` given); the first two have words. Answers who they are.
+  const seatBots = (n, of = null) => {
+    const all = Array.from({ length: n }, (_, i) => ({ id: i === 0 ? ADA : i === 1 ? BEA : `c0000000-0000-4000-8000-${String(i).padStart(12, '0')}`, name: ['Ada', 'Bea'][i] ?? `Bot ${i}`, session: i === 0 ? SA : i === 1 ? SB : `00000000-0000-4000-8000-0000000001${String(i).padStart(2, '0')}` }));
+    stub.sessions = all.map((b) => session(b.session)); stub.rows = []; stub.rowsBy.clear(); freshStore(); stub.fleet = 'idle'; stub.stateBy.clear();
+    stub.prefs.set('barkbot.bots', { ids: all.map((b) => b.id) });
+    for (const [i, b] of all.entries()) {
+      stub.prefs.set(`barkbot.bot.${b.id}`, rec(b.name, HOST_ID, b.session));
+      if (of && i > 1) stub.stateBy.set(b.session, 'working');
+      stub.rowsBy.set(b.session, of && i < 2 ? of(b.name, b.session) : [{ seq: 1, role: 'user', source_markdown: `${b.name}, which boat?` }, { seq: 2, role: 'assistant', source_markdown: `${b.name} says the small one.` }]);
+    }
+    return all;
+  };
+  if (want('key-cost')) await retry(() => keyCost({ check, precondition, ev, open, base, until, wait, page, seat: (n) => seatBots(n).map((b) => b.id) }));
+  // A measuring script and no rule (lib/feel-times.mjs): it runs only when it is asked for by name.
+  if (only?.has('feel-times')) { seen.add('feel-times'); wanted = 'feel-times'; await feelTimes({ ev, open, base, until, wait, stub, page, key, seat: seatBots, flip, reload: reloadPage }); }
 
   if (want('inline:picking-the-open-bot-again')) {
   console.log('Behaviour · picking the open bot again (the live page, against the stand-in Barkpark)');
