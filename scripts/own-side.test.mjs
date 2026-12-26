@@ -95,7 +95,7 @@ const everywhere = (name) => readFileSync(new URL(`src/styles/${name}`, app), 'u
 test('a list\'s number and a task\'s box have their room on the side the item\'s words begin, 22 as before', () => {
   const css = everywhere('transcript.css');
   assert.match(css, /\.bubble-text :is\(ul, ol\) \{ margin: 0; padding-left: 0; \}/, 'none on the list itself, which is read from the left');
-  assert.match(css, /\.bubble-text :is\(ul, ol\) > li \{ margin-inline-start: 22px; \}/);
+  assert.match(css, /\.bubble-text :is\(ul, ol\) > li \{ margin-inline-start: 22px; text-align: start; \}/, 'its words too, in Safari as well, which else puts them on the list\'s side: the left');
   assert.match(css, /\.bubble-text \.task-box \{[^}]*\bwidth: 14px;[^}]*\bmargin: 0; margin-inline: -22px 8px;/);
   assert.doesNotMatch(readFileSync(new URL('src/styles/light.css', app), 'utf8'), /\.bubble-text (?:ol|ul|:is\(ul, ol\))|\.task-box \{[^}]*margin/, 'light has none of its own');
 });
