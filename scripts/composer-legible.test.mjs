@@ -81,12 +81,33 @@ test("a bot's name too long for the empty box ends in three dots on its one line
 });
 
 test('the red line over the box and the one with Undo have the page\'s own ground behind them, so that no message is read through them, and are as wide as before', () => {
-  const red = block(composer, '.convo > .composer-wrap .composer-refused'), past = block(composer, '.convo > .composer-wrap :is(.composer-refused, .composer-quiet:not(:empty))');
-  assert.deepEqual([red.background, past['box-shadow'], red.padding, red.margin], ['var(--bg)', 'calc(-1 * var(--past)) 0 var(--bg), var(--past) 0 var(--bg)', undefined, undefined]);
+  const red = block(composer, '.convo > .composer-wrap .composer-refused');
+  assert.deepEqual([red.background, red.padding, red.margin], ['var(--bg)', undefined, undefined]);
   // What Undo's has more of at its sides is taken back outside, and its height is the same.
   const was = block(composer, '.composer-undo'), undo = block(composer, '.convo > .composer-wrap .composer-undo');
-  assert.deepEqual([undo.background, undo['box-shadow']], ['var(--bg)', 'calc(5px - var(--past)) 0 var(--bg), calc(var(--past) - 5px) 0 var(--bg)']);
+  assert.equal(undo.background, 'var(--bg)');
   assert.deepEqual([was.margin, was.padding, undo.margin, undo.padding, undo['max-width']], ['0 -5px', '5px', '0 -10px', '5px 10px', 'calc(var(--column) + 10px)']);
+});
+
+test('behind the lines over the box the page\'s own colour goes over the whole width and down to the box, and the message fades out above them', () => {
+  const all = '.composer-lines', lines = '.convo > .composer-wrap > .composer-lines', up = '.convo > .jump-dock + .composer-wrap > .composer-lines';
+  const ground = block(composer, `${lines}:has(> :not(:empty))::before`), at = block(composer, all);
+  // The lines stand 28 in from the conversation's sides: the ground takes those back.
+  assert.deepEqual([at.left, at.right, ground.inset], ['28px', '28px', 'calc(-1 * var(--fade)) -28px calc(-1 * var(--foot, var(--up)))']);
+  assert.match(ground.background, /^linear-gradient\(transparent, .*, var\(--bg\) var\(--fade\)\)$/, 'from nothing to the whole of the page\'s colour, where the lines begin');
+  const parts = [...ground.background.matchAll(/var\(--bg\) (\d+)%, transparent\) calc\(([\d.]+) \* var\(--fade\)\)/g)].map(([, much, where]) => [+where, +much]);
+  assert.deepEqual(parts, [[0.25, 11], [0.5, 38], [0.75, 74]]);
+  // Under the words, and nothing to press: the lines let the pointer through, and it has none of its own.
+  assert.deepEqual([ground['z-index'], block(composer, lines).isolation, at['pointer-events'], ground['pointer-events']], ['-1', 'isolate', 'none', undefined]);
+  // At the end the last words stand close above the lines, so nothing fades there; scrolled up it does.
+  assert.deepEqual([block(composer, lines)['--fade'], block(composer, up)['--fade']], ['0px', '20px']);
+});
+
+test('the fade over the lines stays off Find\'s match and off a message reached by key, which stand 4 above them', () => {
+  const foot = +/export const FOOT = (\d+)/.exec(readFileSync(new URL('../app/src/components/oneMessage.ts', import.meta.url), 'utf8'))[1];
+  const find = block(composer, '.convo:has(> .find-bar) > .jump-dock + .composer-wrap > .composer-lines'), reached = block(composer, '.convo > .transcript:not(:focus):focus-within ~ .jump-dock + .composer-wrap > .composer-lines');
+  for (const it of [find, reached]) assert.ok(parseFloat(it['--fade']) <= foot, `${it['--fade']} of ${foot}`);
+  assert.equal(reached['--foot'], '0px', 'what has the focus under the lines is seen');
 });
 
 test("the words on a file's card read at 4.5:1 also where its shimmer is brightest", () => {
@@ -187,6 +208,29 @@ test('Settings: the words of a list stay on one line in its button, and on a pho
   assert.deepEqual([row['flex-wrap'], row.height, row['min-height']], ['wrap', 'auto', '48px'], 'one line is 48 as captured');
   assert.ok(across > 0 && beside >= 8, `${row.gap}`);
   assert.equal(says('.set-row', true).gap, '12px', 'a switch keeps its 12 from the words');
+});
+
+test('Settings: the picture beside Get started never shows a part of a tile, however narrow the window leaves it', () => {
+  // The picture's tiles, each 32 with 7 between (Settings.tsx promoLogos), in a picture `wide` wide.
+  const count = /const promoLogos = \[\n([^]*?)\n\]\n/.exec(source('Settings.tsx'))[1].split('\n').length;
+  const at = (selector, wide) => Object.assign({}, ...rules(settings, (m) => /^@container promo/.test(m) && wide <= parseFloat(/max-width: ([\d.]+)px/.exec(m)[1])).filter(([s]) => s === selector).map(([, d]) => d));
+  assert.equal(at('.set-promo-art', 250).container, 'promo / inline-size');
+  assert.deepEqual([at('.set-promo-logos', 250).left, at('.set-promo-logos', 250)['justify-content'], at('.set-promo-logos', 250).transform], ['51px', undefined, undefined], 'as captured where there is room');
+  // 73.5 at 320 and 86 at 390, as measured in the pictures.
+  for (const wide of [73.5, 86, 120, 156, 157, 180, 199, 200, 250]) {
+    const row = at('.set-promo-logos', wide), hidden = at('.set-promo-logos > :is(:first-child, :last-child)', wide).display === 'none';
+    const n = hidden ? count - 2 : count, long = (n * 32 + (n - 1) * parseFloat(row.gap)) * +(/scale\(([\d.]+)\)/.exec(row.transform ?? '')?.[1] ?? 1);
+    const left = row['justify-content'] === 'center' ? (wide - long) / 2 : parseFloat(row.left);
+    assert.ok(n >= 2 && left >= 0 && left + long <= wide, `${wide} wide: ${n} tiles from ${left} to ${left + long}`);
+  }
+});
+
+test("the panel's sleeping computer: with movement off every z stands whole inside the picture, and with it on nothing is changed", () => {
+  const still = (m) => /prefers-reduced-motion: reduce/.test(m), z = (media) => Object.assign({}, ...rules(css('details.css'), media).filter(([s]) => s === '.sleeper-z').map(([, d]) => d));
+  assert.equal(z().top, '-7px', 'as recorded');
+  const thumb = block(css('details.css'), '.thumb'), box = block(css('details.css'), '.sleeper'), top = (parseFloat(thumb.height) - parseFloat(box.height)) / 2 + parseFloat(z(still).top);
+  // Held anywhere on its way: it rises 12 at most and grows from 0.6 to 1 about its middle, 5.5 down; the letter itself begins 3 down in its line of 11.
+  for (let i = 0; i <= 10; i++) { const u = i / 10, high = top - 12 * u + 5.5 - 2.5 * (0.6 + 0.4 * u); assert.ok(high >= 0, `${u} of the way: its top is ${high.toFixed(1)} from the picture's`); }
 });
 
 test('Settings, Bots in the rail: a name stands 10 from its picture, as a row\'s words from their icon', () => {

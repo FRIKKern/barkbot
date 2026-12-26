@@ -181,6 +181,9 @@ export const PAIRS = [
   // Create new Bot: on the page's own ground (1.11.1), its field and looks on a card.
   {where: 'New Bot\'s labels (.new-bot-label)', front: '.new-bot-label color', ground: ['var(--bg)'], min: 4.5},
   {where: 'New Bot\'s placeholder (.new-bot-name)', front: '.new-bot-name::placeholder color', ground: ['var(--bg-raised)'], min: 4.5},
+  // The browser's own grey read 3.6:1 and 3.7:1 in Dark.
+  {where: 'Find\'s own word before you write (.find-field)', front: '.find-field::placeholder color', ground: ['.find-bar background'], min: 4.5, fixed: '.find-field::placeholder'},
+  {where: 'Search settings before you write (.set-search input)', front: '.set-search input::placeholder color', ground: ['var(--bg)', '.set-search background'], min: 4.5, fixed: '.set-search input::placeholder'},
   {where: 'Create while it is off (.pill.primary:disabled)', front: '.pill.primary:disabled color', ground: ['var(--bg)', '.pill.primary:disabled background'], min: 4.5},
   {where: 'Create (.pill.primary:enabled)', front: '.pill.primary:enabled color', ground: ['.pill.primary:enabled background'], min: 4.5},
   {where: 'the Waiting mark (--badge)', front: 'var(--badge)', ground: ['var(--bg-rail)'], min: 3, fixed: '--badge (Light)'},

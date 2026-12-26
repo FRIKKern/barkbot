@@ -188,7 +188,8 @@ export async function lineOverJump({ check, precondition, ev, open, base, until,
 // The rest of what lies over the conversation's foot, with lineOverJump's own hands. Find: a match behind the red line of five files is
 // brought above it, at 390 and in a low window, where the middle lies behind the line too. Control: with no line a match that far down
 // stays, and one lower goes to the middle, as before. In a conversation 700 wide, in a window with the panel: nothing of a message is seen
-// beside a red or a quiet line of several rows (read from the picture). Control: a short quiet line is no bar, the message goes on beside it.
+// beside a red or a quiet line of several rows, nor beside a short quiet one (read from the picture). Control: a little over the short one the
+// message is seen, so it fades and is not taken away.
 // Last, a picture's own buttons under the pointer, behind the red line: the line looks the same with them and without. Control: above
 // the line they are seen. The quiet line's words are put into it here: only how it looks is held.
 // Also: Find in a window 290 high, where the five files' line leaves no room under Find's bar unless it stops lower; Find near the end in
@@ -334,10 +335,13 @@ async function lineOverRest({ check, precondition, ev, open, base, until, wait, 
   precondition('there one of your messages lies behind a quiet line of two rows or more, out past its end, and no red one shows', !long.red && behind(long) && high(long) >= 46, long);
   const longSides = await across(long);
   check('in a conversation 700 wide nothing of a message is seen beside a quiet line of several rows', longSides.points === 0, { longSides, long });
-  const brief = await quiet('BarkBot is still answering. Send this after.', 10);
+  const brief = await quiet('BarkBot is still answering. Send this after.', -14);
   await shot('quiet-short-700');
+  precondition('there one of your messages lies behind a quiet line of one row, out past its end, and reaches 34 or more over it', !brief.red && behind(brief) && high(brief) < 30 && brief.bubble.top <= brief.line.top - 34, brief);
   const briefSides = await across(brief);
-  check('control: a short quiet line is no bar across the conversation: the message behind it goes on beside it', behind(brief) && high(brief) < 30 && briefSides.points > 0, { briefSides, brief });
+  check('in a conversation 700 wide nothing of a message is seen beside a short quiet line either', briefSides.points === 0, { briefSides, brief });
+  const briefOver = await across({ ...brief, line: { top: brief.line.top - 34, bottom: brief.line.top - 22, left: -1, right: -1 } });
+  check('control: from 22 over that line the message is seen', briefOver.points > 0, { briefOver, brief });
   await ev(() => { document.querySelector('.convo > .composer-wrap .composer-quiet').textContent = ''; });
 
   // Undo, over a message. Its line goes after 5 seconds: here it stays a minute, so a slow machine has time to look at it.
@@ -370,10 +374,10 @@ async function lineOverRest({ check, precondition, ev, open, base, until, wait, 
       check(`control: at ${wide}, a ${length} name: the words and Undo stand and break as they do with no ground`, stand.now.length > 1 && stand.now.length === stand.was.length && stand.now.every((q, i) => q.every((v, k) => Math.abs(v - stand.was[i][k]) < 0.1)), stand);
       const words = (v) => ev((to) => { const w = document.querySelector('.convo > .composer-wrap .composer-undo [role=status]'); if (w) for (const e of [w, w.querySelector('button')]) e.style.visibility = to; }, v);
       await words('hidden'); await wait(150);
-      // Behind the words of a short one, behind and beside those of a long one: a message on both sides of a short line is calmer than a bar.
-      const through = undo.line ? await beside({ line: { ...undo.line, left: -1, right: -1 } }, length === 'short' ? undo.line : edge, all, edge.left + 2) : { points: null };
+      // Behind the words and beside them, a short name's too.
+      const through = undo.line ? await beside({ line: { ...undo.line, left: -1, right: -1 } }, edge, all, edge.left + 2) : { points: null };
       await words('');
-      check(`at ${wide}, scrolled up, no message is seen through "Removed" with Undo and a ${length} name${length === 'long' ? ', nor beside it' : ''}`, through.points === 0, { through, undo });
+      check(`at ${wide}, scrolled up, no message is seen through "Removed" with Undo and a ${length} name, nor beside it`, through.points === 0, { through, undo });
     }
   };
   await undoAt(700, c.window, { left: c.left + 3, right: c.right - 3 });

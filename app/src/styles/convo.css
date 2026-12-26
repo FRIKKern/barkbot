@@ -98,6 +98,8 @@
 /* It takes 334: in a window under 374 the field gives way, here and in the text reader's own (cards.css), so both stay inside. */
 .find-bar, .reader-find { max-width: calc(100% - 40px); }
 .find-field { width: 160px; min-width: 0; background: none; border: 0; outline: none; color: var(--ink); font: inherit; }
+/* Its own word had the browser's grey, 117, which reads 3.6:1 on the bar in dark; 54% ink reads 5.3:1 (Light's is in light.css). WCAG 1.4.3. */
+.find-field::placeholder { color: var(--ink-54); opacity: 1; }
 .find-count { flex: none; min-width: 56px; color: var(--ink-54); font-size: 12px; text-align: right; white-space: nowrap; }
 .find-step { flex: none; display: grid; place-items: center; width: 28px; height: 28px; border-radius: 9999px; color: var(--ink); }
 .find-step:disabled { opacity: 0.4; }
