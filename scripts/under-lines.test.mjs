@@ -5,7 +5,8 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { pressGuard, underLines } from '../app/src/components/underLines.ts';
-import { putName, rowsFor, shortName } from '../app/src/components/shortName.ts';
+import { onlyRemoved } from '../app/src/components/onlyRemoved.ts';
+import { putName, rowsFor, saidOf, shortName } from '../app/src/components/shortName.ts';
 
 const read = (name) => readFileSync(new URL(`../app/src/${name}`, import.meta.url), 'utf8');
 
@@ -17,9 +18,12 @@ function page(t, ground = { content: '""', top: '-20px', bottom: '-48px', left: 
   const lines = { getBoundingClientRect: () => ({ top: 500, bottom: 560, left: 28, right: 362 }) };
   Object.assign(globalThis, { Element: El, MouseEvent: Mouse, getComputedStyle: (el, part) => (assert.deepEqual([el, part], [lines, '::before']), ground) });
   t.after(() => Object.assign(globalThis, was));
+  // The lines are looked for from the message box, never through the conversation.
   // Node's removeEventListener does not take a plain `true` for { capture: true }, as every browser does: without this nothing is let go of.
   class Convo extends EventTarget { removeEventListener(type, heard, how) { super.removeEventListener(type, heard, typeof how === 'boolean' ? { capture: how } : how); } }
-  const convo = Object.assign(new Convo(), { querySelector: (q) => (assert.equal(q, ':scope > .composer-wrap > .composer-lines'), lines) });
+  const convo = Object.assign(new Convo(), { querySelector: () => assert.fail('looked through the whole conversation') });
+  const composer = { moves: [], getAnimations: () => composer.moves };
+  const wrap = { querySelector: (q) => ({ ':scope > .composer-lines': lines, ':scope > .composer': composer })[q] ?? assert.fail(q) };
   const box = new El(); box.inside = box;
   const link = new El(box), jump = new El();
   /** One press as a browser gives it, heard by the conversation on its way down: whether each part was stopped. */
@@ -37,7 +41,7 @@ function page(t, ground = { content: '""', top: '-20px', bottom: '-48px', left: 
   };
   /** Any events, one after the other at one place: whether the browser goes on to do what is its own at each. */
   const says = (on, x, y, types) => types.map((type) => { const e = new Mouse(type, { clientX: x, clientY: y }); Object.defineProperty(e, 'target', { value: on }); convo.dispatchEvent(e); return !e.defaultPrevented; });
-  return { lines, convo, box, link, jump, press, says };
+  return { lines, convo, wrap, composer, box, link, jump, press, says };
 }
 
 test('under the lines, beside them and in the 48 below them the conversation is hidden; over them, in the soft edge, and with no line it is not', (t) => {
@@ -52,7 +56,7 @@ test('with the keyboard on something in the conversation, what is between the li
 });
 
 test('a press on a link the lines hide does nothing, gives no focus, and is a press on the conversation to the rest of the page; one in sight works', (t) => {
-  const { convo, link, jump, press } = page(t), off = pressGuard(convo);
+  const { convo, wrap, link, jump, press } = page(t), off = pressGuard(convo, wrap);
   let heard = 0;
   convo.addEventListener('click', (e) => { if (e.target === convo) heard++; });
   assert.deepEqual(press(link, 60, 530), [false, false]); assert.equal(heard, 1, 'an open menu hears of it');
@@ -64,18 +68,18 @@ test('a press on a link the lines hide does nothing, gives no focus, and is a pr
   off(); assert.deepEqual(press(link, 60, 530), [true, true], 'control: without it the press goes through');
 });
 test('a key on a link there, and a screen reader, press it as before; so does a press begun in sight', (t) => {
-  const { convo, link, press } = page(t); pressGuard(convo);
+  const { convo, wrap, link, press } = page(t); pressGuard(convo, wrap);
   assert.deepEqual(press(link, 60, 530, { detail: 0, first: null }), [true]);
   press(link, 60, 400, { last: null });
   assert.deepEqual(press(link, 60, 530, { first: null }), [true], 'what the focus moves under the pointer meanwhile');
 });
-test('the scroll bar under the lines still takes a press', (t) => { const { convo, box, press } = page(t); pressGuard(convo); assert.deepEqual(press(box, 388, 530), [true, true]); });
+test('the scroll bar under the lines still takes a press', (t) => { const { convo, wrap, box, press } = page(t); pressGuard(convo, wrap); assert.deepEqual(press(box, 388, 530), [true, true]); });
 test('only the page\'s own message box stops presses, not the picture viewer\'s, and it never stops the wheel', () => {
-  assert.match(read('components/Composer.tsx'), /const convo = wordsOnly \? null : wrap\.current\?\.closest<HTMLElement>\('main\.convo'\)\s+return convo \? pressGuard\(convo\) : undefined/);
+  assert.match(read('components/Composer.tsx'), /const its = wordsOnly \? null : wrap\.current, convo = its\?\.closest<HTMLElement>\('main\.convo'\)\s+return its && convo \? pressGuard\(convo, its\) : undefined/);
   assert.deepEqual([...read('components/underLines.ts').matchAll(/addEventListener\('(\w+)'/g)].map((m) => m[1]), ['mousedown', 'click', 'auxclick', 'pointerdown', 'keydown', 'contextmenu', 'mousemove', 'mouseover']);
 });
 test('a right click or a long press on what the lines hide opens no menu, whichever way the browser orders them; in sight, by a key and in the message box it does', (t) => {
-  const { convo, link, jump, says } = page(t), off = pressGuard(convo);
+  const { convo, wrap, link, jump, says } = page(t), off = pressGuard(convo, wrap);
   assert.deepEqual(says(link, 60, 530, ['pointerdown', 'mousedown', 'contextmenu']).at(-1), false, 'a right click on a Mac and on Linux');
   assert.deepEqual(says(link, 60, 530, ['pointerdown', 'mousedown', 'auxclick', 'contextmenu']).at(-1), false, 'and on Windows, where the menu comes last');
   assert.deepEqual(says(link, 60, 600, ['pointerdown', 'contextmenu']), [true, false], 'a finger: its touch is not stopped, only the menu');
@@ -88,7 +92,7 @@ test('a right click or a long press on what the lines hide opens no menu, whiche
   off(); assert.deepEqual(says(link, 60, 530, ['pointerdown', 'mousedown', 'contextmenu']), [true, true, true], 'control: without it the menu opens');
 });
 test('what the pointer is on wears the plain arrow while the lines hide it, and only then', (t) => {
-  const { convo, box, link, jump, says } = page(t), off = pressGuard(convo), after = (...a) => { says(...a); return link.under; };
+  const { convo, wrap, box, link, jump, says } = page(t), off = pressGuard(convo, wrap), after = (...a) => { says(...a); return link.under; };
   assert.equal(after(link, 60, 400, ['mousemove']), false, 'in sight');
   assert.equal(after(link, 60, 530, ['mousemove']), true, 'under the red line');
   assert.equal(after(link, 60, 480, ['mousemove']), false, 'up again, on the same link');
@@ -98,6 +102,52 @@ test('what the pointer is on wears the plain arrow while the lines hide it, and 
   assert.equal(after(link, 60, 530, ['mousemove']) && after(box, 60, 530, ['mouseover']), false);
   says(link, 60, 530, ['mousemove']); off(); assert.equal(link.under, false, 'nothing is left behind');
   assert.match(read('styles/composer.css'), /^\[data-under\] \{ cursor: default !important;/m);
+});
+
+test('a line that comes or goes under a pointer that stands still puts the arrow or the hand right at once, and once more where a box on its way stops', async (t) => {
+  const ground = { content: 'none', top: 'auto', bottom: 'auto', left: 'auto', right: 'auto' }, { lines, convo, wrap, composer, link, jump, says } = page(t, ground);
+  const was = { ResizeObserver: globalThis.ResizeObserver, document: globalThis.document }; t.after(() => Object.assign(globalThis, was));
+  const watched = [], asked = []; let look, on = link, watching = true;
+  Object.assign(globalThis, { ResizeObserver: class { constructor(f) { look = f; } observe(el) { watched.push(el); } disconnect() { watching = false; } }, document: { elementFromPoint: (...at) => (asked.push(at), on) } });
+  const off = pressGuard(convo, wrap), line = (is) => { Object.assign(ground, is ? { content: '""', top: '-20px', bottom: '-48px', left: '-28px', right: '-28px' } : { content: 'none' }); look(); };
+  assert.equal(watched.length, 1); assert.equal(watched[0], lines, 'the lines alone, not the box, which has another size in every frame of its way');
+  line(true); assert.deepEqual([link.under, asked.length], [false, 0], 'no pointer yet');
+  line(false); says(link, 60, 530, ['mousemove']); assert.equal(link.under, false);
+  line(true); assert.deepEqual([link.under, asked], [true, [[60, 530]]], 'a line has come: asked for once, where the pointer is');
+  line(false); assert.equal(link.under, false, 'and gone');
+  line(true); on = jump; line(true); assert.deepEqual([link.under, jump.under], [false, false], 'Undo or Jump to latest has come under it');
+  on = link; line(false);
+  // The box grows with a file that waits and carries the lines up over the pointer; the page draws it again on its way.
+  const move = () => { let done, stop; const finished = new Promise((ok, no) => { done = ok; stop = no; }); return { finished, done, stop }; }, first = move(), second = move();
+  lines.getBoundingClientRect = () => ({ top: 540, bottom: 568, left: 28, right: 362 }); composer.moves = [first];
+  line(true); assert.equal(link.under, false, 'not there yet');
+  composer.moves = [second]; first.stop(new Error('begun anew')); await new Promise((ok) => setImmediate(ok)); assert.equal(link.under, false);
+  lines.getBoundingClientRect = () => ({ top: 500, bottom: 528, left: 28, right: 362 }); composer.moves = [];
+  second.done(); await new Promise((ok) => setImmediate(ok)); assert.equal(link.under, true, 'where it stops');
+  off(); const before = asked.length; look(); assert.deepEqual([link.under, watching, asked.length], [false, false, before], 'nothing is left behind');
+});
+
+test('where the red line and "Removed" have no room for both, "Removed" is seen alone, and the red line again as soon as there is room, or "Removed" has gone', (t) => {
+  const was = { ResizeObserver: globalThis.ResizeObserver, MutationObserver: globalThis.MutationObserver, window: globalThis.window }; t.after(() => Object.assign(globalThis, was));
+  const looks = {}, seen = (name) => class { constructor(f) { this.f = f; } observe(el, how) { looks[name] = { f: this.f, el, how }; } disconnect() { delete looks[name]; } };
+  Object.assign(globalThis, { ResizeObserver: seen('size'), MutationObserver: seen('beside'), window: new EventTarget() });
+  // Two lines of 28 on a foot at 142, in `room`. The upper one goes out over the edge if the lower one takes its place.
+  let room = 28;
+  const names = new Set(), lines = { setAttribute: (n) => names.add(n), removeAttribute: (n) => names.delete(n), getBoundingClientRect: () => ({ top: 142 - Math.min(room, names.has('data-one') ? 28 : 56) }) };
+  const row = { parentElement: lines, getBoundingClientRect: () => ({ top: 142 - (names.has('data-one') ? 28 : 56) }) }, convo = {}, wrap = { parentElement: convo }, one = () => names.has('data-one');
+  const off = onlyRemoved(row, wrap); assert.equal(one(), true);
+  assert.equal(looks.size.el, wrap); assert.equal(looks.beside.el, convo); assert.deepEqual(looks.beside.how, { childList: true }, 'what comes beside the box, not every word of an answer');
+  room = 55; looks.size.f(); assert.equal(one(), true, 'nearly room');
+  room = 56; looks.size.f(); assert.equal(one(), false, 'room for both: as before');
+  room = 30; looks.beside.f(); assert.equal(one(), true, "Find's bar has come");
+  room = 200; window.dispatchEvent(new Event('resize')); assert.equal(one(), false, 'a higher window');
+  room = 28; window.dispatchEvent(new Event('resize')); assert.equal(one(), true);
+  off(); assert.deepEqual([one(), Object.keys(looks)], [false, []], '"Removed" has gone: the red line is seen');
+  window.dispatchEvent(new Event('resize')); assert.equal(one(), false);
+  // Out of sight only: a screen reader does not have what is not displayed.
+  const [, css] = /^\.composer-lines\[data-one\] > \.composer-refused \{([^}]*)\}/m.exec(read('styles/composer.css'));
+  assert.match(css, /position: absolute;.*clip-path: inset\(50%\)/); assert.doesNotMatch(css, /display|visibility/);
+  assert.match(read('components/Composer.tsx'), /removed && shown && row && its \? onlyRemoved\(row, its\) : undefined\s+\}, \[removed, shown, quiet\?\.line\]\)/);
 });
 
 test('a name with room is as it is; a longer one is as long as there is room for, ends in three dots, and is never cut in the middle of an emoji', () => {
@@ -138,6 +188,25 @@ test('a screen reader hears the whole of a name that is cut, once, and not the d
   putName(el, row, name, 2, heard); assert.deepEqual(written, [name], 'not said again when the window has another size');
   putName(el, row, 'the lake.png', 2, heard); assert.deepEqual([el.textContent, 'aria-hidden' in el.attributes, heard.textContent], ['the lake.png', false, '']);
   assert.match(read('components/Composer.tsx'), /<span ref=\{goneName\}>[^\n]*<\/span><span ref=\{goneWhole\} className="sr-only" \/>/, 'beside it, in the same line that is said');
+});
+test('a second file of the same name, removed while the line of the first stands, is said too, also a third; cut or whole', (t) => {
+  const css = globalThis.getComputedStyle; globalThis.getComputedStyle = () => ({ paddingTop: '5px', paddingBottom: '5px', lineHeight: '18px' }); t.after(() => { globalThis.getComputedStyle = css; });
+  for (const name of ['the harbour and the old library.png', 'the lake.png']) {
+    const { el, heard } = nameIn(), row = { getBoundingClientRect: () => ({ top: 0, height: el.textContent.length > 20 ? 64 : 46 }) };
+    // The words a screen reader has of the line.
+    const words = () => ('aria-hidden' in el.attributes ? '' : el.textContent) + heard.textContent, all = [];
+    let said = null;
+    for (const remove of [{}, {}, {}]) {
+      said = saidOf(said, remove, el, name); putName(el, row, name, 2, heard, said.more); all.push(words());
+      said = saidOf(said, remove, el, name); putName(el, row, name, 1, heard, said.more); assert.equal(words(), all.at(-1), 'the same remove in another window is not said again');
+    }
+    assert.deepEqual(all.map((s) => s.trimEnd()), [name, name, name]);
+    assert.ok(all[0] !== all[1] && all[1] !== all[2], `the words change each time: ${JSON.stringify(all)}`);
+    assert.equal(saidOf(said, {}, el, 'the garden.png').more, '', 'another name is another word already');
+    assert.equal(saidOf({ ...said, more: '' }, {}, {}, name).more, '', 'a new line is said as it is');
+  }
+  assert.match(read('components/Composer.tsx'), /const \{more\} = \(goneSaid\.current = saidOf\(goneSaid\.current, removed, el, name\)\)/);
+  assert.match(read('components/Composer.tsx'), /putName\(el, row, name, rows, heard, more\)/);
 });
 
 test('a message Find, Show in conversation or Alt+Up brings the focus to says so till the focus leaves it, also while the whole window is away; one with no focus says nothing', async (t) => {

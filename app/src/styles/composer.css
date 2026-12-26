@@ -26,6 +26,9 @@
 /* Scrolled up, Jump to latest (32 round, 8 above the box: transcript.css) takes that spot: they sit 8 above it. */
 .jump-dock + .composer-wrap > .composer-lines { --up: 48px; }
 .composer-refused { display: flex; }
+/* In a window too low for the red line and "Removed" both, the red one is not seen till "Removed" has gone (onlyRemoved.ts). It is still read
+   out, and as wide and high as its words: the room at the conversation's end is measured from them (Transcript.tsx --over). */
+.composer-lines[data-one] > .composer-refused { position: absolute; bottom: 0; left: 0; right: 0; width: fit-content; margin: 0 auto; clip-path: inset(50%); }
 /* Behind the lines lies the page's own colour over the whole width of the conversation: a message beside a short line stood there with its
    words cut in the middle. Scrolled up it goes on down to the message box, and over the lines the message fades out in `--fade`: the
    conversation ends there, with no edge, and no bar between two pieces of it. With no line there is nothing. The wheel goes

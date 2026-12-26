@@ -14,18 +14,23 @@ export function underLines(lines: Element, x: number, y: number): boolean {
   return y < at.bottom - out(ground.bottom) && x >= at.left + out(ground.left) && x < at.right - out(ground.right)
 }
 
-/** Stops the presses in `convo` (main.convo) on what stands in the conversation under the lines, until the returned function is called. */
-export function pressGuard(convo: HTMLElement): () => void {
+/** Stops the presses in `convo` (main.convo) on what stands in the conversation under the lines over the message box (`wrap`, .composer-wrap),
+ *  until the returned function is called. */
+export function pressGuard(convo: HTMLElement, wrap: HTMLElement): () => void {
   let stopped = false
   let unseen = false // the press now going on began on something hidden: it opens no menu
   let marked: Element | null = null
-  const hidden = (e: MouseEvent) => {
-    const box = e.target instanceof Element ? e.target.closest('.transcript') : null
+  let last: [number, number] | null = null // where the pointer was last
+  // Looked for from the message box, which has them near: from the conversation it is past every message in it, at each move.
+  const over = () => wrap.querySelector(':scope > .composer-lines')
+  const hides = (on: EventTarget | null, x: number, y: number) => {
+    const box = on instanceof Element ? on.closest('.transcript') : null
     // On the conversation itself there is nothing to press but its scroll bar.
-    if (!box || box === e.target) return false
-    const lines = convo.querySelector(':scope > .composer-wrap > .composer-lines')
-    return !!lines && underLines(lines, e.clientX, e.clientY)
+    if (!box || box === on) return false
+    const lines = over()
+    return !!lines && underLines(lines, x, y)
   }
+  const hidden = (e: MouseEvent) => hides(e.target, e.clientX, e.clientY)
   const mark = (el: Element | null) => {
     if (el === marked) return
     marked?.removeAttribute('data-under')
@@ -34,7 +39,24 @@ export function pressGuard(convo: HTMLElement): () => void {
   }
   // What the pointer is on, while it is hidden, says so, and wears the plain arrow (composer.css). A scroll under a pointer that stands
   // still brings no move, but it does say what comes under it.
-  const point = (e: MouseEvent) => mark(hidden(e) ? (e.target as Element) : null)
+  const point = (e: MouseEvent) => {
+    last = [e.clientX, e.clientY]
+    mark(hidden(e) ? (e.target as Element) : null)
+  }
+  // Nor does a line that comes or goes there bring one: then the lines have another size, and what is at that place is asked for once.
+  const again = () => {
+    if (!last) return
+    const on = document.elementFromPoint(...last)
+    mark(hides(on, ...last) ? on : null)
+  }
+  // The box may be on its way to a new height with them (boxMoves.ts), and the lines on it: once more where they stop. A move that is
+  // begun anew ends the first one early.
+  const settle = () => {
+    again()
+    for (const move of wrap.querySelector(':scope > .composer')?.getAnimations?.() ?? []) move.finished.then(again, settle)
+  }
+  const lines = over(), size = lines && typeof ResizeObserver === 'function' ? new ResizeObserver(settle) : null
+  if (lines) size?.observe(lines)
   // A finger's long press has no mousedown before its menu, only this.
   const begin = (e: MouseEvent) => {
     unseen = hidden(e)
@@ -70,6 +92,8 @@ export function pressGuard(convo: HTMLElement): () => void {
   convo.addEventListener('mousemove', point, true)
   convo.addEventListener('mouseover', point, true)
   return () => {
+    size?.disconnect()
+    last = null // a move still to end finds nothing to ask
     mark(null)
     convo.removeEventListener('mousedown', down, true)
     convo.removeEventListener('click', press, true)

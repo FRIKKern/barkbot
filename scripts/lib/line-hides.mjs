@@ -7,10 +7,13 @@
 //  2. A press on a message gives it the focus and changes nothing in how the lines look. Control: Alt+Up does, as before. What Alt+Up marks
 //     is still marked, and the edge as low, when the whole window has been away and is back; a press in the message box takes it away.
 //  3. A link Tab goes to does not stand behind the lines.
+//  6. The pointer stands still on a link, and a line comes over it and goes again: the arrow, then the hand, with no move.
+//  7. 300 high with Find open and a file waiting, "Removed" is seen alone, under Find's bar, and the red line when it has gone. A screen reader
+//     has the red line all the time. Controls: without Find, and 800 high, both are seen; with the red line there Undo would be over the bar.
 //  4. "Removed <a very long name>" is two rows at most, one in a low window, with Undo whole and pressable, at 390 and 320 in both themes.
 //     A name with no spaces begins beside "Removed" too. Of both a screen reader has the whole.
 //  5. A very long bot name in the empty box is one line at 390 and 320 in both themes. Control: the words are wider than their room.
-// BARKBOT_SHOTS=<folder> saves removed-<theme>-<width>.png, removed-one-word-<theme>-<width>.png, name-<theme>-<width>.png, removed-low.png, pressed-message.png and tab-link.png.
+// BARKBOT_SHOTS=<folder> saves removed-<theme>-<width>.png, removed-one-word-<theme>-<width>.png, name-<theme>-<width>.png, removed-low.png, low-find-<theme>-removed.png, low-find-<theme>-after.png, pressed-message.png and tab-link.png.
 import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { pageFocus } from './page-focus.mjs';
@@ -122,6 +125,64 @@ export async function lineHides({ check, precondition, ev, open, base, until, wa
     await press(prompt);
     const gone = { marks: await marks(), ground: await ground() };
     check('a press in the message box takes the mark away, and the edge is 20 again', gone.marks === 0 && gone.ground.top === '-20px', gone);
+
+    // 6. Two pictures wait, so that the box is as high with one: only the line comes and goes. Undo stays a minute, and is pressed by the page, not the mouse.
+    const later = (ms) => ev((to) => { const real = window.setTimeout; window.setTimeout = (f, n, ...rest) => real(f, n === 5000 ? to : n, ...rest); }, ms);
+    const waits = (n) => until(() => ev((is) => document.querySelectorAll('.convo .attach-pic:not([data-read=reading]) .attach-pic-remove').length === is, n), 5000, `${n} waiting pictures`).catch(() => {});
+    const undoThere = (is, ms = 5000) => until(() => ev((want) => !!document.querySelector('.convo > .composer-wrap .composer-undo') === want, is), ms, `the line with Undo ${is ? 'there' : 'gone'}`).catch(() => {});
+    // What waits in the box is kept as the page is opened again: taken out after each.
+    const empty = async () => { for (let i = 0; i < 6 && await ev(() => { const x = document.querySelector('.convo .attach-pic-remove'); x?.click(); return !!x; }); i++) await wait(200); await wait(500); };
+    await size(390); await talk(); await listen(); await later(60000);
+    await drop(['the lake.png', 'the garden.png']); await waits(2); await wait(500);
+    const still = await linkAt((p) => p.composer.top - 62);
+    if (still.at) await mouse('mouseMoved', ...still.at);
+    await wait(200);
+    const bare = await look();
+    await ev(() => document.querySelector('.convo .attach-pic-remove')?.click()); await undoThere(true); await wait(400);
+    const came = await look();
+    await ev(() => document.querySelector('.convo > .composer-wrap .composer-undo button')?.click()); await undoThere(false); await wait(400);
+    const went = await look();
+    const same = (p) => !!p.at && !!bare.at && Math.abs(p.at[1] - bare.at[1]) < 1 && p.on;
+    precondition('the pointer stands on a link, "Removed" comes over it, and goes, and the link is where it was', bare.on && bare.cursor === 'pointer' && same(came) && same(went) && came.lines.top < bare.at[1] && came.lines.bottom - came.lines.top >= 27 && went.lines.bottom - went.lines.top < 1, { bare, came, went });
+    check('a line that comes over a link under a pointer that stands still takes its hand at once, and one that goes gives it back', came.cursor === 'default' && went.cursor === 'pointer', { came: came.cursor, went: went.cursor });
+    await empty();
+
+    // 7.
+    const lowLines = () => ev(() => {
+      const q = (s) => document.querySelector(`.convo > ${s}`), box = (e) => { const r = e?.getBoundingClientRect(); return r ? { top: r.top, bottom: r.bottom, high: r.height } : null; };
+      const lines = q('.composer-wrap > .composer-lines'), red = lines.querySelector('.composer-refused'), undo = lines.querySelector('.composer-undo'), words = red?.querySelector('[role=alert]'), css = red && getComputedStyle(red);
+      const seen = !!red && css.clipPath === 'none' && red.getBoundingClientRect().height >= 27;
+      // Where Undo's line would be with the red one seen too, as it was.
+      const one = lines.hasAttribute('data-one'); lines.removeAttribute('data-one'); const both = box(undo); if (one) lines.setAttribute('data-one', '');
+      return { seen, heard: words && css.display !== 'none' && getComputedStyle(words).visibility === 'visible' && !words.closest('[aria-hidden=true]') ? words.textContent : null, red: box(red), undo: box(undo), both, bar: box(q('.find-bar')), composer: box(q('.composer-wrap .composer')), jump: !!q('.jump-dock') };
+    });
+    const modifiers = (await ev(() => /Mac|iPhone|iPad/.test(navigator.platform))) ? 4 : 2;
+    for (const theme of ['dark', 'light']) {
+      await ev((t) => localStorage.setItem('barkbot.theme', t), theme);
+      await size(390, 300, 2); await talk(); await later(15000);
+      await drop(['the lake.png', 'the garden.png', 'a.heic']); await waits(2); await wait(500);
+      await ev(() => document.querySelector('.convo .attach-pic-remove')?.click()); await undoThere(true); await wait(300);
+      const noFind = await lowLines();
+      for (const type of ['rawKeyDown', 'keyUp']) await page.send('Input.dispatchKeyEvent', { type, key: 'f', code: 'KeyF', windowsVirtualKeyCode: 70, modifiers });
+      await until(() => ev(() => document.activeElement?.classList.contains('find-field') ?? false), 3000, 'the find field').catch(() => {}); await wait(300);
+      const low = await lowLines();
+      await shot(`low-find-${theme}-removed`);
+      await size(390, 800, 2);
+      const high = await lowLines();
+      await size(390, 300, 2);
+      const again = await lowLines();
+      await undoThere(false, 25000); await wait(300);
+      const after = await lowLines();
+      await shot(`low-find-${theme}-after`);
+      const all = { noFind, low, high, again, after };
+      precondition(`${theme}, 300 high with Find open and a file waiting: a red line and "Removed", and with both seen Undo's line would lie over Find's bar`, !!low.bar && !!low.undo && !!low.red && low.both.top < low.bar.bottom && !!again.undo && !after.undo, all);
+      check(`${theme}: there "Removed" is seen alone, whole, under Find's bar and over the box`, !low.seen && low.undo?.top >= low.bar?.bottom && low.undo.high >= 27 && low.undo.bottom <= low.composer.top && !again.seen && again.undo?.top >= again.bar?.bottom, all);
+      check(`${theme}: and the red line when "Removed" has gone, under the bar too`, after.seen && after.red.top >= after.bar?.bottom && after.red.bottom <= after.composer.top, all);
+      check(`${theme}: a screen reader has the same red line all the time`, !!low.heard?.includes('a.heic') && [noFind, high, again, after].every((p) => p.heard === low.heard), all);
+      check(`control, ${theme}: with room for both, without Find or 800 high, both are seen, Undo's over the red one`, [noFind, high].every((p) => p.seen && !!p.undo && p.undo.bottom <= p.red.top + 0.5), all);
+      await empty();
+    }
+    await ev(() => localStorage.removeItem('barkbot.theme'));
 
     // 3. A message far taller than the window, a link at its start and one at its end: Tab from the first.
     stub.rows = [...plain(12), { seq: 13, role: 'assistant', source_markdown: `[The first list](https://example.invalid/first) stands here.\n\n${Array.from({ length: 30 }, (_, i) => `Bed ${i + 1}: ${words}.`).join('\n\n')}\n\n[The last list](https://example.invalid/last) stands here.\n\n${Array.from({ length: 12 }, (_, i) => `Shed ${i + 1}: ${words}.`).join('\n\n')}` }, { seq: 14, role: 'user', source_markdown: 'Thank you.' }];
