@@ -153,6 +153,10 @@
 /* Hover (oracle-hover-composer-actions, -start-voice-input, -start-voice-chat). */
 .round:hover { background: var(--wash-08); color: var(--ink); }
 .round.voice:hover { background: rgb(219 219 219); color: var(--bg); }
+/* While the + menu is open the box and the + are as at rest, the pointer still on them; bright again when it closes (1.11.1,
+   film-plus: the edge 53, not 78). In both themes, and in the picture viewer, whose + opens the same menu. */
+body:has(.composer-menu) .composer:hover:not(:focus-within) { border-color: var(--wash-10); }
+body:has(.composer-menu) .round-act:hover { background: var(--wash-04); color: var(--ink-54); }
 
 /* Forced colours drop fills and inset shadows, leaving the round buttons bare icons and a waiting
    file card without an edge: each keeps a 1 px text-colour border, and a pressed one a Highlight one. */

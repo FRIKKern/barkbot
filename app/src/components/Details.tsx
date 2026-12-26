@@ -298,8 +298,12 @@ export function Details({scene, name, between, onRename, onClose, covered, onGea
             </button>
           </>
         )}
+        {/* The system's own small label after about 2 s, as on 1.11.1 (film-close). It is on what lies inside, hidden from a
+            screen reader: a title on the button itself would be read after its name, "Close" twice. */}
         <button className="close" aria-label="Close" onClick={onClose}>
-          <Icon d="M2.7 2.7l10.6 10.6M13.3 2.7L2.7 13.3" />
+          <span className="close-mark" title="Close" aria-hidden="true">
+            <Icon d="M2.7 2.7l10.6 10.6M13.3 2.7L2.7 13.3" />
+          </span>
         </button>
       </header>
       <div ref={body} className={library ? 'details-body lib' : 'details-body'} data-waits={waits ? '' : undefined}>

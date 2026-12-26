@@ -1,7 +1,8 @@
 // A Library with items starts right under its tabs. The space captured on the oracle's empty Library (oracle-library: the
 // tab panel 100.6 lower than on Activity, held by Gate A) stood over a full one too. Control: the empty Library keeps it.
 // A filter or a search that finds nothing in a full Library does not bring the space back, so the list does not jump. The
-// oracle's Library with items was never captured: this is our own layout. The full one is the same Shell with six
+// filter row is our own. The card the items lie in, and the size of their names, are 1.11.1's (film-libtab's last frame,
+// 22 December 2026: a card 288 wide, 16 in from the panel's edges, as Activity's; names 13/18). The full one is the same Shell with six
 // made-up items, drawn on the dev server's page by its own React; nothing moves in it, and the next open drops it.
 export async function libraryTop({ check, precondition, ev, open, base, until, wait }) {
   const read = () => ev(() => {
@@ -27,6 +28,14 @@ export async function libraryTop({ check, precondition, ev, open, base, until, w
   const full = await read();
   precondition('the same Library with six made-up items is up', full?.items === 6, full);
   check('a Library with items starts right under its tabs, its filter row 10 below them as Activity\'s cards are', full.space === 0 && full.kinds === 10, full);
+  const card = await ev(() => {
+    const box = (e) => e.getBoundingClientRect(), panel = box(document.querySelector('aside.details')), list = document.querySelector('.library-items'), l = box(list), rows = [...list.querySelectorAll('li')].map(box);
+    const cs = getComputedStyle(list), name = getComputedStyle(list.querySelector('.library-name')), r1 = (n) => Math.round(n * 10) / 10;
+    return { left: r1(l.left - panel.left), right: r1(panel.right - l.right), ground: cs.backgroundColor, edge: cs.boxShadow, corner: cs.borderTopLeftRadius,
+      inset: [rows[0].left - l.left, l.right - rows[0].right, rows[0].top - l.top].map(r1), line: devicePixelRatio >= 2 ? 0.5 : 1, size: `${name.fontSize}/${name.lineHeight}` };
+  });
+  check("the items lie in one card as Activity's: 16 in on both sides, its ground 31 with an edge, the corners 12, the rows 4 inside its edge, the names 13/18", card.left === 16 && card.right === 16 && card.ground === 'rgb(31, 31, 31)' && /inset/.test(card.edge) && card.corner === '12px'
+    && card.inset.every((n) => n === 4 + card.line) && card.size === '13px/18px', card);
   await ev(() => [...document.querySelectorAll('.library-kind')].find((b) => b.textContent.trim() === 'Pictures')?.click()); await wait(200);
   const none = await read();
   check('a filter that finds nothing leaves the filter row where it was', none?.items === 0 && !!none.says && none.kinds === full.kinds, { full, none });
