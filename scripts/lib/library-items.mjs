@@ -95,6 +95,50 @@ export async function libraryItems({ check, precondition, ev, open, base, until,
   const viewed = await look();
   check('a press on a picture in the Library opens our viewer at it (its name in the bar)', /first\.png/.test(viewed.viewer ?? ''), viewed);
   await ev(() => document.querySelector('[role=dialog].viewer button[aria-label="Back to chat"]')?.click());
+  await until(async () => (await look()).viewer === null, 3000, 'the viewer to go').catch(() => {});
+
+  // Under 792 the panel is 148 to 279 wide (styles/library.css). Every button of its head, and the search field, is what a press on it
+  // meets: at its middle and near its left and right sides, so one half under another is found too. Before, at 640 Download all lay under
+  // Close to the pixel, and the field was 6 wide there and 66 at 720. 704 is where Download all has its old place again.
+  const head = () => ev(() => {
+    const h = document.querySelector('aside.details .details-head'), aside = document.querySelector('aside.details'), box = h.getBoundingClientRect();
+    return {
+      window: innerWidth, panel: Math.round(aside.getBoundingClientRect().width), head: Math.round(box.width), tab: aside.querySelector('[role=tab][aria-selected=true]')?.textContent.trim(),
+      parts: [...h.querySelectorAll('button, input')].map((b) => {
+        const r = b.getBoundingClientRect(), y = r.top + r.height / 2;
+        return { name: `${b.localName} ${b.getAttribute('aria-label')}`, x: [Math.round(r.left - box.left), Math.round(r.right - box.left)], y: [Math.round(r.top - box.top), Math.round(r.bottom - box.top)],
+          met: [r.left + r.width / 2, r.left + 3, r.right - 3].every((x) => document.elementFromPoint(x, y) === b || b.contains(document.elementFromPoint(x, y))), inside: r.left >= box.left && r.right <= box.right && r.top >= box.top && r.bottom <= box.bottom };
+      }),
+    };
+  });
+  const heads = [];
+  try {
+    for (const width of [640, 704, 720, 791]) {
+      await page.send('Emulation.setDeviceMetricsOverride', { width, height: 700, deviceScaleFactor: 0, mobile: false });
+      await until(async () => (await ev(() => innerWidth)) === width, 3000, 'the size').catch(() => {});
+      const pill = () => ev(() => document.querySelector('button[aria-label="View conversation details"]')?.getAttribute('aria-expanded'));
+      await until(async () => (await pill()) === 'false' || heads.length > 0, 3000, 'the panel away').catch(() => {});
+      if ((await pill()) === 'false') await ev(() => document.querySelector('button[aria-label="View conversation details"]').click());
+      await until(async () => { const h = await head(); return h.panel > 0 && h.panel === h.head; }, 3000, 'the panel').catch(() => {});
+      await toLibrary();
+      const rest = await head();
+      await ev(() => document.querySelector('aside.details .lib-search-hit')?.click());
+      await until(async () => (await look()).field, 3000, 'the search field').catch(() => {});
+      const searching = await head();
+      await ev(() => document.querySelector('aside.details .lib-search-close')?.click());
+      await until(async () => !(await look()).field, 3000, 'the field to go').catch(() => {});
+      heads.push({ width, rest, searching });
+    }
+  } finally {
+    await page.send('Emulation.clearDeviceMetricsOverride');
+  }
+  // The gear is there for a bot with a page of its own; where it is, it is asked as the others are.
+  const names = (h) => h.parts.map((p) => p.name).filter((n) => n !== 'button Bot settings').sort().join(), whole = (h) => h.parts.every((p) => p.met && p.inside);
+  precondition('in windows of 640, 704, 720 and 791 the panel is open on the Library, 148, 192, 208 and 279 wide, with Search, Download all and Close, and Search gives the field',
+    heads.map((h) => [h.rest.window, h.rest.panel].join()).join(' ') === '640,148 704,192 720,208 791,279'
+      && heads.every((h) => h.rest.tab === 'Library' && names(h.rest) === 'button Close,button Download all,button Search' && names(h.searching) === 'button Close,button Close search,input Search'), heads);
+  check('in a panel that narrow each button of the Library\'s head is what a press on it meets, Download all too, none under another or cut off', heads.every((h) => whole(h.rest) && whole(h.searching)), heads);
+  check('and the search field has 80 or more to write in', heads.every((h) => { const f = h.searching.parts.find((p) => p.name === 'input Search'); return !!f && f.x[1] - f.x[0] >= 80; }), heads.map((h) => h.searching.parts.find((p) => p.name === 'input Search')));
 
   stub.rows = [];
   for (const p of [fileId, firstId, secondId]) stub.pictures.delete(`${session}/${p}`);

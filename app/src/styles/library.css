@@ -21,3 +21,16 @@
 .close.lib-search { left: 56px; }
 .details-head > .lib-search-field { left: 56px; }
 .close.lib-download { left: 100px; }
+/* From 600 to 791 wide, where the panel has 148 to 279 (base.css --panel, phone.css) and the real app draws none: the search field was left
+   with 6 to 137, less than its own word up to 700, and Download all lay under Close to the pixel up to 660. A row of their own under the
+   buttons, 44 down. Download all goes there up to 703, where it had less than 8 to Close; the row then stays whichever kind is picked, so
+   the filters do not move under a finger. */
+@media (min-width: 600px) and (max-width: 791.98px) {
+  .details-head:has(> .lib-search-field) { height: 104px; }
+  .details-head > .lib-search-field { top: 57px; left: 16px; right: 48px; }
+  .details-head > .lib-search-close { top: 62px; right: 18px; }
+}
+@media (min-width: 600px) and (max-width: 703.98px) {
+  .details-head:has(> .lib-download), .details:has(.library-kinds) > .details-head { height: 104px; }
+  .details-head > .close.lib-download { top: 56px; left: 12px; }
+}
