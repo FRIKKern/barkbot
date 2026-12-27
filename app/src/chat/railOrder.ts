@@ -1,14 +1,25 @@
 // The pinned bots' order in the rail, moved by Option+Up/Down or a drag (Rail.tsx): their ids, kept
 // in this browser (localStorage barkbot.railOrder). A bot not in it (just made) goes last, in record
 // order; an id no bot has is dropped on the next move. A browser that keeps nothing keeps it for the page's life.
+// A move made in another window comes as a storage event: this one reads the order again and draws it at once. Before, it went
+// on with the order it was opened with, and the next move here wrote that whole old order over the other window's.
 import {useSyncExternalStore} from 'react'
 
 export const ORDER_KEY = 'barkbot.railOrder'
 const NONE: string[] = []
 let now: string[] | null = null
 const told = new Set<() => void>()
+let heard = false
 
 function read(): string[] {
+  if (!heard) {
+    heard = true
+    window.addEventListener('storage', (e) => {
+      if (e.key !== null && e.key !== ORDER_KEY) return
+      now = null
+      told.forEach((f) => f())
+    })
+  }
   if (now) return now
   try {
     const v: unknown = JSON.parse(window.localStorage.getItem(ORDER_KEY) ?? '[]')
