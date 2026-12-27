@@ -708,6 +708,12 @@ export function Transcript({bot, startedAt, bubbles, working, awaited, error, ad
   })
   const status = statusLine(bot, {ask, working, bubbles, live, openedAt: m.at, turned: m.turned, awaited, old: m.old})
   const spoken = live ? once(m, status) : status
+  // Allow or Deny: the pressed button is disabled at once and then goes with its card, so from a key (detail 0) the focus moves
+  // to Prompt first, as Send again's does. Not from a finger or the mouse: a phone would put its keyboard over the conversation.
+  const answerAsk = (e: MouseEvent<HTMLButtonElement>, decision: 'allow' | 'deny') => {
+    if (onAnswer && e.detail === 0) toBox(e.currentTarget.closest('.convo')?.querySelector<HTMLElement>(':scope > .composer-wrap .prompt'))
+    onAnswer?.(decision)
+  }
   return (
     <>
     <div className="transcript" role="log" aria-label="Conversation transcript" aria-description={live ? 'Tab goes to one message. Alt with Up or Down, Option on a Mac, goes to the others.' : undefined} tabIndex={0} data-transcript="" data-bot-id={of?.botId} data-host-id={of?.hostId} ref={box} onKeyDown={(e) => {
@@ -804,10 +810,10 @@ export function Transcript({bot, startedAt, bubbles, working, awaited, error, ad
               ))
             )}
             <div className="ask-buttons">
-              <button className="ask-deny" disabled={!!ask.answering} onClick={() => onAnswer?.('deny')}>
+              <button className="ask-deny" disabled={!!ask.answering} onClick={(e) => answerAsk(e, 'deny')}>
                 Deny
               </button>
-              <button className="ask-allow" disabled={!!ask.answering} onClick={() => onAnswer?.('allow')}>
+              <button className="ask-allow" disabled={!!ask.answering} onClick={(e) => answerAsk(e, 'allow')}>
                 Allow
               </button>
             </div>
