@@ -14,7 +14,7 @@ const NAMED = 2
 export const MISSING = 'MISSING.txt'
 
 type Failure = 'signIn' | 'denied' | 'missing' | 'temporary' | 'other'
-type File = {id: string; name: string}
+type File = {id: string; name: string; saveAs?: string}
 type Missed = {name: string; why: Failure}
 type Result = {tooLarge: true} | {tooLarge: false; entries: ZipEntry[]; saved: number; missed: Missed[]}
 
@@ -163,11 +163,11 @@ export async function gatherLibraryFiles(
 
   const missed: Missed[] = []
   const kept: ZipEntry[] = []
-  files.forEach(({name}, i) => {
+  files.forEach(({name, saveAs}, i) => {
     const failed = why[i]
     const bytes = got[i]
     if (failed) missed.push({name, why: failed})
-    else if (bytes) kept.push({name, bytes})
+    else if (bytes) kept.push({name: saveAs ?? name, bytes})
   })
   if (kept.length === 0) return {tooLarge: false, entries: [], saved: 0, missed}
   const names = zipNames(kept.map((entry) => entry.name), missed.length ? [MISSING] : [])
