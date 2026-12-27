@@ -211,6 +211,23 @@ test('each question gives its choices shortcuts starting at A and stopping at Z'
   assert.deepEqual(keys, ['A', 'B', 'C', ...'ABCDEFGHIJKLMNOPQRSTUVWXYZ', undefined]);
 });
 
+for (const detail of [1, 0]) for (const multi of [false, true]) test(`${multi ? 'Send' : 'direct choice'} by ${detail ? 'pointer leaves text fields alone' : 'keyboard returns focus once'}`, async (t) => {
+  let focused = 0;
+  const p = await pages(t, {readPicks: () => ({}), keepPicks: () => {}, toBox: () => focused++});
+  const card = await p.mount('components/Cards.tsx'), said = [];
+  const questions = [{...STONE.questions[0], multi}];
+  const view = card.draw({id: 'ask-1', sessionId: 's', bot: 'Ada', questions, locked: false, onChoose: (a) => said.push(a)});
+  view.all.filter((x) => x.props?.className === 'ask-choice')[1].props.onClick({detail});
+  if (multi) {
+    assert.deepEqual([said, focused], [[], 0], 'picking alone leaves the focus on the card');
+    const send = card.draw().all.find((x) => x.props?.className === 'ask-allow');
+    assert.equal(send.props.disabled, false);
+    send.props.onClick({detail});
+  }
+  assert.deepEqual(said, [{'Which stone?': multi ? ['slate'] : 'slate'}]);
+  assert.equal(focused, detail === 0 ? 1 : 0);
+});
+
 test('picks sent with Send that did not go are kept for a reload again; while they are on their way they are not', async (t) => {
   const p = await pages(t, {keepPicks, readPicks, toBox: () => {}}), kept = new Map();
   globalThis.window.sessionStorage = {getItem: (k) => kept.get(k) ?? null, setItem: (k, v) => void kept.set(k, v), removeItem: (k) => void kept.delete(k)};
@@ -219,10 +236,10 @@ test('picks sent with Send that did not go are kept for a reload again; while th
   const of = (v, name) => v.all.filter((x) => x.props?.className === name);
   const on = (v) => of(v, 'ask-choice').map((x) => x.props['aria-pressed']);
   let card = await p.mount('components/Cards.tsx');
-  of(card.draw(props), 'ask-choice')[1].props.onClick(); of(card.draw(), 'ask-choice')[2].props.onClick();
+  of(card.draw(props), 'ask-choice')[1].props.onClick({detail: 1}); of(card.draw(), 'ask-choice')[2].props.onClick({detail: 1});
   const PICKED = {'Which bag?': ['blue'], 'Which shoes?': ['red']};
   card.draw(); assert.deepEqual(readPicks('ask-1', 's'), PICKED, 'control');
-  of(card.draw(), 'ask-allow')[0].props.onClick(); card.draw({locked: true});
+  of(card.draw(), 'ask-allow')[0].props.onClick({detail: 1}); card.draw({locked: true});
   assert.deepEqual([said, readPicks('ask-1', 's')], [[{'Which bag?': 'blue', 'Which shoes?': 'red'}], {}]);
   card.draw({locked: false}); // it did not go: the card opens again
   assert.deepEqual(readPicks('ask-1', 's'), PICKED);
