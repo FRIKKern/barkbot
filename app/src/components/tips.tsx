@@ -52,10 +52,12 @@ const still = (e: {clientX: number; clientY: number}) => Object.values(last).som
 // What takes away the one box that shows, and the one that waits.
 let showing: (() => void) | null = null
 let waiting: (() => void) | null = null
+let moved = false // the pointer's newest move was a person's: it came to another place
 let finger = false // what a person used last was a finger, not a mouse, a pen or a key
 const checks = new Set<() => void>() // each control's own, run when anything turns inert and as the phone's list opens or shuts
 if (typeof document !== 'undefined') {
   const note = (e: PointerEvent) => {
+    moved = last[e.pointerType]?.x !== e.clientX || last[e.pointerType]?.y !== e.clientY
     last[e.pointerType] = {x: e.clientX, y: e.clientY}
     finger = e.pointerType === 'touch'
   }
@@ -63,6 +65,9 @@ if (typeof document !== 'undefined') {
   for (const type of ['pointermove', 'pointerdown'] as const) document.addEventListener(type, note, {capture: true, passive: true})
   new MutationObserver(() => checks.forEach((check) => check())).observe(document, {attributeFilter: ['inert', 'data-rail-open'], subtree: true})
 }
+
+/** For a control's own pointermove: whether a person moved the pointer. Safari sends a move also when the page moved under a still one. */
+export const byHand = () => moved
 
 // `touch` false: a focus that a finger's press leaves, or gives back as what it opened closes, brings nothing. A browser may
 // call that one visible too (a script's focus, with none or a visible one before it), and no pointer is there to leave and take the box away.

@@ -100,9 +100,10 @@ let keptPanel: boolean | undefined
 // the focus, is kept in renameAsk.ts across the remount of a pick, with whether the person went on
 // elsewhere while that pick loaded.
 
-// The bot open before the one open now, set on each pick that changes bot (tile, ⌘ and a digit, Go to
-// bot, Rename): Go to bot opens on it (Switcher.tsx). Kept here across the remount of a pick.
+// The bot open before the one open now: Go to bot opens on it (Switcher.tsx). Noted as the open bot changes, however
+// it does: a pick, Back and Forward, a new bot, an alert or the away card. Kept here across the remount of a pick.
 let lastBot: string | undefined
+let openedBot: string | undefined
 
 // The details panel's width (--details), dragged on its left edge (Details.tsx): 280 to 560, 320 at
 // first. The live page (`keepWidth`) keeps it in this browser and reads it back on load; a gate
@@ -383,7 +384,6 @@ export function Shell({scene: start, transcript, composer, onSendAbout, onAboutL
     return () => window.removeEventListener('keydown', onKey)
   }, [])
   const pick = (id: string) => {
-    if (id !== active && active) lastBot = active
     // The bot's page goes first, so what is under it can take the focus below. On a phone the panel it was opened
     // from is a sheet over the conversation, and goes with it: a pick ends in a conversation.
     const phone = matchMedia(PHONE).matches
@@ -401,6 +401,11 @@ export function Shell({scene: start, transcript, composer, onSendAbout, onAboutL
     setPicked(id)
     onPickBot?.(id)
   }
+  useEffect(() => {
+    if (!active || active === openedBot) return
+    lastBot = openedBot
+    openedBot = active
+  }, [active])
   // This page was opened by a pick in the drawer: its Bots button takes the focus the pick left.
   useEffect(() => {
     if (takePick(active) && matchMedia(PHONE).matches) botsRef.current?.focus()
@@ -497,7 +502,7 @@ export function Shell({scene: start, transcript, composer, onSendAbout, onAboutL
         }} />
         {viewing && <Viewer key={`${viewing.ids.join()} ${viewing.at}`} viewing={viewing} bot={viewing.waiting ? null : lastWords()} onClose={closeViewer} onSend={onSendAbout} onLeft={onAboutLeft} onHolds={onAboutHolds} />}
         {/* ⌘K: Go to bot, a pick by typed name (Switcher.tsx). */}
-        <Switcher bots={scene.bots} names={names} last={lastBot} onPick={pick} />
+        <Switcher bots={scene.bots} names={names} last={() => lastBot} onPick={pick} />
       </div>
     </OpenViewer.Provider>
   )

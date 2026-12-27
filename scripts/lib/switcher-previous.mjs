@@ -4,6 +4,7 @@
 // first row, as bot-switcher.mjs expects. A tile press on `second`, then ⌘K highlights `first` and
 // Enter opens it; one more ⌘K highlights `second`. Keys are sent as macOS sends them: ⌘ held, a key
 // down with no text.
+// Then the two ways it opened another bot than was meant: after the browser's Back, and over a mouse that lies still.
 export async function switcherPrevious({ check, precondition, ev, open, base, until, wait, page, mainName, first, second }) {
   const state = () => ev(() => {
     const box = document.querySelector('[role=dialog][aria-label="Go to bot"]');
@@ -72,4 +73,38 @@ export async function switcherPrevious({ check, precondition, ev, open, base, un
   const again = await boxOpen();
   check(`one more ⌘K, now on ${first.name}, highlights ${second.name}`, again.lit === second.name && again.inBox, again);
   await shut();
+
+  // By the browser's Back, not by a pick in the page: the bot open before `second` is now `first`. Before, it was `second` itself.
+  await ev(() => history.back());
+  const by = await onBot(second);
+  precondition(`Back opens ${second.name}`, by.bot === second.id && by.header === second.name && !by.box, by);
+  const came = await boxOpen();
+  check(`after Back to ${second.name}, ⌘K highlights ${first.name}, the bot that was open`, came.lit === first.name && came.inBox, came);
+
+  // A mouse that lies still where the box comes up takes no row: Enter would open the bot that came to lie under it. The page
+  // says itself that the row is under the mouse (:hover), or the check would pass with no mouse there at all.
+  const row = () => ev((n) => {
+    const o = [...document.querySelectorAll('.switcher [role=option]')].find((x) => x.textContent.trim() === n), r = o?.getBoundingClientRect();
+    return r ? { x: Math.round(r.left + r.width / 2), y: Math.round(r.top + r.height / 2), under: o.matches(':hover') } : null;
+  }, mainName);
+  const mouse = (x, y) => page.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x, y });
+  const spot = await row();
+  await shut();
+  try {
+    await mouse(spot.x + 40, spot.y);
+    await mouse(spot.x, spot.y);
+    await wait(100);
+    await boxOpen();
+    await until(async () => (await row())?.under, 3000, `${mainName}'s row under the mouse`).catch(() => {});
+    const still = { ...(await state()), row: await row() };
+    precondition(`the box is open with ${mainName}'s row under the mouse`, still.inBox && still.row?.under === true, still);
+    check(`⌘K over a mouse that lies still on ${mainName}'s row highlights ${first.name}`, still.lit === first.name, still);
+    await mouse(spot.x + 3, spot.y);
+    await until(async () => (await state()).lit === mainName, 3000, `${mainName} to light up`).catch(() => {});
+    const moved = await state();
+    check(`control: the mouse moved by hand on ${mainName}'s row highlights it`, moved.lit === mainName, moved);
+    await shut();
+  } finally {
+    await mouse(1, 1);
+  }
 }
