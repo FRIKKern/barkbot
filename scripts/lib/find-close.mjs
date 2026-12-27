@@ -19,25 +19,39 @@ export async function findClose({ check, precondition, ev, open, base, until, wa
   const read = () => ev(() => {
     const reg = globalThis.CSS?.highlights, a = document.activeElement, log = document.querySelector('.transcript');
     const rows = [...log.querySelectorAll('[data-key]')], r = rows[9]?.getBoundingClientRect(), v = log.getBoundingClientRect();
+    const first = rows[0].getBoundingClientRect(), row = rows[19];
     return {
       bar: !!document.querySelector('.find-bar'),
+      word: document.querySelector('.find-field')?.value ?? null,
+      firstInView: first.top >= v.top && first.bottom <= v.bottom,
+      key: row.dataset.key, offset: row.getBoundingClientRect().top - v.top,
+      gap: log.scrollHeight - log.clientHeight - log.scrollTop, height: log.scrollHeight, jump: !!document.querySelector('.jump-latest'),
       count: document.querySelector('.find-count')?.textContent ?? null,
       marked: reg ? (reg.get('find')?.size ?? 0) : document.querySelectorAll('.find-mark').length,
+      current: reg ? (reg.get('find-current')?.size ?? 0) : document.querySelectorAll('.find-current').length,
       on: a?.classList.contains('prompt') ? 'Prompt' : a?.classList.contains('find-field') ? 'field' : rows.includes(a) ? rows.indexOf(a) + 1 : (a?.getAttribute('aria-label') ?? a?.tagName ?? null),
       way: rows.flatMap((e, i) => (e.tabIndex === 0 ? [i + 1] : [])),
       top: Math.round(log.scrollTop),
       tenInView: !!r && r.top >= v.top && r.bottom <= v.bottom,
     };
   });
+  const frames = (n) => ev((n) => new Promise((done) => {
+    const tick = () => --n ? requestAnimationFrame(tick) : done(true);
+    requestAnimationFrame(tick);
+  }), n);
+  const find = async () => {
+    await press('f', 'KeyF', 70, modifiers);
+    await until(async () => (await read()).on === 'field', 3000, 'the find field');
+    await frames(2); // selection on reopening
+  };
+  const type = (text) => page.send('Input.insertText', { text });
   // From Prompt or from message 38, Command+F and the words.
   const search = async (from, words) => {
     await ev((from) => { const e = from === 'Prompt' ? document.querySelector('.prompt') : document.querySelectorAll('.transcript [data-key]')[from - 1]; e.scrollIntoView({ block: 'nearest', behavior: 'instant' }); e.focus(); }, from);
     await wait(100);
     const was = (await read()).on;
-    await press('f', 'KeyF', 70, modifiers);
-    await until(async () => (await read()).on === 'field', 3000, 'the find field').catch(() => {});
-    await wait(60); // its words are selected in the next frame
-    await page.send('Input.insertText', { text: words });
+    await find();
+    await type(words);
     await until(async () => (await read()).count === (words === 'acorn' ? '1 of 1' : 'No matches'), 3000, 'the count').catch(() => {});
     await wait(300); // the match is brought into view over a few frames
     return { was, ...(await read()) };
@@ -50,6 +64,71 @@ export async function findClose({ check, precondition, ev, open, base, until, wa
     await wait(200);
     return read();
   };
+
+  const place = async (end) => {
+    await ev((end) => {
+      const log = document.querySelector('.transcript'), row = log.querySelectorAll('[data-key]')[19];
+      document.querySelector('.prompt').focus({ preventScroll: true });
+      log.scrollTop = end ? log.scrollHeight : log.scrollTop + row.getBoundingClientRect().top - log.getBoundingClientRect().top - 137;
+    }, end);
+    await until(async () => { const s = await read(); return end ? s.gap < 2 && !s.jump : Math.abs(s.offset - 137) < 2 && s.jump; }, 4000, 'the reading place');
+    const start = await read();
+    precondition('reading from Prompt, message 1 off screen', start.on === 'Prompt' && !!start.key && !start.firstInView && start.top > 400, start);
+    return start;
+  };
+  const sameRow = (a, b) => a.key === b.key && Math.abs(a.offset - b.offset) <= 2;
+  const miss = async (by) => {
+    await until(async () => (await read()).count === 'No matches', 3000, 'No matches');
+    const none = await read(), closed = await close(by);
+    check(`walrus has no matches, ${by} clears the marks and returns to Prompt`,
+      none.word === 'walrus' && none.count === 'No matches' && !closed.bar && closed.marked === 0 && closed.current === 0 && closed.on === 'Prompt', { none, closed });
+    return closed;
+  };
+  // The same synthetic stream as behaviour.mjs's say. Require the new words and actual growth.
+  const reply = async (label) => {
+    const was = await read();
+    for (const data of [{ kind: 'turn_started' }, { kind: 'text_delta', native: { delta: label + ' Pine and birch.'.repeat(60) } }, { kind: 'turn_completed' }])
+      stub.streams.forEach((res) => res.write(`event: runtime\ndata: ${JSON.stringify(data)}\n\n`));
+    await until(async () => (await read()).height > was.height && (await ev((text) => document.querySelector('.transcript').textContent.includes(text), label)), 5000, label);
+    await wait(300);
+    return read();
+  };
+
+  // The first letter alone takes the reader away. On later openings the kept word is itself a miss.
+  for (const by of ['Escape', 'Close find']) for (const action of ['middle', 'end', 'scroll', 'jump']) {
+    const start = await place(action === 'end');
+    await find();
+    await type('w');
+    await until(async () => { const s = await read(); return s.firstInView && s.jump && s.count?.startsWith('1 of '); }, 4000, 'w in message 1');
+    const prefix = await read();
+    precondition('w took the reader to message 1', prefix.word === 'w' && prefix.marked > 0 && prefix.current === 1 && prefix.top < start.top - 300, { start, prefix });
+    if (action === 'scroll') {
+      // Even without a wheel or key event (a screen reader), the new position is the reader's.
+      await frames(4); // let Find finish centering the first row
+      await ev(() => { document.querySelector('.transcript').scrollTop = 321; });
+      await until(async () => (await read()).top === 321, 3000, 'scrolled by hand');
+      await frames(2);
+    } else if (action === 'jump') {
+      await ev(() => document.querySelector('.jump-latest').click());
+      await until(async () => { const s = await read(); return !s.jump && s.gap < 2; }, 5000, 'Jump reached the end');
+      await ev(() => document.querySelector('.find-field').setSelectionRange(1, 1));
+    } else if (by === 'Close find') await reply(`During Find at the ${action}.`);
+    // A second move by Find after the reader took over must not arm a second return.
+    const again = by === 'Close find' && (action === 'scroll' || action === 'jump');
+    if (again) {
+      await press('Enter', 'Enter', 13);
+      await until(async () => { const s = await read(); return s.firstInView && s.count?.startsWith('2 of '); }, 4000, 'the second w in message 1');
+    }
+    for (const letter of 'alrus') await type(letter);
+    const after = await miss(by);
+    const stayed = again ? after.firstInView : action === 'middle' ? sameRow(start, after) && after.jump
+      : action === 'scroll' ? after.top === 321 : after.gap < 2 && !after.jump;
+    check(`w then alrus, ${by} respects the reading place (${action})`, stayed, { start, prefix, after });
+    if (action === 'end') {
+      const next = await reply(`After ${by}.`);
+      check(`back at the end after ${by}, the next reply is followed`, next.gap < 2 && !next.jump, { after, next });
+    }
+  }
 
   for (const from of ['Prompt', 38]) for (const by of ['Escape', 'Close find']) {
     const start = from === 'Prompt' ? 'Prompt' : `message ${from}`;
@@ -70,6 +149,14 @@ export async function findClose({ check, precondition, ev, open, base, until, wa
   check('control: the button is named Close find and Tab from the field reaches it (past Previous and Next)',
     s3.on === 'field' && names.at(-1) === 'Close find' && names.includes('Next match'), { s3, names });
   await close('Escape');
+  const start = await place(false);
+  await find();
+  await until(async () => (await read()).tenInView, 3000, 'reopening on acorn brought message 10 into view');
+  const reopened = await read();
+  await type('walrus');
+  const back = await miss('Escape');
+  check('reopening on acorn, then replacing it with a miss, returns to the place of this opening',
+    reopened.word === 'acorn' && reopened.count === '1 of 1' && reopened.top < start.top && sameRow(start, back), { start, reopened, back });
   await ev(() => document.activeElement?.blur?.());
   stub.rows = [];
 }
