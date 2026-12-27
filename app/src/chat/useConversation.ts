@@ -602,7 +602,9 @@ export function useConversation(sessionId: string | null, transport: Transport =
         if (heard.current.asked) heard.current.asked.back = true
         unheard()
         unseen()
-        reask()
+        // With more than one waiting, the first may have had its answer in the drop: its row does not come again by itself, and the
+        // one behind it would never be seen.
+        waiting.current.length > 1 ? rows(0, -1) : reask()
         if (cutting) cutShort()
         clearTimeout(down), (down = undefined)
         setReady(true)
@@ -1171,18 +1173,21 @@ export function useConversation(sessionId: string | null, transport: Transport =
           text.current = ''
           return asksToo(askOf(String(ev.approval_id), String(ev.native?.tool_name ?? 'a tool'), ev.native?.input))
         }
-        case 'control_completed':
+        case 'control_completed': {
           // The bot's computer has the answer: the card goes, the turn goes on. An Allow or Deny
           // given here is now sure, so its answered card takes the ask's place.
           if (ev.native?.operation !== 'answer_approval') return
-          // It does not say which: the one answered here, or else (another tab's answer) the only one. Where more than one has
-          // waited their rows tell: a card too many is better than one lost, for the bot would wait for it for good.
-          if (answered.current) (answered.current.sure = true), settled(answered.current.id)
+          // It does not say which: the one whose answer is on its way from here, or else (another tab's answer) the only one. Where
+          // more than one has waited their rows tell, also where an answer from here may not have reached the bot: a card too many is
+          // better than one lost, for the bot would wait for it for good.
+          const own = answered.current
+          if (own && (!several || waiting.current.some((a) => a.id === own.id && a.answering))) (own.sure = true), settled(own.id)
           else if (several) rows(0, -1)
           else setWaiting(() => NO_ASKS)
           // So the same turn lives, also where the page took it for over or opened in it: its line is up until its next word.
           hears()
           return goesOn()
+        }
         case 'turn_completed':
         case 'turn_interrupted': {
           // A Stop from another client or the API ends the turn too: the line goes, its text lands.

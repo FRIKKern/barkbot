@@ -319,6 +319,22 @@ test('a card answered on the phone in a drop, its row not read again, and the bo
   p.asks('c2', 'rm'); p.pass(500); assert.deepEqual(p.stands(), ['c2', 'rm', null]);
 });
 
+test('two asks at once, their rows read, and the first answered on the phone in a drop: the second stands', async (t) => {
+  const p = await twoAsks(t); p.open(); await p.send('Read both'); p.begin(); p.asks('c1', 'ls'); p.asks('c2', 'rm');
+  p.drop(); p.pass(500); p.open(); p.replay(); p.pass(500); assert.equal(p.stands()?.[0], 'c1', 'both wait still, and none has taken the place of the other');
+  p.drop(); p.rows.find((r) => r.metadata.request_id === 'c1').metadata.approval_status = 'allowed'; p.pass(500); p.open(); p.replay();
+  p.pass(500); assert.deepEqual(p.stands(), ['c2', 'rm', null]);
+});
+
+test('two asks at once, an answer here that may not have reached the bot, and the other answered on the phone: the first waits still, and is not said to be allowed', async (t) => {
+  const p = await twoAsks(t); p.open(); await p.send('Read both'); p.begin(); p.asks('c1', 'ls'); p.asks('c2', 'rm');
+  const decided = () => p.h.view().bubbles.filter((b) => b.answered).map((b) => b.answered.detail);
+  p.h.transport.answer = async () => ({unsure: '502'});
+  await p.h.view().answer('allow'); assert.deepEqual(p.stands(), ['c1', 'ls', null]);
+  p.taken('c2', 1); p.pass(500); assert.deepEqual([p.stands(), decided()], [['c1', 'ls', null], ['rm']]);
+  p.taken('c1'); p.pass(500); assert.deepEqual([p.stands(), decided().sort()], [null, ['ls', 'rm']], 'it had reached the bot after all: its row says so');
+});
+
 test('two asks at once, and the turn ends: neither is left', async (t) => {
   const p = await twoAsks(t); p.open(); await p.send('Read both'); p.begin(); p.asks('c1', 'ls'); p.asks('c2', 'rm');
   p.stop(); assert.equal(p.stands(), null);
