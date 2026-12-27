@@ -164,5 +164,21 @@ export async function askAnswerFocus({ check, precondition, ev, page, wait, unti
     onFirst && both.card === 'curlew' && both.on === 'curlew' && JSON.stringify(second.sent) === '[["l-5","allow"]]' && second.what === 'dunlin' && second.locked === false && second.at === 'prompt'
       && JSON.stringify(last) === '[["l-5","allow"],["l-6","deny"]]' && (await leave()).what === null,
     { onFirst, both, second, last });
+
+  // A card answered in another tab goes by itself, the focus on its Allow, a draft in Prompt: the Enter that was on its way does nothing.
+  await ev(() => document.querySelector('.convo > .composer-wrap .prompt')?.focus());
+  await page.send('Input.insertText', { text: 'a draft that waits' });
+  await comes('l-7', 'whimbrel');
+  const onLast = await standOn('.ask-allow'), a3 = stub.answers.length, s3 = stub.sent.length;
+  confirmed();
+  await until(async () => (await leave()).what === null, 5000, 'the card answered elsewhere to go').catch(() => {});
+  const left = { card: (await leave()).what, at: await ev(() => document.activeElement?.matches('.transcript') ? 'conversation' : document.activeElement?.tagName ?? null) };
+  await key('Enter');
+  await wait(200);
+  const late = { answers: stub.answers.length - a3, sent: stub.sent.length - s3, ...(await box()) };
+  check('a card answered in another tab goes with the focus on its Allow: the focus is on the conversation, and the Enter that was on its way answers nothing, sends nothing and leaves the draft',
+    onLast && left.card === null && left.at === 'conversation' && late.answers === 0 && late.sent === 0 && late.draft === 'a draft that waits' && late.quiet === '',
+    { onLast, left, late });
+  await ev(() => { const p = document.querySelector('.convo > .composer-wrap .prompt'); if (p) { p.replaceChildren(); p.dispatchEvent(new InputEvent('input', { bubbles: true })); } });
   stub.answers.splice(a0);
 }

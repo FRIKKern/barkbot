@@ -411,6 +411,18 @@ const scrollsUpItself = (from: Element, box: Element) => {
 // The room between a line's words and its buttons. It stays on the line of the words when the buttons go down, so they begin at its left edge.
 const ROOM = '\u00a0 '
 
+/** In a card that waits for an answer. One that goes by itself (answered in another tab, or its turn is over) with the focus in it
+ *  leaves the focus on the conversation: not on the page, and not in Prompt, where an Enter meant for Allow would send the draft. */
+function FocusBack({to}: {to: {current: HTMLElement | null}}) {
+  useLayoutEffect(
+    () => () => {
+      if (document.activeElement?.closest('.ask')) to.current?.focus({preventScroll: true})
+    },
+    [],
+  )
+  return null
+}
+
 export function Transcript({bot, startedAt, bubbles, working, awaited, error, advisory, picture, ask, onAnswer, onChoose, onRetry, onDismiss, onListen, listening = false, relistened = 0, lift = 0, of, place}: {bot: string; startedAt: string | null; bubbles: Bubble[]; working: Working; awaited?: boolean; error: ReactNode; advisory?: MinMacsAdvisory | null; picture?: (id: string) => string | null; ask?: Ask | null; onAnswer?: (decision: 'allow' | 'deny') => void; onChoose?: (answers: Answers) => void; onRetry?: () => void; onDismiss?: () => void; onListen?: () => void; listening?: boolean; relistened?: number; lift?: number; of?: {botId: string; hostId: string}; place?: string}) {
   const going = of && lift === 0 ? bubbles.filter((b) => b.sending).at(-1)?.key : undefined
   const [slow, setSlow] = useState(false)
@@ -802,6 +814,7 @@ export function Transcript({bot, startedAt, bubbles, working, awaited, error, ad
         )}
         {ask?.questions && (
           <div role="article" className="turn turn-card turn-ask">
+            <FocusBack key={`focus-${ask.id}`} to={box} />
             <QuestionCard key={picksKey(ask.id, place)} id={ask.id} sessionId={place} bot={bot} questions={ask.questions} locked={!!ask.answering} onChoose={onChoose} />
           </div>
         )}
@@ -809,6 +822,7 @@ export function Transcript({bot, startedAt, bubbles, working, awaited, error, ad
           // The oracle's own approval card is not read yet (Q1): this one is plain on purpose. Another ask has buttons of its own
           // (`key`): a press or the focus on this one's never goes over to it.
           <div key={ask.id} className="ask ask-leave" role="group" aria-label={`${bot} asks to ${ask.what}`}>
+            <FocusBack to={box} />
             <p className="ask-what">
               {bot} asks to {ask.what}
             </p>
