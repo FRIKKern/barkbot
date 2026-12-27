@@ -9,8 +9,12 @@ const LETTER_B = { key: 'b', code: 'KeyB', windowsVirtualKeyCode: 66 };
 export async function askAnswerFocus({ check, precondition, ev, page, wait, until, key, stub, choices, asks, say }) {
   const where = () => ev(() => {
     const f = document.activeElement;
+    if (f?.matches('.find-field')) return 'find';
     return f?.classList.contains('ask-choice') ? 'choice:' + (f.querySelector('.ask-label')?.textContent ?? '') : f?.closest('.prompt') ? 'prompt' : f?.className || f?.tagName || null;
   });
+  const mouse = async ([x, y]) => {
+    for (const type of ['mousePressed', 'mouseReleased']) await page.send('Input.dispatchMouseEvent', { type, x, y, button: 'left', clickCount: 1 });
+  };
   const gone = async (what) => {
     say('control_completed', { native: { kind: 'control_completed', operation: 'answer_approval' } });
     await until(async () => (await choices()).length === 0, 5000, what).catch(() => {});
@@ -58,6 +62,51 @@ export async function askAnswerFocus({ check, precondition, ev, page, wait, unti
   const two = { sent: stub.choices.slice(ch1), at: await where() };
   check('Send pressed from the keyboard on a two-question card answers both and the focus is in Prompt', two.sent.length === 1 && JSON.stringify(two.sent[0].answers) === '{"Which boat?":"skiff","Which oar?":"short"}' && two.at === 'prompt', two);
   await gone('the two-question card to go');
+
+  // A real mouse press has detail 1. A scripted click would exercise the keyboard path.
+  const fruit = async (id, multiSelect) => {
+    asks(id, 'AskUserQuestion', { questions: [{ question: 'Fruit?', multiSelect, options: ['plum', 'pear'] }] });
+    await until(async () => (await choices()).length === 2, 5000, 'the fruit choices');
+    await wait(300);
+    await ev(() => document.querySelector('.ask .ask-choice')?.focus());
+    precondition('the fruit card starts with focus on plum', (await where()) === 'choice:plum', { id });
+  };
+  for (const multi of [false, true]) {
+    const id = multi ? 'q-mouse-send' : 'q-mouse-choice', from = stub.choices.length;
+    if (multi) {
+      await ev(() => window.dispatchEvent(new Event('barkbot:find')));
+      await until(async () => (await where()) === 'find', 3000, 'Find to open');
+    }
+    await fruit(id, multi);
+    await mouse((await choices())[1].at);
+    if (multi) {
+      await wait(200);
+      const spot = await ev(() => {
+        const r = document.querySelector('.ask .ask-allow:enabled')?.getBoundingClientRect();
+        return r && [r.x + r.width / 2, r.y + r.height / 2];
+      });
+      precondition('the pick enables Send with the focus still on pear', !!spot && (await where()) === 'choice:pear' && stub.choices.length === from, { spot });
+      await mouse(spot);
+    }
+    await until(() => stub.choices.length > from, 5000, 'the pointer answer');
+    await wait(200);
+    const sent = stub.choices.slice(from), at = await where();
+    check(`a mouse press on ${multi ? 'Send with Find open' : 'a direct choice'} answers once without focusing Prompt or Find`,
+      sent.length === 1 && sent[0].request_id === id && JSON.stringify(sent[0].answers) === JSON.stringify({ 'Fruit?': multi ? ['pear'] : 'pear' }) && at !== 'prompt' && at !== 'find', { sent, at });
+    await gone('the pointer card to go');
+  }
+  // Find is still open. A key returns there even though the pointer did not.
+  const fromSpace = stub.choices.length;
+  await fruit('q-space', false);
+  const space = { key: ' ', code: 'Space', windowsVirtualKeyCode: 32 };
+  await page.send('Input.dispatchKeyEvent', { type: 'keyDown', ...space, text: ' ' });
+  await page.send('Input.dispatchKeyEvent', { type: 'keyUp', ...space });
+  await until(() => stub.choices.length > fromSpace, 5000, 'the Space answer');
+  const bySpace = { sent: stub.choices.slice(fromSpace), at: await where() };
+  check('Space on plum submits once and returns focus to Find', bySpace.sent.length === 1 && bySpace.sent[0].answers['Fruit?'] === 'plum' && bySpace.at === 'find', bySpace);
+  await gone('the keyboard card to go');
+  await ev(() => document.querySelector('.find-close')?.click());
+  await until(() => ev(() => !document.querySelector('.find-field')), 3000, 'Find to close');
 
   // Allow and Deny (Transcript.tsx answerAsk) go the same way: disabled at the press, then gone with their card.
   const leave = () => ev(() => { const c = document.querySelector('.ask-leave'); const b = c?.querySelector('.ask-allow'); const r = b?.getBoundingClientRect(); return { what: c?.querySelector('.ask-detail')?.textContent ?? null, locked: b?.disabled ?? null, at: r ? [r.x + r.width / 2, r.y + r.height / 2] : null }; });
@@ -110,7 +159,7 @@ export async function askAnswerFocus({ check, precondition, ev, page, wait, unti
   await wait(300);
   const spot = (await leave()).at;
   await standOn('.ask-allow');
-  if (spot) for (const type of ['mousePressed', 'mouseReleased']) await page.send('Input.dispatchMouseEvent', { type, x: spot[0], y: spot[1], button: 'left', clickCount: 1 });
+  if (spot) await mouse(spot);
   await until(() => stub.answers.length > a0 + 2, 5000, 'the pressed Allow to reach the stand-in').catch(() => {});
   await wait(200);
   const pressed = { sent: stub.answers.slice(a0 + 2), at: await where() };

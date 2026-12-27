@@ -41,4 +41,49 @@ export async function answerBound({ check, precondition, ev, wait, until, click,
 
   say('control_completed', { native: { kind: 'control_completed', operation: 'answer_approval' } });
   await until(async () => (await choices()).length === 0, 5000, 'the stone card to go').catch(() => {});
+
+  // This time the server answers promptly. Hold only that response on its way back to
+  // the page and fire only the page's deadline. The stream and its timers run normally.
+  asks('q-page-bound', 'AskUserQuestion', { questions: [{ question: 'Which stone?', multiSelect: false, options: ['flint', 'slate'] }] });
+  await until(async () => (await choices()).length === 2, 5000, 'a fresh stone card');
+  await wait(300);
+  const first = stub.choices.length;
+  let before, back;
+  try {
+    await ev(() => {
+      const fetch = window.fetch, timer = window.setTimeout;
+      const hold = window.__pageAnswer = { held: 0, restore: () => {
+        window.fetch = fetch; window.setTimeout = timer;
+        hold.release(); delete window.__pageAnswer;
+      } };
+      const paused = new Promise((resolve) => { hold.release = resolve; });
+      window.setTimeout = (fn, ms, ...args) => {
+        const id = timer(fn, ms, ...args);
+        if (ms === 80_000 && !hold.expire) hold.expire = () => { clearTimeout(id); fn(...args); };
+        return id;
+      };
+      window.fetch = async (url, init) => {
+        const response = await fetch(url, init);
+        if (typeof init?.body === 'string' && init.body.includes('q-page-bound')) {
+          hold.held++;
+          await paused;
+        }
+        return response;
+      };
+    });
+    await click(...(await choices())[1].at);
+    await until(() => ev(() => window.__pageAnswer.held === 1), 5000, 'the page to hold the response');
+    before = { pick: await answered(ev), line: await line(ev), locked: await locked(ev), sent: stub.choices.slice(first) };
+    const timed = await ev(() => { const fire = window.__pageAnswer.expire; fire?.(); return !!fire; });
+    await until(async () => (await choices()).length === 2, 3000, 'the choices to open again').catch(() => {});
+    back = { timed, line: await line(ev), active: await ev(() => document.querySelectorAll('.ask-choice:enabled').length), sent: stub.choices.length - first };
+  } finally {
+    await ev(() => window.__pageAnswer?.restore());
+  }
+  precondition('one slate answer reached the server and the page still shows the locked pick',
+    before.locked && !before.line && before.pick === 'Bslate' && before.sent.length === 1 && before.sent[0].request_id === 'q-page-bound' && before.sent[0].answers['Which stone?'] === 'slate', before);
+  check('a silent call at 80 s leaves a lost connection line and both choices active, with no automatic retry',
+    back.timed && /connection was lost, so your answer may not have reached the bot/.test(back.line) && back.active === 2 && back.sent === 1, back);
+  say('control_completed', { native: { operation: 'answer_approval' } });
+  await until(async () => (await choices()).length === 0, 5000, 'the page-bound card to go');
 }

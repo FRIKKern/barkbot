@@ -342,12 +342,13 @@ export const ANSWER_MS = 80_000
 /** The same for one picture or file, with the time it takes to get there: the page is not told how far an upload has come,
  *  so it goes by size, at 250 kbit/s. The largest (3 MB, 4 MB as it is sent) has 208 s; at 1 Mbit/s it is there in 32. */
 export const uploadMs = (data: string) => ANSWER_MS + (data.length * 8) / 250
+class Deadline extends Error {}
 /** The call is let go when its time is up: it holds nothing back, and nothing of it is heard later. */
 const within = <T,>(ms: number, call: (signal: AbortSignal) => Promise<T>): Promise<T> => {
   const stop = new AbortController()
   let t: ReturnType<typeof setTimeout>
   const up = new Promise<never>((_, no) => {
-    t = setTimeout(() => (no(new Error('there was no answer')), stop.abort()), ms)
+    t = setTimeout(() => (no(new Deadline('there was no answer')), stop.abort()), ms)
   })
   return Promise.race([call(stop.signal), up]).finally(() => clearTimeout(t))
 }
@@ -368,8 +369,9 @@ const soon = (f: () => void): (() => void) => {
 const LETTERS = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'
 
 /** Where a conversation's events come from and where a send goes: Barkpark, or Gate B's replay.
- *  `fleet` is the stream of every bot's state (Barkpark's /v1/chat/events: snapshot, then state). */
-export type Transport = {events: (sessionId: string) => string; fleet?: (sessionId: string) => string; send: (sessionId: string, content: string, attachments?: AttachmentRef[], key?: string, signal?: AbortSignal) => Promise<unknown>; upload?: (sessionId: string, data: string, signal?: AbortSignal) => Promise<Stored | {refused: string}>; picture?: (sessionId: string, id: string) => string; answer?: (sessionId: string, requestId: string, decision: 'allow' | 'deny') => Promise<unknown>; choose?: (sessionId: string, requestId: string, answers: Answers) => Promise<unknown>}
+ *  `fleet` is the stream of every bot's state (Barkpark's /v1/chat/events: snapshot, then state).
+ *  `answerSignal` opts into the fourth argument. Other transports receive only the three parts of an answer. */
+export type Transport = {events: (sessionId: string) => string; fleet?: (sessionId: string) => string; send: (sessionId: string, content: string, attachments?: AttachmentRef[], key?: string, signal?: AbortSignal) => Promise<unknown>; upload?: (sessionId: string, data: string, signal?: AbortSignal) => Promise<Stored | {refused: string}>; picture?: (sessionId: string, id: string) => string; answerSignal?: boolean; answer?: (sessionId: string, requestId: string, decision: 'allow' | 'deny', signal?: AbortSignal) => Promise<unknown>; choose?: (sessionId: string, requestId: string, answers: Answers, signal?: AbortSignal) => Promise<unknown>}
 /** A server function's refusal of a conversation that is not one of BarkBot's own (it throws NOT_OWN) as
  *  the answer `no`; anything else it throws is thrown on. */
 const notOwn = <T, N>(call: Promise<T>, no: N): Promise<T | N> => call.catch((e: unknown) => {
@@ -385,8 +387,9 @@ export const barkpark: Transport = {
   send: (id, content, attachments, key, signal) => notOwn(sendMessage({data: {id, content, attachments, key}, signal}), {failed: NOT_OWN, kept: true}),
   upload: (id, data, signal) => notOwn(uploadAttachment({data: {id, data}, signal}), {refused: NOT_OWN}),
   picture: (id, aid) => `/api/chat/${id}/attachments/${aid}`,
-  answer: (id, requestId, decision) => answerApproval({data: {id, requestId, decision}}),
-  choose: (id, requestId, answers) => answerQuestion({data: {id, requestId, answers}}),
+  answerSignal: true,
+  answer: (id, requestId, decision, signal) => answerApproval({data: {id, requestId, decision}, signal}),
+  choose: (id, requestId, answers, signal) => answerQuestion({data: {id, requestId, answers}, signal}),
 }
 
 /** One conversation. `transport` must be stable (module-level or memoized): a new one reconnects.
@@ -569,6 +572,7 @@ export function useConversation(sessionId: string | null, transport: Transport =
     else {
       const [mine, of] = [{...b, key: key()}, turn.current]
       setBubbles((all) => withHeard(all, mine, of))
+      return mine.key
     }
   }, [later, setBubbles])
   const end = useCallback(() => {
@@ -720,8 +724,23 @@ export function useConversation(sessionId: string | null, transport: Transport =
       several = true
       if (its.stored || lapsed) rows(0, -1)
     }
-    const row = (e: Event) => {
+    // A completion heard here without a press tells us where the card stood, but
+    // only its row knows the answer. Keep the keys on either side as they land.
+    type Place = {after?: string; before?: string}
+    let previous: string | undefined
+    let remote = new Map<string, Place>(), reading = new Map<string, Place>()
+    const beside = (first: string, last = first) => {
+      for (const place of remote.values()) place.before ??= first
+      previous = last
+    }
+    const spoken = (text: string) => beside(land({role: 'assistant', text})!)
+    const row = (e: Event, cardsOnly = false) => {
       const m = JSON.parse((e as MessageEvent).data) as {seq: number; role: string; source_markdown?: string; inserted_at?: string; metadata?: Frame; attachments?: {id: string; media_type?: string; byte_size?: number | null; name?: string}[]}
+      const meta = m.metadata, id = meta?.request_id
+      const terminal = ['approval', 'plan', 'question'].includes(m.role) && ['allowed', 'denied', 'canceled'].includes(meta?.approval_status)
+      if (cardsOnly && (!terminal || !reading.has(id))) return
+      const place = reading.get(id) ?? remote.get(id)
+      if (place && meta?.approval_status === 'pending') return
       // A stored row names its pictures by id, and its text files and PDFs by id, type, size and name.
       const held = (m.attachments ?? []).filter((a) => typeof a.id === 'string')
       const pictures = held.filter((a) => isPicture(a.media_type))
@@ -732,24 +751,37 @@ export function useConversation(sessionId: string | null, transport: Transport =
       if ((m.role === 'user' || m.role === 'assistant') && (m.source_markdown || held.length)) {
         return land({role: m.role, text: m.source_markdown ?? '', seq: m.seq, ...(typeof m.inserted_at === 'string' && Number.isFinite(Date.parse(m.inserted_at)) ? {at: m.inserted_at} : {}), ...(images.length ? {images, imageNames, imageKinds} : {}), ...(files.length ? {files} : {})}, running)
       }
-      // An ask that was still waiting when the page loaded (a reload in the middle of one).
-      const meta = m.metadata
       // An ask answered or decided (in another tab too, its control_completed lost in a drop), or canceled as its turn ended: over.
-      if (['approval', 'plan', 'question'].includes(m.role) && ['allowed', 'denied', 'canceled'].includes(meta?.approval_status) && typeof meta?.request_id === 'string')
-        settled(meta.request_id)
+      if (terminal && typeof id === 'string') {
+        settled(id)
+        remote.delete(id)
+        reading.delete(id)
+      }
+      const put = (cards: Bubble[]) => setBubbles((all) => {
+        if (!place) return withCards(all, cards, m.seq)
+        let at = all.findIndex((b) => b.key === place.before)
+        if (at < 0) {
+          at = all.findIndex((b) => b.key === place.after) + 1
+          if (!at) return withCards(all, cards, m.seq)
+          // Successive asks at the end share their preceding bubble.
+          while (all[at]?.answered && (all[at].seq ?? Infinity) < m.seq) at++
+        }
+        const fresh = cards.filter((b) => !all.some((x) => x.key === b.key)).map((b) => ({...b, seq: m.seq}))
+        return fresh.length ? [...all.slice(0, at), ...fresh, ...all.slice(at)] : all
+      })
       // A question already answered: Barkpark's row keeps the chosen answers (metadata.answers,
       // Barkpark #28852), so after a reload its card is back, answered, where it was asked.
       if (m.role === 'question' && meta?.approval_status === 'allowed' && typeof meta.request_id === 'string' && meta.answers && typeof meta.answers === 'object' && !Array.isArray(meta.answers)) {
         const cards = answeredCards(questionsOf(meta.input), meta.answers as Record<string, unknown>)
         const at = typeof m.inserted_at === 'string' && Number.isFinite(Date.parse(m.inserted_at)) ? m.inserted_at : new Date().toISOString()
-        if (cards.length) setBubbles((all) => withCards(all, answeredBubbles(meta.request_id as string, cards, at), m.seq))
+        if (cards.length) put(answeredBubbles(meta.request_id, cards, at))
         return
       }
       // An Allow or Deny already answered: its card is back, where it was asked.
       if ((m.role === 'approval' || m.role === 'plan') && (meta?.approval_status === 'allowed' || meta?.approval_status === 'denied') && typeof meta.request_id === 'string') {
         const at = typeof m.inserted_at === 'string' && Number.isFinite(Date.parse(m.inserted_at)) ? m.inserted_at : new Date().toISOString()
         const decided = decidedBubble(askOf(meta.request_id, String(meta.tool_name ?? 'a tool'), meta.input), meta.approval_status === 'allowed' ? 'allow' : 'deny', at)
-        return setBubbles((all) => withCards(all, [decided], m.seq))
+        return put([decided])
       }
       if (['approval', 'plan', 'question'].includes(m.role) && meta?.approval_status === 'pending' && typeof meta.request_id === 'string') {
         // Answered here before its row came: its card gets that number all the same, or a later card would go above it (withCards).
@@ -810,21 +842,28 @@ export function useConversation(sessionId: string | null, transport: Transport =
     // Looking up a question must not cancel an earlier reply's read or its next try.
     let stopRows: (() => void) | undefined
     let stopQuestion: (() => void) | undefined
+    let stopCards: (() => void) | undefined
     // Where no other line stands, nor the one of a message the bot may not have got.
     const tell = (why: string) => void (owedOf(sessionId).line || setError((e) => e ?? why))
-    const rows = (tried = 0, from = top, forQuestion = false) => {
-      stopQuestion?.()
+    const rows = (tried = 0, from = top, forQuestion = false, cards?: Map<string, Place>) => {
+      // A new replay can take over a card lookup. A card lookup interrupts neither
+      // a reply nor a question sent from another device.
+      stopCards?.()
+      if (!cards) stopQuestion?.()
       if (!forQuestion) stopRows?.()
+      const places = reading = new Map([...reading, ...(cards ?? [])])
       const more = new EventSource(transport.events(sessionId))
       let asking: ReturnType<typeof setTimeout> | undefined // the end of its silence, or its next try
       const close = () => { clearTimeout(asking); more.close() }
-      if (forQuestion) stopQuestion = close
+      if (cards) stopCards = close
+      else if (forQuestion) stopQuestion = close
       else stopRows = close
       let any = false
       // Closed once it has been silent: 4 s after a row, 10 s before the first (a slow connection). One that gave no row, or
       // was refused, is tried again after 1 s up to 16 s, five times; then the line says so, unless an answer came meanwhile.
       const shut = () => {
         close()
+        if (reading === places) reading.clear()
         if (forQuestion) return // one look only, with no word about a missing answer
         // All rows were read once more, and the bot is idle: no other answer is to come, however many questions the page had
         // counted in the drop. Words that are in no row even so are no answer: that turn was stopped. Not idle: read again when it is.
@@ -844,9 +883,11 @@ export function useConversation(sessionId: string | null, transport: Transport =
         if (forQuestion || more.readyState === EventSource.CLOSED) shut()
       }
       more.addEventListener('message', (e) => {
+        if (gone || more.readyState === EventSource.CLOSED) return
         any = true
         wait(4000)
-        taken(e, forQuestion)
+        if (cards) row(e, true)
+        else taken(e, forQuestion)
       })
     }
     on('chat', (e) => {
@@ -864,7 +905,7 @@ export function useConversation(sessionId: string | null, transport: Transport =
         else if (ev.type === 'content_block_stop' && text.current !== null) {
           const t = text.current.trim()
           text.current = null
-          if (t && !tail) land({role: 'assistant', text: t})
+          if (t && !tail) spoken(t)
         }
         return
       }
@@ -977,6 +1018,8 @@ export function useConversation(sessionId: string | null, transport: Transport =
       return gathered.current.length ? (newest === 'user' ? `seq-${top}` : null) : last?.role === 'user' ? last.key : null
     }
     const finish = () => {
+      remote = new Map()
+      previous = undefined
       clearTimeout(late), (late = undefined)
       started = tail = spoke = ran = lost = done = answer = lives = false
       text.current = null
@@ -1037,6 +1080,7 @@ export function useConversation(sessionId: string | null, transport: Transport =
       const [half, none, counted, of] = [tail || unsure || (done && !started), !started, lost, turn.current] // or its end was known, and the rows are being read
       if (!half && !none) setNow((all) => closed(all, of)), setError((e) => (e === NOT_READ ? null : e)) // that was of an earlier answer
       before = question() ?? before
+      const cards = remote
       finish()
       setWaiting(() => NO_ASKS)
       turned().endedAt = Date.now()
@@ -1044,6 +1088,7 @@ export function useConversation(sessionId: string | null, transport: Transport =
       if (half) reread(counted)
       else {
         if (none) rows() // nothing of it was heard but its end, or its failure: what it had said is stored
+        else if (cards.size) rows(0, -1, true, cards)
         setAwaited(false)
       }
       end()
@@ -1135,6 +1180,7 @@ export function useConversation(sessionId: string | null, transport: Transport =
       more = Math.max(0, more - 1)
       const about = question()
       asks = about !== null && about !== before // an earlier turn's, stopped with no answer, is not this one's
+      previous = asks ? about! : undefined
       before = about ?? before
       if (!half && !asks) rows(0, -1, true) // another device's question comes only as a stored row
     }
@@ -1154,7 +1200,7 @@ export function useConversation(sessionId: string | null, transport: Transport =
     const ACTS = new Set(['status', 'text_delta', 'item_started', 'item_completed', 'approval_requested'])
     const whole = () => {
       const t = (text.current ?? '').trim()
-      if (t && !tail) land({role: 'assistant', text: t})
+      if (t && !tail) spoken(t)
     }
     const told = (why: string) => {
       // Before whole draws the waiting rows and ends changes `before`. A local
@@ -1257,11 +1303,16 @@ export function useConversation(sessionId: string | null, transport: Transport =
           // The bot has an answer. An earlier try may have reached it even while a new one is on its way.
           // In doubt the row says what it got, and where several have waited, which card goes.
           const own = answered.current
-          if (own && doubt.current?.id !== own.id && waiting.current.some((a) => a.id === own.id && a.answering)) (own.sure = true), settled(own.id)
-          else if (several) rows(0, -1)
+          if (own && doubt.current?.id !== own.id && waiting.current.some((a) => a.id === own.id && a.answering)) {
+            own.sure = true
+            settled(own.id)
+            const local = own.decided ? [own.decided] : answeredBubbles(own.id, own.cards, '')
+            if (local.length) beside(local[0].key, local[local.length - 1].key)
+          } else if (several) rows(0, -1)
           else {
             // Without a try here, a stale pending row would put back an ask answered elsewhere.
             const tried = own || waiting.current.some((a) => a.id === doubt.current?.id)
+            if (!tried && started && !tail && waiting.current.length === 1) remote.set(waiting.current[0].id, {after: previous})
             answered.current = null
             setWaiting(() => NO_ASKS)
             if (tried) rows(0, -1)
@@ -1318,6 +1369,7 @@ export function useConversation(sessionId: string | null, transport: Transport =
     return () => {
       gone = true
       clearTimeout(quieting)
+      stopCards?.()
       stopQuestion?.()
       stopRows?.()
       clearTimeout(silent)
@@ -1553,10 +1605,28 @@ export function useConversation(sessionId: string | null, transport: Transport =
   useEffect(() => {
     if (error !== null && error === doubt.current?.line && ask?.id !== doubt.current.id) setError(null)
   }, [ask, error])
-  const notReached = useCallback((id: string, e: unknown) => {
-    if (e instanceof TypeError) return inDoubt(id, ANSWER_LOST)
-    setError(`Your answer did not reach the bot: ${e instanceof Error ? e.message : String(e)}`)
-  }, [inDoubt])
+  // Bound only the call. A successful one still waits for control_completed, which can also
+  // come first, even before the effect below has drawn the confirmed card.
+  const submit = useCallback(async (attempt: NonNullable<typeof answered.current>, call: (signal?: AbortSignal) => Promise<unknown>) => {
+    const {id} = attempt
+    answered.current = attempt
+    setError(null)
+    const pending = () => answered.current === attempt && !attempt.sure && waiting.current.some((a) => a.id === id && a.answering)
+    try {
+      const r = await within(ANSWER_MS, (signal) => transport.answerSignal ? call(signal) : call()) as {unsure?: string} | undefined
+      if (typeof r?.unsure !== 'string' || !pending()) return
+      change(id, {answering: null})
+      inDoubt(id, mayHaveReached(r.unsure))
+    } catch (e) {
+      const lost = e instanceof TypeError || e instanceof Deadline
+      if (pending()) {
+        answered.current = null
+        change(id, {answering: null})
+        if (lost) inDoubt(id, ANSWER_LOST)
+      }
+      if (!lost) setError(`Your answer did not reach the bot: ${e instanceof Error ? e.message : String(e)}`)
+    }
+  }, [change, inDoubt, transport])
   // A card that came out from behind another stands where that one stood: the second press of a double one is not for it.
   const justCame = () => {
     const ms = Date.now() - cameAt.current
@@ -1564,50 +1634,27 @@ export function useConversation(sessionId: string | null, transport: Transport =
   }
   const answer = useCallback(
     async (decision: 'allow' | 'deny') => {
-      if (!sessionId || !ask || ask.answering || !transport.answer || justCame()) return
+      const post = transport.answer
+      if (!sessionId || !ask || ask.answering || !post || justCame()) return
       const id = ask.id
       change(id, {answering: decision})
-      setError(null)
-      // Its answered card, ready for when the bot's computer confirms it (control_completed): set
-      // before the reply, since the confirmation can come over the stream first.
-      answered.current = {id, seq: ask.seq, cards: [], decided: decidedBubble(ask, decision, '')}
-      try {
-        const r = (await transport.answer(sessionId, id, decision)) as {unsure?: string} | undefined
-        if (typeof r?.unsure !== 'string') return
-        change(id, {answering: null})
-        inDoubt(id, mayHaveReached(r.unsure))
-      } catch (e) {
-        if (answered.current?.id === id) answered.current = null
-        change(id, {answering: null})
-        notReached(id, e)
-      }
+      return submit({id, seq: ask.seq, cards: [], decided: decidedBubble(ask, decision, '')}, post.bind(transport, sessionId, id, decision))
     },
-    [sessionId, transport, ask],
+    [sessionId, transport, ask, submit],
   )
 
   // The same for a question: one set of choices per ask.
   const choose = useCallback(
     async (answers: Answers) => {
-      if (!sessionId || !ask || ask.answering || !transport.choose || justCame()) return
+      const post = transport.choose
+      if (!sessionId || !ask || ask.answering || !post || justCame()) return
       const id = ask.id
       change(id, {answering: 'choice'})
-      setError(null)
       // Once the bot takes the answer the card stays in the conversation, answered (oracle 1.0.3,
-      // oracle-choice-answered): one per question, its chosen rows alone. Set before the
-      // reply, since the bot can confirm over the stream (and clear the ask) before it comes back.
-      answered.current = {id, seq: ask.seq, cards: answeredCards(ask.questions ?? [], answers)}
-      try {
-        const r = (await transport.choose(sessionId, id, answers)) as {unsure?: string} | undefined
-        if (typeof r?.unsure !== 'string') return
-        change(id, {answering: null})
-        inDoubt(id, mayHaveReached(r.unsure))
-      } catch (e) {
-        if (answered.current?.id === id) answered.current = null
-        change(id, {answering: null})
-        notReached(id, e)
-      }
+      // oracle-choice-answered): one per question, its chosen rows alone.
+      return submit({id, seq: ask.seq, cards: answeredCards(ask.questions ?? [], answers)}, post.bind(transport, sessionId, id, answers))
     },
-    [sessionId, transport, ask],
+    [sessionId, transport, ask, submit],
   )
 
   // The asked card goes when the bot's computer has the answer; its answered form takes its place.
