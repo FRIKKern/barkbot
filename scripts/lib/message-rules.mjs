@@ -102,5 +102,6 @@ export const OTHER_RULES = Object.freeze({
   'fleet-not-events': "a list of the bots' states that never came",
   'hosts-unread': 'the page when Barkpark cannot be read',
   'bot-description': "the line on the bot's page",
+  'rename-reach': "a bot's new name",
   'inline:a-rename-and-a-new-chat-at-once': "two changes to one bot's record",
 });
