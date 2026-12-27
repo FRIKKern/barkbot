@@ -14,6 +14,71 @@ const DIALOG = '.dialog.new-bot';
 const WINDOWS = [[1040, 760], [390, 844], [390, 480], [375, 667], [320, 568], [305, 568]];
 const ORDER = ['Bot name', 'shape', 'color', 'Cancel', 'Create'];
 
+/** The colours that read under 3:1 by themselves on the looks' ground in light, 240, and have an edge there (styles/light.css). */
+export const PALE = ['Orange', 'Amber', 'Yellow', 'Green', 'Cyan'];
+
+/** The looks in the box `q` (Create new Bot, or the avatar editor) as the browser says they are drawn, in `theme` (null: dark), with each of
+ *  `picks` picked in turn. Of every dot, picked or not, of the 13 shapes and of the bot above (Create new Bot has one): how clearly its fill
+ *  and its edge read on what they really stand on. What is see-through counts for what is seen of it, and an edge that is not there, or not
+ *  to be seen, is 0. Of the picked dot also its ring. `spoil` is css laid over the page meanwhile, for a control. The colour that was picked,
+ *  the theme and the css are put back whatever happens. */
+export const looksSeen = (ev, q, theme, picks, spoil = '') => ev(async (q, theme, picks, spoil) => {
+  const root = document.documentElement, d = document.querySelector(q), themed = root.getAttribute('data-theme'), first = d.querySelector('.swatch[aria-pressed="true"]');
+  const css = Object.assign(document.createElement('style'), { textContent: spoil }), ctx = Object.assign(document.createElement('canvas'), { width: 1, height: 1 }).getContext('2d', { willReadFrequently: true });
+  const named = (b) => b.getAttribute('aria-label').split(' ')[0];
+  // Any way of writing a colour, as [r, g, b, a]: drawn on nothing and read.
+  const colour = (c) => { ctx.clearRect(0, 0, 1, 1); ctx.fillStyle = 'rgb(0 0 0 / 0)'; ctx.fillStyle = c; ctx.fillRect(0, 0, 1, 1); const p = ctx.getImageData(0, 0, 1, 1).data; return [p[0], p[1], p[2], p[3] / 255]; };
+  const over = (c, ground, a = c[3]) => [0, 1, 2].map((i) => c[i] * a + ground[i] * (1 - a));
+  const light = (c) => c.map((v) => (v / 255 <= 0.04045 ? v / 255 / 12.92 : ((v / 255 + 0.055) / 1.055) ** 2.4)).reduce((s, v, i) => s + v * [0.2126, 0.7152, 0.0722][i], 0) + 0.05;
+  const reads = (a, b) => Math.max(light(a), light(b)) / Math.min(light(a), light(b));
+  // The first ground that is not see-through, with every wash between it and the element laid on it.
+  const ground = (e) => { const washes = []; for (let x = e; x; x = x.parentElement) { const c = colour(getComputedStyle(x).backgroundColor); washes.push(c); if (c[3] === 1) break; } return washes.reverse().reduce((g, c) => over(c, g), [255, 255, 255]); };
+  // How much of an element is seen: its own opacity and all it stands in; nothing while it is hidden.
+  const seen = (e) => { let o = getComputedStyle(e).visibility === 'visible' ? 1 : 0; for (let x = e; x; x = x.parentElement) { const s = getComputedStyle(x); o *= s.display === 'none' ? 0 : Number(s.opacity); } return o; };
+  const dot = (b) => {
+    const e = b.firstElementChild, s = getComputedStyle(e), g = ground(b), o = seen(e), fill = over(colour(s.backgroundColor), g);
+    const sides = ['Top', 'Right', 'Bottom', 'Left'].map((x) => [s[`border${x}Style`], s[`border${x}Width`], s[`border${x}Color`]].join());
+    const c = colour(s.borderTopColor), drawn = sides.every((x) => x === sides[0]) && s.borderTopStyle === 'solid' && parseFloat(s.borderTopWidth) >= 1 && c[3] > 0;
+    return [reads(over([...fill, 1], g, o), g), drawn ? reads(over([...over(c, fill), 1], g, o), g) : 0];
+  };
+  const shape = (p) => {
+    const s = getComputedStyle(p), g = ground(p.closest('button, .new-bot-preview')), o = seen(p), f = colour(s.fill), l = s.stroke === 'none' ? [0, 0, 0, 0] : colour(s.stroke), a = l[3] * Number(s.strokeOpacity) * o;
+    return [reads(over(f, g, f[3] * Number(s.fillOpacity) * o), g), parseFloat(s.strokeWidth) >= 1 && a > 0 ? reads(over(l, g, a), g) : 0];
+  };
+  // The ring of the picked dot: 1 wide, 3 out, on 3 of its ground. How it reads, or 0.
+  const ring = (b) => {
+    const g = ground(b), layers = getComputedStyle(b.firstElementChild).boxShadow.split(/,\s*(?![^(]*\))/).map((x) => /^(.+\)) 0px 0px 0px (\d+)px$/.exec(x));
+    if (layers.length !== 2 || !layers.every(Boolean) || layers[0][2] !== '3' || layers[1][2] !== '4' || reads(over(colour(layers[0][1]), g), g) > 1.01) return 0;
+    return reads(over(colour(layers[1][1]), g), g);
+  };
+  const swatches = [...d.querySelectorAll('.swatch')], lands = async (b) => { b.click(); for (let i = 0; i < 50 && b.getAttribute('aria-pressed') !== 'true'; i++) await new Promise((ok) => requestAnimationFrame(ok)); return b.getAttribute('aria-pressed') === 'true'; };
+  const out = { ground: ground(d.querySelector('.shape-btn'))[0], page: ground(d.querySelector('.new-bot-preview') ?? d)[0], picks: [], back: false };
+  try {
+    document.head.append(css);
+    if (theme) root.setAttribute('data-theme', theme); else root.removeAttribute('data-theme');
+    out.ground = ground(d.querySelector('.shape-btn'))[0];
+    out.page = ground(d.querySelector('.new-bot-preview') ?? d)[0];
+    for (const name of picks) {
+      const b = swatches.find((x) => named(x) === name), landed = await lands(b), bot = d.querySelector('.new-bot-preview .shape > path:first-child');
+      out.picks.push({ name, landed, ring: ring(b), dots: swatches.map((x) => ({ name: named(x), picked: x.getAttribute('aria-pressed') === 'true', reads: dot(x) })),
+        shapes: [...d.querySelectorAll('.shape-btn .shape > path:first-child')].map(shape), bot: bot && shape(bot) });
+    }
+  } finally {
+    out.back = await lands(first);
+    css.remove();
+    if (themed === null) root.removeAttribute('data-theme'); else root.setAttribute('data-theme', themed);
+  }
+  return out;
+}, q, theme, picks, spoil);
+/** What was read is all there: each pick landed and alone, 12 dots and 13 shapes at each, the first colour back at the end. */
+export const allRead = (r, picks) => !!r && r.back && r.picks.map((p) => p.name).join() === picks.join() && r.picks.every((p) => p.landed && p.dots.length === 12 && p.shapes.length === 13 && p.dots.filter((x) => x.picked).map((x) => x.name).join() === p.name);
+/** All that reads under 3:1 both by its fill and by its edge, by name; a pick's ring too. */
+export const faint = (r) => r.picks.flatMap((p) => [...p.dots.map((x) => [`${x.name}'s dot, ${x.picked ? 'picked' : 'not picked'}`, x.reads]), ...p.shapes.map((x, i) => [`shape ${i + 1} in ${p.name}`, x]), ...(p.bot ? [[`the bot in ${p.name}`, p.bot]] : []), [`the ring round ${p.name}`, [p.ring, 0]]].filter(([, x]) => Math.max(...x) < 3).map(([what, x]) => `${what}: ${Math.max(...x).toFixed(2)}`));
+/** Where an edge is, or is not, against `has`: which colours are to have one. */
+export const edgesOff = (r, has) => r.picks.flatMap((p) => [...p.dots.map((x) => [x.name, x.reads]), ...p.shapes.map((x) => [p.name, x]), ...(p.bot ? [[p.name, p.bot]] : [])].filter(([name, [, edge]]) => (edge > 0) !== has.includes(name)).map(([name]) => name));
+/** Two ways the edge could go missing where it is needed: on the dots not picked, and as a stroke nobody sees. */
+export const SPOILS = { 'no edge on a dot that is not picked': ".swatch[aria-pressed='false'] > span { border: 0 !important; }", 'a see-through edge on the shapes': '.shape > path:first-child { stroke: transparent !important; }' };
+
 export async function newBotLayout({ check, precondition, ev, open, base, until, wait, live, key, click, page, id, name }) {
   const look = () => ev((q) => {
     const d = document.querySelector(q);
@@ -38,27 +103,6 @@ export async function newBotLayout({ check, precondition, ev, open, base, until,
     return { name: /character (shape|color)$/.exec(label)?.[1] ?? label, picked: e.getAttribute('aria-pressed'), in: !!e.closest(q), seen: !!hit && (e === hit || e.contains(hit)) };
   }, DIALOG);
   const buttons = () => ev((q) => [...document.querySelectorAll(`${q} .dialog-foot > .pill`)].map((e) => { const r = e.getBoundingClientRect(), hit = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2); return !!hit && (e === hit || e.contains(hit)); }), DIALOG);
-  // Each colour picked in turn, in one theme: how its dot, the shapes in it and the bot above read on what they stand on, by their fill and by
-  // their edge (0 with none), as the browser says they are drawn. Any way of writing a colour is read by drawing it.
-  const looksSeen = (theme) => ev(async (q, theme) => {
-    const root = document.documentElement, was = root.dataset.theme, d = document.querySelector(q), ctx = Object.assign(document.createElement('canvas'), { width: 1, height: 1 }).getContext('2d', { willReadFrequently: true });
-    const drawn = (...colours) => { ctx.clearRect(0, 0, 1, 1); for (const c of colours) { ctx.fillStyle = c; ctx.fillRect(0, 0, 1, 1); } return [...ctx.getImageData(0, 0, 1, 1).data].slice(0, 3); };
-    const light = (c) => c.map((v) => (v / 255 <= 0.04045 ? v / 255 / 12.92 : ((v / 255 + 0.055) / 1.055) ** 2.4)).reduce((n, v, i) => n + v * [0.2126, 0.7152, 0.0722][i], 0) + 0.05;
-    const reads = (a, b) => { const [x, y] = [light(a), light(b)]; return Math.round((Math.max(x, y) / Math.min(x, y)) * 100) / 100; };
-    const shape = (path, ground) => { const s = getComputedStyle(path); return [reads(drawn(s.fill), ground), s.stroke !== 'none' && parseFloat(s.strokeWidth) >= 1 ? reads(drawn(s.stroke), ground) : 0]; };
-    if (theme) root.dataset.theme = theme; else delete root.dataset.theme;
-    const card = drawn(getComputedStyle(d.querySelector('.new-bot-looks')).backgroundColor), page = drawn(getComputedStyle(d).backgroundColor), out = {};
-    for (const b of d.querySelectorAll('.swatch')) {
-      b.click();
-      for (let i = 0; i < 50 && b.getAttribute('aria-pressed') !== 'true'; i++) await new Promise((ok) => requestAnimationFrame(ok));
-      const s = getComputedStyle(b.firstElementChild), edge = s.borderTopStyle === 'solid' && parseFloat(s.borderTopWidth) >= 1;
-      out[b.getAttribute('aria-label').split(' ')[0]] = { picked: b.getAttribute('aria-pressed'), ring: s.boxShadow !== 'none', dot: [reads(drawn(s.backgroundColor), card), edge ? reads(drawn(s.backgroundColor, s.borderTopColor), card) : 0],
-        shapes: [...d.querySelectorAll('.shape-btn .shape > path:first-child')].map((p) => shape(p, card)), bot: shape(d.querySelector('.new-bot-preview .shape > path:first-child'), page) };
-    }
-    if (was === undefined) delete root.dataset.theme; else root.dataset.theme = was;
-    d.querySelector('[aria-label="Blue character color"]').click();
-    return { card, page, out };
-  }, DIALOG, theme);
   const seen = {};
   let tones = null;
   try {
@@ -103,7 +147,11 @@ export async function newBotLayout({ check, precondition, ev, open, base, until,
         return to;
       };
       if (l) l.down = await down();
-      if (l && width === 390 && height === 844) tones = { dark: await looksSeen(null), light: await looksSeen('light') };
+      if (l && width === 390 && height === 844) {
+        const all = await ev((q) => [...document.querySelectorAll(`${q} .swatch`)].map((b) => b.getAttribute('aria-label').split(' ')[0]), DIALOG);
+        tones = { all, light: await looksSeen(ev, DIALOG, 'light', all), dark: await looksSeen(ev, DIALOG, null, PALE), spoilt: [] };
+        for (const css of Object.values(SPOILS)) tones.spoilt.push(await looksSeen(ev, DIALOG, 'light', ['Yellow'], css));
+      }
       precondition(`New Bot is open at ${width} x ${height}`, l?.window.join() === `${width},${height}`, l);
       // A press on the word Name goes to the field; then Tab, with a name so that Create can be reached. The dots reached
       // above have scrolled a short window: the word is brought back first, or the press lands outside and closes the dialog.
@@ -120,13 +168,13 @@ export async function newBotLayout({ check, precondition, ev, open, base, until,
     }
     const each = (f) => Object.values(seen).every(f);
     check('New Bot: 13 shapes in rows of 7 and 6, and 12 colours in one row at 1040 px, in two of 6 on a phone, with 6 px or more between any two', each((l) => l.shapes.join() === '7,6' && l.dots.join() === (l.window[0] === 1040 ? '12' : '6,6') && l.apart >= 6), seen);
-    // Every part as [fill, edge]. Read in light on 240 (the card) and 255 (the page), in dark on 31 and 18: the grounds prove which theme was drawn.
-    const parts = (c) => [c.dot, c.bot, ...c.shapes], each12 = (t, f) => { const all = Object.entries(t?.out ?? {}); return all.length === 12 && all.every(([name, c]) => c.picked === 'true' && c.shapes.length === 13 && f(name, c)); };
-    const PALE = ['Orange', 'Amber', 'Yellow', 'Green', 'Cyan'];
-    precondition('New Bot was read in light and in dark, on each theme\'s own grounds', tones?.light.card[0] === 240 && tones.light.page[0] === 255 && tones.dark.card[0] === 31 && tones.dark.page[0] === 18, tones);
-    check('New Bot in light: each of the twelve colours reads 3:1 or more, by itself or by its edge, as a dot, on all 13 shapes and on the bot above', each12(tones.light, (n, c) => c.ring && parts(c).every((p) => Math.max(...p) >= 3)), tones.light);
-    check('New Bot in light: the edge is on the five that read under 3:1 by themselves on the card, and on no other (control: none in dark)',
-      each12(tones.light, (n, c) => PALE.includes(n) === c.dot[0] < 3 && parts(c).every(([, edge]) => edge > 0 === PALE.includes(n))) && each12(tones.dark, (n, c) => parts(c).every(([, edge]) => edge === 0)), tones);
+    // The grounds prove which theme was drawn: in light 240 (the looks' card) and 255 (the bot above), in dark 31 and 18.
+    precondition('New Bot\'s twelve colours were picked in light and the five pale ones in dark, on each theme\'s own grounds, and Blue came back', tones?.all.length === 12 && allRead(tones.light, tones.all) && allRead(tones.dark, PALE)
+      && [tones.light.ground, tones.light.page, tones.dark.ground, tones.dark.page].join() === '240,255,31,18', tones);
+    check('New Bot in light: every dot, picked or not, all 13 shapes and the bot above in each of the twelve colours, and the picked dot\'s ring read 3:1 or more', !faint(tones.light).length, faint(tones.light));
+    check('New Bot in light: the edge is on the five colours that read under 3:1 by themselves on the card, and on no other; in dark there is none',
+      tones.light.picks[0].dots.filter((x) => x.reads[0] < 3).map((x) => x.name).join() === tones.all.filter((x) => PALE.includes(x)).join() && !edgesOff(tones.light, PALE).length && !edgesOff(tones.dark, []).length, { light: edgesOff(tones.light, PALE), dark: edgesOff(tones.dark, []) });
+    check(`control: ${Object.keys(SPOILS).join(', and ')}, is each found`, tones.spoilt.length === 2 && tones.spoilt.every((r) => allRead(r, ['Yellow'])) && faint(tones.spoilt[0]).filter((x) => /dot, not picked/.test(x)).length === 4 && faint(tones.spoilt[1]).filter((x) => /^shape/.test(x)).length === 13, tones.spoilt.map(faint));
     check('New Bot: the ring round a picked star or sparkle stays inside its button', each((l) => l.out.star <= 0.5 && l.out.sparkle <= 0.5), seen);
     check('New Bot: Down from the first dot goes to the one under it on a phone, and stays where the dots are one row (control)', each((l) => l.down === (l.window[0] === 1040 ? 0 : 6)), seen);
     check('New Bot: it stays in the window, nothing in it is cut off sideways, and every target is 24 px or more', each((l) => l.inWindow && l.sideways <= 0 && !l.cut.length && !l.small.length), seen);
