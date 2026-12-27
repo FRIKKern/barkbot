@@ -12,7 +12,7 @@ const told = new Set<() => void>()
 let heard = false
 
 function read(): string[] {
-  if (!heard) {
+  if (!heard && typeof window !== 'undefined') {
     heard = true
     window.addEventListener('storage', (e) => {
       if (e.key !== null && e.key !== ORDER_KEY) return
