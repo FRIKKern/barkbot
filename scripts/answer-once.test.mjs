@@ -353,6 +353,70 @@ test('two asks at once, an answer here that may not have reached the bot, and th
   p.taken('c1'); p.pass(500); assert.deepEqual([p.stands(), decided().sort()], [null, ['ls', 'rm']], 'it had reached the bot after all: its row says so');
 });
 
+// A completion names neither the card nor the answer. The row may disagree with the last press here.
+const oneAsk = async (t, choice = false) => {
+  const p = await page(t); p.open(); await p.send('Which stone?'); p.begin();
+  const tool = choice ? 'AskUserQuestion' : 'Bash';
+  const input = choice ? {questions: [{question: 'Stone?', options: ['slate', 'flint']}]} : {command: 'ls'};
+  p.h.fleet('blocked'); p.say('approval_requested', {approval_id: 'c1', native: {tool_name: tool, input}});
+  return Object.assign(p, {
+    press: () => choice ? p.h.view().choose({'Stone?': 'slate'}) : p.h.view().answer('allow'),
+    cards: () => p.h.view().bubbles.filter((b) => b.answered).map((b) => b.answered.decision ?? b.answered.label),
+    taken: (status = 'denied') => {
+      p.rows.push(choice
+        ? {seq: 2, role: 'question', inserted_at: AT, metadata: {request_id: 'c1', tool_name: tool, input, approval_status: 'allowed', answers: {'Stone?': 'flint'}}}
+        : cardRow(2, 'c1', 'ls', status));
+      p.h.fleet('working'); p.say('control_completed', {native: {operation: 'answer_approval'}}); p.h.view(); p.h.view();
+    },
+  });
+};
+
+for (const [method, here, stored] of [['answer', 'allow', 'deny'], ['choose', 'slate', 'flint']]) {
+  test(`an uncertain ${here}: the ask and its line go at once, only ${stored} from the row stands, also after a drop`, async (t) => {
+    const p = await oneAsk(t, method === 'choose');
+    p.h.transport[method] = async () => ({unsure: '502'});
+    await p.press(); assert.match(p.h.view().error, /may have reached/);
+    p.taken();
+    assert.deepEqual([p.h.view().ask, p.h.view().error, p.cards()], [null, null, []]);
+    p.pass(500); assert.deepEqual(p.cards(), [stored]);
+    again(p); assert.deepEqual(p.cards(), [stored]);
+  });
+
+  test(`a plain ${here} stands as soon as the bot confirms it, before any read`, async (t) => {
+    const p = await oneAsk(t, method === 'choose'), streams = p.h.streams.length;
+    await p.press(); p.h.view(); p.say('control_completed', {native: {operation: 'answer_approval'}}); p.h.view();
+    assert.deepEqual([p.cards(), p.h.streams.length], [[here], streams]);
+  });
+}
+
+test('an uncertain Allow, then a Deny on its way: only the row can say which reached the bot', async (t) => {
+  const p = await oneAsk(t);
+  p.h.transport.answer = async () => ({unsure: '502'});
+  await p.press();
+  const retry = Promise.withResolvers();
+  p.h.transport.answer = () => retry.promise;
+  const sent = p.h.view().answer('deny'); assert.equal(p.h.view().ask.answering, 'deny');
+  p.taken('allowed'); assert.deepEqual(p.cards(), []);
+  retry.reject(new Error('already answered')); await sent; p.pass(500);
+  assert.deepEqual(p.cards(), ['allow']);
+  assert.match(p.h.view().error, /did not reach the bot: already answered/);
+});
+
+test('an uncertain choice and a refused read: no card until the stream opens again', async (t) => {
+  const p = await oneAsk(t, true);
+  p.h.transport.choose = async () => ({unsure: '502'});
+  await p.press(); p.refuse = 1; p.taken(); p.pass(500);
+  assert.deepEqual([p.refused, p.cards()], [1, []]);
+  again(p); assert.deepEqual(p.cards(), ['flint']);
+});
+
+test('an uncertain choice: the end of a turn alone does not confirm it', async (t) => {
+  const p = await oneAsk(t, true);
+  p.h.transport.choose = async () => ({unsure: '502'});
+  await p.press(); p.stop();
+  assert.deepEqual(p.cards(), []);
+});
+
 test('two asks at once, and the turn ends: neither is left', async (t) => {
   const p = await twoAsks(t); p.open(); await p.send('Read both'); p.begin(); p.asks('c1', 'ls'); p.asks('c2', 'rm');
   p.stop(); assert.equal(p.stands(), null);

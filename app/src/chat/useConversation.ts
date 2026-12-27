@@ -1205,16 +1205,17 @@ export function useConversation(sessionId: string | null, transport: Transport =
           return asksToo(askOf(String(ev.approval_id), String(ev.native?.tool_name ?? 'a tool'), ev.native?.input))
         }
         case 'control_completed': {
-          // The bot's computer has the answer: the card goes, the turn goes on. An Allow or Deny
-          // given here is now sure, so its answered card takes the ask's place.
           if (ev.native?.operation !== 'answer_approval') return
-          // It does not say which: the one whose answer is on its way from here, or else (another tab's answer) the only one. Where
-          // more than one has waited their rows tell, also where an answer from here may not have reached the bot: a card too many is
-          // better than one lost, for the bot would wait for it for good.
+          // The bot has an answer. An earlier try may have reached it even while a new one is on its way.
+          // In doubt the row says what it got, and where several have waited, which card goes.
           const own = answered.current
-          if (own && (!several || waiting.current.some((a) => a.id === own.id && a.answering))) (own.sure = true), settled(own.id)
+          if (own && doubt.current?.id !== own.id && waiting.current.some((a) => a.id === own.id && a.answering)) (own.sure = true), settled(own.id)
           else if (several) rows(0, -1)
-          else setWaiting(() => NO_ASKS)
+          else {
+            answered.current = null
+            setWaiting(() => NO_ASKS)
+            rows(0, -1)
+          }
           // So the same turn lives, also where the page took it for over or opened in it: its line is up until its next word.
           hears()
           return goesOn()
@@ -1537,7 +1538,6 @@ export function useConversation(sessionId: string | null, transport: Transport =
       try {
         const r = (await transport.choose(sessionId, id, answers)) as {unsure?: string} | undefined
         if (typeof r?.unsure !== 'string') return
-        // It may have gone: the answered form stays ready, in case the bot confirms it.
         change(id, {answering: null})
         inDoubt(id, mayHaveReached(r.unsure))
       } catch (e) {
@@ -1554,10 +1554,11 @@ export function useConversation(sessionId: string | null, transport: Transport =
     const done = answered.current
     if (!done || asks.some((a) => a.id === done.id)) return
     answered.current = null
+    // An ask can also go when its turn ends or fails. That confirms no answer, even for a choice.
+    if (!done.sure) return
     const of = {turn: turn.current, ...(done.seq === undefined ? {} : {seq: done.seq})}
-    // An Allow or Deny shows only once the bot's computer confirmed it, not when its turn ended or failed.
     if (done.decided) {
-      if (done.sure) setBubbles((all) => withNew(all, [{...done.decided!, at: new Date().toISOString(), ...of}]))
+      setBubbles((all) => withNew(all, [{...done.decided!, at: new Date().toISOString(), ...of}]))
       return
     }
     if (done.cards.length) setBubbles((all) => withNew(all, answeredBubbles(done.id, done.cards, new Date().toISOString()).map((b) => ({...b, ...of}))))
