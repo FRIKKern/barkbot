@@ -1012,7 +1012,7 @@ function Home({opened, openBox, onReturn, chat, described, previews, previewTime
   const lastAskId = useRef<string | undefined>(undefined)
   useEffect(() => {
     const a = convo.ask
-    if (lastAskId.current !== undefined && lastAskId.current !== a?.id) closeWaiting(chat.botId)
+    if (lastAskId.current !== undefined && lastAskId.current !== a?.id) closeWaiting(chat.botId), toldAsks.current.delete(lastAskId.current) // told again if it comes back
     lastAskId.current = a?.id
     if (!a || (a.stored && (!a.recovered || convo.botState !== 'blocked')) || toldAsks.current.has(a.id)) return
     toldAsks.current.add(a.id)
