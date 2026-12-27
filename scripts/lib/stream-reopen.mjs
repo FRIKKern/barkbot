@@ -94,8 +94,8 @@ export async function streamReopen({ check, stub, ev, open, base, until, wait, p
   await until(() => stub.headersHeld > h1, 10000, 'the held connect');
   stub.rows = [...stub.rows, { seq: 2, role: 'assistant', source_markdown: 'Late but here.', metadata: {} }];
   // open() already waits half a second after hydration. Keep the original five-second hold check.
-  await wait(900); const early = await opening();
-  await wait(1600); const slow = await opening();
+  await wait(500); const early = await opening();
+  await wait(2000); const slow = await opening();
   check('while the first rows wait for headers, no opening note before two seconds and one visible status around three',
     stub.headersHeld - h1 === 1 && !early.rows && !early.notes && !slow.rows && slow.notes === 1 && slow.visible, { early, slow });
   await wait(2500); const held = { reply: await said('Late but here.') };
