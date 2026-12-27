@@ -45,9 +45,25 @@ export function renameWords(note: RenameNote): string {
 }
 
 /** When a saved Try again takes its line away, button and all, the focus goes to Prompt (as Send
- *  again's does; to Find while that is open), but only while the button still has it: focus the person moved elsewhere stays. */
-export function focusAfterSaved(doc: Pick<Document, 'activeElement' | 'querySelector'>): void {
-  if (doc.activeElement?.matches('.chat-error .rename-again')) toBox(doc.querySelector<HTMLElement>('.convo > .composer-wrap .prompt'))
+ *  again's does; to Find while that is open), but only while the button still has it: focus the person moved elsewhere stays.
+ *  `id`: only while it is that bot's button, as another bot's line can stand there. */
+export function focusAfterSaved(doc: Pick<Document, 'activeElement' | 'querySelector'>, id?: string): void {
+  if (!doc.activeElement?.matches('.chat-error .rename-again')) return
+  if (id !== undefined && (doc.activeElement as HTMLElement).dataset.bot !== id) return
+  toBox(doc.querySelector<HTMLElement>('.convo > .composer-wrap .prompt'))
+}
+
+/** A renamer for each bot, asked for by its id. They are held above the part of the page that is made anew for each bot, so an
+ *  answer that comes when another bot is open still has its line: `show` hears whose it is. */
+export function renamers(save: (id: string, name: string) => Promise<unknown>, show: (id: string, note: RenameNote | null) => void) {
+  const all = new Map<string, ReturnType<typeof renamer>>()
+  return (id: string): ReturnType<typeof renamer> => {
+    const has = all.get(id)
+    if (has) return has
+    const made = renamer(save, (note) => show(id, note))
+    all.set(id, made)
+    return made
+  }
 }
 
 export function renamer(save: (id: string, name: string) => Promise<unknown>, show: (note: RenameNote | null) => void) {

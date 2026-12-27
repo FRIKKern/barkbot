@@ -21,7 +21,7 @@ import {askWords, hush, speak, speaking} from '../chat/speak'
 import {DEFAULT_PREFS, loadSettings, saveSetting, type Prefs} from '../chat/settings'
 import {DEFAULT_VOICE, loadVoice, saveVoice, type Voice, type VoiceField} from '../chat/voice'
 import {inOrder} from '../chat/in-order'
-import {focusAfterSaved, renamer, renameWords, type RenameNote} from '../chat/rename-again'
+import {focusAfterSaved, renamers, renameWords, type RenameNote} from '../chat/rename-again'
 import {checkForUpdate, updateWords} from '../chat/version'
 import {setTabIcon} from '../chat/tab-icon'
 import {watchLeft} from '../chat/left-behind'
@@ -166,6 +166,19 @@ function LoadedPage({data}: {data: PageData}) {
   // Names given on this page, by bot id: the away card and the next bot's page say them at once,
   // before Barkpark's list is read again (a pick may show its cached read first).
   const [renamed, setRenamed] = useState<Record<string, string>>({})
+  // Why a name is not saved, by bot id, kept here as the names are: said also when another bot was opened before the answer
+  // came, and still there with its Try again when its own bot is opened again (chat/rename-again.ts).
+  const [renameNotes, setRenameNotes] = useState<Record<string, RenameNote>>({})
+  const renames = useRef<ReturnType<typeof renamers> | null>(null)
+  renames.current ??= renamers(
+    (id, name) => renameBot({data: {id, name}}),
+    (id, note) => {
+      // A Try again that saves takes its line away, button and all: the focus goes to Prompt first,
+      // as Send again's does, not to the page (only while the button still has it).
+      if (!note) focusAfterSaved(document, id)
+      setRenameNotes(({[id]: _, ...rest}) => (note ? {...rest, [id]: note} : rest))
+    },
+  )
   // The one-line descriptions given on this page and why one is not saved, by bot id (chat/useDescribe.ts).
   const described = useDescribe(chat.bots.map((b) => b.id), readAt)
   const bots = chat.bots.map((b) => ({...b, name: renamed[b.id] ?? b.name, description: shownLine(described.lines[b.id], b.description, readAt)}))
@@ -293,7 +306,13 @@ function LoadedPage({data}: {data: PageData}) {
         opened={opened[botId]}
         key={botId}
         chat={{...chat, bots, bot: renamed[botId] ?? chat.bot}}
-        onRenamed={(id, name) => setRenamed((r) => ({...r, [id]: name}))}
+        onRenamed={(id, name) => {
+          setRenamed((r) => ({...r, [id]: name}))
+          return renames.current!(id).rename(id, name)
+        }}
+        renameNote={renameNotes[botId]}
+        renameElsewhere={chat.bots.map((b) => renameNotes[b.id]).find((n) => n && n.id !== botId)}
+        onRenameAgain={(id) => void renames.current!(id).again()}
         described={described}
         previews={previews}
         previewTimes={previewTimes}
@@ -414,7 +433,7 @@ const asStart = ({id, text, pictures, files, line, pieces}: Draft): ComposerDraf
 
 type Started = {sessionId: string; startedAt: string}
 /** `opened`: the conversation this bot's first message opened on this page, which `chat` may not say yet. */
-type HomeProps = {opened?: string; openBox: {current: {botId: string; box: Box} | null}; onReturn: (out: outbox.Out, held: Held, line: string, away?: boolean) => void; chat: Chat; described: ReturnType<typeof useDescribe>; previews: Record<string, string>; previewTimes: Record<string, string>; state: BotState; working: string[]; waitingBots: string[]; unread: string[]; onOpened: (made: Started & {kept: boolean}) => void; unsaved?: Started; onPick: (id: string) => Promise<void>; kept?: ComposerStart; onKeep: (botId: string, start: ComposerStart | null) => void; draft?: ComposerStart; onDraft: (botId: string, start: ComposerStart | null) => void; prefs: Prefs; onPref: (field: keyof Prefs, on: boolean) => void; prefsNote: string | null; voice: Voice; voiceUnread?: string; onVoice: (botId: string, voice: Voice) => void; onRenamed: (botId: string, name: string) => void; onAnew: () => void}
+type HomeProps = {opened?: string; openBox: {current: {botId: string; box: Box} | null}; onReturn: (out: outbox.Out, held: Held, line: string, away?: boolean) => void; chat: Chat; described: ReturnType<typeof useDescribe>; previews: Record<string, string>; previewTimes: Record<string, string>; state: BotState; working: string[]; waitingBots: string[]; unread: string[]; onOpened: (made: Started & {kept: boolean}) => void; unsaved?: Started; onPick: (id: string) => Promise<void>; kept?: ComposerStart; onKeep: (botId: string, start: ComposerStart | null) => void; draft?: ComposerStart; onDraft: (botId: string, start: ComposerStart | null) => void; prefs: Prefs; onPref: (field: keyof Prefs, on: boolean) => void; prefsNote: string | null; voice: Voice; voiceUnread?: string; onVoice: (botId: string, voice: Voice) => void; onRenamed: (botId: string, name: string) => Promise<unknown>; renameNote?: RenameNote; renameElsewhere?: RenameNote; onRenameAgain: (botId: string) => void; onAnew: () => void}
 
 // The line when a bot's kept voice, speed and language could not be read: the card shows the defaults.
 const VOICE_NOT_READ = 'Your voice settings could not be read, so the defaults are shown'
@@ -422,7 +441,7 @@ const VOICE_NOT_READ = 'Your voice settings could not be read, so the defaults a
 const SETTING_NOT_KEPT = 'The setting was not saved, so a reload will not keep it'
 const SETTINGS_NOT_READ = 'Your settings could not be read, so the defaults are shown'
 
-function Home({opened, openBox, onReturn, chat, described, previews, previewTimes, state, working, waitingBots, unread, onOpened, unsaved, onPick, kept, onKeep, draft, onDraft, prefs, onPref, prefsNote, voice, voiceUnread, onVoice, onRenamed, onAnew}: HomeProps) {
+function Home({opened, openBox, onReturn, chat, described, previews, previewTimes, state, working, waitingBots, unread, onOpened, unsaved, onPick, kept, onKeep, draft, onDraft, prefs, onPref, prefsNote, voice, voiceUnread, onVoice, onRenamed, renameNote: ownName, renameElsewhere, onRenameAgain, onAnew}: HomeProps) {
   const router = useRouter()
   const navigate = useNavigate()
   // Picked another bot (`target`): its page is loading, and this one's rows are not shown under the
@@ -676,8 +695,7 @@ function Home({opened, openBox, onReturn, chat, described, previews, previewTime
   }, [])
   // Plain lines when the name or the conversation was not saved (the page goes on). Kept apart, so a
   // saved name clears only its own line; either is shown in the same place.
-  // A name that was not saved says what a reload shows and offers Try again (chat/rename-again.ts).
-  const [renameFailed, setRenameFailed] = useState<RenameNote | null>(null)
+  // A name that was not saved says what a reload shows and offers Try again (chat/rename-again.ts); the page above holds it.
   // A Voice chat pick shows at once and is saved to the bot's own pref; only the newest pick's
   // failure says it was not kept (an older answer landing late says nothing). A pick saves the bot's
   // whole card as it then reads, one bot's saves in order (chat/in-order.ts), so the last is the one kept.
@@ -716,30 +734,22 @@ function Home({opened, openBox, onReturn, chat, described, previews, previewTime
   // While a pick loads that is the picked bot, not this page's, and nothing is written.
   // Renames can be in flight together: each is numbered, and only the newest one's answer sets or
   // clears the line, so an older answer landing late never speaks for the name now shown.
-  // Numbered in chat/rename-again.ts (renamer).
-  const renames = useRef<ReturnType<typeof renamer> | null>(null)
-  renames.current ??= renamer(
-    (id, name) => renameBot({data: {id, name}}),
-    (note) => {
-      // A Try again that saves takes its line away, button and all: the focus goes to Prompt first,
-      // as Send again's does, not to the page (only while the button still has it).
-      if (!note) focusAfterSaved(document)
-      setRenameFailed(note)
-    },
-  )
+  // Numbered in chat/rename-again.ts (renamer), one for each bot, above this page (LoadedPage).
   const rename = async (id: string, next: string) => {
     if (id !== chat.botId) return
     setName(next)
-    onRenamed(id, next)
-    await renames.current!.rename(id, next)
+    await onRenamed(id, next)
   }
-  // One note per answer, so the transcript's pin does not run again on every render.
-  const renameNote = useMemo(() => renameFailed && (
+  const renameLine = (note?: RenameNote) => note && (
     <>
-      {renameWords(renameFailed)}
-      <button type="button" className="chat-retry rename-again" aria-disabled={renameFailed.trying || undefined} onClick={() => void renames.current!.again()}>Try again</button>
+      {renameWords(note)}
+      <button key={note.id} type="button" className="chat-retry rename-again" data-bot={note.id} aria-disabled={note.trying || undefined} onClick={() => onRenameAgain(note.id)}>Try again</button>
     </>
-  ), [renameFailed])
+  )
+  // One note per answer, so the transcript's pin does not run again on every render.
+  const renameNote = useMemo(() => renameLine(ownName), [ownName])
+  // Another bot's name that was not saved, after all that is this bot's own. The line says the name itself.
+  const elsewhereNote = useMemo(() => renameLine(renameElsewhere), [renameElsewhere])
   // A description that was not saved, by the bot it was typed for: under its field on that bot's page, and over the open
   // conversation. While a pick is held the page can be the picked bot's and the conversation still this one's.
   const lineNoteOf = (id: string) => {
@@ -1214,7 +1224,7 @@ function Home({opened, openBox, onReturn, chat, described, previews, previewTime
         leaving ? (
           <div className="transcript" />
         ) : chat.host ? (
-          <Transcript bot={name} startedAt={startedAt} bubbles={drawn} working={convo.working} awaited={convo.awaited} error={(convo.error === MAYBE_NOT_GOT ? `${name} was busy and may not have got ${onItsWay ? 'an earlier message' : 'this one'}. Look in the conversation first.` : refusal && without.current.has(refusal) ? outbox.unasked(refusal) : refusal) ?? (stillOut ? STILL_OUT : null) ?? renameNote ?? lineNote ?? voiceNote ?? prefsNote ?? unsavedNote ?? chat.notice ?? offline ?? updateNote} advisory={convo.advisory} picture={convo.picture} ask={convo.ask} onAnswer={convo.answer} onChoose={convo.choose} onRetry={convo.ready && convo.retry && !onItsWay ? sendAgain : undefined} onDismiss={convo.dismiss} onListen={convo.error ? convo.listen : undefined} listening={convo.trying} relistened={convo.relistened} of={{botId: chat.botId, hostId: chat.host.id}} place={sessionId ?? undefined} />
+          <Transcript bot={name} startedAt={startedAt} bubbles={drawn} working={convo.working} awaited={convo.awaited} error={(convo.error === MAYBE_NOT_GOT ? `${name} was busy and may not have got ${onItsWay ? 'an earlier message' : 'this one'}. Look in the conversation first.` : refusal && without.current.has(refusal) ? outbox.unasked(refusal) : refusal) ?? (stillOut ? STILL_OUT : null) ?? renameNote ?? lineNote ?? voiceNote ?? prefsNote ?? unsavedNote ?? elsewhereNote ?? chat.notice ?? offline ?? updateNote} advisory={convo.advisory} picture={convo.picture} ask={convo.ask} onAnswer={convo.answer} onChoose={convo.choose} onRetry={convo.ready && convo.retry && !onItsWay ? sendAgain : undefined} onDismiss={convo.dismiss} onListen={convo.error ? convo.listen : undefined} listening={convo.trying} relistened={convo.relistened} of={{botId: chat.botId, hostId: chat.host.id}} place={sessionId ?? undefined} />
         ) : (
           <div className="transcript">
             <p className="chat-note">

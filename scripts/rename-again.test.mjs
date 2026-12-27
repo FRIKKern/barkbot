@@ -4,7 +4,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
-import { focusAfterSaved, NAME_REFUSED, NOT_KEPT, renameWords, renamer } from '../app/src/chat/rename-again.ts';
+import { focusAfterSaved, NAME_REFUSED, NOT_KEPT, renameWords, renamer, renamers } from '../app/src/chat/rename-again.ts';
 import { NOT_SAVED_LINE } from './lib/rename-reach.mjs';
 
 // A stand-in for renameBot: each save waits until the test answers it.
@@ -103,13 +103,57 @@ test('an error with no words still gives a reason', async () => {
   assert.match(renameWords(shown.at(-1)), /: Barkpark gave no reason$/);
 });
 
-test('the page wires it: the rename line is renamer\'s, with a Try again button', () => {
+test('the page wires it: the rename line is renamer\'s, with a Try again button, and is held above the part that is made anew for each bot', () => {
   const page = readFileSync(new URL('../app/src/routes/index.tsx', import.meta.url), 'utf8');
-  assert.match(page, /renamer\(/);
-  assert.match(page, /renameWords\(renameFailed\)/);
-  assert.match(page, /if \(!note\) focusAfterSaved\(document\)/);
-  assert.match(page, /className="chat-retry rename-again"[^>]*onClick=\{\(\) => void renames\.current!\.again\(\)\}>Try again</);
+  const [above, home] = page.split('\nfunction Home(');
+  assert.ok(home, 'the page has its two parts');
+  assert.match(above, /renames\.current \?\?= renamers\(\n\s*\(id, name\) => renameBot\(\{data: \{id, name\}\}\),/);
+  assert.match(above, /if \(!note\) focusAfterSaved\(document, id\)\n\s*setRenameNotes\(/);
+  assert.match(above, /return renames\.current!\(id\)\.rename\(id, name\)/);
+  assert.match(above, /renameNote=\{renameNotes\[botId\]\}/);
+  assert.match(above, /renameElsewhere=\{chat\.bots\.map\(\(b\) => renameNotes\[b\.id\]\)\.find\(\(n\) => n && n\.id !== botId\)\}/);
+  assert.match(above, /onRenameAgain=\{\(id\) => void renames\.current!\(id\)\.again\(\)\}/);
+  assert.doesNotMatch(home, /renamers?\(|renameBot\(/, 'nothing of it goes with one bot\'s page');
+  assert.match(home, /await onRenamed\(id, next\)/);
+  assert.match(home, /\{renameWords\(note\)\}/);
+  assert.match(home, /className="chat-retry rename-again" data-bot=\{note\.id\}[^>]*onClick=\{\(\) => onRenameAgain\(note\.id\)\}>Try again</);
+  assert.match(home, /\?\? renameNote \?\? .*\?\? elsewhereNote \?\? chat\.notice/);
   assert.doesNotMatch(page, /The new name was not saved: /, 'the old line, with no next step, is gone');
+});
+
+test('each bot has its own line: an answer that comes while another bot is open is told as its own, and the other bot takes nothing from it', async () => {
+  const { calls, save } = saves();
+  const notes = {};
+  const of = renamers(save, (id, note) => { if (note) notes[id] = note; else delete notes[id]; });
+  const uma = of('uma').rename('uma', 'Uma Two');
+  // Val is opened and renamed too, before Uma's answer is here; hers is kept.
+  const val = of('val').rename('val', 'Val Two');
+  calls[1].ok({});
+  assert.equal(await val, true);
+  calls[0].no(new Error(SLOW));
+  assert.equal(await uma, false);
+  assert.deepEqual(Object.keys(notes), ['uma'], 'a newer save of another bot does not silence it');
+  assert.equal(renameWords(notes.uma), `“Uma Two” may not have been saved, so a reload may show the old name: ${SLOW}`);
+  // Another name for Val does not take Uma's line away; Uma's Try again is still hers.
+  const more = of('val').rename('val', 'Val Three');
+  calls[2].ok({});
+  await more;
+  assert.ok(notes.uma);
+  assert.equal(of('uma'), of('uma'), 'asked for again it is the same one');
+  const again = of('uma').again();
+  assert.deepEqual([calls[3].id, calls[3].name], ['uma', 'Uma Two']);
+  calls[3].ok({});
+  assert.equal(await again, true);
+  assert.deepEqual(notes, {});
+});
+
+test('the focus goes to Prompt only from the button of the bot whose name was saved', () => {
+  const moved = [];
+  const doc = { activeElement: { matches: (s) => s === '.chat-error .rename-again', dataset: { bot: 'uma' } }, querySelector: (s) => (s === '.convo > .composer-wrap .prompt' ? { focus: () => moved.push('prompt') } : null) };
+  focusAfterSaved(doc, 'val');
+  assert.deepEqual(moved, []);
+  focusAfterSaved(doc, 'uma');
+  assert.deepEqual(moved, ['prompt']);
 });
 
 // Each wording a failed rename's line can have, with the error behind it.

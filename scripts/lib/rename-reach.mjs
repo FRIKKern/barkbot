@@ -78,4 +78,36 @@ export async function renameReach({ check, ev, open, live, until, wait, stub, ba
   const typed = { wrote: written(w0, 'Field Name'), uma: nameOf(UMA), field: await ev(() => document.querySelector('.who-name')?.value ?? null), header: (await live()).header };
   check("a name typed into the Bot name field with spaces around it reads trimmed in the field after Enter, the same as the header (control: 'Field Name' was written to the open bot's record)",
     JSON.stringify(typed.wrote) === JSON.stringify([UMA]) && typed.uma === 'Field Name' && typed.field === 'Field Name' && typed.header === 'Field Name', { typed });
+  // Gone on to another bot before the answer: Uma's rename is held, Val is picked in the rail, and only then does it fail. Before, the
+  // line went with Uma's page: nobody was told, and every tile went on saying a name that was not kept (chat/rename-again.ts renamers).
+  const line = () => ev(() => { const e = document.querySelector('.chat-error'); return { text: e?.textContent ?? '', again: !!e?.querySelector('button.rename-again') }; });
+  const pick = async (n) => {
+    const to = await ev((n) => { const t = [...document.querySelectorAll('.rail-main .rail-tile, .rail-list .rail-tile')].find((x) => x.getAttribute('aria-label')?.split(', ')[0] === n); if (!t) return null; t.scrollIntoView({ block: 'nearest' }); const r = t.getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; }, n);
+    if (to) await click(...to);
+    await until(async () => (await live()).header === n, 10000, `${n}'s page`).catch(() => {});
+  };
+  const told = async () => { await until(async () => /Left Behind/.test((await line()).text), 5000, "the line of Uma's name").catch(() => {}); return { header: (await live()).header, ...(await line()) }; };
+  stub.failHeld = { key: `barkbot.bot.${UMA}`, field: 'name' };
+  await ev(([id]) => {
+    const a = document.querySelector('.app');
+    let f = a?.[Object.keys(a).find((k) => k.startsWith('__reactFiber$'))];
+    while (f && typeof f.memoizedProps?.onRenameBot !== 'function') f = f.return;
+    void f?.memoizedProps.onRenameBot(id, 'Left Behind');
+  }, [UMA]);
+  await until(() => !!stub.failHeld.fail, 5000, 'the rename to be held').catch(() => {});
+  const left = { held: !!stub.failHeld.fail };
+  await pick('Val');
+  left.before = { header: (await live()).header, ...(await line()) }; // Val's page, and no answer yet: nothing is said
+  stub.failHeld.fail?.(); stub.failHeld = null;
+  left.val = await told();
+  await pick('Left Behind');
+  left.uma = await told();
+  w0 = stub.writes.length;
+  await ev(() => { const b = document.querySelector('.chat-error button.rename-again'); b?.focus(); b?.click(); });
+  await until(async () => nameOf(UMA) === 'Left Behind' && !NOT_SAVED_LINE.test((await line()).text), 5000, 'the Try again').catch(() => {});
+  left.after = { ...(await line()), wrote: written(w0, 'Left Behind'), uma: nameOf(UMA), val: nameOf(VAL), box: await ev(() => !!document.activeElement?.matches('.convo > .composer-wrap .prompt')) };
+  const says = (x) => /“Left Behind” may not have been saved, so a reload may show the old name: /.test(x.text) && x.again;
+  check("a rename that fails after another bot was opened is told there, naming the name, and stands on its own bot's page with Try again when that is opened again; Try again saves it, to that bot only, the line goes and the focus is in the message box (control: before the answer Val's page said nothing)",
+    left.held && left.before.header === 'Val' && !NOT_SAVED_LINE.test(left.before.text) && left.val.header === 'Val' && says(left.val) && left.uma.header === 'Left Behind' && says(left.uma) &&
+    JSON.stringify(left.after.wrote) === JSON.stringify([UMA]) && left.after.uma === 'Left Behind' && left.after.val === 'Val' && !NOT_SAVED_LINE.test(left.after.text) && left.after.box, { left });
 }
