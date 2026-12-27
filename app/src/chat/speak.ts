@@ -242,6 +242,25 @@ export function voicesReady(s: SpeechSynthesis) {
 // Counts hush() calls: words still waiting for the voices when hushed are never spoken.
 let hushes = 0
 
+// How many listen now, and what waits for them to stop, in order.
+let listening = 0
+let waiting: (() => void)[] = []
+
+/** Voice input listens, till what this answers is called: nothing is read aloud meanwhile, or the microphone would type the
+ *  bot's words as the person's own. What comes then waits, and is read once nobody listens; hushed, it never is. */
+export function listens() {
+  let on = true
+  listening++
+  return () => {
+    if (!on) return
+    on = false
+    if (--listening) return
+    const due = waiting
+    waiting = []
+    for (const go of due) go()
+  }
+}
+
 /** Queues `text` (markdown) to be read aloud, one utterance per sentence, at `rate` (0.5-2);
  *  `lang` a BCP-47 tag, none (Auto-detect) takes the words' script's language (scriptTag), Norwegian for words
  *  clearly Norwegian (norwegian) when this computer has a voice for it, or keeps the browser's;
@@ -262,6 +281,7 @@ export function speak(text: string, rate: number, lang?: string, voice?: string)
   const at = hushes
   const go = () => {
     if (at !== hushes) return
+    if (listening) return void waiting.push(go)
     // Asked here, not before: which voices the computer has is known only now.
     const tag = told || (voicesIn(s, 'nb').length && norwegian(plain) ? 'nb-NO' : undefined)
     const v = voice ? systemVoice(s, voice, tag) : null

@@ -18,7 +18,7 @@ import {QUOTE_EVENT, quoted} from './QuoteSelection'
 import {finding, toFind} from './toFind'
 import {addSent, sentList} from '../chat/sent-history'
 import {dictated} from '../chat/dictation-words'
-import {hush} from '../chat/speak'
+import {hush, listens} from '../chat/speak'
 import {addedAgain, asOne, noDoubt, withTabs, hadOf, holds, looks, mayHaveGone, unasked, newId, next, type Draft, type Had, type Held, type Piece} from '../chat/outbox'
 import {given, justOf, leaves, leftIn, used} from '../chat/typing-on'
 
@@ -882,6 +882,8 @@ export function Composer({placeholder, onSend, disabled, waits, wordsOnly, unkep
     r[how]()
   }
   useEffect(() => () => recognizer.current?.abort(), [])
+  // A reply that comes while it listens is read aloud after, never into the microphone (chat/speak.ts).
+  useEffect(() => (listening ? listens() : undefined), [listening])
   // ⌘D does what a press on Start voice input does; held past half a second it listens until let go
   // (push to talk). Repeats, an input method's keys, an open dialog, menu or list, and a box that
   // cannot send do nothing. A Mac sends no D keyup while ⌘ is down, so letting go of ⌘ ends it too.

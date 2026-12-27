@@ -1,6 +1,7 @@
 // Escape while a reply is read aloud stops it (one cancel()) and leaves voice chat on for the next
-// reply; starting voice input while speaking stops it first, so the microphone never hears the bot
-// (index.tsx, Composer.tsx startVoice). A stub speechSynthesis is speaking from speak() to cancel().
+// reply; starting voice input while speaking stops it first, and a reply that comes while voice input
+// listens is read after, so the microphone never hears the bot
+// (index.tsx, Composer.tsx startVoice, chat/speak.ts listens). A stub speechSynthesis is speaking from speak() to cancel().
 // Control: Escape with nothing speaking cancels nothing and the details panel's own Escape closes it.
 // Run inside the stand-in's open conversation (behaviour.mjs, after voice-chat).
 const textItem = { native: { params: { item: { type: 'text' } } } };
@@ -68,8 +69,16 @@ export async function speakHush({ check, precondition, ev, open, base, until, wa
   const mic = { ...(await read()), next };
   check('the next reply is read aloud, and starting voice input while it speaks calls cancel() before listening',
     next.spoken === 2 && next.speaking && next.cancels === 1 && mic.started === 1 && mic.mic === 'true' && mic.cancels === 2 && !mic.speaking && mic.chat === 'true', mic);
+  // A reply that comes while voice input listens waits, and is read once it stops. Before, it was read into the microphone.
+  await reply('This one waits for voice input.');
+  const during = { ...(await read()), replies: await replies() };
   await ev((m) => document.querySelector(m)?.click(), MIC);
-  await until(async () => (await read()).mic !== 'true', 3000, 'voice input to stop').catch(() => {});
+  await until(async () => { const r = await read(); return r.mic !== 'true' && r.spoken > during.spoken; }, 3000, 'voice input to stop and the reply to be read').catch(() => {});
+  await wait(100); // once, not twice
+  const after = { ...(await read()), said: await ev(() => window.__spoken.filter((s) => s !== 'cancel').map((s) => s.text)), during };
+  check('a reply that comes while voice input listens is not read into the microphone: it is read aloud once voice input stops, once, and nothing is cancelled (control: the reply stood in the conversation while voice input listened)',
+    during.mic === 'true' && during.started === 1 && during.replies === 4 && during.spoken === 2 && !during.speaking && after.mic !== 'true' && after.cancels === 2 && after.speaking && JSON.stringify(after.said) === JSON.stringify(['This reply is read aloud.', 'The next reply is read too.', 'This one waits for voice input.']), after);
+  await ev(() => window.speechSynthesis.cancel()); // the stand-in reads on till it is told to stop
 
   // Control: nothing speaking, Escape cancels nothing and the details panel's own Escape closes it.
   await openPanel();
