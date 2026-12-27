@@ -14,7 +14,7 @@
 // that changed, the frames of the change in ms from the event as the page saw it, and the cursor. For what opens:
 // when it shows and goes, its motion, and where focus is on open, after Escape and after an outside click.
 // Verdicts: same, differs, or "not recorded" (nothing of the oracle's to compare with). Never "same" for the last.
-import { spawn } from 'node:child_process';
+import { startTestApp } from './lib/start-test-app.mjs';
 import { createServer } from 'node:net';
 import { mkdirSync, rmSync, writeFileSync, existsSync } from 'node:fs';
 import { join, resolve } from 'node:path';
@@ -161,7 +161,7 @@ setTimeout(() => { console.error(`Interactions: not done after ${MINUTES} minute
 const APP = await freePort(), CDP = await freePort();
 const base = `http://localhost:${APP}`;
 // Vite by its own file: no pnpm needed. No Barkpark: the gate pages ask for none.
-kids.push(named(spawn(process.execPath, ['node_modules/vite/bin/vite.js', 'dev', '--port', String(APP), '--strictPort'], { cwd: path('app'), stdio: 'ignore', detached: true, env: { ...process.env, BARKBOT_VERSION: PINNED_VERSION } }), 'Interactions', 'no node'));
+kids.push(named(startTestApp(APP, { stdio: 'ignore', detached: true, env: { ...process.env, BARKBOT_VERSION: PINNED_VERSION } }), 'Interactions', 'no node'));
 await until(async () => (await fetch(base)).status > 0, 90000, `the app on ${base}`);
 
 const ev = (f, ...a) => page.evaluate(f, ...a);

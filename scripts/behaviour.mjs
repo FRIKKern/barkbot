@@ -486,6 +486,7 @@ import { askDetail } from './lib/ask-detail.mjs';
 import { askDiff } from './lib/ask-diff.mjs';
 import { askAnsweredCard } from './lib/ask-answered-card.mjs';
 import { assertBrowserAllowed } from './lib/no-browser.mjs';
+import { startTestApp } from './lib/start-test-app.mjs';
 import { workerCount, ruleUnits, planShards, roundShards, loadWeights, runWorkers } from './lib/behaviour-workers.mjs';
 import { MESSAGE_RULES } from './lib/message-rules.mjs';
 
@@ -930,7 +931,7 @@ let base = opt('url');
 if (!base) {
   base = `http://localhost:${APP_PORT}`;
   const env = { ...process.env, BARKPARK_URL: `http://127.0.0.1:${STUB_PORT}`, BARKPARK_TOKEN: 'stand-in', BARKPARK_WORKSPACE: 'default', BARKPARK_PROJECT: 'default', BARKPARK_DATASET: 'production', BARKBOT_NAME: 'BarkBot', BARKBOT_TEST_MINT_FILE: MINT, BARKBOT_VERSION: PINNED_VERSION };
-  start('pnpm', ['-s', 'dev', '--port', String(APP_PORT), '--strictPort'], { cwd: path('app'), env });
+  kids.push(startTestApp(APP_PORT, { env, detached: ownProcessGroup, stdio: 'ignore' }));
   await until(async () => (await fetch(base)).status > 0, 90000, `the app on ${base}`);
 }
 mkdirSync(PROFILE, { recursive: true });
