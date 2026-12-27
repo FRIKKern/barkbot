@@ -7,8 +7,9 @@
 // rows (the 10th at the top), the dot already shows. Two bots, `first` (Ada, `session`) and `second` (Bea).
 // And with no row sent to the open stream, as Barkpark does it: it stores a turn as ONE row at its end and sends it only when a stream
 // opens. The words you read, in the second message of such a turn, are at the same top after the switch, and a new reply lights the dot.
-// Last, long replies come while you are away: back at your place with the New line below it, Jump to latest goes to the end, and there
+// Long replies come while you are away: back at your place with the New line below it, Jump to latest goes to the end, and there
 // you stay when the next reply lands. Before, that reply took you back up to the New line.
+// A short reply fits on return to the end. The next long reply should keep you there without a jump.
 export async function scrollKeptLive({ check, precondition, ev, open, base, until, wait, click, stub, say, first, second }) {
   const kept = stub.rowsBy.get(first.session);
   const stored = () => Array.from({ length: 40 }, (_, i) => ({ seq: i + 1, role: i % 2 ? 'assistant' : 'user', source_markdown: `Stored row ${i + 1}: words enough to wrap the column at least once, so forty of them overflow the transcript by far.` }));
@@ -134,5 +135,29 @@ export async function scrollKeptLive({ check, precondition, ev, open, base, unti
   await wait(400);
   const stays = { ...(await read(NEXT)), line: await newLine() };
   check('Jump to latest pressed there goes to the end, and the next reply finds you at the end: not back up at the New line, which stands where it stood', stays.top !== null && stays.gap < 2 && !stays.button && stays.line < -1000, { came, stays });
+
+  // Leave at the end this time. One short reply fits on return. From here on nobody touches the transcript.
+  const SHORT = 'One short reply while away.';
+  await start('Stored row 40:');
+  const end = await read('Stored row 40:');
+  const away = await pick(second, 2, SHORT);
+  precondition(`${first.name} left at the end of forty rows and ${second.name} open`,
+    end.header === first.name && end.bubbles === 40 && end.top !== null && Math.abs(end.gap) < 2 && !end.button && away.header === second.name && away.bot === second.id, { end, away });
+  stub.rowsBy.set(first.session, [...stored(), { seq: 41, role: 'assistant', source_markdown: SHORT }]);
+  await pick(first, 41, SHORT);
+  await wait(500); // with pick's 800 ms, past stored-known's second of quiet
+  const fit = { ...(await read(SHORT)), line: await ev(() => {
+    const el = document.querySelector('.transcript'), line = el.querySelector('.new-line')?.getBoundingClientRect();
+    const box = el.getBoundingClientRect();
+    return line && line.height > 0 && line.top >= box.top + parseFloat(getComputedStyle(el).paddingTop) && line.bottom <= box.bottom ? line.top - box.top : null;
+  }) };
+  precondition(`${first.name} back at the end with New in sight above the short reply`,
+    fit.header === first.name && fit.bubbles === 41 && fit.line !== null && fit.top > fit.line && Math.abs(fit.gap) < 2 && !fit.button, { fit });
+  reply(REPLY);
+  await until(async () => (await read('Live reply part 30:')).top !== null, 5000, 'the long live reply').catch(() => {});
+  await wait(400);
+  const after = { ...(await read('Live reply part 30:')), line: await newLine() };
+  check('after a short unread reply fits, the next long live reply keeps its end in view, with New above and no Jump to latest',
+    after.header === first.name && after.bubbles === 42 && after.top !== null && after.top < -500 && after.line !== null && after.line < after.top && Math.abs(after.gap) < 2 && !after.button, { fit, after });
   stub.rowsBy.set(first.session, kept);
 }

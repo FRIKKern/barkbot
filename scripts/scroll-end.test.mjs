@@ -261,3 +261,68 @@ test('Show in conversation while the message box gets lower: nothing takes the p
   el.scrollTop = high; word(); over(); high += 100; size();
   assert.equal(top, high - room, 'then its end is followed as before');
 });
+
+// New stands 200 px below the padded top at the end. Another 400 px below it puts it 200 px out of sight.
+async function opening(t, tall = false) {
+  const { pages } = await import('./lib/home-page.mjs');
+  const seen = await import('../app/src/chat/seen.ts');
+  const p = await pages(t, { ...seen, useLocalDay: () => 'today', keptAt: () => null, topOf: () => null });
+  const page = await p.mount('components/Transcript.tsx'), { effectsAgain } = await import('react');
+  const before = { ResizeObserver: globalThis.ResizeObserver, getComputedStyle: globalThis.getComputedStyle };
+  t.after(() => { for (const [name, value] of Object.entries(before)) if (value === undefined) delete globalThis[name]; else globalThis[name] = value; });
+  const head = 40, padding = 24;
+  let resize, top = 0, high = tall ? 5400 : 5000, room = 700;
+  globalThis.ResizeObserver = class { constructor(f) { resize = f; } observe() {} disconnect() {} };
+  globalThis.getComputedStyle = () => ({ paddingTop: `${padding}px` });
+  const line = { getBoundingClientRect: () => ({ top: head + padding + 4500 - top }) };
+  const el = {
+    get scrollTop() { return top; }, set scrollTop(v) { top = Math.max(0, Math.min(v, high - room)); },
+    get scrollHeight() { return high; }, get clientHeight() { return room; }, clientWidth: 632, dataset: {}, firstElementChild: null,
+    getBoundingClientRect: () => ({ top: head, bottom: head + room }), querySelector: (s) => s === '.new-line' ? line : null, closest: () => null,
+  };
+  const bubbles = [{ key: 'seq-1', seq: 1, role: 'user', text: 'Hello' }, { key: 'seq-2', seq: 2, role: 'assistant', text: 'Welcome back' }];
+  seen.markSeen('ada', bubbles.slice(0, 1));
+  let v = page.draw({ bot: 'Ada', of: { botId: 'ada', hostId: 'host' }, place: 'ada', startedAt: null, bubbles, working: null, error: null, openingSettled: false });
+  const box = () => v.all.find((x) => x.props?.className === 'transcript').props;
+  const draw = (more) => { v = page.draw(more); };
+  box().ref.current = el; effectsAgain(); draw();
+  const marked = () => v.all.find((x) => x.props?.b?.key === 'seq-2')?.props.fresh;
+  assert.equal(marked(), true, 'New stands over the first unread reply');
+  const word = () => { box().onScroll({ currentTarget: el }); draw(); };
+  return {
+    el, marked, word, gap: () => high - room - top, offset: () => line.getBoundingClientRect().top - head - padding,
+    settle: () => draw({ openingSettled: true }), // the very same bubbles
+    grow: () => { high += 400; resize(); word(); },
+    shrink: () => { room -= 400; resize(); word(); },
+    replay: () => { high += 400; draw({ bubbles: [...bubbles, { key: 'seq-3', seq: 3, role: 'assistant', text: 'More while away' }] }); },
+  };
+}
+
+for (const change of ['grow', 'shrink']) test(`short unread replies fit, the opening settles, then the ${change === 'grow' ? 'reply grows' : 'window shrinks'}: still at the end`, async (t) => {
+  const h = await opening(t);
+  assert.equal(h.offset(), 200);
+  h.settle();
+  h[change]();
+  assert.ok(Math.abs(h.gap()) < 2, `gap after ${change}: ${h.gap()} px`);
+  assert.equal(h.marked(), true);
+  assert.equal(h.offset(), -200);
+});
+
+for (const tall of [true, false]) test(`unread replies overflow in the ${tall ? 'first' : 'second'} batch before the opening settles: New at the top`, async (t) => {
+  const h = await opening(t, tall);
+  if (!tall) { assert.equal(h.offset(), 200); h.replay(); }
+  assert.equal(h.offset(), 0);
+  h.settle(); h.grow();
+  assert.equal(h.offset(), 0);
+  assert.equal(h.gap(), 600);
+});
+
+test('a reader scrolls up just before the opening settles: neither quiet nor later growth moves them', async (t) => {
+  const h = await opening(t);
+  h.el.scrollTop -= 120;
+  const left = h.el.scrollTop;
+  h.settle(); // the browser has not sent the scroll event yet
+  assert.equal(h.el.scrollTop, left);
+  h.word(); h.grow();
+  assert.equal(h.el.scrollTop, left);
+});

@@ -428,7 +428,7 @@ function FocusBack({to}: {to: {current: HTMLElement | null}}) {
   return null
 }
 
-export function Transcript({bot, startedAt, bubbles, working, awaited, error, advisory, picture, ask, onAnswer, onChoose, onRetry, onDismiss, onListen, listening = false, relistened = 0, lift = 0, of, place}: {bot: string; startedAt: string | null; bubbles: Bubble[]; working: Working; awaited?: boolean; error: ReactNode; advisory?: MinMacsAdvisory | null; picture?: (id: string) => string | null; ask?: Ask | null; onAnswer?: (decision: 'allow' | 'deny') => void; onChoose?: (answers: Answers) => void; onRetry?: () => void; onDismiss?: () => void; onListen?: () => void; listening?: boolean; relistened?: number; lift?: number; of?: {botId: string; hostId: string}; place?: string}) {
+export function Transcript({bot, startedAt, bubbles, working, awaited, error, advisory, picture, ask, onAnswer, onChoose, onRetry, onDismiss, onListen, listening = false, relistened = 0, lift = 0, of, place, openingSettled}: {bot: string; startedAt: string | null; bubbles: Bubble[]; working: Working; awaited?: boolean; error: ReactNode; advisory?: MinMacsAdvisory | null; picture?: (id: string) => string | null; ask?: Ask | null; onAnswer?: (decision: 'allow' | 'deny') => void; onChoose?: (answers: Answers) => void; onRetry?: () => void; onDismiss?: () => void; onListen?: () => void; listening?: boolean; relistened?: number; lift?: number; of?: {botId: string; hostId: string}; place?: string; openingSettled?: boolean}) {
   const going = of && lift === 0 ? bubbles.filter((b) => b.sending).at(-1)?.key : undefined
   const [slow, setSlow] = useState(false)
   useEffect(() => {
@@ -480,7 +480,7 @@ export function Transcript({bot, startedAt, bubbles, working, awaited, error, ad
   // page's own) or another conversation opens. `placed`: the opening scroll is settled.
   const own = bubbles.filter((b) => b.role === 'user' && b.key.startsWith('local-')).length
   // `turned`: this page saw a turn of this conversation (Working or a question): the status line's reply is then news (status-line.ts).
-  const mark = useRef<Memory & {place?: string; seen: number | null; watched: number | null; own: number; key: string | null; placed: boolean} | null>(null)
+  const mark = useRef<Memory & {place?: string; seen: number | null; watched: number | null; own: number; key: string | null; placed: boolean; openingSettled?: boolean} | null>(null)
   if (!mark.current || mark.current.place !== place) mark.current = {place, seen: live && place ? seenSeq(place) : null, watched: live && place ? seenAt(place) : null, at: Date.now(), own, key: null, placed: false, turned: false}
   const m = mark.current
   remember(m, {ask, working, bubbles})
@@ -509,7 +509,11 @@ export function Transcript({bot, startedAt, bubbles, working, awaited, error, ad
     const line = el.querySelector<HTMLElement>('.new-line')
     if (!line) return
     const room = line.getBoundingClientRect().top - el.getBoundingClientRect().top - (parseFloat(getComputedStyle(el).paddingTop) || 0)
-    if (room >= 0) return
+    if (room >= 0) {
+      // Another batch of stored replies may yet put New above the top. Once they are in, later replies follow the end.
+      if (now.openingSettled) now.placed = true
+      return
+    }
     now.placed = true
     el.scrollTop += room
     end.letGo()
@@ -585,6 +589,12 @@ export function Transcript({bot, startedAt, bubbles, working, awaited, error, ad
     } else if (end.following) end.pin(el, below)
     keepLine(el)
   }, [bubbles, working, error, ask, advisory])
+  // The last batch can already be drawn when the stream goes quiet. Check New again without pinning
+  // because the reader may have gone up before the browser reports the scroll.
+  useLayoutEffect(() => {
+    m.openingSettled = openingSettled
+    if (openingSettled && box.current) keepLine(box.current)
+  }, [m, openingSettled])
   useEffect(() => {
     const last = newest
     // The replay has landed once the newest bubble seen when it was left is back, by its number or its words (backIn).
