@@ -5,13 +5,14 @@
 // A temporary fetch failure also offers Try again in the same dialog.
 // Modal as the picture viewer is (Viewer.tsx): the page behind is inert, Tab wraps, Escape closes,
 // and the focus goes back to the card. Copy works without the clipboard API too (copyText's hidden
-// textarea), reads Copied for 2 s and says so to a screen reader. Command+F (Ctrl+F off a Mac) opens the
+// textarea), reads Copied, or Could not copy, for 2 s and says so to a screen reader. Command+A (Ctrl+A off a Mac) takes
+// the whole text, and a copy of it is the whole file, not only the drawn lines. Command+F (Ctrl+F) opens the
 // reader's own find over the whole text, not only the drawn lines: Enter steps to each match, scrolled
 // into view and marked, with a count; Escape closes the find first, then the reader.
 import {useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactNode} from 'react'
 import {createPortal} from 'react-dom'
-import {copyText} from '../chat/share'
 import {Icon} from './Composer'
+import {useCopy} from './overlays/copied'
 
 const MAX = 1_000_000
 /** A line's height in px: .reader-text's line-height (styles/cards.css). */
@@ -27,15 +28,14 @@ export function TextFile({name, size, href, from, onClose}: {name: string; size:
   const closeButton = useRef<HTMLButtonElement>(null)
   const [read, setRead] = useState<Read>(null)
   const [attempt, setAttempt] = useState(0)
-  const [copied, setCopied] = useState(false)
+  const [said, copy] = useCopy()
   /** 0: no find; each Command+F counts up, so a second one takes the field again. */
   const [find, setFind] = useState(0)
   const finding = useRef(false)
   finding.current = find > 0
-  const shown = useRef(false)
-  shown.current = !!read && 'text' in read
-  const timer = useRef<ReturnType<typeof setTimeout>>(undefined)
-  useEffect(() => () => clearTimeout(timer.current), [])
+  const text = read && 'text' in read ? read.text : null
+  const shown = useRef(text)
+  shown.current = text
   const close = useRef(onClose)
   close.current = onClose
   useEffect(() => {
@@ -85,9 +85,17 @@ export function TextFile({name, size, href, from, onClose}: {name: string; size:
     const key = (e: KeyboardEvent) => {
       if (e.isComposing || e.defaultPrevented) return
       if (e.key.toLowerCase() === 'f' && (mac ? e.metaKey : e.ctrlKey) && !e.altKey && !e.shiftKey) {
-        if (!shown.current) return
+        if (shown.current === null) return
         e.preventDefault()
         setFind((n) => n + 1)
+        return
+      }
+      if (e.key.toLowerCase() === 'a' && (mac ? e.metaKey : e.ctrlKey) && !e.altKey && !e.shiftKey) {
+        const box = root.current?.querySelector('.reader-text')
+        if (!box || document.activeElement?.matches('input')) return // the find field's own words
+        e.preventDefault()
+        // By the box, not by its lines: they come and go as it scrolls.
+        getSelection()?.selectAllChildren(box)
         return
       }
       if (e.key !== 'Escape') return
@@ -98,9 +106,20 @@ export function TextFile({name, size, href, from, onClose}: {name: string; size:
       if (!on || !el?.contains(on) || on.closest('.reader-find')) el?.querySelector<HTMLElement>('.reader-text')?.focus()
       setFind(0)
     }
+    // Only the lines near the view are in the page: a copy of all of them would be a part of the file, with nothing to say so.
+    const whole = (e: ClipboardEvent) => {
+      const box = root.current?.querySelector('.reader-text'), chosen = getSelection()
+      if (!box || !shown.current || !chosen?.rangeCount || (e.target instanceof Element && e.target.matches('input, textarea'))) return
+      const range = chosen.getRangeAt(0)
+      if (!range.isPointInRange(box, 0) || !range.isPointInRange(box, box.childNodes.length)) return
+      e.preventDefault()
+      e.clipboardData?.setData('text/plain', shown.current)
+    }
     window.addEventListener('keydown', key)
+    window.addEventListener('copy', whole)
     return () => {
       window.removeEventListener('keydown', key)
+      window.removeEventListener('copy', whole)
       behind.current.forEach((c) => c.removeAttribute('inert'))
       behind.current = []
     }
@@ -116,18 +135,6 @@ export function TextFile({name, size, href, from, onClose}: {name: string; size:
       ;(e.shiftKey ? last : first).focus()
     }
   }
-  const text = read && 'text' in read ? read.text : null
-  const copy = async () => {
-    if (text === null) return
-    // The fallback's textarea takes the focus; it comes back to Copy so Tab stays in the reader.
-    const at = document.activeElement
-    const ok = await copyText(text)
-    if (at instanceof HTMLElement && !root.current?.contains(document.activeElement)) at.focus()
-    if (!ok) return
-    setCopied(true)
-    clearTimeout(timer.current)
-    timer.current = setTimeout(() => setCopied(false), 2000)
-  }
   return createPortal(
     <div className="text-reader" role="dialog" aria-modal="true" aria-labelledby="text-reader-name" ref={root} onKeyDown={wrap}>
       <div className="reader-top">
@@ -138,11 +145,11 @@ export function TextFile({name, size, href, from, onClose}: {name: string; size:
         <div className="reader-actions">
           {text !== null && (
             <>
-              <button className="reader-button" onClick={copy}>
-                {copied ? 'Copied' : 'Copy'}
+              <button className="reader-button" onClick={() => void copy(text)}>
+                {said ?? 'Copy'}
               </button>
               <span className="sr-only reader-said" role="status" aria-live="polite">
-                {copied ? 'Copied' : ''}
+                {said ?? ''}
               </span>
             </>
           )}

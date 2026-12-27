@@ -120,6 +120,9 @@ export async function readerFind({ check, precondition, ev, open, base, until, s
   const near = await read();
   check('control: a word on line 3 finds 1 of 1, marked and in view, without scrolling',
     near.count === '1 of 1' && near.mark === 'acorn' && near.num === '3' && near.inView && near.top === 0, { near });
+  // Command+A is the text's own (reader-long.mjs), but not in the find field: there it is left to the browser, for the words in the field.
+  const left = await ev((mac) => { const f = document.querySelector('.text-reader .reader-find input'); return !!f && document.activeElement === f && f.dispatchEvent(new KeyboardEvent('keydown', { key: 'a', code: 'KeyA', metaKey: mac, ctrlKey: !mac, bubbles: true, cancelable: true })); }, mods === 4);
+  check('control: Command+A in the find field is left to the field', left === true, { left });
   await press('Escape', 'Escape', 27);
   await press('Escape', 'Escape', 27);
   await until(async () => !(await read()).reader, 5000, 'the reader to close').catch(() => {});
