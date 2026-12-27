@@ -1031,6 +1031,7 @@ function Home({opened, openBox, onReturn, chat, described, previews, previewTime
   useEffect(() => {
     const a = convo.ask
     if (lastAskId.current !== undefined && lastAskId.current !== a?.id) closeWaiting(chat.botId), toldAsks.current.delete(lastAskId.current) // told again if it comes back
+    if (lastAskId.current !== undefined && !a) clearTimeout(waitingAlert.current) // the question is over, though the fleet may still say blocked
     lastAskId.current = a?.id
     if (!a || (a.stored && (!a.recovered || convo.botState !== 'blocked')) || toldAsks.current.has(a.id)) return
     toldAsks.current.add(a.id)

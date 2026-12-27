@@ -95,6 +95,18 @@ test('a live question heard before blocked is told immediately and only once', a
   assert.deepEqual(h.notes, [asked]);
 });
 
+for (const state of ['unknown', 'blocked']) {
+  test(`a live question that is over while the fleet says ${state} gives no later alert`, async (t) => {
+    const h = await home(t);
+    h.see('working', {ask: question, stopped: false, ready: true});
+    h.see('blocked');
+    h.tick(5000);
+    h.see(state, {ask: null});
+    h.tick(60_000);
+    assert.deepEqual(h.notes, [asked]);
+  });
+}
+
 test('a replay during the wait gives the question once with no later fleet alert', async (t) => {
   const h = await home(t);
   h.see('blocked');
