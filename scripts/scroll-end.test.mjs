@@ -205,7 +205,8 @@ test('the transcript keeps this nowhere else', () => {
   assert.match(src, /if \(goesUp\(e\)\) halt\(/);
   assert.match(src, /if \(goesUp\(e\)\) restore\.current = null/); // or a place that is waited for keeps every word of a scroll from being heard
   assert.match(src, /stepRows\(e\)\n.*\n      if \(end\.goesOn\(e\) && \(e\.target === e\.currentTarget \|\| .*\.matches\('\[data-key\], \.turn'\)\)\) e\.preventDefault\(\)/);
-  assert.match(src, /if \(end\.wheel\(e\.deltaY\)\) halt\(/);
+  assert.match(src, /if \(end\.wheel\(e\.deltaY, scrolls\)\) halt\(/);
+  assert.match(src, /const scrolls = !e\.ctrlKey && Math\.abs\(e\.deltaX\) <= Math\.abs\(e\.deltaY\)\n/); // no word is waited for from a wheel that may scroll nothing
   assert.match(src, /if \(end\.fingerMoved\(e\.targetTouches\[0\]\.clientY\)\) halt\(/);
   assert.match(src, /onTouchStart=\{\(e\) => \{\s+end\.touched\(\)\s+end\.fingerDown\(e\.targetTouches\[0\]\.clientY\)/);
   assert.match(src, /if \(jumping\) halt\(el\)\s+else if \(moved\) setAtEnd\(end\.settle\(el, below\)\)/); // Find
