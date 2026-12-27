@@ -329,9 +329,9 @@ function LoadedPage({data}: {data: PageData}) {
     return times
   }, [previewRows])
   const awayReads = useRef(new Map<string, AwayRead>())
-  // A bot whose newest row came after it was last seen in this browser keeps its dot after a
+  // A bot whose newest reply came after it was last seen in this browser keeps its dot after a
   // reload (chat/unread-kept.ts), beside the dots this page marks itself.
-  const keptUnread = useKeptUnread(botId, previewTimes, liveUnread)
+  const keptUnread = useKeptUnread(botId, previewRows, liveUnread)
   const unread = [...new Set([...liveUnread, ...keptUnread])]
   const previewReads = useRef<Record<string, number>>({})
   const lines = useRef<Record<string, string>>({})
