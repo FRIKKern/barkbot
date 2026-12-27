@@ -6,14 +6,15 @@
 //   no-answer     a message Barkpark gave no answer to: the red line over the box, the words back in it
 //   send-again    a run that failed, its line and Send again
 //   new-bot       a new bot's empty conversation, its first words in the box, not sent
-//   rtl           messages in Arabic, with a numbered list and a task list
+//   rtl           messages in Arabic, with a numbered list, one in it and a task list; in dark at 1280 too, for the room of its lists alone
 //   tool, typing  the bot at work: the tool it uses; and one part of its answer landed, with "Typing…" under it
 //   wide          a wide table and a long code line, Copy lit under the pointer          lists  nested lists and a long link
 //   drop          five files dragged over a long conversation
 //   switcher      Go to bot, over three bots          shortcuts  Keyboard shortcuts
 // On each it fails on what light-narrow-more fails on (cut, sideways, over, past, faint, dim), and on
 //   under     words that lie over other words with no ground of their own, or against the edge of the box they stand in
-//   room      an item of a list with no room for its number inside its message, or a task's box over its words
+//   room      an item of a list with no number, or no room for it inside its message, or a task's box that is not to be seen, is outside the
+//             message, lies over its words or does not stand beside them
 //   keys      a shortcut's keys on two lines or over its words, or in light with an edge in light ink
 // A place that does not come up, or where fewer words, controls or marks are found than it must have, fails. First a control: a broken page
 // where each of these is found. Motion is off (as the system's own setting), so the working line's moving light is not read here:
@@ -35,7 +36,7 @@ const LONG = Array.from({ length: 14 }, (_, i) => (i % 2
   : { role: 'user', source_markdown: 'What do I do first in the week when the evenings are still cold and the ground is wet, and the beans have to go somewhere before the marigolds take all the room there is?' }));
 const ARABIC = [
   { role: 'user', source_markdown: 'ماذا أحضر إلى الحديقة اليوم؟' },
-  { role: 'assistant', source_markdown: ['أحضر هذه الأشياء معك في الصباح:', '', '1. قفازات سميكة', '2. حبل طويل', '', 'ثم:', '', '- [ ] اسق الزرع', '- [x] افتح الباب', '', 'هذا كل شيء.'].join('\n') },
+  { role: 'assistant', source_markdown: ['أحضر هذه الأشياء معك في الصباح:', '', '1. قفازات سميكة', '2. حبل طويل', '   1. من المخزن', '   2. from the shed', '', 'ثم:', '', '- [ ] اسق الزرع', '- [x] افتح الباب', '', 'هذا كل شيء.'].join('\n') },
 ];
 const CELL = 'marigolds_by_the_wall_and_beans_in_the_long_bed';
 const WIDE = ['Here is the whole plan:', '',
@@ -60,18 +61,36 @@ function overWords(label, zone, under) {
   const alpha = /^rgba?\([^,]+,[^,]+,[^,]+(?:,\s*([\d.]+))?\)$/.exec(getComputedStyle(l).backgroundColor);
   return (!!alpha && Number(alpha[1] ?? 1) === 1) || `the words lie over ${n} lines of the conversation with no ground of their own`;
 }
-/** In the page: whether every item of the lists in `box` has room for its number or bullet inside it, on the side its words begin, and no
- *  task's box lies over its words. `needs`: what must be there. */
+/** In the page: whether every item of the lists in `box` stands 22 in from its list on the side its words begin, with words to be read inside
+ *  the message, and there has a number or bullet that is drawn and has room inside the message, or, for a task, a box that is drawn, inside the
+ *  message and beside its first line: before the words, clear of them. `needs`: what must be there, and how many of each at least. */
 function listRoom(box, needs) {
-  for (const s of needs) if (!document.querySelector(`${box} ${s}`)) return `no ${s}`;
+  for (const [s, n] of Object.entries(needs)) { const got = document.querySelectorAll(`${box} ${s}`).length; if (got < n) return `${got || 'no'} ${s}, not ${n}`; }
+  const seen = (e) => e.checkVisibility({ opacityProperty: true, visibilityProperty: true });
+  const clear = (color) => Number((/^rgba\(.*,\s*([\d.]+)\)$/.exec(color) ?? /\/\s*([\d.]+)\)$/.exec(color))?.[1] ?? 1) < 0.1;
   for (const li of document.querySelectorAll(`${box} li`)) {
-    const b = li.closest(box).getBoundingClientRect(), r = li.getBoundingClientRect(), room = getComputedStyle(li).direction === 'rtl' ? b.right - r.right : r.left - b.left;
+    const name = `"${li.textContent.slice(0, 30)}"`, rtl = getComputedStyle(li).direction === 'rtl';
+    const b = li.closest(box).getBoundingClientRect(), r = li.getBoundingClientRect(), list = li.parentElement.getBoundingClientRect();
+    // Its middle by height: the letters' own box may be taller than their line.
+    const inside = (q) => q.left > b.left - 1 && q.right < b.right + 1 && (q.top + q.bottom) / 2 > b.top && (q.top + q.bottom) / 2 < b.bottom;
+    const room = rtl ? b.right - r.right : r.left - b.left, step = rtl ? list.right - r.right : r.left - list.left;
+    if (room < 30) return `${name} has ${Math.round(room)} for its number inside the message`;
+    if (Math.abs(step - 22) > 1) return `${name} stands ${Math.round(step)} in from its list, not 22`;
     const words = [...li.childNodes].find((n) => n.nodeType === 3 && n.data.trim()) ?? [...li.children].find((n) => !n.matches('ul, ol, .task-box'));
-    if (room < 30) return `"${li.textContent.slice(0, 30)}" has ${Math.round(room)} for its number inside the message`;
-    const task = li.querySelector(':scope > .task-box')?.getBoundingClientRect();
-    if (!task || !words) continue;
-    const range = document.createRange(); range.selectNodeContents(words);
-    for (const q of range.getClientRects()) if (Math.min(q.right, task.right) - Math.max(q.left, task.left) > 1 && Math.min(q.bottom, task.bottom) - Math.max(q.top, task.top) > 1) return `the box of "${li.textContent.slice(0, 30)}" lies over its words`;
+    const range = document.createRange(); if (words) range.selectNodeContents(words);
+    const lines = words ? [...range.getClientRects()].filter((q) => q.width > 1 && q.height > 1) : [];
+    if (!lines.length || !seen(li) || !lines.every(inside)) return `${name} has no words to be read inside the message`;
+    if (!li.matches('.task')) {
+      const style = getComputedStyle(li), mark = getComputedStyle(li, '::marker');
+      if (style.display !== 'list-item' || style.listStyleType === 'none' || /^(?:none|"")$/.test(mark.content) || !(parseFloat(mark.fontSize) > 0) || clear(mark.color)) return `${name} has no number or bullet drawn`;
+      continue;
+    }
+    const e = li.querySelector(':scope > .task-box'), t = e?.getBoundingClientRect(), edge = e && getComputedStyle(e);
+    if (!e || !seen(e) || t.width < 10 || t.height < 10 || !(parseFloat(edge.borderTopWidth) > 0) || clear(edge.borderTopColor)) return `${name} has no box to be seen`;
+    if (!inside(t)) return `the box of ${name} is outside the message`;
+    if (lines.some((q) => Math.min(q.right, t.right) - Math.max(q.left, t.left) > 1 && Math.min(q.bottom, t.bottom) - Math.max(q.top, t.top) > 1)) return `the box of ${name} lies over its words`;
+    const gap = rtl ? t.left - lines[0].right : lines[0].left - t.right, level = Math.min(lines[0].bottom, t.bottom) - Math.max(lines[0].top, t.top);
+    if (gap < 4 || gap > 12 || level < t.height / 2) return `the box of ${name} is not beside its words: ${Math.round(gap)} from them, ${Math.round(level)} of it on their line`;
   }
   return true;
 }
@@ -164,12 +183,28 @@ export async function lightNarrowTrouble({ check, ev, open, base, until, wait, k
         const p = await measure(['#light-narrow-probe'], width, null);
         const own = {
           bare: await ev(overWords, '.probe-bare > span', '.probe-bare', '.probe-talk'), near: await ev(overWords, '.probe-near > span', '.probe-near', '.probe-talk'), ground: await ev(overWords, '.probe-ground > span', '.probe-ground', '.probe-talk'),
-          tight: await ev(listRoom, '.probe-tight', ['li']), room: await ev(listRoom, '.probe-room', ['li']), pale: await ev(keysRead, '.probe-pale', true), key: await ev(keysRead, '.probe-key', true),
+          tight: await ev(listRoom, '.probe-tight', { li: 1 }), room: await ev(listRoom, '.probe-room', { li: 1 }), pale: await ev(keysRead, '.probe-pale', true), key: await ev(keysRead, '.probe-key', true),
         };
+        // A numbered item and a task in Arabic, whole and then broken in one way after the other: what listRoom says of each.
+        const lists = {};
+        for (const [what, li, box] of [
+          ['whole', '', ''], ['no number', 'list-style:none', ''], ['number in clear ink', 'color:transparent', ''], ['box gone', '', 'display:none'], ['box hidden', '', 'visibility:hidden'],
+          ['box in clear ink', '', 'border-color:transparent'], ['box outside', '', 'margin-inline:-60px 46px'], ['box on the words', '', 'margin-inline:0 -14px'], ['box far off', '', 'margin-inline:-22px 40px'],
+        ]) {
+          await ev((forLi, forBox) => {
+            const item = 'margin-inline-start:22px', square = 'display:inline-block;box-sizing:border-box;width:14px;height:14px;vertical-align:-2px;border:1px solid rgb(17,17,17);margin-inline:-22px 8px';
+            document.getElementById('light-narrow-probe').innerHTML = `<div class="probe-list" style="position:absolute;left:10px;top:20px;width:200px;padding:4px 12px"><ol style="margin:0;padding:0"><li dir="rtl" style="${item};${forLi}">أحضر حبلا</li></ol>`
+              + `<ul style="margin:0;padding:0"><li dir="rtl" class="task" style="list-style:none;${item}"><span class="task-box" style="${square};${forBox}"></span>افتح الباب</li></ul></div>`;
+          }, li, box);
+          lists[what] = await ev(listRoom, '.probe-list', { 'ol > li': 1, 'li.task > .task-box': 1 });
+        }
         await ev(() => document.getElementById('light-narrow-probe')?.remove());
+        const said = { whole: /^true$/, 'no number': /no number or bullet/, 'number in clear ink': /no number or bullet/, 'box gone': /no box to be seen/, 'box hidden': /no box to be seen/, 'box in clear ink': /no box to be seen/, 'box outside': /is outside the message/, 'box on the words': /lies over its words/, 'box far off': /not beside its words/ };
+        check('control: a list with its number and its task\'s box is right, and one with no number, or with a box that is gone, hidden, in clear ink, outside the message, on the words or far off, is found',
+          Object.entries(said).every(([what, want]) => want.test(String(lists[what]))), { lists });
         check('control: pale words, words cut short, two buttons over each other, a pale icon, words laid bare over others or against an edge, a number with no room and a key\'s edge in light ink are each found, and the good ones beside them are not',
           p.faint.length === 1 && p.faint[0].includes('pale words') && p.cut.length === 1 && p.cut[0].includes('cut short') && p.over.length === 1 && p.marks === 2 && p.dim.length === 1
-          && /no ground of their own/.test(String(own.bare)) && /from the edge/.test(String(own.near)) && own.ground === true && /inside the message/.test(String(own.tight)) && own.room === true && /light ink/.test(String(own.pale)) && own.key === true, { ...p, own });
+          && /no ground of their own/.test(String(own.bare)) && /from the edge/.test(String(own.near)) && own.ground === true && /for its number inside the message/.test(String(own.tight)) && own.room === true && /light ink/.test(String(own.pale)) && own.key === true, { ...p, own });
       }
 
       // 1. The bots could not be loaded, and Check again finds it so once more. That page has no .app, so `open` cannot wait for it.
@@ -211,7 +246,17 @@ export async function lightNarrowTrouble({ check, ev, open, base, until, wait, k
       await place('new-bot', at, ['main.convo'], async () => ((await words('.convo-head [role=heading]')) === 'Juniper' && (await words('.prompt')) === FIRST && !(await shown('.transcript .bubble'))) || 'not a new bot with its words in the box', [2, 3, 2]);
       await clear();
       await live(ARABIC);
-      await place('rtl', at, ['main.convo'], () => ev(listRoom, '.transcript .bubble-assistant', ['ol > li:dir(rtl)', 'li.task:dir(rtl) .task-box']), [6, 3, 2]);
+      const arabic = () => ev(listRoom, '.transcript .bubble-assistant', { 'ol > li:dir(rtl)': 3, 'ol ol > li:dir(rtl)': 1, 'ol ol > li:dir(ltr)': 1, 'li.task:dir(rtl) > .task-box': 2 });
+      await place('rtl', at, ['main.convo'], arabic, [6, 3, 2]);
+      if (width === 1280) {
+        // The same page in dark: its words are light then, so the theme did turn.
+        const ink = () => ev(() => getComputedStyle(document.documentElement).getPropertyValue('--ink').trim()), light = await ink();
+        await ev(() => { document.documentElement.dataset.theme = 'dark'; }); await wait(250);
+        const dark = { room: await arabic().catch((e) => String(e)), ink: await ink(), ...(await ev(() => ({ width: innerWidth, theme: document.documentElement.dataset.theme }))) };
+        await ev((v) => { document.documentElement.dataset.theme = v; }, t); await wait(250);
+        check('dark, 1280 wide, rtl: every number of an Arabic list is drawn and has room inside the message, and every task\'s box is drawn inside it, beside its words',
+          dark.room === true && dark.width === 1280 && dark.theme === 'dark' && !!dark.ink && dark.ink !== light, { dark, light });
+      }
 
       // 5. The bot at work.
       await live();
@@ -236,7 +281,7 @@ export async function lightNarrowTrouble({ check, ev, open, base, until, wait, k
         return getComputedStyle(copy).opacity === '1' || 'Copy is not lit under the pointer';
       }), [4, 4, 2], '.transcript .code-box');
       await live([TALK[0], { role: 'assistant', source_markdown: LISTS }]);
-      await place('lists', at, ['main.convo'], async () => ((await ev((href) => [...document.querySelectorAll('.transcript .bubble-assistant a')].some((a) => a.getAttribute('href') === href), LINK)) ? ev(listRoom, '.transcript .bubble-assistant', ['ol > li > ul > li > ul > li', 'li.task .task-box']) : 'no long link'), [9, 4, 2]);
+      await place('lists', at, ['main.convo'], async () => ((await ev((href) => [...document.querySelectorAll('.transcript .bubble-assistant a')].some((a) => a.getAttribute('href') === href), LINK)) ? ev(listRoom, '.transcript .bubble-assistant', { 'ol > li': 3, 'ol > li > ul > li > ul > li': 2, 'li.task > .task-box': 2 }) : 'no long link'), [9, 4, 2]);
 
       // 7. Files dragged over a long conversation; Go to bot; the shortcuts.
       await live(LONG);
