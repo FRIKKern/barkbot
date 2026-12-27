@@ -3,7 +3,7 @@ import {flushSync} from 'react-dom'
 import {useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode} from 'react'
 import {Shell, useUnread} from '../components/Shell'
 import {Transcript} from '../components/Transcript'
-import {Away} from '../components/Away'
+import {Away, type AwayRead, type Preview} from '../components/Away'
 import {ChatLoadFailure} from '../components/ChatLoadFailure'
 import {ComposerSettings} from '../components/Viewer'
 import {toBox} from '../components/toFind'
@@ -303,33 +303,48 @@ function LoadedPage({data}: {data: PageData}) {
   // notification while BarkBot is away (chat/notify.ts: one per bot); a click opens that bot. New by its row's number:
   // "Done." said again is a new reply. Your own message is none: it is the last one there when the bot ended with no words, or
   // when its answer is not stored yet, so then, and when the read fails, it is read once more 2 s later.
-  const [previews, setPreviews] = useState<Record<string, string>>({})
-  // When each line was written (its row's inserted_at), for the card's "5 min ago".
-  const [previewTimes, setPreviewTimes] = useState<Record<string, string>>({})
+  const [previewRows, setPreviewRows] = useState<Record<string, Preview>>({})
+  // Keep the line and its identity together, including on the first read.
+  const previews = useMemo(() => Object.fromEntries(Object.entries(previewRows).map(([id, row]) => [id, row.line])), [previewRows])
+  const previewTimes = useMemo(() => {
+    const times: Record<string, string> = {}
+    for (const [id, row] of Object.entries(previewRows)) if (row.at) times[id] = row.at
+    return times
+  }, [previewRows])
+  const awayReads = useRef(new Map<string, AwayRead>())
   // A bot whose newest row came after it was last seen in this browser keeps its dot after a
   // reload (chat/unread-kept.ts), beside the dots this page marks itself.
   const keptUnread = useKeptUnread(botId, previewTimes, liveUnread)
   const unread = [...new Set([...liveUnread, ...keptUnread])]
   const previewReads = useRef<Record<string, number>>({})
   const lines = useRef<Record<string, string>>({})
-  const readPreview = async (id: string, sessionId: string, tell = false, again = false) => {
+  const currentSessions = useRef(fleetSessions)
+  useLayoutEffect(() => {
+    for (const [id, session] of Object.entries(currentSessions.current)) {
+      if (fleetSessions[id] === session) continue
+      previewReads.current[id] = (previewReads.current[id] ?? 0) + 1
+      delete lines.current[id]
+    }
+    currentSessions.current = fleetSessions
+  }, [fleetSessions])
+  const readPreview = async (id: string, sessionId: string, tell = false, again = false, away?: AwayRead) => {
+    if (currentSessions.current[id] !== sessionId || (!tell && previewReads.current[id])) return
     const n = (previewReads.current[id] = (previewReads.current[id] ?? 0) + 1)
     const onceMore = () => {
-      if (tell && !again) setTimeout(() => void (previewReads.current[id] === n && readPreview(id, sessionId, true, true)), 2000)
+      if (previewReads.current[id] !== n) return
+      if (tell && !again) setTimeout(() => void (previewReads.current[id] === n && readPreview(id, sessionId, true, true, away)), 2000)
+      else away?.receive(null)
     }
     try {
-      const {line, at, seq, yours} = await lastMessage({data: {id: sessionId}})
-      if (previewReads.current[id] !== n || !line) return
+      const row = {...await lastMessage({data: {id: sessionId}}), session: sessionId}
+      const {line, seq, yours} = row
+      if (previewReads.current[id] !== n) return
+      if (!line) return away?.receive(null)
       const before = lines.current[id]
       const now = (lines.current[id] = `${seq} ${line}`)
-      setPreviews((p) => ({...p, [id]: line}))
-      setPreviewTimes((t) => {
-        const next = {...t}
-        if (at) next[id] = at
-        else delete next[id]
-        return next
-      })
+      setPreviewRows((p) => ({...p, [id]: row}))
       if (yours) return onceMore()
+      away?.receive(row)
       const name = chat.bots.find((b) => b.id === id)?.name
       if (tell && name && now !== before && !heardLive(id) && notifyOn.current && !isMuted(id)) notifyReply(id, name, line, () => void navigate({to: '/', search: {bot: id}}))
     } catch {
@@ -351,7 +366,8 @@ function LoadedPage({data}: {data: PageData}) {
   useEffect(() => {
     const turns = fleetTurns(wasWorking.current, fleetSessions, fleet)
     wasWorking.current = turns.working
-    for (const [id, session] of turns.ended) void readPreview(id, session, true)
+    // Bind this end (including its one retry) to the return that witnessed it.
+    for (const [id, session] of turns.ended) void readPreview(id, session, true, false, awayReads.current.get(id))
   }, [fleet, fleetSessions])
   // A bot that starts waiting raises one desktop alert while BarkBot is away ('<bot> is waiting
   // for you', chat/notify.ts); a click opens that bot. It alerts again only after it stopped waiting.
@@ -383,7 +399,7 @@ function LoadedPage({data}: {data: PageData}) {
   }, [between])
   return (
     <>
-      <Away bots={bots} sessions={fleetSessions} fleet={fleet} open={botId} previews={previews} onOpen={(id) => void navigate({to: '/', search: {bot: id}})} />
+      <Away bots={bots} sessions={fleetSessions} fleet={fleet} open={botId} previews={previewRows} reads={awayReads.current} onOpen={(id) => void navigate({to: '/', search: {bot: id}})} />
       {!between && <SwitchNotes.Provider value={switchNotes}><Home
         opened={opened[botId]}
         key={botId}

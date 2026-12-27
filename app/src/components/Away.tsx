@@ -3,6 +3,7 @@ import type {BotState} from '../chat/useConversation'
 import type {ChatBot} from '../chat/api'
 import {otherInFront} from '../chat/notify'
 import {fleetTurns, type FleetLookup} from '../chat/fleet-state'
+import type {Last} from '../chat/previews'
 import {Face} from './parts'
 import {takeEscape} from './takeEscape'
 import {toBox} from './toFind'
@@ -11,6 +12,8 @@ import {toBox} from './toFind'
 export const AWAY_MS = 2 * 60 * 1000
 
 type Did = 'replied' | 'waiting'
+export type Preview = Last & {session: string}
+export type AwayRead = {session: string; receive: (row: Preview | null) => void}
 
 // The card's entries, kept in this tab (sessionStorage barkbot.away), so a reload after coming back
 // still shows who replied or is waiting until Dismiss or each bot is opened. Blocked storage changes
@@ -48,7 +51,7 @@ function handOff(box: HTMLElement | null) {
  *  chat/notify.ts), so this is what still says who did something. The open bot is never listed, and a
  *  bot opened any way leaves the card; a waiting line goes once that bot is no longer blocked.
  *  `sessions`: the conversations of the bots still in the rail. */
-export function Away({bots, sessions, fleet, open, previews, onOpen}: {bots: ChatBot[]; sessions: Record<string, string>; fleet: FleetLookup; open: string; previews: Record<string, string>; onOpen: (id: string) => void}) {
+export function Away({bots, sessions, fleet, open, previews, reads, onOpen}: {bots: ChatBot[]; sessions: Record<string, string>; fleet: FleetLookup; open: string; previews: Record<string, Preview>; reads: Map<string, AwayRead>; onOpen: (id: string) => void}) {
   // When the window was left (null: here), and what each other bot did since.
   const since = useRef<number | null>(null)
   const seen = useRef<Record<string, Did>>({})
@@ -56,8 +59,11 @@ export function Away({bots, sessions, fleet, open, previews, onOpen}: {bots: Cha
   // only that reply, even if this same bot replied twice while we were away.
   const checks = useRef(new Set<{id: string; during: Record<string, Did>}>())
   const forget = (id: string) => {
+    reads.delete(id)
     for (const check of checks.current) if (check.id === id) checks.current.delete(check)
   }
+  const latest = useRef(previews)
+  latest.current = previews
   const was = useRef<Record<string, BotState>>({})
   const working = useRef(new Map<string, string>())
   const openRef = useRef(open)
@@ -67,6 +73,7 @@ export function Away({bots, sessions, fleet, open, previews, onOpen}: {bots: Cha
   const dismiss = () => {
     handOff(box.current)
     checks.current.clear()
+    reads.clear()
     setCard({})
   }
   // The first run reads the kept card back; each change after is kept. Read before the effects below,
@@ -82,6 +89,10 @@ export function Away({bots, sessions, fleet, open, previews, onOpen}: {bots: Cha
     const turns = fleetTurns(working.current, sessions, fleet)
     working.current = turns.working
     const before = was.current
+    for (const [id, {session}] of reads) {
+      const state = fleet(session, null)
+      if (sessions[id] !== session || state === null || state === 'blocked' || (state === 'working' && before[session] !== 'working')) reads.delete(id)
+    }
     const states: Record<string, BotState> = {}
     was.current = states
     for (const [id, session] of Object.entries(sessions)) {
@@ -92,7 +103,10 @@ export function Away({bots, sessions, fleet, open, previews, onOpen}: {bots: Cha
       const did: Did | null = turns.ended.has(id) ? 'replied' : s === 'blocked' && b != null && b !== 'blocked' ? 'waiting' : null
       if (!did || id === openRef.current) continue
       // A flip that finds the window left before any blur was heard starts the time away there.
-      if (since.current === null && (document.hidden || !document.hasFocus())) since.current = Date.now()
+      if (since.current === null && (document.hidden || !document.hasFocus())) {
+        reads.clear()
+        since.current = Date.now()
+      }
       if (since.current === null) continue
       if (did === 'waiting') {
         forget(id)
@@ -128,24 +142,44 @@ export function Away({bots, sessions, fleet, open, previews, onOpen}: {bots: Cha
     })
   }, [open])
   useEffect(() => {
-    const leave = () => void (since.current ??= Date.now())
+    const leave = () => {
+      reads.clear()
+      since.current ??= Date.now()
+    }
     const back = () => {
       const from = since.current
+      const to = Date.now()
       const did = seen.current
       since.current = null
       seen.current = {}
-      if (from === null || Date.now() - from < AWAY_MS) {
+      if (from === null || to - from < AWAY_MS) {
         for (const check of checks.current) if (check.during === did) checks.current.delete(check)
         return
       }
       // Pending replies can join this card separately, without holding up any other bot.
       if (Object.keys(did).length) setCard((c) => ({...c, ...did}))
+      // A sleeping tab can still show Working until the next snapshot. Its
+      // ordinary turn-end read can prove a reply belonged to this closed interval.
+      for (const [id, session] of working.current) {
+        const prior = latest.current[id]
+        if (id === openRef.current || was.current[session] !== 'working' || prior?.session !== session || prior.seq == null) continue
+        const baseline = prior.seq
+        const read: AwayRead = {session, receive: (row) => {
+          if (reads.get(id) !== read) return
+          reads.delete(id)
+          if (!row || row.session !== session || row.yours || row.seq == null || row.seq <= baseline || !row.at || id === openRef.current) return
+          const at = Date.parse(row.at)
+          if (at >= from && at <= to) setCard((c) => ({...c, [id]: 'replied'}))
+        }}
+        reads.set(id, read)
+      }
     }
     const vis = () => (document.hidden ? leave() : document.hasFocus() && back())
     window.addEventListener('blur', leave)
     window.addEventListener('focus', back)
     document.addEventListener('visibilitychange', vis)
     return () => {
+      reads.clear()
       window.removeEventListener('blur', leave)
       window.removeEventListener('focus', back)
       document.removeEventListener('visibilitychange', vis)
@@ -226,7 +260,7 @@ export function Away({bots, sessions, fleet, open, previews, onOpen}: {bots: Cha
                   <Face size={20} shape={b.shape} colour={b.colour} main={b.main} />
                   <span className="away-name">{b.name}</span>
                   <span className="away-did">{card[b.id] === 'replied' ? 'replied' : 'is waiting for you'}</span>
-                  {previews[b.id] && <span className="away-line" dir="auto">{previews[b.id]}</span>}
+                  {previews[b.id]?.line && <span className="away-line" dir="auto">{previews[b.id].line}</span>}
                 </button>
               </li>
             ))}
