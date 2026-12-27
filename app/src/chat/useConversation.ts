@@ -413,13 +413,14 @@ export function useConversation(sessionId: string | null, transport: Transport =
   const usedAny = useRef(false) // something was put among them since they were last emptied
   const said = useRef<Bubble[]>(bubbles)
   said.current = bubbles
-  // A tool call is heard twice on claude's stream (its block's start, then the whole message): once by its id.
-  const used = useCallback((name: unknown, id: unknown) => {
+  // A tool heard twice on claude's stream counts once by id. A turn whose question was missing
+  // must not give its tools to an older question while the rows are on their way.
+  const used = useCallback((name: unknown, id: unknown, asks: boolean) => {
     if (typeof name !== 'string') return
-    const turn = [...said.current].reverse().find((b) => b.role === 'user' && !b.answered)?.key
-    if (!turn) return
+    const last = [...said.current].reverse().find((b) => b.role === 'user' && !b.answered)
+    if (!last || (!asks && last.turn !== turn.current)) return
     usedAny.current = true
-    setTools((all) => (typeof id === 'string' && all.some((t) => t.id === id) ? all : [...all, {id: typeof id === 'string' ? id : newId(), name, turn}]))
+    setTools((all) => (typeof id === 'string' && all.some((t) => t.id === id) ? all : [...all, {id: typeof id === 'string' ? id : newId(), name, turn: last.key}]))
   }, [])
   const [working, setWorking] = useState<Working>(null)
   // The turn that runs began where this page could not hear it: before it opened, or while the stream was away. `silent`: nothing
@@ -817,7 +818,7 @@ export function useConversation(sessionId: string | null, transport: Transport =
       if (f.type === 'stream_event') {
         const ev = f.event as Frame
         if (ev.type === 'content_block_start' && ev.content_block?.type === 'text') (text.current = ''), show('Typing…')
-        else if (ev.type === 'content_block_start' && ev.content_block?.type === 'tool_use') used(ev.content_block.name, ev.content_block.id), show(toolLabel(ev.content_block.name, undefined))
+        else if (ev.type === 'content_block_start' && ev.content_block?.type === 'tool_use') used(ev.content_block.name, ev.content_block.id, asks), show(toolLabel(ev.content_block.name, undefined))
         else if (ev.type === 'content_block_delta' && ev.delta?.type === 'text_delta' && text.current !== null) text.current += ev.delta.text
         else if (ev.type === 'content_block_stop' && text.current !== null) {
           const t = text.current.trim()
@@ -827,7 +828,7 @@ export function useConversation(sessionId: string | null, transport: Transport =
         return
       }
       if (f.type === 'assistant') {
-        for (const c of (f.message?.content ?? []) as Frame[]) if (c.type === 'tool_use') used(c.name, c.id), show(toolLabel(c.name, c.input))
+        for (const c of (f.message?.content ?? []) as Frame[]) if (c.type === 'tool_use') used(c.name, c.id, asks), show(toolLabel(c.name, c.input))
         return
       }
       if (f.type === 'result') {
@@ -1097,6 +1098,7 @@ export function useConversation(sessionId: string | null, transport: Transport =
       const about = question()
       asks = about !== null && about !== before // an earlier turn's, stopped with no answer, is not this one's
       before = about ?? before
+      if (!half && !asks) rows() // another device's question comes only as a stored row
     }
     // The stream hears the turn again.
     const hears = () => {
@@ -1189,7 +1191,7 @@ export function useConversation(sessionId: string | null, transport: Transport =
         }
         case 'item_started': {
           const it = ev.native?.params?.item
-          if (it?.type !== 'text' && typeof it?.name === 'string') used(it.name, it.id), show(toolLabel(it.name, it.input))
+          if (it?.type !== 'text' && typeof it?.name === 'string') used(it.name, it.id, asks), show(toolLabel(it.name, it.input))
           return
         }
         case 'item_completed': {

@@ -17,16 +17,16 @@ const cardRow = (seq, id, command, status = 'allowed') => ({seq, role: 'approval
 const said1 = (b) => (b.answered ? `[${b.answered.detail ?? b.answered.label}]` : b.role === 'user' ? `> ${b.text}` : b.text);
 
 // ── One case at a time ──
-const page = async (t) => {
+const page = async (t, {crosses = true} = {}) => {
   t.mock.timers.enable({apis: ['setTimeout', 'Date'], now: Date.parse(AT)});
-  const h = await harness(t, {crosses: true, auto: false, send: async () => ({accepted: true}), answer: async () => ({}), choose: async () => ({})});
+  const h = await harness(t, {crosses, auto: false, send: async () => ({accepted: true}), answer: async () => ({}), choose: async () => ({})});
   const rows = [], main = () => h.streams.findLast((s) => s.onopen);
   let heard = 0;
   const feed = (s, r) => s.dispatchEvent(new MessageEvent('message', {data: JSON.stringify(r)}));
   const say = (kind, more = {}) => main().dispatchEvent(new MessageEvent('runtime', {data: JSON.stringify({kind, ...more})}));
   const p = {
     h, say, rows,
-    keep: (role, words) => { rows.push({seq: rows.length + 1, role, source_markdown: words, inserted_at: AT, metadata: {}}); },
+    keep: (role, words, at = AT) => { rows.push({seq: rows.length + 1, role, source_markdown: words, inserted_at: at, metadata: {}}); },
     open: () => { const s = main(); s.readyState = 1; s.onopen(); },
     replay: () => { for (const r of rows.slice(heard)) feed(main(), r); heard = rows.length; h.view(); },
     drop: () => { const s = main(); s.readyState = 0; s.onerror(); h.view(); },
@@ -85,6 +85,41 @@ test('a message sent just as a cut turn ends: the same', async (t) => {
   p.part('All tidy.'); p.keep('assistant', 'Let me look.\n\nAll tidy.'); p.h.fleet('idle'); p.say('turn_completed');
   await p.send('Thanks'); p.pass(3000);
   assert.deepEqual(p.shown(), ['> Tidy my folder', 'Let me look.', 'All tidy.', '> Thanks']);
+});
+
+// turns.ts imports the regular conversation module. Load it without the crossing-send stub used by the other cases.
+const readFile = {native: {params: {item: {type: 'tool_use', id: 'read', name: 'Read', input: {file_path: 'notes.txt'}}}}};
+
+test('Turns: a question from the phone gets its own time and gives no tools to the previous question', async (t) => {
+  const p = await page(t, {crosses: false});
+  const {turns} = await import('../app/src/chat/turns.ts');
+  const activity = () => {
+    const {bubbles, tools, working} = p.h.view();
+    return turns(bubbles, tools, new Date(), !!working && !working.ended).shown.map(({words, took, tools}) => [words, took, tools]);
+  };
+  const at = (minutes) => new Date(Date.parse(AT) + minutes * 60_000).toISOString();
+  const earlier = ['Here', 'replied in 1m 0s', null];
+  p.keep('user', 'Here'); p.keep('assistant', 'Hello.', at(1)); p.open(); p.replay();
+  t.mock.timers.tick(60 * 60_000);
+  p.keep('user', 'From the phone', at(60)); p.begin(); p.say('item_started', readFile);
+  p.pass(500);
+  assert.deepEqual(activity(), [['From the phone', 'Working', null], earlier]);
+  t.mock.timers.tick(59_500);
+  p.part('There.'); p.keep('assistant', 'There.', at(61)); p.h.fleet('idle'); p.say('turn_completed'); p.pass(500);
+  assert.deepEqual(activity(), [['From the phone', 'replied in 1m 0s', null], earlier]);
+  const all = ['> Here', 'Hello.', '> From the phone', 'There.'];
+  assert.deepEqual(p.shown(), all);
+  assert.deepEqual(again(p), all);
+});
+
+test('Turns: a question sent here keeps its tool and needs no extra stream', async (t) => {
+  const p = await page(t, {crosses: false}); p.open(); p.h.fleet('idle'); p.pass(100);
+  const {turns} = await import('../app/src/chat/turns.ts');
+  const streams = p.h.streams.length;
+  await p.send('Read the notes'); p.begin(); p.say('item_started', readFile); p.pass(500);
+  const {bubbles, tools} = p.h.view();
+  assert.deepEqual(turns(bubbles, tools).shown.map((x) => [x.words, x.tools]), [['Read the notes', 'Read 1 file']]);
+  assert.equal(p.h.streams.length, streams);
 });
 
 for (const cut of [false, true]) test(`asked from another device${cut ? ', and a drop in the answer' : ''}: the question stands above its answer, once its row has come`, async (t) => {
