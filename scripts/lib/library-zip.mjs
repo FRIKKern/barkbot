@@ -120,6 +120,45 @@ export async function libraryZip({ check, precondition, ev, open, base, until, s
       && JSON.stringify(kept) === JSON.stringify(['second.png', 'first.png', 'notes.txt', 'MISSING.txt']) && /"gone\.txt".*no longer available/.test(report),
     { note: part.note, kept, report });
 
+  // One stored message. The second note comes first in the Library, so it gets the unsuffixed name.
+  const jpeg = await ev(() => document.createElement('canvas').toDataURL('image/jpeg').split(',')[1]);
+  const JPG = Buffer.from(jpeg, 'base64'), other = Buffer.from('second note\n');
+  const jpegId = id('nameless jpeg'), otherId = id('second note');
+  stub.pictures.set(`${session}/${jpegId}`, { data: jpeg, media_type: 'image/jpeg' });
+  stub.pictures.set(`${session}/${otherId}`, { data: other.toString('base64'), media_type: 'text/plain' });
+  const pair = async (second) => {
+    stub.rows = [{ seq: 1, role: 'user', source_markdown: 'picture and two notes', attachments: [
+      ref(jpegId, 'image/jpeg', JPG), ref(fileId, 'text/plain', TXT, 'note.txt'), ref(second, 'text/plain', other, 'note.txt'),
+    ] }];
+    await open(`${base}/`);
+    await toLibrary(3);
+    const shown = await look();
+    precondition('the picture and two notes are listed for Download all', shown.button && shown.names.length === 3, shown);
+    const labels = await ev(() => ({
+      open: [...document.querySelectorAll('.library-item')].map((b) => b.getAttribute('aria-label')?.split(',')[0]),
+      cards: [...document.querySelectorAll('.turn-attached .file-card')].map((c) => [c.getAttribute('aria-label'), c.querySelector('.file-name')?.textContent.replace(/\u00a0/g, ' ').trim()]),
+    }));
+    check('the Library and Open labels keep image and the numbered notes, and the cards keep their own order',
+      JSON.stringify(shown.names) === JSON.stringify(['note.txt (2)', 'note.txt (1)', 'image'])
+        && JSON.stringify(labels.open) === JSON.stringify(shown.names.map((name) => `Open ${name}`))
+        && JSON.stringify(labels.cards) === JSON.stringify([['Open note.txt (1)', 'note.txt (1)'], ['Open note.txt (2)', 'note.txt (2)']]),
+      { names: shown.names, labels });
+    return downloadAll();
+  };
+  const both = await pair(otherId);
+  const bothNames = both.entries?.map((e) => e.name);
+  check('the ZIP keeps both note bodies in Library order, numbers before the extension and saves the nameless JPEG as image.jpg',
+    both.saved.length === 1 && both.note === null && JSON.stringify(bothNames) === JSON.stringify(['note.txt', 'note (2).txt', 'image.jpg'])
+      && both.entries[0].bytes.equals(other) && both.entries[1].bytes.equals(TXT) && both.entries[2].bytes.equals(JPG),
+    { names: bothNames, note: both.note });
+  const one = await pair(goneId);
+  const oneNames = one.entries?.map((e) => e.name), missing = one.entries?.at(-1)?.bytes.toString();
+  check('when only note.txt (2) is missing both reports name it, and the remaining note keeps note.txt',
+    one.saved.length === 1 && one.note === 'Download started for 2 of 3 files. “note.txt (2)” is no longer available. See MISSING.txt in the ZIP for details.'
+      && JSON.stringify(oneNames) === JSON.stringify(['note.txt', 'image.jpg', 'MISSING.txt'])
+      && one.entries[0].bytes.equals(TXT) && one.entries[1].bytes.equals(JPG) && /"note\.txt \(2\)".*no longer available/.test(missing),
+    { names: oneNames, note: one.note, missing });
+
   // Twelve pictures. The page's fetch is wrapped: each item fetch counts as in flight until it
   // answers (held 40 ms, so fetches started together overlap), and `claim`, when given, is the
   // Content-Length each answer says.
@@ -167,5 +206,5 @@ export async function libraryZip({ check, precondition, ev, open, base, until, s
     { note: huge.note, saved: huge.saved.map((s) => s.name) });
 
   stub.rows = [];
-  for (const p of [fileId, firstId, secondId, ...manyIds]) stub.pictures.delete(`${session}/${p}`);
+  for (const p of [fileId, firstId, secondId, jpegId, otherId, ...manyIds]) stub.pictures.delete(`${session}/${p}`);
 }

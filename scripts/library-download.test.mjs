@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { TOO_LARGE, ZIP_BUDGET, dropRead, gatherLibraryFiles, gettingOf, hearDownloads, lastTold, libraryDownloadMessage, noteOf, noteRead, sayDownload, setGetting } from '../app/src/chat/library-download.ts';
 import { zip } from '../app/src/chat/zip.ts';
+import { saveName } from '../app/src/components/savePicture.ts';
 import { readZip } from './lib/library-zip.mjs';
 
 const filesFor = (...ids) => ids.map((id) => ({ id, name: `${id}.txt` }));
@@ -32,6 +33,30 @@ test('a pending attachment keeps the result pending and successes keep their Lib
     ['older.txt', 'older'],
   ]);
   assert.deepEqual(libraryDownloadMessage(completed, 2), { text: 'Download started for 2 files.', visible: false });
+});
+
+test('only saved files take ZIP names, while both reports keep the missing file’s numbered label', async (t) => {
+  const files = [
+    { id: 'second', name: 'note.txt (2)', saveAs: 'note.txt' },
+    { id: 'first', name: 'note.txt (1)', saveAs: 'note.txt' },
+    { id: 'jpeg', name: 'image', saveAs: saveName('image', 'image/jpeg') },
+    { id: 'unknown', name: 'scan', saveAs: saveName('scan', 'image/unknown') },
+  ];
+  t.mock.method(globalThis, 'fetch', async (url) => new Response(url.split('/').at(-1)));
+  const full = await gatherLibraryFiles(files, urlFor, () => {});
+  assert.deepEqual((await contents(full)).map(({ name, bytes }) => [name, bytes.toString()]), [
+    ['note.txt', 'second'], ['note (2).txt', 'first'], ['image.jpg', 'jpeg'], ['scan', 'unknown'],
+  ]);
+
+  const part = await gatherLibraryFiles(files, (id) => id === 'second' ? null : urlFor(id), () => {});
+  const entries = await contents(part);
+  assert.deepEqual(entries.map(({ name }) => name), ['note.txt', 'image.jpg', 'scan', 'MISSING.txt']);
+  assert.equal(entries[0].bytes.toString(), 'first');
+  assert.match(entries[3].bytes.toString(), /"note\.txt \(2\)".*no longer available/);
+  assert.deepEqual(libraryDownloadMessage(part, files.length), {
+    text: 'Download started for 3 of 4 files. “note.txt (2)” is no longer available. See MISSING.txt in the ZIP for details.',
+    visible: true,
+  });
 });
 
 test('a partial download distinguishes sign-in, permission, missing files and temporary failures', async (t) => {

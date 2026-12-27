@@ -12,6 +12,7 @@ import type {Bubble} from '../chat/useConversation'
 import type {StoredWord} from '../chat/stored-known'
 import {opened} from './Transcript'
 import {numberSame} from './fileNumbers'
+import {saveName} from './savePicture'
 import {libraryCount, librarySeen, markLibrarySeen} from './libraryCount'
 import {openWork} from '../chat/openWork'
 import {zip} from '../chat/zip'
@@ -128,8 +129,12 @@ export function Details({scene, name, between, onRename, onClose, covered, onGea
   const keepable = picture ? listed.filter((it) => !it.href && it.id && (kind === 'all' || kindOf(it) === kind)) : []
   const downloadAll = async () => {
     if (!picture || gettingOf(active) || keepable.length === 0) return
-    // Names as the Library lists them; gatherLibraryFiles makes them safe and unique inside the ZIP.
-    const named = keepable.map((it) => ({name: it.name, id: it.id!}))
+    // Report misses by their Library labels. The ZIP uses single-download names, numbered only among the files kept.
+    const named = keepable.map((it) => ({
+      name: it.name,
+      id: it.id!,
+      saveAs: it.picture ? saveName(it.sent, it.bubble.imageKinds?.[it.at]) : it.sent,
+    }))
     const report = (text: string, visible = false) => sayDownload(active, text, visible)
     const progress = (done: number) => setGetting(active, {done, of: named.length})
     progress(0)
