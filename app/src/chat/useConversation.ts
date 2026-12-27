@@ -740,7 +740,7 @@ export function useConversation(sessionId: string | null, transport: Transport =
         if (up && missed && bot.current === 'unknown') cutting || cutShort() // no more rows come, and it did not end well
       }, QUIET_MS)
     }
-    const taken = (e: Event) => {
+    const taken = (e: Event, forQuestion = false) => {
       row(e)
       // The rows of a turn that dropped: the person's messages not stored before, then its answer.
       const {seq, role, source_markdown: words} = JSON.parse((e as MessageEvent).data) as {seq: number; role: string; source_markdown?: string}
@@ -761,7 +761,7 @@ export function useConversation(sessionId: string | null, transport: Transport =
         setError((e) => (e === NOT_READ ? null : e))
         if (bot.current === 'idle') alive() // the turn that may have stopped ended well after all
         else if (person > cutAt) unsay() // the answer to a later message than that turn's
-        if (!started && !lost && atWork()) setAwaited((unsure = true)) // of a turn this page knows nothing of, and maybe only its first part
+        if (!forQuestion && !started && !lost && atWork()) setAwaited((unsure = true)) // of a turn this page knows nothing of, and maybe only its first part
       }
       if (seq > top) (top = seq), (newest = role)
       rowed = true
@@ -772,19 +772,25 @@ export function useConversation(sessionId: string | null, transport: Transport =
     // Barkpark sends a stored row only when a stream opens (from the asked-for cursor), never as
     // it is written (seen live 2026-11-13). So after a turn heard from its middle, the rows are
     // asked for once more: the whole reply is among them, and a row already shown is not doubled.
-    let again: EventSource | null = null
+    // Looking up a question must not cancel an earlier reply's read or its next try.
+    let stopRows: (() => void) | undefined
+    let stopQuestion: (() => void) | undefined
     // Where no other line stands, nor the one of a message the bot may not have got.
     const tell = (why: string) => void (owedOf(sessionId).line || setError((e) => e ?? why))
-    let asking: ReturnType<typeof setTimeout> | undefined // the end of its silence, or its next try
-    const rows = (tried = 0, from = top) => {
-      again?.close()
-      const more = (again = new EventSource(transport.events(sessionId)))
+    const rows = (tried = 0, from = top, forQuestion = false) => {
+      stopQuestion?.()
+      if (!forQuestion) stopRows?.()
+      const more = new EventSource(transport.events(sessionId))
+      let asking: ReturnType<typeof setTimeout> | undefined // the end of its silence, or its next try
+      const close = () => { clearTimeout(asking); more.close() }
+      if (forQuestion) stopQuestion = close
+      else stopRows = close
       let any = false
       // Closed once it has been silent: 4 s after a row, 10 s before the first (a slow connection). One that gave no row, or
       // was refused, is tried again after 1 s up to 16 s, five times; then the line says so, unless an answer came meanwhile.
       const shut = () => {
-        clearTimeout(asking)
-        more.close()
+        close()
+        if (forQuestion) return // one look only, with no word about a missing answer
         // All rows were read once more, and the bot is idle: no other answer is to come, however many questions the page had
         // counted in the drop. Words that are in no row even so are no answer: that turn was stopped. Not idle: read again when it is.
         if (any && done && !atWork() && lastReply(said.current)?.seq !== undefined) return arrived()
@@ -800,12 +806,12 @@ export function useConversation(sessionId: string | null, transport: Transport =
       wait(10_000)
       more.onerror = () => {
         any = false // cut off: not all were read
-        if (more.readyState === EventSource.CLOSED) shut()
+        if (forQuestion || more.readyState === EventSource.CLOSED) shut()
       }
       more.addEventListener('message', (e) => {
         any = true
         wait(4000)
-        taken(e)
+        taken(e, forQuestion)
       })
     }
     on('chat', (e) => {
@@ -1099,7 +1105,7 @@ export function useConversation(sessionId: string | null, transport: Transport =
       const about = question()
       asks = about !== null && about !== before // an earlier turn's, stopped with no answer, is not this one's
       before = about ?? before
-      if (!half && !asks) rows() // another device's question comes only as a stored row
+      if (!half && !asks) rows(0, -1, true) // another device's question comes only as a stored row
     }
     // The stream hears the turn again.
     const hears = () => {
@@ -1275,7 +1281,8 @@ export function useConversation(sessionId: string | null, transport: Transport =
     return () => {
       gone = true
       clearTimeout(quieting)
-      clearTimeout(asking)
+      stopQuestion?.()
+      stopRows?.()
       clearTimeout(silent)
       stored.dropped()
       relisten.current = null
@@ -1287,7 +1294,6 @@ export function useConversation(sessionId: string | null, transport: Transport =
       window.removeEventListener('online', wake)
       document.removeEventListener('visibilitychange', shown)
       es?.close()
-      again?.close()
       fleet?.close()
       bot.current = null
       if (leave.current) clearTimeout(leave.current)

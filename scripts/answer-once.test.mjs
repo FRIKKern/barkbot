@@ -112,6 +112,36 @@ test('Turns: a question from the phone gets its own time and gives no tools to t
   assert.deepEqual(again(p), all);
 });
 
+test('a phone question cannot be read but the whole reply is heard: one try and no error after 40 s', async (t) => {
+  const p = await page(t); p.open(); p.refuse = Infinity;
+  p.keep('user', 'From the phone'); p.begin(); p.pass(100);
+  p.part('Here.'); p.end('Here.'); p.pass(40_000);
+  assert.deepEqual([p.shown(), p.refused, p.h.view().error], [['Here.'], 1, null]);
+});
+
+test('a phone question lookup leaves the retry for an earlier missing reply alive', async (t) => {
+  const p = await page(t); p.keep('user', 'First'); p.open(); p.replay();
+  p.part('the end.'); p.keep('assistant', 'Beginning and the end.'); p.h.fleet('idle');
+  p.refuse = 2; p.say('turn_completed'); p.pass(400);
+  assert.equal(p.refused, 1, 'the earlier reply was heard only in part and its first read failed');
+  p.keep('user', 'From the phone'); p.begin(); p.pass(100);
+  p.part('Here.'); p.end('Here.'); p.pass(200); // 1.2 s since the first read, only 0.8 s since the second
+  assert.equal(p.refused, 2);
+  assert.deepEqual(p.shown(), ['> First', 'Beginning and the end.', '> From the phone', 'Here.']);
+  assert.equal(p.h.view().error, null);
+});
+
+test('a phone question read after the live reply ends does not hold back “replied” while the fleet still says working', async (t) => {
+  const p = await page(t); p.open(); p.keep('user', 'From the phone'); p.begin();
+  p.part('Here.'); p.keep('assistant', 'Here.'); p.say('turn_completed'); p.pass(500);
+  const v = p.h.view();
+  assert.deepEqual(p.shown(), ['> From the phone', 'Here.']);
+  assert.equal(statusLine('Ada', {...v, live: true, openedAt: 0, turned: true}).words, 'Ada replied');
+  const streams = p.h.streams.length;
+  p.h.fleet('idle'); p.pass(500);
+  assert.equal(p.h.streams.length, streams);
+});
+
 test('Turns: a question sent here keeps its tool and needs no extra stream', async (t) => {
   const p = await page(t, {crosses: false}); p.open(); p.h.fleet('idle'); p.pass(100);
   const {turns} = await import('../app/src/chat/turns.ts');
