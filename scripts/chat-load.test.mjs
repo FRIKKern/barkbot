@@ -1,9 +1,11 @@
 import assert from 'node:assert/strict';
+import {spawnSync} from 'node:child_process';
 import {registerHooks, stripTypeScriptTypes} from 'node:module';
-import {mkdtempSync, readFileSync, rmdirSync} from 'node:fs';
+import {mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync} from 'node:fs';
 import {homedir, tmpdir} from 'node:os';
 import {join} from 'node:path';
 import test, {after} from 'node:test';
+import {fileURLToPath} from 'node:url';
 import {isDeepStrictEqual} from 'node:util';
 
 // Run the real loadChat handler with Barkpark responses, without a browser or a real account.
@@ -24,10 +26,11 @@ registerHooks({
   },
 });
 
-// This test file runs in its own process. Start without a login, before conf can cache a success.
+// Each process has a fresh home. Only the ordinary HTTP cases use environment settings.
 const home = mkdtempSync(join(tmpdir(), 'barkbot-load-'));
-after(() => rmdirSync(home));
+after(() => rmSync(home, {recursive: true, force: true}));
 process.env.HOME = home;
+process.env.USERPROFILE = home;
 assert.ok(homedir() === home, 'the test requires an isolated home');
 delete process.env.BARKPARK_URL;
 delete process.env.BARKPARK_TOKEN;
@@ -44,11 +47,10 @@ const {loadChat} = await import('../app/src/chat/api.ts');
 const host = {id: 'test-host', name: 'Test Host', online: true, enrolled: true, revoked: false};
 const refused = (status) => Response.json({error: {code: 'refused', message: 'internal upstream details'}}, {status});
 
-function barkpark(t, hosts, sessions = () => Response.json({sessions: []})) {
-  Object.assign(process.env, fixture);
-  t.mock.method(globalThis, 'fetch', async (href, options) => {
+function barkpark(t, hosts, sessions = () => Response.json({sessions: []}), origin = fixture.BARKPARK_URL) {
+  return t.mock.method(globalThis, 'fetch', async (href, options) => {
     const url = new URL(href);
-    assert.ok(url.origin === fixture.BARKPARK_URL, 'only the test service may be called');
+    assert.ok(url.origin === origin, 'only the test service may be called');
     assert.equal(options.method, 'GET');
     if (url.pathname.endsWith('/chat-hosts')) return hosts();
     if (url.pathname === '/v1/chat/sessions') return sessions();
@@ -57,22 +59,38 @@ function barkpark(t, hosts, sessions = () => Response.json({sessions: []})) {
   });
 }
 
-test('missing setup makes no request on load or retry, and checking again after setup works', async (t) => {
-  t.mock.method(console, 'warn', () => {});
-  const unexpected = t.mock.method(globalThis, 'fetch', async () => refused(503));
-  const first = await loadChat({data: null});
-  const again = await loadChat({data: null});
-  assert.equal(unexpected.mock.callCount(), 0);
-  unexpected.mock.restore();
+// conf keeps a successful read for the life of the process. Keep the file case separate in either order.
+const fromFile = process.env.BARKBOT_FILE_RETRY === '1';
+if (!fromFile) Object.assign(process.env, fixture);
+const retry = 'missing setup makes no request on load or retry and Check again picks up a new bp login';
+test(retry, async (t) => {
+  if (!fromFile) {
+    const run = spawnSync(process.execPath, ['--test', '--test-reporter=tap', `--test-name-pattern=^${retry}$`, fileURLToPath(import.meta.url)], {
+      env: {HOME: home, USERPROFILE: home, BARKBOT_FILE_RETRY: '1'}, encoding: 'utf8', timeout: 8000,
+    });
+    assert.ok(run.status === 0 && run.stdout.includes(`ok 1 - ${retry}`) && /^# pass 1$/m.test(run.stdout),
+      'the isolated file retry must run and reach enrollment');
+    return;
+  }
 
+  t.mock.method(console, 'warn', () => {});
+  const server = 'https://from-file.invalid';
   let hostReads = 0;
-  barkpark(t, () => {
+  const requests = barkpark(t, () => {
     hostReads++;
     return Response.json({hosts: []});
-  });
-  const loaded = await loadChat({data: null});
+  }, undefined, server);
+  const first = await loadChat({data: null});
+  const again = await loadChat({data: null});
+  assert.equal(requests.mock.callCount(), 0);
   const missing = {loadFailure: 'not-set-up'};
   assert.ok(isDeepStrictEqual([first, again], [missing, missing]), 'both loads must return only the missing setup reason');
+
+  assert.ok(homedir() === home, 'write only inside the isolated home');
+  const folder = join(home, '.config', 'barkpark');
+  mkdirSync(folder, {recursive: true});
+  writeFileSync(join(folder, 'config.json'), JSON.stringify({server, token: 'fixture'}), {flag: 'wx'});
+  const loaded = await loadChat({data: null});
   assert.equal(hostReads, 1);
   assert.ok(loaded.host === null && loaded.botId === 'no-computer', 'setup should lead to enrollment');
 });
