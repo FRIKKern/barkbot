@@ -54,10 +54,13 @@ export async function jumpLatestNew({ check, precondition, ev, open, base, until
   ask('jump-fruit', 'AskUserQuestion', { questions: [{ question: 'Which fruit?', multiSelect: false, options: ['apple', 'pear'] }] });
   const queued = await read();
   check('the command stays first while the question waits behind it', queued?.command === 'echo apples' && queued.question === null && waiting(queued), { queued });
+  // Two have waited, so the page asks the stored rows which one is over.
+  stub.rows.push({ seq: 31, role: 'approval', metadata: { request_id: 'jump-run', approval_status: 'canceled' } });
   complete();
   await until(async () => (await read())?.question === 'Which fruit?', 5000, 'the next question').catch(() => {});
   const next = await read();
   check('the next question in the queue keeps the dot', next?.question === 'Which fruit?' && next.command === null && waiting(next), { next });
+  stub.rows.push({ seq: 32, role: 'question', metadata: { request_id: 'jump-fruit', approval_status: 'canceled' } });
   complete();
   await until(async () => (await read())?.question === null, 5000, 'the question to go').catch(() => {});
   const done = await read();
@@ -73,7 +76,7 @@ export async function jumpLatestNew({ check, precondition, ev, open, base, until
   const again = await jumpAndReturn();
   check('after the jump, scrolled up again: the description is gone with the dot', !!again && again.button && !again.dot && again.description === null, { again });
 
-  stub.rows.push({ seq: 31, role: 'approval', source_markdown: 'Bash', metadata: { request_id: 'jump-stored', tool_name: 'Bash', input: { command: 'echo pears' }, approval_status: 'pending' } });
+  stub.rows.push({ seq: 33, role: 'approval', source_markdown: 'Bash', metadata: { request_id: 'jump-stored', tool_name: 'Bash', input: { command: 'echo pears' }, approval_status: 'pending' } });
   stub.fleet = 'blocked';
   try {
     await open(`${base}/`);

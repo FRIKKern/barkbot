@@ -43,6 +43,7 @@ export async function askMarks({ check, precondition, wait, until, click, ev, st
   await checkAskSizes({ check, ev }, {
     '.turn-ask .qcard-q': '13/20 15/22 18/25',
     '.turn-ask .ask-label': '12/18 14/20 17/23',
+    '.turn-ask .ask-label code': '12/18 13.02/20 15.81/23',
     '.turn-ask .ask-note': '12/18 13/18 16/21',
   });
   const narrow = await ev(() => {
