@@ -55,6 +55,7 @@ export const OTHER_RULES = Object.freeze({
   'turns-working': 'the Turns card in Activity',
   'time-rows': 'the time rows',
   'long-transcript': 'the speed of a long conversation',
+  'press-early': 'which bot opens when its tile is pressed before the page is live',
   'one-message': "the messages in Tab's way",
   'light-narrow': 'how the first screens look in light and in narrow windows',
   'light-narrow-trouble': 'how it looks in light and in narrow windows when something goes wrong or a person waits',
