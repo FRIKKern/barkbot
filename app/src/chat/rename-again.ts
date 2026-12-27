@@ -60,13 +60,17 @@ export function focusAfterSaved(doc: Pick<Document, 'activeElement' | 'querySele
  *  answer that comes when another bot is open still has its line: `show` hears whose it is. `resend`: as renamer's. */
 export function renamers(save: (id: string, name: string) => Promise<unknown>, show: (id: string, note: RenameNote | null) => void, resend = false) {
   const all = new Map<string, ReturnType<typeof renamer>>()
-  return (id: string): ReturnType<typeof renamer> => {
+  const of = (id: string): ReturnType<typeof renamer> => {
     const has = all.get(id)
     if (has) return has
     const made = renamer(save, (note) => show(id, note), resend)
     all.set(id, made)
     return made
   }
+  /** Whether a name would be lost if the page went now (useNamesLeave.ts): on its way, or not saved and told so. `ids`: the bots
+   *  in the page's list. A bot that is not there has no place for its line, and leaving would ask for ever with no word of why. */
+  const unsaved = (ids: string[]): boolean => [...all].some(([id, r]) => r.busy() || (r.told() && ids.includes(id)))
+  return Object.assign(of, {unsaved})
 }
 
 /** `resend`: `save` sends at once, in no order, so the newest name is sent once more when an older one may have landed after it.
@@ -137,5 +141,9 @@ export function renamer(save: (id: string, name: string) => Promise<unknown>, sh
       turn++
       if (note) set(null)
     },
+    /** A name has been sent and has no answer yet. */
+    busy: (): boolean => flying > 0,
+    /** The newest name was not saved, and its line stands. */
+    told: (): boolean => note !== null,
   }
 }

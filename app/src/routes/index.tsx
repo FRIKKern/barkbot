@@ -25,6 +25,7 @@ import {SwitchNotes} from '../components/overlays/SettingsParts'
 import {DEFAULT_VOICE, loadVoice, saveVoice, type Voice, type VoiceField} from '../chat/voice'
 import {inOrder} from '../chat/in-order'
 import {focusAfterSaved, renamers, renameWords, type RenameNote} from '../chat/rename-again'
+import {useNamesLeave} from '../chat/useNamesLeave'
 import {checkForUpdate, updateWords} from '../chat/version'
 import {setTabIcon} from '../chat/tab-icon'
 import {watchLeft} from '../chat/left-behind'
@@ -220,6 +221,8 @@ function LoadedPage({data}: {data: PageData}) {
     },
     true, // two quick names are not sent in order
   )
+  // Closing or reloading asks first over a name that is not saved, as over a description (chat/useNamesLeave.ts).
+  useNamesLeave((ids) => renames.current!.unsaved(ids), chat.bots.map((b) => b.id))
   // The one-line descriptions given on this page and why one is not saved, by bot id (chat/useDescribe.ts).
   const described = useDescribe(chat.bots.map((b) => b.id), readAt)
   const bots = chat.bots.map((b) => ({...b, name: renamed[b.id] ?? b.name, description: shownLine(described.lines[b.id], b.description, readAt)}))

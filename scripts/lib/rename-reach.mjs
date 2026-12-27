@@ -13,7 +13,24 @@
 // Try again), '“X” was (still) not saved …' (a sure refusal) and '“X” may (still) not (have) be(en)
 // saved …' (no answer or a network failure). scripts/rename-again.test.mjs proves it on each.
 export const NOT_SAVED_LINE = /\bnot (?:have been |be )?saved\b/;
-export async function renameReach({ check, ev, open, live, until, wait, stub, base, nameIn, freshStore, host, rec, HOST_ID, click, key, page }) {
+/** Whether the browser would ask before this page is left. */
+const asksOf = (ev) => () => ev(() => { const e = new Event('beforeunload', { cancelable: true }); window.dispatchEvent(e); return e.defaultPrevented; });
+export async function renameReach(o) {
+  try { await rule(o); } finally {
+    const { ev, page, stub } = o;
+    stub.failHeld?.fail?.(); stub.failHeld = stub.slowSet = null;
+    // Stopped halfway, it can still hold a name that is not saved. Then the page is left here, with yes to the question (as bot-description.mjs).
+    if (await asksOf(ev)().catch(() => true)) {
+      await page.send('Page.enable').catch(() => {}); // else the question is never told of
+      let leaving = true;
+      page.on('Page.javascriptDialogOpening', () => { if (leaving) page.send('Page.handleJavaScriptDialog', { accept: true }).catch(() => {}); });
+      await page.send('Page.navigate', { url: 'about:blank' }).catch(() => {});
+      leaving = false;
+    }
+  }
+}
+async function rule({ check, ev, open, live, until, wait, stub, base, nameIn, freshStore, host, rec, HOST_ID, click, key, page }) {
+  const asks = asksOf(ev);
   const UMA = '8c9d0e1f-2a3b-4c4d-8e5f-6a7b8c9d0e1f', VAL = '9d0e1f2a-3b4c-4d5e-9f6a-7b8c9d0e1f2a';
   stub.hosts = host(true); stub.sessions = []; freshStore(); stub.prefs.set('barkbot.bots', { ids: [UMA, VAL] });
   stub.prefs.set(`barkbot.bot.${UMA}`, rec('Uma', HOST_ID, null)); stub.prefs.set(`barkbot.bot.${VAL}`, rec('Val', HOST_ID, null));
@@ -98,6 +115,14 @@ export async function renameReach({ check, ev, open, live, until, wait, stub, ba
   const typed = { wrote: written(w0, 'Field Name'), uma: nameOf(UMA), field: await ev(() => document.querySelector('.who-name')?.value ?? null), header: (await live()).header };
   check("a name typed into the Bot name field with spaces around it reads trimmed in the field after Enter, the same as the header (control: 'Field Name' was written to the open bot's record)",
     JSON.stringify(typed.wrote) === JSON.stringify([UMA]) && typed.uma === 'Field Name' && typed.field === 'Field Name' && typed.header === 'Field Name', { typed });
+  // A name that stands in the field, with no Enter, when the page is left: the browser asks, and the name is on its way meanwhile.
+  // Before, the page went and the name with it (chat/useNamesLeave.ts).
+  await click(...at); await ev(() => document.querySelector('.who-name').select()); await key('Backspace'); await page.send('Input.insertText', { text: 'Not Entered' }); await wait(100);
+  const inField = { before: nameOf(UMA), asked: await asks() };
+  await until(async () => nameOf(UMA) === 'Not Entered' && !(await asks()), 5000, 'the name in the field to be saved').catch(() => {});
+  Object.assign(inField, { after: nameOf(UMA), then: await asks() });
+  check('a page left with a new name still in the Bot name field asks first, and the name is saved meanwhile; then it asks no more (control: the name was not saved before)',
+    inField.before === 'Field Name' && inField.asked === true && inField.after === 'Not Entered' && inField.then === false, { inField });
   // Gone on to another bot before the answer: Uma's rename is held, Val is picked in the rail, and only then does it fail. Before, the
   // line went with Uma's page: nobody was told, and every tile went on saying a name that was not kept (chat/rename-again.ts renamers).
   const line = () => ev(() => { const e = document.querySelector('.chat-error'); return { text: e?.textContent ?? '', again: !!e?.querySelector('button.rename-again') }; });
@@ -118,8 +143,10 @@ export async function renameReach({ check, ev, open, live, until, wait, stub, ba
   const left = { held: !!stub.failHeld.fail };
   await pick('Val');
   left.before = { header: (await live()).header, ...(await line()) }; // Val's page, and no answer yet: nothing is said
+  const asked = { going: await asks() };
   stub.failHeld.fail?.(); stub.failHeld = null;
   left.val = await told();
+  asked.told = await asks();
   await pick('Left Behind');
   left.uma = await told();
   w0 = stub.writes.length;
@@ -130,4 +157,7 @@ export async function renameReach({ check, ev, open, live, until, wait, stub, ba
   check("a rename that fails after another bot was opened is told there, naming the name, and stands on its own bot's page with Try again when that is opened again; Try again saves it, to that bot only, the line goes and the focus is in the message box (control: before the answer Val's page said nothing)",
     left.held && left.before.header === 'Val' && !NOT_SAVED_LINE.test(left.before.text) && left.val.header === 'Val' && says(left.val) && left.uma.header === 'Left Behind' && says(left.uma) &&
     JSON.stringify(left.after.wrote) === JSON.stringify([UMA]) && left.after.uma === 'Left Behind' && left.after.val === 'Val' && !NOT_SAVED_LINE.test(left.after.text) && left.after.box, { left });
+  asked.saved = await asks();
+  check('leaving the page asks first while a name is on its way and while one is not saved, also from another bot (control: once Try again has saved it, it does not ask)',
+    left.held && says(left.val) && asked.going === true && asked.told === true && asked.saved === false, { asked });
 }
