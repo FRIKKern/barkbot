@@ -97,7 +97,9 @@ export function WaitBox({target, name, focus, sendWithCmd, spellCheck, onLeft}: 
             if (e.shiftKey || (sendWithCmd && !e.metaKey)) return
             e.preventDefault()
             enter.current = true
-            setNote(`${name} is still opening. Press Enter again when the conversation is here.`)
+            setNote(sendWithCmd
+              ? `${name} is still opening. Press Command+Enter again when the conversation is here.`
+              : `${name} is still opening. Press Enter again when the conversation is here.`)
           }}
         />
       </div>

@@ -38,6 +38,7 @@ async function open(t, {session = 's-1'} = {}) {
   let page = await p.mount('routes/index.tsx');
   let box = null, v;
   const props = {
+    newer: null,
     chat: {host: {id: 'h', online: true}, botId: 'ada', sessionId: session, startedAt: null, bots: [{id: 'ada', name: 'Ada'}], bot: 'Ada', sessions: {}},
     openBox: {current: {botId: 'ada', box: {say: none, take: (id) => { if (box?.id !== id) return false; box = null; return true; }}}}, onReturn: none, described: {notes: {}}, previews: {}, previewTimes: {}, state: 'idle', working: [], waitingBots: [], unread: [],
     onOpened: none, onRenamed: none, onVoice: none, onPref: none, onPick: none, onKeep: none, onDraft: none, prefs: {}, voice: {},
