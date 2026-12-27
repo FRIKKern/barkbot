@@ -38,7 +38,29 @@ export async function newBotLayout({ check, precondition, ev, open, base, until,
     return { name: /character (shape|color)$/.exec(label)?.[1] ?? label, picked: e.getAttribute('aria-pressed'), in: !!e.closest(q), seen: !!hit && (e === hit || e.contains(hit)) };
   }, DIALOG);
   const buttons = () => ev((q) => [...document.querySelectorAll(`${q} .dialog-foot > .pill`)].map((e) => { const r = e.getBoundingClientRect(), hit = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2); return !!hit && (e === hit || e.contains(hit)); }), DIALOG);
+  // Each colour picked in turn, in one theme: how its dot, the shapes in it and the bot above read on what they stand on, by their fill and by
+  // their edge (0 with none), as the browser says they are drawn. Any way of writing a colour is read by drawing it.
+  const looksSeen = (theme) => ev(async (q, theme) => {
+    const root = document.documentElement, was = root.dataset.theme, d = document.querySelector(q), ctx = Object.assign(document.createElement('canvas'), { width: 1, height: 1 }).getContext('2d', { willReadFrequently: true });
+    const drawn = (...colours) => { ctx.clearRect(0, 0, 1, 1); for (const c of colours) { ctx.fillStyle = c; ctx.fillRect(0, 0, 1, 1); } return [...ctx.getImageData(0, 0, 1, 1).data].slice(0, 3); };
+    const light = (c) => c.map((v) => (v / 255 <= 0.04045 ? v / 255 / 12.92 : ((v / 255 + 0.055) / 1.055) ** 2.4)).reduce((n, v, i) => n + v * [0.2126, 0.7152, 0.0722][i], 0) + 0.05;
+    const reads = (a, b) => { const [x, y] = [light(a), light(b)]; return Math.round((Math.max(x, y) / Math.min(x, y)) * 100) / 100; };
+    const shape = (path, ground) => { const s = getComputedStyle(path); return [reads(drawn(s.fill), ground), s.stroke !== 'none' && parseFloat(s.strokeWidth) >= 1 ? reads(drawn(s.stroke), ground) : 0]; };
+    if (theme) root.dataset.theme = theme; else delete root.dataset.theme;
+    const card = drawn(getComputedStyle(d.querySelector('.new-bot-looks')).backgroundColor), page = drawn(getComputedStyle(d).backgroundColor), out = {};
+    for (const b of d.querySelectorAll('.swatch')) {
+      b.click();
+      for (let i = 0; i < 50 && b.getAttribute('aria-pressed') !== 'true'; i++) await new Promise((ok) => requestAnimationFrame(ok));
+      const s = getComputedStyle(b.firstElementChild), edge = s.borderTopStyle === 'solid' && parseFloat(s.borderTopWidth) >= 1;
+      out[b.getAttribute('aria-label').split(' ')[0]] = { picked: b.getAttribute('aria-pressed'), ring: s.boxShadow !== 'none', dot: [reads(drawn(s.backgroundColor), card), edge ? reads(drawn(s.backgroundColor, s.borderTopColor), card) : 0],
+        shapes: [...d.querySelectorAll('.shape-btn .shape > path:first-child')].map((p) => shape(p, card)), bot: shape(d.querySelector('.new-bot-preview .shape > path:first-child'), page) };
+    }
+    if (was === undefined) delete root.dataset.theme; else root.dataset.theme = was;
+    d.querySelector('[aria-label="Blue character color"]').click();
+    return { card, page, out };
+  }, DIALOG, theme);
   const seen = {};
+  let tones = null;
   try {
     for (const [width, height] of WINDOWS) {
       await page.send('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 0, mobile: false });
@@ -81,6 +103,7 @@ export async function newBotLayout({ check, precondition, ev, open, base, until,
         return to;
       };
       if (l) l.down = await down();
+      if (l && width === 390 && height === 844) tones = { dark: await looksSeen(null), light: await looksSeen('light') };
       precondition(`New Bot is open at ${width} x ${height}`, l?.window.join() === `${width},${height}`, l);
       // A press on the word Name goes to the field; then Tab, with a name so that Create can be reached. The dots reached
       // above have scrolled a short window: the word is brought back first, or the press lands outside and closes the dialog.
@@ -97,6 +120,13 @@ export async function newBotLayout({ check, precondition, ev, open, base, until,
     }
     const each = (f) => Object.values(seen).every(f);
     check('New Bot: 13 shapes in rows of 7 and 6, and 12 colours in one row at 1040 px, in two of 6 on a phone, with 6 px or more between any two', each((l) => l.shapes.join() === '7,6' && l.dots.join() === (l.window[0] === 1040 ? '12' : '6,6') && l.apart >= 6), seen);
+    // Every part as [fill, edge]. Read in light on 240 (the card) and 255 (the page), in dark on 31 and 18: the grounds prove which theme was drawn.
+    const parts = (c) => [c.dot, c.bot, ...c.shapes], each12 = (t, f) => { const all = Object.entries(t?.out ?? {}); return all.length === 12 && all.every(([name, c]) => c.picked === 'true' && c.shapes.length === 13 && f(name, c)); };
+    const PALE = ['Orange', 'Amber', 'Yellow', 'Green', 'Cyan'];
+    precondition('New Bot was read in light and in dark, on each theme\'s own grounds', tones?.light.card[0] === 240 && tones.light.page[0] === 255 && tones.dark.card[0] === 31 && tones.dark.page[0] === 18, tones);
+    check('New Bot in light: each of the twelve colours reads 3:1 or more, by itself or by its edge, as a dot, on all 13 shapes and on the bot above', each12(tones.light, (n, c) => c.ring && parts(c).every((p) => Math.max(...p) >= 3)), tones.light);
+    check('New Bot in light: the edge is on the five that read under 3:1 by themselves on the card, and on no other (control: none in dark)',
+      each12(tones.light, (n, c) => PALE.includes(n) === c.dot[0] < 3 && parts(c).every(([, edge]) => edge > 0 === PALE.includes(n))) && each12(tones.dark, (n, c) => parts(c).every(([, edge]) => edge === 0)), tones);
     check('New Bot: the ring round a picked star or sparkle stays inside its button', each((l) => l.out.star <= 0.5 && l.out.sparkle <= 0.5), seen);
     check('New Bot: Down from the first dot goes to the one under it on a phone, and stays where the dots are one row (control)', each((l) => l.down === (l.window[0] === 1040 ? 0 : 6)), seen);
     check('New Bot: it stays in the window, nothing in it is cut off sideways, and every target is 24 px or more', each((l) => l.inWindow && l.sideways <= 0 && !l.cut.length && !l.small.length), seen);
