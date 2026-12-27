@@ -16,7 +16,7 @@ import {saveLook} from '../chat/looks'
 import {holds as lineHolds, lineWords} from '../chat/describe-again'
 import {shownLine, useDescribe} from '../chat/useDescribe'
 import {lastMessage, plainLine} from '../chat/previews'
-import {askToNotify, heardLive, hearsLive, hearsNoMore, notifyAsk, notifyReply, notifyWaiting} from '../chat/notify'
+import {askToNotify, heardLive, hearsLive, hearsNoMore, notifyAsk, notifyReply, notifyWaiting, useFront} from '../chat/notify'
 import {isMuted} from '../chat/mute'
 import {askWords, hush, speak, speaking} from '../chat/speak'
 import {DEFAULT_PREFS, loadSettings, saveSetting, type Prefs} from '../chat/settings'
@@ -175,6 +175,7 @@ function LoadedPage({data}: {data: PageData}) {
   }
   const navigate = useNavigate()
   const fleet = useFleet()
+  useFront()
   // A conversation opened on this page (the first message), by bot id, until a reload reads it back.
   const [opened, setOpened] = useState<Record<string, string>>({})
   // Words that came with a new bot's Create, for its box to open with, unsent.

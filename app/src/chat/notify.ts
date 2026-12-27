@@ -79,12 +79,56 @@ function closeOnReturn() {
   window.addEventListener('focus', closeAll)
 }
 
-// Shown only while the page is away and permission is granted; a click brings the tab forward.
+// BarkBot open in two tabs: the one behind told of each reply being read in the one in front. So the tab that has the focus holds a
+// Web Lock of its own, and a tab that is away asks whether another tab holds one, and then says nothing, as one tab with the focus
+// says nothing. The browser lets go of a lock when its tab closes or dies, so none is left to keep a notification back.
+// Without Web Locks every tab tells, as before.
+const FRONT = 'barkbot.front '
+const own = FRONT + Math.random()
+const locks = () => (typeof navigator === 'undefined' ? undefined : navigator.locks)
+
+/** Says to the other tabs whether this one has the focus, for as long as the page is open. */
+export function useFront() {
+  useEffect(() => {
+    let leave: (() => void) | null = null
+    const back = () => {
+      leave?.()
+      leave = null
+    }
+    const look = () => {
+      if (document.hidden || !document.hasFocus()) return back()
+      if (leave) return
+      const held = new Promise<void>((ok) => (leave = ok))
+      locks()?.request(own, () => held).catch(() => {})
+    }
+    look()
+    window.addEventListener('focus', look)
+    window.addEventListener('blur', back)
+    document.addEventListener('visibilitychange', look)
+    return () => {
+      back()
+      window.removeEventListener('focus', look)
+      window.removeEventListener('blur', back)
+      document.removeEventListener('visibilitychange', look)
+    }
+  }, [])
+}
+
+const otherInFront = async (): Promise<boolean> => {
+  try {
+    return !!(await locks()?.query())?.held?.some((l) => l.name?.startsWith(FRONT) && l.name !== own)
+  } catch {
+    return false
+  }
+}
+
+// Shown only while the page is away, no other BarkBot tab has the focus, and permission is granted; a click brings the tab forward.
 // Away is a hidden page, or (unfocused set) a window without focus: the rail's Unread rule.
-function show(id: string, title: string, body: string, onOpen: () => void, unfocused = false) {
+async function show(id: string, title: string, body: string, onOpen: () => void, unfocused = false) {
   const N = api()
   if (!N || N.permission !== 'granted' || typeof document === 'undefined') return
-  if (!document.hidden && !(unfocused && !document.hasFocus())) return
+  const here = () => !document.hidden && !(unfocused && !document.hasFocus())
+  if (here() || (await otherInFront()) || here()) return // here again: come back to while it asked
   closeOnReturn()
   const tag = `barkbot:${id}`
   try {
