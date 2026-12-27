@@ -62,6 +62,14 @@ export function wentOn(press: Press, first: string, bot: ChatBot): boolean {
   return true
 }
 
+/** The address names another bot than the one that is open (`on`): the same line says so there, till another bot is opened or a message is sent. */
+export function openInstead(on: string, name: string, why?: 'unread' | 'gone'): void {
+  // Not read: the page's own line for bots that could not be read says to reload (api.ts NOT_READ).
+  const other = why === 'unread' ? 'could not be read just now' : 'is not among your bots'
+  line = {on, names: [], note: {line: `The bot you asked for ${other}, so “\u2068${name}\u2069” is open instead.`}}
+  tell()
+}
+
 /** The line, at the bot where it was told. */
 export const madeLine = (botId: string): {line: string} | null => (line?.on === botId ? line.note : null)
 

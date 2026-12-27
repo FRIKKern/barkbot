@@ -21,8 +21,9 @@ export type ChatBot = {id: string; name: string; main?: boolean; shape?: string;
 /** The bots in rail order, the open one (`botId`, `bot` its name), its computer and its conversation,
  *  a plain line when a preference could not be read or saved (`notice`), and each bot's conversation
  *  by bot id (`sessions`: only sessions checked as the caller's own, for Working and Unread per tile),
- *  and, with no computer, the name of the one it looks for (`wants`). */
-export type Chat = {bots: ChatBot[]; botId: string; bot: string; host: Host | null; sessionId: string | null; startedAt: string | null; notice: string | null; sessions: Record<string, string>; wants?: string}
+ *  and, with no computer, the name of the one it looks for (`wants`). `missed`: the bot asked for is not the open one, as it
+ *  could not be read just now (`unread`: it may be there at the next read) or is not among the bots (`gone`). */
+export type Chat = {bots: ChatBot[]; botId: string; bot: string; host: Host | null; sessionId: string | null; startedAt: string | null; notice: string | null; sessions: Record<string, string>; wants?: string; missed?: 'unread' | 'gone'}
 export type ChatLoadFailure = 'unavailable' | 'unauthorized' | 'forbidden' | 'not-found' | 'rejected'
 
 function chatLoadFailure(error: unknown): ChatLoadFailure {
@@ -163,7 +164,7 @@ const got = <T,>(p: Promise<T>, what: string): Promise<{ok: true; v: T} | {ok: f
  *  A preference read or write that fails never fails the page: it shows what it could read, writes
  *  nothing more, and says so (`notice`). A Main Bot record already there is kept, never written
  *  over: a load whose list add failed is repaired by the next.
- *  ?bot=<id>: the open bot, else the first in the rail. */
+ *  ?bot=<id>: the open bot, else the first in the rail, and why it is not the one asked for (`missed`). */
 async function readChat(want: string | null): Promise<Chat> {
   // The conversations are read beside the computers, not after them: one round trip, not two.
   // With no computer they are not used, so a failed read then fails nothing (the catch); with one it does, as before.
@@ -181,15 +182,15 @@ async function readChat(want: string | null): Promise<Chat> {
   const onHost = sessions.filter((s) => s.execution_host_id === host.id).sort((a, b) => b.inserted_at.localeCompare(a.inserted_at))
   // The list as read, or null when the read failed. Empty: the store was never made (today's state).
   const listed = ids.ok ? (ids.v ?? []) : null
-  const r = listed?.length ? await readBots(listed, hosts, sessions) : {bots: [], unread: 0}
-  let notice: string | null = !ids.ok || r.unread ? NOT_READ : null
+  const r = listed?.length ? await readBots(listed, hosts, sessions) : {bots: [], unread: [] as string[]}
+  let notice: string | null = !ids.ok || r.unread.length ? NOT_READ : null
   let rail: {bot: Bot; session: SessionCheck}[] = r.bots
   // Today's conversation: the newest on the computer, if it is surely no other bot's (task-b910d6ee3d466fd1).
   // Sure only when every listed bot was read and kept: a dropped record, one that could not be read,
   // or one beyond what a load reads may name it, and the pick is saved. Otherwise none.
   // A conversation with a bot folder is never today's: it is a made bot's (folderless). It is
   // picked only when it is used, once: a load whose Main Bot is listed reads no conversation.
-  const whole = listed !== null && listed.length <= READ_CAP && !r.unread && r.bots.length === listed.length
+  const whole = listed !== null && listed.length <= READ_CAP && !r.unread.length && r.bots.length === listed.length
   const taken = new Set(r.bots.map(({bot}) => bot.session_id))
   const main: Bot = {id: mainBotId(host.id), name: todays, host_id: host.id, session_id: null, created_at: new Date().toISOString()}
   let picked: Promise<{bot: Bot; session: SessionCheck}> | undefined
@@ -249,11 +250,14 @@ async function readChat(want: string | null): Promise<Chat> {
   // this server made, so it opens.
   if (!rail.length) rail = [{bot: main, session: {is: 'none'}}]
   const open = rail.find((x) => x.bot.id === want) ?? rail[0]
+  // Unread: the whole list, that bot's own record, or the Main Bot's as it was to be moved in (above).
+  const unread = !!want && (!ids.ok || r.unread.includes(want) || (want === main.id && notice === NOT_READ && !listed?.includes(want)))
+  const missed: Chat['missed'] = !want || open.bot.id === want ? undefined : unread ? 'unread' : 'gone'
   const session = open.session.is === 'open' ? open.session.session : null
   const home = hosts.find((h) => h.id === open.bot.host_id) ?? host
   // Each bot's conversation, for the fleet stream's Working and Unread per tile: only a session sessionOf opened.
   const byBot = Object.fromEntries(rail.flatMap((x) => (x.session.is === 'open' ? [[x.bot.id, x.session.session.id]] : [])))
-  return {bots: rail.map(({bot}) => ({id: bot.id, name: bot.name, ...(bot.id === main.id && {main: true}), ...(bot.shape && {shape: bot.shape}), ...(bot.colour && {colour: bot.colour}), ...(bot.description && {description: bot.description})})), botId: open.bot.id, bot: open.bot.name, host: home, sessionId: session?.id ?? null, startedAt: session?.inserted_at ?? null, notice, sessions: byBot}
+  return {bots: rail.map(({bot}) => ({id: bot.id, name: bot.name, ...(bot.id === main.id && {main: true}), ...(bot.shape && {shape: bot.shape}), ...(bot.colour && {colour: bot.colour}), ...(bot.description && {description: bot.description})})), botId: open.bot.id, bot: open.bot.name, host: home, sessionId: session?.id ?? null, startedAt: session?.inserted_at ?? null, notice, sessions: byBot, ...(missed && {missed})}
 }
 
 // Each Create try's id: random. In dev only (vite build leaves it out), BARKBOT_TEST_MINT_FILE, set

@@ -204,11 +204,11 @@ export async function pooled<T, R>(items: T[], size: number, each: (item: T) => 
 }
 
 /** The first READ_CAP records in the list, in order: the trusted ones with their session checks,
- *  and how many could not be read. An unread record is not shown this time and is not touched. */
-export async function readBots(ids: string[], hosts: OwnHost[], listed: OwnSession[]): Promise<{bots: {bot: Bot; session: SessionCheck}[]; unread: number}> {
+ *  and the ids of those that could not be read. An unread record is not shown this time and is not touched. */
+export async function readBots(ids: string[], hosts: OwnHost[], listed: OwnSession[]): Promise<{bots: {bot: Bot; session: SessionCheck}[]; unread: string[]}> {
   const some = ids.slice(0, READ_CAP)
-  let unread = 0
-  const raws = await pooled(some, READ_POOL, (id) => read<unknown>(botKey(id)).catch(() => (unread++, null)))
+  const unread: string[] = []
+  const raws = await pooled(some, READ_POOL, (id) => read<unknown>(botKey(id)).catch(() => (unread.push(id), null)))
   const kept = some.map((id, i) => trusted(id, raws[i], hosts)).filter((b): b is Bot => b !== null)
   const checks = await pooled(kept, READ_POOL, (b) => sessionOf(b, listed))
   return {bots: kept.map((bot, i) => ({bot, session: checks[i]})).filter((x) => x.session.is !== 'foreign'), unread}

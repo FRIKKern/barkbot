@@ -11,7 +11,7 @@ import {type Lost, Composer, placeholderFor, type Box, type ComposerDraft, type 
 import {computerOnline, createBot, loadChat, renameBot, startChat, type Chat} from '../chat/api'
 import {refusalReason} from '../chat/composer-refusal'
 import {CreateRetry} from '../chat/create-unsure'
-import {answered, heading, hearMade, madeHere, madeLine, madeSeen, pressed, wentOn, withMade} from '../chat/new-bot-made'
+import {answered, heading, hearMade, madeHere, madeLine, madeSeen, openInstead, pressed, wentOn, withMade} from '../chat/new-bot-made'
 import {saveLook} from '../chat/looks'
 import {holds as lineHolds, lineWords} from '../chat/describe-again'
 import {shownLine, useDescribe} from '../chat/useDescribe'
@@ -339,11 +339,14 @@ function LoadedPage({data}: {data: PageData}) {
     }
     wasWaiting.current = waitingBots
   }, [waitingBots.join(' ')])
-  // A ?bot= naming no bot in the rail opened the first one: the address is put right, in place
-  // (no new history entry), so a reload or a copied link names the bot that is open.
+  // A ?bot= naming no bot in the rail opened the first one, and a line says so: the address is put right, in place
+  // (no new history entry), so a reload or a copied link names the bot that is open. But a bot that could only
+  // not be read just now keeps its address, so a reload asks for it again.
   useEffect(() => {
-    if (asked && chat.host && asked !== botId) navigate({to: '/', search: {bot: botId}, replace: true})
-  }, [asked, botId])
+    if (!asked || !chat.host || asked === botId) return
+    openInstead(botId, renamed[botId] ?? chat.bot, chat.missed)
+    if (chat.missed !== 'unread') navigate({to: '/', search: {bot: botId}, replace: true})
+  }, [asked, botId, chat.missed])
   // The open bot's page made anew (Home's onAnew): taken away first, so what its box held is kept as when another bot is picked.
   const [between, setBetween] = useState(false)
   useLayoutEffect(() => {

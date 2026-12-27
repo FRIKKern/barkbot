@@ -246,6 +246,17 @@ test('the line that a bot was made stands where it was told, names each bot, and
   m.heading('val', null); go('val'); assert.equal(m.madeLine('uma'), null, 'another bot was opened');
 });
 
+test('an address that names another bot than the open one is told by the same line, at that bot, till the next message or the next bot', async () => {
+  const { m, go } = await place('gone');
+  let drawn = 0; m.hearMade(() => drawn++);
+  m.openInstead('uma', 'Uma', 'gone'); go('uma');
+  assert.deepEqual([plain(m.madeLine('uma')), m.madeLine('val'), m.madeHere(), drawn], ['The bot you asked for is not among your bots, so “Uma” is open instead.', null, null, 1]);
+  m.heading('uma', null); assert.ok(m.madeLine('uma'), 'the address is put right, and the line stays');
+  m.madeSeen(); assert.equal(m.madeLine('uma'), null);
+  m.openInstead('uma', 'Uma', 'unread'); assert.equal(plain(m.madeLine('uma')), 'The bot you asked for could not be read just now, so “Uma” is open instead.');
+  m.heading('val', null); assert.equal(m.madeLine('uma'), null, 'another bot was opened');
+});
+
 test('a pick that waits for a first message counts as gone on, though the address has not changed', async () => {
   const { m } = await place('uma');
   const press = m.pressed('uma'), done = m.heading('uma', 'val');

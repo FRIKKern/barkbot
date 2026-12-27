@@ -2229,8 +2229,8 @@ else {
   if (want('voice-unread')) await retry(() => voiceUnread({ check, precondition, ev, open, base, until, wait, stub, bot: { name: 'Ada', id: ADA } }));
   // At 1040x420 the Voice dialog ends inside the window and its grid scrolls to Zenith; at 1040x760 the grid is 322 and the foot 4 above its row (voice-short.mjs).
   if (want('voice-short')) await retry(() => voiceShort({ check, precondition, ev, open, base, wait, until, page, click }));
-  // A ?bot= naming no listed bot opens Ada, the rail's first, and the address becomes Ada's ?bot=, in place (bot-address.mjs).
-  if (want('bot-address')) await retry(() => botAddress({ check, precondition, ev, open, base, until, wait, live, first: { name: 'Ada', id: ADA }, other: { name: 'Bea', id: BEA } }));
+  // A ?bot= naming no listed bot opens Ada, the rail's first, says so, and the address becomes Ada's ?bot=, in place; one that could not be read keeps its address (bot-address.mjs).
+  if (want('bot-address')) await retry(() => botAddress({ check, precondition, ev, open, base, until, wait, live, stub, first: { name: 'Ada', id: ADA }, other: { name: 'Bea', id: BEA } }));
   wanted = pickSection;
   // The fleet stream refused on its first connect (404): EventSource gives up for good on a non-200,
   // so the page opens it again after a delay, and a later flip still marks the tile, with no reload.

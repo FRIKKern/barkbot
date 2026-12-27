@@ -71,3 +71,37 @@ test('a refused session list is classified when a computer is enrolled', async (
   barkpark(t, () => Response.json({hosts: [host]}), () => refused(403));
   assert.deepEqual(await loadChat({data: null}), {loadFailure: 'forbidden'});
 });
+
+// An address that names a bot, with the Main Bot and Bea in the list. `refuse`: the keys whose read is refused. Nothing may be written.
+const {mainBotId} = await import('../app/src/server/bots.ts');
+const MAIN = mainBotId(host.id), BEA = 'b2c3d4e5-f6a7-4b8c-9d0e-1f2a3b4c5d6e', NOBODY = 'c3d4e5f6-a7b8-4c9d-8e0f-0a0b0c0d0e99';
+const record = (name) => ({name, host_id: host.id, session_id: null, created_at: '2026-01-01T00:00:00Z'});
+const STORE = {'barkbot.bots': {ids: [MAIN, BEA]}, [`barkbot.bot.${MAIN}`]: record('Ada'), [`barkbot.bot.${BEA}`]: record('Bea')};
+const asks = async (t, bot, refuse = []) => {
+  t.mock.method(globalThis, 'fetch', async (href, options) => {
+    const {pathname} = new URL(href), key = pathname.split('/prefs/production/')[1];
+    assert.equal(options.method, 'GET');
+    if (pathname.endsWith('/chat-hosts')) return Response.json({hosts: [host]});
+    if (pathname === '/v1/chat/sessions') return Response.json({sessions: []});
+    assert.ok(key, pathname);
+    return refuse.includes(key) ? refused(503) : Response.json({key, dataset: 'production', value: STORE[key] ?? null});
+  });
+  const {bot: name, missed, notice} = await loadChat({data: bot});
+  return {name, missed, told: notice !== null};
+};
+
+test('the bot an address names is opened, and nothing is missed', async (t) => {
+  assert.deepEqual(await asks(t, BEA), {name: 'Bea', missed: undefined, told: false});
+  assert.deepEqual(await asks(t, null), {name: 'Ada', missed: undefined, told: false});
+  assert.deepEqual(await asks(t, MAIN, [`barkbot.bot.${BEA}`]), {name: 'Ada', missed: undefined, told: true}, 'another one was not read');
+});
+
+test('a bot whose own record, or whose list, could not be read is not taken for one that is not there', async (t) => {
+  assert.deepEqual(await asks(t, BEA, [`barkbot.bot.${BEA}`]), {name: 'Ada', missed: 'unread', told: true});
+  assert.equal((await asks(t, BEA, ['barkbot.bots'])).missed, 'unread');
+});
+
+test('a bot that is not among them is gone, also when another one could not be read', async (t) => {
+  assert.deepEqual(await asks(t, NOBODY), {name: 'Ada', missed: 'gone', told: false});
+  assert.deepEqual(await asks(t, NOBODY, [`barkbot.bot.${BEA}`]), {name: 'Ada', missed: 'gone', told: true});
+});
