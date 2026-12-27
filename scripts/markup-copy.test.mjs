@@ -34,9 +34,11 @@ async function drawn(t, make, takes = () => true) {
   // A pointer as the canvas hears it: what it does, which one, of what kind, and where.
   const point = (what, pointerId, pointerType, clientX, clientY) => find('markup-canvas')[`onPointer${what}`]({ button: 0, preventDefault() {}, currentTarget: at, pointerId, pointerType, clientX, clientY });
   const stroke = () => find('markup-canvas').onPointerDown({ button: 0, preventDefault() {}, currentTarget: at, clientX: 1, clientY: 1 });
+  // Whether a word can be pressed. One that cannot says so and keeps the focus: it is never `disabled`.
+  const on = (word) => { const b = find('markup-word', word); assert.ok(!('disabled' in b), `${word} would drop the focus`); return b['aria-disabled'] !== true; };
   stroke();
   assert.equal(ready.length, 1, 'the region is there before its first words');
-  return { given, said, point, lines: () => lines.map((l) => l.join(' ')), press: (word) => find('markup-word', word).onClick(), role: () => find('markup-said').role, stroke, done: () => find('markup-word', 'Done').onClick(), state: () => ({ said: find('markup-said').children, done: !find('markup-word', 'Done').disabled, undo: !find('markup-word', 'Undo').disabled }) };
+  return { given, said, point, lines: () => lines.map((l) => l.join(' ')), press: (word) => find('markup-word', word).onClick(), role: () => find('markup-said').role, stroke, done: () => find('markup-word', 'Done').onClick(), on, state: () => ({ said: find('markup-said').children, done: on('Done'), undo: on('Undo') }) };
 }
 const canvas = (more) => () => ({ getContext: () => ({ drawImage() {} }), toBlob: (f) => f(new Blob(['x'])), ...more });
 
@@ -59,6 +61,16 @@ test('while the copy is made Done is off and no old line stands; a message with 
   hand(new Blob(['x'])); assert.deepEqual(p.said, [FULL, FULL]);
   p.done();
   room = true; hand(new Blob(['x'])); assert.deepEqual([p.state().said, p.given, p.said], ['', ['oak marked.png'], [FULL, FULL]]);
+});
+test('Undo, Redo and Done that are off say so, and a press on them does nothing', async (t) => {
+  let made = 0;
+  const p = await drawn(t, canvas({ toBlob: () => void made++ })), words = () => ['Undo', 'Redo', 'Done'].map(p.on);
+  assert.deepEqual(words(), [true, false, true]);
+  p.press('Redo'); assert.deepEqual([p.lines(), words()], [['1,1'], [true, false, true]]);
+  p.press('Undo'); assert.deepEqual([p.lines(), words()], [[], [false, true, false]]);
+  p.press('Undo'); p.press('Done'); assert.deepEqual([p.lines(), words(), made], [[], [false, true, false], 0]);
+  p.press('Redo'); assert.deepEqual([p.lines(), words()], [['1,1'], [true, false, true]]);
+  p.press('Done'); p.press('Done'); p.press('Undo'); assert.deepEqual([p.lines(), p.on('Done'), made], [['1,1'], false, 1], 'one copy at a time');
 });
 // Every drawing starts with the stroke `drawn` put there, a dot at 1,1.
 test('two fingers at once draw two lines, nothing goes between them, and one lifted leaves the other drawing; a third, later, draws too', async (t) => {

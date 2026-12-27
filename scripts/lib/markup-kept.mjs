@@ -31,7 +31,7 @@ export async function markupKept({ check, precondition, ev, open, base, until, k
       const canvas = d?.querySelector('.markup-canvas');
       const r = canvas?.getBoundingClientRect();
       const img = d?.querySelector('.viewer-stage img');
-      const word = (w) => { const b = [...(d?.querySelectorAll('.markup-tools button') ?? [])].find((x) => x.textContent === w); return b ? { disabled: !!b.disabled } : null; };
+      const word = (w) => { const b = [...(d?.querySelectorAll('.markup-tools button') ?? [])].find((x) => x.textContent === w); return b ? { disabled: b.disabled ? 'and drops the focus' : b.getAttribute('aria-disabled') === 'true' } : null; };
       let painted = null;
       if (canvas) { const px = canvas.getContext('2d').getImageData(0, 0, canvas.width, canvas.height).data; painted = 0; for (let k = 3; k < px.length; k += 4) if (px[k]) painted++; }
       return {

@@ -37,7 +37,7 @@ export async function markupDoneFocus({ check, precondition, ev, open, base, unt
         mark: mid(d?.querySelector('[aria-label="Mark up image"]')),
         back: mid(d?.querySelector('[aria-label="Back to chat"]')),
         canvas: r ? { x: r.x, y: r.y, w: r.width, h: r.height } : null,
-        done: done ? { at: mid(done), disabled: !!done.disabled } : null,
+        done: done ? { at: mid(done), disabled: done.disabled || done.getAttribute('aria-disabled') === 'true' } : null,
         waiting: [...document.querySelectorAll('.convo > .composer-wrap .attach-pic:not([data-read=reading])')].map((x) => x.getAttribute('aria-label')),
         inPrompt: !!a?.matches('.convo > .composer-wrap .prompt'),
         onTile: !!a?.matches('.turn-attached .picture-tiles .tile-open'),

@@ -185,9 +185,10 @@ export function MarkUp({img, src, name, onDone}: {img: HTMLImageElement; src: st
             <span style={{background: colour}} />
           </button>
         ))}
-        <button className="markup-word" onClick={undo} disabled={count === 0}>Undo</button>
-        <button className="markup-word" onClick={redo} disabled={redoCount === 0}>Redo</button>
-        <button className="markup-word" onClick={done} disabled={count === 0 || busy}>Done</button>
+        {/* aria-disabled, as the viewer's own: each turns off under the press that used it up, and a disabled button drops the focus to the page. */}
+        <button className="markup-word" onClick={undo} aria-disabled={count === 0 || undefined}>Undo</button>
+        <button className="markup-word" onClick={redo} aria-disabled={redoCount === 0 || undefined}>Redo</button>
+        <button className="markup-word" onClick={done} aria-disabled={count === 0 || busy || undefined}>Done</button>
       </div>
       <p className="markup-said">{said}</p>
     </>

@@ -40,7 +40,7 @@ export async function viewerMarkup({ check, precondition, ev, open, base, until,
         caption: d?.querySelector('.viewer-caption')?.textContent ?? null,
         mark: mid(d?.querySelector('[aria-label="Mark up image"]')),
         canvas: r ? { x: r.x, y: r.y, w: r.width, h: r.height, natural: [canvas.width, canvas.height] } : null,
-        done: d?.querySelector('.markup-tools') ? (() => { const b = [...d.querySelectorAll('.markup-tools button')].find((x) => x.textContent === 'Done'); return { at: mid(b), disabled: !!b?.disabled }; })() : null,
+        done: d?.querySelector('.markup-tools') ? (() => { const b = [...d.querySelectorAll('.markup-tools button')].find((x) => x.textContent === 'Done'); return { at: mid(b), disabled: b?.disabled ? 'and drops the focus' : b?.getAttribute('aria-disabled') === 'true' }; })() : null,
         waiting: [...document.querySelectorAll('.convo > .composer-wrap .attach-pic:not([data-read=reading])')].map((x) => ({ name: x.getAttribute('aria-label'), src: x.querySelector('img')?.getAttribute('src') ?? null })),
       };
     });
@@ -52,12 +52,15 @@ export async function viewerMarkup({ check, precondition, ev, open, base, until,
     await click(...start.mark);
     await until(async () => !!(await seen()).canvas, 3000, 'the mark-up canvas').catch(() => {});
     const marking = await seen();
+    if (marking.done?.at) await click(...marking.done.at); // off: nothing is drawn yet
+    const pressed = await seen();
     await key('Escape');
     await until(async () => !(await seen()).canvas, 3000, 'mark-up to end').catch(() => {});
     const left = await seen();
-    check('control: Mark up lays a canvas of the picture\'s own size (120x80) over it; Escape leaves mark-up and the viewer stays open on the picture',
+    check('control: Mark up lays a canvas of the picture\'s own size (120x80) over it, where Done is off and a press on it does nothing; Escape leaves mark-up and the viewer stays open on the picture',
       !!marking.canvas && marking.canvas.natural.join('x') === '120x80' && marking.canvas.w > 0 && marking.done?.disabled === true
-        && left.open && !left.canvas && left.caption === `${NAME} · 1 / 1`, { marking, left });
+        && pressed.open && !!pressed.canvas && pressed.done?.disabled === true && left.waiting.length === 0
+        && left.open && !left.canvas && left.caption === `${NAME} · 1 / 1`, { marking, pressed, left });
 
     // A drag across the picture, then Done.
     await click(...start.mark);
