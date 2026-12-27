@@ -158,12 +158,13 @@ export function Details({scene, name, between, onRename, onClose, covered, onGea
     }
   }
   // On a phone (under 600) the open panel is a sheet over the conversation (styles/mobile.css), so
-  // Show in conversation and a Turns row close it: the marked row is in view, not behind the sheet.
+  // Show in conversation and a Turns row close it: the marked row is in view, not behind the sheet. It
+  // goes first: the conversation under it takes no focus till it is gone (Shell.tsx sheet).
   useEffect(
     () =>
       onReveal(() => {
         if (matchMedia('(max-width: 599.98px)').matches) onClose?.()
-      }),
+      }, true),
     [onClose],
   )
   const searchButton = useRef<HTMLButtonElement>(null)

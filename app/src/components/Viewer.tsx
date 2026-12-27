@@ -42,7 +42,7 @@ export const ComposerSettings = createContext<{sendWithCmd?: boolean; spellCheck
 /** A picture's name as the viewer shows it: the name it was sent with, else "image". */
 const nameOf = (v: Viewing, i: number) => v.names[i] || 'image'
 
-export function Viewer({viewing, bot, onClose, onSend, onLeft, onHolds}: {viewing: Viewing; bot?: ViewerBot | null; onClose: () => void; onSend?: (text: string, id: string, name: string, at: {id: string; here: () => boolean}) => Promise<string | null>; onLeft?: (left: ComposerStart | null, id: string, name: string) => void; onHolds?: (words: string, line: string | undefined, id: string, name: string, message: string) => void}) {
+export function Viewer({viewing, bot, onClose, onSend, onLeft, onHolds}: {viewing: Viewing; bot?: ViewerBot | null; onClose: (toBox?: boolean) => void; onSend?: (text: string, id: string, name: string, at: {id: string; here: () => boolean}) => Promise<string | null>; onLeft?: (left: ComposerStart | null, id: string, name: string) => void; onHolds?: (words: string, line: string | undefined, id: string, name: string, message: string) => void}) {
   const settings = useContext(ComposerSettings)
   const [at, setAt] = useState(viewing.at)
   const root = useRef<HTMLDivElement>(null)
@@ -227,7 +227,7 @@ export function Viewer({viewing, bot, onClose, onSend, onLeft, onHolds}: {viewin
   // It is modal: the page behind is inert while it is open (no focus, no clicks), each attribute
   // taken back on close only where this set it; an overlay it opens (the composer menu) is not.
   // Tab and Shift+Tab wrap at its ends, so focus never leaves it.
-  // The page behind is let go before onClose, which gives focus back to the tile behind it.
+  // The page behind is let go before onClose, which gives focus back to the tile behind it. onClose(true): the message box gets it next.
   const behind = useRef<Element[]>([])
   const letGo = () => {
     behind.current.forEach((c) => c.removeAttribute('inert'))
@@ -467,7 +467,8 @@ export function Viewer({viewing, bot, onClose, onSend, onLeft, onHolds}: {viewin
   const marked = (file: File) => {
     const taken = window.dispatchEvent(new CustomEvent<File[]>(ATTACH_FILES_EVENT, {detail: [file], cancelable: true}))
     if (!taken) return false
-    shut()
+    letGo()
+    close.current(true)
     toBox(document.querySelector<HTMLElement>('.convo > .composer-wrap .prompt'))
     return true
   }
