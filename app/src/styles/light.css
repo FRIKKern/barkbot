@@ -42,10 +42,6 @@
 :root[data-theme='light'] .bubble-text :is(th, td) { border-color: rgb(17 17 17 / 0.16); }
 :root[data-theme='light'] .bubble-text .task-box { border-color: rgb(17 17 17 / 0.4); }
 :root[data-theme='light'] .bubble-text .task-box[data-done] { background: rgb(17 17 17 / 0.16); }
-/* An Arabic item's number hung out over the message's side, and its task box lay on its words: transcript.css has why. */
-:root[data-theme='light'] .bubble-text ol { padding-left: 0; }
-:root[data-theme='light'] .bubble-text ol > li { margin-inline-start: 22px; }
-:root[data-theme='light'] .bubble-text .task-box { margin-inline: -22px 8px; }
 :root[data-theme='light'] .bubble-text pre { background: rgb(17 17 17 / 0.04); --tok-kw: rgb(102 51 170); --tok-str: rgb(30 110 45); --tok-num: rgb(145 70 0); --tok-com: rgb(17 17 17 / 0.66); }
 /* A code block has one wash, its box's, as in the dark (transcript.css). The two rules here for pre and code laid theirs over it as well:
    the ground went to 220, each line had a band of its own, and a number read 4.2:1 and a comment 4.4:1. On 236 both read 5.7:1. WCAG 1.4.3. */
