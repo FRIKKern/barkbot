@@ -16,7 +16,7 @@
 // --accept records a lower count on purpose, and says so. A recorded check that is no longer made fails too, by its
 // name and whatever the count: only a line with its reason in lib/grok-1.11.1.mjs lets it go, never --accept. And each
 // ✗ has its reason in lib/gate-kept.mjs, or the run fails.
-import { spawn } from 'node:child_process';
+import { startTestApp } from './lib/start-test-app.mjs';
 import { setTimeout as wait } from 'node:timers/promises';
 import { PINNED_VERSION } from './lib/pinned-version.mjs';
 import { createServer } from 'node:net';
@@ -81,7 +81,7 @@ if (!base) {
   base = `http://localhost:${APP_PORT}`;
   // Measure only the app this run started: a busy port could be anything.
   if (await fetch(base).then(() => true, () => false)) { console.error(`Gate A: port ${APP_PORT} is already in use. Pass another --port, or --url to measure that server on purpose.`); process.exit(1); }
-  const app = named(spawn('pnpm', ['-s', 'dev', '--port', String(APP_PORT), '--strictPort'], { cwd: path('app'), stdio: ['ignore', 'pipe', 'pipe'], env: { ...process.env, BARKBOT_VERSION: PINNED_VERSION } }), 'Gate A', 'no pnpm on PATH (install it, or pass --url to measure an app that is already running)');
+  const app = named(startTestApp(APP_PORT, { env: { ...process.env, BARKBOT_VERSION: PINNED_VERSION } }), 'Gate A', 'no node');
   kids.push(app);
   let log = '';
   app.stdout.on('data', (d) => (log += d)); app.stderr.on('data', (d) => (log += d));

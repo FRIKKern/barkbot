@@ -9,7 +9,7 @@
 // No browser: this stands in for the page. It fetches what a page fetches, so the server knows what the page has, hears what the
 // page is told, and says which code its document was drawn from, as the document's own script does (routes/__root.tsx).
 import assert from 'node:assert/strict';
-import { execFileSync, spawn } from 'node:child_process';
+import { execFileSync } from 'node:child_process';
 import { appendFileSync, cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { lookup } from 'node:dns/promises';
 import { createServer } from 'node:net';
@@ -18,6 +18,7 @@ import { join } from 'node:path';
 import { setTimeout as wait } from 'node:timers/promises';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
+import { startTestApp } from './lib/start-test-app.mjs';
 
 const APP = fileURLToPath(new URL('../app/', import.meta.url));
 const QUIET = 2000; // well over the moment the server waits for
@@ -38,7 +39,7 @@ async function rig(t, words = ['--host', '127.0.0.1'], at = '127.0.0.1', before)
   const port = await freePort(), base = `http://${at}:${port}`;
   const env = { ...process.env, BARKBOT_VITE_CACHE_DIR: join(dir, '.cache/vite') };
   for (const k of Object.keys(env)) if (k.startsWith('BARKPARK_') || k.startsWith('GIT_') || k === 'NODE_TEST_CONTEXT') delete env[k];
-  const kid = spawn(process.execPath, [join(APP, 'node_modules/vite/bin/vite.js'), 'dev', ...words, '--port', String(port), '--strictPort'], { cwd: join(dir, 'app'), env, stdio: ['ignore', 'pipe', 'pipe'] });
+  const kid = startTestApp(port, { cwd: join(dir, 'app'), env, args: words });
   let log = '';
   for (const s of [kid.stdout, kid.stderr]) s.on('data', (d) => { log += d; });
   const gone = new Promise((resolve) => kid.once('exit', resolve));
@@ -106,7 +107,7 @@ test('files switched under an open page: loaded again once, never swapped; a sty
   const port = await freePort(), base = `http://127.0.0.1:${port}`;
   const env = { ...process.env, BARKBOT_VITE_CACHE_DIR: join(dir, '.cache/vite') };
   for (const k of Object.keys(env)) if (k.startsWith('BARKPARK_') || k.startsWith('GIT_') || k === 'NODE_TEST_CONTEXT') delete env[k];
-  const kid = spawn(process.execPath, [join(APP, 'node_modules/vite/bin/vite.js'), 'dev', '--host', '127.0.0.1', '--port', String(port), '--strictPort'], { cwd: join(dir, 'app'), env, stdio: ['ignore', 'pipe', 'pipe'] });
+  const kid = startTestApp(port, { cwd: join(dir, 'app'), env, args: ['--host', '127.0.0.1'] });
   let log = '';
   for (const s of [kid.stdout, kid.stderr]) s.on('data', (d) => { log += d; });
   const gone = new Promise((resolve) => kid.once('exit', resolve));

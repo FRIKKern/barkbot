@@ -4,7 +4,7 @@
 // No browser: what a page would hold is read from the document the server sends. The drawn Settings page, focus
 // and the words are in scripts/lib/updates-check.mjs and whats-new.mjs (`npm run behaviour`).
 import assert from 'node:assert/strict';
-import { execFileSync, spawn } from 'node:child_process';
+import { execFileSync } from 'node:child_process';
 import { cpSync, existsSync, mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:net';
 import { tmpdir } from 'node:os';
@@ -13,6 +13,7 @@ import { setTimeout as wait } from 'node:timers/promises';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { runInNewContext } from 'node:vm';
+import { startTestApp } from './lib/start-test-app.mjs';
 import { checkForUpdate } from '../app/src/chat/version.ts';
 
 const APP = fileURLToPath(new URL('../app/', import.meta.url));
@@ -136,8 +137,7 @@ test('a dev server whose files are switched to another commit: /api/version, a n
   const base = `http://127.0.0.1:${port}`;
   const env = { ...process.env, BARKBOT_VITE_CACHE_DIR: join(dir, '.cache/vite') };
   for (const k of Object.keys(env)) if (k.startsWith('BARKPARK_') || k === 'BARKBOT_VERSION' || k.startsWith('GIT_') || k === 'NODE_TEST_CONTEXT') delete env[k];
-  const vite = join(APP, 'node_modules/vite/bin/vite.js');
-  const kid = spawn(process.execPath, [vite, 'dev', '--host', '127.0.0.1', '--port', String(port), '--strictPort'], { cwd: join(dir, 'app'), env, stdio: ['ignore', 'pipe', 'pipe'] });
+  const kid = startTestApp(port, { cwd: join(dir, 'app'), env, args: ['--host', '127.0.0.1'] });
   let log = '';
   for (const s of [kid.stdout, kid.stderr]) s.on('data', (d) => { log += d; });
   const gone = new Promise((resolve) => kid.once('exit', resolve));

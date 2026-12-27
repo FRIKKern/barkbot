@@ -39,6 +39,7 @@ import { turnTraces } from './lib/turn-traces.mjs';
 import { hostedNote, isHosted, sharedKeys, workingLineLimit } from './lib/gate-b-hosted.mjs';
 import { gateArgs } from './lib/gate-args.mjs';
 import { named } from './lib/spawn-named.mjs';
+import { startTestApp } from './lib/start-test-app.mjs';
 import { pageFocus } from './lib/page-focus.mjs';
 import { CHROME, chromeArgs } from './lib/chrome-launch.mjs';
 import { oracleTurn, replayScript, stateScript, filler, awayAtReply } from '../app/src/chat/turn.ts';
@@ -93,7 +94,7 @@ let base = opt('url')?.replace(/\/$/, '') ?? null;
 if (!base) {
   base = `http://localhost:${APP_PORT}`;
   if (await fetch(base).then(() => true, () => false)) { console.error(`Gate B: port ${APP_PORT} is already in use. Pass another --port, or --url.`); process.exit(1); }
-  const app = named(spawn('pnpm', ['-s', 'dev', '--port', String(APP_PORT), '--strictPort'], { cwd: path('app'), stdio: ['ignore', 'pipe', 'pipe'] }), 'Gate B', 'no pnpm on PATH (install it, or pass --url to measure an app that is already running)');
+  const app = named(startTestApp(APP_PORT), 'Gate B', 'no node');
   kids.push(app);
   let log = '';
   app.stdout.on('data', (d) => (log += d)); app.stderr.on('data', (d) => (log += d));
