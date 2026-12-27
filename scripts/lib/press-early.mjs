@@ -1,0 +1,149 @@
+// The server's bot buttons, before React hears a click. Hold scripts across the first navigation too:
+// Bea must already be open in the page the server sends. Only the stand-in Barkpark is used.
+import { hands } from './keep-words.mjs';
+
+export async function pressEarly(rule) {
+  const { check, precondition, ev, open, base, until, wait, page, leave, click, tileOf, stub, rec, host, ada, bea } = rule;
+  const { write, clear } = hands(rule);
+  const sent = stub.sent.length, start = `${base}/?bot=${ada}`;
+  const state = () => ev(() => {
+    const tile = document.querySelector('.rail-tile[aria-current="page"]');
+    return {
+      header: document.querySelector('.bot-pill [role=heading]')?.textContent, url: location.pathname + location.search,
+      current: tile?.getAttribute('aria-label').split(', ')[0],
+      box: document.querySelector('.convo > .composer-wrap .prompt')?.innerText,
+      live: !!tile && Object.keys(tile).some((k) => k.startsWith('__reactProps$')),
+      mark: window.__railPage, hit: window.__railHit, stopped: window.__railSubmit?.defaultPrevented,
+    };
+  });
+  const on = (s, name, id) => s.header === name && s.current === name && s.url === `/?bot=${id}`;
+  const mark = (name) => ev((n) => {
+    window.__railPage = n;
+    document.addEventListener('click', (e) => { window.__railHit = e.target.closest('.rail-tile')?.getAttribute('aria-label').split(', ')[0]; }, true);
+    document.addEventListener('submit', (e) => { window.__railSubmit = e; }, true);
+  }, name);
+  const press = async (name) => {
+    const at = await tileOf(name);
+    precondition(`${name}'s tile is there`, at, await state());
+    await click(...at);
+  };
+  const history = async () => {
+    const { currentIndex: i, entries } = await page.send('Page.getNavigationHistory');
+    return { id: entries[i].id, previous: entries[i - 1]?.id, index: i };
+  };
+  // Chrome drops the oldest entry at 50. In either case the one immediately before Bea must be this very Ada.
+  const one = (a, b) => b.previous === a.id && b.index === Math.min(a.index + 1, 49);
+  const ready = () => until(async () => (await state()).live, 30000, 'React to own the current tile');
+
+  // As in type-early, the listener stays on this connection. Let other rules handle their own pauses.
+  let armed = false, holding = false, scripts = [], pending;
+  const resume = (requestId) => page.send('Fetch.continueRequest', { requestId }).catch(() => {}); // a later press may have cancelled it
+  const release = () => { holding = false; return Promise.all(scripts.splice(0).map(resume)); };
+  page.on('Fetch.requestPaused', ({ requestId, resourceType }) => {
+    if (!armed) return;
+    if (resourceType === 'Document') pending = requestId;
+    else if (holding) scripts.push(requestId);
+    else resume(requestId);
+  });
+  const early = async (work, race = false) => {
+    await ev(() => { window.__railPage = 'before reload'; });
+    const patterns = [{ urlPattern: '*', resourceType: 'Script' }];
+    if (race) patterns.push({ urlPattern: `*bot=${bea}`, resourceType: 'Document' });
+    await page.send('Fetch.enable', { patterns });
+    armed = holding = true;
+    pending = undefined;
+    try {
+      await leave(() => page.send('Page.reload', {}));
+      await until(async () => { const s = await state(); return scripts.length && !s.mark && s.box !== undefined; }, 15000, "Ada's new page with scripts held");
+      const s = await state();
+      precondition('Ada is open with an empty box before React', on(s, 'Ada', ada) && !s.live && s.box === '', s);
+      await mark('Ada');
+      await work();
+    } finally {
+      await release();
+      if (pending) await resume(pending);
+      try { await page.send('Fetch.disable'); } finally { armed = false; }
+    }
+    await ready();
+  };
+
+  await open(start);
+  let before, bare;
+  await early(async () => {
+    before = await history();
+    await press('Bea');
+    await until(async () => {
+      const s = await state();
+      // On the old rail the click landed but there was no submission. Report Ada instead of timing out.
+      return (!s.mark && s.box !== undefined) || (s.hit === 'Bea' && s.stopped === undefined);
+    }, 15000, "Bea's server page after the early press on Ada's page");
+    bare = await history();
+    const s = await state();
+    check('one early press opens Bea before React, one entry on, without sending', !s.mark && !s.live && on(s, 'Bea', bea) && one(before, bare) && stub.sent.length === sent, { s, before, bare });
+    if (!s.mark) await mark('Bea');
+  });
+  const after = await state(), now = await history();
+  check('Bea stays open in that document with one entry and no send', after.mark === 'Bea' && on(after, 'Bea', bea) && one(before, now) && stub.sent.length === sent, { after, before, now });
+  if (after.mark !== 'Bea') return; // already red, and Back would leave the test page
+  await leave(() => ev(() => window.history.back()));
+  await until(async () => on(await state(), 'Ada', ada), 15000, 'Back to Ada');
+  await ready();
+  check('Back goes straight to Ada', (await history()).id === before.id, await state());
+
+  await early(async () => {
+    await press('Ada');
+    const same = await state();
+    check('pressing the open bot submits nothing and keeps this page', same.hit === 'Ada' && same.mark === 'Ada' && !same.live && same.stopped === undefined && on(same, 'Ada', ada), same);
+    await write('for Ada');
+    const typed = await state();
+    precondition('words stand in the box before React', !typed.live && typed.box === 'for Ada', typed);
+    await press('Bea');
+    const kept = await state();
+    check('a press with words in the box stays in this document with those words', kept.hit === 'Bea' && kept.mark === 'Ada' && kept.stopped && !kept.live && on(kept, 'Ada', ada) && kept.box === typed.box, kept);
+  });
+  const kept = await state();
+  check('Ada still has the words once live', kept.mark === 'Ada' && kept.box === 'for Ada' && stub.sent.length === sent, kept);
+  await clear();
+  before = await history();
+  await press('Bea');
+  await until(async () => on(await state(), 'Bea', bea), 10000, 'the live pick of Bea');
+  const picked = await state(), next = await history();
+  check('a live press opens Bea in this document, one entry on, without sending', picked.live && picked.mark === 'Ada' && one(before, next) && stub.sent.length === sent, { picked, before, next });
+
+  // Bea's document stays on the wire while the next press lands: first before React, then after it.
+  const bots = stub.prefs.get('barkbot.bots'), cy = crypto.randomUUID();
+  stub.prefs.set(`barkbot.bot.${cy}`, rec('Cy', host, null));
+  stub.prefs.set('barkbot.bots', { ids: [...bots.ids, cy] });
+  try {
+    await open(start);
+    await early(async () => {
+      await press('Bea');
+      await until(() => !!pending, 10000, "Bea's document on its way");
+      const s = await state();
+      precondition('Ada still stands, before React, as Cy is pressed', s.mark === 'Ada' && !s.live, s);
+      await press('Cy');
+      await until(async () => { const c = await state(); return !c.mark && c.box !== undefined; }, 15000, "Cy's server page").catch(() => {});
+    }, true);
+    await wait(500);
+    const last = await state();
+    check('a second early press wins while Bea is loading, and neither sends', last.live && !last.mark && on(last, 'Cy', cy) && stub.sent.length === sent, last);
+
+    await open(start);
+    await early(async () => {
+      await press('Bea');
+      await until(() => !!pending, 10000, "Bea's document on its way again");
+      await release();
+      await ready();
+      await press('Cy');
+      await until(async () => on(await state(), 'Cy', cy), 10000, 'the live pick of Cy').catch(() => {});
+      const s = await state();
+      precondition('React picks Cy on the page that stood, with Bea still on the wire', s.mark === 'Ada' && on(s, 'Cy', cy), s);
+    }, true);
+    await wait(1500);
+    const late = await state();
+    check('a live press wins over the early one: Bea does not land on top of Cy', late.live && on(late, 'Cy', cy) && stub.sent.length === sent, late);
+  } finally {
+    stub.prefs.set('barkbot.bots', bots);
+    stub.prefs.delete(`barkbot.bot.${cy}`);
+  }
+}
