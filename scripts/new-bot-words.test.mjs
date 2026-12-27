@@ -51,7 +51,9 @@ async function browser(t) {
     resolve(name, c, next) {
       if (c.parentURL?.startsWith(DIALOG)) {
         if (FOR_DIALOG[name]) return next(js(FOR_DIALOG[name]), c);
-        if (name.startsWith('.')) return next(`${name}.ts${/new-bot-draft/.test(name) ? new URL(c.parentURL).search : ''}`, c);
+        // The page's one half-made bot, the very module `draft` below reads: passed on, lib/home-page.mjs would give it an address of its own.
+        if (/\/new-bot-draft$/.test(name)) return {url: `${DRAFT}${new URL(c.parentURL).search}`, shortCircuit: true};
+        if (name.startsWith('.')) return next(`${name}.ts`, c);
       }
       if (c.parentURL?.startsWith(DRAFT) && name === './sent-notes') return {url: NOTES, shortCircuit: true}; // as `putIn` writes to the same storage
       return next(name, c);
