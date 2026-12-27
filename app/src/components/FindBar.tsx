@@ -1,5 +1,5 @@
 // Command+F (Ctrl+F off a Mac): a find bar over the open conversation. Typing marks every match in
-// the bubbles and answered cards (case-insensitive), the current one ringed and scrolled into view,
+// the bubbles, file names and answered cards (case-insensitive), the current one ringed and scrolled into view,
 // with '3 of 7' beside the field. Enter and Shift+Enter (or the bar's Down and Up) step, wrapping;
 // so do Command+G and Shift+Command+G (Ctrl off a Mac) while the bar is open, wherever the focus is.
 // Escape or the Close button closes it, clears the marks and puts the focus on the message with the
@@ -22,11 +22,10 @@ import {goTo, standOn} from './oneMessage'
 import {takeEscape} from './takeEscape'
 import {FIND_EVENT} from './toFind'
 
-// Where a match may be: a bubble's text and an answered card, never a button's label or the
-// screen reader's speaker name or a copy status.
-const AREAS = '.transcript .bubble-text, .transcript .qcard'
+// Each file's name stands alone, apart from its size, its actions and the message's words.
+const AREAS = '.transcript .bubble-text, .transcript .qcard, .transcript .file-card .file-label'
 const SKIP = 'button, .sr-only, .code-status'
-const AREA = '.bubble-text, .qcard'
+const AREA = '.bubble-text, .qcard, .file-label'
 
 // A change find could see: inside a bubble's text or a card, or one that adds or takes away one.
 // The working line's words and its seconds counter change every step and every second: not one.
@@ -46,6 +45,7 @@ function findRanges(query: string): Range[] {
   if (!q) return []
   const out: Range[] = []
   for (const area of document.querySelectorAll(AREAS)) {
+    const file = area instanceof HTMLElement && area.classList.contains('file-label')
     const parts: {node: Text; from: number; to: number}[] = []
     let text = ''
     let block: Element | null | undefined
@@ -61,7 +61,8 @@ function findRanges(query: string): Range[] {
       block = b
       const low = n.data.toLowerCase()
       parts.push({node: n, from: text.length, to: text.length + low.length})
-      text += low
+      // FileName puts a nonbreaking space before "(2)". One space in the query, one in the Range.
+      text += file && n.parentElement === area ? low.replace('\u00a0', ' ') : low
     }
     let i = 0
     for (let at = text.indexOf(q); at >= 0; at = text.indexOf(q, at + q.length)) {
@@ -103,6 +104,41 @@ function bringOutOfBoxes(transcript: HTMLElement, match: HTMLElement | Range, no
     const down = scrolls(overflowY) ? stepTo(r.top, r.bottom, top, top + e.clientHeight) : 0
     if (across) e.scrollLeft += across
     if (down) e.scrollTop += down
+  }
+}
+
+// Wrapping cuts the original Range. A file hit can span the stem, extension and number:
+// measure from the first marked letter to the last, even if the first piece alone fits.
+function fileRange(line: HTMLElement) {
+  const marks = line.querySelectorAll('.find-current')
+  const r = document.createRange()
+  r.setStartBefore(marks[0])
+  r.setEndAfter(marks[marks.length - 1])
+  return r
+}
+
+// Only the current name, only while cut. Its width can change with the window or panel.
+function revealName(line: HTMLElement, hit: Range) {
+  const stem = line.querySelector<HTMLElement>('.file-base')!
+  const clear = () => {
+    line.scrollLeft = 0
+    line.removeAttribute('data-find')
+  }
+  const reveal = () => {
+    if (!line.isConnected) return
+    // On widening, try the normal layout again. A split stem may still have its old fitted width.
+    if (line.hasAttribute('data-find') && line.scrollWidth <= line.clientWidth) clear()
+    if (!line.hasAttribute('data-find') && stem.scrollWidth <= stem.clientWidth && line.scrollWidth <= line.clientWidth) return
+    line.setAttribute('data-find', '')
+    const r = hit.getBoundingClientRect(), box = line.getBoundingClientRect()
+    line.scrollLeft += stepTo(r.left, r.right, box.left, box.right)
+  }
+  reveal()
+  const watch = typeof ResizeObserver === 'undefined' ? undefined : new ResizeObserver(reveal)
+  watch?.observe(line)
+  return () => {
+    watch?.disconnect()
+    clear()
   }
 }
 
@@ -187,6 +223,7 @@ export function FindBar() {
   const cancelJump = useRef<(() => boolean) | undefined>(undefined)
   // The text (or the mark) of the current match: closing puts the focus on its message.
   const match = useRef<Node | null>(null)
+  const file = useRef<HTMLElement | null>(null)
   // Where the focus was when Command+F opened the bar: it goes back there on close when nothing matches.
   const before = useRef<HTMLElement | null>(null)
   const mac = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.platform)
@@ -310,17 +347,25 @@ export function FindBar() {
     // them was searched just now, and is watched from here on.
     watcher.current?.takeRecords()
     follow.current()
-    const cur = hl ? found[i] : document.querySelector<HTMLElement>('.transcript .find-current')
+    let cur = hl ? found[i] : document.querySelector<HTMLElement>('.transcript .find-current')
     match.current = cur instanceof Range ? cur.startContainer : (cur ?? null)
+    const line = match.current?.parentElement?.closest('.file-label')
+    const previous = file.current
+    file.current = line instanceof HTMLElement ? line : null
+    let clearName: (() => void) | undefined
+    if (file.current && cur) {
+      if (!(cur instanceof Range)) cur = fileRange(file.current)
+      clearName = revealName(file.current, cur)
+    }
     const which = `${query}\n${i}`
-    if (cur && shown.current === which) return
+    if (cur && shown.current === which && previous === file.current) return clearName
     const waited = cancelJump.current?.() // the match before this one was still to be looked for once more
     cancelJump.current = undefined
     shown.current = cur ? which : ''
     const transcript = document.querySelector<HTMLElement>('.transcript')
-    if (!cur || !transcript) return
+    if (!cur || !transcript) return clearName
     standOn(match.current)
-    bringOutOfBoxes(transcript, cur, match.current)
+    if (!file.current) bringOutOfBoxes(transcript, cur, match.current)
     const away = !inSight(transcript, cur)
     if (away) cancelJump.current = centerInTranscript(transcript, cur)
     const stopped = matchShown(away)
@@ -328,6 +373,7 @@ export function FindBar() {
     // In the middle of Jump to latest the page can be behind the browser: the match is looked for once more when all stands still.
     // So is one asked for before that look came: the page may be behind still.
     if (!away && (stopped || waited)) cancelJump.current = centerInTranscript(transcript, cur, false, () => matchShown(true))
+    return clearName
   }, [open, query, at, turn])
 
   // Watch the transcript while the bar is open, and the box it sits in: a pick puts a new transcript

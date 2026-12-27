@@ -108,6 +108,10 @@
 .file-name bdi { display: flex; min-width: 0; letter-spacing: 0.14px; }   /* the name keeps the line's tracking whatever its number's fit */
 .file-base { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .file-ext { flex: none; white-space: nowrap; }   /* the name's tracking; ".txt" alone carries a fit of its own (Cards.tsx KIND_FIT) */
+/* Find reveals the whole name inside the same line. Only this box scrolls, even over the join before the number. */
+.file-label[data-find] { display: block; overflow-x: auto; scrollbar-width: none; }
+.file-label[data-find]::-webkit-scrollbar { display: none; }
+.file-label[data-find] bdi, .file-label[data-find] .file-base { display: inline; max-width: none !important; overflow: visible; text-overflow: clip; }
 .file-size { margin: 0; font-size: 13px; line-height: 18px; letter-spacing: 0.195px; color: var(--ink-66); }
 .file-actions { flex: none; width: 36px; height: 40px; }
 /* That slot is empty: what a message can do stands beside the card. Under 720, where nothing is captured, the name has its room as
