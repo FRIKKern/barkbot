@@ -6,6 +6,7 @@ import {picksKey} from '../chat/askPicks'
 import type {Answers, Ask, Bubble, Working} from '../chat/useConversation'
 import {filler} from '../chat/turn'
 import {dayWord} from '../chat/when'
+import {codeText, inlineSpans} from '../chat/inline-spans'
 import {AnsweredCard, AskDiff, FileCard, PictureTiles, QuestionCard, scenePictureName} from './Cards'
 import {numberSame} from './fileNumbers'
 import {blocks, type List} from './blocks'
@@ -128,14 +129,16 @@ const plain = (part: string, br: boolean, key: number) => (
   <Fragment key={key}>{br ? part.split(BR).flatMap((s, k) => (k ? [<br key={k} />, s] : [s])) : part}</Fragment>
 )
 export function Inline({text, inLink = false, br = false}: {text: string; inLink?: boolean; br?: boolean}) {
+  // Ordinary single-tick commands need neither a run index nor space folding.
+  const parts = text.includes('``') ? inlineSpans(text, MARK) : text.split(MARK)
   return (
     <>
-      {text.split(MARK).map((part, j): ReactNode => {
+      {parts.map((part, j): ReactNode => {
         if (/^\\[!-\/:-@\[-`{-~]$/.test(part)) return <Fragment key={j}>{part.slice(1)}</Fragment>
         const auto = /^<(https?:\/\/[^\s<>]+)>$/i.exec(part)
         if (auto && !inLink) return link(auto[1], auto[1], j)
         if (j % 2 && part.startsWith('**')) return <strong key={j}><Inline text={part.slice(2, -2)} inLink={inLink} br={br} /></strong>
-        if (part.startsWith('`') && part.endsWith('`') && part.length > 2) return <code key={j} dir="ltr">{part.slice(1, -1)}</code>
+        if (j % 2 && part.startsWith('`')) return <code key={j} dir="ltr">{/``|[ \r\n]/.test(part) ? codeText(part) : part.slice(1, -1)}</code>
         if (j % 2 && /^~~.+~~$/.test(part)) return <del key={j}><Inline text={part.slice(2, -2)} inLink={inLink} br={br} /></del>
         if (j % 2 && /^([*_]).+\1$/.test(part)) return <em key={j}><Inline text={part.slice(1, -1)} inLink={inLink} br={br} /></em>
         if (inLink) return plain(part, br, j)

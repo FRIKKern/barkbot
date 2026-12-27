@@ -8,6 +8,7 @@
 import type {Bubble} from './useConversation'
 import {blocks, MARK, MD_LINK} from '../components/Transcript'
 import {ownParts} from '../components/ownParts'
+import {codeText, inlineSpans} from './inline-spans'
 
 type Answered = NonNullable<Bubble['answered']>
 const chose = (a: Answered) => (a.decision ? `${a.decision === 'allow' ? 'Allowed' : 'Denied'}: ${a.question}` : `${a.letter}. ${a.label}`)
@@ -61,14 +62,13 @@ const lines = (s: string, br = false) => (br ? s.split(BR) : [s]).map((x) => esc
 const web = (url: string) => /^https?:\/\//i.test(url)
 const a = (href: string, words: string) => `<a href="${esc(href)}">${esc(words)}</a>`
 function inline(text: string, inLink = false, br = false): string {
-  return text
-    .split(MARK)
+  return inlineSpans(text, MARK)
     .map((part, j) => {
       if (/^\\[!-\/:-@\[-`{-~]$/.test(part)) return esc(part.slice(1))
       const auto = /^<(https?:\/\/[^\s<>]+)>$/i.exec(part)
       if (auto && !inLink) return a(auto[1], auto[1])
       if (j % 2 && part.startsWith('**')) return `<strong>${inline(part.slice(2, -2), inLink, br)}</strong>`
-      if (part.startsWith('`') && part.endsWith('`') && part.length > 2) return `<code>${esc(part.slice(1, -1))}</code>`
+      if (j % 2 && part.startsWith('`')) return `<code>${esc(codeText(part))}</code>`
       if (j % 2 && /^~~.+~~$/.test(part)) return `<del>${inline(part.slice(2, -2), inLink, br)}</del>`
       if (j % 2 && /^([*_]).+\1$/.test(part)) return `<em>${inline(part.slice(1, -1), inLink, br)}</em>`
       if (inLink) return lines(part, br)

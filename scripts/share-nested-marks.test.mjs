@@ -48,6 +48,29 @@ test('operators, padded or unfinished marks and long runs in prose keep their st
   }
 });
 
+test('only whole matching runs make a code chip, with literal content and paired padding', () => {
+  for (const [text, body] of [
+    ['` ``` `', '```'], ['`` ` ``', '`'], ['`npm test`', 'npm test'], ['` a`', ' a'], ['`b `', 'b '],
+    ['`   `', '   '], ['`  a  `', ' a '], ['` a\r\nb `', 'a b'], ['``a`b\nc``', 'a`b c'],
+    ['`` **hi** [x](https://example.com) <b>"& ` ``', '**hi** [x](https://example.com) &lt;b&gt;&quot;&amp; `'],
+  ]) assert.equal(reply(text), `<p><code>${body}</code></p>`, text);
+  assert.equal(reply('```npm test``` runs.'), '<p><code>npm test</code> runs.</p>');
+  assert.equal(reply('`a`,``b`` [go](https://example.com)'), '<p><code>a</code>,<code>b</code> <a href="https://example.com">go</a></p>');
+  assert.equal(reply('**`*.ts`** [`` ` ``](https://example.com)'), '<p><strong><code>*.ts</code></strong> <a href="https://example.com"><code>`</code></a></p>');
+  assert.equal(reply('**`` `*.ts` ``**'), '<p><strong><code>`*.ts`</code></strong></p>');
+  assert.equal(reply('| head |\n| --- |\n| ``a|<br>``<br>end |'), '<table><thead><tr><th>head</th></tr></thead><tbody><tr><td><code>a|&lt;br&gt;</code><br>end</td></tr></tbody></table>');
+  assert.equal(reply('```sh\necho ``x``\n```'), '<pre><code>echo ``x``</code></pre>');
+});
+
+test('a failed run has no shorter opener, and neither does an escaped one', () => {
+  for (const text of ['``x`', '`x``', '``x```', 'run ' + '`'.repeat(50000) + 'x`']) assert.equal(reply(text), `<p>${text}</p>`);
+  assert.equal(reply('\\`x`'), '<p>`x`</p>');
+  assert.equal(reply('\\``x`'), '<p>``x`</p>');
+  assert.equal(reply('``bad `ok`'), '<p>``bad <code>ok</code></p>');
+  const ticks = '`'.repeat(50000);
+  assert.equal(reply('run ' + ticks + ' x ' + ticks), '<p>run <code>x</code></p>');
+});
+
 test('a bold run keeps the marks inside it: code and a link', () => {
   assert.equal(reply('**Run `npm test` first**'), '<p><strong>Run <code>npm test</code> first</strong></p>');
   assert.equal(reply('**see [the docs](https://example.com/docs)**'), '<p><strong>see <a href="https://example.com/docs">the docs</a></strong></p>');

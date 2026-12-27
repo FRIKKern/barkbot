@@ -49,4 +49,17 @@ export async function replyNestedMarks({ check, precondition, ev, open, base, un
       && marks.em === 'not' && marks.triple === 'Important' && marks.chip === '*.ts' && marks.links.join() === 'https://example.com/docs'
       && marks.math === math && marks.padded === '** padded **' && marks.escaped === '"<b>&"' && !marks.tag
       && paste.includes('<strong>Do <em>not</em> delete</strong> the <strong>prod</strong>') && paste.includes('<em>&quot;&lt;b&gt;&amp;&quot;</em>'), { marks, paste });
+  const examples = ['` ``` `', '`` ` ``', '```npm test``` runs.', '`` **x** <br>& https://example.com ` ``', '` a\nb `', '``x`'];
+  const chips = await landedReplies(ctx, examples.join('\n\n'), 'Run ``example', ['`` ` ``', 'code', '`']);
+  const inline = await ev(() => {
+    const box = document.querySelector('.bubble[data-role="assistant"] .bubble-text');
+    return { forbidden: !!box.querySelector('pre, a, strong, br, code:not([dir=ltr])'),
+      lines: [...box.querySelectorAll('p')].map((p) => [[...p.querySelectorAll('code')].map((c) => c.textContent), p.textContent]) };
+  });
+  const expected = ['```', '`', 'npm test', '**x** <br>& https://example.com `', 'a b'];
+  check('each entire run makes one left-to-right chip with literal ticks and no links, a final unmatched run stays text',
+    !inline.forbidden && inline.lines.length === 6 && expected.every((s, i) => inline.lines[i][0].length === 1
+      && inline.lines[i][0][0] === s && inline.lines[i][1] === s + (i === 2 ? ' runs.' : ''))
+      && inline.lines[5][0].length === 0 && inline.lines[5][1] === '``x`'
+      && chips === '<p><code>```</code></p><p><code>`</code></p><p><code>npm test</code> runs.</p><p><code>**x** &lt;br&gt;&amp; https://example.com `</code></p><p><code>a b</code></p><p>``x`</p>', { inline, chips });
 }
