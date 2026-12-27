@@ -48,4 +48,13 @@ test("a finger's press on the bot's picture, and what it opened closed again, le
     return !!hover().box;
   };
   assert.deepEqual([back(false), shows({ focus: true }, 'key'), back(true), shows({ focus: true }, 'key')], [false, true, false, true]);
+  // The window left and come back to tells the same control of its focus again: still no box. Once the focus has been elsewhere, one comes.
+  reset();
+  const hover = () => render(() => useHover({ focus: true })), comes = () => { hover().on.onFocus({ currentTarget: control }); return !!hover().box; };
+  const leaves = (to) => { document.activeElement = to; hover().on.onBlur({ currentTarget: control }); };
+  focusQuietly({ focus: comes });
+  leaves(control);
+  const again = comes();
+  leaves(null);
+  assert.deepEqual([again, comes()], [false, true]);
 });

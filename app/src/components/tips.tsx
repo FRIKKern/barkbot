@@ -70,7 +70,8 @@ if (typeof document !== 'undefined') {
 export const byHand = () => moved
 
 // The focus given back to a control whose page was made anew (Shell.tsx): the person did not come to it now, so it brings
-// no box. A bot's card would else lie over the conversation just opened. The next key that moves the focus brings one as ever.
+// no box. A bot's card would else lie over the conversation just opened. The next key that moves the focus brings one as ever,
+// but the window left and come back to does not: the browser then tells the same control of its focus once more.
 let quiet = false
 export function focusQuietly(el: HTMLElement, options?: FocusOptions) {
   quiet = true
@@ -86,6 +87,7 @@ export function focusQuietly(el: HTMLElement, options?: FocusOptions) {
 export function useHover({focus = false, after = TIP_AFTER, touch = true}: {focus?: boolean; after?: number; touch?: boolean} = {}) {
   const [box, setBox] = useState<Box | null>(null)
   const keyed = useRef(false) // the keyboard's focus is on the control, whatever brought its box up
+  const hushed = useRef(false) // its focus came quietly and has not left it since
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined)
   const of = useRef<Element | null>(null) // the control a box shows or waits for
   // One function for the control's whole life, so `showing` and `waiting` can tell whose box it is.
@@ -170,13 +172,16 @@ export function useHover({focus = false, after = TIP_AFTER, touch = true}: {focu
     ...(focus && {
       onFocus: (e: {currentTarget: Element}) => {
         keyed.current = (touch || !finger) && e.currentTarget.matches(':focus-visible')
-        if (!keyed.current || quiet) return
+        if (quiet) hushed.current = true
+        if (!keyed.current || hushed.current) return
         // A bot's card waits for the list, which scrolls to the bot right after this event, so it comes once and in place.
         // A tooltip comes with the focus itself, unless its control is out of sight: then it is looked at again once the
         // browser has scrolled to it, or has not.
         show(e.currentTarget, after && inSight(e.currentTarget) ? 0 : 1)
       },
-      onBlur: () => {
+      onBlur: (e: {currentTarget: Element}) => {
+        // A window that is left keeps its active element; a focus that moves on does not.
+        if (document.activeElement !== e.currentTarget) hushed.current = false
         keyed.current = false
         hide()
       },
