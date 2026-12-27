@@ -11,6 +11,7 @@ import {type Lost, Composer, placeholderFor, type Box, type ComposerDraft, type 
 import {computerOnline, createBot, loadChat, renameBot, startChat, type Chat} from '../chat/api'
 import {refusalReason} from '../chat/composer-refusal'
 import {CreateRetry} from '../chat/create-unsure'
+import {answered, heading, hearMade, madeHere, madeLine, madeSeen, pressed, wentOn, withMade} from '../chat/new-bot-made'
 import {saveLook} from '../chat/looks'
 import {holds as lineHolds, lineWords} from '../chat/describe-again'
 import {shownLine, useDescribe} from '../chat/useDescribe'
@@ -111,6 +112,9 @@ type PageData = Exclude<Awaited<ReturnType<typeof loadPage>>, {loadFailure: unkn
 
 function LoadedPage({data}: {data: PageData}) {
   const {settings, voice, voiceReadFailed, asked, readAt, ...chat} = data
+  // A bot made while its person was at another one is in the rail at once, and stays there through a line that drops (chat/new-bot-made.ts).
+  const made = useSyncExternalStore(hearMade, madeHere, () => null)
+  chat.bots = useMemo(() => (made ? withMade(data.bots, made, readAt) : data.bots), [data, made])
   // The switches as flipped on this page; each flip is saved for the account (a reload reads it back).
   // Flips of one switch are saved in order (chat/in-order.ts), so the last flip is the one kept.
   // A switch whose save fails says so under it in Settings and in one line where a Voice pick's does, with Try again
@@ -546,7 +550,7 @@ function Home({opened, openBox, onReturn, chat, described, previews, previewTime
   // A pick that goes (at once, or once its held message went) is `going`; the open bot picked again
   // before that page loads goes back to it, so the last click wins and the rail and the page agree
   // (task-4a719948e5ff5b80). After a give-up the words are already kept: that pick stays. Create's
-  // own navigation needs none: its dialog is modal and stays open until the new bot's page is up.
+  // own navigation needs none: it goes only for a person who is there still (`create`).
   // But Create can be pressed while a first message is still opening: it leaves at once, as a
   // give-up does (task-37b324b9e0b5b768).
   const going = useRef(false)
@@ -652,21 +656,26 @@ function Home({opened, openBox, onReturn, chat, described, previews, previewTime
   // A record write with no answer comes back as `retry`: the dialog keeps that id (CreateRetry).
   // Words that came with it (`first`) lie unsent in the new bot's box, for its person to send. They are kept in this browser
   // before the page goes there, so a reload on the way finds them in that box.
+  // Closed meanwhile, and its person gone on to another bot: they stay there, and are told (chat/new-bot-made.ts).
+  useLayoutEffect(() => heading(chat.botId, target), [target])
+  const madeNote = useSyncExternalStore(hearMade, () => madeLine(chat.botId), () => null)
   const create = async ({first, ...b}: {name: string; shape: string; colour: string; retry?: string; first?: string}) => {
-    const made = await createBot({data: b})
+    const press = pressed(chat.bots[0].id)
+    const made = await createBot({data: b}).finally(() => answered(press))
     if ('retry' in made) throw new CreateRetry(made.retry)
     const {id} = made
-    if (parked.current.size) {
+    const stays = wentOn(press, chat.bots[0].id, {id, name: b.name, shape: b.shape, colour: b.colour})
+    if (!stays && parked.current.size) {
       keepParked()
       pendingPick.current = null
       unhold()
     }
     if (first?.trim()) {
-      const words = {id: outbox.newId(), draft: first, focus: true}
+      const words = {id: outbox.newId(), draft: first, focus: !stays}
       void draftKept.hold(id, asDraft(words), LINES)
       onKeep(id, words)
     }
-    await navigate({to: '/', search: {bot: id}})
+    if (!stays) await navigate({to: '/', search: {bot: id}})
   }
   // `started`: the conversation this page's own first message opened. Then the record's (the loader
   // reads it again after a cached page shows), and only when it names none, this bot's unsaved one.
@@ -861,6 +870,7 @@ function Home({opened, openBox, onReturn, chat, described, previews, previewTime
     if (!chat.host) return NO_COMPUTER
     const {pictures, files} = held
     if (prefs.notify) askToNotify()
+    madeSeen()
     setFailedLine(null)
     maybeGot.current = false
     const outgoing: Outgoing[] = [...pictures.map((p) => ({data: p.data, name: p.name, ...(p.ref && {id: p.ref})})), ...files.filter((f) => f.data).map((f) => ({data: f.data!, name: f.name, file: true}))]
@@ -1253,7 +1263,7 @@ function Home({opened, openBox, onReturn, chat, described, previews, previewTime
         leaving ? (
           <div className="transcript" />
         ) : chat.host ? (
-          <Transcript bot={name} startedAt={startedAt} bubbles={drawn} working={convo.working} awaited={convo.awaited} error={(convo.error === MAYBE_NOT_GOT ? `${name} was busy and may not have got ${onItsWay ? 'an earlier message' : 'this one'}. Look in the conversation first.` : refusal && without.current.has(refusal) ? outbox.unasked(refusal) : refusal) ?? (stillOut ? STILL_OUT : null) ?? renameNote ?? lineNote ?? voiceNote ?? prefsNote ?? unsavedNote ?? elsewhereNote ?? chat.notice ?? offline ?? voiceAway ?? updateNote} advisory={convo.advisory} picture={convo.picture} ask={convo.ask} onAnswer={convo.answer} onChoose={convo.choose} onRetry={convo.ready && convo.retry && !onItsWay ? sendAgain : undefined} onDismiss={convo.dismiss} onListen={convo.error ? convo.listen : undefined} listening={convo.trying} relistened={convo.relistened} of={{botId: chat.botId, hostId: chat.host.id}} place={sessionId ?? undefined} />
+          <Transcript bot={name} startedAt={startedAt} bubbles={drawn} working={convo.working} awaited={convo.awaited} error={(convo.error === MAYBE_NOT_GOT ? `${name} was busy and may not have got ${onItsWay ? 'an earlier message' : 'this one'}. Look in the conversation first.` : refusal && without.current.has(refusal) ? outbox.unasked(refusal) : refusal) ?? (stillOut ? STILL_OUT : null) ?? renameNote ?? lineNote ?? voiceNote ?? prefsNote ?? unsavedNote ?? elsewhereNote ?? chat.notice ?? offline ?? voiceAway ?? updateNote} advisory={convo.advisory ?? madeNote} picture={convo.picture} ask={convo.ask} onAnswer={convo.answer} onChoose={convo.choose} onRetry={convo.ready && convo.retry && !onItsWay ? sendAgain : undefined} onDismiss={convo.dismiss} onListen={convo.error ? convo.listen : undefined} listening={convo.trying} relistened={convo.relistened} of={{botId: chat.botId, hostId: chat.host.id}} place={sessionId ?? undefined} />
         ) : (
           <div className="transcript">
             <p className="chat-note">
