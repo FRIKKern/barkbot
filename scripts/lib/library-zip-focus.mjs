@@ -4,7 +4,7 @@
 // the first one's Library. Before, the panel that asked had gone with its page, and nobody was told.
 import { createHash } from 'node:crypto';
 
-export async function libraryZipFocus({ check, precondition, ev, open, base, until, key, stub, session }) {
+export async function libraryZipFocus({ check, precondition, ev, open, base, until, wait, key, stub, session }) {
   const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==', 'base64');
   const id = (s) => createHash('sha256').update(`library zip focus ${s}`).digest('hex');
   const names = ['first.png', 'second.png'];
@@ -168,7 +168,7 @@ export async function libraryZipFocus({ check, precondition, ev, open, base, unt
   const pick = async (name, has) => {
     await ev((n) => [...document.querySelectorAll('.rail-main .rail-tile, .rail-list .rail-tile')].find((t) => t.getAttribute('aria-label').split(', ')[0] === n)?.click(), name);
     await until(() => ev((n, has) => document.querySelector('.convo-head [role=heading]')?.textContent.trim() === n && !!document.querySelector('.transcript')?.textContent.includes(has), name, has), 10000, `${name}'s conversation`).catch(() => {});
-    await wait(300);
+    await wait(100);
   };
   const page = async () => ({ ...(await look()), bot: await ev(() => document.querySelector('.convo-head [role=heading]')?.textContent.trim() ?? null) });
   try {
@@ -197,13 +197,16 @@ export async function libraryZipFocus({ check, precondition, ev, open, base, unt
     check('back on the first bot while it works: the line says how far it is, Download all is busy, and a press fetches nothing twice',
       back.bot === first.bot && back.progress === 'Getting 1 of 2' && back.busy && back.blocked && back.status === '' && again.reads === 2, { back, again });
     await pick('Mira', SAYS);
+    // Her Library is open, where a line under the wrong bot would be seen.
+    await ev(() => [...document.querySelectorAll('aside.details [role=tab]')].find((t) => t.textContent.trim() === 'Library')?.click());
+    await wait(60);
     const before = await page();
     await ev(() => window.__libraryHeld.splice(0).forEach((release) => release(503)));
     const lost = 'No files downloaded. “second.png”, “first.png” could not be fetched right now. Try Download all again.';
     await until(async () => (await look()).status, 5000, 'how it ended').catch(() => {});
     const ended = await page();
     check('it ends with nothing downloaded while Mira is open: a screen reader hears so there, in a status that was there and empty, and her panel has no line of it',
-      before.bot === 'Mira' && before.status === '' && before.accessibleRegion && ended.bot === 'Mira' && ended.status === lost && ended.regions === 1 && ended.note === null && ended.progress === null && ended.saved === 0, { before, ended });
+      before.bot === 'Mira' && before.tab === 'Library' && ended.tab === 'Library' && before.status === '' && before.accessibleRegion && ended.bot === 'Mira' && ended.status === lost && ended.regions === 1 && ended.note === null && ended.progress === null && ended.saved === 0, { before, ended });
     await pick(first.bot, names[0]);
     await library();
     const told = await page();

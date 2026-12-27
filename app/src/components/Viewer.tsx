@@ -321,7 +321,7 @@ export function Viewer({viewing, bot, onClose, onSend, onLeft, onHolds}: {viewin
   // failure is said once through the viewer's own polite status (inside the dialog: aria-modal hides
   // everything outside it). An answer for a picture no longer shown says nothing.
   const fail = (of: string, address: string) => {
-    noteStage()
+    if (!refocus.current) noteStage() // after Try again the focus has a place of its own to go to (below)
     setFailed((f) => failedAfter(f, of, srcNow.current))
     void probe(address).then((w) => {
       if (srcNow.current !== of) return

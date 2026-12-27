@@ -100,7 +100,8 @@ export function Details({scene, name, between, onRename, onClose, covered, onGea
   const told = useSyncExternalStore(hearDownloads, lastTold, lastTold)
   const [toldBefore] = useState(() => lastTold().event)
   useEffect(() => dropRead(active), [])
-  const noteShows = library && scene.panelOpen && !covered && note !== undefined
+  // Not while another bot loads: this panel then shows that bot's line for a moment only, and nobody has read it.
+  const noteShows = library && !between && scene.panelOpen && !covered && note !== undefined
   useEffect(() => {
     if (noteShows) noteRead(active)
   }, [noteShows, active])
