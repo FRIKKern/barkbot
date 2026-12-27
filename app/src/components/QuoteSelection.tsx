@@ -1,8 +1,9 @@
 // Words selected inside one reply bubble show a small Quote button just above them. A press, or
 // ⌘⇧. while the selection stands, sends them to Prompt (Composer.tsx takes QUOTE_EVENT) as '> '
 // lines and an empty line after them, so one point of a long reply can be answered. A selection
-// that is gone, empty, outside a reply or across two bubbles shows no button. The live page only:
-// Transcript.tsx never draws it in a gate scene.
+// that is gone, empty, outside a reply or across two bubbles shows no button. Neither does one that has been
+// scrolled away: the button would lie over the message box, or over the name and Share. It is back when the
+// words are. The live page only: Transcript.tsx never draws it in a gate scene.
 import {useEffect, useState, type RefObject} from 'react'
 
 export const QUOTE_EVENT = 'barkbot:quote'
@@ -33,7 +34,13 @@ export function QuoteSelection({within}: {within: RefObject<HTMLElement | null>}
     }
     const read = () => {
       const h = held()
-      setShown(h && {words: h.words, x: h.rect.left + h.rect.width / 2, y: Math.max(h.rect.top, box!.getBoundingClientRect().top + ROOM)})
+      if (!h) return setShown(null)
+      const view = box!.getBoundingClientRect()
+      // All of the words under the conversation's foot, or over its top. Words behind the head's fade can still be read. A button with the focus stays: taken away,
+      // it would drop the focus to the page.
+      const away = h.rect.top >= view.bottom || h.rect.bottom <= view.top
+      if (away && !document.activeElement?.matches('.quote-selection')) return setShown(null)
+      setShown({words: h.words, x: h.rect.left + h.rect.width / 2, y: Math.max(h.rect.top, view.top + ROOM)})
     }
     const quoteKey = (e: KeyboardEvent) => {
       if (!e.metaKey || !e.shiftKey || e.ctrlKey || e.altKey || e.isComposing || e.code !== 'Period') return

@@ -30,6 +30,8 @@ export function TextFile({name, size, href, from, onClose}: {name: string; size:
   const [copied, setCopied] = useState(false)
   /** 0: no find; each Command+F counts up, so a second one takes the field again. */
   const [find, setFind] = useState(0)
+  const finding = useRef(false)
+  finding.current = find > 0
   const shown = useRef(false)
   shown.current = !!read && 'text' in read
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined)
@@ -90,7 +92,11 @@ export function TextFile({name, size, href, from, onClose}: {name: string; size:
       }
       if (e.key !== 'Escape') return
       e.preventDefault()
-      shut()
+      if (!finding.current) return shut()
+      // Find goes first, wherever the focus is; from its own buttons (or from nowhere) the focus goes to the text, as from its field.
+      const el = root.current, on = document.activeElement
+      if (!on || !el?.contains(on) || on.closest('.reader-find')) el?.querySelector<HTMLElement>('.reader-text')?.focus()
+      setFind(0)
     }
     window.addEventListener('keydown', key)
     return () => {
@@ -186,7 +192,12 @@ function Lines({name, lines, find, onFindClose}: {name: string; lines: string[];
   useEffect(() => {
     if (find) field.current?.select()
   }, [find])
-  const step = (by: number) => setCur((n) => (hits.length ? (Math.min(n, hits.length - 1) + by + hits.length) % hits.length : 0))
+  // Each press counts up: the only match, asked for again, is the same one, and is gone back to all the same.
+  const [presses, setPresses] = useState(0)
+  const step = (by: number) => {
+    setCur((n) => (hits.length ? (Math.min(n, hits.length - 1) + by + hits.length) % hits.length : 0))
+    setPresses((n) => n + 1)
+  }
   const shut = () => {
     onFindClose()
     box.current?.focus()
@@ -207,8 +218,9 @@ function Lines({name, lines, find, onFindClose}: {name: string; lines: string[];
       want.current = true
       el.scrollTop = Math.max(0, hit.line * LINE - el.clientHeight / 2)
       look()
-    } else bring()
-  }, [q, i, hit?.line, hit?.col])
+    }
+    bring() // drawn already, it is brought in now; if not, once it is drawn (below)
+  }, [q, i, hit?.line, hit?.col, presses])
   useLayoutEffect(() => {
     if (want.current) bring()
   })

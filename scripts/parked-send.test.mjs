@@ -127,6 +127,52 @@ test('the pick\'s 6 s are over: the waiting one\'s words go back to their bot, t
   assert.deepEqual(h.returned.map(([words]) => words), ['two']);
 });
 
+/** The router, as far as the page hears it: `rests` is a load that has ended and is drawn, with this bot's page still up. */
+const router = () => {
+  const heard = new Set(), it = {subscribe: (what, f) => { if (what === 'onRendered') heard.add(f); return () => heard.delete(f); }};
+  return {given: {useRouter: () => it}, rests: () => { assert.ok(heard.size, 'the page listens'); for (const f of heard) f({type: 'onRendered'}); }};
+};
+const shows = (h) => h.page().part('Shell').picked;
+
+test('Back while a picked bot is loading: the page shows its own bot again, its box is open, and a new pick goes', async (t) => {
+  const r = router(), h = await home(t, {given: r.given});
+  await h.see({ready: true});
+  await h.pick('bea');
+  assert.deepEqual([shows(h), h.shut(), h.picked], ['bea', true, ['bea']], 'on its way to Bea');
+  r.rests();
+  await h.see();
+  assert.deepEqual([shows(h), h.shut()], ['ada', false]);
+  await h.pick('ada');
+  assert.deepEqual(h.picked, ['bea'], 'nothing is on its way to be taken back');
+  await h.pick('bea');
+  assert.deepEqual([shows(h), h.picked], ['bea', ['bea', 'bea']]);
+});
+
+test('a pick that waits for a first message is still held when the page comes to rest', async (t) => {
+  const r = router(), h = await home(t, {session: null, given: r.given});
+  await h.enter('one');
+  await h.pick('bea');
+  r.rests();
+  await h.see();
+  assert.deepEqual([shows(h), h.picked], ['bea', []]);
+  await h.see({ready: true});
+  h.sends[0].ok(null);
+  await h.see();
+  assert.deepEqual(h.picked, ['bea'], 'and goes when the message has gone');
+});
+
+test('Back after a held message was given up on: the page is made anew, once, as it can send no more', async (t) => {
+  let anew = 0;
+  const r = router(), h = await home(t, {session: null, given: r.given, onAnew: () => anew++});
+  await h.enter('one');
+  await h.pick('bea');
+  await h.pass(6000);
+  assert.deepEqual([h.picked, h.returned.map(([words]) => words), anew], [['bea'], ['one'], 0]);
+  r.rests();
+  await h.see();
+  assert.equal(anew, 1);
+});
+
 test('leaving the page asks first while a message waits, and no more once it has gone or its words are back', async (t) => {
   const h = await home(t);
   assert.ok(!h.asks());

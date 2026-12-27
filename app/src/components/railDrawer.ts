@@ -47,3 +47,29 @@ export function takePick(id: string): boolean {
   picked = null
   return was !== null && was === id
 }
+
+// The keyboard in the list, at any width: the page is made anew for each bot, and the tile the focus stood on goes with the
+// old one. Enter on a bot dropped the focus on the page's body, and Up and Down walked the list no longer. So the page that
+// goes says which bot's tile the keyboard was on, and the page that takes its place gives that bot's tile the focus, if
+// nothing else there has it. Read as the old page goes, not at the pick: who went on to the next tile, or out of the list,
+// while the bot loaded stays where they went. A mouse's press shows no focus (:focus-visible), and gets none back.
+let stood: string | null = null
+const MAIN = '' // the Main Bot's tile stands alone, over the list, and names no bot
+
+/** The page goes. `at`: what has the focus. The page that comes is drawn in the same go, so the note is for that one alone. */
+export function leaveTile(at: Element | null): void {
+  const tile = at?.closest('.rail-tile:not(.rail-me)')
+  stood = tile?.matches(':focus-visible') ? (tile.closest<HTMLElement>('[data-bot]')?.dataset.bot ?? MAIN) : null
+  queueMicrotask(() => {
+    stood = null
+  })
+}
+
+/** The page that came: the tile to give the focus, once. The open bot's, if that bot has none any more (a hidden one that was left). */
+export function backToTile(rail: Element | null | undefined): HTMLElement | null {
+  const id = stood
+  stood = null
+  if (id === null || !rail) return null
+  const own = id === MAIN ? rail.querySelector<HTMLElement>('.rail-main .rail-tile') : [...rail.querySelectorAll<HTMLElement>('[data-bot]')].find((d) => d.dataset.bot === id)?.querySelector<HTMLElement>('.rail-tile')
+  return own ?? rail.querySelector<HTMLElement>('.rail-tile[tabindex="0"]:not(.rail-me)')
+}

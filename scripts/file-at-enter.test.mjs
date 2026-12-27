@@ -59,6 +59,8 @@ async function box(t, {start, answer = async () => null, given = {}, ...more} = 
     undo: async () => { v.all.find((y) => y.type === 'button' && y.props.children === 'Undo').props.onClick(); await me.draw(); },
     /** The bot is left with nothing drawn in between. */
     leave: async () => (await import('react')).reset(),
+    /** A bot is opened on the same page: the box is a new one, and what the browser had kept is asked for (`looked`: and has come). */
+    opens: async (more = {}) => { editor.innerText = more.start?.draft ?? ''; look({historyKey: 'ada', start: undefined, looked: false, disabled: false, ...more}); prompt().ref.current = editor; await me.draw(); },
     get names() { const a = v.all.find((y) => y.type?.part === 'Attachments')?.props; return a ? [...a.pictures, ...a.files].map((x) => x.name) : []; },
     get waits() { return v.all.find((y) => y.type?.part === 'Attachments')?.props; },
     /** How many the drop outline counts as in the message. */
@@ -878,4 +880,49 @@ test('two, Enter, one is read and then taken out, and the other can not be read:
   await me.type('see this'); await me.pick(file('a.txt')); await me.pick(file('b.txt')); await me.enter(); await me.draw();
   await next(me, 'a.txt'); remove(me, 'a.txt'); await me.draw(); await next(me, 'b.txt', 'no'); me.is([], 'see this', [], 'b.txt could not be read');
   await me.enter(); await me.draw(); me.is([['see this', []]]);
+});
+
+// A file being read as another bot is picked is in no draft. It is read again in its bot's next box, and is never gone without a word.
+const beingRead = (me) => (me.waits?.arriving ?? []).map((x) => x.name);
+const kept = (me) => { const d = me.left.at(-1); return d ? {id: d.id, draft: d.draft, pictures: d.pictures, files: d.files} : undefined; };
+test('a file and a picture still being read as another bot is picked: they are read again as the bot is opened, and go once with the words', async (t) => {
+  const me = await box(t);
+  await me.type('see this'); await me.pick(file('a.txt')); await me.pick(file('a.png', 'image/png')); await me.leave();
+  assert.deepEqual([kept(me).draft, kept(me).pictures, kept(me).files], ['see this', [], []], 'the draft has the words alone');
+  await me.lands(); await me.lands(); assert.equal(me.reads.length, 0, 'both reads of the box that went have ended');
+  await me.opens({start: kept(me)});
+  assert.deepEqual([beingRead(me), me.reads.length], [[], 0], 'not before the draft is here');
+  await me.draw({looked: true});
+  assert.deepEqual([beingRead(me).sort(), me.names], [['a.png', 'a.txt'], []], 'both are shown as being read');
+  await me.lands(); await me.lands(); await me.draw(); me.is([], 'see this', ['a.png', 'a.txt']);
+  await me.enter(); await me.draw(); me.is([['see this', ['a.png', 'a.txt']]]);
+  await me.leave(); await me.opens({looked: true}); assert.deepEqual([beingRead(me), me.names, me.reads.length], [[], [], 0], 'and they come once');
+});
+test('three in one pick, the first read and the second taken out as another bot is picked: only the third is read again, and none stands twice', async (t) => {
+  const me = await box(t);
+  await me.type('see this'); await me.pick(file('a.txt'), file('b.txt'), file('c.txt')); await me.lands(); await me.draw();
+  me.waits.onRemoveArriving(beingRead(me).indexOf('b.txt')); await me.soon(); await me.draw(); await me.leave();
+  assert.deepEqual(kept(me).files.map((x) => x.name), ['a.txt']);
+  me.reads.length = 0;
+  await me.opens({start: kept(me), looked: true}); assert.deepEqual([beingRead(me), me.names], [['c.txt'], ['a.txt']]);
+  await me.lands(); await me.draw(); me.is([], 'see this', ['a.txt', 'c.txt']);
+});
+test('it comes to no other bot, nor to the picture viewer or a box that takes none, and waits for its own', async (t) => {
+  const me = await box(t);
+  await me.pick(file('a.txt')); await me.leave(); me.reads.length = 0;
+  for (const other of [{historyKey: 'bo'}, {wordsOnly: true}, {disabled: true}]) {
+    await me.opens({looked: true, wordsOnly: false, ...other}); assert.deepEqual([beingRead(me), me.reads.length], [[], 0], JSON.stringify(other));
+    await me.leave();
+  }
+  await me.opens({looked: true, wordsOnly: false, disabled: true}); await me.draw({disabled: false});
+  assert.deepEqual(beingRead(me), ['a.txt'], 'once the box takes files again');
+  await me.lands('no'); await me.draw(); me.is([], '', [], 'a.txt could not be read');
+});
+test('left again before it has been read: it is still not gone; sent or refused before that, it does not come back', async (t) => {
+  const me = await box(t);
+  await me.pick(file('a.txt')); await me.leave(); await me.opens({looked: true}); await me.leave(); me.reads.length = 0;
+  await me.opens({looked: true}); assert.deepEqual(beingRead(me), ['a.txt']); await me.lands(); await me.draw(); assert.deepEqual(me.names, ['a.txt']);
+  await me.enter(); await me.draw(); assert.deepEqual(me.sent.map((m) => m.names), [['a.txt']]);
+  await me.pick(file('b.txt')); await me.lands('no'); await me.draw(); await me.leave(); me.reads.length = 0;
+  await me.opens({looked: true}); assert.deepEqual([beingRead(me), me.names, me.reads.length], [[], [], 0]);
 });

@@ -9,7 +9,7 @@ import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {registerHooks, stripTypeScriptTypes} from 'node:module';
 import {test} from 'node:test';
-import {flat, withRow} from '../app/src/chat/stored-row.ts';
+import {flat, foundAgain, withRow} from '../app/src/chat/stored-row.ts';
 
 const AT = '2026-12-21T10:00:00Z';
 const ROW_AT = '2026-12-21T10:00:05Z';
@@ -45,6 +45,35 @@ test('a card is never claimed, and a person\'s row never runs over one', () => {
   assert.deepEqual(keys(after), ['seq-5@5', 'u1', 'decided-ap-1', 'u2'], 'and it stands above what was sent here and has no row yet');
   const cardOnly = withRow([allowed('ap-1')], row(6, 'assistant', ''));
   assert.deepEqual(keys(cardOnly), ['decided-ap-1', 'seq-6@6'], 'a card has no pictures to be claimed by either');
+});
+
+// ── The page is made anew and reads every row again (a bot left and come back to): where a bubble of the page before is now. ──
+const anew = (...rows) => rows.reduce((all, r) => withRow(all, r), []);
+const again = (was, key, now) => { const f = foundAgain(was, key, now); return f && [f.at.key, f.over]; };
+
+test('a conversation read anew: what was heard or sent here has no number and another key, and is found by its words', () => {
+  const was = [user('seq-1', 'Tidy the folder', {seq: 1}), said('seq-2', 'Done.', {seq: 2}), user('local-1', 'And the desk?', {turn: 1}), said('local-2', 'I will look.', {turn: 1}), said('local-3', 'The desk\n\nis tidy.', {turn: 1})];
+  const now = anew(row(1, 'user', 'Tidy the folder'), row(2, 'assistant', 'Done.'), row(3, 'user', 'And the desk?'), row(4, 'assistant', 'I will look.\n\nThe desk\n\nis tidy.\n\nAnd the lamp.'));
+  assert.deepEqual(again(was, 'seq-2', now), ['seq-2', []]);
+  assert.deepEqual(again(was, 'local-1', now), ['seq-3', []]);
+  assert.deepEqual(again(was, 'local-2', now), ['seq-4', []]);
+  assert.deepEqual(again(was, 'local-3', now), ['seq-4', ['I will look.']], 'the second message of its turn stands under the first in their one row');
+  assert.equal(again(was, 'local-3', now.slice(0, 3)), null, 'its row has not come yet');
+  assert.equal(again(was, 'local-9', now), null);
+  assert.equal(again(was, undefined, now), null);
+});
+
+test('read anew, the same words said more than once: each is found where it stood, and never among those that had a number already', () => {
+  const was = [user('seq-1', 'yes', {seq: 1}), said('seq-2', 'Done.', {seq: 2}), user('local-1', 'yes', {turn: 1}), said('local-2', 'Done.', {turn: 1}), user('local-3', 'yes', {turn: 2}), said('local-4', 'Done.', {turn: 2}), said('local-5', 'Really.', {turn: 2})];
+  const now = anew(row(1, 'user', 'yes'), row(2, 'assistant', 'Done.'), row(3, 'user', 'yes'), row(4, 'assistant', 'Done.'), row(5, 'user', 'yes'), row(6, 'assistant', 'Done.\n\nReally.'), row(7, 'user', 'yes'), row(8, 'assistant', 'Done.'));
+  assert.deepEqual(['local-1', 'local-2', 'local-3', 'local-4', 'local-5'].map((key) => again(was, key, now)), [['seq-3', []], ['seq-4', []], ['seq-5', []], ['seq-6', []], ['seq-6', ['Done.']]]);
+});
+
+test('read anew: a picture alone is found by the picture, a card by its key, and a message that has its number by that', () => {
+  const card = allowed('ap-1');
+  const was = [user('local-1', '', {images: ['one']}), user('local-2', '', {images: ['two']}), said('local-3', 'I will look.', {turn: 1, seq: 4}), card, said('local-4', 'Done.', {turn: 1, seq: 4})];
+  const now = [...anew(row(1, 'user', '', {images: ['one']}), row(2, 'user', '', {images: ['two']})), {...card, seq: 3}, {...row(4, 'assistant', 'I will look.\n\nDone.'), key: 'seq-4'}];
+  assert.deepEqual(['local-1', 'local-2', 'decided-ap-1', 'local-3', 'local-4'].map((key) => again(was, key, now)), [['seq-1', []], ['seq-2', []], ['decided-ap-1', []], ['seq-4', []], ['seq-4', ['I will look.']]]);
 });
 
 // ── The stream dropped in the turn, so only its first messages were heard live. ──

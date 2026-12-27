@@ -4,6 +4,9 @@
 // first row, as bot-switcher.mjs expects. A tile press on `second`, then ⌘K highlights `first` and
 // Enter opens it; one more ⌘K highlights `second`. Keys are sent as macOS sends them: ⌘ held, a key
 // down with no text.
+// Then the two ways it opened another bot than was meant: after the browser's Back, and over a mouse that lies still.
+// Last, the wheel turned over the list with the mouse still: the row that comes in under it is lit, and Up then keeps its own,
+// also while a trackpad rolls on.
 export async function switcherPrevious({ check, precondition, ev, open, base, until, wait, page, mainName, first, second }) {
   const state = () => ev(() => {
     const box = document.querySelector('[role=dialog][aria-label="Go to bot"]');
@@ -72,4 +75,94 @@ export async function switcherPrevious({ check, precondition, ev, open, base, un
   const again = await boxOpen();
   check(`one more ⌘K, now on ${first.name}, highlights ${second.name}`, again.lit === second.name && again.inBox, again);
   await shut();
+
+  // By the browser's Back, not by a pick in the page: the bot open before `second` is now `first`. Before, it was `second` itself.
+  await ev(() => history.back());
+  const by = await onBot(second);
+  precondition(`Back opens ${second.name}`, by.bot === second.id && by.header === second.name && !by.box, by);
+  const came = await boxOpen();
+  check(`after Back to ${second.name}, ⌘K highlights ${first.name}, the bot that was open`, came.lit === first.name && came.inBox, came);
+
+  // A mouse that lies still where the box comes up takes no row: Enter would open the bot that came to lie under it. The page
+  // says itself that the row is under the mouse (:hover), or the check would pass with no mouse there at all.
+  const row = () => ev((n) => {
+    const o = [...document.querySelectorAll('.switcher [role=option]')].find((x) => x.textContent.trim() === n), r = o?.getBoundingClientRect();
+    return r ? { x: Math.round(r.left + r.width / 2), y: Math.round(r.top + r.height / 2), under: o.matches(':hover') } : null;
+  }, mainName);
+  const mouse = (x, y) => page.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x, y });
+  const spot = await row();
+  await shut();
+  try {
+    await mouse(spot.x + 40, spot.y);
+    await mouse(spot.x, spot.y);
+    await wait(100);
+    await boxOpen();
+    await until(async () => (await row())?.under, 3000, `${mainName}'s row under the mouse`).catch(() => {});
+    const still = { ...(await state()), row: await row() };
+    precondition(`the box is open with ${mainName}'s row under the mouse`, still.inBox && still.row?.under === true, still);
+    check(`⌘K over a mouse that lies still on ${mainName}'s row highlights ${first.name}`, still.lit === first.name, still);
+    await mouse(spot.x + 3, spot.y);
+    await until(async () => (await state()).lit === mainName, 3000, `${mainName} to light up`).catch(() => {});
+    const moved = await state();
+    check(`control: the mouse moved by hand on ${mainName}'s row highlights it`, moved.lit === mainName, moved);
+
+    // The list made two rows tall, so three bots scroll, and the mouse left on the middle row. From here on it lies still.
+    const rolled = () => ev(() => {
+      const l = document.querySelector('.switcher-list'), under = [...(l?.querySelectorAll('[role=option]') ?? [])].find((o) => o.matches(':hover'));
+      return { lit: l?.querySelector('[aria-selected=true]')?.textContent.trim() ?? null, under: under?.textContent.trim() ?? null, top: l?.scrollTop ?? null, room: l ? l.scrollHeight - l.clientHeight : 0 };
+    });
+    const middle = await ev((n) => {
+      const l = document.querySelector('.switcher-list'), o = [...l.querySelectorAll('[role=option]')].find((x) => x.textContent.trim() === n), r = o.getBoundingClientRect();
+      l.style.maxHeight = `${2 * r.height + 8}px`;
+      return { x: Math.round(r.left + r.width / 2), y: Math.round(r.top + r.height / 2) };
+    }, first.name);
+    await mouse(middle.x, middle.y);
+    await until(async () => (await rolled()).lit === first.name, 3000, `${first.name} to light up`).catch(() => {});
+    const rest = await rolled();
+    precondition(`the list is at its top with room to scroll, the mouse on ${first.name}'s row`, rest.top === 0 && rest.room > 8 && rest.under === first.name && rest.lit === first.name, rest);
+    await page.send('Input.dispatchMouseEvent', { type: 'mouseWheel', ...middle, deltaX: 0, deltaY: 300 });
+    await until(async () => { const r = await rolled(); return r.top > 0 && r.under === second.name; }, 3000, `${second.name}'s row under the mouse`).catch(() => {});
+    await wait(200);
+    const turned = await rolled();
+    precondition(`the wheel brought ${second.name}'s row in under the mouse`, turned.top > 0 && turned.under === second.name, turned);
+    check(`the wheel turned over the list, the mouse still, highlights ${second.name}, the row that came in under it`, turned.lit === second.name, turned);
+    await press('ArrowUp', 'ArrowUp', 38);
+    await press('ArrowUp', 'ArrowUp', 38);
+    await until(async () => (await rolled()).under === first.name, 3000, `${first.name}'s row under the mouse again`).catch(() => {});
+    await wait(200);
+    const upped = await rolled();
+    precondition(`Up twice scrolled the list back, ${first.name}'s row under the mouse`, upped.top < turned.top && upped.under === first.name, upped);
+    check(`Up twice then highlights ${mainName} and keeps it, whatever row the mouse lies on`, upped.lit === mainName, upped);
+
+    // A trackpad rolls on after the fingers left it: here each key is followed at once by one more turn, 20 ms after the last by
+    // its own stamp. (Sent by the page, so it scrolls nothing itself.) The key still ends it, or Enter would open the row under the mouse.
+    await page.send('Input.dispatchMouseEvent', { type: 'mouseWheel', ...middle, deltaX: 0, deltaY: 300 });
+    await until(async () => (await rolled()).lit === second.name, 3000, `${second.name} to light up again`).catch(() => {});
+    await wait(200);
+    const more = await rolled();
+    precondition(`the wheel turned once more, after a rest, lights ${second.name} again`, more.top > 0 && more.under === second.name && more.lit === second.name, more);
+    await ev(() => {
+      const list = document.querySelector('.switcher-list');
+      let at = performance.now();
+      window.rolledOn = 0;
+      window.rollOn = () => {
+        const turn = new WheelEvent('wheel', { bubbles: true, deltaY: 1 });
+        Object.defineProperty(turn, 'timeStamp', { value: (at += 20) });
+        list.dispatchEvent(turn);
+        window.rolledOn += 1;
+      };
+      window.rollOn();
+      window.addEventListener('keydown', window.rollOn);
+    });
+    await press('ArrowUp', 'ArrowUp', 38);
+    await press('ArrowUp', 'ArrowUp', 38);
+    await until(async () => (await rolled()).under === first.name, 3000, `${first.name}'s row under the mouse once more`).catch(() => {});
+    await wait(200);
+    const kept = { ...(await rolled()), turns: await ev(() => (window.removeEventListener('keydown', window.rollOn), window.rolledOn)) };
+    precondition(`Up twice scrolled the list back while the wheel rolled on, ${first.name}'s row under the mouse`, kept.turns === 3 && kept.top < more.top && kept.under === first.name, kept);
+    check(`Up twice while the wheel rolls on highlights ${mainName} and keeps it`, kept.lit === mainName, kept);
+    await shut();
+  } finally {
+    await mouse(1, 1);
+  }
 }

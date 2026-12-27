@@ -2,6 +2,8 @@
 // with `second`'s tile focused, Option+Up gives the Main Bot, `second`, `first`; the focus stays on
 // `second`'s tile, ⌘2 then opens `second`, and a reload keeps the order. Control: Up without Option
 // only moves the focus and keeps the order. Before, the rail showed the bots in record order only.
+// A move made in another window (a frame of the same address writes the order; the browser tells this page) is drawn here at
+// once, with no reload and the focus where it was, and a move here goes on from it. Before, this page kept its old order.
 // Read on the live page with three bots: the Main Bot (`mainName`) first, then `first` and `second`
 // ({name, id}). The kept order (localStorage barkbot.railOrder) is cleared before and after.
 const TILES = '.rail-main .rail-tile, .rail-list .rail-tile';
@@ -57,6 +59,27 @@ export async function railOrder({ check, precondition, ev, open, reload, base, u
     await until(async () => (await look()).names.length === 3, 15000, 'three bot tiles after the reload').catch(() => {});
     const kept = await look();
     check(`after a reload the rail still reads ${moved}`, kept.names.join() === moved, kept);
+
+    // Another window moves them back. The page counts what the browser tells it, and is marked, so a reload would show.
+    await focusOn(second.name);
+    await ev(([k, ids]) => {
+      window.__orderHeard = 0;
+      window.addEventListener('storage', (e) => { if (e.key === k) window.__orderHeard++; });
+      const other = document.createElement('iframe');
+      other.hidden = true;
+      document.body.append(other);
+      other.contentWindow.localStorage.setItem(k, JSON.stringify(ids));
+      window.__orderOther = other;
+    }, [KEY, [first.id, second.id]]);
+    await until(async () => (await ev(() => window.__orderHeard)) > 0, 3000, 'the storage event').catch(() => {});
+    await wait(200);
+    const heard = await ev((k) => { window.__orderOther?.remove(); return { times: window.__orderHeard ?? null, kept: localStorage.getItem(k) }; }, KEY);
+    precondition('the browser told this page once that another window wrote the order, and no reload came', heard.times === 1 && heard.kept === JSON.stringify([first.id, second.id]), heard);
+    const told = await look();
+    check(`moved in another window, the bots read ${was} here too, at once, and the focus stays on ${second.name}'s tile`, told.names.join() === was && told.focus === second.name, told);
+    await chord(ALT, 1, UP);
+    const after = { ...(await look()), kept: await ev((k) => localStorage.getItem(k), KEY) };
+    check(`Option+Up here then goes on from the other window's order: ${moved}, and that is kept`, after.names.join() === moved && after.focus === second.name && after.kept === JSON.stringify([second.id, first.id]), after);
   } finally {
     await ev((k) => localStorage.removeItem(k), KEY).catch(() => {});
   }

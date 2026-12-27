@@ -30,7 +30,7 @@ test("a finger's press on the bot's picture, and what it opened closed again, le
   const { code } = await transformWithOxc(source('tips.tsx'), 'tips.tsx', { jsx: { runtime: 'automatic' } });
   const react = asData(`${REACT}\n// tips`), rest = asData('export const flushSync = (f) => f(), createPortal = (x) => x, FacePicture = () => null, agoWord = () => "", outOfPanel = () => false, jsx = (type, props) => ({type, props}), jsxs = jsx, Fragment = "fragment"');
   Object.assign(globalThis, { window: new EventTarget(), document: Object.assign(new EventTarget(), { hasFocus: () => true }), MutationObserver: class { observe() {} disconnect() {} }, requestAnimationFrame: () => 1, cancelAnimationFrame() {} });
-  const { useHover } = await import(asData(code.replace(/^(import [^\n]* from )["']([^"']+)["']/gm, (_, what, from) => `${what}"${from === 'react' ? react : rest}"`))), { render, reset } = await import(react);
+  const { useHover, focusQuietly } = await import(asData(code.replace(/^(import [^\n]* from )["']([^"']+)["']/gm, (_, what, from) => `${what}"${from === 'react' ? react : rest}"`))), { render, reset } = await import(react);
   t.after(() => { reset(); for (const k of ['window', 'document', 'MutationObserver', 'requestAnimationFrame', 'cancelAnimationFrame']) delete globalThis[k]; });
   const used = (what) => document.dispatchEvent(what === 'key' ? new Event('keydown') : Object.assign(new Event('pointerdown'), { pointerType: what, clientX: 1, clientY: 1 }));
   // The browser calls the focus visible, as it may for one that a script gives back.
@@ -39,4 +39,22 @@ test("a finger's press on the bot's picture, and what it opened closed again, le
   const given = /const avatar = useHover\((\{[^)]*\})\)/.exec(source('Details.tsx'))[1], picture = Object.fromEntries([...given.matchAll(/(\w+): (true|false)/g)].map(([, k, v]) => [k, v === 'true']));
   assert.deepEqual([['touch'], ['key', 'touch'], ['mouse'], ['key'], ['touch', 'key'], ['touch', 'mouse']].map((did) => shows(picture, ...did)), [false, false, true, true, true, true]);
   assert.equal(shows({ focus: true }, 'touch'), true, 'every other tip is as it was');
+  // The focus given back to a control whose page was made anew brings no box; the next one that comes does, also when that focus threw.
+  const back = (throws) => {
+    reset();
+    const hover = () => render(() => useHover({ focus: true }));
+    const given = hover().on;
+    try { focusQuietly({ focus: () => { given.onFocus({ currentTarget: control }); if (throws) throw new Error('gone'); } }); } catch {}
+    return !!hover().box;
+  };
+  assert.deepEqual([back(false), shows({ focus: true }, 'key'), back(true), shows({ focus: true }, 'key')], [false, true, false, true]);
+  // The window left and come back to tells the same control of its focus again: still no box. Once the focus has been elsewhere, one comes.
+  reset();
+  const hover = () => render(() => useHover({ focus: true })), comes = () => { hover().on.onFocus({ currentTarget: control }); return !!hover().box; };
+  const leaves = (to) => { document.activeElement = to; hover().on.onBlur({ currentTarget: control }); };
+  focusQuietly({ focus: comes });
+  leaves(control);
+  const again = comes();
+  leaves(null);
+  assert.deepEqual([again, comes()], [false, true]);
 });

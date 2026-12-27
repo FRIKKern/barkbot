@@ -15,7 +15,7 @@ import {linesRoom} from './linesRoom'
 import {MessageActions, MessageMenu} from './MessageActions'
 import {QuoteSelection} from './QuoteSelection'
 import {followEnd, goesUp} from '../chat/scroll-end'
-import {keep, keptAt, keyOf, rowOf, topOf, type Kept} from '../chat/scroll-kept'
+import {backIn, keep, keptAt, keyOf, rowOf, topIn, topOf, type Kept} from '../chat/scroll-kept'
 import {firstUnseen, heardLive, markSeen, markSeenAt, seenAt, seenSeq} from '../chat/seen'
 import {once, remember, statusLine, type Memory} from '../chat/status-line'
 import {cancelCentering, onMatch, onReveal, showRow} from './reveal'
@@ -451,6 +451,7 @@ export function Transcript({bot, startedAt, bubbles, working, awaited, error, ad
   // `place`: the conversation (scroll-kept.ts). Left scrolled up, it opens at the same bubble and
   // offset once that bubble has replayed and its neighbors have laid out. Left at its end, it pins as before.
   const restore = useRef<Kept | null>(place ? keptAt(place) : null)
+  const leftAt = useRef(restore.current).current // the same for good: the place may be back before the newest bubble seen then is
   // Restored, the dot waits for the newest bubble seen when it was left, so the replay is not news.
   const seen = useRef<string | undefined>(restore.current?.last)
   const replaying = useRef(!!restore.current?.last)
@@ -464,6 +465,7 @@ export function Transcript({bot, startedAt, bubbles, working, awaited, error, ad
   const m = mark.current
   remember(m, {ask, working, bubbles})
   if (own > m.own) m.seen = null
+  if (!atEnd) m.placed = true // the end is let go of, by whatever way: the opening is over, and keepLine takes nobody who asks for the end after it back up
   m.key = m.seen === null ? null : (m.key ?? firstUnseen(bubbles, m.seen, m.at, m.watched))
   const latest = useRef(bubbles)
   latest.current = bubbles
@@ -538,10 +540,11 @@ export function Transcript({bot, startedAt, bubbles, working, awaited, error, ad
       setFresh(false)
     }
     const at = restore.current
-    const hit = at && bubbles.find((b) => keyOf(b) === at.key)
-    const row = hit ? rowOf(el, hit.key) : null
-    if (at && row) {
-      const shift = () => row.getBoundingClientRect().top - el.getBoundingClientRect().top - at.offset
+    const hit = at && backIn(at, 'key', bubbles)
+    const row = hit ? rowOf(el, hit.at.key) : null
+    if (at && hit && row) {
+      const over = hit.over.reduce((n, words) => n + blocks(words).length, 0)
+      const shift = () => topIn(row, over) - el.getBoundingClientRect().top - at.offset
       end.letGo()
       el.scrollTop += shift()
       // Bringing the row into view can replace estimated heights above it with actual heights.
@@ -564,15 +567,15 @@ export function Transcript({bot, startedAt, bubbles, working, awaited, error, ad
   }, [bubbles, working, error, ask, advisory])
   useEffect(() => {
     const last = newest
-    // The replay has landed once the newest bubble seen when it was left is back (kept by keyOf).
+    // The replay has landed once the newest bubble seen when it was left is back, by its number or its words (backIn).
     if (replaying.current) {
-      const back = bubbles.find((b) => keyOf(b) === seen.current)
+      const back = bubbles.find((b) => keyOf(b) === seen.current) ?? (leftAt && backIn(leftAt, 'last', bubbles)?.at)
       if (!back) return
       replaying.current = false
       seen.current = back.key
       // A kept row that did not come back with it never will: the place is let go, so scrolls are kept again.
       const at = restore.current
-      if (at && !bubbles.some((b) => keyOf(b) === at.key)) restore.current = null
+      if (at && !backIn(at, 'key', bubbles)) restore.current = null
     }
     if (end.following) seen.current = last?.key
     else if (last?.role === 'assistant' && last.key !== seen.current) setFresh(true)
@@ -708,11 +711,28 @@ export function Transcript({bot, startedAt, bubbles, working, awaited, error, ad
   })
   const status = statusLine(bot, {ask, working, bubbles, live, openedAt: m.at, turned: m.turned, awaited, old: m.old})
   const spoken = live ? once(m, status) : status
+  // Allow or Deny: the pressed button is disabled at once and then goes with its card, so from a key (detail 0) the focus moves
+  // to Prompt first, as Send again's does. Not from a finger or the mouse: a phone would put its keyboard over the conversation.
+  const answerAsk = (e: MouseEvent<HTMLButtonElement>, decision: 'allow' | 'deny') => {
+    if (onAnswer && e.detail === 0) {
+      toBox(e.currentTarget.closest('.convo')?.querySelector<HTMLElement>(':scope > .composer-wrap .prompt'))
+      // An Enter still held is the button's: its repeats do nothing where the focus is now, or they could send a draft that waits there.
+      const still = (k: globalThis.KeyboardEvent) => {
+        if (!k.repeat || k.key !== 'Enter') return
+        k.preventDefault()
+        k.stopPropagation()
+      }
+      window.addEventListener('keydown', still, true)
+      window.addEventListener('keyup', () => window.removeEventListener('keydown', still, true), {once: true, capture: true})
+    }
+    onAnswer?.(decision)
+  }
   return (
     <>
     <div className="transcript" role="log" aria-label="Conversation transcript" aria-description={live ? 'Tab goes to one message. Alt with Up or Down, Option on a Mac, goes to the others.' : undefined} tabIndex={0} data-transcript="" data-bot-id={of?.botId} data-host-id={of?.hostId} ref={box} onKeyDown={(e) => {
       // Tab can go to something above: a hand, but not one that stops a jump.
       if (goesUp(e) || e.key === 'Tab') end.touched()
+      if (goesUp(e)) restore.current = null // as the wheel and a finger do: a place whose row has not come yet is waited for no more
       if (goesUp(e)) halt(e.currentTarget)
       stepRows(e)
       // Only on the conversation or a message: in a control or a box of its own the key has work of its own.
@@ -744,7 +764,8 @@ export function Transcript({bot, startedAt, bubbles, working, awaited, error, ad
           const b = byKey.get(key)
           return b ? keyOf(b) : key
         }
-        keep(place, t && {...t, key: named(t.key), last: seen.current && named(seen.current)})
+        const ours = [t?.key, seen.current].some((key) => key && !key.startsWith('seq-')) // heard or sent here
+        keep(place, t && {...t, key: named(t.key), last: seen.current && named(seen.current), ...(ours && {left: {bubbles, key: t.key, last: seen.current}})})
       }
       if (end.jumping) return
       setAtEnd(atIt)
@@ -804,10 +825,10 @@ export function Transcript({bot, startedAt, bubbles, working, awaited, error, ad
               ))
             )}
             <div className="ask-buttons">
-              <button className="ask-deny" disabled={!!ask.answering} onClick={() => onAnswer?.('deny')}>
+              <button className="ask-deny" disabled={!!ask.answering} onClick={(e) => answerAsk(e, 'deny')}>
                 Deny
               </button>
-              <button className="ask-allow" disabled={!!ask.answering} onClick={() => onAnswer?.('allow')}>
+              <button className="ask-allow" disabled={!!ask.answering} onClick={(e) => answerAsk(e, 'allow')}>
                 Allow
               </button>
             </div>

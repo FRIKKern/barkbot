@@ -1,13 +1,25 @@
 // Where each conversation was left scrolled, in page memory (not across reloads): a pick remounts
 // the transcript, so Transcript.tsx reads its place back here. None kept means it was left at its end.
-/** The top visible bubble's key and how far its top sits below the transcript's top (below 0: above it); `last`, the newest bubble seen then. */
-export type Kept = {key: string; offset: number; last?: string}
+import {foundAgain} from './stored-row'
+import type {Bubble} from './useConversation'
+
+/** The top visible bubble's key and how far its top sits below the transcript's top (below 0: above it); `last`, the newest bubble seen then.
+ *  `left`: only where one of the two was heard or sent here. Their keys are the page's own, and gone once it is made anew: so the
+ *  bubbles as they stood go with the place, and the two are found by their words (`backIn`). */
+export type Kept = {key: string; offset: number; last?: string; left?: {bubbles: Bubble[]; key: string; last?: string}}
 const kept = new Map<string, Kept>()
 export const keptAt = (place: string): Kept | null => kept.get(place) ?? null
 export const keep = (place: string, at: Kept | null) => (at ? kept.set(place, at) : kept.delete(place))
 /** A bubble's key as a replay names it: a bubble heard live keeps its local key once its stored row
  *  claims it, but a remount replays that row as `seq-N`, so a kept place names it by its seq when known. */
 export const keyOf = (b: {key: string; seq?: number}) => (b.seq !== undefined ? `seq-${b.seq}` : b.key)
+/** Where the bubble at the kept top, or the newest one seen then, stands among the rows read so far; null while it is not there.
+ *  `over`: the words that stand above it in its row (stored-row.ts). */
+export function backIn(at: Kept, which: 'key' | 'last', now: Bubble[]): {at: Bubble; over: string[]} | null {
+  if (at.left) return foundAgain(at.left.bubbles, at.left[which], now)
+  const b = now.find((b) => keyOf(b) === at[which])
+  return b ? {at: b, over: []} : null
+}
 
 /** The first bubble (its row's data-key) whose bottom is below the box's top, and its top's offset from the box's top.
  *  The rows stack in document order, so their bottoms only grow: a binary search reads about log2(n)
@@ -29,3 +41,13 @@ export function topOf(box: HTMLElement): Omit<Kept, 'last'> | null {
 
 /** The bubble's row a kept place names, in the box. */
 export const rowOf = (box: HTMLElement, key: string) => [...box.querySelectorAll<HTMLElement>('[data-key]')].find((r) => r.dataset.key === key) ?? null
+
+/** Where the row's top is, or would be if its words began after the first `over` blocks of them: these were a bubble of their own when the
+ *  place was kept, and the one after it, of the same speaker, had no more room over it than under it. */
+export function topIn(row: HTMLElement, over: number): number {
+  const top = row.getBoundingClientRect().top
+  const words = over ? row.querySelector('.bubble-text')?.children : null
+  if (!words?.length) return top
+  const room = getComputedStyle(row)
+  return top + words[Math.min(over, words.length - 1)].getBoundingClientRect().top - words[0].getBoundingClientRect().top + parseFloat(room.paddingTop) - parseFloat(room.paddingBottom)
+}

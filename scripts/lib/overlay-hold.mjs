@@ -7,6 +7,8 @@
 //   last rows. Now the list is a Tab stop, and End shows its foot. Get BarkBot for mobile in a low window: the same of its middle.
 //   Each is a stop only while there is something to scroll, also when the window changes size with it open.
 // - Connect apps: Bot templates says that it opens a menu and whether it is open, and Down opens it, as it does Language.
+//   A mouse that lies still over its list takes no row from the keys; before, Enter then picked another bot than was meant,
+//   and in a low window Down could not stay on the last row. The wheel turned over it lights the row it brings in.
 // The Shell is mounted on its own (gate/behaviour.tsx) with a Create the rule fails or lands, as in overlay-keys.
 // BARKBOT_SHOTS=<folder> saves hold-create-failed.png, hold-shortcuts-foot.png, hold-mobile-foot.png and hold-templates.png.
 import { writeFileSync } from 'node:fs';
@@ -135,4 +137,45 @@ export async function overlayHold({ check, precondition, ev, open, base, click, 
   check('Connect apps: Bot templates says it opens a menu, Down opens it on its first row and it says so; Escape closes the list only, the focus back on Bot templates',
     bt.shown === 'connect-apps' && bt.on === 'button Bot templates' && bt.shut === 'menu false' && bt.row.startsWith('menuitem Planner') && bt.open === 'menu true'
     && bt.back === 'button Bot templates' && bt.after === 'menu false' && bt.still === 'connect-apps', bt);
+
+  // The list in a window so low that it scrolls, over a mouse left where its second row comes up. The page says itself which row
+  // is under the mouse, or each check would pass with no mouse there at all.
+  const mouse = (x, y) => page.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x, y });
+  const list = () => ev(() => {
+    const view = document.querySelector('.connect-apps .view-scroll'), v = view.getBoundingClientRect(), all = [...view.querySelectorAll('.ca-template')];
+    const read = (r) => { if (!r) return null; const b = r.getBoundingClientRect(); return { name: r.querySelector('.ca-template-name').textContent.trim(), x: Math.round(b.x + b.width / 2), foot: Math.round(b.bottom), seen: b.bottom > v.top + 1 && b.top < v.bottom - 1 }; };
+    return { on: read(all.find((r) => r === document.activeElement)), under: read(all.find((r) => r.matches(':hover'))), first: read(all[0]), second: read(all[1]), last: read(all.at(-1)), top: Math.round(view.scrollTop) };
+  });
+  const under = (what, is) => until(async () => is(await list()), 3000, what).catch(() => {});
+  try {
+    await page.send('Emulation.setDeviceMetricsOverride', { width: 1040, height: 400, deviceScaleFactor: 0, mobile: false }); await wait(300);
+    await press('ArrowDown');
+    const { x, foot } = (await list()).second ?? { x: 0, foot: 0 }, y = foot - 8;
+    await press('Escape');
+    await mouse(x + 40, y); await mouse(x, y);
+    await press('ArrowDown');
+    await under('the second row under the mouse', (l) => l.under?.name === l.second?.name);
+    const still = await list();
+    precondition('Bot templates is open in a window 400 high, at its top, its second row under the mouse', !!still.second && still.under?.name === still.second.name && still.top === 0, still);
+    check('Bot templates opened with Down over a mouse that lies still has the focus on its first row', still.on?.name === still.first.name, still);
+    for (let i = 0; i < 4; i++) await key('ArrowDown');
+    await under('another row under the mouse', (l) => !!l.under && l.under.name !== l.second.name);
+    await wait(200);
+    const down = await list();
+    precondition('the last row scrolled the list, and another row than the last came in under the mouse', down.top > 0 && !!down.under && ![down.second.name, down.last.name].includes(down.under.name), down);
+    check('Down four times is then on the last row, and stays there', down.on?.name === down.last.name && down.on.seen, down);
+    // The wheel is a person's: the row it brings in under the mouse takes the focus, or the one that has it would be out of sight.
+    await press('Home');
+    const top = await list();
+    await page.send('Input.dispatchMouseEvent', { type: 'mouseWheel', x, y, deltaX: 0, deltaY: top.last.foot - 8 - y });
+    await under('the last row under the mouse', (l) => l.under?.name === l.last.name);
+    await wait(200);
+    const rolled = await list();
+    precondition('Home put the focus on the first row, and the wheel took that row out of sight and the last one in under the mouse',
+      top.on?.name === top.first.name && !rolled.first.seen && rolled.under?.name === rolled.last.name, { top, rolled });
+    check('the wheel turned over the list, the mouse still, puts the focus on the row that came in under it', rolled.on?.name === rolled.last.name, rolled);
+  } finally {
+    await mouse(1, 1);
+    await page.send('Emulation.clearDeviceMetricsOverride');
+  }
 }

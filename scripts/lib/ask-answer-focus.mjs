@@ -58,4 +58,88 @@ export async function askAnswerFocus({ check, precondition, ev, page, wait, unti
   const two = { sent: stub.choices.slice(ch1), at: await where() };
   check('Send pressed from the keyboard on a two-question card answers both and the focus is in Prompt', two.sent.length === 1 && JSON.stringify(two.sent[0].answers) === '{"Which boat?":"skiff","Which oar?":"short"}' && two.at === 'prompt', two);
   await gone('the two-question card to go');
+
+  // Allow and Deny (Transcript.tsx answerAsk) go the same way: disabled at the press, then gone with their card.
+  const leave = () => ev(() => { const c = document.querySelector('.ask-leave'); const b = c?.querySelector('.ask-allow'); const r = b?.getBoundingClientRect(); return { what: c?.querySelector('.ask-detail')?.textContent ?? null, locked: b?.disabled ?? null, at: r ? [r.x + r.width / 2, r.y + r.height / 2] : null }; });
+  const standOn = (button) => ev((q) => { const b = document.querySelector('.ask-leave ' + q); b?.focus(); return !!b && !b.disabled && document.activeElement === b; }, button);
+  const errorLine = () => ev(() => document.querySelector('.chat-error')?.textContent ?? '');
+  const confirmed = () => say('control_completed', { native: { kind: 'control_completed', operation: 'answer_approval' } });
+  const comes = async (id, command) => {
+    asks(id, 'Bash', { command });
+    await until(async () => (await leave()).what === command, 5000, `the card for ${command}`).catch(() => {});
+  };
+  const a0 = stub.answers.length;
+  await comes('l-1', 'heron');
+  const onAllow = await standOn('.ask-allow');
+  precondition('the card asks leave for heron and the focus is on its Allow', onAllow && (await leave()).what === 'heron' && stub.answers.length === a0, { onAllow });
+  await key('Enter');
+  await until(() => stub.answers.length > a0, 5000, 'the Allow to reach the stand-in').catch(() => {});
+  await wait(200);
+  const allowed = { sent: stub.answers.slice(a0), card: await leave(), at: await where() };
+  // Another card right behind it: the focus stays in Prompt, and nothing answers the new one.
+  confirmed();
+  await comes('l-2', 'linnet');
+  await wait(200);
+  const behind = { sent: stub.answers.length - a0, card: await leave(), at: await where() };
+  check('Enter on Allow answers that ask once and the focus is in Prompt, also when another card comes in its place, which nothing answers',
+    allowed.sent.length === 1 && allowed.sent[0].request_id === 'l-1' && allowed.sent[0].decision === 'allow' && allowed.card.locked === true && allowed.at === 'prompt'
+      && behind.sent === 1 && behind.card.what === 'linnet' && behind.card.locked === false && behind.at === 'prompt',
+    { allowed, behind });
+
+  // Refused: the card stays, can be answered again, and the focus is in Prompt all the same.
+  stub.failApproval = 403;
+  const onDeny = await standOn('.ask-deny');
+  await key('Enter');
+  await until(async () => /did not reach/.test(await errorLine()), 5000, 'the line on the refused answer').catch(() => {});
+  await wait(200);
+  stub.failApproval = 0;
+  const refused = { line: await errorLine(), sent: stub.answers.length - a0, card: await leave(), at: await where() };
+  const again = await standOn('.ask-deny');
+  await key('Enter');
+  await until(() => stub.answers.length > a0 + 1, 5000, 'the Deny to reach the stand-in').catch(() => {});
+  await wait(200);
+  const denied = { sent: stub.answers.slice(a0 + 1), at: await where() };
+  check('Enter on Deny whose answer is refused leaves the card, its buttons alive, and the focus in Prompt; pressed again it answers, the focus in Prompt',
+    onDeny && /did not reach/.test(refused.line) && refused.sent === 1 && refused.card.what === 'linnet' && refused.card.locked === false && refused.at === 'prompt'
+      && again && denied.sent.length === 1 && denied.sent[0].request_id === 'l-2' && denied.sent[0].decision === 'deny' && denied.at === 'prompt',
+    { onDeny, refused, again, denied });
+  confirmed();
+
+  // Control: a press of the mouse gives Prompt no focus (as a finger's: on a phone the keyboard would come up over the conversation).
+  await comes('l-3', 'plover');
+  await wait(300);
+  const spot = (await leave()).at;
+  await standOn('.ask-allow');
+  if (spot) for (const type of ['mousePressed', 'mouseReleased']) await page.send('Input.dispatchMouseEvent', { type, x: spot[0], y: spot[1], button: 'left', clickCount: 1 });
+  await until(() => stub.answers.length > a0 + 2, 5000, 'the pressed Allow to reach the stand-in').catch(() => {});
+  await wait(200);
+  const pressed = { sent: stub.answers.slice(a0 + 2), at: await where() };
+  check('control: Allow pressed with the mouse answers and does not put the focus in Prompt', pressed.sent.length === 1 && pressed.sent[0].request_id === 'l-3' && pressed.sent[0].decision === 'allow' && pressed.at !== 'prompt', pressed);
+  confirmed();
+  await until(async () => (await leave()).what === null, 5000, 'the last card to go').catch(() => {});
+
+  // Enter held on Allow, a draft in Prompt: the repeats come where the focus is now, and are not Prompt's Enter. After it is let go, one is.
+  const box = () => ev(() => ({ draft: document.querySelector('.convo > .composer-wrap .prompt')?.innerText.trim() ?? null, quiet: document.querySelector('.convo > .composer-wrap .composer-quiet')?.textContent ?? null }));
+  await comes('l-4', 'teal');
+  await ev(() => document.querySelector('.convo > .composer-wrap .prompt')?.focus());
+  await page.send('Input.insertText', { text: 'a draft that waits' });
+  const onHeld = await standOn('.ask-allow'), before = await box(), a1 = stub.answers.length, s1 = stub.sent.length;
+  precondition('a card asks leave for teal, a draft waits in Prompt with no line over it, and the focus is on Allow', onHeld && before.draft === 'a draft that waits' && before.quiet === '', { onHeld, before });
+  const ENTER = { key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13 };
+  for (const autoRepeat of [false, true, true]) { await page.send('Input.dispatchKeyEvent', { type: 'keyDown', ...ENTER, text: '\r', autoRepeat }); await wait(50); }
+  await page.send('Input.dispatchKeyEvent', { type: 'keyUp', ...ENTER });
+  await until(() => stub.answers.length > a1, 5000, 'the held Allow to reach the stand-in').catch(() => {});
+  await wait(300);
+  const heldOn = { answers: stub.answers.slice(a1).map((x) => [x.request_id, x.decision]), sent: stub.sent.length - s1, at: await where(), ...(await box()) };
+  await key('Enter');
+  await until(async () => /still answering/.test((await box()).quiet ?? ''), 3000, 'the line on a new Enter').catch(() => {});
+  const fresh = { sent: stub.sent.length - s1, ...(await box()) };
+  check('Enter held on Allow answers once, and its repeats do nothing to the draft in Prompt: not sent, not changed, no line over it (control: let go and pressed anew, Enter is Prompt\'s, and the line says the bot is still answering)',
+    JSON.stringify(heldOn.answers) === '[["l-4","allow"]]' && heldOn.sent === 0 && heldOn.at === 'prompt' && heldOn.draft === 'a draft that waits' && heldOn.quiet === ''
+      && fresh.sent === 0 && fresh.draft === 'a draft that waits' && /still answering/.test(fresh.quiet ?? ''),
+    { heldOn, fresh });
+  await ev(() => { const p = document.querySelector('.convo > .composer-wrap .prompt'); if (p) { p.replaceChildren(); p.dispatchEvent(new InputEvent('input', { bubbles: true })); } });
+  confirmed();
+  await until(async () => (await leave()).what === null, 5000, 'the held card to go').catch(() => {});
+  stub.answers.splice(a0);
 }

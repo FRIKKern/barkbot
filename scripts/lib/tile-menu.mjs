@@ -3,11 +3,13 @@
 // opens a role=menu beside it, in place of the browser's menu, with Open, Open in new tab, Copy link
 // to this bot and Rename, the focus on Open. Copy link puts the page's /?bot=<id> address for that bot
 // on a stub clipboard and says Copied; Shift+F10 on the focused tile opens the menu too, and Escape
-// closes it with the focus back on the tile and the panel as it was. Rename, with the panel closed,
+// closes it with the focus back on the tile and the panel as it was. Over a mouse that lies still where the menu comes up the
+// focus stays on Open; before, it went to the row under the mouse, and Enter picked that. Rename, with the panel closed,
 // opens that bot and its panel with the focus in Bot name, its text selected; Open opens a bot as a
 // press does. Control: a right-click on the transcript opens no menu and leaves the browser's own.
 const TILES = '.rail-main .rail-tile, .rail-list .rail-tile';
-const ROWS = ['Open', 'Open in new tab', 'Copy link to this bot', 'Turn off desktop alerts', 'Rename'];
+const ALERTS = 'Turn off desktop alerts';
+const ROWS = ['Open', 'Open in new tab', 'Copy link to this bot', ALERTS, 'Rename'];
 
 export async function tileMenu({ check, precondition, ev, open, base, until, wait, page, key, first, second }) {
   const look = () => ev((sel) => {
@@ -47,6 +49,11 @@ export async function tileMenu({ check, precondition, ev, open, base, until, wai
     await page.send('Input.dispatchMouseEvent', { type: 'mousePressed', ...m });
     await page.send('Input.dispatchMouseEvent', { type: 'mouseReleased', ...m });
   };
+  /** The alerts row's middle, and whether the page says the mouse is on it. */
+  const alerts = () => ev((n) => {
+    const o = [...document.querySelectorAll('[role=menu] [role=menuitem]')].find((x) => x.textContent.trim() === n), r = o?.getBoundingClientRect();
+    return r ? { x: Math.round(r.left + r.width / 2), y: Math.round(r.top + r.height / 2), under: o.matches(':hover') } : null;
+  }, ALERTS);
   const menuUp = () => until(async () => (await look()).menus === 1, 3000, 'the tile menu').catch(() => {});
 
   await open(`${base}/?bot=${first.id}`);
@@ -84,14 +91,33 @@ export async function tileMenu({ check, precondition, ev, open, base, until, wai
     at === 'Copy link to this bot' && JSON.stringify(copied.copied) === JSON.stringify([want]) && copied.said.includes('Copied') && copied.menus === 0 && copied.tile === second.name && copied.bot === first.id, { at, copied, want });
 
   // Shift+F10 on the focused tile opens it too; Escape closes it, the focus back on the tile, the panel open.
-  await page.send('Input.dispatchKeyEvent', { type: 'keyDown', key: 'F10', code: 'F10', windowsVirtualKeyCode: 121, modifiers: 8 });
-  await page.send('Input.dispatchKeyEvent', { type: 'keyUp', key: 'F10', code: 'F10', windowsVirtualKeyCode: 121, modifiers: 8 });
-  await menuUp();
+  const f10 = async () => {
+    for (const type of ['keyDown', 'keyUp']) await page.send('Input.dispatchKeyEvent', { type, key: 'F10', code: 'F10', windowsVirtualKeyCode: 121, modifiers: 8 });
+    await menuUp();
+  };
+  await f10();
   const byKey = await look();
+  const spot = await alerts();
   await key('Escape'); await wait(300);
   const shut = await look();
   check(`Shift+F10 on ${second.name}'s focused tile opens the same menu, and Escape closes it with the focus back on the tile, the panel still open and ${first.name} still open`,
     byKey.menus === 1 && byKey.label === `${second.name} actions` && byKey.on === 'Open' && shut.menus === 0 && shut.tile === second.name && shut.panel === 'open' && shut.bot === first.id, { byKey, shut });
+
+  // The same key over a mouse left where the alerts row comes up. The page says itself that the row is under the mouse and that
+  // the browser told it so ("entered"), or the check would pass with no mouse there at all.
+  const mouse = (x, y) => page.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x, y });
+  await mouse((spot?.x ?? 0) + 40, spot?.y ?? 0); await mouse(spot?.x ?? 0, spot?.y ?? 0); await wait(100);
+  await ev((n) => { window.__entered = 0; document.addEventListener('mouseover', (e) => { if (e.target.closest?.('[role=menuitem]')?.textContent.trim() === n) window.__entered++; }, true); }, ALERTS);
+  await f10();
+  await until(async () => (await alerts())?.under, 3000, 'the alerts row under the mouse').catch(() => {});
+  await wait(100);
+  const still = { ...(await look()), row: await alerts(), entered: await ev(() => window.__entered) };
+  precondition(`the menu is open with '${ALERTS}' under the mouse, and the browser told the row so`, still.menus === 1 && still.row?.under === true && still.entered > 0, { spot, still });
+  check(`Shift+F10 over a mouse that lies still on '${ALERTS}' keeps the focus on Open`, still.on === 'Open', still);
+  await mouse((spot?.x ?? 0) + 3, spot?.y ?? 0); await wait(100);
+  const moved = await look();
+  check(`control: the mouse moved by hand on '${ALERTS}' puts the focus there`, moved.on === ALERTS && moved.menus === 1, moved);
+  await key('Escape'); await wait(300);
 
   // Rename with the panel closed: Up from Open wraps to Rename.
   await ev(() => document.querySelector('button[aria-label="View conversation details"]')?.click());
