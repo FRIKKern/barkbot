@@ -6,7 +6,7 @@ import {setImmediate as settle} from 'node:timers/promises';
 import test from 'node:test';
 import {replayRoute} from './lib/chat-server-fixture.mjs';
 
-const {bp, bpStream, gone, READ_MS, StreamOpenTimeout} = await import('../app/src/server/barkpark.ts');
+const {bp, bpStream, gone, READ_MS, STALL_MS, StreamOpenTimeout} = await import('../app/src/server/barkpark.ts');
 const {HOLD_MS, NO_MESSAGES, WAIT_MS, WRITE_MS, listIds, mainBotId, oneAtATime, sessionOf, setBotField, write} = await import('../app/src/server/bots.ts');
 const {cut, ourFleet} = await import('../app/src/server/fleet.ts');
 const {madeHere, ownHosts, ourSessions, requireOwnSessionFn, requireOwnSessionRoute} = await import('../app/src/server/own-session.ts');
@@ -248,6 +248,74 @@ test('attachment route distinguishes Barkpark access refusals from a missing fil
   }
   refusal = () => { throw new TypeError('fetch failed'); };
   assert.equal((await readAttachment()).status, 502);
+});
+
+// A file whose headers and bytes come when the test says. As the browser's own fetch, an abort ends the body too.
+async function slowFile(t) {
+  t.mock.timers.enable({apis: ['setTimeout']});
+  const asked = Promise.withResolvers();
+  let parts, aborted = false;
+  const headers = Promise.withResolvers();
+  chatMutationUpstream(t, (path, {signal}) => {
+    if (path.endsWith('/barkbot.bots')) return pref('barkbot.bots', {ids: [BOT]});
+    if (path.endsWith(`/barkbot.bot.${BOT}`)) return pref(`barkbot.bot.${BOT}`, bot());
+    assert.equal(path, ATTACHMENT_PATH);
+    signal?.addEventListener('abort', () => { aborted = true; headers.reject(signal.reason); parts.error(signal.reason); }, {once: true});
+    const body = new ReadableStream({start: (c) => { parts = c; }});
+    asked.resolve(() => headers.resolve(new Response(body, {headers: {'content-type': 'application/json'}})));
+    return headers.promise;
+  });
+  let ended;
+  const answer = readAttachment().then((r) => (ended = r));
+  const opened = await asked.promise;
+  const rest = async (ms = 0) => { await settle(); await settle(); t.mock.timers.tick(ms); await settle(); await settle(); };
+  await rest();
+  return {
+    rest, answer, opened,
+    send: async (text) => { parts.enqueue(new TextEncoder().encode(text)); await rest(); },
+    end: async () => { parts.close(); await rest(); },
+    get status() { return ended?.status ?? null; },
+    get aborted() { return aborted; },
+  };
+}
+
+test('a file Barkpark never answers for ends as a failure that may pass, after as long as any other read', async (t) => {
+  const file = await slowFile(t);
+  await file.rest(READ_MS - 1);
+  assert.deepEqual([file.status, file.aborted], [null, false], 'control: it is waited for till then');
+  await file.rest(1);
+  assert.deepEqual([file.status, file.aborted], [502, true]);
+});
+
+test('a slow file that still comes is never cut off, and one that has gone silent is given up', async (t) => {
+  const bytes = Buffer.from('slow, but every word of it: æøå');
+  const whole = JSON.stringify({attachment: {media_type: 'text/plain', data: bytes.toString('base64')}});
+  for (const comes of [true, false]) await t.test(comes ? 'comes' : 'goes silent', async (t) => {
+    const file = await slowFile(t);
+    await file.rest(READ_MS - 1); // late headers, and then a part each time it has been quiet for almost too long
+    file.opened();
+    await file.rest();
+    const parts = whole.match(/[^]{1,12}/g);
+    assert.ok(parts.length > 5);
+    for (const part of parts.slice(0, -1)) {
+      await file.rest(STALL_MS - 1);
+      assert.deepEqual([file.status, file.aborted], [null, false]);
+      await file.send(part);
+    }
+    await file.rest(STALL_MS - 1);
+    assert.deepEqual([file.status, file.aborted], [null, false]);
+    if (!comes) {
+      await file.rest(1);
+      assert.deepEqual([file.status, file.aborted], [502, true]);
+      return;
+    }
+    await file.send(parts.at(-1));
+    await file.end();
+    assert.equal(file.status, 200);
+    assert.deepEqual(Buffer.from(await (await file.answer).arrayBuffer()), bytes);
+    await file.rest(STALL_MS * 2);
+    assert.equal(file.aborted, false, 'over, it is not aborted after');
+  });
 });
 
 test('attachment route lets the browser keep a file but never a refusal or a failure', async (t) => {

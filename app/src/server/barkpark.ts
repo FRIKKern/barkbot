@@ -63,21 +63,51 @@ export const gone = (e: unknown): boolean => barkparkRefused(e) && e.status === 
  *  caller bounds it with its own signal: startChat's create (past
  *  READ_MS it says 'Send it again', and may leave an empty conversation behind), and an answer to an
  *  ask (api.ts answerOnce: past 15 s it is unsure, and the page says it may have reached the bot); an event
- *  stream's body (bpStream bounds only its headers); and a picture's bytes (`unbounded`): up to 3 MB on a slow link is not a hang,
- *  and it holds only that picture. */
+ *  stream's body (bpStream bounds only its headers); and a picture's or a file's bytes (`unbounded`): up to 3 MB on a slow link
+ *  is not a hang, however long it takes. Only its silence is one: no headers within READ_MS, as a stream's, or then no byte for STALL_MS. */
 export const READ_MS = 8000
+/** Far longer than a poor link is quiet while its bytes still come. Node's own limit, 300 s, was the only one before. */
+export const STALL_MS = 30_000
+
+/** Aborts `signal` when nothing has been heard for READ_MS, or for STALL_MS after `heard`; not once it is `over`. */
+function silence() {
+  const quiet = new AbortController()
+  let timer: ReturnType<typeof setTimeout> | undefined
+  const wait = (ms: number) => {
+    clearTimeout(timer)
+    timer = setTimeout(() => quiet.abort(new Error(`Barkpark sent nothing of a file for ${ms / 1000} s`)), ms)
+  }
+  wait(READ_MS)
+  return {signal: quiet.signal, heard: () => wait(STALL_MS), over: () => clearTimeout(timer)}
+}
+
+/** What `res.text()` gives, with `heard` called as each part of it comes. */
+async function textHeard(res: Response, heard: () => void): Promise<string> {
+  heard()
+  const parts = res.body?.getReader()
+  const words = new TextDecoder()
+  let text = ''
+  for (let part = await parts?.read(); part && !part.done; part = await parts?.read()) {
+    heard()
+    text += words.decode(part.value, {stream: true})
+  }
+  return text + words.decode()
+}
 
 /** One JSON call. A refusal throws with Barkpark's own code and message when present. Other HTTP
  *  failures throw BarkparkError(status, 'http_<status>') with the trimmed status text or 'Bad Gateway'.
  *  A successful response with invalid JSON throws a plain Error saying 'Bad Gateway'. A bodyless
  *  204 acknowledgment returns null.
- *  A read past READ_MS throws a plain Error. A connection failure with a code (refused, reset,
+ *  A read past READ_MS, or an `unbounded` one that has gone silent, throws a plain Error. A connection failure with a code (refused, reset,
  *  DNS, closed mid-read) throws a plain Error saying 'Barkpark could not be reached (<code>)'. */
 export async function bp<T>(path: string, init: {method?: string; json?: unknown; unbounded?: boolean; signal?: AbortSignal; headers?: Record<string, string>; answered?: (res: Response) => void} = {}): Promise<T> {
   const c = conf()
   const method = init.method ?? 'GET'
-  const deadline = method.toUpperCase() === 'GET' && !init.unbounded ? AbortSignal.timeout(READ_MS) : undefined
-  const signal = deadline && init.signal ? AbortSignal.any([deadline, init.signal]) : deadline ?? init.signal
+  const reads = method.toUpperCase() === 'GET'
+  const deadline = reads && !init.unbounded ? AbortSignal.timeout(READ_MS) : undefined
+  const hush = reads && init.unbounded ? silence() : undefined
+  const bound = deadline ?? hush?.signal
+  const signal = bound && init.signal ? AbortSignal.any([bound, init.signal]) : bound ?? init.signal
   let text: string
   let res: Response
   try {
@@ -88,7 +118,7 @@ export async function bp<T>(path: string, init: {method?: string; json?: unknown
       body: init.json === undefined ? undefined : JSON.stringify(init.json),
       signal,
     })
-    text = await res.text()
+    text = hush ? await textHeard(res, hush.heard) : await res.text()
     signal?.throwIfAborted()
   } catch (e) {
     if (signal?.aborted) {
@@ -99,6 +129,8 @@ export async function bp<T>(path: string, init: {method?: string; json?: unknown
     const code = (e as {cause?: {code?: unknown}})?.cause?.code
     if (e instanceof TypeError && typeof code === 'string') throw new Error(`Barkpark could not be reached (${code})`)
     throw e
+  } finally {
+    hush?.over()
   }
   init.answered?.(res)
   if (res.status === 204 && text === '') return null as T
