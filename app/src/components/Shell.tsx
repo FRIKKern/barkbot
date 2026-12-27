@@ -202,7 +202,9 @@ export function Shell({scene: start, transcript, composer, onSendAbout, onAboutL
   // it is under the bot's page, and a focus it had, or none, goes to the sheet's Close: a second Enter shuts it again. Left on the
   // name, the keyboard and a screen reader went on through what is covered, and a letter typed there went into the message box. The
   // focus anywhere else (a field in the panel, the list of bots) stays. Rename's own focus comes after this one.
-  const phone = useNarrow(undefined, PHONE)
+  // The window made wider or narrower past that line (a phone turned) shuts the list of bots too: left open, it came back over the
+  // conversation by itself at the next turn, whatever the person was at by then. The focus stays on its bot, or goes to Bots.
+  const phone = useNarrow(closeRail, PHONE)
   const sheet = phone && narrow && narrowOpen
   useLayoutEffect(() => {
     const at = document.activeElement

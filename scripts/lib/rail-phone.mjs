@@ -8,6 +8,7 @@
 // on the picked page's Bots button, Escape on Bots, and a focus moved out into the conversation closes the
 // drawer. Before, it stayed on Bots at open, dropped to the body after a pick, and left the drawer open
 // over a focused conversation. Not captured on the oracle (nothing under 720).
+// The phone turned with the drawer open, and turned back: it stays shut. Before, it came back by itself, over what had the focus.
 // `show(n)` loads the live page with n bots: the Main Bot ("Kept Name") first, then "Bot 0", …
 export async function railPhone({ check, precondition, ev, wait, until, page, click, show }) {
   const size = (width, height) => page.send('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 0, mobile: false });
@@ -69,6 +70,18 @@ export async function railPhone({ check, precondition, ev, wait, until, page, cl
     await ev(() => document.querySelector('.convo-head .bot-pill')?.focus());
     const left = await settle(shut, 'a focus in the conversation to close the rail');
     check('a focus moved out of the drawer into the conversation closes it, so nothing focused sits under it', out(fourth) && shut(left) && left.focus === 'pill', { fourth, left });
+
+    // Turned to 844 x 390, where the rail is an ordinary column, on to the conversation there, and turned back.
+    const fifth = await openRail();
+    await size(844, 390);
+    const turned = await settle((l) => l.w === 844 && l.railShown && near(l.rail?.left, 0) && l.scrim?.width === 0, 'the rail beside the conversation');
+    await ev(() => document.querySelector('.convo-head .bot-pill')?.focus());
+    const went = (await look()).focus;
+    await size(390, 800);
+    const back = await settle((l) => l.w === 390 && shut(l), 'the phone turned back');
+    const onTop = await ev(() => { const p = document.querySelector('.convo-head .bot-pill'), r = p?.getBoundingClientRect(); return !!r && p.contains(document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2)); });
+    check('the phone turned with the drawer open, and turned back with the focus in the conversation: the drawer stays shut, and nothing lies over what has the focus',
+      out(fifth) && turned.w === 844 && turned.railShown && turned.scrim?.width === 0 && went === 'pill' && back.w === 390 && shut(back) && back.focus === 'pill' && onTop, { fifth, turned, went, back, onTop });
 
     await size(1040, 720);
     await show(3);
