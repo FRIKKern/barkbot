@@ -6,6 +6,33 @@
 // it and its own closing ```` line opened a new box. No imports, so scripts/own-fences.test.mjs runs it.
 export type Part = {kind: 'p'; text: string} | {kind: 'pre'; text: string; lang?: string}
 
+// A bare address as in Transcript.tsx MARK, including balanced (...) and [...] in a path. In your
+// own words a backtick stays visible too, but outside the link. Only prose goes through here.
+const ADDRESS = /(https?:\/\/)((?:[^\s<>()[\]`\u2014\u2026\u201c-\u201e\u00ab\u00bb\u060c\u061b\u061f\u06d4\u3001\u3002\u3008-\u3011\uff01\uff08\uff09\uff0c\uff1a\uff1b\uff1f]|\([^\s<>()`]*\)|\[(?:[^\s<>[\]`]|\[[^\s<>[\]`]*\])*\])+)/gi
+const SENTENCE = /[.,;:!?'"\u2018\u2019]+$/
+type Span = {kind: 'text' | 'link'; text: string}
+
+export function ownSpans(text: string): Span[] {
+  const spans: Span[] = []
+  let at = 0
+  for (const m of text.matchAll(ADDRESS)) {
+    const before = text.slice(at, m.index)
+    // As in chat/links.ts, take off only a matching closer. An unpaired final _ belongs to the URL.
+    const open = /[*_~]+(?=['"]*$)/.exec(before)?.[0]
+    const close = open && [...open].reverse().join('')
+    const cut = m[2].replace(SENTENCE, '')
+    const body = close && cut.endsWith(close) ? cut.slice(0, -close.length).replace(SENTENCE, '') : cut
+    if (!body) continue
+    const url = m[1] + body
+    if (before) spans.push({kind: 'text', text: before})
+    spans.push({kind: 'link', text: url})
+    // Start the next literal at the end of the link, so it gets every mark we took off.
+    at = m.index + url.length
+  }
+  if (at < text.length) spans.push({kind: 'text', text: text.slice(at)})
+  return spans
+}
+
 // A ``` line with another backtick after its mark opens no fence, as in a reply (blocks.ts FENCE; CommonMark:
 // a backtick fence's info string holds no backtick): "```npm test``` fails with:" is words. Before, it opened
 // a box, so its words were lost (only "npm" stayed, as the box's language) and a later ``` block's opening

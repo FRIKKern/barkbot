@@ -20,6 +20,7 @@ registerHooks({
 });
 const { shareHtml } = await import('../app/src/chat/share.ts');
 const { linksIn } = await import('../app/src/chat/links.ts');
+const { ownSpans } = await import('../app/src/components/ownParts.ts');
 
 const plain = (s) => s.replaceAll('&quot;', '"').replaceAll('&lt;', '<').replaceAll('&gt;', '>').replaceAll('&amp;', '&');
 /** The links of a reply, and all its words. */
@@ -28,6 +29,13 @@ const drawn = (text) => {
   return { links: [...html.matchAll(/<a href="([^"]*)">([^<]*)<\/a>/g)].map((m) => [plain(m[1]), plain(m[2])]), words: plain(html.replace(/<[^>]*>/g, '')) };
 };
 const DOCS = 'https://example.com/docs';
+
+// Your own prose shares only the bare address cases. All the marks stay visible.
+function own(text, ...links) {
+  const spans = ownSpans(text);
+  assert.deepEqual(spans.filter((s) => s.kind === 'link').map((s) => s.text), links, text);
+  assert.equal(spans.map((s) => s.text).join(''), text);
+}
 
 test('a mark right behind a bare address is no part of the link, here and in Library, and no word is lost', () => {
   for (const text of [
@@ -40,6 +48,7 @@ test('a mark right behind a bare address is no part of the link, here and in Lib
     assert.deepEqual(links, [[DOCS, DOCS]], text);
     assert.equal(words, text);
     assert.deepEqual(linksIn(text).map((l) => l.href), [DOCS], `Library: ${text}`);
+    own(text, DOCS);
   }
 });
 
@@ -50,7 +59,18 @@ test('control: what belongs to an address stays in it', () => {
     'https://example.com/a?b=1&c=2#d', 'https://example.com/a,b;c:d!e', 'https://example.com/a-b--c_d~e*f',
     // [...] pairs, one in another too: a path as Next.js names it, a list in a query, an address of numbers.
     'https://example.com/app/[id]/page.tsx', 'https://example.com/app/[[...slug]]', 'https://example.com/a?b[]=1&b[]=2', 'http://[::1]:3000/a', 'https://example.com/a[1]',
-  ]) assert.deepEqual(drawn(`Read ${url}, then go on.`), { links: [[url, url]], words: `Read ${url}, then go on.` }, url);
+  ]) {
+    const text = `Read ${url}, then go on.`;
+    assert.deepEqual(drawn(text), { links: [[url, url]], words: text }, url);
+    own(text, url);
+  }
+});
+
+test('your own links leave backticks and paired marks in the prose, and keep a lone underscore', () => {
+  own('`https://example.com/a` “https://example.com/b” https://example.com/c。下一句 https://example.com/d—more **https://example.com/e**',
+    ...['a', 'b', 'c', 'd', 'e'].map((p) => `https://example.com/${p}`));
+  for (const text of [`(see ${DOCS})`, `**"${DOCS}."**,`, `_${DOCS}_`, `~~${DOCS}~~!`, `**_${DOCS}_**`]) own(text, DOCS);
+  own('HTTP://example.com/snake_case Https://example.com/end_.', 'HTTP://example.com/snake_case', 'Https://example.com/end_');
 });
 
 test('control: an address in brackets, in quotes, in bold and one a [words](address) link holds read as before', () => {
@@ -65,5 +85,6 @@ test('control: an address in brackets, in quotes, in bold and one a [words](addr
 test('words that only begin as an address are no link, and none is lost', () => {
   for (const text of ['https://—', 'https://… is the start of the address, then the name', 'https://[your domain]/admin opens the page', 'https:// is how it begins', 'https://<your-domain>/x is the page']) {
     assert.deepEqual(drawn(text), { links: [], words: text }, text);
+    own(text);
   }
 });
