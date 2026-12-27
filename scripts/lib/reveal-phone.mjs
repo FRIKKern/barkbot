@@ -36,6 +36,10 @@ export async function revealPhone({ check, precondition, ev, open, base, until, 
       show: !!document.querySelector('aside.details .library-show[aria-label="Show row3.png in conversation"]'),
       inView: !!r && r.top >= 0 && r.bottom <= innerHeight && !!top && row.contains(top),
       focused: !!row && document.activeElement === row,
+      // For the red line alone: where the row stands in the window, what has the focus, and how far the conversation is from its end.
+      at: r ? [Math.round(r.top), Math.round(r.bottom)] : null,
+      has: document.activeElement?.getAttribute('aria-label') ?? document.activeElement?.className ?? null,
+      left: [...document.querySelectorAll('[data-transcript]')].map((t) => Math.round(t.scrollHeight - t.clientHeight - t.scrollTop))[0] ?? null,
     };
   });
   // A fresh page at this width, its stored rows in, then the panel open on its Library tab (the pill

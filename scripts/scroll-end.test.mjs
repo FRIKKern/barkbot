@@ -4,6 +4,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { readFileSync } from 'node:fs';
+import { registerHooks } from 'node:module';
 import { HAND, LOOK, followEnd, goesUp } from '../app/src/chat/scroll-end.ts';
 
 // As it was: following is a yes or no, and any word of a scroll that finds the end elsewhere lets go.
@@ -201,4 +202,20 @@ test('the transcript keeps this nowhere else', () => {
   assert.equal(src.match(/\bhalt\(/g).length, 5); // three hands, a step to a message and Find: so a finger that only comes down does not
   assert.match(src, /behavior: still \? 'auto' : 'smooth'\}\)\n    end\.arrive\(el, below, setAtEnd\)/);
   assert.match(readFileSync(new URL('../app/src/components/FindBar.tsx', import.meta.url), 'utf8'), /if \(away\) cancelJump\.current = centerInTranscript\(transcript, cur\)\n    const stopped = matchShown\(away\)/);
+});
+
+// Node calls the listeners of one target in the order they were added, capture or not, as Chrome does on the window itself.
+test('Show in conversation is heard by the panel first, though the conversation came to the page first: a phone\'s sheet is gone before the message under it is given the focus', async (t) => {
+  const hooks = registerHooks({ resolve: (name, context, next) => next(name === './oneMessage' ? `data:text/javascript,${encodeURIComponent('export const HEAD = 60, FOOT = 4, footOf = () => 0, standOn = () => {}')}` : name, context) });
+  const was = globalThis.window;
+  globalThis.window = new EventTarget();
+  t.after(() => { hooks.deregister(); if (was) globalThis.window = was; else delete globalThis.window; });
+  const { onReveal, reveal } = await import(`${new URL('../app/src/components/reveal.ts', import.meta.url)}?first`);
+  const heard = [], off = [onReveal((key) => heard.push(`message ${key}`)), onReveal((key) => heard.push(`panel ${key}`), true)];
+  reveal('seq-3');
+  assert.deepEqual(heard, ['panel seq-3', 'message seq-3']);
+  off.forEach((stop) => stop());
+  reveal('seq-4');
+  assert.equal(heard.length, 2, 'both can stop hearing it');
+  assert.match(readFileSync(new URL('../app/src/components/Details.tsx', import.meta.url), 'utf8'), /onReveal\(\(\) => \{\n.*onClose\?\.\(\)\n      \}, true\)/);
 });
