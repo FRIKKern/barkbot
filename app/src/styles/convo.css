@@ -7,6 +7,9 @@
 .load-failed button { min-height: 44px; margin-top: 16px; padding-inline: 16px; border: 1px solid var(--ink-66); border-radius: 8px; cursor: pointer; }
 .load-failed button:not([aria-disabled='true']):hover { background: var(--bg-raised); }
 .load-failed button[aria-disabled='true'] { cursor: wait; }
+/* Open BarkBot on the missing page is a link drawn like Check again. */
+.load-failed a { display: inline-flex; align-items: center; max-width: 100%; min-height: 44px; margin-top: 16px; padding-inline: 16px; border: 1px solid var(--ink-66); border-radius: 8px; color: var(--ink); font-size: 13px; line-height: 18px; letter-spacing: 0.195px; text-decoration: none; }
+.load-failed a:hover { background: var(--bg-raised); }
 .load-failed :focus-visible { outline: 2px solid var(--ink); outline-offset: 3px; }
 .load-failed .load-status { margin-top: 8px; }
 .convo-head { position: absolute; inset: 0 0 auto; height: 60px; background-image: linear-gradient(var(--bg), transparent); z-index: 1; pointer-events: none; }
