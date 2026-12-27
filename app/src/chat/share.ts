@@ -9,6 +9,7 @@ import type {Bubble} from './useConversation'
 import {blocks, MARK, MD_LINK} from '../components/Transcript'
 import {ownParts} from '../components/ownParts'
 import {codeText, inlineSpans} from './inline-spans'
+import {markdownHref} from './link-address'
 
 type Answered = NonNullable<Bubble['answered']>
 const chose = (a: Answered) => (a.decision ? `${a.decision === 'allow' ? 'Allowed' : 'Denied'}: ${a.question}` : `${a.letter}. ${a.label}`)
@@ -72,8 +73,8 @@ function inline(text: string, inLink = false, br = false): string {
       if (j % 2 && /^~~.+~~$/.test(part)) return `<del>${inline(part.slice(2, -2), inLink, br)}</del>`
       if (j % 2 && /^([*_]).+\1$/.test(part)) return `<em>${inline(part.slice(1, -1), inLink, br)}</em>`
       if (inLink) return lines(part, br)
-      const md = MD_LINK.exec(part)
-      if (md && web(md[2])) return `<a href="${esc(md[2])}">${md[1] ? inline(md[1], true, br) : 'image'}</a>`
+      const md = j % 2 ? MD_LINK.exec(part) : null
+      if (md && web(md[2])) return `<a href="${esc(markdownHref(md[2]))}">${md[1] ? inline(md[1], true, br) : 'image'}</a>`
       if (j % 2 && !md && web(part)) return a(part, part)
       return lines(part, br)
     })

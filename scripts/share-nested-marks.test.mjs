@@ -71,6 +71,39 @@ test('a failed run has no shorter opener, and neither does an escaped one', () =
   assert.equal(reply('run ' + ticks + ' x ' + ticks), '<p>run <code>x</code></p>');
 });
 
+test('a citation or code path is one label, and no inner address becomes a nested anchor', () => {
+  const url = 'https://example.com/a';
+  assert.equal(reply('[[1]](https://example.com/a)'), '<p><a href="https://example.com/a">[1]</a></p>');
+  assert.equal(reply('[`app/[id]/page.tsx`](https://example.com/a)'), '<p><a href="https://example.com/a"><code>app/[id]/page.tsx</code></a></p>');
+  assert.equal(reply(`[one](${url} "Title")[[2]](${url})`), `<p><a href="${url}">one</a><a href="${url}">[2]</a></p>`);
+  assert.equal(reply(`[a\\]b](${url})`), `<p><a href="${url}">a]b</a></p>`);
+  assert.equal(reply(`[<b>"[1]" &</b>](${url}?q="a"&x=2)`), `<p><a href="${url}?q=&quot;a&quot;&amp;x=2">&lt;b&gt;&quot;[1]&quot; &amp;&lt;/b&gt;</a></p>`);
+  assert.equal(reply(`[outer [inner](${url})](page)`), `<p>[outer <a href="${url}">inner</a>](page)</p>`);
+  assert.equal(reply(`[![cat](${url})](page)`), `<p>[<a href="${url}">cat</a>](page)</p>`);
+  for (const text of ['[ ](page)', '[](page)', '[[1]]()', '[x]](page)', '[[[1]]](page)', '[x\n[y]](page)']) {
+    assert.equal(reply(text), '<p>' + text.replace('\n', '<br>') + '</p>');
+  }
+  const broken = '['.repeat(50000) + 'bad] then ';
+  assert.equal(reply(broken + `[good](${url})`), `<p>${broken}<a href="${url}">good</a></p>`);
+  for (const dest of ['javascript:alert(1)', 'data:text/plain,x', 'mailto:a@example.com', 'file:///a', '//host', './a']) {
+    assert.equal(reply(`[[1]](${dest})`), `<p>[[1]](${dest})</p>`);
+  }
+});
+
+test('only paired single escapes in the path of a Markdown web link come off', () => {
+  const raw = String.raw`https://example.com/F_\(b\)`;
+  const clean = 'https://example.com/F_(b)';
+  const draw = (s, expected) => assert.equal(reply(`[x](${s})`), `<p><a href="${expected}">x</a></p>`);
+  draw(raw, clean);
+  const suffix = String.raw`?q=\(q\)#\(f\)`;
+  draw(raw + suffix, clean + suffix);
+  draw(String.raw`HTTP://user@example.com/\(a\)/\(b\)`, 'HTTP://user@example.com/(a)/(b)');
+  for (const s of [clean, 'https://example.com/%28b%29', String.raw`https://example.com/F_\\(b\\)`, String.raw`https://example.com/F_\(b)`,
+    String.raw`https://example.com/F_(b\)`, String.raw`https://example.com\(b\)/file`, String.raw`https://u\(n\)@example.com/path`,
+    String.raw`https://example.com/file\_1`, String.raw`https://example.com?q=/\(b\)`]) draw(s, s);
+  for (const s of [raw, `<${raw}>`]) assert.equal(reply(s), `<p><a href="${raw}">${raw}</a></p>`);
+});
+
 test('a bold run keeps the marks inside it: code and a link', () => {
   assert.equal(reply('**Run `npm test` first**'), '<p><strong>Run <code>npm test</code> first</strong></p>');
   assert.equal(reply('**see [the docs](https://example.com/docs)**'), '<p><strong>see <a href="https://example.com/docs">the docs</a></strong></p>');
