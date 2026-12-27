@@ -1319,6 +1319,7 @@ export function Composer({placeholder, onSend, disabled, waits, wordsOnly, unkep
   }, [removed, shown, quiet?.line])
   // When Shift+Command+V was pressed in Prompt (the paste it makes follows its keydown), else null.
   const plainPaste = useRef<number | null>(null)
+  const enterHere = useRef(false) // the Enter that is down was pressed in this box
   return (
     <div className="composer-wrap" ref={wrap}>
       {/* Only a box that takes files says a drop on the conversation will be taken. */}
@@ -1384,7 +1385,13 @@ export function Composer({placeholder, onSend, disabled, waits, wordsOnly, unkep
             setDraft(!!el.innerText.trim())
             setWords(read(el))
           }}
-          onBlur={() => stopVoice()}
+          onBlur={() => {
+            enterHere.current = false
+            stopVoice()
+          }}
+          onKeyUp={(e) => {
+            if (e.key === 'Enter') enterHere.current = false
+          }}
           onPaste={(e) => {
             // A pasted picture or file is attached; pasted words go in as plain words at the caret, never
             // with the copied page's fonts, colours, links or pictures, so the box shows what is sent.
@@ -1417,6 +1424,10 @@ export function Composer({placeholder, onSend, disabled, waits, wordsOnly, unkep
             caretInSight(e.currentTarget)
           }}
           onKeyDown={(e) => {
+            // An Enter held since before the box got the focus is the button's that gave it (Jump to latest, Send again, a
+            // question's Send): its repeats send nothing here, and put no line in what is written.
+            if (e.key === 'Enter' && !e.repeat) enterHere.current = true
+            else if (e.key === 'Enter' && !enterHere.current) return e.preventDefault()
             plainPaste.current = (e.metaKey || e.ctrlKey) && e.shiftKey && !e.altKey && (e.code === 'KeyV' || e.key.toLowerCase() === 'v') ? performance.now() : null
             if (wordsOnly && note === WORDS_ONLY) setNote(null)
             // Escape while dictating stops listening as a second press does (the words stay) and is
