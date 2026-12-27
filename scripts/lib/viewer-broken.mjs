@@ -4,7 +4,9 @@
 // (the stand-in answers 500, so our route answers 502). Opened on the first: the stage says the picture
 // is no longer there, with no <img> and nothing to press (a lasting failure), the viewer's own polite
 // status says the same once, and Download is disabled. Right shows the second, loaded, Download enabled
-// (the control). Right again: the third says it could not be loaded just now, with Try again. The
+// (the control). Right again, from the picture itself: the third says it could not be loaded just now, with Try again, and
+// the focus is on its thumb in the strip; Left from Try again puts it on the second's. From Download the focus stays there, and
+// a press on it saves nothing while the picture is lost (all three fell to the page before). The
 // stand-in then holds it; Enter on the focused Try again loads it in place (no reload, the viewer
 // stays), the focus comes back into the viewer, and Download is enabled.
 // Before: every failure read "This picture could not be loaded", with nothing to press and nothing said,
@@ -61,7 +63,7 @@ export async function viewerBroken({ check, precondition, ev, open, base, until,
         line: d.querySelector('.viewer-broken p')?.textContent ?? null,
         buttons: [...d.querySelectorAll('.viewer-broken button')].map((b) => b.textContent.trim()),
         img: img ? { alt: img.alt, loaded: img.complete && img.naturalWidth > 0 } : null,
-        download: dl ? { disabled: dl.disabled } : null,
+        download: dl ? { disabled: dl.matches(':disabled, [aria-disabled=true]') } : null,
         thumbs: d.querySelectorAll('.viewer-thumb').length,
         // The polite status inside the dialog (aria-modal hides any region outside it), no-break space aside.
         said: d.querySelector('.viewer-said[role=status]')?.textContent.replace(/ /g, '').trim() ?? null,
@@ -77,11 +79,33 @@ export async function viewerBroken({ check, precondition, ev, open, base, until,
     const second = await seen();
     check('control: Right shows the second picture, loaded, no failure line, and Download enabled',
       second.open && second.img?.alt === NAMES[1] && second.img.loaded && second.line === null && second.caption === `${NAMES[1]} · 2 / 3` && second.download?.disabled === false, { second });
+    const holder = () => ev(() => { const on = document.activeElement; return on && on !== document.body ? on.getAttribute('aria-label') ?? on.textContent.trim() : null; });
+    await ev(() => document.querySelector('.viewer-stage img')?.focus());
+    const from = await holder();
     await key('ArrowRight');
     await until(async () => (await seen()).line === LATER, 8000, 'the could-not-be-loaded-just-now line').catch(() => {});
-    const third = await seen();
+    const third = await seen(), onLost = await holder();
     check(`a picture Barkpark fails just now (our route answers 502): the stage says "${LATER}" with a Try again button, and the polite status says it`,
       third.open && third.line === LATER && third.buttons.join('|') === 'Try again' && third.said === LATER && third.img === null && third.download?.disabled === true, { third });
+    // The keyboard's place, from the picture, from Try again and from Download, and a press on Download while the picture is lost.
+    await ev(() => { window.__savedOf = []; const real = HTMLAnchorElement.prototype.click; HTMLAnchorElement.prototype.click = function () { if (this.download) window.__savedOf.push(this.download); else real.call(this); }; document.querySelector('.viewer-broken button')?.focus(); });
+    const retry = await holder();
+    await key('ArrowLeft');
+    await until(async () => (await seen()).img?.loaded, 5000, 'the second picture again').catch(() => {});
+    const onLeft = await holder();
+    await ev(() => document.querySelector('[aria-label="Download media"]')?.focus());
+    await key('Enter');
+    const savedWell = await ev(() => window.__savedOf.join());
+    await key('ArrowRight');
+    await until(async () => (await seen()).line === LATER && (await seen()).buttons.length === 1, 8000, 'the line and Try again once more').catch(() => {});
+    const onDownload = await holder();
+    await key('Enter');
+    const savedLost = await ev(() => window.__savedOf.join()), still3 = await seen();
+    precondition('the focus was on the picture, then on Try again, each in the stage', from === 'Zoom in' && retry === 'Try again', { from, retry });
+    check('Right from the picture to one that cannot be loaded puts the focus on that one\'s thumb, and Left from Try again on the second\'s: never on the page behind',
+      onLost === 'View media 3 of 3' && onLeft === 'View media 2 of 3', { onLost, onLeft });
+    check('Right from Download keeps the focus on Download, which saves nothing while the picture is lost (control: Enter on it saved the second picture)',
+      onDownload === 'Download media' && savedWell === NAMES[1] && savedLost === NAMES[1] && still3.line === LATER && still3.download?.disabled === true, { onDownload, savedWell, savedLost, still3 });
     // Barkpark answers again: Enter on the focused Try again loads it where it is.
     stub.pictures.set(`${session}/${ids[2]}`, held);
     await ev(() => document.querySelector('.viewer-broken button')?.focus());

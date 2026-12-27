@@ -98,6 +98,15 @@ export function Viewer({viewing, bot, onClose, onSend, onLeft, onHolds}: {viewin
   }
   // The stage follows the window, so a resize asks again whether the shown picture outgrows it.
   const stageRef = useRef<HTMLDivElement>(null)
+  // The picture gives way to a line when it cannot be loaded, and Try again to the next picture. Where that takes what has the
+  // focus, it goes to the shown picture's thumb in the strip, always there: left on the page it was nowhere, behind the viewer.
+  const onStage = useRef(false)
+  const noteStage = () => void (onStage.current = !!stageRef.current?.contains(document.activeElement))
+  useLayoutEffect(() => {
+    if (!onStage.current) return
+    onStage.current = false
+    if (!document.activeElement || document.activeElement === document.body) root.current?.querySelector<HTMLElement>('.viewer-thumb.on')?.focus({preventScroll: true})
+  })
   useEffect(() => {
     const stage = stageRef.current
     if (!stage || typeof ResizeObserver === 'undefined') return
@@ -281,6 +290,7 @@ export function Viewer({viewing, bot, onClose, onSend, onLeft, onHolds}: {viewin
         }
         if (e.shiftKey || e.key === 'ArrowUp' || e.key === 'ArrowDown') return
         e.preventDefault()
+        noteStage()
         const last = viewing.ids.length - 1
         if (e.key === 'Home' || e.key === 'End') { setAt(e.key === 'Home' ? 0 : last); return }
         const step = e.key === 'ArrowRight' ? 1 : -1
@@ -311,6 +321,7 @@ export function Viewer({viewing, bot, onClose, onSend, onLeft, onHolds}: {viewin
   // failure is said once through the viewer's own polite status (inside the dialog: aria-modal hides
   // everything outside it). An answer for a picture no longer shown says nothing.
   const fail = (of: string, address: string) => {
+    noteStage()
     setFailed((f) => failedAfter(f, of, srcNow.current))
     void probe(address).then((w) => {
       if (srcNow.current !== of) return
@@ -471,7 +482,8 @@ export function Viewer({viewing, bot, onClose, onSend, onLeft, onHolds}: {viewin
           <button className="viewer-button" aria-label="Mark up image" aria-pressed={!!marking} aria-disabled={broken || undefined} onClick={markUp}>
             <Icon d="M11.4 1L15 4.6 4.8 14.8H1.2v-3.6zM8.9 3.5l3.6 3.6" />
           </button>
-          <button className="viewer-button" aria-label="Download media" onClick={download} disabled={broken}>
+          {/* aria-disabled, as Mark up: stepped past a picture that cannot be loaded, the focus stays on it for the next one. */}
+          <button className="viewer-button" aria-label="Download media" aria-disabled={broken || undefined} onClick={download}>
             <Icon d="M8 1.4v9.3M4 6.7l4 4 4-4M1.6 9.8v4.6h12.8V9.8" />
           </button>
           <button className="viewer-button" aria-label="Back to chat" onClick={shut}>
