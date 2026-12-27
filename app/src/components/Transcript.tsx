@@ -761,7 +761,8 @@ export function Transcript({bot, startedAt, bubbles, working, awaited, error, ad
     }} onPointerDown={(e) => {
       if (e.pointerType !== 'touch') heldDown(end)
     }} onWheel={(e) => {
-      if (e.deltaY >= 0 || !scrollsUpItself(e.target as Element, e.currentTarget)) {
+      // With Ctrl, and as two fingers pinch, a wheel zooms the page and scrolls nothing.
+      if (!e.ctrlKey && (e.deltaY >= 0 || !scrollsUpItself(e.target as Element, e.currentTarget))) {
         if (e.deltaY < 0) end.touched()
         if (end.wheel(e.deltaY)) halt(e.currentTarget)
       }
