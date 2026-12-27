@@ -940,7 +940,7 @@ let base = opt('url');
 if (!base) {
   base = `http://localhost:${APP_PORT}`;
   const env = { ...process.env, BARKPARK_URL: `http://127.0.0.1:${STUB_PORT}`, BARKPARK_TOKEN: 'stand-in', BARKPARK_WORKSPACE: 'default', BARKPARK_PROJECT: 'default', BARKPARK_DATASET: 'production', BARKBOT_NAME: 'BarkBot', BARKBOT_TEST_MINT_FILE: MINT, BARKBOT_VERSION: PINNED_VERSION };
-  kids.push(startTestApp(APP_PORT, { env, detached: ownProcessGroup, stdio: 'ignore' }));
+  kids.push(startTestApp(APP_PORT, { env, barkpark: {}, detached: ownProcessGroup, stdio: 'ignore' }));
   await until(async () => (await fetch(base)).status > 0, 90000, `the app on ${base}`);
 }
 mkdirSync(PROFILE, { recursive: true });
