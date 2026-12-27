@@ -8,7 +8,7 @@ import {CREATE_UNSURE} from './create-unsure'
 import {NAME_REFUSED, NOT_KEPT} from './rename-again'
 import {chooseModel, MODEL} from '../server/model'
 import {isSessionId, madeHere, ourRef, ownHosts, requireOwnSessionFn} from '../server/own-session'
-import {addId, botFolder, dropBot, freshId, keyTaken, legacyName, listIds, mainBotId, NO_MESSAGES, oneAtATime, putBot, READ_CAP, readBot, readBots, readListed, removeId, savableName, sessionOf, setBotField, trusted, validColour, validShape, write, type Bot, type OwnSession, type SessionCheck} from '../server/bots'
+import {addId, botFolder, dropBot, freshId, keyTaken, legacyName, listIds, mainBotId, NO_MESSAGES, onceFor, oneAtATime, putBot, READ_CAP, readBot, readBots, readListed, removeId, savableName, sessionOf, setBotField, trusted, validColour, validShape, write, type Bot, type OwnSession, type SessionCheck} from '../server/bots'
 
 /** A computer the bot runs on. `lastSeenAt`: when Barkpark last heard from it (its last_seen_at,
  *  ISO), null when never; Settings > Computer draws it as "Last opened ... ago". */
@@ -417,13 +417,16 @@ function strings<T>(d: T, ...keys: (keyof T)[]): T {
  *  is kept. Once Barkpark confirms this server made the conversation, `kept` is true only when the record was
  *  written. It is false when there is no such record (none, not the caller's, another computer),
  *  when the record already names a conversation (another tab saved one), or when a read or the
- *  write failed: the page says so in one line. */
+ *  write failed: the page says so in one line.
+ *  `key`: the page's own name for this first conversation. A page whose call was lost asks again with the same one and gets
+ *  the conversation of the first call, not another beside it, which a reload would not open. */
 export const startChat = createServerFn({method: 'POST'})
-  .validator((d: {hostId: string; botId: string}) => {
+  .validator((d: {hostId: string; botId: string; key?: string}) => {
     const {hostId, botId} = strings(d, 'hostId', 'botId')
-    return {hostId, botId}
+    if (d.key !== undefined && (!isStr(d.key) || d.key.length > 100)) throw new Error(MALFORMED)
+    return {hostId, botId, key: d.key}
   })
-  .handler(async ({data}) => {
+  .handler(({data}) => onceFor(data.key === undefined ? null : JSON.stringify([data.hostId, data.botId, data.key]), async () => {
     // A bot made with Create works in its own folder on the computer; the Main Bot in the shared root.
     const hostId = isSessionId(data.hostId) ? data.hostId.toLowerCase() : data.hostId
     const folder = botFolder(data.botId, hostId)
@@ -461,7 +464,7 @@ export const startChat = createServerFn({method: 'POST'})
       kept = false
     }
     return {sessionId: s.id, startedAt: s.inserted_at, kept}
-  })
+  }))
 
 /** What a message names: a picture by its id, a text file or PDF by its id and its name. */
 export type AttachmentRef = string | {id: string; name: string}

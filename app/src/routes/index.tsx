@@ -340,6 +340,17 @@ const NOT_SENT = 'This message was not sent: its conversation did not open in ti
 const OPEN_MS = 10000
 // The line over its words when that wait is over: it was never sent, and never will be on its own.
 const NOT_OPENED = 'This message was not sent: its conversation did not open in time. Send it again.'
+// How long the page waits for the server to answer that the conversation is made. A line that died without a word would else hold
+// every later first message for as long as the browser keeps the call. Past it the call is let go, and the next Enter asks anew.
+const OPENING_MS = 30_000
+// Under what name this page asks for a bot's first conversation, till it has one: a call that was lost may have made it, and asked
+// for again by the same name it is that one (chat/api.ts startChat). By bot, as its page can be left and opened again meanwhile.
+const openingKeys = new Map<string, string>()
+const openingKey = (botId: string): string => {
+  const key = openingKeys.get(botId) ?? outbox.newId()
+  openingKeys.set(botId, key)
+  return key
+}
 // The line when its conversation was already open but its stream is reconnecting: it exists, it is not listening now.
 const NOT_LISTENING = 'This message was not sent: its conversation is not listening right now, while it reconnects. Send it again.'
 // The line when a send finds no computer enrolled: nothing went, and its words stay.
@@ -847,8 +858,17 @@ function Home({opened, openBox, onReturn, chat, described, previews, previewTime
       const hostId = chat.host.id
       setOpening(true)
       void (async () => {
+        const call = new AbortController()
+        let late: ReturnType<typeof setTimeout> | undefined
+        const over = new Promise<never>((_, no) => {
+          late = setTimeout(() => {
+            no(new Error(NOT_OPENED))
+            call.abort()
+          }, OPENING_MS)
+        })
         try {
-          const made = await startChat({data: {hostId, botId: chat.botId}})
+          const made = await Promise.race([startChat({data: {hostId, botId: chat.botId, key: openingKey(chat.botId)}, signal: call.signal}), over])
+          openingKeys.delete(chat.botId)
           setStarted(made)
           onOpened(made)
           if (!made.kept) {
@@ -861,7 +881,7 @@ function Home({opened, openBox, onReturn, chat, described, previews, previewTime
             }
           }
         } catch (e) {
-          // No conversation was made (botFolder refused, or Barkpark did): say why; the draft stays.
+          // No conversation was made (botFolder refused, or Barkpark did), or no answer came: say why; the draft stays.
           // The words parked on it now (they may be sent again after a give-back) are told.
           const now = next.current
           if (now) {
@@ -870,6 +890,7 @@ function Home({opened, openBox, onReturn, chat, described, previews, previewTime
             settle(now, why)
           }
         } finally {
+          clearTimeout(late)
           setOpening(false)
         }
       })()

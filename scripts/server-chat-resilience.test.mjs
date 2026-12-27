@@ -1199,6 +1199,39 @@ test('startChat saves and returns a session only when its creator is this server
   assert.equal(record.session_id, SESSION);
 });
 
+test('a page asks again for its first conversation by the same name: it gets the one that was made, which the bot\'s record names, and no other', async (t) => {
+  const made = [], OTHER = '00000000-0000-4000-8000-000000000009', ids = [SESSION, ELSEWHERE, ARCHIVED, OTHER];
+  let record = bot(null), writes = 0, down = false;
+  chatUpstream(t, (path, {method, body}) => {
+    if (path === '/v1/chat/sessions') {
+      if (down) return refuse(500, 'internal_error');
+      made.push(ids[made.length]);
+      return Response.json({...session(made.at(-1)), created_by: 'api_token:fixture'}, {status: 201});
+    }
+    if (path.startsWith('/v1/chat/sessions/')) return Response.json({...session(path.split('/').at(-1)), archived_at: null});
+    if (!path.endsWith(`/barkbot.bot.${BOT}`)) return pref(path.split('/').at(-1), null);
+    if (method === 'PATCH') { writes++; record = {...record, session_id: JSON.parse(body).item}; }
+    return pref(`barkbot.bot.${BOT}`, record);
+  });
+  const start = (more) => startChat({data: {botId: BOT, hostId: HOST.id, ...more}});
+  const first = {sessionId: SESSION, startedAt: recordedAt, kept: true};
+  // One that failed is no answer: the same name tries again.
+  down = true;
+  await assert.rejects(start({key: 'page-a'}), /did not make its conversation/);
+  down = false;
+  // Asked for twice at once, and once more when the answers were lost.
+  assert.deepEqual(await Promise.all([start({key: 'page-a'}), start({key: 'page-a'})]), [first, first]);
+  assert.deepEqual(await start({key: 'page-a'}), first);
+  assert.deepEqual([made, writes, record.session_id], [[SESSION], 1, SESSION]);
+  // Control: another page, or one that gives no name, has a conversation of its own, and the record keeps the first.
+  assert.deepEqual(await start({key: 'page-b'}), {sessionId: ELSEWHERE, startedAt: recordedAt, kept: false});
+  assert.deepEqual(await start(), {sessionId: ARCHIVED, startedAt: recordedAt, kept: false});
+  // Nor is one bot's conversation ever given to another, whatever name it asks by.
+  assert.deepEqual(await start({key: 'page-a', botId: OTHER}), {sessionId: OTHER, startedAt: recordedAt, kept: false});
+  assert.throws(() => start({key: 7}), /not in the shape BarkBot sends/);
+  assert.deepEqual([made.length, writes, record.session_id], [4, 1, SESSION]);
+});
+
 test('chat mutation handlers distinguish malformed acknowledgments, proxy refusals, and valid replies', async (t) => {
   let response;
   chatMutationUpstream(t, (_, {method}) => {
