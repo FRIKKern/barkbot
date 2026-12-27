@@ -25,6 +25,7 @@ class El extends EventTarget {
   closest() { return null; }
   contains(n) { for (; n; n = n.parentNode) if (n === this) return true; return false; }
   focus() { if (document.activeElement !== this) { document.activeElement = this; Object.assign(caret, {node: this, at: 0}); } }
+  set innerText(t) { this.replaceChildren(...t.split('\n').flatMap((line, i) => [...(i ? [new El('BR')] : []), ...(line ? [line] : [])])); }
   get innerText() { return said(this).replace(/\n?\0*$/, (x) => x.replaceAll('\0', '')).replace(/\0+/g, (_, i, all) => (i && all[i - 1] !== '\n' ? '\n' : '')); }
 }
 class Words { parentNode = null; nodeName = '#text'; constructor(data) { this.data = data; } get length() { return this.data.length; } }
@@ -53,17 +54,22 @@ const before = (n) => {
 /** One tab: `open` a page of it, `go` leaves that. What the tab keeps goes from page to page. */
 let turn = 0;
 async function browser(t) {
-  const kept = new Map(), of = {}, sent = [];
-  const names = ['given', 'justOf', 'leaves', 'leftIn', 'used'];
+  const of = {}, sent = [];
+  const names = ['earlyOf', 'given', 'justOf', 'leaves', 'leftIn', 'used'];
   const p = await pages(t, {newId: () => `n${++turn}`, sentList: () => ['sent before'], addSent() {}, idsOf: (a, b) => [...a, ...b].map((x) => x.id).join(), finding: () => !!at.find, toFind: () => !!at.find, ...Object.fromEntries(names.map((n) => [n, (...x) => of.on[n](...x)]))});
-  window.sessionStorage = {getItem: (k) => kept.get(k) ?? null, setItem: (k, v) => void kept.set(k, v), removeItem: (k) => void kept.delete(k)};
-  const at = {front: true, coarse: false, find: false, menu: false, selected: false};
+  const store = {getItem: (k) => b.kept.get(k) ?? null, setItem: (k, v) => { if (at.full) throw new Error('QuotaExceededError'); b.kept.set(k, v); }, removeItem: (k) => void b.kept.delete(k)};
+  const at = {...AT};
   document.createElement = (n) => new El(n.toUpperCase());
   document.body = new El('BODY');
   document.hasFocus = () => at.front;
   document.createRange = () => ({selectNodeContents() {}, collapse() {}});
-  window.matchMedia = () => ({matches: at.coarse});
-  window.getSelection = () => ({get isCollapsed() { return !at.selected; }, selectAllChildren(n) { Object.assign(caret, {node: n, at: 0}); }, collapseToEnd() { caret.at = caret.node.childNodes.length; }, collapse(node, i) { Object.assign(caret, {node, at: i}); }});
+  /** Every page has a window of its own: what the one before it listened to is over. `load`: how the browser says it was opened. */
+  const newWindow = (load) => {
+    const {localStorage} = window;
+    globalThis.window = Object.assign(new EventTarget(), {localStorage, getSelection, matchMedia: () => ({matches: at.coarse}), performance: {getEntriesByType: () => [{type: load}]}});
+    Object.defineProperty(window, 'sessionStorage', {get: () => { if (at.blocked) throw new Error('SecurityError'); return store; }});
+  };
+  const getSelection = () => ({get isCollapsed() { return !at.selected; }, selectAllChildren(n) { Object.assign(caret, {node: n, at: 0}); }, collapseToEnd() { caret.at = caret.node.childNodes.length; }, collapse(node, i) { Object.assign(caret, {node, at: i}); }});
   let editor, v, box;
   document.querySelector = (q) => (q.endsWith('.prompt') ? editor : q.startsWith('[role=dialog]') && at.menu ? {} : null);
   const {effectsAgain, reset} = await import('react');
@@ -72,36 +78,52 @@ async function browser(t) {
   const press = (key) => { const e = Object.assign(new Event('keydown', {cancelable: true}), {key}); Object.defineProperty(e, 'target', {value: document.activeElement}); window.dispatchEvent(e); };
   const live = () => !!box;
   const b = {
-    at, kept, sent, prompt, draw, press, get editor() { return editor; },
+    at, kept: new Map(), sent, prompt, draw, press, get editor() { return editor; },
     get on() { return document.activeElement === editor ? 'the box' : document.activeElement === document.body ? 'the page' : 'elsewhere'; },
     get text() { return editor.innerText; }, get before() { return before(editor); },
     /** The document is there: the server's box, and the script right after it. The page is not live. */
-    comes: async ({bot = 'ada', script = true} = {}) => {
-      box = null; b.bot = bot;
+    comes: async ({bot = 'ada', script = true, load = 'reload'} = {}) => {
+      box = null; b.bot = bot; newWindow(load);
       editor = new El('DIV'); editor.dataset.bot = bot; document.activeElement = document.body; Object.assign(caret, {node: null, at: 0});
       of.on = await import(`../app/src/chat/typing-on.ts?${++turn}`);
-      if (script) new Function('sessionStorage', 'document', 'getSelection', 'matchMedia', of.on.TYPING_SCRIPT)(window.sessionStorage, document, window.getSelection, window.matchMedia);
+      if (script) b.script();
     },
+    script: () => new Function('window', `with (window) {${of.on.TYPING_SCRIPT}}`)(window),
+    /** The live page shows another bot: a box that the server did not draw. */
+    picks: async (bot, shows = b.livesKept) => { b.bot = bot; editor = new El('DIV'); editor.barkbotTaken = true; await shows(); },
     /** It is live, and its kept draft is not read yet. */
-    lives: async (more) => {
+    lives: async (more, anew = editor) => {
       reset(); box = await p.mount('components/Composer.tsx');
       v = box.draw({placeholder: '', historyKey: b.bot, onSend: async (text) => (sent.push(text), null), ...more});
-      prompt().ref.current = editor; effectsAgain(); await draw();
+      prompt().ref.current = editor = anew; effectsAgain(); await draw();
+    },
+    /** It is live, and drafts are read and kept by the real store of them (draft-kept.ts), as routes/index.tsx has it. */
+    livesKept: async () => {
+      const {bot} = b, d = await import(`../app/src/chat/draft-kept.ts?page=${++turn}`), lines = {maybe: '', beside: (l) => l};
+      const read = d.load(bot, `s-${bot}`, undefined, lines, () => true); // asked for as the page is up, before the box tells what it holds
+      await b.lives({onHolds: (x) => void d.hold(bot, x, lines), onRestored: () => d.drawn(bot)});
+      const found = await read;
+      await draw({looked: true, ...(found && {restored: {...found, draft: found.text}})});
+      d.placed(bot, lines); await p.soon();
     },
     /** `pieces` as draft-kept.ts gives them for one draft: with its time. */
     reads: (draft, more) => draw({restored: {id: 'd', draft, pieces: [{at: 5, text: draft, items: []}], ...more}}),
-    type: async (text) => { for (const x of text) { if (live()) press(x); if (b.on === 'the box') { letter(x, editor); if (live()) prompt().onInput({currentTarget: editor, nativeEvent: {}}); } } if (live()) await draw(); },
+    type: async (text) => { for (const x of text) { if (live()) press(x); if (b.on === 'the box') { letter(x, editor); editor.dispatchEvent(new Event('input')); if (live()) prompt().onInput({currentTarget: editor, nativeEvent: {}}); } } if (live()) await draw(); },
+    empties: async () => { editor.replaceChildren(new El('BR')); editor.dispatchEvent(new Event('input')); if (live()) { prompt().onInput({currentTarget: editor, nativeEvent: {}}); await draw(); } },
     enter: async () => { prompt().onKeyDown({key: 'Enter', nativeEvent: {}, preventDefault() {}, currentTarget: editor}); await draw(); },
-    go: () => { window.dispatchEvent(new Event('pagehide')); },
+    /** The page goes, and its browser says it so. */
+    go: (says = ['beforeunload', 'pagehide']) => { for (const x of says) window.dispatchEvent(new Event(x, {cancelable: true})); },
     front: async (yes) => { at.front = yes; window.dispatchEvent(new Event(yes ? 'focus' : 'blur')); await draw(); },
   };
+  newWindow();
   return b;
 }
+const AT = {front: true, coarse: false, find: false, menu: false, selected: false, full: false, blocked: false};
 const tabOf = new WeakMap();
 /** A page in which `words` were typed (none: the box is clicked), and that goes. */
 async function wrote(t, words, last) {
   const b = tabOf.get(t) ?? await browser(t); // one for each test: used again, it is as new
-  tabOf.set(t, b); b.kept.clear(); b.sent.length = 0; Object.assign(b.at, {front: true, coarse: false, find: false, menu: false, selected: false});
+  tabOf.set(t, b); b.kept.clear(); b.sent.length = 0; Object.assign(b.at, AT);
   await b.comes(); await b.lives(); b.editor.focus();
   await b.type(words);
   await last?.(b);
@@ -209,8 +231,7 @@ for (const script of [true, false]) for (const [what, set, on] of [
 ]) test(`${what}: the focus stays there (${script ? 'the document\'s script' : 'the live page'})`, async (t) => {
   const b = await wrote(t, '');
   await b.comes({script: false}); set(b.at);
-  if (script) { const on = await import(`../app/src/chat/typing-on.ts?${++turn}`); new Function('sessionStorage', 'document', 'getSelection', 'matchMedia', on.TYPING_SCRIPT)(window.sessionStorage, document, window.getSelection, window.matchMedia); }
-  else await b.lives();
+  if (script) b.script(); else await b.lives();
   assert.equal(b.on, on);
 });
 test('who leaves the box before the page is live is not brought back', async (t) => {
@@ -250,4 +271,120 @@ test('the page tells the box when what was kept is looked for, found or not', ()
 });
 test('the document runs the script right after the page, before the app\'s own', () => {
   assert.match(readFileSync(new URL('../app/src/routes/__root.tsx', import.meta.url), 'utf8'), /\{children\}\s*<script dangerouslySetInnerHTML=\{\{__html: TYPING_SCRIPT\}\} \/>\s*<Scripts \/>/);
+});
+
+// ── What is written before the page is live, and the page goes before it is live too ──
+/** A new tab, with no draft kept, on a bot's page that is not live. `words` are typed in its box. */
+async function early(t, words) {
+  const b = await browser(t);
+  await b.comes({load: 'navigate'}); b.editor.focus(); await b.type(words);
+  return b;
+}
+const SAYS = ['beforeunload', 'pagehide'];
+for (const [what, says, load] of [
+  ['loaded again', SAYS, 'reload'],
+  ['left with Back and come to again', SAYS, 'back_forward'],
+  ['left with Back and come to again by a link', SAYS, 'navigate'],
+  // A browser may say pagehide only of a page that had loaded, and an iPhone knows no beforeunload.
+  ['left with Back and come to again, in a browser that says no pagehide of it', ['beforeunload'], 'back_forward'],
+  ['loaded again, in a browser that says nothing of it', [], 'reload'],
+]) test(`words written before the page is live, and it is ${what}: they stand there once, for as long as they are not sent`, async (t) => {
+  const b = await early(t, 'hello');
+  for (let i = 0; i < 3; i++) { b.go(says); await b.comes({load}); assert.equal(b.text, 'hello', `load ${i + 1}`); }
+  await b.livesKept(); assert.equal(b.text, 'hello', 'the page is live');
+  for (let i = 0; i < 2; i++) { b.go(); await b.comes({load}); await b.livesKept(); assert.equal(b.text, 'hello', 'its own draft now'); }
+  assert.deepEqual(b.sent, [], 'nothing goes by itself');
+  await b.enter(); assert.deepEqual(b.sent, ['hello']); b.go(); await b.comes({load}); await b.livesKept(); assert.equal(b.text, '', 'sent');
+});
+test('… written on in each page: one line, in order, and the caret after it', async (t) => {
+  const b = await wrote(t, 'hel');
+  await b.comes(); await b.type('lo'); b.go();
+  await b.comes(); assert.deepEqual([b.on, b.text, b.before], ['the box', 'lo', 'lo']); await b.type('\u00a0wor'); b.go();
+  await b.comes(); await b.type('ld'); await b.lives(); await b.reads('hel');
+  assert.deepEqual([b.text, b.before], ['hello\u00a0world', 'hello\u00a0world'], 'after the draft that was being written, in its last word');
+  const c = await browser(t);
+  await c.comes(); await c.livesKept(); c.editor.focus(); await c.type('from before'); document.activeElement = document.body; c.go();
+  await c.comes(); c.editor.focus(); await c.type('new'); c.go(); await c.comes(); await c.livesKept();
+  assert.equal(c.text, 'from before\nnew', 'after a draft that was not, on a line of its own');
+});
+test('… and another bot is opened first: they wait for their own, on a page of its own or picked on the live one', async (t) => {
+  for (const picked of [false, true]) {
+    const b = await early(t, 'for Ada'); b.go();
+    await b.comes({bot: 'bea', load: 'back_forward'}); await b.livesKept();
+    if (picked) await b.picks('ada'); else { b.go(); await b.comes({load: 'back_forward'}); await b.livesKept(); }
+    assert.equal(b.text, 'for Ada'); b.go(); await b.comes(); await b.livesKept(); assert.equal(b.text, 'for Ada', 'once');
+  }
+});
+test('… and its bot is picked on a page that has a draft of it: they come after that', async (t) => {
+  const b = await early(t, 'for Ada'); b.go();
+  await b.comes({bot: 'bea', load: 'back_forward'}); await b.lives();
+  await b.picks('ada', () => b.lives({start: {id: 'd', draft: 'from before'}})); assert.equal(b.text, 'from before\nfor Ada');
+});
+test('… control: another bot\'s box stays empty, before its page is live and after', async (t) => {
+  const b = await early(t, 'for Ada'); b.go();
+  for (const load of ['back_forward', 'reload']) { await b.comes({bot: 'bea', load}); assert.equal(b.text, ''); await b.livesKept(); assert.equal(b.text, ''); b.go(); }
+  await b.comes({bot: 'cyd', load: 'navigate'}); await b.livesKept(); await b.picks('bea'); assert.equal(b.text, '');
+});
+test('… control: after they were sent, or taken out of the box again, nothing comes back', async (t) => {
+  for (const over of ['sent', 'taken out', 'taken out before the page was live']) {
+    const b = await early(t, 'hello');
+    if (!over.endsWith('live')) await b.livesKept();
+    await (over === 'sent' ? b.enter() : b.empties());
+    for (let i = 0; i < 2; i++) { b.go(); await b.comes(); assert.equal(b.text, '', over); await b.livesKept(); assert.equal(b.text, '', over); }
+    assert.deepEqual(b.sent, over === 'sent' ? ['hello'] : []);
+  }
+});
+test('… control: another tab has none of them, nor has one made from this tab while they stand here', async (t) => {
+  for (const loads of [0, 1]) {
+    const b = await early(t, 'hello');
+    if (loads) { b.go(); await b.comes(); }
+    const its = b.kept;
+    for (const kept of [[], its]) for (const load of ['navigate', 'back_forward']) {
+      b.kept = new Map(kept); await b.comes({load}); assert.equal(b.text, ''); b.go(); await b.comes(); await b.livesKept(); assert.equal(b.text, '');
+      b.kept = new Map(kept); await b.comes({bot: 'bea', load}); await b.livesKept(); await b.picks('ada'); assert.equal(b.text, '', 'picked there');
+    }
+  }
+});
+test('… an Enter made a line, and what was copied from a page had its looks: lines and plain words come back, and nothing is sent', async (t) => {
+  const b = await early(t, 'one'), bold = new El('B'), line = new El('DIV');
+  bold.append('<i>two</i>'); line.append(bold); b.editor.append(line); b.editor.dispatchEvent(new Event('input')); b.go();
+  for (let i = 0; i < 2; i++) { await b.comes(); assert.equal(b.text, 'one\n<i>two</i>'); assert.deepEqual(b.editor.childNodes.map((n) => n.nodeName), ['#text', 'BR', '#text']); b.go(); }
+  await b.comes(); await b.livesKept(); assert.equal(b.text, 'one\n<i>two</i>'); assert.deepEqual(b.sent, []);
+});
+test('… storage that is blocked: no error, and what is typed is taken over as before', async (t) => {
+  const b = await browser(t); b.at.blocked = true;
+  for (let i = 0; i < 2; i++) { await b.comes(); assert.equal(b.text, ''); b.editor.focus(); await b.type('hello'); b.go(); }
+  await b.livesKept(); assert.equal(b.text, 'hello');
+});
+test('… storage that is full: no error, and the words it has stay there', async (t) => {
+  const b = await early(t, 'hel'); b.go(); b.at.full = true;
+  for (let i = 0; i < 2; i++) { await b.comes({load: 'back_forward'}); assert.equal(b.text, 'hel'); b.editor.focus(); await b.type('lo'); b.go(); }
+  await b.comes(); await b.livesKept(); assert.equal(b.text, 'hel');
+});
+test('… storage that holds something else in their place: no error, all other things stay, and what is typed then comes back', async (t) => {
+  for (const rubbish of ['{', 'null', '7', '{"text":{},"went":true}']) {
+    const b = await early(t, 'hel'), [key] = b.kept.keys(); b.go(); b.kept.set(key, rubbish).set('other', rubbish);
+    await b.comes(); assert.equal(b.text, '', rubbish); b.editor.focus(); await b.type('hello'); b.go(); await b.comes(); assert.equal(b.text, 'hello', rubbish);
+    await b.livesKept(); assert.equal(b.text, 'hello'); assert.equal(b.kept.get('other'), rubbish);
+  }
+});
+test('… letters being composed are left as they are, also ones begun before the script runs: what comes back stands before them', async (t) => {
+  const b = await early(t, 'に'), node = b.editor.firstChild;
+  node.data = '日'; b.editor.dispatchEvent(new Event('input')); assert.deepEqual([b.editor.childNodes, caret.node], [[node], node]);
+  b.go(); await b.comes({script: false}); b.editor.focus(); letter('本', b.editor); const its = caret.node;
+  b.script(); assert.equal(b.text, '日本'); assert.ok(caret.node === its && b.editor.lastChild === its && its.data === '本');
+});
+test('… the page said that it goes, and stayed: they are taken over once', async (t) => {
+  const b = await early(t, 'hello');
+  b.go(['beforeunload']); await b.type('!'); await b.livesKept(); assert.equal(b.text, 'hello!');
+});
+test('… Back turned the address to another bot before the page was live, and it goes live as that one: its box is empty, and they wait for their own', async (t) => {
+  const b = await early(t, 'for Ada'), old = b.editor;
+  b.go(['popstate']); b.bot = 'bea'; await b.lives({}, new El('DIV')); old.isConnected = false; assert.equal(b.text, '');
+  await b.picks('ada'); assert.equal(b.text, 'for Ada');
+});
+test('… drawn anew in another box as it goes live: the box that went keeps nothing more', async (t) => {
+  const b = await early(t, 'hello'), old = b.editor, fresh = new El('DIV');
+  await b.lives({onSend: () => {}}, fresh); assert.equal(fresh.innerText, 'hello');
+  old.append('hello'); old.isConnected = false; b.go(); assert.doesNotMatch([...b.kept.values()].join(), /hello/);
 });

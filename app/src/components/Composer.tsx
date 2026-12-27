@@ -20,7 +20,7 @@ import {addSent, sentList} from '../chat/sent-history'
 import {dictated} from '../chat/dictation-words'
 import {hush, listens} from '../chat/speak'
 import {addedAgain, asOne, noDoubt, withTabs, hadOf, holds, looks, mayHaveGone, unasked, newId, next, type Draft, type Had, type Held, type Piece} from '../chat/outbox'
-import {given, justOf, leaves, leftIn, used} from '../chat/typing-on'
+import {earlyOf, given, justOf, leaves, leftIn, used} from '../chat/typing-on'
 
 export type {Picture, WaitingFile} from './Attachments'
 const PICTURE_TYPES = ['image/png', 'image/jpeg', 'image/gif', 'image/webp']
@@ -169,11 +169,12 @@ export type OnSend = (text: string, pictures: Picture[], files: WaitingFile[], a
 const OWN_INSIDE = {__html: ''}
 // Something else on the page can still make React draw all of it anew as it takes it over (the browser knows what the server did not,
 // an extension put something in). Then what stands in the server's box, which goes, is carried to the one that comes. Any later box is
-// marked as taken, on itself, so nothing is carried from one bot's box to another's, nor when a dev server swaps this file.
+// marked as taken, on itself, so nothing is carried from one bot's box to another's, nor when a dev server swaps this file. Nor if the address turned
+// to another bot before the page was live (Back): those words wait for their own (typing-on.ts).
 const TAKEN = 'barkbotTaken'
-const serversBox = () => {
+const serversBox = (bot: string) => {
   const there = typeof document === 'undefined' ? null : document.querySelector<HTMLElement>('.convo > .composer-wrap .prompt')
-  return there && !(TAKEN in there) ? there : null
+  return there && !(TAKEN in there) && (there.dataset.bot ?? '') === bot ? there : null
 }
 
 /** The quiet line once what held the message is over. */
@@ -530,7 +531,7 @@ export function Composer({placeholder, onSend, disabled, waits, wordsOnly, unkep
   // What was put in it before the page was live counts as typed now: kept, and after the words this browser had (`restored`). Nothing goes
   // by itself: an Enter pressed that early made a line, as the browser does. Of a paste its plain words stay, as below (onPaste), and a
   // picture waits with the message.
-  const [was] = useState(() => (wordsOnly ? null : serversBox()))
+  const [was] = useState(() => (wordsOnly ? null : serversBox(historyKey)))
   // The box was being written in as this tab's page went (typing-on.ts): it is written on in, in the same word.
   const [writing] = useState(() => (wordsOnly || start ? null : leftIn(historyKey)))
   const awaits = useRef(!!writing?.just) // its kept draft is not in it yet: what is typed is the end of that, and is not sent alone
@@ -538,7 +539,9 @@ export function Composer({placeholder, onSend, disabled, waits, wordsOnly, unkep
     const el = box.current
     if (!el) return
     Object.assign(el, {[TAKEN]: true})
-    if (start?.draft) return
+    const early = wordsOnly ? '' : earlyOf(historyKey)
+    if (early && !was) el.append(paragraph(early)) // its page was left, and the bot was picked in this one
+    else if (start?.draft) return
     const moved = !!was?.firstChild && was !== el && !el.firstChild
     if (moved) el.append(...was.childNodes)
     if (!el.firstChild) return

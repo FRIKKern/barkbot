@@ -143,7 +143,7 @@ const NEED_NOT = [
   ['components/Composer.tsx', 'if (untouched && document.activeElement === el) toEnd(el)', 'has it already'],
   ['components/Composer.tsx', 'if (idle()) toEnd', 'idle() asks'],
   ['components/Composer.tsx', '      toEnd(el)\n      if (writing.tail)', 'idle() asks, on the line before'],
-  ['chat/typing-on.ts', 'export const TYPING_SCRIPT', 'as the document comes: no Find is open yet, and only if nothing has the focus'],
+  ['chat/typing-on.ts', 'const BOX = ', 'TYPING_SCRIPT, as the document comes: no Find is open yet, and only if nothing has the focus'],
   ['components/Composer.tsx', "const there = typeof document === 'undefined'", 'only looks at what stands in the server\'s box'],
   ['components/Composer.tsx', 'if (focused && (moved || styled)) toEnd(el)', 'has it already, or the box in whose place it came had it: that asks'],
   ['components/Composer.tsx', "      el.focus()\n      const r = document.createRange()", 'a letter typed: asks toFind on the line before'],
