@@ -46,6 +46,11 @@ export const ComposerSettings = createContext<{sendWithCmd?: boolean; spellCheck
 /** A picture's name as the viewer shows it: the name it was sent with, else "image". */
 const nameOf = (v: Viewing, i: number) => v.names[i] || 'image'
 
+/** A name so short and plain that it can stand in one text with its place, as Grok's line does: 16 of the widest letters and the place
+ *  fit in a window of 320, and none is written from the right. Any other is a part of its own under the picture: cut where the room ends,
+ *  its place never, and one in Arabic or Hebrew does not turn the place after it round ("4 / 1" for "1 / 4"). */
+const PLAIN = /^[ -~]{1,16}$/
+
 export function Viewer({viewing, bot, onClose, onSend, onLeft, onHolds}: {viewing: Viewing; bot?: ViewerBot | null; onClose: (toBox?: boolean) => void; onSend?: (text: string, id: string, name: string, at: {id: string; here: () => boolean}) => Promise<string | null>; onLeft?: (left: ComposerStart | null, id: string, name: string) => void; onHolds?: (words: string, line: string | undefined, id: string, name: string, message: string) => void}) {
   const settings = useContext(ComposerSettings)
   const [at, setAt] = useState(viewing.at)
@@ -567,7 +572,7 @@ export function Viewer({viewing, bot, onClose, onSend, onLeft, onHolds}: {viewin
         </div>
         {marking && <MarkUp key={src} img={marking} src={src ?? ''} name={name} onDone={marked} />}
         {pill && <span className="viewer-zoom">{pill}</span>}
-        <span className="viewer-caption">{`${name} · ${at + 1} / ${total}`}</span>
+        <span className="viewer-caption">{PLAIN.test(name) ? `${name} · ${at + 1} / ${total}` : <><bdi>{name}</bdi><span>{` · ${at + 1} / ${total}`}</span></>}</span>
         <span className="sr-only viewer-said" role="status" aria-live="polite">{said}</span>
         <div className="viewer-strip">
           {viewing.ids.map((id, i) => {

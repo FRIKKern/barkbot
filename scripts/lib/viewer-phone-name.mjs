@@ -3,17 +3,35 @@
 // Control: at 1040x760 it stands at the same place in the viewer, whole.
 // And on a touch screen the viewer opens with the focus on Back to chat, not in its message box, where it brought the screen's keyboard
 // up over the picture (Viewer.tsx byFinger); a press in the box still gives it the focus, and so does the first letter typed. Control: with a mouse the box has it at once.
+// Under the picture its name gives way and its place in the message does not, at 320 wide; and after a name in Hebrew the place reads
+// from the left. Before, a long name took the place's room, and "2 / 3" was drawn as "3 / 2".
 // Run on the live page against the stand-in Barkpark (behaviour.mjs, after viewerCopy).
 import { createHash } from 'node:crypto';
 
-const NAME = 'a-picture-with-a-rather-long-name-seen-on-a-phone.png';
+const NAME = 'a-picture-with-a-rather-long-name-seen-on-a-phone.png', HEBREW = 'צילום', NAMES = [NAME, HEBREW, 'last.png'];
 
 export async function viewerPhoneName({ check, precondition, ev, open, base, until, key, stub, click, session, page }) {
   const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==', 'base64');
-  const id = createHash('sha256').update(`viewer phone name ${NAME}`).digest('hex');
+  const ids = NAMES.map((n) => createHash('sha256').update(`viewer phone name ${n}`).digest('hex'));
   const size = (width, height) => page.send('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 0, mobile: false });
-  stub.pictures.set(`${session}/${id}`, { data: PNG.toString('base64'), media_type: 'image/png' });
-  stub.rows = [{ seq: 1, role: 'user', source_markdown: 'a picture with a long name', attachments: [{ id, media_type: 'image/png', byte_size: PNG.length, url: `/v1/chat/sessions/${session}/attachments/${id}`, name: NAME }] }];
+  ids.forEach((id) => stub.pictures.set(`${session}/${id}`, { data: PNG.toString('base64'), media_type: 'image/png' }));
+  stub.rows = [{ seq: 1, role: 'user', source_markdown: 'a picture with a long name', attachments: ids.map((id, i) => ({ id, media_type: 'image/png', byte_size: PNG.length, url: `/v1/chat/sessions/${session}/attachments/${id}`, name: NAMES[i] })) }];
+  // The line under the picture: where its name and each figure of its place are drawn, read from the letters, however many parts it has.
+  const line = () => ev(() => {
+    const cap = document.querySelector('.viewer-caption'), parts = [], walk = cap && document.createTreeWalker(cap, NodeFilter.SHOW_TEXT);
+    while (walk?.nextNode()) parts.push(walk.currentNode);
+    if (!cap || !parts.length) return null;
+    const text = cap.textContent, place = text.match(/ · (\d+) \/ (\d+)$/);
+    if (!place) return { text };
+    const box = (from, to) => {
+      const spot = (n) => { for (const p of parts) { if (n <= p.length) return [p, n]; n -= p.length; } };
+      const r = document.createRange(); r.setStart(...spot(from)); r.setEnd(...spot(to));
+      const all = [...r.getClientRects()].filter((x) => x.width > 0); return { left: Math.min(...all.map((x) => x.left)), right: Math.max(...all.map((x) => x.right)), top: Math.min(...all.map((x) => x.top)) };
+    };
+    const c = cap.getBoundingClientRect(), first = place.index + 3, last = text.length - place[2].length, bdi = cap.querySelector('bdi'), b = (bdi ?? cap).getBoundingClientRect();
+    return { text, room: { left: c.left, right: c.right, high: c.height }, first: box(first, first + place[1].length), last: box(last, text.length), name: { ...box(0, place.index), shown: b.right - b.left }, cut: bdi ? bdi.scrollWidth > bdi.clientWidth : false };
+  });
+  const placed = (l) => !!l?.first && l.first.left >= l.room.left && l.first.right < l.last.left && l.last.right <= l.room.right + 0.5 && Math.abs(l.first.top - l.last.top) < 1 && Math.abs(l.room.high - 32) < 1;
   const tile = () => ev(() => { const r = document.querySelector('.turn-attached .picture-tiles .tile-open')?.getBoundingClientRect(); return r && r.width > 0 ? [r.x + r.width / 2, r.y + r.height / 2] : null; });
   const look = () => ev(() => {
     const box = (el) => { const r = el?.getBoundingClientRect(); return r ? { left: r.left, right: r.right, width: r.width } : null; };
@@ -61,6 +79,11 @@ export async function viewerPhoneName({ check, precondition, ev, open, base, unt
     check('on a touch screen with a keyboard, a letter typed at Back to chat goes into the viewer\'s message box, after what is there',
       typed.every((t) => t.before && t.on === 'the box') && typed[0].words === 'x' && typed[1].words === 'xy', typed);
     for (let i = 0; i < 2; i++) for (const type of ['rawKeyDown', 'keyUp']) await page.send('Input.dispatchKeyEvent', { type, key: 'Backspace', code: 'Backspace', windowsVirtualKeyCode: 8 });
+    await size(320, 844);
+    await until(() => ev(() => innerWidth === 320), 3000, 'the narrow window').catch(() => {});
+    const narrow = await line();
+    check('at 320 wide the long name under the picture is cut, and its place after it, "1 / 3", stands whole on the same line',
+      narrow?.text === `${NAME} · 1 / 3` && narrow.name.right - narrow.name.left > narrow.room.right - narrow.room.left - 40 && placed(narrow) && narrow.cut && narrow.name.shown > 150, narrow);
     await key('Escape');
     await touch(false);
 
@@ -70,11 +93,17 @@ export async function viewerPhoneName({ check, precondition, ev, open, base, unt
       !!wide.name && !!wide.viewer && !!wide.actions && Math.abs(wide.name.left - wide.viewer.left - 52) <= 1 && !wide.cut && wide.name.right <= wide.actions.left, wide);
     const mouse = await held();
     check('control: with no touch screen the viewer opens with the focus in its message box, ready to be written in', !mouse.finger && mouse.on === 'the box', mouse);
+    const long = await line();
+    await key('ArrowRight');
+    await until(async () => (await line())?.text.startsWith(HEBREW), 2000, 'the second picture').catch(() => {});
+    const hebrew = await line();
+    check('after a name in Hebrew its place reads from the left, "2 / 3", with the name before it; control: with room the long name stands whole',
+      hebrew?.text === `${HEBREW} · 2 / 3` && placed(hebrew) && hebrew.name.right <= hebrew.first.left && !hebrew.cut && long?.text === `${NAME} · 1 / 3` && placed(long) && !long.cut, { hebrew, long });
     await key('Escape');
   } finally {
     await touch(false).catch(() => {});
     await page.send('Emulation.clearDeviceMetricsOverride');
     stub.rows = [];
-    stub.pictures.delete(`${session}/${id}`);
+    ids.forEach((id) => stub.pictures.delete(`${session}/${id}`));
   }
 }

@@ -64,6 +64,10 @@
 .viewer-zoom { position: absolute; z-index: 1; top: 84px; left: 50%; transform: translateX(-50%); padding: 4px 10px; border-radius: 9999px; background: var(--bg-raised); border: 0.5px solid var(--wash-06); font-size: 12px; line-height: 16px; font-variant-numeric: tabular-nums; pointer-events: none; }
 /* The picture's name and place, over the stage's foot: 11 up from it, 12/16 with 8 above and below. */
 .viewer-caption { position: absolute; left: 50%; bottom: calc(var(--under) + 72px); transform: translateX(-50%); padding: 8px 0; font-size: 12px; line-height: 16px; letter-spacing: 0.12px; color: var(--ink-54); white-space: nowrap; max-width: calc(100% - 32px); overflow: hidden; text-overflow: ellipsis; }
+/* In two parts (Viewer.tsx PLAIN) the name gives way and its place does not. The name keeps the line's 8 above and below, for tall letters. */
+.viewer-caption:has(> bdi) { display: flex; width: max-content; }
+.viewer-caption > bdi { flex: 0 1 auto; min-width: 0; margin: -8px 0; padding: 8px 0; overflow: hidden; text-overflow: ellipsis; }
+.viewer-caption > bdi + span { flex: none; white-space: pre; }
 /* The strip: 48 squares 8 apart, radius 8, 13 under the stage and 14 over the panel. The others at half opacity with a 0.5
    line at 10%; the one shown whole, with a line of 1 in ink and the picture right up to it. */
 .viewer-strip { flex: none; margin-top: 13px; display: flex; gap: 8px; }
