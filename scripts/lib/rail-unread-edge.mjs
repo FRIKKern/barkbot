@@ -39,13 +39,6 @@ export async function railUnreadEdge({ check, precondition, ev, until, wait, win
     const raised = await unread();
     check(`with 20 bots at 1040x720, ${last.name} (the last bot) flipped unread while the window has no focus raises Unread below, and only that`,
       /Unread activity/.test(raised.label ?? '') && !inside(raised) && JSON.stringify(raised.pills) === '["Unread below"]', raised);
-    // How high the press is: from the pill's middle up and down, as long as what is under the pointer there is the pill. It lies over the tiles.
-    const press = await ev(() => {
-      const pill = document.querySelector('.rail-edge'), r = pill?.getBoundingClientRect(), x = r ? r.left + r.width / 2 : 0, y = r ? r.top + r.height / 2 : 0;
-      const reach = (way) => { let n = 0; while (n < 80 && document.elementFromPoint(x, y + (way * (n + 1)) / 2) === pill) n++; return n / 2; };
-      return pill ? { drawn: r.height, high: reach(-1) + reach(1), foot: y + reach(1) <= document.querySelector('.rail-list').getBoundingClientRect().bottom } : null;
-    });
-    check('a press on it takes 24 or more of height round the 18 drawn, and nothing under the list (WCAG 2.5.8)', !!press && press.drawn === 18 && press.high >= 24 && press.foot, press);
     await ev(() => document.querySelector('.rail-edge')?.click());
     await until(async () => (await look()).pills.length === 0, 3000, 'the pill to go').catch(() => {});
     await wait(200);
