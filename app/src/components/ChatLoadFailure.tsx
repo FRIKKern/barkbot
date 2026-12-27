@@ -2,6 +2,7 @@ import {useCallback, useId, useLayoutEffect, useRef, useState, type Ref} from 'r
 import type {ChatLoadFailure as Failure} from '../chat/api'
 
 const details: Record<Failure, string> = {
+  'not-set-up': 'BarkBot needs a Barkpark connection. Sign in with bp on the computer running the BarkBot server, then check again. If you use .env, check its settings and restart the server first.',
   unavailable: 'Barkpark could not be read just now. Check again to load your bots.',
   unauthorized: 'Barkpark could not authorize BarkBot. Sign in to Barkpark again or renew the server token.',
   forbidden: 'BarkBot does not have permission to read your bots. Ask your administrator to check its Barkpark access.',
@@ -15,7 +16,9 @@ export function ChatLoadFailure({failure, onRetry, panelRef}: {failure: Failure;
   const inFlight = useRef(false)
   const [checking, setChecking] = useState(false)
   const [attempts, setAttempts] = useState(0)
-  const retryable = failure === 'unavailable'
+  const setup = failure === 'not-set-up'
+  const retryable = setup || failure === 'unavailable'
+  const progress = setup ? 'Checking setup…' : 'Checking…'
 
   // React cleans up the ref before removing the focused button.
   const retryFocusRemoved = useRef(false)
@@ -51,12 +54,12 @@ export function ChatLoadFailure({failure, onRetry, panelRef}: {failure: Failure;
       <p id={detailId}>{details[failure]}</p>
       {retryable && (
         <button ref={buttonRef} type="button" aria-label="Check again" aria-disabled={checking} onClick={() => void retry()}>
-          {checking ? 'Checking…' : 'Check again'}
+          {checking ? progress : 'Check again'}
         </button>
       )}
       <p className="load-status" role="status" aria-live="polite" aria-atomic="true">
-        {retryable && checking && <span className="sr-only">Checking Barkpark…</span>}
-        {retryable && !checking && attempts > 0 && <span key={attempts}>Barkpark is still unavailable.</span>}
+        {retryable && checking && <span className="sr-only">{setup ? progress : 'Checking Barkpark…'}</span>}
+        {retryable && !checking && attempts > 0 && <span key={attempts}>{setup ? 'BarkBot still needs a Barkpark connection.' : 'Barkpark is still unavailable.'}</span>}
         {!retryable && (checking || attempts > 0) && <span className="sr-only">{details[failure]}</span>}
       </p>
     </main>

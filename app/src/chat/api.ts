@@ -3,7 +3,7 @@
 import {randomUUID} from 'node:crypto'
 import {readFileSync} from 'node:fs'
 import {createServerFn} from '@tanstack/react-start'
-import {BAD_GATEWAY, bp, barkparkRefused, BarkparkError, gone, READ_MS} from '../server/barkpark'
+import {BAD_GATEWAY, bp, barkparkRefused, BarkparkError, BarkparkNotSetUp, gone, READ_MS} from '../server/barkpark'
 import {CREATE_UNSURE} from './create-unsure'
 import {NAME_REFUSED, NOT_KEPT} from './rename-again'
 import {chooseModel, MODEL} from '../server/model'
@@ -23,9 +23,10 @@ export type ChatBot = {id: string; name: string; main?: boolean; shape?: string;
  *  by bot id (`sessions`: only sessions checked as the caller's own, for Working and Unread per tile),
  *  and, with no computer, the name of the one it looks for (`wants`). */
 export type Chat = {bots: ChatBot[]; botId: string; bot: string; host: Host | null; sessionId: string | null; startedAt: string | null; notice: string | null; sessions: Record<string, string>; wants?: string; requestedUnread?: boolean}
-export type ChatLoadFailure = 'unavailable' | 'unauthorized' | 'forbidden' | 'not-found' | 'rejected'
+export type ChatLoadFailure = 'not-set-up' | 'unavailable' | 'unauthorized' | 'forbidden' | 'not-found' | 'rejected'
 
 function chatLoadFailure(error: unknown): ChatLoadFailure {
+  if (error instanceof BarkparkNotSetUp) return 'not-set-up'
   if (!(error instanceof BarkparkError)) return 'unavailable'
   const {status} = error
   if (status === 401) return 'unauthorized'

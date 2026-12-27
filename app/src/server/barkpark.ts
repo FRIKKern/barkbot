@@ -8,6 +8,8 @@ import {join} from 'node:path'
 type Conf = {url: string; token: string; workspace: string; project: string; dataset: string}
 let cached: Conf | null = null
 
+export class BarkparkNotSetUp extends Error {}
+
 /**
  * Where Barkpark is and who we are: BARKPARK_URL, BARKPARK_TOKEN, BARKPARK_WORKSPACE, _PROJECT and _DATASET from
  * the repo's .env, else the owner's own `bp` login on this machine. Phase 1 runs on the
@@ -21,7 +23,7 @@ export function conf(): Conf {
   } catch {}
   const url = process.env.BARKPARK_URL || bp.server
   const token = process.env.BARKPARK_TOKEN || bp.token
-  if (!url || !token) throw new Error('No Barkpark: set BARKPARK_URL and BARKPARK_TOKEN in .env, or log in with bp')
+  if (!url || !token) throw new BarkparkNotSetUp('No Barkpark: set BARKPARK_URL and BARKPARK_TOKEN in .env, or log in with bp')
   cached = {
     url: url.replace(/\/$/, ''),
     token,
