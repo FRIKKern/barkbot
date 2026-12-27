@@ -15,7 +15,7 @@ import {numberSame} from './fileNumbers'
 import {libraryCount, librarySeen, markLibrarySeen} from './libraryCount'
 import {openWork} from '../chat/openWork'
 import {zip} from '../chat/zip'
-import {fileCount, gatherLibraryFiles, libraryDownloadMessage} from '../chat/library-download'
+import {dropRead, fileCount, gatherLibraryFiles, gettingOf, hearDownloads, lastTold, libraryDownloadMessage, noteOf, noteRead, sayDownload, setGetting} from '../chat/library-download'
 import {linksIn} from '../chat/links'
 import {dayWord} from '../chat/when'
 import {colourFill, matchWords} from './overlays/data'
@@ -77,12 +77,34 @@ export function Details({scene, name, between, onRename, onClose, covered, onGea
   // another press while fetching. Announce the start and outcome, with visual counts in between.
   // The live region sits on the body, outside this panel: closing the panel makes it inert while the
   // download goes on, and the outcome must still be heard. It mounts after hydration.
+  // Another bot picked makes this panel anew, so what a download does and says is kept outside it
+  // (chat/library-download.ts): its outcome is heard whichever bot is open, and stands in its own bot's
+  // Library till it has been on show there. What was said before this panel came is not said again.
   const [liveRoot, setLiveRoot] = useState<HTMLElement | null>(null)
   useEffect(() => setLiveRoot(document.body), [])
-  const savingNow = useRef(false)
-  const [getting, setGetting] = useState<{bot: string; done: number; of: number} | null>(null)
-  const [downloadStatus, setDownloadStatus] = useState<{bot: string; event: number; text: string; visible: boolean} | null>(null)
-  const status = downloadStatus?.bot === active ? downloadStatus : null
+  // A line of it can take the list's own scroll from it, or give it back (Place, below). The place is read as the news comes or
+  // Search is pressed, before anything is drawn, and put back as that is drawn; where nothing is, it is let go at once.
+  const held = useRef<Place | null>(null)
+  const hold = () => {
+    held.current = placeIn(list.current)
+    setTimeout(() => (held.current = null))
+  }
+  const hearHeld = useCallback((hear: () => void) => hearDownloads(() => (hold(), hear())), [])
+  useLayoutEffect(() => {
+    const place = held.current
+    held.current = null
+    if (place) putBack(place)
+  })
+  const getting = useSyncExternalStore(hearHeld, () => gettingOf(active), () => undefined)
+  const note = useSyncExternalStore(hearDownloads, () => noteOf(active), () => undefined)
+  const told = useSyncExternalStore(hearDownloads, lastTold, lastTold)
+  const [toldBefore] = useState(() => lastTold().event)
+  useEffect(() => dropRead(active), [])
+  // Not while another bot loads: this panel then shows that bot's line for a moment only, and nobody has read it.
+  const noteShows = library && !between && scene.panelOpen && !covered && note !== undefined
+  useEffect(() => {
+    if (noteShows) noteRead(active)
+  }, [noteShows, active])
   // Read once per conversation change, not on each render: a letter typed in Library's search would
   // otherwise read every reply's links again (links.ts). The hook keeps `bubbles` until a message lands.
   const listed = useMemo(() => libraryItems(bubbles), [bubbles])
@@ -105,14 +127,11 @@ export function Details({scene, name, between, onRename, onClose, covered, onGea
   useLocalDay()
   const keepable = picture ? listed.filter((it) => !it.href && it.id && (kind === 'all' || kindOf(it) === kind)) : []
   const downloadAll = async () => {
-    if (!picture || savingNow.current || keepable.length === 0) return
-    savingNow.current = true
+    if (!picture || gettingOf(active) || keepable.length === 0) return
     // Names as the Library lists them; gatherLibraryFiles makes them safe and unique inside the ZIP.
     const named = keepable.map((it) => ({name: it.name, id: it.id!}))
-    const report = (text: string, visible = false) => {
-      setDownloadStatus((prior) => ({bot: active, event: (prior?.event ?? 0) + 1, text, visible}))
-    }
-    const progress = (done: number) => setGetting({bot: active, done, of: named.length})
+    const report = (text: string, visible = false) => sayDownload(active, text, visible)
+    const progress = (done: number) => setGetting(active, {done, of: named.length})
     progress(0)
     report(`Preparing download for ${fileCount(named.length)}.`)
     try {
@@ -135,17 +154,17 @@ export function Details({scene, name, between, onRename, onClose, covered, onGea
     } catch {
       report('Could not prepare the ZIP. Try Download all again.', true)
     } finally {
-      savingNow.current = false
-      setGetting(null)
+      setGetting(active, null)
     }
   }
   // On a phone (under 600) the open panel is a sheet over the conversation (styles/mobile.css), so
-  // Show in conversation and a Turns row close it: the marked row is in view, not behind the sheet.
+  // Show in conversation and a Turns row close it: the marked row is in view, not behind the sheet. It
+  // goes first: the conversation under it takes no focus till it is gone (Shell.tsx sheet).
   useEffect(
     () =>
       onReveal(() => {
         if (matchMedia('(max-width: 599.98px)').matches) onClose?.()
-      }),
+      }, true),
     [onClose],
   )
   const searchButton = useRef<HTMLButtonElement>(null)
@@ -157,6 +176,7 @@ export function Details({scene, name, between, onRename, onClose, covered, onGea
     back.current = false
   }, [searching])
   const closeSearch = () => {
+    hold()
     back.current = true
     setSearching(false)
     setQuery('')
@@ -228,7 +248,7 @@ export function Details({scene, name, between, onRename, onClose, covered, onGea
       {liveRoot &&
         createPortal(
           <span className="sr-only library-download-status" role="status" aria-live="polite" aria-atomic="true">
-            {downloadStatus && <span key={downloadStatus.event}>{downloadStatus.text}</span>}
+            {told.event > toldBefore && <span key={told.event}>{told.text}</span>}
           </span>,
           liveRoot,
         )}
@@ -261,11 +281,11 @@ export function Details({scene, name, between, onRename, onClose, covered, onGea
         {library && !searching && (
           <div className="close lib-search">
             <Icon d="M7 2.5a4.5 4.5 0 1 1 0 9a4.5 4.5 0 1 1 0-9M10.5 10.5l3 3" />
-            <button ref={searchButton} className="lib-search-hit" aria-label="Search" onClick={() => setSearching(true)} />
+            <button ref={searchButton} className="lib-search-hit" aria-label="Search" onClick={() => (hold(), setSearching(true))} />
           </div>
         )}
         {library && !searching && keepable.length > 0 && (
-          <button className="close lib-download" aria-label="Download all" aria-busy={getting !== null || undefined} aria-disabled={getting !== null || undefined} onClick={downloadAll}>
+          <button className="close lib-download" aria-label="Download all" aria-busy={!!getting || undefined} aria-disabled={!!getting || undefined} onClick={downloadAll}>
             <Icon d="M8 2.5v8M4.5 7l3.5 3.5L11.5 7M3 13.5h10" />
           </button>
         )}
@@ -335,14 +355,14 @@ export function Details({scene, name, between, onRename, onClose, covered, onGea
           <div role="tabpanel" aria-busy={(waits && stored !== 'failed') || undefined} aria-labelledby={`${ids}-library`} className="tabpanel library">
             {/* None while the Library is empty, so a gate scene keeps the captured empty state. */}
             {listed.length > 0 && <KindFilter kind={kind} onPick={setKind} />}
-            {getting?.bot === active && (
+            {getting && (
               <p className="library-getting" aria-hidden="true">
                 Getting {Math.min(getting.done + 1, getting.of)} of {getting.of}
               </p>
             )}
-            {status?.visible && (
+            {note !== undefined && (
               <p className="library-note" aria-hidden="true">
-                {status.text}
+                {note}
               </p>
             )}
             {(() => {
@@ -644,6 +664,39 @@ function KindFilter({kind, onPick}: {kind: Kind; onPick: (k: Kind) => void}) {
       ))}
     </div>
   )
+}
+
+// Where a person is in the Library's list. Between 600 and 791 wide with Search open the list has no scroll of its own while a line of a
+// download stands over it (library.css), and the panel scrolls; the one that takes over starts at its top. So what was looked at is
+// noted before the change and put back after it, as far down the window as it stood: the row with the focus where that is in
+// sight, else the first row in sight. `top` is null where nothing was scrolled: then the row is only kept in sight.
+type Place = {list: HTMLElement; own: boolean; row: Element; top: number | null}
+const scrollsItself = (list: HTMLElement) => getComputedStyle(list).overflowY !== 'visible'
+/** What of the list can be seen: from under the tabs, which stay, to the foot of what scrolls. */
+function sightOf(list: HTMLElement): {box: HTMLElement; top: number; bottom: number} | null {
+  const body = list.closest<HTMLElement>('.details-body')
+  if (!body) return null
+  const box = scrollsItself(list) ? list : body
+  const {top, bottom} = box.getBoundingClientRect()
+  return {box, top: Math.max(top, body.querySelector('.tabs-row')?.getBoundingClientRect().bottom ?? top), bottom}
+}
+function placeIn(list: HTMLElement | null): Place | null {
+  if (!list) return null
+  const sight = sightOf(list)
+  if (!sight) return null
+  const seen = (row: Element) => {
+    const r = row.getBoundingClientRect(), middle = (r.top + r.bottom) / 2
+    return middle > sight.top && middle < sight.bottom
+  }
+  const scrolled = sight.box.scrollTop > 0
+  const on = document.activeElement?.closest('.library-items > li')
+  const row = on && list.contains(on) && seen(on) ? on : scrolled ? [...list.children].find(seen) : undefined
+  return row ? {list, own: scrollsItself(list), row, top: scrolled ? row.getBoundingClientRect().top : null} : null
+}
+function putBack({list, own, row, top}: Place) {
+  if (!row.isConnected || scrollsItself(list) === own) return
+  const sight = sightOf(list), r = row.getBoundingClientRect()
+  if (sight) sight.box.scrollTop += r.top - Math.max(sight.top, Math.min(top ?? r.top, sight.bottom - r.height))
 }
 
 // The width a box's scroll bar takes, kept in `name` on it (details.css): its inside changes as the bar comes or goes, seen

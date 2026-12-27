@@ -2,6 +2,7 @@
 // Large resize the conversation's text and Prompt through --text, kept in this browser
 // (barkbot.textSize) and put on <html data-text> before the first paint. Before this every size was
 // fixed (a reply 15, Prompt 14) and only browser zoom read larger, which grew the rail too.
+// A pick made in another window is on this one too, with no reload, and Settings, open here, says so.
 // The control: a fresh browser (nothing kept) has today's sizes and no data-text; the rail's tile
 // never changes; the gate scene (/gate/oracle-settings) shows no Text size row.
 const SID = '00000000-0000-4000-8000-0000000007a5';
@@ -77,6 +78,19 @@ export async function textSize({ check, precondition, ev, open, base, page, clic
   await wait(200);
   const left = await read();
   const focused = await ev(() => document.activeElement?.textContent.trim() ?? null);
+
+  // Picked in another window: a frame of the same address writes the pick, and this page hears of it as of any other window's.
+  const elsewhere = async (size) => {
+    await ev(([k, v]) => { let f = document.getElementById('elsewhere'); if (!f) { f = Object.assign(document.createElement('iframe'), { id: 'elsewhere', hidden: true }); document.body.append(f); } f.contentWindow.localStorage.setItem(k, v); }, [KEY, size]);
+    await until(async () => (await read()).radios.some(([name, on]) => on === 'true' && name.toLowerCase() === size), 2000, `${size} from the other window`).catch(() => {});
+    return read();
+  };
+  const theirs = { large: await elsewhere('large'), back: await elsewhere('default') };
+  await ev(() => document.getElementById('elsewhere')?.remove());
+  const picked = (r) => r.radios.filter(([, on]) => on === 'true').map(([name]) => name).join();
+  check('Large picked in another window makes a reply 18px and Prompt 17px here with no reload, and Settings, open here, has Large picked; Default there puts both back (control: here it was Default before)',
+    picked(left) === 'Default' && theirs.large.kept === 'large' && theirs.large.text === 'large' && theirs.large.reply === '18px' && theirs.large.prompt === '17px' && picked(theirs.large) === 'Large'
+    && theirs.back.kept === 'default' && theirs.back.text === null && theirs.back.reply === '15px' && picked(theirs.back) === 'Default', theirs);
   await close();
   const back = await read();
   check('Left Arrow on Large picks Default (focus follows), which takes data-text off and puts 15px back on a reply and 14px on Prompt', JSON.stringify(left.radios) === JSON.stringify([['Small', 'false'], ['Default', 'true'], ['Large', 'false']]) && focused === 'Default' && back.text === null && back.kept === 'default' && back.reply === '15px' && back.prompt === '14px' && JSON.stringify(back.tile) === JSON.stringify(fresh.tile), { left, focused, back });

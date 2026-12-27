@@ -217,7 +217,7 @@ export async function lightNarrowMore({ check, ev, open, base, until, wait, clic
         const said = document.querySelector('.markup-said'), yellow = document.querySelector(".markup-pen[aria-label='Yellow pen'] > span"), over = document.querySelector('.markup-canvas')?.getBoundingClientRect();
         if (!said?.textContent || !yellow || !over) return 'no pens, or no line under them';
         if (over.top > said.getBoundingClientRect().top) return 'the picture does not reach up behind the line';
-        if ([...document.querySelectorAll('.markup-word')].filter((b) => !b.disabled).map((b) => b.textContent).join() !== 'Undo,Done') return 'Undo and Done are not on';
+        if ([...document.querySelectorAll('.markup-word')].filter((b) => !b.disabled && b.getAttribute('aria-disabled') !== 'true').map((b) => b.textContent).join() !== 'Undo,Done') return 'Undo and Done are not on';
         return !light || parseFloat(getComputedStyle(yellow).borderLeftWidth) >= 1 || 'the yellow pen has no edge, and yellow is hardly seen here';
       }, t === 'light'), [4, 7, 6]);
 

@@ -1,7 +1,7 @@
 // A long text file opens at once in the reader (components/TextFile.tsx): it draws only the lines in view
 // and a margin, inside a spacer as tall as every line, so a 50,000-line file holds a few hundred lines in
-// the page, not 50,000. Scrolled to the bottom, line 50000 is drawn and in view with its text. Control: a
-// 30-line file draws all 30. Run inside the stand-in's open conversation (behaviour.mjs, after textReader).
+// the page, not 50,000. Scrolled to the bottom, line 50000 is drawn and in view with its text. All of it chosen
+// with Command+A and copied is the whole file, one line chosen is that line. Control: a 30-line file draws all 30. Run inside the stand-in's open conversation (behaviour.mjs, after textReader).
 import { createHash } from 'node:crypto';
 
 const sha = (b) => createHash('sha256').update(b).digest('hex');
@@ -44,14 +44,30 @@ export async function readerLong({ check, precondition, ev, open, base, until, s
   await press(0);
   await until(async () => ((await reader())?.drawn ?? 0) > 0, 15000, 'the reader to show long.txt').catch(() => {});
   const top = await reader();
+  // Everything chosen by the keys here at the top, and copied from the far end, where none of the lines first drawn are left.
+  const modifiers = (await ev(() => /Mac|iPhone|iPad/.test(navigator.platform))) ? 4 : 2;
+  for (const type of ['rawKeyDown', 'keyUp']) await page.send('Input.dispatchKeyEvent', { type, key: 'a', code: 'KeyA', windowsVirtualKeyCode: 65, modifiers });
   await ev(() => { const b = document.querySelector('.text-reader .reader-text'); if (b) b.scrollTop = b.scrollHeight; });
   await until(async () => (await reader())?.num === '50000', 5000, 'line 50000 to be drawn').catch(() => {});
   const bottom = await reader();
+  // What a copy of the chosen text gives: the reader's own answer to the copy, else what the browser would take. Nothing goes to the machine's clipboard.
+  const copied = () => ev((n) => {
+    const chosen = getSelection(), at = chosen.anchorNode, clipboardData = new DataTransfer();
+    const e = new ClipboardEvent('copy', { bubbles: true, cancelable: true, clipboardData });
+    (at instanceof Element ? at : at?.parentElement ?? document.body).dispatchEvent(e);
+    const text = e.defaultPrevented ? clipboardData.getData('text/plain') : String(chosen);
+    return { length: text.length, start: text.slice(0, 12), end: text.slice(-12), file: text === Array.from({ length: n }, (_, i) => `row ${i + 1}\n`).join('') };
+  }, 50000);
+  const all = await copied();
+  await ev(() => { const last = [...document.querySelectorAll('.text-reader .reader-code')].at(-1); if (last) getSelection().selectAllChildren(last); });
+  const part = await copied();
   await escape();
   await closed();
   check('a stored 50,000-line text file: the reader holds fewer than 1,000 .reader-line elements and scrolling to the bottom shows line 50000 with its text',
     top?.drawn > 0 && top.drawn < 1000 && top.nums[0] === '1' && bottom?.drawn > 0 && bottom.drawn < 1000 && bottom.num === '50000' && bottom.text === 'row 50000' && bottom.inView,
     { top: top && { ...top, nums: top.nums.slice(0, 3) }, bottom: bottom && { ...bottom, nums: bottom.nums.slice(-3) } });
+  check('Command+A (Ctrl+A off a Mac) in it, scrolled to its end and copied: all 50,000 lines are in the copy, not the few that are drawn; one line chosen is copied alone',
+    all.file && all.length === LONG.length && part.length === 9 && part.start === 'row 50000', { all, part, whole: LONG.length });
 
   await press(1);
   await until(async () => ((await reader())?.drawn ?? 0) > 0, 8000, 'the reader to show short.txt').catch(() => {});

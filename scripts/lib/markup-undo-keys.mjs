@@ -1,7 +1,8 @@
 // Mark up's keys (MarkUp.tsx): a stored message with one 120x80 white picture; Mark up, two drags
 // across it. Command+Z (Ctrl+Z off a Mac) leaves the canvas exactly as it was after the first stroke and
 // enables Redo; Shift+Command+Z gives back the two-stroke canvas and Redo goes disabled. A new stroke
-// after an undo leaves Redo disabled. Control: Escape still only leaves Mark up, the viewer stays open on
+// after an undo leaves Redo disabled. Undo and Redo pressed with Enter till nothing is left keep the focus, and in forced
+// colours the one that is off is the system's grey. Control: Escape still only leaves Mark up, the viewer stays open on
 // the picture. Before, the keys did nothing while marking and an undone stroke could not come back.
 // Run on the live page against the stand-in Barkpark (behaviour.mjs, after viewerMarkup).
 import { createHash } from 'node:crypto';
@@ -31,7 +32,7 @@ export async function markupUndoKeys({ check, precondition, ev, open, base, unti
       const canvas = d?.querySelector('.markup-canvas');
       const r = canvas?.getBoundingClientRect();
       const img = d?.querySelector('.viewer-stage img');
-      const word = (w) => { const b = [...(d?.querySelectorAll('.markup-tools button') ?? [])].find((x) => x.textContent === w); return b ? { at: mid(b), disabled: !!b.disabled } : null; };
+      const word = (w) => { const b = [...(d?.querySelectorAll('.markup-tools button') ?? [])].find((x) => x.textContent === w); return b ? { at: mid(b), disabled: b.disabled || b.getAttribute('aria-disabled') === 'true' } : null; };
       let painted = null;
       if (canvas) { const px = canvas.getContext('2d').getImageData(0, 0, canvas.width, canvas.height).data; painted = 0; for (let k = 3; k < px.length; k += 4) if (px[k]) painted++; }
       return {
@@ -93,11 +94,38 @@ export async function markupUndoKeys({ check, precondition, ev, open, base, unti
     const fresh = await seen();
     check('a new stroke after an undo leaves nothing to redo: Redo is disabled', fresh.redo?.disabled === true && fresh.painted > one.painted, { fresh: strip(fresh) });
 
+    // Forced colours, while Undo is on and Redo is off: the word that is off is the system's grey, the other is not.
+    const inks = () => ev(() => {
+      const probe = document.createElement('span'); probe.style.cssText = 'forced-color-adjust: none; color: GrayText'; document.body.append(probe);
+      const grey = getComputedStyle(probe).color; probe.remove();
+      const of = (w) => getComputedStyle([...document.querySelectorAll('.viewer .markup-word')].find((b) => b.textContent === w)).color;
+      return { forced: matchMedia('(forced-colors: active)').matches, grey, undo: of('Undo'), redo: of('Redo') };
+    });
+    await page.send('Emulation.setEmulatedMedia', { media: '', features: [{ name: 'forced-colors', value: 'active' }] });
+    await until(async () => (await inks()).forced, 3000, 'forced colours').catch(() => {});
+    const forced = await inks();
+    await page.send('Emulation.setEmulatedMedia', { media: '', features: [] });
+    check('forced colours: Redo, which is off, is the system\'s grey, and Undo, which is on, is not', forced.forced && forced.redo === forced.grey && forced.undo !== forced.grey, forced);
+
+    // Two strokes stand. Three presses of Enter on Undo, then on Redo: the last of each finds nothing left, and the focus stays where it is.
+    const enter = async (w) => {
+      await ev((w) => [...document.querySelectorAll('.viewer .markup-word')].find((b) => b.textContent === w)?.focus(), w);
+      for (let i = 0; i < 3; i++) await key('Enter');
+      return { ...(await seen()), focus: await ev(() => (document.activeElement?.closest('.markup-tools') ? document.activeElement.textContent : null)) };
+    };
+    const gone = await enter('Undo');
+    const again = await enter('Redo');
+    check('Enter on Undo till nothing is left, and once more: no ink, Undo off, and Undo still has the focus; the same on Redo gives both strokes back (before, each dropped the focus to the page as it turned off)',
+      gone.painted === 0 && gone.undo?.disabled === true && gone.redo?.disabled === false && gone.focus === 'Undo'
+        && again.pixels === fresh.pixels && again.redo?.disabled === true && again.undo?.disabled === false && again.focus === 'Redo',
+      { gone: strip(gone), again: strip(again) });
+
     await key('Escape');
     await until(async () => !(await seen()).canvas, 3000, 'mark-up to end').catch(() => {});
     const left = await seen();
     check('control: Escape still only leaves Mark up; the viewer stays open on the picture', left.open && !left.canvas && left.caption === `${NAME} · 1 / 1`, { left: strip(left) });
   } finally {
+    await page.send('Emulation.setEmulatedMedia', { media: '', features: [] }).catch(() => {});
     await ev(() => document.querySelector('[role=dialog].viewer [aria-label="Back to chat"]')?.click()).catch(() => {});
     stub.rows = [];
     stub.pictures.delete(`${session}/${id}`);

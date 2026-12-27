@@ -2,6 +2,8 @@
 // barkbot.textSize) and put on <html data-text> before the first paint by TEXT_SCRIPT (__root.tsx).
 // styles/transcript.css turns it into --text (13, 15 or 18 px), which sizes the conversation's
 // text and Prompt; nothing picked, or Default, leaves no data-text and every size as before.
+// A pick made in another window comes as a storage event, as a Theme's does (theme.ts): followTextSize puts it on here
+// too and tells Settings' Text size. Before, the other windows kept the old size until they were loaded again.
 export type TextSize = 'small' | 'default' | 'large'
 export const TEXT_KEY = 'barkbot.textSize'
 export const TEXT_SIZES: [TextSize, string][] = [
@@ -38,4 +40,23 @@ export function pickTextSize(s: TextSize) {
     // A browser that keeps nothing still shows the pick until a reload.
   }
   applyTextSize(s)
+}
+
+const told = new Set<() => void>()
+let heard = false
+
+/** Follow picks made in other windows (storage events on barkbot.textSize): put them on and call f. Returns the unsubscribe. */
+export function followTextSize(f: () => void = () => {}) {
+  if (!heard) {
+    heard = true
+    window.addEventListener('storage', (e) => {
+      if (e.key !== null && e.key !== TEXT_KEY) return
+      applyTextSize(readTextSize())
+      told.forEach((g) => g())
+    })
+  }
+  told.add(f)
+  return () => {
+    told.delete(f)
+  }
 }

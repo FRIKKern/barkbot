@@ -38,20 +38,22 @@ async function browser(t) {
   noTabs();
   const one = await tab('s', {ls: W.disk}), two = await tab('s', {ls: W.disk});
   const made = [], went = [], sent = [];
-  let answer = async () => ({id: 'pip'}), keeps, left;
+  let answer = async () => ({id: 'pip'}), keeps, left, unsure;
   const settled = () => ({mount: () => {}, again: () => {}, pick: () => {}, rename: () => {}});
   const p = await pages(t, {
     useConversation: () => ({bubbles: [], ready: true, stopped: false, error: null, ask: null, working: null, picture: () => null, turn: () => ({state: 'idle', runs: false, sentAt: 0, heardAt: 0, endedAt: 0, going: false}), send: async (words) => (sent.push(words), null)}),
     startChat: async () => ({sessionId: 's-1', startedAt: null, kept: true}), besideOthers: (x) => x, plainLine: (x) => x, renamer: settled, voiceSaver: settled, computerOnline: () => new Promise(() => {}),
     createFileRoute: () => () => ({}), useRouter: () => ({}), useNavigate: () => async (to) => void went.push(to.search?.bot), placeholderFor: () => '', refusalReason: (e) => e.message,
-    createBot: async ({data}) => (made.push(data), answer()), sentList: () => [], newId: () => one.o.newId(), idsOf: () => '',
+    createBot: async ({data}) => (made.push(data), answer()), CreateRetry: function (id) { return new unsure.CreateRetry(id); }, sentList: () => [], newId: () => one.o.newId(), idsOf: () => '',
     draftKept: {...one.d},
   });
   const hooks = registerHooks({
     resolve(name, c, next) {
       if (c.parentURL?.startsWith(DIALOG)) {
         if (FOR_DIALOG[name]) return next(js(FOR_DIALOG[name]), c);
-        if (name.startsWith('.')) return next(`${name}.ts${/new-bot-draft/.test(name) ? new URL(c.parentURL).search : ''}`, c);
+        // The page's one half-made bot, the very module `draft` below reads: passed on, lib/home-page.mjs would give it an address of its own.
+        if (/\/new-bot-draft$/.test(name)) return {url: `${DRAFT}${new URL(c.parentURL).search}`, shortCircuit: true};
+        if (name.startsWith('.')) return next(`${name}.ts`, c);
       }
       if (c.parentURL?.startsWith(DRAFT) && name === './sent-notes') return {url: NOTES, shortCircuit: true}; // as `putIn` writes to the same storage
       return next(name, c);
@@ -59,6 +61,7 @@ async function browser(t) {
     load(url, c, next) { const js = code[url] ?? code[url.split('?')[0]]; return js ? {format: 'module', shortCircuit: true, source: js} : next(url, c); },
   });
   t.after(() => hooks.deregister());
+  unsure = await import(UNSURE); // the dialog's own, so that it knows the error the page throws
   document.createElement = () => new Paragraph(); document.hasFocus = () => false; window.matchMedia = () => ({matches: false});
   const {render, reset, effectsAgain} = await import('react');
   const home = async (botId, kept) => {
@@ -91,6 +94,8 @@ async function browser(t) {
         fields: () => see().filter((x) => x.type === 'input' || x.type === 'textarea').map((x) => x.props['aria-label']),
         create: async () => { see().find((x) => x.props.className === 'pill primary').props.onClick(); await tick(); see(); },
         get says() { return see().find((x) => x.props.role === 'alert')?.props.children ?? null; },
+        close: () => reset(),
+        get button() { const x = see().find((y) => y.props.className === 'pill primary').props; return `${x.children.props.children}${x.disabled ? ', off' : ''}`; },
       };
     },
     /** The new bot's page, and its real box with what the page gives it. */
@@ -195,4 +200,105 @@ test('a Create that is refused keeps the name, the looks and the words, also thr
   assert.match(d.says, /was not made: no room/);
   b.load();
   assert.deepEqual((await b.draft()).openDraft(true), JSON.parse(old()));
+});
+
+// ── New Bot closed while Create is on its way, or after it, and opened again ──
+// `dialog` mounts a new one each time, and the one before it is gone, as Escape, Cancel and the cross leave it.
+/** An answer the test gives when it will. */
+const held = () => { let ok, no; const answer = new Promise((yes, not) => { ok = yes; no = not; }); return {answer: () => answer, ok, no}; };
+
+test('closed while it creates and opened again: it still says Creating…, a press makes no second bot, and it goes as the bot is made', async (t) => {
+  const b = await browser(t), its = held();
+  b.answers(its.answer);
+  const d = await b.dialog();
+  d.type('Pip'); await d.create();
+  assert.deepEqual([b.made.length, d.button], [1, 'Creating…, off']);
+  let closed = 0;
+  const again = await b.dialog({onClose: () => closed++});
+  assert.deepEqual([again.name, again.button, again.says], ['Pip', 'Creating…, off', null]);
+  await again.create();
+  assert.equal(b.made.length, 1, 'one Pip');
+  its.ok({id: 'pip'}); await tick(); again.see();
+  assert.deepEqual([b.made.length, b.went, closed > 0], [1, ['pip'], true]);
+  const next = await b.dialog();
+  assert.deepEqual([next.name, next.button, next.says], ['', 'Create, off', null], 'the next New Bot is a new one');
+  next.type('Bo'); assert.equal(next.button, 'Create');
+});
+
+test('closed while it creates, and then not made: New Bot says why, holds the bot as it was, and Create makes it', async (t) => {
+  const b = await browser(t), its = held();
+  b.disk.setItem(KEY, old());
+  b.answers(its.answer);
+  await (await b.dialog()).create();
+  const none = await b.dialog(); // open as the answer comes
+  its.no(new Error('no room')); await tick();
+  assert.deepEqual([none.says, none.button], ['The bot was not made: no room', 'Create']);
+  const d = await b.dialog(); // and opened after it
+  assert.deepEqual([d.says, d.name, d.looks, d.button], ['The bot was not made: no room', 'Pip', 'star Red', 'Create']);
+  b.answers(async () => ({id: 'pip'}));
+  await d.create();
+  assert.deepEqual([b.made.map((m) => `${m.name} ${m.shape} ${m.colour}`), b.went], [['Pip star Red', 'Pip star Red'], ['pip']]);
+});
+
+for (const when of ['before it was closed', 'after it was closed']) test(`Barkpark did not say whether the bot was made, ${when}: opened again it says so and does not offer that bot, and another can be made`, async (t) => {
+  const b = await browser(t), its = held();
+  b.disk.setItem(KEY, old());
+  b.answers(its.answer);
+  let d = await b.dialog();
+  await d.create();
+  const lost = async () => { its.no(new TypeError('Failed to fetch')); await tick(); };
+  if (when.startsWith('before')) {
+    await lost();
+    assert.deepEqual([d.name, d.button], ['Pip', 'Create, off'], 'in the same window as before');
+    d = await b.dialog();
+  } else { d.close(); await lost(); d = await b.dialog(); }
+  assert.match(d.says, /did not say whether the bot was made\. Reload to see/);
+  assert.deepEqual([d.name, d.button], ['', 'Create, off'], 'no name, so a press makes nothing');
+  await d.create();
+  assert.equal(b.made.length, 1);
+  b.answers(async () => ({id: 'bo'}));
+  d.type('Bo'); await d.create();
+  assert.deepEqual([b.made.map((m) => m.name), d.says], [['Pip', 'Bo'], null]);
+});
+
+for (const when of ['after the answer', 'while it said Creating…']) test(`Barkpark did not say whether the bot was made, and another name was typed ${when}: that name is there when New Bot is opened again, and can be made`, async (t) => {
+  const b = await browser(t), its = held();
+  b.answers(its.answer);
+  const d = await b.dialog();
+  d.type('Pip'); await d.create();
+  const lost = async () => { its.no(new TypeError('Failed to fetch')); await tick(); };
+  if (when.startsWith('after')) { await lost(); d.type('Bo'); } else { d.type('Bo'); await lost(); }
+  const again = await b.dialog();
+  assert.match(again.says, /did not say whether the bot was made\. Reload to see/);
+  assert.deepEqual([again.name, again.button], ['Bo', 'Create'], 'only the name that was sent goes');
+  b.answers(async () => ({id: 'bo'}));
+  await again.create();
+  assert.deepEqual([b.made.map((m) => m.name), again.says], [['Pip', 'Bo'], null]);
+});
+
+test('closed on a bot that may be saved already: the next Create, in New Bot opened again, finishes that same bot', async (t) => {
+  const b = await browser(t);
+  b.answers(async () => ({retry: 'an-id'}));
+  const d = await b.dialog();
+  d.type('Pip'); await d.create();
+  const line = d.says;
+  assert.match(line, /may already be saved/);
+  const again = await b.dialog();
+  assert.deepEqual([again.says, again.name, again.button], [line, 'Pip', 'Create']);
+  b.answers(async () => ({id: 'an-id'}));
+  await again.create();
+  assert.deepEqual(b.made.map((m) => m.retry), [undefined, 'an-id']);
+});
+
+for (const end of ['made', 'refused']) test(`a Bot template picked while another bot is being made: it can be made too, and stays as it is when that one is ${end}`, async (t) => {
+  const b = await browser(t), its = held();
+  b.answers(its.answer);
+  const d = await b.dialog();
+  d.type('Pip'); await d.create();
+  await b.template({name: 'Planner', first: WORDS});
+  const next = await b.dialog();
+  assert.deepEqual([next.name, next.button, next.says], ['Planner', 'Create', null]);
+  if (end === 'made') its.ok({id: 'pip'}); else its.no(new Error('no room'));
+  await tick();
+  assert.deepEqual([(await b.draft()).openDraft(true).name, next.button, next.says], ['Planner', 'Create', null]);
 });

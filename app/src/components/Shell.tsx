@@ -132,7 +132,10 @@ export function Shell({scene: start, transcript, composer, onSendAbout, onAboutL
   // conversation details there still opens it, until the window is widened or narrowed again.
   const [narrowOpen, setNarrowOpen] = useState(false)
   // The window made narrower takes the panel away at once, with no slide: only a person's own close slides.
+  // The panel goes with the focus in it, turned inert: noted here, and given to the name below.
+  const leftPanel = useRef(false)
   const narrow = useNarrow(useCallback(() => {
+    leftPanel.current = !!document.activeElement?.closest('aside.details')
     setNarrowOpen(false)
     if (isNarrow()) atOnce()
   }, []))
@@ -193,10 +196,30 @@ export function Shell({scene: start, transcript, composer, onSendAbout, onAboutL
   }, [railOpen])
   const closePanel = useCallback(() => {
     const inPanel = !!document.activeElement?.closest('aside.details')
-    if (isNarrow()) setNarrowOpen(false)
+    // Drawn at once: what a phone's sheet covered takes no focus till the sheet is gone (below).
+    if (isNarrow()) flushSync(() => setNarrowOpen(false))
     else setWanted(false)
     if (inPanel) pillRef.current?.focus()
   }, [])
+  // Under 600 the open panel is a sheet over the whole conversation (styles/mobile.css). So the conversation is inert under it, as
+  // it is under the bot's page, and a focus it had, or none, goes to the sheet's Close: a second Enter shuts it again. Left on the
+  // name, the keyboard and a screen reader went on through what is covered, and a letter typed there went into the message box. The
+  // focus anywhere else (a field in the panel, the list of bots while it is open) stays. The list shut over the sheet: Bots is under
+  // it and takes no focus, so Close does. Rename's own focus comes after this one.
+  // The window made wider or narrower past that line (a phone turned) shuts the list of bots too: left open, it came back over the
+  // conversation by itself at the next turn, whatever the person was at by then. The focus stays on its bot, or goes to Bots.
+  const phone = useNarrow(closeRail, PHONE)
+  const sheet = phone && narrow && narrowOpen
+  useLayoutEffect(() => {
+    const at = document.activeElement
+    if (!sheet || (at && at !== document.body && !at.closest(railOpen ? 'main.convo' : 'main.convo, aside.rail'))) return
+    document.querySelector<HTMLElement>('aside.details .close[aria-label="Close"]')?.focus()
+  }, [sheet, railOpen])
+  // The window made wider or narrower took the panel away with the focus in it: the name that opens it has it, as after Close.
+  useLayoutEffect(() => {
+    if (leftPanel.current && !panelOpen) pillRef.current?.focus({preventScroll: true})
+    leftPanel.current = false
+  }, [narrow, panelOpen])
   // The bot's own page (BotPage.tsx), opened by the panel's gear, stands over the conversation and the panel;
   // both stay drawn and are inert meanwhile. X or Escape closes it and the focus goes back to the gear, or to
   // the pill if the panel went (a window made narrow). A pick in the rail closes it for the bot picked.
@@ -229,7 +252,7 @@ export function Shell({scene: start, transcript, composer, onSendAbout, onAboutL
   }, [closePanel, closeRail, closePage, railOpen, paged])
   // Command+\ (Ctrl+\ off a Mac) opens and closes the details panel as a press on the pill does,
   // wherever the focus is: so it opens again without Tabbing back to the pill. A close from inside
-  // the panel puts the focus on the pill (closePanel); an open leaves the focus where it was.
+  // the panel puts the focus on the pill (closePanel); an open leaves the focus where it was, but for a phone's sheet.
   const togglePanel = useRef(() => {})
   togglePanel.current = () => (openNow() ? closePanel() : setPanelOpen(() => true))
   useEffect(() => {
@@ -270,9 +293,13 @@ export function Shell({scene: start, transcript, composer, onSendAbout, onAboutL
   // picture's thumbnail sits in the main composer, hidden while the viewer is open.
   const shownViewer = useRef(viewing)
   shownViewer.current = viewing
-  const closeViewer = useCallback(() => {
+  // `toBox`: what was marked up waits in the message box, so a phone's sheet the picture was opened from (Library) goes too.
+  const closeViewer = useCallback((toBox = false) => {
     const from = shownViewer.current?.from
-    flushSync(() => setViewing(null))
+    flushSync(() => {
+      setViewing(null)
+      if (toBox && matchMedia(PHONE).matches) setNarrowOpen(false)
+    })
     from?.focus()
   }, [])
   const active = scene.active ?? ''
@@ -452,7 +479,7 @@ export function Shell({scene: start, transcript, composer, onSendAbout, onAboutL
 
         {/* The transcript (Transcript.tsx) is the oracle's role=log, named "Conversation transcript" and
             focusable (tabindex 0); <main> is unnamed, as on the oracle (oracle-main-1280: main i46, log i64). */}
-        <main className="convo" inert={paged}>
+        <main className="convo" inert={paged || sheet}>
           <header className="convo-head">
             {botsButton(botsRef)}
             {active && (
@@ -546,21 +573,21 @@ const NARROW = '(max-width: 791.98px)'
 // The width below which the rail is a drawer (styles/phone.css).
 const PHONE = '(max-width: 599.98px)'
 const isNarrow = () => typeof matchMedia === 'function' && matchMedia(NARROW).matches
-/** `crossed`: the window was made narrower or wider past the line, on this page. */
-function useNarrow(crossed: () => void) {
+/** Whether the window is under `line`. `crossed`: it was made narrower or wider past the line, on this page. */
+function useNarrow(crossed?: () => void, line = NARROW) {
   // The first render is the server's, which has no window: the panel's look below 792 is the CSS
   // rule's (styles/details.css), and this only brings the open state (aria-expanded, inert) in line.
   const [narrow, setNarrow] = useState(false)
   useEffect(() => {
     if (typeof matchMedia !== 'function') return
-    const m = matchMedia(NARROW)
+    const m = matchMedia(line)
     setNarrow(m.matches)
     const on = () => {
       setNarrow(m.matches)
-      crossed()
+      crossed?.()
     }
     m.addEventListener('change', on)
     return () => m.removeEventListener('change', on)
-  }, [crossed])
+  }, [crossed, line])
   return narrow
 }

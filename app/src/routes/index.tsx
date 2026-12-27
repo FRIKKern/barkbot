@@ -1,6 +1,6 @@
 import {createFileRoute, useNavigate, useRouter} from '@tanstack/react-router'
 import {flushSync} from 'react-dom'
-import {useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore} from 'react'
+import {useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode} from 'react'
 import {Shell, useUnread} from '../components/Shell'
 import {Transcript} from '../components/Transcript'
 import {Away} from '../components/Away'
@@ -11,17 +11,21 @@ import {type Lost, Composer, placeholderFor, type Box, type ComposerDraft, type 
 import {computerOnline, createBot, loadChat, renameBot, startChat, type Chat} from '../chat/api'
 import {refusalReason} from '../chat/composer-refusal'
 import {CreateRetry} from '../chat/create-unsure'
+import {answered, heading, hearMade, madeHere, madeLine, madeSeen, pressed, wentOn, withMade} from '../chat/new-bot-made'
 import {saveLook} from '../chat/looks'
 import {holds as lineHolds, lineWords} from '../chat/describe-again'
 import {shownLine, useDescribe} from '../chat/useDescribe'
 import {lastMessage, plainLine} from '../chat/previews'
-import {askToNotify, notifyAsk, notifyReply, notifyWaiting} from '../chat/notify'
+import {askToNotify, heardLive, hearsLive, hearsNoMore, notifyAsk, notifyReply, notifyWaiting, useFront} from '../chat/notify'
 import {isMuted} from '../chat/mute'
 import {askWords, hush, speak, speaking} from '../chat/speak'
 import {DEFAULT_PREFS, loadSettings, saveSetting, type Prefs} from '../chat/settings'
+import {focusAfterSetting, SETTING_NAMES, settingWords} from '../chat/setting-again'
+import {SwitchNotes} from '../components/overlays/SettingsParts'
 import {DEFAULT_VOICE, loadVoice, saveVoice, type Voice, type VoiceField} from '../chat/voice'
 import {inOrder} from '../chat/in-order'
-import {focusAfterSaved, renamer, renameWords, type RenameNote} from '../chat/rename-again'
+import {focusAfterSaved, renamers, renameWords, type RenameNote} from '../chat/rename-again'
+import {useNamesLeave} from '../chat/useNamesLeave'
 import {checkForUpdate, updateWords} from '../chat/version'
 import {setTabIcon} from '../chat/tab-icon'
 import {watchLeft} from '../chat/left-behind'
@@ -33,7 +37,7 @@ import type {Draft, Held} from '../chat/outbox'
 import {prune, putIn, takenIn, took, tookJust} from '../chat/sent-notes'
 import {pruneTries} from '../chat/waiting-kept'
 import {useKeptUnread} from '../chat/unread-kept'
-import {focusAfterVoiceSaved, voiceSaver, voiceWords, type VoiceNote} from '../chat/voice-again'
+import {focusAfterVoiceSaved, voiceSavers, voiceWords, type VoiceNote} from '../chat/voice-again'
 import {languageTags} from '../components/overlays/data'
 import {barkpark, besideOthers, key, MAY_HAVE_GONE, MAYBE_NOT_GOT, useConversation, type BotState, type Bubble, type Outgoing, type Shown, type Transport} from '../chat/useConversation'
 import {useFleet} from '../chat/useFleet'
@@ -109,14 +113,42 @@ type PageData = Exclude<Awaited<ReturnType<typeof loadPage>>, {loadFailure: unkn
 
 function LoadedPage({data}: {data: PageData}) {
   const {settings, voice, voiceReadFailed, asked, readAt, ...chat} = data
+  // A bot made while its person was at another one is in the rail at once, and stays there through a line that drops (chat/new-bot-made.ts).
+  const made = useSyncExternalStore(hearMade, madeHere, () => null)
+  chat.bots = useMemo(() => (made ? withMade(data.bots, made, readAt) : data.bots), [data, made])
   // The switches as flipped on this page; each flip is saved for the account (a reload reads it back).
   // Flips of one switch are saved in order (chat/in-order.ts), so the last flip is the one kept.
-  // A switch whose save fails, or switches that could not be read, say so in one line where a
-  // Voice pick's does; only the newest flip's answer sets or clears it.
+  // A switch whose save fails says so under it in Settings and in one line where a Voice pick's does, with Try again
+  // (chat/setting-again.ts); only that switch's newest flip sets or clears it. Switches that could not be read say so there too.
   const {readFailed, ...read} = settings
   const [prefs, setPrefs] = useState<Prefs>(read)
-  const [prefsNote, setPrefsNote] = useState<string | null>(readFailed ? `${SETTINGS_NOT_READ}: ${readFailed}` : null)
-  const flips = useRef(0)
+  const [prefsUnread, setPrefsUnread] = useState<string | null>(readFailed ? `${SETTINGS_NOT_READ}: ${readFailed}` : null)
+  const [flipNotes, setFlipNotes] = useState<Record<string, RenameNote>>({})
+  const flips = useRef<ReturnType<typeof renamers> | null>(null)
+  flips.current ??= renamers(
+    (field, to) => inOrder(`setting:${field}`, () => saveSetting({data: {field, on: to === 'on'}})).then(
+      () => setPrefsUnread(null),
+      (e: Error) => {
+        console.warn(`barkbot: could not save a setting (${e.message})`)
+        throw e
+      },
+    ),
+    (field, note) => {
+      if (!note) focusAfterSetting(document, field)
+      setFlipNotes(({[field]: _, ...rest}) => (note ? {...rest, [field]: note} : rest))
+    },
+  )
+  // One line at a time in the conversation, always in the same order, so a Try again keeps its place while it runs.
+  const prefsNote = useMemo(() => {
+    const note = Object.keys(SETTING_NAMES).map((f) => flipNotes[f]).find(Boolean)
+    return note ? (
+      <>
+        {settingWords(note)}
+        <button key={note.id} type="button" className="chat-retry setting-again" data-field={note.id} aria-disabled={note.trying || undefined} onClick={() => void flips.current!(note.id).again()}>Try again</button>
+      </>
+    ) : prefsUnread
+  }, [flipNotes, prefsUnread])
+  const switchNotes = useMemo(() => Object.fromEntries(Object.values(flipNotes).map((n) => [n.id, {says: settingWords(n), trying: n.trying, again: () => void flips.current!(n.id).again()}])), [flipNotes])
   // Read by the turn-end preview reads, which may run from an older render's closure.
   const notifyOn = useRef(prefs.notify)
   notifyOn.current = prefs.notify
@@ -128,7 +160,9 @@ function LoadedPage({data}: {data: PageData}) {
     const bc = (shared.current = new BroadcastChannel(PREFS_CHANNEL))
     bc.onmessage = (e: MessageEvent) => {
       const {field, on} = (e.data ?? {}) as {field?: unknown; on?: unknown}
-      if (typeof field === 'string' && field in DEFAULT_PREFS && typeof on === 'boolean') setPrefs((p) => ({...p, [field as keyof Prefs]: on}))
+      if (typeof field !== 'string' || !(field in DEFAULT_PREFS) || typeof on !== 'boolean') return
+      setPrefs((p) => ({...p, [field as keyof Prefs]: on}))
+      flips.current!(field).forget() // that tab tells of its own save, and Try again here would save the older flip over it
     }
     return () => {
       bc.close()
@@ -136,19 +170,13 @@ function LoadedPage({data}: {data: PageData}) {
     }
   }, [])
   const setPref = (field: keyof Prefs, on: boolean) => {
-    const n = ++flips.current
     setPrefs((p) => ({...p, [field]: on}))
     shared.current?.postMessage({field, on})
-    inOrder(`setting:${field}`, () => saveSetting({data: {field, on}})).then(
-      () => void (flips.current === n && setPrefsNote(null)),
-      (e: Error) => {
-        console.warn(`barkbot: could not save a setting (${e.message})`)
-        if (flips.current === n) setPrefsNote(`${SETTING_NOT_KEPT}: ${e.message}`)
-      },
-    )
+    void flips.current!(field).rename(field, on ? 'on' : 'off')
   }
   const navigate = useNavigate()
   const fleet = useFleet()
+  useFront(chat.botId)
   // A conversation opened on this page (the first message), by bot id, until a reload reads it back.
   const [opened, setOpened] = useState<Record<string, string>>({})
   // Words that came with a new bot's Create, for its box to open with, unsent.
@@ -163,9 +191,38 @@ function LoadedPage({data}: {data: PageData}) {
   const [unsaved, setUnsaved] = useState<Record<string, Started>>({})
   // Voice chat values picked on this page, by bot id: picking away and back shows them, saved or not.
   const [voices, setVoices] = useState<Record<string, Voice>>({})
+  // Why a pick is not saved, by bot id, kept here as the picks are: said also when another bot was opened before the answer
+  // came, and still there with its Try again when its own bot is opened again (chat/voice-again.ts). `voices` changes only at a pick.
+  const [voiceNotes, setVoiceNotes] = useState<Record<string, VoiceNote>>({})
+  const voiceSaves = useRef<ReturnType<typeof voiceSavers> | null>(null)
+  voiceSaves.current ??= voiceSavers(
+    (id, card) => inOrder(`voice:${id}`, () => saveVoice({data: {id, ...card}})),
+    (id, card) => setVoices((m) => ({...m, [id]: card})),
+    (id, note) => {
+      if (note && !note.trying) console.warn(`barkbot: could not save the voice pick (${note.why})`)
+      if (!note) focusAfterVoiceSaved(document, id)
+      setVoiceNotes(({[id]: _, ...rest}) => (note ? {...rest, [id]: note} : rest))
+    },
+  )
   // Names given on this page, by bot id: the away card and the next bot's page say them at once,
   // before Barkpark's list is read again (a pick may show its cached read first).
   const [renamed, setRenamed] = useState<Record<string, string>>({})
+  // Why a name is not saved, by bot id, kept here as the names are: said also when another bot was opened before the answer
+  // came, and still there with its Try again when its own bot is opened again (chat/rename-again.ts).
+  const [renameNotes, setRenameNotes] = useState<Record<string, RenameNote>>({})
+  const renames = useRef<ReturnType<typeof renamers> | null>(null)
+  renames.current ??= renamers(
+    (id, name) => renameBot({data: {id, name}}),
+    (id, note) => {
+      // A Try again that saves takes its line away, button and all: the focus goes to Prompt first,
+      // as Send again's does, not to the page (only while the button still has it).
+      if (!note) focusAfterSaved(document, id)
+      setRenameNotes(({[id]: _, ...rest}) => (note ? {...rest, [id]: note} : rest))
+    },
+    true, // two quick names are not sent in order
+  )
+  // Closing or reloading asks first over a name that is not saved, as over a description (chat/useNamesLeave.ts).
+  useNamesLeave((ids) => renames.current!.unsaved(ids), chat.bots.map((b) => b.id))
   // The one-line descriptions given on this page and why one is not saved, by bot id (chat/useDescribe.ts).
   const described = useDescribe(chat.bots.map((b) => b.id), readAt)
   const bots = chat.bots.map((b) => ({...b, name: renamed[b.id] ?? b.name, description: shownLine(described.lines[b.id], b.description, readAt)}))
@@ -219,8 +276,10 @@ function LoadedPage({data}: {data: PageData}) {
   // for a bot whose turn ends (the fleet stream says working, then idle), so a reply made in the
   // background shows. A read that fails leaves that line as it was; only a bot's newest read lands.
   // The open bot's line is its newest bubble (Home), so a reply lands in it as it comes.
-  // A turn-end read for a bot that is not open (tell) that brings a new line also shows a desktop
-  // notification while BarkBot is away (chat/notify.ts: one per bot); a click opens that bot.
+  // A turn-end read (tell) that brings a new message of the bot's, not told live by its own open page (heardLive), also shows a desktop
+  // notification while BarkBot is away (chat/notify.ts: one per bot); a click opens that bot. New by its row's number:
+  // "Done." said again is a new reply. Your own message is none: it is the last one there when the bot ended with no words, or
+  // when its answer is not stored yet, so then, and when the read fails, it is read once more 2 s later.
   const [previews, setPreviews] = useState<Record<string, string>>({})
   // When each line was written (its row's inserted_at), for the card's "5 min ago".
   const [previewTimes, setPreviewTimes] = useState<Record<string, string>>({})
@@ -230,13 +289,16 @@ function LoadedPage({data}: {data: PageData}) {
   const unread = [...new Set([...liveUnread, ...keptUnread])]
   const previewReads = useRef<Record<string, number>>({})
   const lines = useRef<Record<string, string>>({})
-  const readPreview = async (id: string, sessionId: string, tell = false) => {
+  const readPreview = async (id: string, sessionId: string, tell = false, again = false) => {
     const n = (previewReads.current[id] = (previewReads.current[id] ?? 0) + 1)
+    const onceMore = () => {
+      if (tell && !again) setTimeout(() => void (previewReads.current[id] === n && readPreview(id, sessionId, true, true)), 2000)
+    }
     try {
-      const {line, at} = await lastMessage({data: {id: sessionId}})
+      const {line, at, seq, yours} = await lastMessage({data: {id: sessionId}})
       if (previewReads.current[id] !== n || !line) return
       const before = lines.current[id]
-      lines.current[id] = line
+      const now = (lines.current[id] = `${seq} ${line}`)
       setPreviews((p) => ({...p, [id]: line}))
       setPreviewTimes((t) => {
         const next = {...t}
@@ -244,9 +306,12 @@ function LoadedPage({data}: {data: PageData}) {
         else delete next[id]
         return next
       })
+      if (yours) return onceMore()
       const name = chat.bots.find((b) => b.id === id)?.name
-      if (tell && name && line !== before && notifyOn.current && !isMuted(id)) notifyReply(id, name, line, () => void navigate({to: '/', search: {bot: id}}))
-    } catch {}
+      if (tell && name && now !== before && !heardLive(id) && notifyOn.current && !isMuted(id)) notifyReply(id, name, line, () => void navigate({to: '/', search: {bot: id}}))
+    } catch {
+      onceMore()
+    }
   }
   useEffect(() => {
     const todo = chat.bots.filter((b) => chat.sessions[b.id]).slice(0, PREVIEW_CAP)
@@ -261,7 +326,7 @@ function LoadedPage({data}: {data: PageData}) {
   }, [])
   const wasWorking = useRef(new Map<string, string>())
   useEffect(() => {
-    for (const [id, session] of endedFleetTurns(wasWorking.current, sessions, fleet)) void readPreview(id, session, id !== botId)
+    for (const [id, session] of endedFleetTurns(wasWorking.current, sessions, fleet)) void readPreview(id, session, true)
     wasWorking.current = new Map(working.map((id) => [id, sessions[id]]))
   }, [fleet, chat.bots, chat.sessions, opened])
   // A bot that starts waiting raises one desktop alert while BarkBot is away ('<bot> is waiting
@@ -289,17 +354,26 @@ function LoadedPage({data}: {data: PageData}) {
   return (
     <>
       <Away bots={bots} states={states} open={botId} previews={previews} onOpen={(id) => void navigate({to: '/', search: {bot: id}})} />
-      {!between && <Home
+      {!between && <SwitchNotes.Provider value={switchNotes}><Home
         opened={opened[botId]}
         key={botId}
         chat={{...chat, bots, bot: renamed[botId] ?? chat.bot}}
-        onRenamed={(id, name) => setRenamed((r) => ({...r, [id]: name}))}
+        onRenamed={(id, name) => {
+          setRenamed((r) => ({...r, [id]: name}))
+          return renames.current!(id).rename(id, name)
+        }}
+        renameNote={renameNotes[botId]}
+        renameElsewhere={chat.bots.map((b) => renameNotes[b.id]).find((n) => n && n.id !== botId)}
+        onRenameAgain={(id) => void renames.current!(id).again()}
         described={described}
         previews={previews}
         previewTimes={previewTimes}
         voice={voices[botId] ?? voice}
         voiceUnread={voices[botId] ? undefined : voiceReadFailed}
-        onVoice={(id, v) => setVoices((m) => ({...m, [id]: v}))}
+        onVoice={(id, now, before) => void voiceSaves.current!(id).pick(id, now, before)}
+        voiceNote={voiceNotes[botId]}
+        voiceElsewhere={chat.bots.map((b) => voiceNotes[b.id]).find((n) => n && n.id !== botId)}
+        onVoiceAgain={(id) => void voiceSaves.current!(id).again()}
         prefs={prefs}
         onPref={setPref}
         prefsNote={prefsNote}
@@ -320,7 +394,7 @@ function LoadedPage({data}: {data: PageData}) {
         onDraft={(id, start) => setDrafts(({[id]: _, ...d}) => (start ? {...d, [id]: start} : d))}
         onPick={(id) => navigate({to: '/', search: {bot: id}})}
         onAnew={() => setBetween(true)}
-      />}
+      /></SwitchNotes.Provider>}
     </>
   )
 }
@@ -340,6 +414,17 @@ const NOT_SENT = 'This message was not sent: its conversation did not open in ti
 const OPEN_MS = 10000
 // The line over its words when that wait is over: it was never sent, and never will be on its own.
 const NOT_OPENED = 'This message was not sent: its conversation did not open in time. Send it again.'
+// How long the page waits for the server to answer that the conversation is made. A line that died without a word would else hold
+// every later first message for as long as the browser keeps the call. Past it the call is let go, and the next Enter asks anew.
+const OPENING_MS = 30_000
+// Under what name this page asks for a bot's first conversation, till it has one: a call that was lost may have made it, and asked
+// for again by the same name it is that one (chat/api.ts startChat). By bot, as its page can be left and opened again meanwhile.
+const openingKeys = new Map<string, string>()
+const openingKey = (botId: string): string => {
+  const key = openingKeys.get(botId) ?? outbox.newId()
+  openingKeys.set(botId, key)
+  return key
+}
 // The line when its conversation was already open but its stream is reconnecting: it exists, it is not listening now.
 const NOT_LISTENING = 'This message was not sent: its conversation is not listening right now, while it reconnects. Send it again.'
 // The line when a send finds no computer enrolled: nothing went, and its words stay.
@@ -403,15 +488,14 @@ const asStart = ({id, text, pictures, files, line, pieces}: Draft): ComposerDraf
 
 type Started = {sessionId: string; startedAt: string}
 /** `opened`: the conversation this bot's first message opened on this page, which `chat` may not say yet. */
-type HomeProps = {opened?: string; openBox: {current: {botId: string; box: Box} | null}; onReturn: (out: outbox.Out, held: Held, line: string, away?: boolean) => void; chat: Chat; described: ReturnType<typeof useDescribe>; previews: Record<string, string>; previewTimes: Record<string, string>; state: BotState; working: string[]; waitingBots: string[]; unread: string[]; onOpened: (made: Started & {kept: boolean}) => void; unsaved?: Started; onPick: (id: string) => Promise<void>; kept?: ComposerStart; onKeep: (botId: string, start: ComposerStart | null) => void; draft?: ComposerStart; onDraft: (botId: string, start: ComposerStart | null) => void; prefs: Prefs; onPref: (field: keyof Prefs, on: boolean) => void; prefsNote: string | null; voice: Voice; voiceUnread?: string; onVoice: (botId: string, voice: Voice) => void; onRenamed: (botId: string, name: string) => void; onAnew: () => void}
+type HomeProps = {opened?: string; openBox: {current: {botId: string; box: Box} | null}; onReturn: (out: outbox.Out, held: Held, line: string, away?: boolean) => void; chat: Chat; described: ReturnType<typeof useDescribe>; previews: Record<string, string>; previewTimes: Record<string, string>; state: BotState; working: string[]; waitingBots: string[]; unread: string[]; onOpened: (made: Started & {kept: boolean}) => void; unsaved?: Started; onPick: (id: string) => Promise<void>; kept?: ComposerStart; onKeep: (botId: string, start: ComposerStart | null) => void; draft?: ComposerStart; onDraft: (botId: string, start: ComposerStart | null) => void; prefs: Prefs; onPref: (field: keyof Prefs, on: boolean) => void; prefsNote: ReactNode; voice: Voice; voiceUnread?: string; onVoice: (botId: string, now: Voice, before: Voice | null) => void; voiceNote?: VoiceNote; voiceElsewhere?: VoiceNote; onVoiceAgain: (botId: string) => void; onRenamed: (botId: string, name: string) => Promise<unknown>; renameNote?: RenameNote; renameElsewhere?: RenameNote; onRenameAgain: (botId: string) => void; onAnew: () => void}
 
 // The line when a bot's kept voice, speed and language could not be read: the card shows the defaults.
 const VOICE_NOT_READ = 'Your voice settings could not be read, so the defaults are shown'
-// The lines when a Settings switch could not be saved, or the switches could not be read.
-const SETTING_NOT_KEPT = 'The setting was not saved, so a reload will not keep it'
+// The line when the Settings switches could not be read. One that could not be saved: chat/setting-again.ts.
 const SETTINGS_NOT_READ = 'Your settings could not be read, so the defaults are shown'
 
-function Home({opened, openBox, onReturn, chat, described, previews, previewTimes, state, working, waitingBots, unread, onOpened, unsaved, onPick, kept, onKeep, draft, onDraft, prefs, onPref, prefsNote, voice, voiceUnread, onVoice, onRenamed, onAnew}: HomeProps) {
+function Home({opened, openBox, onReturn, chat, described, previews, previewTimes, state, working, waitingBots, unread, onOpened, unsaved, onPick, kept, onKeep, draft, onDraft, prefs, onPref, prefsNote, voice, voiceUnread, onVoice, voiceNote: ownVoice, voiceElsewhere, onVoiceAgain, onRenamed, renameNote: ownName, renameElsewhere, onRenameAgain, onAnew}: HomeProps) {
   const router = useRouter()
   const navigate = useNavigate()
   // Picked another bot (`target`): its page is loading, and this one's rows are not shown under the
@@ -479,7 +563,7 @@ function Home({opened, openBox, onReturn, chat, described, previews, previewTime
   // A pick that goes (at once, or once its held message went) is `going`; the open bot picked again
   // before that page loads goes back to it, so the last click wins and the rail and the page agree
   // (task-4a719948e5ff5b80). After a give-up the words are already kept: that pick stays. Create's
-  // own navigation needs none: its dialog is modal and stays open until the new bot's page is up.
+  // own navigation needs none: it goes only for a person who is there still (`create`).
   // But Create can be pressed while a first message is still opening: it leaves at once, as a
   // give-up does (task-37b324b9e0b5b768).
   const going = useRef(false)
@@ -585,21 +669,26 @@ function Home({opened, openBox, onReturn, chat, described, previews, previewTime
   // A record write with no answer comes back as `retry`: the dialog keeps that id (CreateRetry).
   // Words that came with it (`first`) lie unsent in the new bot's box, for its person to send. They are kept in this browser
   // before the page goes there, so a reload on the way finds them in that box.
+  // Closed meanwhile, and its person gone on to another bot: they stay there, and are told (chat/new-bot-made.ts).
+  useLayoutEffect(() => heading(chat.botId, target), [target])
+  const madeNote = useSyncExternalStore(hearMade, () => madeLine(chat.botId), () => null)
   const create = async ({first, ...b}: {name: string; shape: string; colour: string; retry?: string; first?: string}) => {
-    const made = await createBot({data: b})
+    const press = pressed(chat.bots[0].id)
+    const made = await createBot({data: b}).finally(() => answered(press))
     if ('retry' in made) throw new CreateRetry(made.retry)
     const {id} = made
-    if (parked.current.size) {
+    const stays = wentOn(press, chat.bots[0].id, {id, name: b.name, shape: b.shape, colour: b.colour})
+    if (!stays && parked.current.size) {
       keepParked()
       pendingPick.current = null
       unhold()
     }
     if (first?.trim()) {
-      const words = {id: outbox.newId(), draft: first, focus: true}
+      const words = {id: outbox.newId(), draft: first, focus: !stays}
       void draftKept.hold(id, asDraft(words), LINES)
       onKeep(id, words)
     }
-    await navigate({to: '/', search: {bot: id}})
+    if (!stays) await navigate({to: '/', search: {bot: id}})
   }
   // `started`: the conversation this page's own first message opened. Then the record's (the loader
   // reads it again after a cached page shows), and only when it names none, this bot's unsaved one.
@@ -665,70 +754,53 @@ function Home({opened, openBox, onReturn, chat, described, previews, previewTime
   }, [])
   // Plain lines when the name or the conversation was not saved (the page goes on). Kept apart, so a
   // saved name clears only its own line; either is shown in the same place.
-  // A name that was not saved says what a reload shows and offers Try again (chat/rename-again.ts).
-  const [renameFailed, setRenameFailed] = useState<RenameNote | null>(null)
+  // A name that was not saved says what a reload shows and offers Try again (chat/rename-again.ts); the page above holds it.
   // A Voice chat pick shows at once and is saved to the bot's own pref; only the newest pick's
   // failure says it was not kept (an older answer landing late says nothing). A pick saves the bot's
   // whole card as it then reads, one bot's saves in order (chat/in-order.ts), so the last is the one kept.
   // A voice that could not be read says so from the start, until a pick replaces it.
   // A pick that was not saved keeps its card (a card put back may not be what Barkpark holds), and
-  // the line says sure or not and offers Try again (chat/voice-again.ts, numbered there). This page
-  // remounts per bot (Home key={botId}): once it is gone its saver's answers set no line and move no
-  // focus, and no answer shows a card: `onVoice` runs only at the pick. `voice` carries loadVoice's
+  // the line says sure or not and offers Try again (chat/voice-again.ts, numbered there), one saver for
+  // each bot, above this page (LoadedPage), which holds the line too. `voice` carries loadVoice's
   // `own`: only a card all of the bot's own record is named as what a reload shows (voice-again.ts).
   const [voiceUnreadNote, setVoiceUnreadNote] = useState<string | null>(voiceUnread ? `${VOICE_NOT_READ}: ${voiceUnread}` : null)
-  const [voiceFailed, setVoiceFailed] = useState<VoiceNote | null>(null)
-  const voiceSaves = useRef<ReturnType<typeof voiceSaver> | null>(null)
-  voiceSaves.current ??= voiceSaver(
-    (id, card) => inOrder(`voice:${id}`, () => saveVoice({data: {id, ...card}})),
-    (id, card) => onVoice(id, card),
-    (note) => {
-      if (note && !note.trying) console.warn(`barkbot: could not save the voice pick (${note.why})`)
-      if (!note) focusAfterVoiceSaved(document)
-      setVoiceFailed(note)
-    },
-  )
-  useEffect(() => voiceSaves.current!.mount(), [])
   const pickVoice = (id: string, _field: VoiceField, _value: string | number, now: Voice) => {
     setVoiceUnreadNote(null)
-    void voiceSaves.current!.pick(id, now, id === chat.botId && !voiceUnread ? voice : null)
+    onVoice(id, now, id === chat.botId && !voiceUnread ? voice : null)
   }
-  // One note per answer, so the transcript's pin does not run again on every render.
-  const voiceNote = useMemo(() => voiceFailed ? (
+  // `of`: the bot's name, when it is not the open one.
+  const voiceLine = (note?: VoiceNote, of?: string) => note && (
     <>
-      {voiceWords(voiceFailed)}
-      <button type="button" className="chat-retry voice-again" aria-disabled={voiceFailed.trying || undefined} onClick={() => void voiceSaves.current!.again()}>Try again</button>
+      {voiceWords(note, of)}
+      <button key={note.id} type="button" className="chat-retry voice-again" data-bot={note.id} aria-disabled={note.trying || undefined} onClick={() => onVoiceAgain(note.id)}>Try again</button>
     </>
-  ) : voiceUnreadNote, [voiceFailed, voiceUnreadNote])
+  )
+  // One note per answer, so the transcript's pin does not run again on every render.
+  const voiceNote = useMemo(() => voiceLine(ownVoice) ?? voiceUnreadNote, [ownVoice, voiceUnreadNote])
+  const voiceOf = voiceElsewhere && chat.bots.find((b) => b.id === voiceElsewhere.id)?.name
   const [unsavedNote, setUnsavedNote] = useState<string | null>(null)
   // A name is saved only to the bot it was typed for: `id` is the bot whose name the panel shows.
   // While a pick loads that is the picked bot, not this page's, and nothing is written.
   // Renames can be in flight together: each is numbered, and only the newest one's answer sets or
   // clears the line, so an older answer landing late never speaks for the name now shown.
-  // Numbered in chat/rename-again.ts (renamer).
-  const renames = useRef<ReturnType<typeof renamer> | null>(null)
-  renames.current ??= renamer(
-    (id, name) => renameBot({data: {id, name}}),
-    (note) => {
-      // A Try again that saves takes its line away, button and all: the focus goes to Prompt first,
-      // as Send again's does, not to the page (only while the button still has it).
-      if (!note) focusAfterSaved(document)
-      setRenameFailed(note)
-    },
-  )
+  // Numbered in chat/rename-again.ts (renamer), one for each bot, above this page (LoadedPage).
   const rename = async (id: string, next: string) => {
     if (id !== chat.botId) return
     setName(next)
-    onRenamed(id, next)
-    await renames.current!.rename(id, next)
+    await onRenamed(id, next)
   }
-  // One note per answer, so the transcript's pin does not run again on every render.
-  const renameNote = useMemo(() => renameFailed && (
+  const renameLine = (note?: RenameNote) => note && (
     <>
-      {renameWords(renameFailed)}
-      <button type="button" className="chat-retry rename-again" aria-disabled={renameFailed.trying || undefined} onClick={() => void renames.current!.again()}>Try again</button>
+      {renameWords(note)}
+      <button key={note.id} type="button" className="chat-retry rename-again" data-bot={note.id} aria-disabled={note.trying || undefined} onClick={() => onRenameAgain(note.id)}>Try again</button>
     </>
-  ), [renameFailed])
+  )
+  // One note per answer, so the transcript's pin does not run again on every render.
+  const renameNote = useMemo(() => renameLine(ownName), [ownName])
+  // Another bot's name that was not saved, after all that is this bot's own. The line says the name itself.
+  const elsewhereNote = useMemo(() => renameLine(renameElsewhere), [renameElsewhere])
+  // Another bot's voice that was not saved: after what is told of this bot's own computer, too.
+  const voiceAway = useMemo(() => voiceLine(voiceElsewhere, voiceOf), [voiceElsewhere, voiceOf])
   // A description that was not saved, by the bot it was typed for: under its field on that bot's page, and over the open
   // conversation. While a pick is held the page can be the picked bot's and the conversation still this one's.
   const lineNoteOf = (id: string) => {
@@ -811,6 +883,7 @@ function Home({opened, openBox, onReturn, chat, described, previews, previewTime
     if (!chat.host) return NO_COMPUTER
     const {pictures, files} = held
     if (prefs.notify) askToNotify()
+    madeSeen()
     setFailedLine(null)
     maybeGot.current = false
     const outgoing: Outgoing[] = [...pictures.map((p) => ({data: p.data, name: p.name, ...(p.ref && {id: p.ref})})), ...files.filter((f) => f.data).map((f) => ({data: f.data!, name: f.name, file: true}))]
@@ -847,8 +920,17 @@ function Home({opened, openBox, onReturn, chat, described, previews, previewTime
       const hostId = chat.host.id
       setOpening(true)
       void (async () => {
+        const call = new AbortController()
+        let late: ReturnType<typeof setTimeout> | undefined
+        const over = new Promise<never>((_, no) => {
+          late = setTimeout(() => {
+            no(new Error(NOT_OPENED))
+            call.abort()
+          }, OPENING_MS)
+        })
         try {
-          const made = await startChat({data: {hostId, botId: chat.botId}})
+          const made = await Promise.race([startChat({data: {hostId, botId: chat.botId, key: openingKey(chat.botId)}, signal: call.signal}), over])
+          openingKeys.delete(chat.botId)
           setStarted(made)
           onOpened(made)
           if (!made.kept) {
@@ -861,7 +943,7 @@ function Home({opened, openBox, onReturn, chat, described, previews, previewTime
             }
           }
         } catch (e) {
-          // No conversation was made (botFolder refused, or Barkpark did): say why; the draft stays.
+          // No conversation was made (botFolder refused, or Barkpark did), or no answer came: say why; the draft stays.
           // The words parked on it now (they may be sent again after a give-back) are told.
           const now = next.current
           if (now) {
@@ -870,6 +952,7 @@ function Home({opened, openBox, onReturn, chat, described, previews, previewTime
             settle(now, why)
           }
         } finally {
+          clearTimeout(late)
           setOpening(false)
         }
       })()
@@ -906,10 +989,12 @@ function Home({opened, openBox, onReturn, chat, described, previews, previewTime
   // A reply heard live (no seq: not a stored row, not a replay) while the page is hidden shows a
   // desktop notification, once per bubble (chat/notify.ts); a click comes back to this bot.
   const told = useRef(new Set<string>())
+  useEffect(() => () => hearsNoMore(chat.botId), [convo.ready])
   useEffect(() => {
     for (const b of convo.bubbles) {
       if (b.role !== 'assistant' || told.current.has(b.key)) continue
       told.current.add(b.key)
+      if (b.seq === undefined && !b.answered) hearsLive(chat.botId)
       if (b.seq === undefined && !b.answered && prefs.notify && !isMuted(chat.botId)) notifyReply(chat.botId, name, b.text, () => void navigate({to: '/', search: {bot: chat.botId}}))
     }
   }, [convo.bubbles])
@@ -1193,7 +1278,7 @@ function Home({opened, openBox, onReturn, chat, described, previews, previewTime
         leaving ? (
           <div className="transcript" />
         ) : chat.host ? (
-          <Transcript bot={name} startedAt={startedAt} bubbles={drawn} working={convo.working} awaited={convo.awaited} error={(convo.error === MAYBE_NOT_GOT ? `${name} was busy and may not have got ${onItsWay ? 'an earlier message' : 'this one'}. Look in the conversation first.` : refusal && without.current.has(refusal) ? outbox.unasked(refusal) : refusal) ?? (stillOut ? STILL_OUT : null) ?? renameNote ?? lineNote ?? voiceNote ?? prefsNote ?? unsavedNote ?? chat.notice ?? offline ?? updateNote} advisory={convo.advisory} picture={convo.picture} ask={convo.ask} onAnswer={convo.answer} onChoose={convo.choose} onRetry={convo.ready && convo.retry && !onItsWay ? sendAgain : undefined} onDismiss={convo.dismiss} onListen={convo.error ? convo.listen : undefined} listening={convo.trying} relistened={convo.relistened} of={{botId: chat.botId, hostId: chat.host.id}} place={sessionId ?? undefined} />
+          <Transcript bot={name} startedAt={startedAt} bubbles={drawn} working={convo.working} awaited={convo.awaited} error={(convo.error === MAYBE_NOT_GOT ? `${name} was busy and may not have got ${onItsWay ? 'an earlier message' : 'this one'}. Look in the conversation first.` : refusal && without.current.has(refusal) ? outbox.unasked(refusal) : refusal) ?? (stillOut ? STILL_OUT : null) ?? renameNote ?? lineNote ?? voiceNote ?? prefsNote ?? unsavedNote ?? elsewhereNote ?? chat.notice ?? offline ?? voiceAway ?? updateNote} advisory={convo.advisory ?? madeNote} picture={convo.picture} ask={convo.ask} onAnswer={convo.answer} onChoose={convo.choose} onRetry={convo.ready && convo.retry && !onItsWay ? sendAgain : undefined} onDismiss={convo.dismiss} onListen={convo.error ? convo.listen : undefined} listening={convo.trying} relistened={convo.relistened} of={{botId: chat.botId, hostId: chat.host.id}} place={sessionId ?? undefined} />
         ) : (
           <div className="transcript">
             <p className="chat-note">

@@ -1520,6 +1520,8 @@ else {
   wanted = 'rename persists';
   console.log('Behaviour · rename persists (the live page, against the stand-in Barkpark)');
   const live = async () => ({ ...(await name()), tiles: await ev(() => [...document.querySelectorAll('.rail-tile[aria-label]')].map((t) => t.getAttribute('aria-label'))) });
+  // A name is saved once the page has its answer, a moment after the stand-in has the write: until then leaving asks first, as it is to.
+  const nameSaved = () => until(() => ev(() => window.dispatchEvent(new Event('beforeunload', { cancelable: true }))), 5000, 'the page to have the answer to the rename').catch(() => {});
   const reload = async (want) => {
     await open(`${base}/`); await windowFocus(true);
     // Typing before React owns the field would be lost when it hydrates (seen on a cold dev server).
@@ -1552,13 +1554,14 @@ else {
   s = await live();
   check('Enter: writes the name once, to the bot\'s own key, and the live composer says "Message BarkBot Two" at once', renames().length === 1 && renames()[0]?.name === 'BarkBot Two' && legacyWrites().length === 0 && s.placeholder === 'Message BarkBot Two' && s.header === 'BarkBot Two', { writes: stub.writes, s });
 
-  s = await reload('BarkBot Two');
+  await nameSaved(); s = await reload('BarkBot Two');
   check('reload: header, rail tile and placeholder show the saved name (control: "BarkBot" before the rename)', s.value === 'BarkBot Two' && s.tiles.includes('BarkBot Two, Main Bot') && s.placeholder === 'Message BarkBot Two' && renames().length === 1, { writes: stub.writes, s });
 
   await into(); await key('End'); await typeIn('X'); await click(400, 300);
   await until(async () => renames().length > 1, 5000, 'the click-away rename to reach the stand-in').catch(() => {});
-  s = await reload('BarkBot TwoX');
-  check('click away: writes too, and a reload keeps it', renames().length === 2 && renames()[1]?.name === 'BarkBot TwoX' && s.tiles.includes('BarkBot TwoX, Main Bot') && legacyWrites().length === 0, { writes: stub.writes, s });
+  const byClick = renames().length; // before nameSaved: that takes the focus from the field, which saves too
+  await nameSaved(); s = await reload('BarkBot TwoX');
+  check('click away: writes too, and a reload keeps it', byClick === 2 && renames().length === 2 && renames()[1]?.name === 'BarkBot TwoX' && s.tiles.includes('BarkBot TwoX, Main Bot') && legacyWrites().length === 0, { writes: stub.writes, s });
 
   // ── The bot store: today's bot moves in, additively; a record is checked, never trusted ─────
   wanted = 'the bot store';
@@ -1649,6 +1652,7 @@ else {
   await into(); await key('End'); await typeIn(' Again'); await key('Enter');
   await until(() => since(w0).length > 0, 5000, 'the rename to reach the stand-in').catch(() => {});
   check('… and a rename of it still saves, to its own key, keeping its conversation', since(w0).length === 1 && since(w0)[0].key === KEY && stub.prefs.get(KEY)?.name === 'Renamed Later Again' && stub.prefs.get(KEY)?.session_id === S1, { writes: since(w0), alert: await alertLine() });
+  await nameSaved();
   stub.sessions = [{ ...session(S1), archived_at: '2026-11-15T11:00:00Z' }];
   stub.prefs.set(KEY, rec('Renamed Later', HOST_ID, S1));
   s = await showing('Renamed Later');
@@ -2549,13 +2553,15 @@ else {
   precondition('the live page has a conversation open and shows no card', stub.streams.length > 0 && !k.shown && stub.answers.length === 0, { streams: stub.streams.length, k, other: stub.other, page: await ev(() => ({ state: document.querySelector('.computer-state')?.textContent, note: document.querySelector('.chat-note')?.textContent ?? null, err: document.querySelector('.chat-error')?.textContent ?? null })) });
   say('turn_started');
   // Claude's NotebookEdit names its file notebook_path and its new text new_source; MultiEdit sends
-  // its new text inside edits[]. Each new ask takes the card's place.
+  // its new text inside edits[]. Each is over before the next: a second ask waits behind the first.
   asks('ask-nb', 'NotebookEdit', { notebook_path: '/bot/home/plot.ipynb', new_source: 'plot(x)' });
   await until(async () => /plot\.ipynb/.test((await card()).what ?? ''), 5000, 'the notebook card').catch(() => {});
   const kNb = await card();
+  say('control_completed', { native: { kind: 'control_completed', operation: 'answer_approval' } });
   asks('ask-me', 'MultiEdit', { file_path: '/bot/home/a.py', edits: [{ old_string: 'a', new_string: 'one' }, { old_string: 'b', new_string: 'two' }] });
   await until(async () => /a\.py/.test((await card()).what ?? ''), 5000, 'the multi-edit card').catch(() => {});
   const kMe = await card();
+  say('control_completed', { native: { kind: 'control_completed', operation: 'answer_approval' } });
   asks('ask-1', 'Write', { file_path: '/bot/home/notes.txt', content: 'hi' });
   await until(async () => /notes\.txt/.test((await card()).what ?? ''), 5000, 'the card').catch(() => {});
   await wait(600);
@@ -2574,7 +2580,7 @@ else {
   if (k.deny) { await click(...k.deny); await until(() => stub.answers.length > 1, 5000, 'the answer to reach the stand-in').catch(() => {}); }
   check('Deny: answers the new ask with deny', /asks to run a command/.test(k.what ?? '') && stub.answers.length === 2 && stub.answers[1].request_id === 'ask-2' && stub.answers[1].decision === 'deny', { k, answers: stub.answers });
   if (want('ask-plan')) await askPlan({ check, ev, until, asks, say, card });
-  if (want('ring-plan')) await ringPlan({ check, ev, until, wait, asks, card, page });
+  if (want('ring-plan')) await ringPlan({ check, ev, until, wait, asks, say, card, page });
   if (want('ask-diff')) await askDiff({ check, ev, until, asks, say, card });
   if (want('ask-detail')) await askDetail({ check, until, asks, say, card });
   if (want('ask-answered-card')) await askAnsweredCard({ check, precondition, ev, until, wait, click, stub, asks, say, card });
@@ -2927,7 +2933,7 @@ else {
   if (want('drop-anywhere')) await retry(() => dropAnywhere({ check, precondition, ev, open, base, until, stub }));
   if (want('picture-shrink')) await retry(() => pictureShrink({ check, precondition, ev, open, base, until, key, page, stub }));
   if (want('svg-picture')) await retry(() => svgPicture({ check, precondition, ev, open, base, until, key, page, stub }));
-  if (want('drop-zone')) await retry(() => dropZone({ check, precondition, ev, open, base, until, stub }));
+  if (want('drop-zone')) await retry(() => dropZone({ check, precondition, ev, open, base, until, stub, page }));
   if (want('drop-zone-count')) await retry(() => dropZoneCount({ check, precondition, ev, open, base, until, stub }));
   if (want('paste-plain')) await retry(() => pastePlain({ check, precondition, ev, open, base, until, stub }));
   if (want('paste-cells')) await retry(() => pasteCells({ check, precondition, ev, open, base, until, stub }));
@@ -3232,7 +3238,7 @@ else {
   if (want('jump-latest-new')) await retry(() => jumpLatestNew({ check, precondition, ev, open, base, until, wait, stub, say }));
   if (want('long-transcript')) await retry(() => longTranscript({ check, precondition, ev, open, base, until, wait, stub, page, key }));
   if (want('far-transcript-jump')) await retry(() => farTranscriptJump({ check, precondition, ev, open, base, until, wait, stub, page }));
-  if (want('jump-latest-focus')) await retry(() => jumpLatestFocus({ check, precondition, ev, open, base, until, wait, stub, key, click }));
+  if (want('jump-latest-focus')) await retry(() => jumpLatestFocus({ check, precondition, ev, page, open, base, until, wait, stub, key, click }));
   if (want('line-over-jump')) await retry(() => lineOverJump({ check, precondition, ev, open, base, until, wait, stub, page }));
   if (want('line-hides')) await retry(() => lineHides({ check, precondition, ev, open, base, until, wait, stub, page, host }));
   if (want('light-narrow')) await retry(() => lightNarrow({ check, ev, open, base, until, wait, click, key, stub, page, session: SESSION, host }));
@@ -3770,7 +3776,7 @@ else {
   }
 
   console.log("Behaviour · Home's own rename save, reached past the panel (the live page, task-42a9dd8ec9408de2)");
-  if (want('rename-reach')) await retry(() => renameReach({ check, ev, open, live, until, wait, stub, base, nameIn, freshStore, host, rec, HOST_ID, click, key, page }));
+  if (want('rename-reach')) await retry(() => renameReach({ check, ev, open, live, until, wait, stub, base, nameIn, freshStore, host, rec, HOST_ID, click, key, page, leave }));
 
   console.log("Behaviour · a rename reaches Settings' Bots in the rail and Create new Bot at once");
   if (want('rename-everywhere')) await retry(() => renameEverywhere({ check, precondition, ev, open, live, until, wait, stub, base, nameIn, freshStore, host, rec, HOST_ID, click, key, page }));

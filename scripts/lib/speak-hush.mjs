@@ -1,6 +1,8 @@
 // Escape while a reply is read aloud stops it (one cancel()) and leaves voice chat on for the next
-// reply; starting voice input while speaking stops it first, so the microphone never hears the bot
-// (index.tsx, Composer.tsx startVoice). A stub speechSynthesis is speaking from speak() to cancel().
+// reply; starting voice input while speaking stops it first, and a reply that comes while voice input
+// listens is read after, so the microphone never hears the bot
+// (index.tsx, Composer.tsx startVoice, chat/speak.ts listens). The same for Test beside the Microphone in Settings (MicTest.tsx), which would say it hears you.
+// A stub speechSynthesis is speaking from speak() to cancel().
 // Control: Escape with nothing speaking cancels nothing and the details panel's own Escape closes it.
 // Run inside the stand-in's open conversation (behaviour.mjs, after voice-chat).
 const textItem = { native: { params: { item: { type: 'text' } } } };
@@ -68,8 +70,38 @@ export async function speakHush({ check, precondition, ev, open, base, until, wa
   const mic = { ...(await read()), next };
   check('the next reply is read aloud, and starting voice input while it speaks calls cancel() before listening',
     next.spoken === 2 && next.speaking && next.cancels === 1 && mic.started === 1 && mic.mic === 'true' && mic.cancels === 2 && !mic.speaking && mic.chat === 'true', mic);
+  // A reply that comes while voice input listens waits, and is read once it stops. Before, it was read into the microphone.
+  await reply('This one waits for voice input.');
+  const during = { ...(await read()), replies: await replies() };
   await ev((m) => document.querySelector(m)?.click(), MIC);
-  await until(async () => (await read()).mic !== 'true', 3000, 'voice input to stop').catch(() => {});
+  await until(async () => { const r = await read(); return r.mic !== 'true' && r.spoken > during.spoken; }, 3000, 'voice input to stop and the reply to be read').catch(() => {});
+  await wait(100); // once, not twice
+  const after = { ...(await read()), said: await ev(() => window.__spoken.filter((s) => s !== 'cancel').map((s) => s.text)), during };
+  check('a reply that comes while voice input listens is not read into the microphone: it is read aloud once voice input stops, once, and nothing is cancelled (control: the reply stood in the conversation while voice input listened)',
+    during.mic === 'true' && during.started === 1 && during.replies === 4 && during.spoken === 2 && !during.speaking && after.mic !== 'true' && after.cancels === 2 && after.speaking && JSON.stringify(after.said) === JSON.stringify(['This reply is read aloud.', 'The next reply is read too.', 'This one waits for voice input.']), after);
+  await ev(() => window.speechSynthesis.cancel()); // the stand-in reads on till it is told to stop
+
+  // The microphone test in Settings is the same: what is read stops as Test is pressed, and what comes is read after.
+  const test = () => ev(() => { const b = document.querySelector('.overlay .set-mic-controls > button.set-pill'); return { button: b?.textContent.trim() ?? null, listens: !!document.querySelector('.overlay [role=meter][aria-label="Microphone level"]') }; });
+  const pressTest = () => ev(() => document.querySelector('.overlay .set-mic-controls > button.set-pill')?.click());
+  await ev(() => { navigator.mediaDevices.getUserMedia = async () => new AudioContext().createMediaStreamDestination().stream; });
+  await ev(() => document.querySelector('button[aria-label^="Open account menu"]')?.click());
+  await until(() => ev(() => { const s = [...document.querySelectorAll('.overlay [role=menuitem]')].find((r) => r.textContent.trim().startsWith('Settings')); s?.click(); return !!s; }), 3000, 'the Settings item').catch(() => {});
+  await until(async () => (await test()).button === 'Test', 5000, 'Test in Settings').catch(() => {});
+  await reply('This one is being read as Test is pressed.');
+  const reads = { ...(await read()), ...(await test()) };
+  await pressTest();
+  await until(async () => (await test()).listens, 3000, 'the test to listen').catch(() => {});
+  await reply('This one waits for the test.');
+  const tests = { ...(await read()), ...(await test()), replies: await replies() };
+  await pressTest();
+  await until(async () => (await read()).spoken > tests.spoken, 3000, 'the reply to be read').catch(() => {});
+  await wait(100); // once, not twice
+  const tested = { ...(await read()), ...(await test()), last: await ev(() => window.__spoken.filter((s) => s !== 'cancel').at(-1)?.text), reads, tests };
+  check('the microphone test in Settings does not hear the bot: a reply being read aloud stops as Test is pressed, and one that comes while it listens is read once after Stop (control: the first is read with Settings open, and the second stood in the conversation while the test listened)',
+    reads.button === 'Test' && reads.speaking && reads.spoken === 4 && tests.listens && tests.button === 'Stop' && !tests.speaking && tests.cancels === reads.cancels + 1 && tests.spoken === 4 && tests.replies === 6 && tested.button === 'Test' && tested.speaking && tested.spoken === 5 && tested.cancels === tests.cancels && tested.last === 'This one waits for the test.', tested);
+  await ev(() => { window.speechSynthesis.cancel(); document.querySelector('.overlay button[aria-label="Close dialog"]')?.click(); });
+  await until(() => ev(() => !document.querySelector('.overlay [role=dialog]')), 3000, 'Settings to close').catch(() => {});
 
   // Control: nothing speaking, Escape cancels nothing and the details panel's own Escape closes it.
   await openPanel();

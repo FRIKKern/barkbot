@@ -411,6 +411,18 @@ const scrollsUpItself = (from: Element, box: Element) => {
 // The room between a line's words and its buttons. It stays on the line of the words when the buttons go down, so they begin at its left edge.
 const ROOM = '\u00a0 '
 
+/** In a card that waits for an answer. One that goes by itself (answered in another tab, or its turn is over) with the focus in it
+ *  leaves the focus on the conversation: not on the page, and not in Prompt, where an Enter meant for Allow would send the draft. */
+function FocusBack({to}: {to: {current: HTMLElement | null}}) {
+  useLayoutEffect(
+    () => () => {
+      if (document.activeElement?.closest('.ask')) to.current?.focus({preventScroll: true})
+    },
+    [],
+  )
+  return null
+}
+
 export function Transcript({bot, startedAt, bubbles, working, awaited, error, advisory, picture, ask, onAnswer, onChoose, onRetry, onDismiss, onListen, listening = false, relistened = 0, lift = 0, of, place}: {bot: string; startedAt: string | null; bubbles: Bubble[]; working: Working; awaited?: boolean; error: ReactNode; advisory?: MinMacsAdvisory | null; picture?: (id: string) => string | null; ask?: Ask | null; onAnswer?: (decision: 'allow' | 'deny') => void; onChoose?: (answers: Answers) => void; onRetry?: () => void; onDismiss?: () => void; onListen?: () => void; listening?: boolean; relistened?: number; lift?: number; of?: {botId: string; hostId: string}; place?: string}) {
   const going = of && lift === 0 ? bubbles.filter((b) => b.sending).at(-1)?.key : undefined
   const [slow, setSlow] = useState(false)
@@ -607,17 +619,26 @@ export function Transcript({bot, startedAt, bubbles, working, awaited, error, ad
     el.scrollTo({top: el.scrollTop, behavior: 'instant'})
     setAtEnd(end.settle(el, below))
   }
-  // Show in conversation (a Library item, reveal.ts): the message's row, let go of the end.
+  // Show in conversation (a Library item, reveal.ts): the message's row, let go of the end. The first steps of the way there are still
+  // at the end, and more so while the message box gets lower: that takes the end up again only if it still is the end when the way is
+  // over. Before, each new height of the conversation then took the person back down. `showing`: on the way, and whether the last word of a scroll was the end.
+  const showing = useRef<{atEnd: boolean} | null>(null)
   useEffect(
     () =>
       onReveal((key) => {
         const el = box.current
         const row = el && rowOf(el, key)
         if (!el || !row) return
+        cancelCentering(el) // the way to another message is over before this one begins
         end.letGo()
         restore.current = null
         if (mark.current) mark.current.placed = true
-        showRow(el, row)
+        showing.current = {atEnd: false}
+        showRow(el, row, () => {
+          const last = showing.current
+          showing.current = null
+          if (last?.atEnd) setAtEnd(end.settle(el, below))
+        })
       }),
     [],
   )
@@ -758,6 +779,10 @@ export function Transcript({bot, startedAt, bubbles, working, awaited, error, ad
       if (restore.current) return
       const el = e.currentTarget
       const atIt = end.heard(el, below)
+      if (showing.current) {
+        showing.current.atEnd = atIt
+        end.letGo()
+      }
       if (live && place) {
         const t = atIt ? null : topOf(el)
         const named = (key: string) => {
@@ -802,12 +827,15 @@ export function Transcript({bot, startedAt, bubbles, working, awaited, error, ad
         )}
         {ask?.questions && (
           <div role="article" className="turn turn-card turn-ask">
+            <FocusBack key={`focus-${ask.id}`} to={box} />
             <QuestionCard key={picksKey(ask.id, place)} id={ask.id} sessionId={place} bot={bot} questions={ask.questions} locked={!!ask.answering} onChoose={onChoose} />
           </div>
         )}
         {ask && !ask.questions && (
-          // The oracle's own approval card is not read yet (Q1): this one is plain on purpose.
-          <div className="ask ask-leave" role="group" aria-label={`${bot} asks to ${ask.what}`}>
+          // The oracle's own approval card is not read yet (Q1): this one is plain on purpose. Another ask has buttons of its own
+          // (`key`): a press or the focus on this one's never goes over to it.
+          <div key={ask.id} className="ask ask-leave" role="group" aria-label={`${bot} asks to ${ask.what}`}>
+            <FocusBack to={box} />
             <p className="ask-what">
               {bot} asks to {ask.what}
             </p>
@@ -899,7 +927,8 @@ export function Transcript({bot, startedAt, bubbles, working, awaited, error, ad
         {/* Said aloud, out of sight; a question is said as the oracle says it (oracle-ask-choice: span 291); a reply only when it
             lands while the conversation is open, not one replayed as it opens (status-line.ts). */}
         <div className="sr-status" role="status" aria-live="polite">
-          <span key={spoken.reply}>{spoken.words}</span>
+          {/* Another ask is said anew too: right behind the last one its words can be the same. */}
+          <span key={spoken.reply || ask?.id}>{spoken.words}</span>
         </div>
         {live && <span className="sr-only slow-said" role="status" aria-live="polite">{slow && 'Sending…'}</span>}
         {/* Listen again's opening, said once out of sight: its line goes with it, so the alert cannot say it. */}

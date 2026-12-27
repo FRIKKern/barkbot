@@ -18,7 +18,7 @@ import {QUOTE_EVENT, quoted} from './QuoteSelection'
 import {finding, toFind} from './toFind'
 import {addSent, sentList} from '../chat/sent-history'
 import {dictated} from '../chat/dictation-words'
-import {hush} from '../chat/speak'
+import {hush, listens} from '../chat/speak'
 import {addedAgain, asOne, noDoubt, withTabs, hadOf, holds, looks, mayHaveGone, unasked, newId, next, type Draft, type Had, type Held, type Piece} from '../chat/outbox'
 import {given, justOf, leaves, leftIn, used} from '../chat/typing-on'
 
@@ -80,6 +80,10 @@ const NO_VOICE = 'Voice input is not available in this browser'
 const VOICE_REFUSED = 'Voice input needs the microphone, and it was refused'
 const VOICE_OFFLINE = 'Voice input could not reach the speech service'
 const VOICE_SILENT = 'Voice input heard nothing'
+// Nobody refused these two: there is no microphone to open, and the browser, or a setting of it, lets no page use speech recognition.
+const VOICE_NO_MIC = 'Voice input could not open a microphone: connect one, or pick it in System Settings > Sound'
+const VOICE_BARRED = 'Voice input is not allowed by this browser or its settings'
+const VOICE_ENDED = 'Voice input stopped listening: press it again to go on'
 // The language a recognizer was asked for, by its English name ('Danish'), else its tag as given.
 const languageName = (tag: string) => {
   try {
@@ -687,6 +691,18 @@ export function Composer({placeholder, onSend, disabled, waits, wordsOnly, unkep
     unread.delete(historyKey)
     for (const {files, pasted} of its) void add(files, pasted)
   }, [looked, disabled])
+  // Closing or reloading while a picture or file is being read asks first, as while a message is on its way (useConversation.ts): it is in
+  // no draft yet, and is gone with the page. So is one that waits for another bot's box (`unread`). Read, refused or taken out, nothing asks.
+  useEffect(() => {
+    if (wordsOnly) return
+    const stay = (e: BeforeUnloadEvent) => {
+      if (!stillRead.current.length && !unread.size) return
+      e.preventDefault()
+      e.returnValue = ''
+    }
+    window.addEventListener('beforeunload', stay)
+    return () => window.removeEventListener('beforeunload', stay)
+  }, [wordsOnly])
   const dropped = useRef<(files: File[]) => void>(() => {})
   dropped.current = (files) => void add(files)
   useEffect(() => {
@@ -870,9 +886,11 @@ export function Composer({placeholder, onSend, disabled, waits, wordsOnly, unkep
     r[how]()
   }
   useEffect(() => () => recognizer.current?.abort(), [])
+  // A reply that comes while it listens is read aloud after, never into the microphone (chat/speak.ts).
+  useEffect(() => (listening ? listens() : undefined), [listening])
   // ⌘D does what a press on Start voice input does; held past half a second it listens until let go
   // (push to talk). Repeats, an input method's keys, an open dialog, menu or list, and a box that
-  // cannot send do nothing. A Mac sends no D keyup while ⌘ is down, so letting go of ⌘ ends it too.
+  // cannot send do nothing; an inert box starts nothing. A Mac sends no D keyup while ⌘ is down, so letting go of ⌘ ends it too.
   const voiceKeys = useRef<{startVoice: () => void; stopVoice: () => void; can: boolean}>({startVoice: () => {}, stopVoice: () => {}, can: false})
   voiceKeys.current = {startVoice: () => startVoice(), stopVoice: () => stopVoice(), can: !!onSend && !disabled}
   useEffect(() => {
@@ -886,6 +904,9 @@ export function Composer({placeholder, onSend, disabled, waits, wordsOnly, unkep
       if (e.repeat) return
       heldSince = null
       if (recognizer.current) return v.stopVoice()
+      // Under the bot's own page, or a phone's open panel, the box and its button are out of sight and take no focus: listening
+      // there would not be seen, nor end as the focus goes. One that listens already is stopped, above.
+      if (box.current?.closest('[inert]')) return
       v.startVoice()
       if (recognizer.current) heldSince = performance.now()
     }
@@ -1056,17 +1077,24 @@ export function Composer({placeholder, onSend, disabled, waits, wordsOnly, unkep
       setDraft(!!el.innerText.trim())
       setWords(read(el))
     }
+    let explained = false // why it ends has been said, or is a stop we asked for
     r.onerror = (e) => {
       // Each reason the browser gives says why listening ended; 'aborted' is a stop we asked for.
-      if (e.error === 'not-allowed' || e.error === 'service-not-allowed' || e.error === 'audio-capture') setVoiceLine(VOICE_REFUSED)
+      explained = true
+      if (e.error === 'not-allowed') setVoiceLine(VOICE_REFUSED)
+      else if (e.error === 'service-not-allowed') setVoiceLine(VOICE_BARRED)
+      else if (e.error === 'audio-capture') setVoiceLine(VOICE_NO_MIC)
       else if (e.error === 'network') setVoiceLine(VOICE_OFFLINE)
-      else if (e.error === 'no-speech') setVoiceLine(VOICE_SILENT)
+      else if (e.error === 'no-speech') setVoiceLine(heard.some((w) => w.trim()) ? VOICE_ENDED : VOICE_SILENT)
       else if (e.error === 'language-not-supported') setVoiceLine(`Voice input cannot listen in ${languageName(r.lang)} in this browser`)
+      else explained = e.error === 'aborted'
     }
     r.onend = () => {
       if (recognizer.current !== r) return
       recognizer.current = null
       setListening(false)
+      // The browser ended it by itself (a long silence, a limit of its own): its person may be talking still.
+      if (!explained) setVoiceLine(VOICE_ENDED)
     }
     try {
       r.start()
@@ -1307,6 +1335,7 @@ export function Composer({placeholder, onSend, disabled, waits, wordsOnly, unkep
   }, [removed, shown, quiet?.line])
   // When Shift+Command+V was pressed in Prompt (the paste it makes follows its keydown), else null.
   const plainPaste = useRef<number | null>(null)
+  const enterHere = useRef(false) // the Enter that is down was pressed in this box
   return (
     <div className="composer-wrap" ref={wrap}>
       {/* Only a box that takes files says a drop on the conversation will be taken. */}
@@ -1372,7 +1401,13 @@ export function Composer({placeholder, onSend, disabled, waits, wordsOnly, unkep
             setDraft(!!el.innerText.trim())
             setWords(read(el))
           }}
-          onBlur={() => stopVoice()}
+          onBlur={() => {
+            enterHere.current = false
+            stopVoice()
+          }}
+          onKeyUp={(e) => {
+            if (e.key === 'Enter') enterHere.current = false
+          }}
           onPaste={(e) => {
             // A pasted picture or file is attached; pasted words go in as plain words at the caret, never
             // with the copied page's fonts, colours, links or pictures, so the box shows what is sent.
@@ -1405,6 +1440,10 @@ export function Composer({placeholder, onSend, disabled, waits, wordsOnly, unkep
             caretInSight(e.currentTarget)
           }}
           onKeyDown={(e) => {
+            // An Enter held since before the box got the focus is the button's that gave it (Jump to latest, Send again, a
+            // question's Send): its repeats send nothing here, and put no line in what is written.
+            if (e.key === 'Enter' && !e.repeat) enterHere.current = true
+            else if (e.key === 'Enter' && !enterHere.current) return e.preventDefault()
             plainPaste.current = (e.metaKey || e.ctrlKey) && e.shiftKey && !e.altKey && (e.code === 'KeyV' || e.key.toLowerCase() === 'v') ? performance.now() : null
             if (wordsOnly && note === WORDS_ONLY) setNote(null)
             // Escape while dictating stops listening as a second press does (the words stay) and is

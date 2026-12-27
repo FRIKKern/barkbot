@@ -217,7 +217,7 @@ export async function pictureTwice({ check, precondition, ev, open, base, until,
 }
 
 // A picture sent under a 200-character name: the viewer's name ends in an ellipsis left of Mark up,
-// and the caption ends in one inside the viewer (both grew with the name before: the name ran under
+// and in the caption, inside the viewer, it ends in one before its place, which is whole (both grew with the name before: the name ran under
 // the three buttons, the caption past the viewer's edges).
 export async function pictureLongName({ check, precondition, ev, open, base, until, key, stub, click, session }) {
   const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==', 'base64');
@@ -237,15 +237,16 @@ export async function pictureLongName({ check, precondition, ev, open, base, unt
     if (!d) return null;
     const box = (q) => { const r = d.querySelector(q)?.getBoundingClientRect(); return r && { left: r.left, right: r.right }; };
     const span = d.querySelector('#viewer-name');
-    const cap = d.querySelector('.viewer-caption');
+    const cap = d.querySelector('.viewer-caption > bdi'), place = d.querySelector('.viewer-caption > bdi + span');
     return {
+      place: box('.viewer-caption > bdi + span'), says: place?.textContent, whole: !!place && place.scrollWidth <= place.clientWidth,
       name: box('#viewer-name'), mark: box('[aria-label="Mark up image"]'), viewer: { left: d.getBoundingClientRect().left, right: d.getBoundingClientRect().right }, caption: box('.viewer-caption'),
       text: span?.textContent, cut: !!span && span.scrollWidth > span.clientWidth && getComputedStyle(span).textOverflow === 'ellipsis',
       capCut: !!cap && cap.scrollWidth > cap.clientWidth && getComputedStyle(cap).textOverflow === 'ellipsis',
     };
   });
-  check('a 200-character picture name: the viewer\'s bar keeps the whole name, ends it in an ellipsis, and its right edge is left of Mark up; the caption ends in one inside the viewer (both ran on before)',
-    !!v && !!v.name && !!v.mark && !!v.viewer && !!v.caption && v.text === name && v.cut && v.name.right <= v.mark.left && v.capCut && v.caption.left >= v.viewer.left && v.caption.right <= v.viewer.right, { v });
+  check('a 200-character picture name: the viewer\'s bar keeps the whole name, ends it in an ellipsis, and its right edge is left of Mark up; in the caption, inside the viewer, it ends in one too, and its place "1 / 1" stands whole after it (both ran on before)',
+    !!v && !!v.name && !!v.mark && !!v.viewer && !!v.caption && v.says === ' · 1 / 1' && v.whole && v.place.right <= v.caption.right + 0.5 &&v.text === name && v.cut && v.name.right <= v.mark.left && v.capCut && v.caption.left >= v.viewer.left && v.caption.right <= v.viewer.right, { v });
   await key('Escape');
   stub.rows = [];
   stub.pictures.delete(`${session}/${id}`);

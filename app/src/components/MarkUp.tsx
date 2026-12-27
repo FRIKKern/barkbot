@@ -10,6 +10,7 @@
 // still there; another picture opens blank. Done, which hands the marked copy on, lets them go; a
 // message already holding four turns the copy back (onDone false), and the drawing stays, with a line; so it does
 // where the browser cannot make the copy (a picture too large for it, or no memory for one).
+// Each finger, the pen and the mouse draw a stroke of their own, also at once; a touch while the pen draws is the hand that holds it, and draws nothing.
 import {useEffect, useLayoutEffect, useRef, useState, type PointerEvent as ReactPointerEvent} from 'react'
 import {say, sayReady} from './said'
 
@@ -27,7 +28,8 @@ export function MarkUp({img, src, name, onDone}: {img: HTMLImageElement; src: st
   const tools = useRef<HTMLDivElement>(null)
   const strokes = useRef<Stroke[]>(kept.get(src)?.strokes ?? [])
   const undone = useRef<Stroke[]>(kept.get(src)?.undone ?? [])
-  const drawing = useRef(false)
+  // The strokes being drawn now, by the pointer that draws each: a move goes to its own, never to whichever came last.
+  const drawing = useRef(new Map<number, {stroke: Stroke; by: string}>())
   const [count, setCount] = useState(strokes.current.length)
   const [redoCount, setRedoCount] = useState(undone.current.length)
   // Every change to the strokes is kept for this picture (a stroke's points grow in place).
@@ -82,10 +84,15 @@ export function MarkUp({img, src, name, onDone}: {img: HTMLImageElement; src: st
   const down = (e: ReactPointerEvent<HTMLCanvasElement>) => {
     if (e.button !== 0 || busy) return
     e.preventDefault()
+    const others = [...drawing.current]
+    if (e.pointerType === 'touch' && others.some(([, d]) => d.by === 'pen')) return
+    // The hand was down before its pen: what it drew stays, and it draws no more.
+    if (e.pointerType === 'pen') for (const [id, d] of others) if (d.by === 'touch') drawing.current.delete(id)
     e.currentTarget.setPointerCapture?.(e.pointerId)
-    drawing.current = true
+    const stroke: Stroke = {colour: pen, width, points: [at(e)]}
+    drawing.current.set(e.pointerId, {stroke, by: e.pointerType})
     setSaid('')
-    strokes.current = [...strokes.current, {colour: pen, width, points: [at(e)]}]
+    strokes.current = [...strokes.current, stroke]
     undone.current = []
     keep()
     setCount(strokes.current.length)
@@ -93,14 +100,17 @@ export function MarkUp({img, src, name, onDone}: {img: HTMLImageElement; src: st
     draw()
   }
   const move = (e: ReactPointerEvent<HTMLCanvasElement>) => {
-    const last = strokes.current[strokes.current.length - 1]
-    if (!last || !drawing.current) return
-    last.points.push(at(e))
+    const mine = drawing.current.get(e.pointerId)
+    if (!mine) return
+    mine.stroke.points.push(at(e))
     draw()
   }
+  const lift = (e: ReactPointerEvent<HTMLCanvasElement>) => void drawing.current.delete(e.pointerId)
   const undo = () => {
     const last = strokes.current[strokes.current.length - 1]
     if (!last || busy) return
+    // Taken away while it is being drawn: the rest of that move draws nothing.
+    for (const [id, d] of drawing.current) if (d.stroke === last) drawing.current.delete(id)
     strokes.current = strokes.current.slice(0, -1)
     undone.current = [...undone.current, last]
     keep()
@@ -137,6 +147,7 @@ export function MarkUp({img, src, name, onDone}: {img: HTMLImageElement; src: st
   }, [])
   const done = () => {
     if (busy || !strokes.current.length || !canvas.current) return
+    drawing.current.clear() // the copy is of what stands now, and a drawing that stays is the same one
     setBusy(true)
     setSaid('')
     // Drawn, and said through said.ts: the browser can answer at once, and the same line set again in one drawing changes nothing
@@ -167,16 +178,18 @@ export function MarkUp({img, src, name, onDone}: {img: HTMLImageElement; src: st
   return (
     <>
       <canvas ref={canvas} className="markup-canvas" width={w} height={h} aria-label={`Draw on ${name}`} style={box}
-        onPointerDown={down} onPointerMove={move} onPointerUp={() => void (drawing.current = false)} onPointerCancel={() => void (drawing.current = false)} />
+        onPointerDown={down} onPointerMove={move} onPointerUp={lift} onPointerCancel={lift} />
       <div className="markup-tools" role="toolbar" aria-label="Mark up" ref={tools}>
         {PENS.map(([label, colour]) => (
           <button key={colour} className="markup-pen" aria-label={`${label} pen`} aria-pressed={pen === colour} onClick={() => setPen(colour)}>
             <span style={{background: colour}} />
           </button>
         ))}
-        <button className="markup-word" onClick={undo} disabled={count === 0}>Undo</button>
-        <button className="markup-word" onClick={redo} disabled={redoCount === 0}>Redo</button>
-        <button className="markup-word" onClick={done} disabled={count === 0 || busy}>Done</button>
+        {/* aria-disabled, as the viewer's own: each turns off under the press that used it up, and a disabled button drops the focus to the page. */}
+        <button className="markup-word" onClick={undo} aria-disabled={count === 0 || undefined}>Undo</button>
+        <button className="markup-word" onClick={redo} aria-disabled={redoCount === 0 || undefined}>Redo</button>
+        {/* Enter held presses a button again and again: one press is one copy. With no room Done stays, and keeps the focus. */}
+        <button className="markup-word" onClick={done} onKeyDown={(e) => e.key === 'Enter' && e.repeat && e.preventDefault()} aria-disabled={count === 0 || busy || undefined}>Done</button>
       </div>
       <p className="markup-said">{said}</p>
     </>

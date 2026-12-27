@@ -80,10 +80,14 @@ for (const kind of ['leave', 'choice']) {
     await p.press(); p.down(); p.pass(3000); p.h.fleet('working'); p.h.fleet('idle'); p.up(); p.over();
     assert.deepEqual([p.open(), p.line()], [null, null]);
   });
-  test(`${kind}: another card takes its place: the line was of the one before, and goes`, async (t) => {
+  test(`${kind}: another card comes behind it: the line stays with its own card, and goes when the other stands`, async (t) => {
     const p = await asked(t, kind); p.say = lost;
     await p.press(); assert.equal(p.line(), LOST);
-    p.ask('ask-2'); assert.deepEqual([p.open(), p.line()], [['ask-2', null], null]);
+    p.ask('ask-2'); assert.deepEqual([p.open(), p.line()], [['ask-1', null], LOST]);
+    // Answered in another tab: the bot's computer does not say which of the two, so the page reads the rows.
+    p.over(); assert.equal(p.open()?.[0], 'ask-1');
+    p.h.streams.at(-1).dispatchEvent(new MessageEvent('message', {data: JSON.stringify({seq: 1, role: kind === 'choice' ? 'question' : 'approval', source_markdown: '', inserted_at: AT, metadata: {request_id: 'ask-1', approval_status: 'allowed'}})}));
+    assert.deepEqual([p.open(), p.line()], [['ask-2', null], null]);
   });
   test(`${kind}: refused for sure: that it did not reach the bot, and why, stays, also after a drop`, async (t) => {
     const p = await asked(t, kind); p.say = async () => { throw new Error('this ask is not yours'); };

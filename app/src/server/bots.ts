@@ -297,6 +297,28 @@ export function oneAtATime<T>(id: string, change: (write: Write) => Promise<T>):
   return run
 }
 
+// A page whose call was lost before it was answered cannot tell what came of it. It asks again under the same name, and has what
+// the first one came to, or is still coming to: nothing is made twice. One that failed is forgotten, so the next is a new try.
+// Kept while this server runs, the last ones only.
+const ASKED = 200
+const asked = new Map<string, Promise<unknown>>()
+/** Runs `make` once for a `name`. With no name, each time. */
+export function onceFor<T>(name: string | null, make: () => Promise<T>): Promise<T> {
+  if (name === null) return make()
+  const before = asked.get(name)
+  if (before) return before as Promise<T>
+  const made = make()
+  asked.set(name, made)
+  void made.catch(() => {
+    if (asked.get(name) === made) asked.delete(name)
+  })
+  for (const old of asked.keys()) {
+    if (asked.size <= ASKED) break
+    asked.delete(old)
+  }
+  return made
+}
+
 /** Create's line when Barkpark refused its write because the key already holds a record. */
 export const TAKEN = 'another bot was saved under its new id first, and nothing was written over it. Try again.'
 /** Barkpark refused a create (412): the key already holds a record, another tab's or device's. */

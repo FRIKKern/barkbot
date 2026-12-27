@@ -79,12 +79,56 @@ function closeOnReturn() {
   window.addEventListener('focus', closeAll)
 }
 
-// Shown only while the page is away and permission is granted; a click brings the tab forward.
+// BarkBot open in two tabs: the one behind told of each reply being read in the one in front. So the tab that has the focus holds a
+// Web Lock of its own that names the bot it shows, and a tab that is away says nothing of a bot that another tab shows with the focus.
+// Of any other bot it tells: the tab in front says nothing of a reply in a bot it does not show. The browser lets go of a lock when its tab closes or dies, so none is left to keep a notification back.
+// Without Web Locks every tab tells, as before.
+const FRONT = 'barkbot.front '
+const own = `${FRONT}${Math.random()} `
+const locks = () => (typeof navigator === 'undefined' ? undefined : navigator.locks)
+
+/** Says to the other tabs that this one has the focus and shows bot `botId`, for as long as it does. */
+export function useFront(botId: string) {
+  useEffect(() => {
+    let leave: (() => void) | null = null
+    const back = () => {
+      leave?.()
+      leave = null
+    }
+    const look = () => {
+      if (document.hidden || !document.hasFocus()) return back()
+      if (leave) return
+      const held = new Promise<void>((ok) => (leave = ok))
+      locks()?.request(own + botId, () => held).catch(() => {})
+    }
+    look()
+    window.addEventListener('focus', look)
+    window.addEventListener('blur', back)
+    document.addEventListener('visibilitychange', look)
+    return () => {
+      back()
+      window.removeEventListener('focus', look)
+      window.removeEventListener('blur', back)
+      document.removeEventListener('visibilitychange', look)
+    }
+  }, [botId])
+}
+
+const otherInFront = async (id: string): Promise<boolean> => {
+  try {
+    return !!(await locks()?.query())?.held?.some((l) => l.name?.startsWith(FRONT) && !l.name.startsWith(own) && l.name.endsWith(` ${id}`))
+  } catch {
+    return false
+  }
+}
+
+// Shown only while the page is away, no other BarkBot tab shows this bot with the focus, and permission is granted; a click brings the tab forward.
 // Away is a hidden page, or (unfocused set) a window without focus: the rail's Unread rule.
-function show(id: string, title: string, body: string, onOpen: () => void, unfocused = false) {
+async function show(id: string, title: string, body: string, onOpen: () => void, unfocused = false) {
   const N = api()
   if (!N || N.permission !== 'granted' || typeof document === 'undefined') return
-  if (!document.hidden && !(unfocused && !document.hasFocus())) return
+  const here = () => !document.hidden && !(unfocused && !document.hasFocus())
+  if (here() || (await otherInFront(id)) || here()) return // here again: come back to while it asked
   closeOnReturn()
   const tag = `barkbot:${id}`
   try {
@@ -100,6 +144,14 @@ function show(id: string, title: string, body: string, onOpen: () => void, unfoc
     }
   } catch {}
 }
+
+// The open bot, while its page hears its replies live and tells of them itself: from the first one heard until its stream drops
+// or its page goes. A turn the page came into the middle of (you came back to the bot, or a reload) is not heard so: its answer comes as a
+// stored row, which nothing told of. Then the read at the turn's end tells, as it does for a bot that is not open (routes/index.tsx).
+const live = new Set<string>()
+export const hearsLive = (id: string) => void live.add(id)
+export const hearsNoMore = (id: string) => void live.delete(id)
+export const heardLive = (id: string) => live.has(id)
 
 /** One reply heard live: the bot's name over the reply's first line of plain words (a reply that
  *  opens with a code fence: its first code line). Shown on a hidden page, or a

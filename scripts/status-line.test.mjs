@@ -77,7 +77,7 @@ test('the transcript\'s status says statusLine, timed from when the conversation
   const src = readFileSync(path('app', 'src', 'components', 'Transcript.tsx'), 'utf8');
   const status = src.slice(src.indexOf('className="sr-status"'), src.indexOf('</div>', src.indexOf('className="sr-status"')));
   assert.match(src, /const status = statusLine\(bot, \{ask, working, bubbles, live, openedAt: m\.at, turned: m\.turned, awaited, old: m\.old\}\)/);
-  assert.match(status, /<span key=\{spoken\.reply\}>\{spoken\.words\}<\/span>/);
+  assert.match(status, /<span key=\{spoken\.reply \|\| ask\?\.id\}>\{spoken\.words\}<\/span>/);
   assert.match(src, /remember\(m, \{ask, working, bubbles\}\)/);
 });
 
@@ -87,7 +87,7 @@ async function drawn(t) {
   const page = await p.mount('components/Transcript.tsx');
   const el = { scrollTop: 500, scrollHeight: 1000, clientHeight: 500, dataset: {}, querySelector: () => null, querySelectorAll: () => [], getBoundingClientRect: () => ({ top: 0, bottom: 500 }), contains: () => false, closest: () => null, addEventListener() {}, removeEventListener() {} };
   let v;
-  const draw = (bubbles, working = null) => { v = page.draw({ bot: 'Ada', startedAt: null, bubbles, working, error: null, of: { botId: 'ada', hostId: 'h' }, place: 's-1' }); box().ref.current = el; v = page.draw(); };
+  const draw = (bubbles, working = null, ask = null) => { v = page.draw({ bot: 'Ada', startedAt: null, bubbles, working, ask, error: null, of: { botId: 'ada', hostId: 'h' }, place: 's-1' }); box().ref.current = el; v = page.draw(); };
   const box = () => v.all.find((x) => x.props?.className === 'transcript').props;
   return {
     draw, status: () => v.all.find((x) => x.props?.className === 'sr-status').props.children.props.children,
@@ -116,6 +116,11 @@ test('two answers with no word between them, as when a whole turn was missed: ea
   const said = [[h.status(), h.holder()]];
   for (const bubbles of [[...old, { ...one, seq: 3, at: now }], [...old, { ...one, seq: 3, at: now }, { key: 'seq-4', role: 'user', text: 'and plums', seq: 4, at: now }, { key: 'seq-5', role: 'assistant', text: 'Sweet.', seq: 5, at: now }]]) { h.draw(bubbles); said.push([h.status(), h.holder()]); }
   assert.deepEqual(said, [['Ada replied', 'local-3'], ['Ada replied', 'local-3'], ['Ada replied', 'seq-5']]);
+});
+test('two asks right behind each other, in the same words: each is said, by an element of its own; the same one drawn again is not said anew', async (t) => {
+  const h = await drawn(t), ask = (id) => ({ id, what: 'write a.txt', detail: null, answering: null }), said = [];
+  for (const id of ['a-1', 'a-1', 'a-2']) { h.draw(old, null, ask(id)); said.push([h.status(), h.holder()]); }
+  assert.deepEqual(said, [['Ada asks to write a.txt', 'a-1'], ['Ada asks to write a.txt', 'a-1'], ['Ada asks to write a.txt', 'a-2']]);
 });
 test('a message tried while the bot answers comes back to the box: the end of that answer is told all the same', async (t) => {
   const h = await drawn(t), half = [...old, { key: 'local-3', role: 'assistant', text: 'Pears are soft.' }], sending = { ...mine, sending: true };

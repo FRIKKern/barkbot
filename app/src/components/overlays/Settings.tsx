@@ -8,7 +8,7 @@ import {Icon} from '../Composer'
 import {settingsSections} from './data'
 import {SETTINGS, fit} from './fit'
 import {askToNotify, useNotifyPermission} from '../../chat/notify'
-import {Bar, GroupHead, PlainRow, SceneText, Select, SettingRow, Switch, SwitchState, chevronDown, info, useNotYet, x} from './SettingsParts'
+import {Bar, GroupHead, PlainRow, SceneText, Select, SettingRow, Switch, SwitchNote, SwitchState, chevronDown, info, useNotYet, x} from './SettingsParts'
 import {MicTest} from './MicTest'
 import {RailBots} from './RailBots'
 import {arrange, useRailOrder} from '../../chat/railOrder'
@@ -18,11 +18,12 @@ import {Art} from './Art'
 import type {Prefs} from '../../chat/settings'
 import type {SceneBot} from '../Shell'
 import {THEMES, followTheme, pickTheme, readTheme, type Theme} from '../../chat/theme'
-import {TEXT_SIZES, pickTextSize, readTextSize, type TextSize} from '../../chat/text-size'
+import {TEXT_SIZES, followTextSize, pickTextSize, readTextSize, type TextSize} from '../../chat/text-size'
 
 // The switches that act (General's, Updates' Automatic updates), by label: their positions are the account's kept ones (prefs) and
 // a flip saves one (onPref). The Computer page's three steer nothing, so they do not flip (SettingsPages.tsx).
 const kept: Record<string, keyof Prefs> = {'Send with ⌘↵': 'sendWithCmdEnter', 'Check spelling while typing': 'spellCheck', 'Desktop notifications': 'notify', 'Automatic updates': 'autoUpdates'}
+const standing = (prefs?: Prefs): Record<string, boolean> => (prefs ? Object.fromEntries(Object.entries(kept).map(([label, field]) => [label, prefs[field]])) : {})
 
 // Desktop notifications (live page only, below the captured view): on, a reply or ask heard while
 // BarkBot is away notifies (chat/notify.ts); off, none does. Switching it on asks the browser at once
@@ -151,6 +152,8 @@ function ThemeSelect() {
 // Left and Up pick the previous, Right and Down the next, Home and End the ends; only the picked one is a Tab stop.
 function TextSizeRow() {
   const [size, setSize] = useState<TextSize>(() => (typeof window === 'undefined' ? 'default' : readTextSize()))
+  // A pick in another window shows here too.
+  useEffect(() => followTextSize(() => setSize(readTextSize())), [])
   const pick = (s: TextSize) => {
     setSize(s)
     pickTextSize(s)
@@ -299,9 +302,11 @@ function GeneralPage({live, bots}: PageProps) {
           <SettingRow label="Check spelling while typing" short>
             <Switch label="Check spelling while typing" />
           </SettingRow>
+          <SwitchNote field="spellCheck" />
           <PlainRow label="Send with ⌘↵" width={351.3} says="When on, Enter makes a new line">
             <Switch label="Send with ⌘↵" on={false} />
           </PlainRow>
+          <SwitchNote field="sendWithCmdEnter" />
         </div>
       </section>
       {/* Below the captured view (the 1.2.3 capture ends inside Appearance): kept from 0.79.3. */}
@@ -320,6 +325,7 @@ function GeneralPage({live, bots}: PageProps) {
             </>
           )}
           {live && <NotifyRow />}
+          <SwitchNote field="notify" />
         </div>
       </section>
       {/* Not on the oracle: hide a bot's tile from the rail (live page only). */}
@@ -347,7 +353,13 @@ export function Settings({page, seen, computerName, computer, online, bots, pref
     if (reopened) nav.current?.querySelector<HTMLButtonElement>('.set-tab[tabindex="0"]')?.focus()
   }, [reopened])
   // The switches' positions for the whole dialog, so a tab change keeps a flipped one (SwitchState).
-  const [flipped, setFlipped] = useState<Record<string, boolean>>(() => (prefs ? Object.fromEntries(Object.entries(kept).map(([label, field]) => [label, prefs[field]])) : {}))
+  const [flipped, setFlipped] = useState<Record<string, boolean>>(() => standing(prefs))
+  // One flipped in another window (the page hears it, routes/index.tsx) stands so here too. Before, the switch went on saying what it said as Settings opened.
+  const [heard, setHeard] = useState(prefs)
+  if (prefs !== heard) {
+    setHeard(prefs)
+    setFlipped((f) => ({...f, ...standing(prefs)}))
+  }
   const flip = (label: string, on: boolean) => {
     setFlipped((f) => ({...f, [label]: on}))
     if (kept[label]) onPref?.(kept[label], on)

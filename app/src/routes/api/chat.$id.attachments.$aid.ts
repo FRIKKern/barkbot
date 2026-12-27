@@ -49,7 +49,8 @@ export const Route = createFileRoute('/api/chat/$id/attachments/$aid')({
         await requireOwnSessionRoute(params.id)
         if (!SHA.test(params.aid)) return failed('bad id', 400)
         try {
-          // A picture's bytes are not bounded (barkpark.ts READ_MS): a slow link is not a hang.
+          // A file's bytes have no time they must all be here by: a slow link is not a hang. One that has gone silent is given
+          // up (barkpark.ts STALL_MS): 502, and the page offers Try again.
           const {attachment} = await bp<{attachment: {media_type: string; data: string}}>(`/v1/chat/sessions/${params.id}/attachments/${params.aid}`, {unbounded: true})
           const type = attachment.media_type.split(';')[0].trim().toLowerCase()
           const name = new URL(request.url).searchParams.get('name')

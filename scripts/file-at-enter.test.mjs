@@ -38,7 +38,7 @@ async function box(t, {start, answer = async () => null, given = {}, ...more} = 
   const prompt = () => v.all.find((y) => y.props?.className === 'prompt').props;
   look(props); prompt().ref.current = editor;
   const me = {
-    sent, left, held, editor, reads, soon: p.soon,
+    sent, left, held, editor, reads, soon: p.soon, asks: p.asks,
     look: () => look(),
     draw: async (x) => { for (let i = 0; i < 3; i++) { look(x); x = undefined; await p.soon(); } },
     type: async (words) => { editor.innerText = words; prompt().onInput({currentTarget: editor, nativeEvent: {}}); await me.draw(); },
@@ -53,7 +53,7 @@ async function box(t, {start, answer = async () => null, given = {}, ...more} = 
     press: async () => { v.all.find((y) => y.props?.area === 'send').props.onClick(); await p.soon(); },
     again: (...x) => outer.put(...x), part: (...x) => outer.part(...x), prompt,
     /** The microphone is pressed, and what it hears then. */
-    voice: () => { globalThis.HTMLElement ??= Paragraph; document.createTextNode = () => ({data: '', get text() { return this.data; }}); let its; window.SpeechRecognition = class { constructor() { its = this; } start() {} stop() {} abort() {} }; v.all.find((y) => y.props?.area === 'mic').props.onClick(); me.hears = (x) => its.onresult({results: [[{transcript: x}]]}); me.fails = async (error) => { its.onerror({error}); its.onend(); await me.draw(); }; },
+    voice: () => { globalThis.HTMLElement ??= Paragraph; document.createTextNode = () => ({data: '', get text() { return this.data; }}); let its; window.SpeechRecognition = class { constructor() { its = this; } start() {} stop() {} abort() {} }; v.all.find((y) => y.props?.area === 'mic').props.onClick(); me.hears = (x) => its.onresult({results: [[{transcript: x}]]}); me.fails = async (error) => { its.onerror({error}); its.onend(); await me.draw(); }; me.ends = async () => { its.onend(); await me.draw(); }; },
     /** The file at `i` is taken out; the last one taken out is put back. */
     out: async (i) => { const a = v.all.find((y) => y.type?.part === 'Attachments').props; a.onUndoable({file: a.files[i], at: i}); a.onRemoveFile(i); await me.draw(); },
     undo: async () => { v.all.find((y) => y.type === 'button' && y.props.children === 'Undo').props.onClick(); await me.draw(); },
@@ -66,6 +66,7 @@ async function box(t, {start, answer = async () => null, given = {}, ...more} = 
     /** How many the drop outline counts as in the message. */
     get counted() { return v.all.find((y) => y.type?.part === 'DropZone').props.held; },
     get line() { return v.all.find((y) => y.props?.role === 'alert')?.props.children ?? null; },
+    get mic() { return v.all.find((y) => y.props?.area === 'mic').props; },
     get busy() { return !!v.all.find((y) => y.props?.area === 'send').props.busy; },
     /** What went, once each, and what stands in the box now. */
     is(went, words = '', names = [], line = null) {
@@ -394,6 +395,34 @@ for (const [what, does] of Object.entries(LATER)) test(`the line of a file that 
 /** Why the microphone could not listen is said over the box, with `there` in it. */
 const deaf = async (t, there = async () => {}) => { const me = await box(t); await there(me); me.voice(); await me.draw(); await me.fails('network'); assert.equal(me.line, OFFLINE, 'control: it is said'); return me; };
 const OFFLINE = 'Voice input could not reach the speech service';
+const listens = (me) => !!me.mic.pressed;
+test('voice input that ends says why, and says it was refused only when it was', async (t) => {
+  const why = {
+    'not-allowed': /needs the microphone, and it was refused$/,
+    'audio-capture': /^Voice input could not open a microphone: connect one/,
+    'service-not-allowed': /^Voice input is not allowed by this browser/,
+    'no-speech': /^Voice input heard nothing$/,
+    'some-new-reason': /^Voice input stopped listening/,
+  };
+  for (const [error, line] of Object.entries(why)) {
+    const me = await box(t); me.voice(); await me.draw(); assert.ok(listens(me), 'control: it listens');
+    await me.fails(error);
+    assert.match(me.line ?? '', line, error); assert.equal(listens(me), false);
+    assert.equal(/refused/.test(me.line), error === 'not-allowed', error);
+  }
+  const me = await box(t); me.voice(); await me.draw(); await me.fails('aborted'); assert.equal(me.line, null, 'a stop we asked for');
+});
+test('voice input the browser ends by itself says so and keeps the words; one its person ends says nothing', async (t) => {
+  for (const by of ['the browser', 'no-speech', 'its person']) {
+    const me = await box(t); me.voice(); await me.draw(); me.hears('some words'); await me.draw();
+    const {ends, fails} = me, words = me.editor.innerText;
+    assert.match(words, /some words/, 'control: they were heard'); assert.equal(me.line, null, 'nothing is said while it listens');
+    if (by === 'its person') { me.mic.onClick(); await me.draw(); assert.equal(listens(me), false, 'control: it was stopped'); }
+    await (by === 'no-speech' ? fails(by) : ends());
+    assert.equal(me.line, by === 'its person' ? null : 'Voice input stopped listening: press it again to go on', by);
+    assert.equal(listens(me), false); assert.equal(me.editor.innerText, words, 'no word is lost');
+  }
+});
 for (const [what, does] of Object.entries({'a letter': (me) => me.type('n'), 'a quote': LATER['a quote'], 'a file added': (me) => me.pick(file('a.txt'))})) test(`why voice input could not listen is gone with ${what}, and not before`, async (t) => {
   const me = await deaf(t);
   await me.enter(); await me.draw(); assert.equal(me.line, OFFLINE, 'Enter in an empty box does nothing, and it stays'); assert.equal(me.sent.length, 0);
@@ -925,4 +954,25 @@ test('left again before it has been read: it is still not gone; sent or refused 
   await me.enter(); await me.draw(); assert.deepEqual(me.sent.map((m) => m.names), [['a.txt']]);
   await me.pick(file('b.txt')); await me.lands('no'); await me.draw(); await me.leave(); me.reads.length = 0;
   await me.opens({looked: true}); assert.deepEqual([beingRead(me), me.names, me.reads.length], [[], [], 0]);
+});
+
+// The page is loaded again or closed: what is being read is in no draft, and goes with it. So it asks first, and at no other time.
+test('leaving the page asks first while a file or a picture is being read, and no more once it is read, refused or taken out', async (t) => {
+  const me = await box(t);
+  assert.equal(me.asks(), false, 'nothing there');
+  await me.type('see this'); assert.equal(me.asks(), false, 'words are kept as they are written');
+  for (const [name, type] of Object.values(KINDS)) {
+    await me.pick(file(name, type)); assert.equal(me.asks(), true, `${name} is being read`);
+    await me.lands(); assert.equal(me.asks(), false, `${name} is read`); await me.draw(); assert.equal(me.asks(), false, `${name} is drawn`);
+  }
+  await me.pick(file('b.txt'), file('c.txt')); await me.lands('no'); await me.draw(); assert.equal(me.asks(), true, 'one is refused, and the other is still read');
+  me.waits.onRemoveArriving(beingRead(me).indexOf('c.txt')); assert.equal(me.asks(), false, 'and that is taken out');
+  await me.leave(); assert.equal(me.asks(), false, 'the box has gone, with nothing being read');
+});
+test('a file waits for its own bot\'s box while another bot is open: leaving the page asks first there too, till it is read', async (t) => {
+  const me = await box(t);
+  await me.pick(file('a.txt')); await me.leave(); me.reads.length = 0;
+  await me.opens({historyKey: 'bo', looked: true}); assert.deepEqual([me.reads.length, me.asks()], [0, true], 'nothing is read at Bo, and it asks');
+  await me.leave(); await me.opens({looked: true}); assert.equal(me.asks(), true, 'it is being read again');
+  await me.lands(); await me.draw(); assert.deepEqual([me.names, me.asks()], [['a.txt'], false]);
 });

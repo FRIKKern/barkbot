@@ -2,7 +2,9 @@
 // the button exists only while not at the end, so Enter on it removed the focused button and the focus
 // fell to the page. Control: a mouse press also leaves the transcript at its end. Run inside the
 // stand-in's open conversation (behaviour.mjs).
-export async function jumpLatestFocus({ check, precondition, ev, open, base, until, wait, stub, key, click }) {
+// Held, that Enter's repeats come in Prompt, and the draft there stays (Composer.tsx enterHere). Control: Shift+Enter held in
+// Prompt itself puts in a line for each repeat.
+export async function jumpLatestFocus({ check, precondition, ev, page, open, base, until, wait, stub, key, click }) {
   stub.fleet = null;
   stub.rows = Array.from({ length: 30 }, (_, i) => ({ seq: i + 1, role: i % 2 ? 'assistant' : 'user', source_markdown: `Stored row ${i + 1}: words enough to wrap the column at least once, so thirty of them overflow the transcript by far.` }));
   await open(`${base}/`);
@@ -43,5 +45,29 @@ export async function jumpLatestFocus({ check, precondition, ev, open, base, unt
   if (at) await click(at.x, at.y);
   const after2 = await landed();
   check('control: a mouse press on Jump to latest also leaves the transcript at its end and the button gone', !!after2 && after2.gap < 1 && !after2.button, { up2, after2 });
+
+  // Enter held on Jump to latest, a draft in Prompt and the bot idle: nothing else would hold the message back.
+  const box = () => ev(() => { const p = document.querySelector('.convo > .composer-wrap .prompt'); return { draft: p?.innerText.trim() ?? null, breaks: (p?.querySelectorAll('br').length ?? 0) + (p?.textContent.split('\n').length ?? 1) - 1, focus: document.activeElement === p, line: document.querySelector('.convo > .composer-wrap .composer-quiet')?.textContent ?? '' }; });
+  const hold = async (modifiers) => {
+    const ENTER = { key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13, modifiers }, seen = [];
+    for (const autoRepeat of [false, true, true]) { await page.send('Input.dispatchKeyEvent', { type: 'keyDown', ...ENTER, text: '\r', autoRepeat }); await wait(50); seen.push(await box()); }
+    await page.send('Input.dispatchKeyEvent', { type: 'keyUp', ...ENTER });
+    return seen;
+  };
+  await ev(() => document.querySelector('.convo > .composer-wrap .prompt')?.focus());
+  await page.send('Input.insertText', { text: 'a draft that waits' });
+  const up3 = await toTop();
+  const onJump = await ev(() => { const b = document.querySelector('button[aria-label="Jump to latest"]'); b?.focus(); return !!b && document.activeElement === b; });
+  const before = await box(), sent = stub.sent.length;
+  precondition('a draft waits in Prompt, the transcript is at its top and the focus is on Jump to latest', !!up3?.button && onJump && before.draft === 'a draft that waits' && !before.line, { up3, onJump, before });
+  const jumped = await hold(0);
+  await wait(400);
+  const held = { ...(await box()), sent: stub.sent.length - sent };
+  const typed = await hold(8);
+  check('Enter held on Jump to latest goes to Prompt at the first and sends nothing with its repeats: the draft is as it was, no line over it (control: Shift+Enter held in Prompt puts in a line for each repeat)',
+    jumped.every((x) => x.focus) && held.focus && held.sent === 0 && held.draft === 'a draft that waits' && held.breaks === before.breaks && !held.line
+      && typed[1].breaks > typed[0].breaks && typed[2].breaks > typed[1].breaks,
+    { before, jumped, held, typed });
+  await ev(() => { const p = document.querySelector('.convo > .composer-wrap .prompt'); if (p) { p.replaceChildren(); p.dispatchEvent(new InputEvent('input', { bubbles: true })); } });
   stub.rows = [];
 }

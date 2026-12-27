@@ -122,6 +122,26 @@ test('a reload while a Create is in flight never offers that bot again; a Create
   assert.deepEqual(JSON.parse(data.get(p.NEW_BOT_KEY)), { ...ROBO, name: 'Rob' });
 });
 
+test('Create pressed: the browser keeps no name until it is answered; refused, it has it all again; made, or perhaps made, it does not', async () => {
+  const data = browser();
+  const p = await page();
+  const kept = () => JSON.parse(data.get(p.NEW_BOT_KEY) ?? 'null');
+  const words = { ...p.BLANK, first: ROBO.first };
+  p.keepDraft(ROBO, live);
+  p.sendDraft()({ unsure: false, failed: 'no room' });
+  assert.deepEqual([kept(), p.sentNow()], [ROBO, { creating: false, unsure: false, failed: 'no room' }], 'refused');
+  const answer = p.sendDraft();
+  assert.deepEqual([kept(), p.sentNow().creating, p.sentNow().failed], [words, true, null], 'sent: the last line is gone');
+  answer({ unsure: false, retry: 'an-id', failed: 'no answer' });
+  assert.deepEqual([kept(), p.sentNow().retry], [words, 'an-id'], 'it may be saved: no name in the browser');
+  const again = p.sendDraft();
+  assert.equal(p.sentNow().retry, 'an-id', 'the next Create finishes that same bot');
+  again({ unsure: false, retry: 'an-id', failed: 'no computer' });
+  assert.deepEqual(kept(), words, 'refused with an id still to finish: no name in the browser');
+  p.sendDraft()(null);
+  assert.deepEqual([kept(), p.sentNow(), p.openDraft(true)], [null, p.UNSENT, p.BLANK], 'made');
+});
+
 test('looks alone, or a cleared name with no words, keep nothing', async () => {
   const data = browser();
   const p = await page();
@@ -176,14 +196,99 @@ test('blocked storage keeps the half-made bot for the page\'s life, as before', 
   assert.equal(p.openDraft(true), p.BLANK);
 });
 
+// ── The bot is made, and its person may have closed the window and gone on (app/src/chat/new-bot-made.ts) ──
+// `at`: the bot the address names. The New Bot window and the conversation behind it are stood in for by what is asked of them.
+const place = async (at) => {
+  browser();
+  const spoken = [], seen = { window: false, inert: false };
+  const region = () => ({ dataset: { said: '0' }, setAttribute() {}, append() {}, replaceChildren(x) { if (x) spoken.push(x.textContent); } });
+  const body = region();
+  globalThis.document = { body, activeElement: null, getElementById: () => body, createElement: () => ({}), querySelectorAll: () => [], querySelector: (s) => (s === '.dialog.new-bot' ? seen.window || null : s === '.transcript' ? { closest: () => seen.inert || null } : null) };
+  const go = (bot) => { window.location = { search: bot ? `?bot=${bot}` : '' }; };
+  go(at);
+  const m = await import(`${new URL('chat/new-bot-made.ts', source).href}?page=${++pages}`), draft = await import(MODULE);
+  return { m, draft, go, seen, spoken };
+};
+const bot = (id, name = id) => ({ id, name, shape: 'star', colour: 'Red' });
+const plain = (note) => note?.line.replace(/[\u2068\u2069]/g, '') ?? null;
+
+test('a bot is made: whoever is where they were is taken to it, and whoever went on is told where they are, with the bot last in the rail', async () => {
+  const { m, go } = await place('uma');
+  const stays = m.pressed('uma');
+  assert.equal(m.wentOn(stays, 'uma', bot('one')), false, 'the same place');
+  assert.deepEqual([m.madeHere(), m.madeLine('uma')], [null, null], 'nothing is said');
+  const back = m.pressed('uma'); go('val'); go('uma');
+  assert.equal(m.wentOn(back, 'uma', bot('two')), false, 'gone, and back');
+  const first = m.pressed('uma'); go(null);
+  assert.equal(m.wentOn(first, 'uma', bot('three')), false, 'an address that names none is the first bot');
+  const left = m.pressed('uma'); go('val');
+  assert.equal(m.wentOn(left, 'uma', bot('pip', 'Pip')), true);
+  assert.deepEqual([plain(m.madeLine('val')), m.madeLine('uma')], ['“Pip” was made. It is with your other bots.', null]);
+  const list = [bot('uma'), bot('val')], [{ when }] = m.madeHere();
+  assert.deepEqual(m.withMade(list, m.madeHere(), when - 1).map((b) => b.id), ['uma', 'val', 'pip'], 'a list read before it');
+  assert.deepEqual(m.withMade(list, m.madeHere(), null).map((b) => b.id), ['uma', 'val', 'pip'], 'the list the page was loaded with');
+  assert.equal(m.withMade(list, m.madeHere(), when + 1), list, 'one read since says itself what there is');
+  assert.equal(m.withMade([...list, bot('pip')], m.madeHere(), when - 1).length, 3, 'never twice');
+});
+
+test('the line that a bot was made stands where it was told, names each bot, and goes with the next message or the next bot', async () => {
+  const { m, go } = await place('uma');
+  let drawn = 0; m.hearMade(() => drawn++);
+  const [a, b] = [m.pressed('uma'), m.pressed('uma')]; go('val');
+  m.wentOn(a, 'uma', bot('pip', 'Pip')); const one = m.madeLine('val');
+  assert.equal(m.madeLine('val'), one, 'the same one at each drawing');
+  m.heading('val', null); assert.equal(m.madeLine('val'), one, "Val's page comes up after it was told");
+  m.wentOn(b, 'uma', bot('bo', 'Bo'));
+  assert.equal(plain(m.madeLine('val')), '“Pip” and “Bo” were made. They are with your other bots.');
+  assert.equal(drawn, 2);
+  m.madeSeen(); assert.deepEqual([m.madeLine('val'), drawn, m.madeHere().length], [null, 3, 2], 'the bots stay in the rail');
+  const c = m.pressed('uma'); go('uma'); m.wentOn(c, 'uma', bot('kit', 'Kit')); assert.ok(m.madeLine('uma'));
+  m.heading('val', null); go('val'); assert.equal(m.madeLine('uma'), null, 'another bot was opened');
+});
+
+test('a pick that waits for a first message counts as gone on, though the address has not changed', async () => {
+  const { m } = await place('uma');
+  const press = m.pressed('uma'), done = m.heading('uma', 'val');
+  assert.equal(m.wentOn(press, 'uma', bot('pip')), true);
+  assert.ok(m.madeLine('val'), "told on Val's page, as it comes up");
+  done(); assert.equal(m.wentOn(m.pressed('uma'), 'uma', bot('bo')), false);
+});
+
+test('New Bot open at another bot on that Create goes to it as it is made; open on another half-made bot it does not', async () => {
+  const { m, draft, go, seen } = await place('uma');
+  draft.keepDraft({ name: 'Pip' }, live); draft.sendDraft();
+  const press = m.pressed('uma'); go('val'); seen.window = true;
+  assert.equal(m.wentOn(press, 'uma', bot('pip')), false);
+  go('uma'); draft.sendDraft(); const next = m.pressed('uma'); go('val');
+  draft.setDraft(ROBO);
+  assert.equal(m.wentOn(next, 'uma', bot('bo')), true);
+  draft.setDraft(draft.BLANK);
+});
+
+test('two Creates from one place: the page takes its person to the first, and then to the second, as they went nowhere themselves', async () => {
+  const { m, go } = await place('uma');
+  const [a, b, c] = [m.pressed('uma'), m.pressed('uma'), m.pressed('uma')];
+  m.answered(a); assert.equal(m.wentOn(a, 'uma', bot('pip')), false); go('pip');
+  m.answered(b); assert.equal(m.wentOn(b, 'uma', bot('bo')), false); go('val');
+  m.answered(c); assert.equal(m.wentOn(c, 'uma', bot('kit')), true, 'then they did');
+});
+
+test('under Settings, a picture or the bot\'s page the conversation is out of reach: the line is said over it, and else only there', async () => {
+  const { m, go, seen, spoken } = await place('uma');
+  const say = async () => { for (let i = 0; i < 5; i++) await new Promise((ok) => setTimeout(ok, 20)); return spoken.filter(Boolean).length; };
+  const [a, b] = [m.pressed('uma'), m.pressed('uma')]; go('val');
+  m.wentOn(a, 'uma', bot('pip', 'Pip')); assert.equal(await say(), 0, 'a status in the conversation is heard by itself');
+  seen.inert = true; m.wentOn(b, 'uma', bot('bo', 'Bo')); assert.equal(await say(), 1);
+  assert.match(spoken.find(Boolean), /Bo.* were made/);
+});
+
 test('Create new Bot opens on the kept draft on the live page, forgets it once made, and keeps none while unsure', () => {
   const src = readFileSync(new URL('../app/src/components/overlays/NewBotDialog.tsx', import.meta.url), 'utf8');
   assert.match(src, /const live = !!onCreate/);
   assert.match(src, /useState\(\(\) => openDraft\(live\)\)/);
   assert.match(src, /keepDraft\(d, \{live, unsure: unsure \|\| !!retry \|\| creating\}\)/);
-  assert.match(src, /await onCreate\([^\n]+\)\n\s+madeDraft\(\)/);
-  // Sent: no browser copy until it answers, so a reload mid-Create never offers that bot again.
-  assert.match(src, /setCreating\(true\)[^]*?doubtDraft\(\)[^]*?await onCreate\(/);
-  assert.match(src, /if \(!lost && !\(e instanceof CreateRetry\) && !retry\) keepDraft\(\{\}, \{live\}\)/);
+  // Sent before it goes, and told what came of it: what that does to the kept copy is tried above (sendDraft).
+  assert.match(src, /const answer = sendDraft\(\)\n\s+try \{\n\s+await onCreate\([^\n]+\)\n\s+answer\(null\)/);
+  assert.match(src, /catch \(e\) \{[^]*?answer\(\{unsure: lost, retry: e instanceof CreateRetry \? e\.retry : retry, failed: /);
   assert.doesNotMatch(src, /let draft = BLANK/, 'no second, page-only copy');
 });

@@ -3,6 +3,8 @@
 // kept. Enter on an item opens it as a press does. Without a search, Up and Down walk the whole list.
 // Control: before the first Down the focus is in the field, and Up from the first item with no field
 // open stays on it.
+// Then a place in a long list, in a window of 720 with Search open: it holds as a download starts and ends, and as Search is
+// closed and opened under the line of what was not downloaded. There the list and the panel take turns to scroll (library.css), and the list jumped to its top each time.
 // Run on the live page against the stand-in Barkpark (behaviour.mjs, after libraryItems).
 import { createHash } from 'node:crypto';
 
@@ -73,6 +75,72 @@ export async function libraryArrows({ check, precondition, ev, open, base, until
   const top2 = await press('ArrowUp');
   check('without a search, Down from the first item walks to plan.txt then notes-one.txt, Up walks back, and Up from the first stays on it (control: the focus started on notes-two.txt, no field open)',
     first.focus === 'notes-two.txt' && first.field === null && walk1.focus === 'plan.txt' && walk2.focus === 'notes-one.txt' && back.focus === 'plan.txt' && top1.focus === 'notes-two.txt' && top2.focus === 'notes-two.txt', { first, walk1, walk2, back, top1, top2 });
+
+  // The place in a long list. Forty files in one message, the attachments held by the page until they are let go.
+  const many = Array.from({ length: 40 }, (_, n) => `leaf-${String(n + 1).padStart(2, '0')}.txt`), hash = (n) => createHash('sha256').update(`library place ${n}`).digest('hex');
+  for (const n of many) stub.pictures.set(`${session}/${hash(n)}`, { data: TXT.toString('base64'), media_type: 'text/plain' });
+  stub.rows = [{ seq: 1, role: 'user', source_markdown: 'forty leaves', attachments: many.map((name) => ({ id: hash(name), media_type: 'text/plain', byte_size: TXT.length, url: `/v1/chat/sessions/${session}/attachments/${hash(name)}`, name })) }];
+  // Who scrolls, how far down, and the rows that can be seen (their middles in the list's sight, clear of the tabs), with where each stands.
+  const place = () => ev(() => {
+    const list = document.querySelector('aside.details .library-items'), body = document.querySelector('aside.details .details-body');
+    if (!list || !body) return null;
+    const own = getComputedStyle(list).overflowY !== 'visible', box = own ? list : body, b = box.getBoundingClientRect(), top = Math.max(b.top, document.querySelector('aside.details .tabs-row').getBoundingClientRect().bottom);
+    const rows = [...list.children].map((li) => { const r = li.getBoundingClientRect(); return { name: li.querySelector('.library-name').textContent, y: r.top, mid: (r.top + r.bottom) / 2 }; }).filter((r) => r.mid > top && r.mid < b.bottom);
+    return { own, scrolled: box.scrollTop, over: box.scrollHeight - box.clientHeight, first: rows[0]?.name ?? null, y: rows[0] ? Math.round(rows[0].y - top) : null, seen: rows.map((r) => r.name),
+      line: document.querySelector('aside.details :is(.library-getting, .library-note)')?.textContent ?? null, field: !!document.querySelector('aside.details .lib-search-field'), all: list.children.length,
+      focus: document.activeElement?.closest('.library-items > li')?.querySelector('.library-name')?.textContent ?? null };
+  });
+  const to = async (y) => { await ev((y) => { const list = document.querySelector('aside.details .library-items'); (getComputedStyle(list).overflowY === 'visible' ? document.querySelector('aside.details .details-body') : list).scrollTop = y; }, y); await wait(60); return place(); };
+  const field = async (on) => { await ev((on) => document.querySelector(`aside.details button[aria-label="${on ? 'Search' : 'Close search'}"]`)?.click(), on); await until(async () => (await place())?.field === on, 3000, 'the search field').catch(() => {}); await wait(60); return place(); };
+  const download = () => ev(() => document.querySelector('aside.details button[aria-label="Download all"]')?.click());
+  const letGo = async (bad) => { await ev((bad) => { window.__bad = bad; window.__open(); }, bad); await until(async () => !/^Getting/.test((await place())?.line ?? ''), 15000, 'the download to end').catch(() => {}); await wait(60); return place(); };
+  const holdAll = () => ev(() => {
+    window.__real ??= window.fetch;
+    const gate = new Promise((ok) => { window.__open = ok; });
+    window.fetch = (input, init) => {
+      const url = String(input?.url ?? input);
+      return url.includes('/attachments/') ? gate.then(() => (window.__bad && url.includes(window.__bad) ? new Response(null, { status: 503 }) : new Response('leaf'))) : window.__real(input, init);
+    };
+    HTMLAnchorElement.prototype.click = function () {};
+  });
+  try {
+    await page.send('Emulation.setDeviceMetricsOverride', { width: 720, height: 760, deviceScaleFactor: 0, mobile: false });
+    await open(`${base}/`);
+    await ev(() => document.querySelector('.bot-pill[aria-expanded="false"]')?.click());
+    await until(() => ev(() => !document.querySelector('aside.details')?.inert), 5000, 'the panel').catch(() => {});
+    await ev(() => [...document.querySelectorAll('aside.details [role=tab]')].find((t) => t.textContent.trim() === 'Library')?.click());
+    await until(async () => (await place())?.all === 40, 15000, 'the forty files').catch(() => {});
+    await holdAll();
+    // It starts with nothing scrolled, Search is opened over it, and the list is scrolled then.
+    await download();
+    await until(async () => /^Getting/.test((await place())?.line ?? ''), 3000, 'Getting').catch(() => {});
+    const opened1 = await field(true), going = await to(700), done = await letGo('');
+    precondition('720 wide, Search open while a download works: the panel scrolls and not the list, which is far down; as it ends the list scrolls in itself again', !!opened1 && !!going && !!done && !opened1.own && opened1.scrolled === 0 && !going.own && going.scrolled === 700 && going.seen.length >= 10 && going.first !== many.at(-1) && done.own && done.line === null && done.over > 700, { opened1, going, done });
+    check('the download ends: the row that stood first in sight stands first still (the list was at its top before)', done.first === going.first && done.scrolled > 300 && Math.abs(done.y) <= 1, { going, done });
+    // One file fails: its line stays, under Search opened and closed.
+    await holdAll(); await field(false);
+    const lower = await to(500);
+    await download(); await field(true);
+    const over = await place();
+    const failed = await letGo(hash('leaf-07.txt'));
+    const closed = await field(false), again = await field(true);
+    precondition('a line of what was not downloaded stands over the list, which scrolls in itself with Search closed and not with it open', lower.own && lower.scrolled === 500 && !over.own && !failed.own && /leaf-07/.test(failed.line ?? '') && closed.own && closed.line === failed.line && !again.own, { lower, over, failed, closed, again });
+    check('Search opened over a download keeps the row that stood first in sight in sight, and so do Search closed and opened again under the line of what is missing',
+      over.seen.includes(lower.first) && over.scrolled > 0 && closed.first === failed.first && closed.scrolled > 0 && again.seen.includes(closed.first) && again.scrolled > 0, { lower, over, failed, closed, again });
+    // The keyboard on a row low in the panel: as the panel gives the scroll back the list is lower down and shorter.
+    await field(false); await holdAll(); await download(); await field(true); await to(400);
+    const on = await ev(() => { const foot = document.querySelector('aside.details .details-body').getBoundingClientRect().bottom, all = [...document.querySelectorAll('aside.details .library-items > li')].filter((li) => li.getBoundingClientRect().bottom < foot); all.at(-1).querySelector('.library-item').focus({ preventScroll: true }); return all.at(-1).querySelector('.library-name').textContent; });
+    const low = await place(), kept = await letGo('');
+    check('the row with the keyboard, the lowest whole one in sight, is in sight as the download ends, and still has it', low.focus === on && low.seen.includes(on) && !low.own && kept.own && kept.focus === on && kept.seen.includes(on), { on, low, kept });
+    // Control: with nothing scrolled nothing moves.
+    await field(false); await to(0); await holdAll(); await download(); await ev(() => document.activeElement?.blur());
+    const top1 = await field(true), top2 = await letGo('');
+    check('control: a list at its top stays there', top1.scrolled === 0 && top2.scrolled === 0 && top1.first === many.at(-1) && top2.first === many.at(-1), { top1, top2 });
+  } finally {
+    await ev(() => { if (window.__real) window.fetch = window.__real; }).catch(() => {});
+    await page.send('Emulation.clearDeviceMetricsOverride').catch(() => {});
+    for (const n of many) stub.pictures.delete(`${session}/${hash(n)}`);
+  }
 
   stub.rows = [];
   for (const i of ids) stub.pictures.delete(`${session}/${i}`);

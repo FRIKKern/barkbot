@@ -8,7 +8,8 @@
 // holds) and its line offers Try again, which saves the same pick once more (chat/voice-again.ts):
 // a first write Barkpark refused wrote nothing, so the line is sure and, for a bot with a record of
 // its own (a card read from the account default may move), names the card a reload shows; a write
-// with no answer may have landed, so that line says the pick may not have been saved.
+// with no answer may have landed, so that line says the pick may not have been saved. The line is
+// told also when another bot was opened before the answer, and still stands on its own bot's page.
 // Oracle deviation, WCAG 3.3.1 / 3.3.3 / 4.1.3: the oracle has no such line (its picks are local);
 // the line names what was not kept and how to put it right, and a repeat failure is heard again.
 import { voiceCard } from './voice-card.mjs';
@@ -89,6 +90,36 @@ export async function voiceKept({ check, precondition, ev, open, base, until, wa
   const again = { card: await card(), line: await line(), kept: stub.prefs.get(keyOf(second)) };
   check('Try again on that line saves Eve 1.0x for the bot: the card still reads it and the line goes',
     again.card === 'Eve 1.0x' && !/saved/.test(again.line ?? '') && again.kept?.voice === 'Eve' && again.kept?.speed === 1, again);
+
+  // Gone on to the first bot before the answer: the write is held, the first bot is picked in the rail, and only then does it
+  // fail. Before, the line went with the second bot's page, and its row went on saying the pick (chat/voice-again.ts voiceSavers).
+  const where = async () => ({ header: await ev(() => document.querySelector('.bot-pill [role=heading]')?.textContent ?? null), row: await row(), line: await line(), again: await tryAgain() });
+  const go = async (b) => {
+    await ev((n) => [...document.querySelectorAll('.rail-main .rail-tile, .rail-list .rail-tile')].find((x) => x.getAttribute('aria-label')?.split(', ')[0] === n)?.click(), b.name);
+    // Its own message box: the header has the name at the press, while the page before still stands there.
+    await until(() => ev((id) => document.querySelector('.convo > .composer-wrap .prompt')?.dataset.bot === id, b.id), 8000, `${b.name}'s page`).catch(() => {});
+  };
+  const told = async () => { await until(async () => /“Iris /.test((await line()) ?? ''), 5000, 'the line of the pick').catch(() => {}); return where(); };
+  const ownPref = JSON.stringify(stub.prefs.get(keyOf(first)));
+  stub.failHeld = { key: keyOf(second), field: 'voice' };
+  await openDialog();
+  await ev(() => [...document.querySelectorAll('[role=radio]')].find((r) => r.querySelector('.voice-name')?.textContent === 'Iris')?.click());
+  await close();
+  await until(() => !!stub.failHeld.fail, 5000, 'the pick to be held').catch(() => {});
+  const left = { held: !!stub.failHeld.fail };
+  await go(first);
+  left.before = await where(); // the first bot's page, and no answer yet: nothing is said
+  stub.failHeld.fail?.(); stub.failHeld = null;
+  left.there = await told();
+  await go(second);
+  left.back = await told();
+  await ev(() => { const b = document.querySelector('.chat-error button.voice-again'); b?.focus(); b?.click(); });
+  await until(async () => stub.prefs.get(keyOf(second))?.voice === 'Iris' && !(await tryAgain()), 5000, 'the Try again save').catch(() => {});
+  left.after = { ...(await where()), kept: stub.prefs.get(keyOf(second))?.voice, firstKept: JSON.stringify(stub.prefs.get(keyOf(first))) === ownPref, box: await ev(() => !!document.activeElement?.matches('.convo > .composer-wrap .prompt')) };
+  const said = (x, of) => x.again && (x.line ?? '').startsWith(`“Iris 1.0x, Auto-detect”${of} was not saved, so a reload will show Eve 1.0x, Auto-detect: Barkpark refused it before anything was written (`);
+  check(`a pick for ${second.name} that fails after ${first.name} was opened is told there, naming ${second.name}, and stands on ${second.name}'s own page with Try again when that is opened again; Try again saves it, for ${second.name} only, the line goes and the focus is in the message box (control: before the answer ${first.name}'s page said nothing, and its row its own voice)`,
+    left.held && left.before.header === first.name && left.before.row === 'Eve' && !/saved/.test(left.before.line ?? '') && left.there.header === first.name && said(left.there, ` for ${second.name}`) && left.there.row === 'Eve' &&
+    left.back.header === second.name && left.back.row === 'Iris' && said(left.back, '') && left.after.kept === 'Iris' && left.after.firstKept && !/saved/.test(left.after.line ?? '') && left.after.row === 'Iris' && left.after.box, left);
 
   // A write Barkpark takes and never answers: past the 10 s bound it may have landed, so the line is
   // not sure, and the card keeps the pick.

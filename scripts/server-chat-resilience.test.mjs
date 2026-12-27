@@ -6,7 +6,7 @@ import {setImmediate as settle} from 'node:timers/promises';
 import test from 'node:test';
 import {replayRoute} from './lib/chat-server-fixture.mjs';
 
-const {bp, bpStream, gone, READ_MS, StreamOpenTimeout} = await import('../app/src/server/barkpark.ts');
+const {bp, bpStream, gone, READ_MS, STALL_MS, StreamOpenTimeout} = await import('../app/src/server/barkpark.ts');
 const {HOLD_MS, NO_MESSAGES, WAIT_MS, WRITE_MS, listIds, mainBotId, oneAtATime, sessionOf, setBotField, write} = await import('../app/src/server/bots.ts');
 const {cut, ourFleet} = await import('../app/src/server/fleet.ts');
 const {madeHere, ownHosts, ourSessions, requireOwnSessionFn, requireOwnSessionRoute} = await import('../app/src/server/own-session.ts');
@@ -248,6 +248,74 @@ test('attachment route distinguishes Barkpark access refusals from a missing fil
   }
   refusal = () => { throw new TypeError('fetch failed'); };
   assert.equal((await readAttachment()).status, 502);
+});
+
+// A file whose headers and bytes come when the test says. As the browser's own fetch, an abort ends the body too.
+async function slowFile(t) {
+  t.mock.timers.enable({apis: ['setTimeout']});
+  const asked = Promise.withResolvers();
+  let parts, aborted = false;
+  const headers = Promise.withResolvers();
+  chatMutationUpstream(t, (path, {signal}) => {
+    if (path.endsWith('/barkbot.bots')) return pref('barkbot.bots', {ids: [BOT]});
+    if (path.endsWith(`/barkbot.bot.${BOT}`)) return pref(`barkbot.bot.${BOT}`, bot());
+    assert.equal(path, ATTACHMENT_PATH);
+    signal?.addEventListener('abort', () => { aborted = true; headers.reject(signal.reason); parts.error(signal.reason); }, {once: true});
+    const body = new ReadableStream({start: (c) => { parts = c; }});
+    asked.resolve(() => headers.resolve(new Response(body, {headers: {'content-type': 'application/json'}})));
+    return headers.promise;
+  });
+  let ended;
+  const answer = readAttachment().then((r) => (ended = r));
+  const opened = await asked.promise;
+  const rest = async (ms = 0) => { await settle(); await settle(); t.mock.timers.tick(ms); await settle(); await settle(); };
+  await rest();
+  return {
+    rest, answer, opened,
+    send: async (text) => { parts.enqueue(new TextEncoder().encode(text)); await rest(); },
+    end: async () => { parts.close(); await rest(); },
+    get status() { return ended?.status ?? null; },
+    get aborted() { return aborted; },
+  };
+}
+
+test('a file Barkpark never answers for ends as a failure that may pass, after as long as any other read', async (t) => {
+  const file = await slowFile(t);
+  await file.rest(READ_MS - 1);
+  assert.deepEqual([file.status, file.aborted], [null, false], 'control: it is waited for till then');
+  await file.rest(1);
+  assert.deepEqual([file.status, file.aborted], [502, true]);
+});
+
+test('a slow file that still comes is never cut off, and one that has gone silent is given up', async (t) => {
+  const bytes = Buffer.from('slow, but every word of it: æøå');
+  const whole = JSON.stringify({attachment: {media_type: 'text/plain', data: bytes.toString('base64')}});
+  for (const comes of [true, false]) await t.test(comes ? 'comes' : 'goes silent', async (t) => {
+    const file = await slowFile(t);
+    await file.rest(READ_MS - 1); // late headers, and then a part each time it has been quiet for almost too long
+    file.opened();
+    await file.rest();
+    const parts = whole.match(/[^]{1,12}/g);
+    assert.ok(parts.length > 5);
+    for (const part of parts.slice(0, -1)) {
+      await file.rest(STALL_MS - 1);
+      assert.deepEqual([file.status, file.aborted], [null, false]);
+      await file.send(part);
+    }
+    await file.rest(STALL_MS - 1);
+    assert.deepEqual([file.status, file.aborted], [null, false]);
+    if (!comes) {
+      await file.rest(1);
+      assert.deepEqual([file.status, file.aborted], [502, true]);
+      return;
+    }
+    await file.send(parts.at(-1));
+    await file.end();
+    assert.equal(file.status, 200);
+    assert.deepEqual(Buffer.from(await (await file.answer).arrayBuffer()), bytes);
+    await file.rest(STALL_MS * 2);
+    assert.equal(file.aborted, false, 'over, it is not aborted after');
+  });
 });
 
 test('attachment route lets the browser keep a file but never a refusal or a failure', async (t) => {
@@ -1197,6 +1265,67 @@ test('startChat saves and returns a session only when its creator is this server
   assert.deepEqual(await start(), {sessionId: SESSION, startedAt: recordedAt, kept: true});
   assert.equal(writes, 1);
   assert.equal(record.session_id, SESSION);
+});
+
+test('a page asks again for its first conversation by the same name: it gets the one that was made, which the bot\'s record names, and no other', async (t) => {
+  const made = [], OTHER = '00000000-0000-4000-8000-000000000009', ids = [SESSION, ELSEWHERE, ARCHIVED, OTHER];
+  let record = bot(null), writes = 0, down = false;
+  chatUpstream(t, (path, {method, body}) => {
+    if (path === '/v1/chat/sessions') {
+      if (down) return refuse(500, 'internal_error');
+      made.push(ids[made.length]);
+      return Response.json({...session(made.at(-1)), created_by: 'api_token:fixture'}, {status: 201});
+    }
+    if (path.startsWith('/v1/chat/sessions/')) return Response.json({...session(path.split('/').at(-1)), archived_at: null});
+    if (!path.endsWith(`/barkbot.bot.${BOT}`)) return pref(path.split('/').at(-1), null);
+    if (method === 'PATCH') { writes++; record = {...record, session_id: JSON.parse(body).item}; }
+    return pref(`barkbot.bot.${BOT}`, record);
+  });
+  const start = (more) => startChat({data: {botId: BOT, hostId: HOST.id, ...more}});
+  const first = {sessionId: SESSION, startedAt: recordedAt, kept: true};
+  // One that failed is no answer: the same name tries again.
+  down = true;
+  await assert.rejects(start({key: 'page-a'}), /did not make its conversation/);
+  down = false;
+  // Asked for twice at once, and once more when the answers were lost.
+  assert.deepEqual(await Promise.all([start({key: 'page-a'}), start({key: 'page-a'})]), [first, first]);
+  assert.deepEqual(await start({key: 'page-a'}), first);
+  assert.deepEqual([made, writes, record.session_id], [[SESSION], 1, SESSION]);
+  // Control: another page, or one that gives no name, has a conversation of its own, and the record keeps the first.
+  assert.deepEqual(await start({key: 'page-b'}), {sessionId: ELSEWHERE, startedAt: recordedAt, kept: false});
+  assert.deepEqual(await start(), {sessionId: ARCHIVED, startedAt: recordedAt, kept: false});
+  // Nor is one bot's conversation ever given to another, whatever name it asks by.
+  assert.deepEqual(await start({key: 'page-a', botId: OTHER}), {sessionId: OTHER, startedAt: recordedAt, kept: false});
+  assert.throws(() => start({key: 7}), /not in the shape BarkBot sends/);
+  assert.deepEqual([made.length, writes, record.session_id], [4, 1, SESSION]);
+});
+
+test('a first conversation that was made but not saved in its bot is saved when the page asks again by the same name', async (t) => {
+  let record = bot(null), made = 0, tries = 0, down = true;
+  chatUpstream(t, (path, {method, body}) => {
+    if (path === '/v1/chat/sessions') { made++; return Response.json({...session(SESSION), created_by: 'api_token:fixture'}, {status: 201}); }
+    if (path.startsWith('/v1/chat/sessions/')) return Response.json({...session(path.split('/').at(-1)), archived_at: null});
+    if (!path.endsWith(`/barkbot.bot.${BOT}`)) return pref(path.split('/').at(-1), null);
+    if (method === 'PATCH') {
+      tries++;
+      if (down) return refuse(503, 'unavailable');
+      record = {...record, session_id: JSON.parse(body).item};
+    }
+    return pref(`barkbot.bot.${BOT}`, record);
+  });
+  const start = () => startChat({data: {botId: BOT, hostId: HOST.id, key: 'page-unsaved'}});
+  const first = {sessionId: SESSION, startedAt: recordedAt};
+  assert.deepEqual(await start(), {...first, kept: false});
+  assert.equal(record.session_id, null);
+  const refused = tries;
+  assert.ok(refused > 0);
+  // Barkpark is back: the same conversation, now in the record, and no other is made.
+  down = false;
+  assert.deepEqual(await start(), {...first, kept: true});
+  assert.deepEqual([made, tries, record.session_id], [1, refused + 1, SESSION]);
+  // Once more: it is in the record, and nothing is written.
+  assert.deepEqual(await start(), {...first, kept: true});
+  assert.deepEqual([made, tries], [1, refused + 1]);
 });
 
 test('chat mutation handlers distinguish malformed acknowledgments, proxy refusals, and valid replies', async (t) => {

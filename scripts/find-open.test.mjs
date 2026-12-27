@@ -131,6 +131,7 @@ const NEED_NOT = [
   ['components/Transcript.tsx', 'const prompt = e.currentTarget', 'Jump to latest: asks toBox on the next line, but for somebody who came from the box'],
   ['components/Viewer.tsx', ";(el?.querySelector<HTMLElement>('.prompt')", "the viewer's own box, as it opens: Find is behind it"],
   ['components/Viewer.tsx', ";(root.current?.querySelector<HTMLElement>('.prompt')", "the viewer's own box"],
+  ['components/Viewer.tsx', "const box = root.current?.querySelector<HTMLElement>('.prompt')", "the viewer's own box, at a letter typed in the viewer"],
   ['components/Viewer.tsx', "on.closest('.prompt')", 'reads only: which keys are the box\'s', 2],
   ['components/Attachments.tsx', "b.closest('.composer')", 'a press in the box, on what waits in it'],
   ['components/Composer.tsx', 'if (document.activeElement !== el) el.focus()', 'toEnd, whose callers are below'],
@@ -167,7 +168,7 @@ test('no place in the app gives the message box the focus without asking Find fi
   }
   assert.deepEqual(unknown, [], 'ask Find first: toBox (components/toFind.ts)');
   assert.deepEqual(NEED_NOT.filter((_, n) => left[n]).map((x) => x.slice(0, 2)), [], 'known, and gone or changed');
-  assert.equal(asks, 11);
+  assert.equal(asks, 12);
 });
 
 // ── Command+F in Settings ──

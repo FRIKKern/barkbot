@@ -2,6 +2,7 @@
 // the flip on a BroadcastChannel and every page applies the flips it hears (routes/index.tsx).
 // Two tabs as tabs-mute.mjs opens them: this page is A, a second tab B from CDP
 // Target.createTarget. Control: before A's flip, plain Enter in B's Prompt sends.
+// And back: B flips a switch in its own Settings, and A's, open all the while, stands as B left it.
 const SID = '00000000-0000-4000-8000-0000000005e9';
 const SEND = 'Send with ⌘↵';
 const SWITCH = `.overlay [role=switch][aria-label="${SEND}"]`;
@@ -58,6 +59,19 @@ export async function tabsPrefs({ check, precondition, connect, chromeJson, ev, 
     const after = await typeInB('after the flip');
     check('turning Send with ⌘↵ on in tab A makes plain Enter in tab B\'s Prompt add a line instead of sending, without a reload (control: it sent before the flip)',
       control.sent.length === 1 && after.sent.length === 0 && after.prompt?.chars === 'after the flip'.length && /\n/.test(after.prompt?.text ?? ''), { control, after, saved: stub.prefs.get('barkbot.settings') ?? null });
+
+    // B turns it off again in its own Settings. A's has been open since the start.
+    const press = (s) => b.evaluate((x) => { const e = [...document.querySelectorAll(x)].find((y) => x !== '.overlay [role=menuitem]' || y.textContent.trim().startsWith('Settings')); e?.click(); return !!e; }, s).catch(() => false);
+    const stands = { a: () => ev((s) => document.querySelector(s)?.getAttribute('aria-checked') ?? null, SWITCH), b: () => b.evaluate((s) => document.querySelector(s)?.getAttribute('aria-checked') ?? null, SWITCH).catch(() => null) };
+    await press('button[aria-label^="Open account menu"]');
+    await until(() => press('.overlay [role=menuitem]'), 3000, "the account menu in B").catch(() => {});
+    await until(async () => (await stands.b()) !== null, 3000, 'Settings > General in B').catch(() => {});
+    const both = { a: await stands.a(), b: await stands.b() };
+    await press(SWITCH);
+    await until(async () => (await stands.a()) === 'false', 3000, "A's switch to follow").catch(() => {});
+    const back = { both, a: await stands.a(), b: await stands.b(), saved: stub.prefs.get('barkbot.settings')?.sendWithCmdEnter ?? null };
+    check("turning Send with ⌘↵ off in tab B's Settings turns the switch off in tab A's Settings, open all the while (control: both said on before)",
+      both.a === 'true' && both.b === 'true' && back.b === 'false' && back.a === 'false', back);
   } finally {
     stub.prefs.delete('barkbot.settings');
     await browser.send('Target.closeTarget', { targetId }).catch(() => {});

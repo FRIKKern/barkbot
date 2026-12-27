@@ -141,5 +141,44 @@ export async function askAnswerFocus({ check, precondition, ev, page, wait, unti
   await ev(() => { const p = document.querySelector('.convo > .composer-wrap .prompt'); if (p) { p.replaceChildren(); p.dispatchEvent(new InputEvent('input', { bubbles: true })); } });
   confirmed();
   await until(async () => (await leave()).what === null, 5000, 'the held card to go').catch(() => {});
+
+  // Two asks at once: the first keeps its place and the focus on its Allow; answered, the second comes, and waits for an answer of its own.
+  const a2 = stub.answers.length;
+  await comes('l-5', 'curlew');
+  const onFirst = await standOn('.ask-allow');
+  asks('l-6', 'Bash', { command: 'dunlin' });
+  await wait(300);
+  const both = { card: (await leave()).what, on: await ev(() => document.activeElement?.closest('.ask-leave')?.querySelector('.ask-detail')?.textContent ?? null) };
+  await key('Enter');
+  await until(() => stub.answers.length > a2, 5000, 'the first Allow to reach the stand-in').catch(() => {});
+  confirmed();
+  await until(async () => (await leave()).what === 'dunlin', 5000, 'the second card').catch(() => {});
+  const second = { ...(await leave()), at: await where(), sent: stub.answers.slice(a2).map((x) => [x.request_id, x.decision]) };
+  await wait(600); // a press right after the first card's is not for this one
+  await ev(() => document.querySelector('.ask-leave .ask-deny')?.click());
+  await until(() => stub.answers.length > a2 + 1, 5000, 'the second answer to reach the stand-in').catch(() => {});
+  const last = stub.answers.slice(a2).map((x) => [x.request_id, x.decision]);
+  confirmed();
+  await until(async () => (await leave()).what === null, 5000, 'the second card to go').catch(() => {});
+  check('a second ask while one waits: the first card stays with the focus on its Allow, Enter allows that one, and the second then stands there with its own answer to give (Deny)',
+    onFirst && both.card === 'curlew' && both.on === 'curlew' && JSON.stringify(second.sent) === '[["l-5","allow"]]' && second.what === 'dunlin' && second.locked === false && second.at === 'prompt'
+      && JSON.stringify(last) === '[["l-5","allow"],["l-6","deny"]]' && (await leave()).what === null,
+    { onFirst, both, second, last });
+
+  // A card answered in another tab goes by itself, the focus on its Allow, a draft in Prompt: the Enter that was on its way does nothing.
+  await ev(() => document.querySelector('.convo > .composer-wrap .prompt')?.focus());
+  await page.send('Input.insertText', { text: 'a draft that waits' });
+  await comes('l-7', 'whimbrel');
+  const onLast = await standOn('.ask-allow'), a3 = stub.answers.length, s3 = stub.sent.length;
+  confirmed();
+  await until(async () => (await leave()).what === null, 5000, 'the card answered elsewhere to go').catch(() => {});
+  const left = { card: (await leave()).what, at: await ev(() => document.activeElement?.matches('.transcript') ? 'conversation' : document.activeElement?.tagName ?? null) };
+  await key('Enter');
+  await wait(200);
+  const late = { answers: stub.answers.length - a3, sent: stub.sent.length - s3, ...(await box()) };
+  check('a card answered in another tab goes with the focus on its Allow: the focus is on the conversation, and the Enter that was on its way answers nothing, sends nothing and leaves the draft',
+    onLast && left.card === null && left.at === 'conversation' && late.answers === 0 && late.sent === 0 && late.draft === 'a draft that waits' && late.quiet === '',
+    { onLast, left, late });
+  await ev(() => { const p = document.querySelector('.convo > .composer-wrap .prompt'); if (p) { p.replaceChildren(); p.dispatchEvent(new InputEvent('input', { bubbles: true })); } });
   stub.answers.splice(a0);
 }

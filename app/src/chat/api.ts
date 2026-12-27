@@ -8,7 +8,7 @@ import {CREATE_UNSURE} from './create-unsure'
 import {NAME_REFUSED, NOT_KEPT} from './rename-again'
 import {chooseModel, MODEL} from '../server/model'
 import {isSessionId, madeHere, ourRef, ownHosts, requireOwnSessionFn} from '../server/own-session'
-import {addId, botFolder, dropBot, freshId, keyTaken, legacyName, listIds, mainBotId, NO_MESSAGES, oneAtATime, putBot, READ_CAP, readBot, readBots, readListed, removeId, savableName, sessionOf, setBotField, trusted, validColour, validShape, write, type Bot, type OwnSession, type SessionCheck} from '../server/bots'
+import {addId, botFolder, dropBot, freshId, keyTaken, legacyName, listIds, mainBotId, NO_MESSAGES, onceFor, oneAtATime, putBot, READ_CAP, readBot, readBots, readListed, removeId, savableName, sessionOf, setBotField, trusted, validColour, validShape, write, type Bot, type OwnSession, type SessionCheck} from '../server/bots'
 
 /** A computer the bot runs on. `lastSeenAt`: when Barkpark last heard from it (its last_seen_at,
  *  ISO), null when never; Settings > Computer draws it as "Last opened ... ago". */
@@ -416,40 +416,48 @@ function strings<T>(d: T, ...keys: (keyof T)[]): T {
  *  computer, whose session is none or gone, is written; a session Barkpark could not be asked about
  *  is kept. Once Barkpark confirms this server made the conversation, `kept` is true only when the record was
  *  written. It is false when there is no such record (none, not the caller's, another computer),
- *  when the record already names a conversation (another tab saved one), or when a read or the
- *  write failed: the page says so in one line. */
+ *  when the record already names another conversation (another tab saved one), or when a read or the
+ *  write failed: the page says so in one line.
+ *  `key`: the page's own name for this first conversation. A page whose call was lost asks again with the same one and gets
+ *  the conversation of the first call, not another beside it, which a reload would not open. If that one was not saved, the
+ *  save is tried again. */
 export const startChat = createServerFn({method: 'POST'})
-  .validator((d: {hostId: string; botId: string}) => {
+  .validator((d: {hostId: string; botId: string; key?: string}) => {
     const {hostId, botId} = strings(d, 'hostId', 'botId')
-    return {hostId, botId}
+    if (d.key !== undefined && (!isStr(d.key) || d.key.length > 100)) throw new Error(MALFORMED)
+    return {hostId, botId, key: d.key}
   })
   .handler(async ({data}) => {
     // A bot made with Create works in its own folder on the computer; the Main Bot in the shared root.
     const hostId = isSessionId(data.hostId) ? data.hostId.toLowerCase() : data.hostId
-    const folder = botFolder(data.botId, hostId)
-    if (folder !== null && typeof folder === 'object') throw new Error(folder.refused)
-    // Bounded as a read is: a conversation that does not open in time is said, not waited on forever.
-    let s: RawSession
-    try {
-      const hosts = await ownHosts().catch(() => { throw new Error(BAD_GATEWAY) })
-      if (!hosts.some((host) => host.id === hostId)) throw new Error(BAD_GATEWAY)
-      const opened = await bp<RawSession | null>('/v1/chat/sessions', {method: 'POST', json: {provider: 'claude', execution_target: 'registered_host', execution_host_id: hostId, model: MODEL, ...(folder ? {bot_folder: folder} : {})}, signal: AbortSignal.timeout(READ_MS)})
-      // Prove and remember the maker before saving or returning the session, even if kept:false.
-      if (!opened || opened.execution_host_id !== hostId || typeof opened.inserted_at !== 'string' || !opened.inserted_at || !(await madeHere(opened))) {
-        throw new Error(BAD_GATEWAY)
+    // Only the making is remembered by the page's name for it. The save below is tried again each time.
+    const s = await onceFor(data.key === undefined ? null : JSON.stringify([data.hostId, data.botId, data.key]), async (): Promise<RawSession> => {
+      const folder = botFolder(data.botId, hostId)
+      if (folder !== null && typeof folder === 'object') throw new Error(folder.refused)
+      // Bounded as a read is: a conversation that does not open in time is said, not waited on forever.
+      try {
+        const hosts = await ownHosts().catch(() => { throw new Error(BAD_GATEWAY) })
+        if (!hosts.some((host) => host.id === hostId)) throw new Error(BAD_GATEWAY)
+        const opened = await bp<RawSession | null>('/v1/chat/sessions', {method: 'POST', json: {provider: 'claude', execution_target: 'registered_host', execution_host_id: hostId, model: MODEL, ...(folder ? {bot_folder: folder} : {})}, signal: AbortSignal.timeout(READ_MS)})
+        // Prove and remember the maker before saving or returning the session, even if kept:false.
+        if (!opened || opened.execution_host_id !== hostId || typeof opened.inserted_at !== 'string' || !opened.inserted_at || !(await madeHere(opened))) {
+          throw new Error(BAD_GATEWAY)
+        }
+        return opened
+      } catch (e) {
+        if ((e as Error)?.name === 'TimeoutError') throw new Error(`This message was not sent: Barkpark did not open its conversation within ${READ_MS / 1000} s. Send it again.`)
+        // Any other failure is said the same way, with Barkpark's own reason (a 502 alone read "Bad Gateway").
+        throw new Error(`This message was not sent: Barkpark did not make its conversation (${(e as Error)?.message || String(e)}). Send it again.`)
       }
-      s = opened
-    } catch (e) {
-      if ((e as Error)?.name === 'TimeoutError') throw new Error(`This message was not sent: Barkpark did not open its conversation within ${READ_MS / 1000} s. Send it again.`)
-      // Any other failure is said the same way, with Barkpark's own reason (a 502 alone read "Bad Gateway").
-      throw new Error(`This message was not sent: Barkpark did not make its conversation (${(e as Error)?.message || String(e)}). Send it again.`)
-    }
+    })
     let kept = false
     try {
       kept = await oneAtATime(data.botId, async (write) => {
         const raw = await readBot(data.botId)
         const bot = raw && trusted(data.botId, raw, await ownHosts())
         const now = bot && bot.host_id === hostId ? await sessionOf(bot) : null
+        // Asked again by the same name, and the record names it already: kept, with nothing to write.
+        if (bot && bot.session_id === s.id && now?.is === 'open') return true
         if (bot && now?.is === 'none') {
           // Its own field only: a rename at the same moment stays.
           return (await write((signal) => setBotField(data.botId, 'session_id', s.id, signal))) !== null
