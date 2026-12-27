@@ -528,6 +528,7 @@ export function Shell({scene: start, transcript, composer, onSendAbout, onAboutL
         }} onClose={closePanel} covered={paged} gearRef={gearRef} onGear={openBot && (() => setPaged(true))} resize={{width, set: setWidth, drag: setSizing}} bubbles={library?.bubbles} stored={library?.stored} tools={library?.tools} working={library?.working} picture={library?.picture} suggestedHidden={scene.prefs?.suggestedHidden} onHide={scene.onPref && (() => scene.onPref?.('suggestedHidden', true))} />
         {paged && openBot && <BotPage key={openBot.id} bot={openBot} onLine={onDescribeBot && ((line) => onDescribeBot(openBot.id, line))} lineNote={lineNote?.(openBot.id)} name={shown} bots={botsButton(pageBots)} said={shareNote?.text} shareRef={pageShare} onShare={(button) => share(button, {none: 'No conversation to share yet', done: 'Conversation copied', failed: 'Could not copy the conversation'})} onClose={closePage} />}
         <Overlay name={scene.overlay} scene={scene} onOpenChange={setOpened} onCreateBot={onCreateBot} look={{pick: pickLook, note: lookLine}} onChoose={(overlay, value) => {
+          if (between) return // The voice still belongs to the bot we are leaving.
           const key = voiceRows[overlay]
           if (!key || !voice) return
           const now = {...voice, [key]: value}

@@ -117,6 +117,14 @@ export function NewBotDialog({onClose, onCreate, pick, names = [], looks = [], c
   const [opening] = useState(() => pick ?? (draft === BLANK || wordsOnly(draft) ? freshLooks(looks) : draft))
   const [shape, setShape] = useState(opening.shape)
   const [colour, setColour] = useState(opening.colour)
+  // The dialog may have been opened again while Create was waiting. The page has the bot as sent.
+  useEffect(() => {
+    if (!retry) return
+    const bot = openDraft(live)
+    setName(bot.name)
+    setShape(bot.shape)
+    setColour(bot.colour)
+  }, [retry, live])
   return (
     <>
       <div className="scrim" />

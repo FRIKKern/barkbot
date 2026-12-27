@@ -479,7 +479,7 @@ export function Details({scene, name, between, onRename, onClose, covered, onGea
             )}
             {scene.voice && (
               <Section title="Voice chat">
-                <VoicePick voice={scene.voice.voice} open={scene.overlay === 'voice-picker' || scene.overlay === 'language-picker'} />
+                <VoicePick voice={scene.voice.voice} off={between} open={scene.overlay === 'voice-picker' || scene.overlay === 'language-picker'} />
               </Section>
             )}
             {/* Our own cards, folded together. A gate scene has none of them, so it has no line. */}

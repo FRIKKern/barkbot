@@ -142,8 +142,8 @@ function LoadedPage({data}: {data: PageData}) {
   const [{notes: flipNotes, shown: flipShown}, setFlipNotes] = useState<SettingNotes>({notes: {}, shown: null})
   const flips = useRef<ReturnType<typeof renamers> | null>(null)
   flips.current ??= renamers(
-    (field, to) => inOrder(`setting:${field}`, () => saveSetting({data: {field, on: to === 'on'}})).then(
-      () => setPrefsUnread(null),
+    (field, to, still) => inOrder(`setting:${field}`, async () => still() ? saveSetting({data: {field, on: to === 'on'}}) : undefined).then(
+      () => { if (still()) setPrefsUnread(null) },
       (e: Error) => {
         console.warn(`barkbot: could not save a setting (${e.message})`)
         throw e
