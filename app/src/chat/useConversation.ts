@@ -342,12 +342,13 @@ export const ANSWER_MS = 80_000
 /** The same for one picture or file, with the time it takes to get there: the page is not told how far an upload has come,
  *  so it goes by size, at 250 kbit/s. The largest (3 MB, 4 MB as it is sent) has 208 s; at 1 Mbit/s it is there in 32. */
 export const uploadMs = (data: string) => ANSWER_MS + (data.length * 8) / 250
+class Deadline extends Error {}
 /** The call is let go when its time is up: it holds nothing back, and nothing of it is heard later. */
 const within = <T,>(ms: number, call: (signal: AbortSignal) => Promise<T>): Promise<T> => {
   const stop = new AbortController()
   let t: ReturnType<typeof setTimeout>
   const up = new Promise<never>((_, no) => {
-    t = setTimeout(() => (no(new Error('there was no answer')), stop.abort()), ms)
+    t = setTimeout(() => (no(new Deadline('there was no answer')), stop.abort()), ms)
   })
   return Promise.race([call(stop.signal), up]).finally(() => clearTimeout(t))
 }
@@ -368,8 +369,9 @@ const soon = (f: () => void): (() => void) => {
 const LETTERS = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'
 
 /** Where a conversation's events come from and where a send goes: Barkpark, or Gate B's replay.
- *  `fleet` is the stream of every bot's state (Barkpark's /v1/chat/events: snapshot, then state). */
-export type Transport = {events: (sessionId: string) => string; fleet?: (sessionId: string) => string; send: (sessionId: string, content: string, attachments?: AttachmentRef[], key?: string, signal?: AbortSignal) => Promise<unknown>; upload?: (sessionId: string, data: string, signal?: AbortSignal) => Promise<Stored | {refused: string}>; picture?: (sessionId: string, id: string) => string; answer?: (sessionId: string, requestId: string, decision: 'allow' | 'deny') => Promise<unknown>; choose?: (sessionId: string, requestId: string, answers: Answers) => Promise<unknown>}
+ *  `fleet` is the stream of every bot's state (Barkpark's /v1/chat/events: snapshot, then state).
+ *  `answerSignal` opts into the fourth argument. Other transports receive only the three parts of an answer. */
+export type Transport = {events: (sessionId: string) => string; fleet?: (sessionId: string) => string; send: (sessionId: string, content: string, attachments?: AttachmentRef[], key?: string, signal?: AbortSignal) => Promise<unknown>; upload?: (sessionId: string, data: string, signal?: AbortSignal) => Promise<Stored | {refused: string}>; picture?: (sessionId: string, id: string) => string; answerSignal?: boolean; answer?: (sessionId: string, requestId: string, decision: 'allow' | 'deny', signal?: AbortSignal) => Promise<unknown>; choose?: (sessionId: string, requestId: string, answers: Answers, signal?: AbortSignal) => Promise<unknown>}
 /** A server function's refusal of a conversation that is not one of BarkBot's own (it throws NOT_OWN) as
  *  the answer `no`; anything else it throws is thrown on. */
 const notOwn = <T, N>(call: Promise<T>, no: N): Promise<T | N> => call.catch((e: unknown) => {
@@ -385,8 +387,9 @@ export const barkpark: Transport = {
   send: (id, content, attachments, key, signal) => notOwn(sendMessage({data: {id, content, attachments, key}, signal}), {failed: NOT_OWN, kept: true}),
   upload: (id, data, signal) => notOwn(uploadAttachment({data: {id, data}, signal}), {refused: NOT_OWN}),
   picture: (id, aid) => `/api/chat/${id}/attachments/${aid}`,
-  answer: (id, requestId, decision) => answerApproval({data: {id, requestId, decision}}),
-  choose: (id, requestId, answers) => answerQuestion({data: {id, requestId, answers}}),
+  answerSignal: true,
+  answer: (id, requestId, decision, signal) => answerApproval({data: {id, requestId, decision}, signal}),
+  choose: (id, requestId, answers, signal) => answerQuestion({data: {id, requestId, answers}, signal}),
 }
 
 /** One conversation. `transport` must be stable (module-level or memoized): a new one reconnects.
@@ -1553,10 +1556,28 @@ export function useConversation(sessionId: string | null, transport: Transport =
   useEffect(() => {
     if (error !== null && error === doubt.current?.line && ask?.id !== doubt.current.id) setError(null)
   }, [ask, error])
-  const notReached = useCallback((id: string, e: unknown) => {
-    if (e instanceof TypeError) return inDoubt(id, ANSWER_LOST)
-    setError(`Your answer did not reach the bot: ${e instanceof Error ? e.message : String(e)}`)
-  }, [inDoubt])
+  // Bound only the call. A successful one still waits for control_completed, which can also
+  // come first, even before the effect below has drawn the confirmed card.
+  const submit = useCallback(async (attempt: NonNullable<typeof answered.current>, call: (signal?: AbortSignal) => Promise<unknown>) => {
+    const {id} = attempt
+    answered.current = attempt
+    setError(null)
+    const pending = () => answered.current === attempt && !attempt.sure && waiting.current.some((a) => a.id === id && a.answering)
+    try {
+      const r = await within(ANSWER_MS, (signal) => transport.answerSignal ? call(signal) : call()) as {unsure?: string} | undefined
+      if (typeof r?.unsure !== 'string' || !pending()) return
+      change(id, {answering: null})
+      inDoubt(id, mayHaveReached(r.unsure))
+    } catch (e) {
+      const lost = e instanceof TypeError || e instanceof Deadline
+      if (pending()) {
+        answered.current = null
+        change(id, {answering: null})
+        if (lost) inDoubt(id, ANSWER_LOST)
+      }
+      if (!lost) setError(`Your answer did not reach the bot: ${e instanceof Error ? e.message : String(e)}`)
+    }
+  }, [change, inDoubt, transport])
   // A card that came out from behind another stands where that one stood: the second press of a double one is not for it.
   const justCame = () => {
     const ms = Date.now() - cameAt.current
@@ -1564,50 +1585,27 @@ export function useConversation(sessionId: string | null, transport: Transport =
   }
   const answer = useCallback(
     async (decision: 'allow' | 'deny') => {
-      if (!sessionId || !ask || ask.answering || !transport.answer || justCame()) return
+      const post = transport.answer
+      if (!sessionId || !ask || ask.answering || !post || justCame()) return
       const id = ask.id
       change(id, {answering: decision})
-      setError(null)
-      // Its answered card, ready for when the bot's computer confirms it (control_completed): set
-      // before the reply, since the confirmation can come over the stream first.
-      answered.current = {id, seq: ask.seq, cards: [], decided: decidedBubble(ask, decision, '')}
-      try {
-        const r = (await transport.answer(sessionId, id, decision)) as {unsure?: string} | undefined
-        if (typeof r?.unsure !== 'string') return
-        change(id, {answering: null})
-        inDoubt(id, mayHaveReached(r.unsure))
-      } catch (e) {
-        if (answered.current?.id === id) answered.current = null
-        change(id, {answering: null})
-        notReached(id, e)
-      }
+      return submit({id, seq: ask.seq, cards: [], decided: decidedBubble(ask, decision, '')}, post.bind(transport, sessionId, id, decision))
     },
-    [sessionId, transport, ask],
+    [sessionId, transport, ask, submit],
   )
 
   // The same for a question: one set of choices per ask.
   const choose = useCallback(
     async (answers: Answers) => {
-      if (!sessionId || !ask || ask.answering || !transport.choose || justCame()) return
+      const post = transport.choose
+      if (!sessionId || !ask || ask.answering || !post || justCame()) return
       const id = ask.id
       change(id, {answering: 'choice'})
-      setError(null)
       // Once the bot takes the answer the card stays in the conversation, answered (oracle 1.0.3,
-      // oracle-choice-answered): one per question, its chosen rows alone. Set before the
-      // reply, since the bot can confirm over the stream (and clear the ask) before it comes back.
-      answered.current = {id, seq: ask.seq, cards: answeredCards(ask.questions ?? [], answers)}
-      try {
-        const r = (await transport.choose(sessionId, id, answers)) as {unsure?: string} | undefined
-        if (typeof r?.unsure !== 'string') return
-        change(id, {answering: null})
-        inDoubt(id, mayHaveReached(r.unsure))
-      } catch (e) {
-        if (answered.current?.id === id) answered.current = null
-        change(id, {answering: null})
-        notReached(id, e)
-      }
+      // oracle-choice-answered): one per question, its chosen rows alone.
+      return submit({id, seq: ask.seq, cards: answeredCards(ask.questions ?? [], answers)}, post.bind(transport, sessionId, id, answers))
     },
-    [sessionId, transport, ask],
+    [sessionId, transport, ask, submit],
   )
 
   // The asked card goes when the bot's computer has the answer; its answered form takes its place.

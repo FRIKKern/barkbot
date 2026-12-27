@@ -17,6 +17,7 @@ async function asked(t, kind) {
   const got = [], p = {say: async () => ({answered: true})};
   const take = (...x) => { got.push(x.slice(1)); return p.say(); };
   const h = await harness(t, {auto: false, answer: async (...x) => take(...x), choose: async (...x) => take(...x)});
+  h.transport.answerSignal = true;
   const main = () => h.streams.findLast((s) => s.onopen);
   const say = (k, more = {}) => { main().dispatchEvent(new MessageEvent('runtime', {data: JSON.stringify({kind: k, ...more})})); return h.view(); };
   const pass = (ms) => { for (let k = 0; k < ms; k += 20) { t.mock.timers.tick(20); h.view(); } return h.view(); };
@@ -38,7 +39,70 @@ async function asked(t, kind) {
   return p;
 }
 
+// Drain the call's promise reactions without waiting on a press that might never settle.
+const flushed = () => new Promise((done) => setImmediate(done));
 for (const kind of ['leave', 'choice']) {
+  const lock = kind === 'choice' ? 'choice' : 'allow';
+  const row = (approval_status) => ({seq: 1, role: kind === 'choice' ? 'question' : 'approval', inserted_at: AT,
+    metadata: {request_id: 'ask-1', approval_status, tool_name: kind === 'choice' ? 'AskUserQuestion' : 'Bash',
+      input: kind === 'choice' ? STONE : {command: 'ls'}, answers: {'Which stone?': 'flint'}}});
+  const cards = (p) => p.h.view().bubbles.filter((b) => b.answered).map(({answered: a}) => a.decision ?? a.label);
+  const stored = kind === 'choice' ? 'flint' : 'deny';
+  const final = row(kind === 'choice' ? 'allowed' : 'denied');
+  test(`${kind}: a silent call unlocks at 80 s, only a new press sends again and only the row tells which answer won`, async (t) => {
+    const p = await asked(t, kind);
+    p.say = () => new Promise(() => {});
+    void p.press();
+    p.h.stored(row('pending'));
+    t.mock.timers.tick(79_980); await flushed();
+    assert.deepEqual([p.open(), p.line(), p.got.length], [['ask-1', lock], null, 1]);
+    void p.press();
+    t.mock.timers.tick(40); await flushed();
+    assert.deepEqual([p.open(), p.line(), p.got.length], [['ask-1', null], LOST, 1]);
+    assert.equal(p.got[0][2].aborted, true);
+    p.say = async () => ({answered: true});
+    await p.press(); await p.press();
+    t.mock.timers.tick(80_020); await flushed();
+    assert.deepEqual([p.open(), p.line(), p.got.length], [['ask-1', lock], null, 2]);
+    const reads = p.h.streams.length;
+    p.over();
+    assert.deepEqual([p.open(), cards(p), p.h.streams.length], [null, [], reads + 1]);
+    p.h.streams.at(-1).dispatchEvent(p.h.row(final));
+    assert.deepEqual([cards(p), p.line(), p.got.length], [[stored], null, 2]);
+  });
+  test(`${kind}: a late response cannot replace the lost line`, async (t) => {
+    const p = await asked(t, kind), held = Promise.withResolvers();
+    p.say = () => held.promise;
+    void p.press(); p.h.view();
+    t.mock.timers.tick(80_020); await flushed();
+    assert.deepEqual([p.open(), p.line()], [['ask-1', null], LOST]);
+    held.resolve({unsure: 'late'}); await flushed();
+    assert.deepEqual([p.open(), p.line(), p.got.length], [['ask-1', null], LOST, 1]);
+  });
+  test(`${kind}: a new bot waiting on the same id keeps its own lock when the first call expires`, async (t) => {
+    const p = await asked(t, kind);
+    p.say = () => new Promise(() => {});
+    void p.press(); t.mock.timers.tick(1000);
+    p.h.pick('another'); p.up(); p.tell('turn_started'); p.ask('ask-1');
+    void p.press(); t.mock.timers.tick(79_020); await flushed();
+    assert.deepEqual([p.open(), p.line(), p.got.length], [['ask-1', lock], null, 2]);
+  });
+  for (const when of ['confirmed', 'stored', 'ended', 'next ask', 'switched']) test(`${kind}: no stale warning at the deadline once ${when}`, async (t) => {
+    const p = await asked(t, kind);
+    p.say = () => new Promise(() => {});
+    void p.press();
+    assert.deepEqual(p.open(), ['ask-1', lock]);
+    if (when === 'confirmed') p.h.say('control_completed', {native: {operation: 'answer_approval'}}); // no render before expiry
+    if (when === 'stored') p.h.stored(final);
+    if (when === 'ended') p.tell('turn_completed');
+    if (when === 'next ask') { p.ask('ask-2'); p.over(); }
+    if (when === 'switched') p.h.pick('another');
+    t.mock.timers.tick(80_020); await flushed();
+    assert.deepEqual([p.open(), p.line(), p.got.length], [when === 'next ask' ? ['ask-2', null] : null, null, 1]);
+    const own = kind === 'choice' ? 'slate' : 'allow';
+    assert.deepEqual(cards(p), when === 'confirmed' || when === 'next ask' ? [own] : when === 'stored' ? [stored] : []);
+  });
+
   for (const [when, before] of [['is known to be away', 5000], ['is just lost, and the page does not know it yet', 0]]) test(`${kind}: answered while the connection ${when}: the line says so till it is back, the card stands, and the answer goes once`, async (t) => {
     const p = await asked(t, kind);
     if (before) p.down(), assert.match(p.pass(before).error, RECONNECTING, 'control');
