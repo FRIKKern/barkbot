@@ -88,14 +88,18 @@ export async function scrollKeptLive({ check, precondition, ev, open, base, unti
     return { top: p ? p.getBoundingClientRect().top - el.getBoundingClientRect().top : null, first: p?.parentElement.firstElementChild.textContent.slice(0, 14) ?? null, bubbles: el.querySelectorAll('.bubble').length, gap: el.scrollHeight - el.scrollTop - el.clientHeight, button: !!jump, dot: !!jump?.querySelector('.jump-dot') };
   }, text);
   const textItem = { native: { params: { item: { type: 'text' } } } };
+  // At the end as the turn lands: the newest message seen is then one of its own, with a key of the page's.
+  await scroll('end');
+  await wait(400);
   say('turn_started'); say('text_delta', { native: { delta: LOOK } }); say('item_completed', textItem); say('text_delta', { native: { delta: GARDEN } }); say('turn_completed');
   await until(async () => (await words(AT)).top !== null, 5000, 'the two messages').catch(() => {});
+  await wait(500); // the message slides into place, and the Working line goes
   stub.rowsBy.set(first.session, [...stored(), claim, { seq: 42, role: 'assistant', source_markdown: 'A new reply after the switch (live).' }, { seq: 43, role: 'assistant', source_markdown: `${LOOK}\n\n${GARDEN}` }]);
   await scroll((await words(AT)).top - 12);
   await wait(400);
   const leftWords = await words(AT);
   precondition(`${first.name}'s last turn stands as two messages, the second left with its third paragraph 12 px down and more than a window below`,
-    leftWords.bubbles === 44 && leftWords.first === 'Garden part 1:' && Math.abs(leftWords.top - 12) < 2 && leftWords.gap > 400, { leftWords });
+    leftWords.bubbles === 44 && leftWords.first === 'Garden part 1:' && Math.abs(leftWords.top - 12) < 2 && leftWords.gap > 400 && !leftWords.dot, { leftWords });
   await pick(second, 2, AT);
   await pick(first, 43, AT);
   const backWords = await words(AT);
