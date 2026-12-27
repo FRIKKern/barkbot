@@ -479,7 +479,7 @@ export function Shell({scene: start, transcript, composer, onSendAbout, onAboutL
 
         {/* The transcript (Transcript.tsx) is the oracle's role=log, named "Conversation transcript" and
             focusable (tabindex 0); <main> is unnamed, as on the oracle (oracle-main-1280: main i46, log i64). */}
-        <main className="convo" inert={paged || sheet}>
+        <main className="convo" inert={paged || sheet || !!viewing}>
           <header className="convo-head">
             {botsButton(botsRef)}
             {active && (

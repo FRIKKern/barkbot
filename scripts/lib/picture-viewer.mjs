@@ -208,6 +208,36 @@ export async function pictureViewer({ check, precondition, ev, open, reload, bas
   check('Enter in the viewer box posts one message whose attachments name the open picture\'s id (stored once already: no upload) and closes the viewer, its tile above the new bubble; control: an empty box sends nothing and the viewer stays open (the box was drawn only before)',
     empty.sent === 0 && empty.open && about.sent.length === 1 && about.sent[0].content === 'about this one' && JSON.stringify(about.sent[0].attachments) === JSON.stringify([ids[1]]) && about.uploads === 0 && !about.open && about.last.tiles.length === 1 && about.last.tiles[0] === route(ids[1]) && about.last.text === 'about this one', { empty, about });
 
+  // A turn of the phone takes the sheet away, but the picture still covers the conversation.
+  const size = (width, height) => page.send('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 0, mobile: false });
+  try {
+    await size(390, 844);
+    await until(() => ev(() => !!document.querySelector('.app[data-panel=closed] .convo:not([inert])')), 3000, 'the phone layout');
+    await ev(() => document.querySelector('.convo .bot-pill').click());
+    await until(() => ev(() => !!document.querySelector('.app[data-narrow-open] .convo[inert]')), 3000, 'the sheet covering the conversation');
+    await ev(() => [...document.querySelectorAll('aside.details [role=tab]')].find((t) => t.textContent.trim() === 'Library').click());
+    await until(() => ev(() => !!document.querySelector('aside.details .library-item[aria-label*="one.png"]')), 3000, 'the Library picture');
+    await ev(() => document.querySelector('aside.details .library-item[aria-label*="one.png"]').click());
+    await until(async () => (await seen()).pill === 'one.png' && (await where()).inside, 3000, 'the viewer over the sheet');
+    await size(844, 390);
+    await until(() => ev(() => !!document.querySelector('.app:not([data-narrow-open])[data-viewing]')), 3000, 'the viewer without the sheet');
+    const turned = await ev(() => {
+      const p = document.querySelector('.convo > .composer-wrap .prompt');
+      p.focus();
+      return { inert: p.closest('.convo').inert, focused: document.activeElement === p, inside: document.activeElement.closest('.viewer') !== null };
+    });
+    check('turning the phone with a Library picture open keeps focus in the viewer and the covered Prompt inert', turned.inert && !turned.focused && turned.inside, turned);
+    await press('Back to chat');
+    const back = await ev(() => {
+      const p = document.querySelector('.convo > .composer-wrap .prompt');
+      p.focus();
+      return document.activeElement === p;
+    });
+    check('after closing the picture the same conversation takes focus again', back && !(await seen()).open, { back });
+  } finally {
+    await page.send('Emulation.clearDeviceMetricsOverride');
+  }
+
   // Wait for the returned paragraph in the DOM, even when the bug makes innerText
   // empty and the warning disappears. A fresh navigation would wipe the draft.
   const draft = () => ev(() => ({
@@ -226,7 +256,13 @@ export async function pictureViewer({ check, precondition, ev, open, reload, bas
       await page.send('Input.insertText', { text: first });
       await key('Enter');
       await until(() => stub.heldSends.length === h + 1, 8000, 'one held message');
-      if (later) await page.send('Input.insertText', { text: later });
+      if (later) {
+        await page.send('Input.insertText', { text: 'second line' });
+        for (let i = 0; i < 2; i++) {
+          for (const type of ['keyDown', 'keyUp']) await page.send('Input.dispatchKeyEvent', { type, key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13, modifiers: 8, ...(type === 'keyDown' && { text: '\r' }) });
+        }
+        await page.send('Input.insertText', { text: 'last line' });
+      }
       const typed = await draft();
       precondition('only later lines stand in the main box before opening the picture', typed.text === later, { typed });
       await click(...(await tiles())[0].at);
