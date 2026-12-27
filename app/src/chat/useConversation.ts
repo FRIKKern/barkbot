@@ -426,13 +426,14 @@ export function useConversation(sessionId: string | null, transport: Transport =
   said.current = bubbles
   // A failure or a press may come between a stored row and the frame that draws it.
   const includingRows = useCallback(() => gathered.current.reduce((all, f) => f(all), said.current), [])
-  // A tool call is heard twice on claude's stream (its block's start, then the whole message): once by its id.
-  const used = useCallback((name: unknown, id: unknown) => {
+  // A tool heard twice on claude's stream counts once by id. A turn whose question was missing
+  // must not give its tools to an older question while the rows are on their way.
+  const used = useCallback((name: unknown, id: unknown, asks: boolean) => {
     if (typeof name !== 'string') return
-    const turn = [...said.current].reverse().find((b) => b.role === 'user' && !b.answered)?.key
-    if (!turn) return
+    const last = [...said.current].reverse().find((b) => b.role === 'user' && !b.answered)
+    if (!last || (!asks && last.turn !== turn.current)) return
     usedAny.current = true
-    setTools((all) => (typeof id === 'string' && all.some((t) => t.id === id) ? all : [...all, {id: typeof id === 'string' ? id : newId(), name, turn}]))
+    setTools((all) => (typeof id === 'string' && all.some((t) => t.id === id) ? all : [...all, {id: typeof id === 'string' ? id : newId(), name, turn: last.key}]))
   }, [])
   const [working, setWorking] = useState<Working>(null)
   // The turn that runs began where this page could not hear it: before it opened, or while the stream was away. `silent`: nothing
@@ -766,7 +767,7 @@ export function useConversation(sessionId: string | null, transport: Transport =
         if (up && missed && bot.current === 'unknown') cutting || cutShort() // no more rows come, and it did not end well
       }, QUIET_MS)
     }
-    const taken = (e: Event) => {
+    const taken = (e: Event, forQuestion = false) => {
       row(e)
       // The rows of a turn that dropped: the person's messages not stored before, then its answer.
       const {seq, role, source_markdown: words} = JSON.parse((e as MessageEvent).data) as {seq: number; role: string; source_markdown?: string}
@@ -787,7 +788,7 @@ export function useConversation(sessionId: string | null, transport: Transport =
         setError((e) => (e === NOT_READ ? null : e))
         if (bot.current === 'idle') alive() // the turn that may have stopped ended well after all
         else if (person > cutAt) unsay() // the answer to a later message than that turn's
-        if (!started && !lost && atWork()) setAwaited((unsure = true)) // of a turn this page knows nothing of, and maybe only its first part
+        if (!forQuestion && !started && !lost && atWork()) setAwaited((unsure = true)) // of a turn this page knows nothing of, and maybe only its first part
       }
       if (seq > top) (top = seq), (newest = role)
       rowed = true
@@ -798,19 +799,25 @@ export function useConversation(sessionId: string | null, transport: Transport =
     // Barkpark sends a stored row only when a stream opens (from the asked-for cursor), never as
     // it is written (seen live 2026-11-13). So after a turn heard from its middle, the rows are
     // asked for once more: the whole reply is among them, and a row already shown is not doubled.
-    let again: EventSource | null = null
+    // Looking up a question must not cancel an earlier reply's read or its next try.
+    let stopRows: (() => void) | undefined
+    let stopQuestion: (() => void) | undefined
     // Where no other line stands, nor the one of a message the bot may not have got.
     const tell = (why: string) => void (owedOf(sessionId).line || setError((e) => e ?? why))
-    let asking: ReturnType<typeof setTimeout> | undefined // the end of its silence, or its next try
-    const rows = (tried = 0, from = top) => {
-      again?.close()
-      const more = (again = new EventSource(transport.events(sessionId)))
+    const rows = (tried = 0, from = top, forQuestion = false) => {
+      stopQuestion?.()
+      if (!forQuestion) stopRows?.()
+      const more = new EventSource(transport.events(sessionId))
+      let asking: ReturnType<typeof setTimeout> | undefined // the end of its silence, or its next try
+      const close = () => { clearTimeout(asking); more.close() }
+      if (forQuestion) stopQuestion = close
+      else stopRows = close
       let any = false
       // Closed once it has been silent: 4 s after a row, 10 s before the first (a slow connection). One that gave no row, or
       // was refused, is tried again after 1 s up to 16 s, five times; then the line says so, unless an answer came meanwhile.
       const shut = () => {
-        clearTimeout(asking)
-        more.close()
+        close()
+        if (forQuestion) return // one look only, with no word about a missing answer
         // All rows were read once more, and the bot is idle: no other answer is to come, however many questions the page had
         // counted in the drop. Words that are in no row even so are no answer: that turn was stopped. Not idle: read again when it is.
         if (any && done && !atWork() && lastReply(said.current)?.seq !== undefined) return arrived()
@@ -826,12 +833,12 @@ export function useConversation(sessionId: string | null, transport: Transport =
       wait(10_000)
       more.onerror = () => {
         any = false // cut off: not all were read
-        if (more.readyState === EventSource.CLOSED) shut()
+        if (forQuestion || more.readyState === EventSource.CLOSED) shut()
       }
       more.addEventListener('message', (e) => {
         any = true
         wait(4000)
-        taken(e)
+        taken(e, forQuestion)
       })
     }
     on('chat', (e) => {
@@ -844,7 +851,7 @@ export function useConversation(sessionId: string | null, transport: Transport =
       if (f.type === 'stream_event') {
         const ev = f.event as Frame
         if (ev.type === 'content_block_start' && ev.content_block?.type === 'text') (text.current = ''), show('Typing…')
-        else if (ev.type === 'content_block_start' && ev.content_block?.type === 'tool_use') used(ev.content_block.name, ev.content_block.id), show(toolLabel(ev.content_block.name, undefined))
+        else if (ev.type === 'content_block_start' && ev.content_block?.type === 'tool_use') used(ev.content_block.name, ev.content_block.id, asks), show(toolLabel(ev.content_block.name, undefined))
         else if (ev.type === 'content_block_delta' && ev.delta?.type === 'text_delta' && text.current !== null) text.current += ev.delta.text
         else if (ev.type === 'content_block_stop' && text.current !== null) {
           const t = text.current.trim()
@@ -854,7 +861,7 @@ export function useConversation(sessionId: string | null, transport: Transport =
         return
       }
       if (f.type === 'assistant') {
-        for (const c of (f.message?.content ?? []) as Frame[]) if (c.type === 'tool_use') used(c.name, c.id), show(toolLabel(c.name, c.input))
+        for (const c of (f.message?.content ?? []) as Frame[]) if (c.type === 'tool_use') used(c.name, c.id, asks), show(toolLabel(c.name, c.input))
         return
       }
       if (f.type === 'result') {
@@ -1107,6 +1114,7 @@ export function useConversation(sessionId: string | null, transport: Transport =
     // middle (`half`: the page opened in it), it is a tail. A stored ask is not one: its card follows its own row and the bot's state.
     const joined = (half: boolean) => {
       if (started) return
+      if (!half) setWorking((w) => (w?.ended ? null : w))
       unsure = false // that was of the turn before: this one has an end of its own
       turned()
       if (!half) (owedOf(sessionId).began = Date.now()), (from = top)
@@ -1124,6 +1132,7 @@ export function useConversation(sessionId: string | null, transport: Transport =
       const about = question()
       asks = about !== null && about !== before // an earlier turn's, stopped with no answer, is not this one's
       before = about ?? before
+      if (!half && !asks) rows(0, -1, true) // another device's question comes only as a stored row
     }
     // The stream hears the turn again.
     const hears = () => {
@@ -1211,7 +1220,7 @@ export function useConversation(sessionId: string | null, transport: Transport =
         }
         case 'item_started': {
           const it = ev.native?.params?.item
-          if (it?.type !== 'text' && typeof it?.name === 'string') used(it.name, it.id), show(toolLabel(it.name, it.input))
+          if (it?.type !== 'text' && typeof it?.name === 'string') used(it.name, it.id, asks), show(toolLabel(it.name, it.input))
           return
         }
         case 'item_completed': {
@@ -1227,16 +1236,19 @@ export function useConversation(sessionId: string | null, transport: Transport =
           return asksToo(askOf(String(ev.approval_id), String(ev.native?.tool_name ?? 'a tool'), ev.native?.input))
         }
         case 'control_completed': {
-          // The bot's computer has the answer: the card goes, the turn goes on. An Allow or Deny
-          // given here is now sure, so its answered card takes the ask's place.
           if (ev.native?.operation !== 'answer_approval') return
-          // It does not say which: the one whose answer is on its way from here, or else (another tab's answer) the only one. Where
-          // more than one has waited their rows tell, also where an answer from here may not have reached the bot: a card too many is
-          // better than one lost, for the bot would wait for it for good.
+          // The bot has an answer. An earlier try may have reached it even while a new one is on its way.
+          // In doubt the row says what it got, and where several have waited, which card goes.
           const own = answered.current
-          if (own && (!several || waiting.current.some((a) => a.id === own.id && a.answering))) (own.sure = true), settled(own.id)
+          if (own && doubt.current?.id !== own.id && waiting.current.some((a) => a.id === own.id && a.answering)) (own.sure = true), settled(own.id)
           else if (several) rows(0, -1)
-          else setWaiting(() => NO_ASKS)
+          else {
+            // Without a try here, a stale pending row would put back an ask answered elsewhere.
+            const tried = own || waiting.current.some((a) => a.id === doubt.current?.id)
+            answered.current = null
+            setWaiting(() => NO_ASKS)
+            if (tried) rows(0, -1)
+          }
           // So the same turn lives, also where the page took it for over or opened in it: its line is up until its next word.
           hears()
           return goesOn()
@@ -1291,7 +1303,8 @@ export function useConversation(sessionId: string | null, transport: Transport =
     return () => {
       gone = true
       clearTimeout(quieting)
-      clearTimeout(asking)
+      stopQuestion?.()
+      stopRows?.()
       clearTimeout(silent)
       stored.dropped()
       relisten.current = null
@@ -1303,7 +1316,6 @@ export function useConversation(sessionId: string | null, transport: Transport =
       window.removeEventListener('online', wake)
       document.removeEventListener('visibilitychange', shown)
       es?.close()
-      again?.close()
       fleet?.close()
       bot.current = null
       if (leave.current) clearTimeout(leave.current)
@@ -1572,7 +1584,6 @@ export function useConversation(sessionId: string | null, transport: Transport =
       try {
         const r = (await transport.choose(sessionId, id, answers)) as {unsure?: string} | undefined
         if (typeof r?.unsure !== 'string') return
-        // It may have gone: the answered form stays ready, in case the bot confirms it.
         change(id, {answering: null})
         inDoubt(id, mayHaveReached(r.unsure))
       } catch (e) {
@@ -1589,10 +1600,11 @@ export function useConversation(sessionId: string | null, transport: Transport =
     const done = answered.current
     if (!done || asks.some((a) => a.id === done.id)) return
     answered.current = null
+    // An ask can also go when its turn ends or fails. That confirms no answer, even for a choice.
+    if (!done.sure) return
     const of = {turn: turn.current, ...(done.seq === undefined ? {} : {seq: done.seq})}
-    // An Allow or Deny shows only once the bot's computer confirmed it, not when its turn ended or failed.
     if (done.decided) {
-      if (done.sure) setBubbles((all) => withNew(all, [{...done.decided!, at: new Date().toISOString(), ...of}]))
+      setBubbles((all) => withNew(all, [{...done.decided!, at: new Date().toISOString(), ...of}]))
       return
     }
     if (done.cards.length) setBubbles((all) => withNew(all, answeredBubbles(done.id, done.cards, new Date().toISOString()).map((b) => ({...b, ...of}))))

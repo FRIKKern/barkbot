@@ -186,7 +186,7 @@ test('the page wires it: the rename line is renamer\'s, with a Try again button,
   const page = readFileSync(new URL('../app/src/routes/index.tsx', import.meta.url), 'utf8');
   const [above, home] = page.split('\nfunction Home(');
   assert.ok(home, 'the page has its two parts');
-  assert.match(above, /renames\.current \?\?= renamers\(\n\s*\(id, name\) => renameBot\(\{data: \{id, name\}\}\),/);
+  assert.match(above, /renames\.current \?\?= renamers\(\n\s*async \(id, name\) => \{\n\s*await renameBot\(\{data: \{id, name\}\}\)\n\s*const savedAt = performance\.now\(\)/);
   assert.match(above, /if \(!note\) focusAfterSaved\(document, id\)\n\s*setRenameNotes\(/);
   assert.match(above, /return renames\.current!\(id\)\.rename\(id, name\)/);
   assert.match(above, /renameNote=\{renameNotes\[botId\]\}/);

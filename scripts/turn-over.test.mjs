@@ -687,9 +687,13 @@ test('the first part is read, and the bot is said to be idle twice, with unknown
   assert.equal(p.extra(), 1);
   once(p, 20_000);
 });
-test('the first part of an answer is read, and then a turn is heard from its start to its end: that one is told at once, and no rows are asked for', async (t) => {
-  const p = await half(t); p.pass(1000); p.say('turn_started'); p.part('The rest.'); p.keep('assistant', 'The rest.'); p.say('turn_completed');
-  assert.deepEqual([p.status(p.h.view()), p.extra()], ['Ada replied', 0]);
+for (const known of [false, true]) test(`a first part is read, then a whole turn with its question ${known ? 'on the page' : 'missing'}: told at once with no further read at the end`, async (t) => {
+  const p = await half(t); p.pass(1000);
+  if (known) { p.keep('user', 'And this?'); p.come(); }
+  p.say('turn_started');
+  assert.equal(p.extra(), known ? 0 : 1, 'only a missing question calls for a read at the start');
+  p.part('The rest.'); p.keep('assistant', 'The rest.'); p.say('turn_completed');
+  assert.deepEqual([p.status(p.h.view()), p.extra()], ['Ada replied', known ? 0 : 1]);
 });
 /** How long until the page says that the bot may have stopped. */
 const until = (p) => { let ms = 0; while (ms < 60_000 && p.pass(100).error !== p.STOPPED_AWAY) ms += 100; return ms; };

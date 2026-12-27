@@ -248,7 +248,8 @@ test('runtime pulse stays outside bubbles, tools and approvals, and No thanks se
   globalThis.window = Object.assign(new EventTarget(), {localStorage: f.store});
   globalThis.document = new EventTarget();
   globalThis.EventSource = class extends EventTarget {
-    constructor() { super(); stream = this; }
+    constructor() { super(); stream ??= this; }
+    close() {}
   };
   t.after(() => {
     delete globalThis.window;
