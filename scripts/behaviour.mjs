@@ -1872,9 +1872,34 @@ else {
   stub.hosts = []; stub.opened = []; await open(`${base}/`); await until(async () => (await live()).header === 'BarkBot', 15000, 'the page with no computer').catch(() => {}); await wait(300);
   const lone = await ev(() => ({ main: [...document.querySelectorAll('.rail-main .rail-tile')].map((t) => t.getAttribute('aria-label')), pinned: [...document.querySelectorAll('.rail-list .rail-tile')].map((t) => t.getAttribute('aria-label')) }));
   check("with no computer enrolled, today's bot sits alone in the main slot: its tile reads 'BarkBot, Main Bot' and Pinned Bots is empty", JSON.stringify(lone.main) === JSON.stringify(['BarkBot, Main Bot']) && lone.pinned.length === 0, lone);
+  const mainPrompt = '.convo > .composer-wrap .prompt[aria-label="Prompt"]';
+  const tryPrompt = async (text) => {
+    const focused = await ev((q) => { const p = document.querySelector(q); p.focus(); return document.activeElement === p; }, mainPrompt);
+    await page.send('Input.insertText', { text }); await wait(300);
+    return ev((q, text, focused) => {
+      const p = document.querySelector(q), box = p.closest('.composer-wrap');
+      const saved = Object.keys(localStorage).some((k) => /^barkbot\.(draft|own)\./.test(k) && localStorage.getItem(k)?.includes(text));
+      return { focused, stillFocused: document.activeElement === p, inert: box.inert, visible: p.checkVisibility({ opacityProperty: true, visibilityProperty: true }),
+        editable: p.isContentEditable, empty: !p.textContent.trim(), typed: p.textContent === text, saved };
+    }, mainPrompt, text, focused);
+  };
+  const enroll = await ev(() => document.querySelector('.load-empty-check')?.closest('.chat-note')?.innerText);
+  const sentBeforeEnroll = stub.sent.length, madeBeforeEnroll = stub.made.length;
+  const closed = await tryPrompt('before enrollment');
+  check('without a computer the enrollment steps show and Prompt cannot take focus, keep a draft or send',
+    /none named BarkBot Mac is enrolled.*npm run host:enroll.*then npm run host.*Check again/s.test(enroll) &&
+    closed.inert && !closed.visible && !closed.focused && !closed.stillFocused && closed.empty && !closed.saved &&
+    stub.sent.length === sentBeforeEnroll && stub.made.length === madeBeforeEnroll, closed);
   tc = await tryCreate('Lonely');
   stub.hosts = host(true);
   check('with no computer enrolled, Create refuses in one plain line (a bot works on a computer) and writes nothing', /no(ne)? .*enrolled|npm run host:enroll/.test(tc.line ?? '') && tc.open && tc.writes.length === 0 && tc.made.length === 0, tc);
+  await ev(() => document.querySelector('.load-empty-check').click());
+  await until(() => ev((id) => document.querySelector('[data-transcript]')?.dataset.hostId === id, HOST_ID), 15000, 'the named computer after Check again');
+  const enrolled = await tryPrompt('after enrollment');
+  check('Check again on the same page restores a visible, editable Prompt for the enrolled computer',
+    !enrolled.inert && enrolled.visible && enrolled.editable && enrolled.focused && enrolled.stillFocused && enrolled.typed &&
+    stub.sent.length === sentBeforeEnroll, enrolled);
+  await ev((q) => { const p = document.querySelector(q); p.replaceChildren(); p.dispatchEvent(new InputEvent('input', { bubbles: true })); }, mainPrompt);
   // Only another computer enrolled: "none is enrolled" would be false, so the line names the one Create needs.
   stub.hosts = [{ id: '00000000-0000-4000-8000-0000000000b2', name: 'Other Mac', online: true, enrolled: true, revoked: false }]; stub.opened = [];
   await open(`${base}/`); await until(async () => (await live()).header === 'BarkBot', 15000, 'the page with only another computer').catch(() => {}); await wait(300);
