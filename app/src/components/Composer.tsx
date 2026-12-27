@@ -1485,7 +1485,7 @@ export function Composer({placeholder, onSend, disabled, aside, waits, wordsOnly
             // The first Enter may have been meant to finish a word in the old box.
             // Leave enterHere false so holding that key cannot send on a repeat.
             const sendKey = e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing && (!sendWithCmd || e.metaKey)
-            if (unfinished.current) {
+            if (unfinished.current && (e.key === 'Enter' || /^[^\s\d]$/u.test(e.key))) {
               unfinished.current = false
               if (e.key === 'Enter') {
                 if (sendKey) e.preventDefault()

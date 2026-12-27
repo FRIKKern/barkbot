@@ -349,6 +349,7 @@ export async function cmdSwitch({ check, precondition, ev, open, reload, base, u
   await here(third);
   const moved = await boxes();
   precondition('the unfinished word reached Bea without a send', moved.focused && moved.words === 'hi' && stub.keyed.length === beforeWord, moved);
+  await letters(' ');
   await key('Enter');
   const kept = await boxes();
   const stayed = kept.words === 'hi' && kept.line === 'You can send this now.' && stub.keyed.length === beforeWord;
