@@ -1078,6 +1078,18 @@ test('startChat cannot save a mismatched create response', async (t) => {
   assert.equal(await startChat({data: {botId: BOT, hostId: HOST.id}}).catch(refusalReason), START_FAILED);
 });
 
+test('the page\'s own call is lost as a conversation is made, or a file is stored: the line says that nothing was sent, and none of the browser\'s words', async () => {
+  const real = await fetch('http://127.0.0.1:1/').then(() => null, (e) => e); // a real call that never gets through
+  assert.ok(real instanceof TypeError);
+  for (const e of [real, new TypeError('Failed to fetch'), new TypeError('Load failed'), new TypeError('NetworkError when attempting to fetch resource.')]) {
+    assert.equal(refusalReason(e), 'This message was not sent: the connection was lost before its conversation was ready. Send it again.', e.message);
+    assert.equal(uploadFailure('note.txt', e), 'note.txt could not be stored, so nothing was sent: the connection was lost', e.message);
+  }
+  // Any other reason is said as it is.
+  assert.equal(refusalReason(new Error('Bad Gateway')), 'Bad Gateway');
+  assert.equal(uploadFailure('note.txt', new Error('there was no answer')), 'note.txt could not be stored, so nothing was sent: there was no answer');
+});
+
 test('the composer keeps its start refusal when the host preflight fails or the create reply is malformed', async (t) => {
   let hosts = {};
   const posts = [];
