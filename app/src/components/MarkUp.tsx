@@ -8,7 +8,7 @@
 // Strokes and what Redo could put back are kept by picture src for the page's life, so leaving
 // mark-up (Escape, a second press on Mark up) and coming back to the same picture finds the drawing
 // still there; another picture opens blank. Done, which hands the marked copy on, lets them go; a
-// message already holding four turns the copy back (onDone false), and the drawing stays, with a line; so it does
+// full or unavailable box turns the copy back, and the drawing stays, with a line; so it does
 // where the browser cannot make the copy (a picture too large for it, or no memory for one).
 // Each finger, the pen and the mouse draw a stroke of their own, also at once; a touch while the pen draws is the hand that holds it, and draws nothing.
 import {useEffect, useLayoutEffect, useRef, useState, type PointerEvent as ReactPointerEvent} from 'react'
@@ -16,6 +16,7 @@ import {say, sayReady} from './said'
 
 const PENS = [['Red', '#ff3b30'], ['Yellow', '#ffcc00'], ['Blue', '#0a84ff']] as const
 const FULL = 'The message holds four pictures and files already: remove one to add this copy'
+const WAIT = 'The message box is not ready. Your drawing is here. Try Done again in a moment.'
 const NOT_MADE = 'The marked copy could not be made'
 type Stroke = {colour: string; width: number; points: [number, number][]}
 const kept = new Map<string, {strokes: Stroke[]; undone: Stroke[]}>()
@@ -23,7 +24,7 @@ const kept = new Map<string, {strokes: Stroke[]; undone: Stroke[]}>()
 /** The copy's name: the picture's name without its picture extension, then " marked.png". */
 export const markedName = (name: string) => `${name.replace(/\.(png|jpe?g|gif|webp)$/i, '') || 'image'} marked.png`
 
-export function MarkUp({img, src, name, onDone}: {img: HTMLImageElement; src: string; name: string; onDone: (file: File) => boolean}) {
+export function MarkUp({img, src, name, onDone}: {img: HTMLImageElement; src: string; name: string; onDone: (file: File) => 'taken' | 'full' | 'wait'}) {
   const canvas = useRef<HTMLCanvasElement>(null)
   const tools = useRef<HTMLDivElement>(null)
   const strokes = useRef<Stroke[]>(kept.get(src)?.strokes ?? [])
@@ -159,7 +160,8 @@ export function MarkUp({img, src, name, onDone}: {img: HTMLImageElement; src: st
     const made = (blob: Blob | null) => {
       setBusy(false)
       if (!blob) return no(NOT_MADE)
-      if (!onDone(new File([blob], markedName(name), {type: 'image/png'}))) return no(FULL)
+      const answer = onDone(new File([blob], markedName(name), {type: 'image/png'}))
+      if (answer !== 'taken') return no(answer === 'full' ? FULL : WAIT)
       kept.delete(src)
     }
     const out = document.createElement('canvas')

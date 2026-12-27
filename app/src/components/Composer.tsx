@@ -38,8 +38,9 @@ const sendableName = (name: string) => name !== '.' && name !== '..' && !/[\/\\\
 /** The composer menu's "Attach files" asks the composer to open its file chooser. */
 export const ATTACH_EVENT = 'barkbot:attach'
 /** Hands files to the conversation's composer (the viewer's Mark up, Done): they wait as a pick would.
- *  Sent cancelable, a hand-over the box has no room for is turned back (preventDefault), untouched. */
+ *  Cancelled means full. Only the box that queued the files sets taken. */
 export const ATTACH_FILES_EVENT = 'barkbot:attach-files'
+export type AttachFilesEvent = CustomEvent<File[]> & {taken?: boolean}
 
 const FOUR_AT_MOST = 'A message takes four pictures and files at most'
 // The picture viewer's box, given a picture or file by a drop or paste: it sends words alone.
@@ -652,16 +653,16 @@ export function Composer({placeholder, onSend, disabled, waits, wordsOnly, unkep
       el.removeEventListener('input', after)
     }
   }, [])
-  // The picture viewer's box never takes Attach files: only the box that can send them does.
-  useEffect(() => {
+  // Done can finish between a render and the passive effects. Retire the listener as the box closes.
+  useLayoutEffect(() => {
     if (disabled || wordsOnly) return
     const open = () => chooser.current?.click()
     const given = (e: Event) => {
-      const files = (e as CustomEvent<unknown>).detail
-      if (!Array.isArray(files) || !files.every((f) => f instanceof File)) return
+      const copy = e as AttachFilesEvent, files = copy.detail
+      if (copy.taken || e.defaultPrevented || !Array.isArray(files) || !files.length || !files.every((f) => f instanceof File)) return
       // Mark up's copy into a box already holding four would be refused and lost: the sender keeps it.
       if (e.cancelable && held.current + stillRead.current.length + files.length > MAX_ATTACHMENTS) return e.preventDefault()
-      dropped.current(files)
+      dropped.current(files, copy)
     }
     window.addEventListener(ATTACH_EVENT, open)
     window.addEventListener(ATTACH_FILES_EVENT, given)
@@ -706,8 +707,8 @@ export function Composer({placeholder, onSend, disabled, waits, wordsOnly, unkep
     window.addEventListener('beforeunload', stay)
     return () => window.removeEventListener('beforeunload', stay)
   }, [wordsOnly])
-  const dropped = useRef<(files: File[]) => void>(() => {})
-  dropped.current = (files) => void add(files)
+  const dropped = useRef<(files: File[], copy?: AttachFilesEvent) => void>(() => {})
+  dropped.current = (files, copy) => void add(files, false, copy)
   useEffect(() => {
     const ignore = (e: DragEvent) => { if (e.dataTransfer?.types.includes('Files')) e.preventDefault() }
     const drop = (e: DragEvent) => {
@@ -729,11 +730,12 @@ export function Composer({placeholder, onSend, disabled, waits, wordsOnly, unkep
   // Pictures, text files and PDFs: what Barkpark stores for a conversation. Anything else is
   // refused here, with the reason, instead of failing after the send.
   // `pasted`: a long paste of words made a file; once it waits, the line says so.
-  const add = async (picked: File[], pasted = false) => {
+  const add = async (picked: File[], pasted = false, copy?: AttachFilesEvent) => {
     // A box that cannot send files (the picture viewer's) takes none from a drop or paste either, as
     // it takes no Attach files: a chip there could never be sent. The event is still stopped, so the
     // line says why nothing was added (cleared by the next keystroke).
     if (wordsOnly && !disabled && picked.length) return setNote(WORDS_ONLY)
+    if (disabled && waits && !wordsOnly && !copy && picked.length) return setNote('The file was not added. Try again when your last message has gone')
     if (disabled || wordsOnly || !onSend) return
     // A send's line stays, and turns (the box changes); a refusal from an earlier pick goes, once
     // no pick is still being read.
@@ -749,6 +751,7 @@ export function Composer({placeholder, onSend, disabled, waits, wordsOnly, unkep
     shows(tiles)
     const pick: Picking = {files: picked, tiles, pasted, at: 0}
     picks.current.add(pick)
+    if (copy) copy.taken = true
     try {
       await take(pick)
     } finally {

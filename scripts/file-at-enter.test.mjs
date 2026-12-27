@@ -42,6 +42,7 @@ async function box(t, {start, answer = async () => null, given = {}, ...more} = 
     look: () => look(),
     draw: async (x) => { for (let i = 0; i < 3; i++) { look(x); x = undefined; await p.soon(); } },
     type: async (words) => { editor.innerText = words; prompt().onInput({currentTarget: editor, nativeEvent: {}}); await me.draw(); },
+    drop: (f) => v.all.find((y) => y.props?.onDrop).props.onDrop({dataTransfer: {files: [f]}, preventDefault() {}}),
     /** Files are picked, and drawn as being read. */
     pick: async (...files) => { v.all.find((y) => y.props?.type === 'file').props.onChange({target: {files, value: ''}}); await p.soon(); await me.draw(); },
     /** The next file under way has been read (or not: `no`). The box is not drawn. */
@@ -530,6 +531,39 @@ test('refused twice for the same reason: named once, and in the place it had', a
   await me.pick(file('b.txt')); await me.pick(a, old('c.txt', 1)); await next(me, 'a.txt', 'no'); await next(me, 'c.txt', 'no'); await me.pick(a); await next(me, 'a.txt', 'no'); assert.equal(me.line, 'a.txt and c.txt could not be read');
 });
 const OFF = {disabled: true, waits: WAITS}, ON = {disabled: false, waits: undefined};
+for (const how of ['paste', 'drop']) test(`a ${how} while the first send waits explains the refusal beside the draft warning`, async (t) => {
+  let release;
+  const me = await box(t, {answer: () => new Promise((ok) => { release = ok; })});
+  await me.type('first'); await me.has(file('first.txt')); await me.enter(); await me.draw(OFF);
+  me.again({id: 'old', text: 'later', pictures: [], files: []}, MAY, 1); await me.draw();
+  if (how === 'paste') me.prompt().onPaste({clipboardData: {files: [file('screen.png', 'image/png')], getData: () => ''}, preventDefault() {}});
+  else me.drop(file('later.txt'));
+  await me.draw();
+  assert.match(me.line, /file was not added.*Try again/);
+  assert.ok(me.line.includes(MAY));
+  assert.equal(me.reads.length, 0);
+  release(null); await me.soon(); await me.draw(ON);
+  me.is([['first', ['first.txt']]], 'later', [], /may have been sent/);
+});
+function offerCopy() {
+  const copy = new CustomEvent('barkbot:attach-files', {cancelable: true, detail: [file('marked.png', 'image/png')]});
+  window.dispatchEvent(copy);
+  return copy.taken ? 'taken' : copy.defaultPrevented ? 'full' : 'unanswered';
+}
+test('Done checks at delivery and only the box that queued the picture answers', async (t) => {
+  const me = await box(t);
+  await me.has(...four().slice(0, 3)); await me.draw(OFF);
+  assert.equal(offerCopy(), 'unanswered'); assert.equal(me.reads.length, 0);
+  await me.draw(ON);
+  assert.equal(offerCopy(), 'taken');
+  assert.equal(offerCopy(), 'full', 'the fourth is still being read');
+  assert.deepEqual(me.reads.map((r) => r.name), ['marked.png']);
+  await me.lands(); await me.draw();
+  me.is([], '', ['marked.png', '1.txt', '2.txt', '3.txt']);
+  await me.leave(); assert.equal(offerCopy(), 'unanswered');
+  await me.opens({wordsOnly: true}); assert.equal(offerCopy(), 'unanswered');
+  assert.equal(me.reads.length, 0);
+});
 test('Enter says why it can not send now, and a file still being read is refused then: both are said; that is over, and the file is named still', async (t) => {
   const me = await box(t);
   await me.type('see'); await me.pick(file('a.txt')); await me.draw(OFF); await me.enter(); await me.draw(); assert.equal(me.line, WAITS);

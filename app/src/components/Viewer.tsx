@@ -9,7 +9,7 @@
 // is also a button after the three, out of sight until the keyboard has it.
 import {createContext, useContext, useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent, type ReactNode} from 'react'
 import {besideOthers} from '../chat/useConversation'
-import {type Box, type Lost, ATTACH_FILES_EVENT, Composer, Icon, type ComposerStart} from './Composer'
+import {type Box, type Lost, ATTACH_FILES_EVENT, type AttachFilesEvent, Composer, Icon, type ComposerStart} from './Composer'
 import {MarkUp} from './MarkUp'
 import {toBox} from './toFind'
 import {downloadIcon, copyIcon} from './menu-icons'
@@ -491,13 +491,14 @@ export function Viewer({viewing, bot, onClose, onSend, onLeft, onHolds}: {viewin
     setZoomAt(null)
     setMarking(img)
   }
-  const marked = (file: File) => {
-    const taken = window.dispatchEvent(new CustomEvent<File[]>(ATTACH_FILES_EVENT, {detail: [file], cancelable: true}))
-    if (!taken) return false
+  const marked = (file: File): 'taken' | 'full' | 'wait' => {
+    const copy: AttachFilesEvent = new CustomEvent(ATTACH_FILES_EVENT, {detail: [file], cancelable: true})
+    if (!window.dispatchEvent(copy)) return 'full'
+    if (!copy.taken) return 'wait'
     letGo()
     close.current(true)
     toBox(document.querySelector<HTMLElement>('.convo > .composer-wrap .prompt'))
-    return true
+    return 'taken'
   }
   return (
     <div className="viewer" role="dialog" aria-modal="true" aria-labelledby="viewer-name" ref={root} onKeyDown={wrap} data-bare={!bot || viewing.waiting ? '' : undefined}>
