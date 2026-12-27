@@ -80,6 +80,10 @@ const NO_VOICE = 'Voice input is not available in this browser'
 const VOICE_REFUSED = 'Voice input needs the microphone, and it was refused'
 const VOICE_OFFLINE = 'Voice input could not reach the speech service'
 const VOICE_SILENT = 'Voice input heard nothing'
+// Nobody refused these two: there is no microphone to open, and the browser, or a setting of it, lets no page use speech recognition.
+const VOICE_NO_MIC = 'Voice input could not open a microphone: connect one, or pick it in System Settings > Sound'
+const VOICE_BARRED = 'Voice input is not allowed by this browser or its settings'
+const VOICE_ENDED = 'Voice input stopped listening: press it again to go on'
 // The language a recognizer was asked for, by its English name ('Danish'), else its tag as given.
 const languageName = (tag: string) => {
   try {
@@ -1073,17 +1077,24 @@ export function Composer({placeholder, onSend, disabled, waits, wordsOnly, unkep
       setDraft(!!el.innerText.trim())
       setWords(read(el))
     }
+    let explained = false // why it ends has been said, or is a stop we asked for
     r.onerror = (e) => {
       // Each reason the browser gives says why listening ended; 'aborted' is a stop we asked for.
-      if (e.error === 'not-allowed' || e.error === 'service-not-allowed' || e.error === 'audio-capture') setVoiceLine(VOICE_REFUSED)
+      explained = true
+      if (e.error === 'not-allowed') setVoiceLine(VOICE_REFUSED)
+      else if (e.error === 'service-not-allowed') setVoiceLine(VOICE_BARRED)
+      else if (e.error === 'audio-capture') setVoiceLine(VOICE_NO_MIC)
       else if (e.error === 'network') setVoiceLine(VOICE_OFFLINE)
-      else if (e.error === 'no-speech') setVoiceLine(VOICE_SILENT)
+      else if (e.error === 'no-speech') setVoiceLine(heard.some((w) => w.trim()) ? VOICE_ENDED : VOICE_SILENT)
       else if (e.error === 'language-not-supported') setVoiceLine(`Voice input cannot listen in ${languageName(r.lang)} in this browser`)
+      else explained = e.error === 'aborted'
     }
     r.onend = () => {
       if (recognizer.current !== r) return
       recognizer.current = null
       setListening(false)
+      // The browser ended it by itself (a long silence, a limit of its own): its person may be talking still.
+      if (!explained) setVoiceLine(VOICE_ENDED)
     }
     try {
       r.start()
