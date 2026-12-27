@@ -1,6 +1,7 @@
 import {useEffect, useRef, useState} from 'react'
 import type {BotState} from '../chat/useConversation'
 import type {ChatBot} from '../chat/api'
+import {otherInFront} from '../chat/notify'
 import {Face} from './parts'
 import {takeEscape} from './takeEscape'
 import {toBox} from './toFind'
@@ -50,11 +51,22 @@ export function Away({bots, states, open, previews, onOpen}: {bots: ChatBot[]; s
   // When the window was left (null: here), and what each other bot did since.
   const since = useRef<number | null>(null)
   const seen = useRef<Record<string, Did>>({})
+  // Each reply asks about the other tabs at its own flip. A positive answer skips
+  // only that reply, even if this same bot replied twice while we were away.
+  const checks = useRef(new Set<{id: string; during: Record<string, Did>}>())
+  const forget = (id: string) => {
+    for (const check of checks.current) if (check.id === id) checks.current.delete(check)
+  }
   const was = useRef<Record<string, BotState>>({})
   const openRef = useRef(open)
   openRef.current = open
   const [card, setCard] = useState<Record<string, Did>>({})
   const box = useRef<HTMLElement>(null)
+  const dismiss = () => {
+    handOff(box.current)
+    checks.current.clear()
+    setCard({})
+  }
   const key = Object.entries(states).map(([id, s]) => `${id}=${s}`).join(' ')
   // The first run reads the kept card back; each change after is kept. Read before the effects below,
   // so their updates (the open bot leaves, a waiting bot no longer blocked goes) apply on top of it.
@@ -75,7 +87,19 @@ export function Away({bots, states, open, previews, onOpen}: {bots: ChatBot[]; s
       if (!did || id === openRef.current) continue
       // A flip that finds the window left before any blur was heard starts the time away there.
       if (since.current === null && (document.hidden || !document.hasFocus())) since.current = Date.now()
-      if (since.current !== null) seen.current[id] = did
+      if (since.current === null) continue
+      if (did === 'waiting') {
+        forget(id)
+        seen.current[id] = did
+        continue
+      }
+      const check = {id, during: seen.current}
+      checks.current.add(check)
+      void otherInFront(id).then((shown) => {
+        if (!checks.current.delete(check) || shown || openRef.current === id) return
+        if (check.during === seen.current) check.during[id] = 'replied'
+        else setCard((c) => ({...c, [id]: 'replied'}))
+      })
     }
     // A bot no longer blocked is no longer waiting for you: its line goes. Not yet known (no
     // conversation read, or no fleet snapshot yet, as after a reload) is not no longer blocked.
@@ -89,6 +113,7 @@ export function Away({bots, states, open, previews, onOpen}: {bots: ChatBot[]; s
   }, [key])
   // A bot opened any way (the rail, Command+number, a notification) is seen: it leaves the card for good.
   useEffect(() => {
+    forget(open)
     delete seen.current[open]
     setCard((c) => {
       if (!(open in c)) return c
@@ -103,8 +128,12 @@ export function Away({bots, states, open, previews, onOpen}: {bots: ChatBot[]; s
       const did = seen.current
       since.current = null
       seen.current = {}
-      if (from === null || Date.now() - from < AWAY_MS || !Object.keys(did).length) return
-      setCard((c) => ({...c, ...did}))
+      if (from === null || Date.now() - from < AWAY_MS) {
+        for (const check of checks.current) if (check.during === did) checks.current.delete(check)
+        return
+      }
+      // Pending replies can join this card separately, without holding up any other bot.
+      if (Object.keys(did).length) setCard((c) => ({...c, ...did}))
     }
     const vis = () => (document.hidden ? leave() : document.hasFocus() && back())
     window.addEventListener('blur', leave)
@@ -134,13 +163,7 @@ export function Away({bots, states, open, previews, onOpen}: {bots: ChatBot[]; s
   // picker or dialog is up, or a field outside the card takes it (takeEscape.ts).
   useEffect(() => {
     if (!showing) return
-    return takeEscape(
-      () => box.current,
-      () => {
-        handOff(box.current)
-        setCard({})
-      },
-    )
+    return takeEscape(() => box.current, dismiss)
   }, [showing])
   // The find bar (FindBar.tsx, Command+F) sits at the same top 60, at the conversation's right: on a
   // window up to about 1170 wide with the panel open the two meet, and the card hid the find field.
@@ -189,6 +212,7 @@ export function Away({bots, states, open, previews, onOpen}: {bots: ChatBot[]; s
                 <button
                   className="away-bot"
                   onClick={() => {
+                    forget(b.id)
                     setCard(({[b.id]: _, ...c}) => c)
                     onOpen(b.id)
                   }}
@@ -201,13 +225,7 @@ export function Away({bots, states, open, previews, onOpen}: {bots: ChatBot[]; s
               </li>
             ))}
           </ul>
-          <button
-            className="away-dismiss"
-            onClick={() => {
-              handOff(box.current)
-              setCard({})
-            }}
-          >
+          <button className="away-dismiss" onClick={dismiss}>
             Dismiss
           </button>
         </section>

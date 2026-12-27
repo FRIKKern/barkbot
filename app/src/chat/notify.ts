@@ -129,7 +129,7 @@ export function useFront(botId: string) {
   }, [botId])
 }
 
-const otherInFront = async (id: string): Promise<boolean> => {
+export const otherInFront = async (id: string): Promise<boolean> => {
   try {
     return !!(await locks()?.query())?.held?.some((l) => l.name?.startsWith(FRONT) && !l.name.startsWith(own) && l.name.endsWith(` ${id}`))
   } catch {
