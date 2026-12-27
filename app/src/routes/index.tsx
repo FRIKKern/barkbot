@@ -7,7 +7,9 @@ import {Away} from '../components/Away'
 import {ChatLoadFailure} from '../components/ChatLoadFailure'
 import {ComposerSettings} from '../components/Viewer'
 import {toBox} from '../components/toFind'
-import {type Lost, Composer, placeholderFor, type Box, type ComposerDraft, type ComposerStart, type Picture, type WaitingFile} from '../components/Composer'
+import {WaitBox} from '../components/WaitBox'
+import {caretOf} from '../chat/typing-on'
+import {type Lost, Composer, placeholderFor, promptHere, resumeBox, type Box, type ComposerDraft, type ComposerStart, type Picture, type WaitingFile} from '../components/Composer'
 import {computerOnline, createBot, loadChat, renameBot, startChat, type Chat} from '../chat/api'
 import {refusalReason} from '../chat/composer-refusal'
 import {CreateRetry} from '../chat/create-unsure'
@@ -530,6 +532,21 @@ function Home({opened, openBox, onReturn, chat, described, previews, previewTime
   //   perhaps sent (the send was on its way and got no answer, or not one that says)
   const [target, setTarget] = useState<string | null>(null)
   const leaving = target !== null
+  const openingName = chat.bots.find((b) => b.id === target)?.name ?? ''
+  // The first pick remembers where to come back to. A second pick changes only who
+  // gets the focus next. The waiting box updates that decision as it leaves.
+  const focus = useRef(false)
+  const resume = useRef<(() => void) | null>(null)
+  useLayoutEffect(() => {
+    if (leaving) return
+    if (focus.current) resume.current?.()
+    resume.current = null
+  }, [leaving])
+  const leftOpening = (id: string, text: string) => {
+    const held = {id: outbox.newId(), text, pictures: [], files: []}
+    const out = outbox.enter(id, held, 0, true)
+    if (out !== 'taken') onReturn(out, held, `You wrote this while ${openingName} was opening. It was not sent.`, true)
+  }
   // What the box starts with: words that came with Create, or what it held when this page left the bot. The rest comes once the
   // page is up (the server has no storage): what this browser kept for the bot, and messages that came back unsent.
   const [start] = useState(() => kept ?? draft)
@@ -613,14 +630,21 @@ function Home({opened, openBox, onReturn, chat, described, previews, previewTime
       if (gaveUp.current) return
       pendingPick.current = null
       unhold()
-      setTarget(null)
+      flushSync(() => setTarget(null))
       if (going.current) {
         going.current = false
         void onPick(id)
       }
       return
     }
-    setTarget(id)
+    const prompt = promptHere()
+    focus.current = !!prompt && document.activeElement === prompt
+    if (prompt && !leaving) {
+      const caret = caretOf(prompt)
+      resume.current = () => resumeBox(prompt, caret)
+    }
+    // Before navigation (even to a cached page) and before the next key.
+    flushSync(() => setTarget(id))
     if (!parked.current.size) {
       going.current = true
       return void onPick(id)
@@ -1340,7 +1364,10 @@ function Home({opened, openBox, onReturn, chat, described, previews, previewTime
           </div>
         )
       }
-      composer={<Composer stays={stays} lost={lost} unkept={unkept} sentToo={(id, line) => outbox.sentToo(chat.botId, id, line)} placeholder={placeholderFor(name, convo.ask)} onSend={(text, pictures, files, at) => send({id: at.id, text, pictures, files}, at)} disabled={!chat.host || !!waiting || leaving} waits={waits} start={start} restored={stored} onRestored={() => draftKept.drawn(chat.botId)} looked={looked} onBox={(box) => (openBox.current = box && {botId: chat.botId, box})} onDraft={(d) => onDraft(chat.botId, d)} onHolds={holds} onLook={setLook} historyKey={chat.botId} beside={beside} sendWithCmd={prefs.sendWithCmdEnter} spellCheck={prefs.spellCheck} lang={languageTags[voice.language]} onVoiceChat={toggleVoiceChat} voiceChat={voiceChat} />}
+      composer={<>
+        {target && <WaitBox key={target} target={target} name={openingName} focus={focus} sendWithCmd={prefs.sendWithCmdEnter} spellCheck={prefs.spellCheck} onLeft={(text) => leftOpening(target, text)} />}
+        <Composer aside={leaving} stays={stays} lost={lost} unkept={unkept} sentToo={(id, line) => outbox.sentToo(chat.botId, id, line)} placeholder={placeholderFor(name, convo.ask)} onSend={(text, pictures, files, at) => send({id: at.id, text, pictures, files}, at)} disabled={!chat.host || !!waiting || leaving} waits={waits} start={start} restored={stored} onRestored={() => draftKept.drawn(chat.botId)} looked={looked} onBox={(box) => (openBox.current = box && {botId: chat.botId, box})} onDraft={(d) => onDraft(chat.botId, d)} onHolds={holds} onLook={setLook} historyKey={chat.botId} beside={beside} sendWithCmd={prefs.sendWithCmdEnter} spellCheck={prefs.spellCheck} lang={languageTags[voice.language]} onVoiceChat={toggleVoiceChat} voiceChat={voiceChat} />
+      </>}
     />
     </ComposerSettings.Provider>
   )

@@ -144,7 +144,10 @@ const NEED_NOT = [
   ['components/Composer.tsx', 'if (idle()) toEnd', 'idle() asks'],
   ['components/Composer.tsx', '      toEnd(el)\n      if (writing.tail)', 'idle() asks, on the line before'],
   ['chat/typing-on.ts', 'const BOX = ', 'TYPING_SCRIPT, as the document comes: no Find is open yet, and only if nothing has the focus'],
-  ['components/Composer.tsx', "const there = typeof document === 'undefined'", 'only looks at what stands in the server\'s box'],
+  ['components/Composer.tsx', 'export const promptHere = ', 'only reads which box stands first'],
+  ['components/WaitBox.tsx', 'if (focus.current) el.focus()', 'the box already had the focus at the pick'],
+  ['components/Composer.tsx', '  el.focus()\n  if (!caret?.(into))', 'the box had the focus as it left, and nothing else took it'],
+  ['components/Composer.tsx', 'if (!caret?.(into)) toEnd(el)', 'same focus, the caret was in a node that has since gone'],
   ['components/Composer.tsx', 'if (focused && (moved || styled)) toEnd(el)', 'has it already, or the box in whose place it came had it: that asks'],
   ['components/Composer.tsx', "      el.focus()\n      const r = document.createRange()", 'a letter typed: asks toFind on the line before'],
   ['components/Composer.tsx', "      el.focus()\n      window.getSelection()?.collapse(answer, 0)", 'Quote: the person starts an answer in the box'],
@@ -159,7 +162,7 @@ test('no place in the app gives the message box the focus without asking Find fi
     lines.forEach((line, i) => {
       const code = line.replace(/(^|\s)\/\/.*$|^\s*\*.*$/, '');
       const names = /(['"`])(?:(?!\1).)*(\.prompt\b|aria-label="?Prompt|role="?textbox)(?:(?!\1).)*\1/.test(code) && !/closest\('input, textarea/.test(code);
-      const gives = file === 'components/Composer.tsx' && /\.focus\(|\btoEnd\((?!el: )|\bfillPrompt\((?!el: )/.test(code);
+      const gives = ['components/Composer.tsx', 'components/WaitBox.tsx'].includes(file) && /\.focus\(|\btoEnd\((?!el: )|\bfillPrompt\((?!el: )/.test(code);
       if (!names && !gives) return;
       if (/\btoBox\(.*\.prompt/.test(code)) return void asks++;
       const k = NEED_NOT.findIndex(([f, words], n) => f === file && left[n] > 0 && `${line}\n${lines[i + 1] ?? ''}`.includes(words) && (words.includes('\n') || line.includes(words)));
