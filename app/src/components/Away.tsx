@@ -96,7 +96,8 @@ export function Away({bots, sessions, fleet, open, previews, reads, onOpen}: {bo
     const states: Record<string, BotState> = {}
     was.current = states
     for (const [id, session] of Object.entries(sessions)) {
-      const s = fleet(session, null)
+      // A complete snapshot can omit a bot before it asks. Only turns.ended can confirm a reply.
+      const s = fleet(session, 'unknown')
       states[session] = s
       const b = before[session]
       if (s !== 'blocked' && seen.current[id] === 'waiting') delete seen.current[id]

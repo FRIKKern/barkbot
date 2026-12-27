@@ -74,6 +74,31 @@ export async function awayCard({ check, precondition, ev, open, base, until, wai
       await wait(200);
       precondition('still away with Working and no connection', await tile(', Working') && !stub.fleets.length &&
         await ev(() => !document.hasFocus() && document.visibilityState === 'visible'), { scenario, opens });
+      if (scenario === 'omitted') {
+        // Reconnect while still away. Omit Bea from the whole snapshot only,
+        // keeping her conversation available for the subsequent question.
+        const fleet = stub.fleet;
+        try {
+          stub.fleet = null;
+          stub.refuseFleet = 0;
+          await ev(() => window.dispatchEvent(new Event('online')));
+          await until(() => stub.fleets.length === 1 && stub.fleetOpens === opens + 1, 8000, 'one new fleet while away');
+          stub.fleets[0].write('event: snapshot\ndata: {"sessions":[]}\n\n');
+          await until(() => tile(', Unread activity'), 5000, 'the omission cleared Working before the question');
+        } finally {
+          stub.fleet = fleet;
+        }
+        flip(sid, 'blocked');
+        await until(() => tile(', Unread activity, Waiting for you'), 5000, 'Bea waiting before return');
+        await back(130000);
+        await until(async () => (await inspect()).saved[second.id] === 'waiting', 3000, 'the waiting row kept').catch(() => {});
+        const got = await inspect();
+        const did = await ev(() => document.querySelector('.away-did')?.textContent);
+        check('after a whole snapshot omits Bea, a new question still appears on return without a turn-end read',
+          reads() === count && got.rows.length === 1 && got.rows[0][0] === second.name && did === 'is waiting for you' &&
+          got.said === `While you were away: ${second.name} is waiting for you` && got.saved[second.id] === 'waiting', { got, did, reads: reads() - count });
+        return;
+      }
       const duration = scenario === 'short' ? 60000 : 130000;
       const at = scenario === 'bad time' ? 'not a date' : new Date(from + (scenario === 'later' ? 300000 : duration / 2)).toISOString();
       const own = scenario === 'own' || scenario === 'retry';
@@ -232,7 +257,7 @@ export async function awayCard({ check, precondition, ev, open, base, until, wai
     await wait(300);
     const opened = { header: (await live()).header, bot: await ev(() => new URLSearchParams(location.search).get('bot')), card: await card() };
     check(`a press on ${second.name} in the away card opens ${second.name} and the card is gone`, opened.header === second.name && opened.bot === second.id && opened.card === null, opened);
-    for (const scenario of ['during', 'short', 'later', 'same seq', 'bad time', 'own', 'retry', 'open', 'dismiss', 'new work', 'leave again', 'failed']) {
+    for (const scenario of ['omitted', 'during', 'short', 'later', 'same seq', 'bad time', 'own', 'retry', 'open', 'dismiss', 'new work', 'leave again', 'failed']) {
       await reconnect(scenario);
     }
   } catch (e) {
