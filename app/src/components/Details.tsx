@@ -371,17 +371,19 @@ export function Details({scene, name, between, onRename, onClose, covered, onGea
               </p>
             )}
             {(() => {
-              // Search keeps an item when every word of the query is in its name (or a link's address),
+              // Search keeps an item when every word of the query is in its names or a link's address,
               // in any order, case and accents aside, as Connect apps' search does.
               const holds = matchWords(query)
-              const shown = listed.filter((it) => (kind === 'all' || kindOf(it) === kind) && holds(it.href ? [it.name, it.href] : [it.name]))
+              const shown = listed.filter((it) => (kind === 'all' || kindOf(it) === kind) && holds(it.terms ?? [it.name]))
+              // Even with other items already here, a later row can still satisfy the filter.
+              const settled = !between && (stored === undefined || stored === 'known')
               if (shown.length === 0)
                 return (
                   <div className="library-empty">
                     <div>
                       {/* No item, or none the query fits (Grok: No matches for "<query>" in curly
                           quotes; its look is not captured, so it takes the empty line's). */}
-                      {!waits && <p>{query ? `No matches for \u201c${query}\u201d` : listed.length > 0 ? `No ${kind} yet` : 'Pages, files, and apps this Bot makes show up here'}</p>}
+                      {settled && <p>{query ? `No matches for \u201c${query}\u201d` : listed.length > 0 ? `No ${kind} yet` : 'Pages, files, and apps this Bot makes show up here'}</p>}
                     </div>
                   </div>
                 )
@@ -614,7 +616,7 @@ const openLabel = (it: LibraryItem): string => {
 // message that share a name read numbered, as their cards do (fileNumbers.ts); `sent` is the name
 // as sent, which the file still opens and downloads under. A reply's web links (links.ts) follow its
 // files, by their words or host and path; one linked again keeps its newest place only.
-type LibraryItem = {key: string; name: string; sent: string; id?: string; href?: string; picture: boolean; bubble: Bubble; at: number}
+type LibraryItem = {key: string; name: string; sent: string; id?: string; href?: string; terms?: string[]; picture: boolean; bubble: Bubble; at: number}
 // A reply's links, read once per bubble: a bubble keeps its identity until it changes, so a new
 // message reads its own words only, not every reply's again (2,000 rows; its rule comes back with task-181819113d8ac05f).
 const linked = new WeakMap<Bubble, ReturnType<typeof linksIn>>()
@@ -636,8 +638,20 @@ function libraryItems(bubbles: Bubble[]): LibraryItem[] {
     numberSame(files).forEach((f, i) => all.push({key: `${b.key} f${i}`, name: f.name, sent: files[i].name, id: f.id, picture: false, bubble: b, at: i}))
     if (b.role === 'assistant') linksOf(b).forEach((l, i) => all.push({key: `${b.key} l${i}`, name: l.name, sent: l.name, href: l.href, picture: false, bubble: b, at: i}))
   }
-  const seen = new Set<string>()
-  return all.reverse().filter((it) => !it.href || (!seen.has(it.href) && !!seen.add(it.href)))
+  // Only the newest row is shown. Collect the other names on that fresh row, never on a cached link.
+  const pages = new Map<string, Set<string>>()
+  const rows = all.reverse().filter((it) => {
+    if (!it.href) return true
+    const names = pages.get(it.href)
+    if (names) {
+      names.add(it.name)
+      return false
+    }
+    pages.set(it.href, new Set([it.name]))
+    return true
+  })
+  for (const it of rows) if (it.href) it.terms = [it.href, ...pages.get(it.href)!]
+  return rows
 }
 
 // Library's filters, and the kind of each item.

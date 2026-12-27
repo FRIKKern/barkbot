@@ -136,7 +136,7 @@ async function items({ check, precondition, ev, open, base, until, stub, click, 
 
   await ev(() => document.querySelector('aside.details .details-head input[aria-label="Search"]')?.focus());
   await type('zzqx');
-  await until(async () => (await look()).names.length === 0, 3000, 'no match').catch(() => {});
+  await until(async () => { const v = await look(); return !v.names.length && v.empty === 'No matches for “noteszzqx”'; }, 5000, 'the settled miss').catch(() => {});
   const none = await look();
   check('a query no item fits lists none and reads No matches for “noteszzqx”', none.names.length === 0 && none.empty === 'No matches for “noteszzqx”', none);
 

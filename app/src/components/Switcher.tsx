@@ -12,7 +12,8 @@
 import {useEffect, useRef, useState} from 'react'
 import type {SceneBot} from './Shell'
 import {arrange, useRailOrder} from '../chat/railOrder'
-import {matchWords} from './overlays/data'
+import {colourName, matchWords} from './overlays/data'
+import {Face} from './parts'
 import {byHand} from './tips'
 
 // Not while a dialog, menu or list is open (as Rail.tsx's ⌘ and a digit).
@@ -52,7 +53,16 @@ export function Switcher({bots, names, last, onPick}: {bots: SceneBot[]; names: 
     else if (row.offsetTop + row.offsetHeight > l.scrollTop + l.clientHeight) l.scrollTop = row.offsetTop + row.offsetHeight - l.clientHeight
   })
   if (!open) return null
-  const ordered = [...bots.filter((b) => b.main), ...arrange(bots.filter((b) => !b.main), kept)].map((b) => ({id: b.id, name: names[b.id] ?? b.name}))
+  // Count namesakes in rail order before filtering, by the same name as the new bot dialog.
+  // Even different descriptions can look alike when shortened, so the number always has its own room.
+  const groups = new Map<string, number>()
+  const ordered = [...bots.filter((b) => b.main), ...arrange(bots.filter((b) => !b.main), kept)].map((b) => {
+    const name = names[b.id] ?? b.name
+    const group = name.trim().toLowerCase()
+    const place = (groups.get(group) ?? 0) + 1
+    groups.set(group, place)
+    return {...b, name, group, place}
+  })
   const holds = matchWords(query)
   const rows = ordered.filter((b) => holds([b.name]))
   const before = last?.()
@@ -108,11 +118,28 @@ export function Switcher({bots, names, last, onPick}: {bots: SceneBot[]; names: 
           if (e.timeStamp - turned.current > 200) wheeled.current = true
           turned.current = e.timeStamp
         }}>
-          {rows.map((b, i) => (
-            <div key={b.id} id={`switcher-${i}`} className="switcher-row" role="option" aria-selected={i === lit} onMouseDown={(e) => e.preventDefault()} onPointerMove={() => i !== lit && byHand() && setAt(i)} onMouseEnter={() => i !== lit && wheeled.current && setAt(i)} onClick={() => go(b.id)}>
-              {b.name}
-            </div>
-          ))}
+          {rows.map((b, i) => {
+            const total = groups.get(b.group)!
+            const place = total > 1 ? `${b.place} of ${total}` : ''
+            const looks = [b.colour && colourName(b.colour), b.shape].filter(Boolean).join(' ')
+            const clue = [b.main && 'Main Bot', looks, b.description?.trim()].filter(Boolean).join(' · ')
+            return (
+              <div key={b.id} id={`switcher-${i}`} className="switcher-row" role="option" aria-selected={i === lit}
+                aria-label={place ? [b.name, place, clue].filter(Boolean).join(', ') : undefined}
+                onMouseDown={(e) => e.preventDefault()} onPointerMove={() => i !== lit && byHand() && setAt(i)} onMouseEnter={() => i !== lit && wheeled.current && setAt(i)} onClick={() => go(b.id)}>
+                {place ? (
+                  <span className="switcher-pair">
+                    <Face size={24} main={b.main} shape={b.shape} colour={b.colour} />
+                    <span className="switcher-words">
+                      <span>{b.name}</span>
+                      {clue && <span className="switcher-clue">{clue}</span>}
+                    </span>
+                    <span className="switcher-place">{place}</span>
+                  </span>
+                ) : b.name}
+              </div>
+            )
+          })}
         </div>
         <div className="switcher-none" role="status" aria-live="polite">{rows.length ? null : 'No bot by that name'}</div>
       </div>

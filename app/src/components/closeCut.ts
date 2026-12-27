@@ -36,13 +36,29 @@ export function useCloseCut(on: boolean, name: string) {
       el.style.textOverflow = ''
       el.style.maxWidth = `${width}px`
     }
-    fit()
+    // Find can lay the name out whole or split its text with marks. If a resize or a font
+    // change comes then, measure once the original text and the two boxes are back.
+    let pending: MutationObserver | undefined
+    const refit = () => {
+      if (line.hasAttribute('data-find') || el.childNodes.length > 1) {
+        if (!pending) {
+          pending = new MutationObserver(refit)
+          pending.observe(line, {childList: true, subtree: true, attributeFilter: ['data-find']})
+        }
+        return
+      }
+      pending?.disconnect()
+      pending = undefined
+      fit()
+    }
+    refit()
     let gone = false
-    void document.fonts?.ready.then(() => gone || fit())
-    const watch = typeof ResizeObserver === 'undefined' ? undefined : new ResizeObserver(fit) // the line's room, which the name's box does not change
+    void document.fonts?.ready.then(() => gone || refit())
+    const watch = typeof ResizeObserver === 'undefined' ? undefined : new ResizeObserver(refit) // the line's room, which the name's box does not change
     watch?.observe(line)
     return () => {
       gone = true
+      pending?.disconnect()
       watch?.disconnect()
       el.style.maxWidth = ''
     }
