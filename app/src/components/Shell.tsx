@@ -19,7 +19,7 @@ import {inOrder} from '../chat/in-order'
 import type {Voice, VoiceField} from '../chat/voice'
 import type {Bubble} from '../chat/useConversation'
 import type {StoredWord} from '../chat/stored-known'
-import type {ToolUse} from '../chat/turns'
+import type {AtWork, ToolUse} from '../chat/turns'
 import {plainLine, previewCut} from '../chat/previews'
 import {copyText, shareHtml, shareMarkdown, shareSheet, shareText} from '../chat/share'
 import {Tooltip, focusQuietly} from './tips'
@@ -116,13 +116,13 @@ let keptWidth: number | undefined
 // transcript's working row; both flip at the same ms in traces say-hi, say-hi-2, storage).
 // `library`: the open conversation's bubbles and picture route, which the Library tab lists (the live
 // page's; a gate scene gives none, so its Library stays empty as captured), and the tools its turns
-// used while the page was open (Activity's Turns), and whether its turn still runs (the newest Turns row reads Working).
+// used while the page was open (Activity's Turns), and whether its turn still runs (the newest Turns row reads Working) or waits for you.
 // `waitingBots`: ids of bots that are not open and halt to ask (the fleet stream says blocked).
 // `unreadBots`: ids of bots the page itself marks unread; Shell adds its own by the oracle's rule
 // (useUnread below).
 // `onSendAbout`: sends words about the picture open in the viewer (its id and name); answers why
 // not, as a send does. `onAboutLeft`: what that box held as the viewer closed; `onAboutHolds`: what it holds, each time that changes. Without `onSendAbout` (gate scenes) the viewer's box is drawn only, as captured.
-export function Shell({scene: start, transcript, composer, onSendAbout, onAboutLeft, onAboutHolds, onPickBot, onRenameBot, onDescribeBot, lineNote, onSaveLook, onVoice, onCreateBot, workingBots = [], waitingBots = [], unreadBots = [], picked: pageActive, library, keepWidth}: {scene: Scene; keepWidth?: boolean; library?: {bubbles: Bubble[]; stored?: StoredWord; picture?: (id: string) => string | null; tools?: ToolUse[]; working?: boolean}; transcript?: ReactNode; composer?: ReactNode; onSendAbout?: (text: string, id: string, name: string, at: {id: string; here: () => boolean}) => Promise<string | null>; onAboutLeft?: (left: ComposerStart | null, id: string, name: string) => void; onAboutHolds?: (words: string, line: string | undefined, id: string, name: string, message: string) => void; onPickBot?: (id: string) => void; picked?: string; onRenameBot?: (id: string, name: string) => void; onDescribeBot?: (id: string, line: string) => void; lineNote?: (id: string) => ReactNode; onSaveLook?: (id: string, field: LookField, value: string) => Promise<unknown>; onVoice?: (id: string, field: VoiceField, value: string | number, now: Voice) => void; onCreateBot?: CreateBot; workingBots?: string[]; waitingBots?: string[]; unreadBots?: string[]}) {
+export function Shell({scene: start, transcript, composer, onSendAbout, onAboutLeft, onAboutHolds, onPickBot, onRenameBot, onDescribeBot, lineNote, onSaveLook, onVoice, onCreateBot, workingBots = [], waitingBots = [], unreadBots = [], picked: pageActive, library, keepWidth}: {scene: Scene; keepWidth?: boolean; library?: {bubbles: Bubble[]; stored?: StoredWord; picture?: (id: string) => string | null; tools?: ToolUse[]; working?: AtWork}; transcript?: ReactNode; composer?: ReactNode; onSendAbout?: (text: string, id: string, name: string, at: {id: string; here: () => boolean}) => Promise<string | null>; onAboutLeft?: (left: ComposerStart | null, id: string, name: string) => void; onAboutHolds?: (words: string, line: string | undefined, id: string, name: string, message: string) => void; onPickBot?: (id: string) => void; picked?: string; onRenameBot?: (id: string, name: string) => void; onDescribeBot?: (id: string, line: string) => void; lineNote?: (id: string) => ReactNode; onSaveLook?: (id: string, field: LookField, value: string) => Promise<unknown>; onVoice?: (id: string, field: VoiceField, value: string | number, now: Voice) => void; onCreateBot?: CreateBot; workingBots?: string[]; waitingBots?: string[]; unreadBots?: string[]}) {
   // A pick remounts this Shell with the scene's panelOpen; the open or closed choice made on this
   // page wins over it until the page is loaded again (keptPanel, set wherever `wanted` changes).
   const [wanted, setWantedState] = useState(() => keptPanel ?? start.panelOpen)

@@ -127,3 +127,21 @@ test('the transcript and Turns have the line of a turn nothing was heard of, but
   const ended = {...RUNS, ended: true};
   assert.deepEqual(await of({line: ended, working: ended}, 'idle'), {line: ended, turns: false, card: 'Asleep'}, 'control: over, and on its way out');
 });
+
+const ASK = {id: 'ap', what: 'run a command', detail: 'ls', answering: null};
+test('the bot asks something: Turns is told that it waits, whether the turn was heard here or the page opened with the card', async (t) => {
+  const of = await home(t);
+  assert.deepEqual(await of({line: RUNS, working: RUNS, ask: ASK}, 'blocked'), {line: RUNS, turns: 'waiting', card: 'Waiting for you'});
+  assert.deepEqual(await of({ask: {...ASK, stored: true, seq: 2}}, 'blocked'), {line: null, turns: 'waiting', card: 'Waiting for you'});
+  assert.deepEqual(await of({line: RUNS, working: RUNS}, 'working'), {line: RUNS, turns: true, card: 'Working'}, 'control: answered, it works again');
+});
+
+test('Turns says it of the newest turn alone', async (t) => {
+  await harness(t); // how turns.ts finds what it imports
+  const {turns} = await import('../app/src/chat/turns.ts');
+  const said = (key, role, min) => ({key, role, text: key, at: new Date(ASKED + min * MIN).toISOString()});
+  const all = [said('a', 'user', 0), said('b', 'assistant', 1), said('c', 'user', 2), said('d', 'assistant', 3)];
+  const took = (working) => turns(all, [], new Date(ASKED + 4 * MIN), working).shown.map((x) => x.took);
+  assert.deepEqual(took('waiting'), ['Waiting for you', 'replied in 1m 0s'], 'also after an early reply');
+  assert.deepEqual([took(true), took(false)], [['Working', 'replied in 1m 0s'], ['replied in 1m 0s', 'replied in 1m 0s']], 'control');
+});

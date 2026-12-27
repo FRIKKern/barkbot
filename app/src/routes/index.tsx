@@ -1272,7 +1272,7 @@ function Home({opened, openBox, onReturn, chat, described, previews, previewTime
       workingBots={working}
       waitingBots={waitingBots}
       unreadBots={unread}
-      library={leaving ? undefined : {bubbles: convo.bubbles, stored: convo.stored, picture: convo.picture, tools: convo.tools, working: !!line && !line.ended}}
+      library={leaving ? undefined : {bubbles: convo.bubbles, stored: convo.stored, picture: convo.picture, tools: convo.tools, working: convo.ask ? 'waiting' : !!line && !line.ended}}
       onSendAbout={sendAbout}
       onAboutLeft={aboutLeft}
       onAboutHolds={holdsAbout}
