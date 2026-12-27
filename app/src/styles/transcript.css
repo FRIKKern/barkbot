@@ -262,7 +262,7 @@
 .ask-allow { background: var(--ink); color: rgb(17 17 17); }
 .ask-buttons button:disabled { opacity: 0.5; }
 /* The question card: styles/cards.css. */
-.chat-error { margin: 12px 0 0; font-size: 13px; line-height: 18px; color: rgb(255 140 120); }
+.chat-error { margin: 12px 0 0; font-size: 13px; line-height: 18px; overflow-wrap: anywhere; /* it can say a bot's name, a person's own */ color: rgb(255 140 120); }
 /* Send again and Dismiss: one piece, so neither goes to the next line alone, and with no indent there. Each alone, and Listen again, too. */
 .chat-acts { display: inline-block; white-space: nowrap; }
 .chat-acts > .chat-retry:first-child { margin-left: 0; }

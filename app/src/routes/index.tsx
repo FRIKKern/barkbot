@@ -35,7 +35,7 @@ import type {Draft, Held} from '../chat/outbox'
 import {prune, putIn, takenIn, took, tookJust} from '../chat/sent-notes'
 import {pruneTries} from '../chat/waiting-kept'
 import {useKeptUnread} from '../chat/unread-kept'
-import {focusAfterVoiceSaved, voiceSaver, voiceWords, type VoiceNote} from '../chat/voice-again'
+import {focusAfterVoiceSaved, voiceSavers, voiceWords, type VoiceNote} from '../chat/voice-again'
 import {languageTags} from '../components/overlays/data'
 import {barkpark, besideOthers, key, MAY_HAVE_GONE, MAYBE_NOT_GOT, useConversation, type BotState, type Bubble, type Outgoing, type Shown, type Transport} from '../chat/useConversation'
 import {useFleet} from '../chat/useFleet'
@@ -185,6 +185,19 @@ function LoadedPage({data}: {data: PageData}) {
   const [unsaved, setUnsaved] = useState<Record<string, Started>>({})
   // Voice chat values picked on this page, by bot id: picking away and back shows them, saved or not.
   const [voices, setVoices] = useState<Record<string, Voice>>({})
+  // Why a pick is not saved, by bot id, kept here as the picks are: said also when another bot was opened before the answer
+  // came, and still there with its Try again when its own bot is opened again (chat/voice-again.ts). `voices` changes only at a pick.
+  const [voiceNotes, setVoiceNotes] = useState<Record<string, VoiceNote>>({})
+  const voiceSaves = useRef<ReturnType<typeof voiceSavers> | null>(null)
+  voiceSaves.current ??= voiceSavers(
+    (id, card) => inOrder(`voice:${id}`, () => saveVoice({data: {id, ...card}})),
+    (id, card) => setVoices((m) => ({...m, [id]: card})),
+    (id, note) => {
+      if (note && !note.trying) console.warn(`barkbot: could not save the voice pick (${note.why})`)
+      if (!note) focusAfterVoiceSaved(document, id)
+      setVoiceNotes(({[id]: _, ...rest}) => (note ? {...rest, [id]: note} : rest))
+    },
+  )
   // Names given on this page, by bot id: the away card and the next bot's page say them at once,
   // before Barkpark's list is read again (a pick may show its cached read first).
   const [renamed, setRenamed] = useState<Record<string, string>>({})
@@ -340,7 +353,10 @@ function LoadedPage({data}: {data: PageData}) {
         previewTimes={previewTimes}
         voice={voices[botId] ?? voice}
         voiceUnread={voices[botId] ? undefined : voiceReadFailed}
-        onVoice={(id, v) => setVoices((m) => ({...m, [id]: v}))}
+        onVoice={(id, now, before) => void voiceSaves.current!(id).pick(id, now, before)}
+        voiceNote={voiceNotes[botId]}
+        voiceElsewhere={chat.bots.map((b) => voiceNotes[b.id]).find((n) => n && n.id !== botId)}
+        onVoiceAgain={(id) => void voiceSaves.current!(id).again()}
         prefs={prefs}
         onPref={setPref}
         prefsNote={prefsNote}
@@ -455,14 +471,14 @@ const asStart = ({id, text, pictures, files, line, pieces}: Draft): ComposerDraf
 
 type Started = {sessionId: string; startedAt: string}
 /** `opened`: the conversation this bot's first message opened on this page, which `chat` may not say yet. */
-type HomeProps = {opened?: string; openBox: {current: {botId: string; box: Box} | null}; onReturn: (out: outbox.Out, held: Held, line: string, away?: boolean) => void; chat: Chat; described: ReturnType<typeof useDescribe>; previews: Record<string, string>; previewTimes: Record<string, string>; state: BotState; working: string[]; waitingBots: string[]; unread: string[]; onOpened: (made: Started & {kept: boolean}) => void; unsaved?: Started; onPick: (id: string) => Promise<void>; kept?: ComposerStart; onKeep: (botId: string, start: ComposerStart | null) => void; draft?: ComposerStart; onDraft: (botId: string, start: ComposerStart | null) => void; prefs: Prefs; onPref: (field: keyof Prefs, on: boolean) => void; prefsNote: ReactNode; voice: Voice; voiceUnread?: string; onVoice: (botId: string, voice: Voice) => void; onRenamed: (botId: string, name: string) => Promise<unknown>; renameNote?: RenameNote; renameElsewhere?: RenameNote; onRenameAgain: (botId: string) => void; onAnew: () => void}
+type HomeProps = {opened?: string; openBox: {current: {botId: string; box: Box} | null}; onReturn: (out: outbox.Out, held: Held, line: string, away?: boolean) => void; chat: Chat; described: ReturnType<typeof useDescribe>; previews: Record<string, string>; previewTimes: Record<string, string>; state: BotState; working: string[]; waitingBots: string[]; unread: string[]; onOpened: (made: Started & {kept: boolean}) => void; unsaved?: Started; onPick: (id: string) => Promise<void>; kept?: ComposerStart; onKeep: (botId: string, start: ComposerStart | null) => void; draft?: ComposerStart; onDraft: (botId: string, start: ComposerStart | null) => void; prefs: Prefs; onPref: (field: keyof Prefs, on: boolean) => void; prefsNote: ReactNode; voice: Voice; voiceUnread?: string; onVoice: (botId: string, now: Voice, before: Voice | null) => void; voiceNote?: VoiceNote; voiceElsewhere?: VoiceNote; onVoiceAgain: (botId: string) => void; onRenamed: (botId: string, name: string) => Promise<unknown>; renameNote?: RenameNote; renameElsewhere?: RenameNote; onRenameAgain: (botId: string) => void; onAnew: () => void}
 
 // The line when a bot's kept voice, speed and language could not be read: the card shows the defaults.
 const VOICE_NOT_READ = 'Your voice settings could not be read, so the defaults are shown'
 // The line when the Settings switches could not be read. One that could not be saved: chat/setting-again.ts.
 const SETTINGS_NOT_READ = 'Your settings could not be read, so the defaults are shown'
 
-function Home({opened, openBox, onReturn, chat, described, previews, previewTimes, state, working, waitingBots, unread, onOpened, unsaved, onPick, kept, onKeep, draft, onDraft, prefs, onPref, prefsNote, voice, voiceUnread, onVoice, onRenamed, renameNote: ownName, renameElsewhere, onRenameAgain, onAnew}: HomeProps) {
+function Home({opened, openBox, onReturn, chat, described, previews, previewTimes, state, working, waitingBots, unread, onOpened, unsaved, onPick, kept, onKeep, draft, onDraft, prefs, onPref, prefsNote, voice, voiceUnread, onVoice, voiceNote: ownVoice, voiceElsewhere, onVoiceAgain, onRenamed, renameNote: ownName, renameElsewhere, onRenameAgain, onAnew}: HomeProps) {
   const router = useRouter()
   const navigate = useNavigate()
   // Picked another bot (`target`): its page is loading, and this one's rows are not shown under the
@@ -722,34 +738,24 @@ function Home({opened, openBox, onReturn, chat, described, previews, previewTime
   // whole card as it then reads, one bot's saves in order (chat/in-order.ts), so the last is the one kept.
   // A voice that could not be read says so from the start, until a pick replaces it.
   // A pick that was not saved keeps its card (a card put back may not be what Barkpark holds), and
-  // the line says sure or not and offers Try again (chat/voice-again.ts, numbered there). This page
-  // remounts per bot (Home key={botId}): once it is gone its saver's answers set no line and move no
-  // focus, and no answer shows a card: `onVoice` runs only at the pick. `voice` carries loadVoice's
+  // the line says sure or not and offers Try again (chat/voice-again.ts, numbered there), one saver for
+  // each bot, above this page (LoadedPage), which holds the line too. `voice` carries loadVoice's
   // `own`: only a card all of the bot's own record is named as what a reload shows (voice-again.ts).
   const [voiceUnreadNote, setVoiceUnreadNote] = useState<string | null>(voiceUnread ? `${VOICE_NOT_READ}: ${voiceUnread}` : null)
-  const [voiceFailed, setVoiceFailed] = useState<VoiceNote | null>(null)
-  const voiceSaves = useRef<ReturnType<typeof voiceSaver> | null>(null)
-  voiceSaves.current ??= voiceSaver(
-    (id, card) => inOrder(`voice:${id}`, () => saveVoice({data: {id, ...card}})),
-    (id, card) => onVoice(id, card),
-    (note) => {
-      if (note && !note.trying) console.warn(`barkbot: could not save the voice pick (${note.why})`)
-      if (!note) focusAfterVoiceSaved(document)
-      setVoiceFailed(note)
-    },
-  )
-  useEffect(() => voiceSaves.current!.mount(), [])
   const pickVoice = (id: string, _field: VoiceField, _value: string | number, now: Voice) => {
     setVoiceUnreadNote(null)
-    void voiceSaves.current!.pick(id, now, id === chat.botId && !voiceUnread ? voice : null)
+    onVoice(id, now, id === chat.botId && !voiceUnread ? voice : null)
   }
-  // One note per answer, so the transcript's pin does not run again on every render.
-  const voiceNote = useMemo(() => voiceFailed ? (
+  // `of`: the bot's name, when it is not the open one.
+  const voiceLine = (note?: VoiceNote, of?: string) => note && (
     <>
-      {voiceWords(voiceFailed)}
-      <button type="button" className="chat-retry voice-again" aria-disabled={voiceFailed.trying || undefined} onClick={() => void voiceSaves.current!.again()}>Try again</button>
+      {voiceWords(note, of)}
+      <button key={note.id} type="button" className="chat-retry voice-again" data-bot={note.id} aria-disabled={note.trying || undefined} onClick={() => onVoiceAgain(note.id)}>Try again</button>
     </>
-  ) : voiceUnreadNote, [voiceFailed, voiceUnreadNote])
+  )
+  // One note per answer, so the transcript's pin does not run again on every render.
+  const voiceNote = useMemo(() => voiceLine(ownVoice) ?? voiceUnreadNote, [ownVoice, voiceUnreadNote])
+  const voiceOf = voiceElsewhere && chat.bots.find((b) => b.id === voiceElsewhere.id)?.name
   const [unsavedNote, setUnsavedNote] = useState<string | null>(null)
   // A name is saved only to the bot it was typed for: `id` is the bot whose name the panel shows.
   // While a pick loads that is the picked bot, not this page's, and nothing is written.
@@ -769,8 +775,8 @@ function Home({opened, openBox, onReturn, chat, described, previews, previewTime
   )
   // One note per answer, so the transcript's pin does not run again on every render.
   const renameNote = useMemo(() => renameLine(ownName), [ownName])
-  // Another bot's name that was not saved, after all that is this bot's own. The line says the name itself.
-  const elsewhereNote = useMemo(() => renameLine(renameElsewhere), [renameElsewhere])
+  // Another bot's name that was not saved, after all that is this bot's own. The line says the name itself. Then another bot's voice.
+  const elsewhereNote = useMemo(() => renameLine(renameElsewhere) ?? voiceLine(voiceElsewhere, voiceOf), [renameElsewhere, voiceElsewhere, voiceOf])
   // A description that was not saved, by the bot it was typed for: under its field on that bot's page, and over the open
   // conversation. While a pick is held the page can be the picked bot's and the conversation still this one's.
   const lineNoteOf = (id: string) => {
