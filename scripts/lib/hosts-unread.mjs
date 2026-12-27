@@ -58,8 +58,9 @@ export async function hostsUnread({check, ev, open, base, until, stub, page, lea
     await page.send('Emulation.setDeviceMetricsOverride', {width: 390, height: 844, deviceScaleFactor: 0, mobile: false});
     await fail(401);
     const auth = await look();
-    check('a 401 tells the user to sign in to Barkpark again or renew the server token',
-      auth.headingFocus && auth.button === null && /sign in to barkpark again or renew the server token/i.test(auth.line), auth);
+    const steps = auth.line?.includes('Sign in to Barkpark again or renew the server token. Then restart the BarkBot server and reload this page.');
+    check('a 401 explains how to renew access, restart the BarkBot server and reload the page in order',
+      auth.headingFocus && auth.button === null && steps, {headingFocus: auth.headingFocus, noRetry: auth.button === null, steps});
 
     await fail();
     await tabToRetry();

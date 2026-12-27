@@ -3,7 +3,7 @@ import type {ChatLoadFailure as Failure} from '../chat/api'
 
 const details: Record<Failure, string> = {
   unavailable: 'Barkpark could not be read just now. Check again to load your bots.',
-  unauthorized: 'Barkpark could not authorize BarkBot. Sign in to Barkpark again or renew the server token.',
+  unauthorized: 'Barkpark could not authorize BarkBot. Sign in to Barkpark again or renew the server token. Then restart the BarkBot server and reload this page.',
   forbidden: 'BarkBot does not have permission to read your bots. Ask your administrator to check its Barkpark access.',
   'not-found': 'Barkpark could not find the requested chat resources. Ask your administrator to check the server and workspace settings.',
   rejected: 'Barkpark rejected the request for your bots. Ask your administrator to check the BarkBot connection.',
