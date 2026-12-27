@@ -400,8 +400,10 @@ export function Composer({placeholder, onSend, disabled, waits, wordsOnly, unkep
     refusals.current = new Map()
     setNote(null)
   }
-  // New words by any way (typed, a quote, dictated, Up) take that line away, and no other that is said since.
+  // New words by any way (typed, a quote, dictated, Up) take that line away, and no other that is said since. Why voice input could not
+  // listen goes too, as with a picture or file added (add) and a message sent (submit): its person has gone on another way.
   const wrote = () => {
+    setVoiceLine(null)
     const line = stayed.current
     if (!line) return
     stayed.current = null
@@ -684,6 +686,7 @@ export function Composer({placeholder, onSend, disabled, waits, wordsOnly, unkep
     // A send's line stays, and turns (the box changes); a refusal from an earlier pick goes, once
     // no pick is still being read.
     if (!reading.current) unsay()
+    setVoiceLine(null)
     setReads(++reading.current)
     let room = MAX_ATTACHMENTS - held.current - stillRead.current.length
     const tiles = picked.map((f) => {
@@ -1177,6 +1180,7 @@ export function Composer({placeholder, onSend, disabled, waits, wordsOnly, unkep
       for (const went of ['pasted', 'smaller'] as const) refusals.current.delete(went)
       setNote((stayed.current = noteOf(refusals.current) || null))
     } else unsay()
+    setVoiceLine(null)
     setRemoved(null)
     // Not a person's Enter or press always: a start sends by itself, and so does a message whose files were still being read.
     if (!finding() || el.closest('.composer')?.contains(document.activeElement)) el.focus()

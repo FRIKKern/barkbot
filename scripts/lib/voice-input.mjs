@@ -3,7 +3,7 @@
 // (Page.addScriptToEvaluateOnNewDocument): pressed, it hears "hello" (interim) then "hello there"
 // (final). A press shows hello there in Prompt with the button pressed; a second press stops the fake
 // and leaves the words as a draft, unsent. Control: with no recognizer at all, the press puts nothing
-// in Prompt and the line says voice input is not available. Escape in Prompt while listening stops it as
+// in Prompt and the line says voice input is not available, till a letter is written. Escape in Prompt while listening stops it as
 // a second press does and is taken, so the details panel stays open; control: Escape with it off closes it.
 
 const SID = '00000000-0000-4000-8000-0000000005e2';
@@ -83,6 +83,11 @@ export async function voiceInput({ check, precondition, ev, open, base, page, wa
   await press(); await wait(300);
   const bare = await read();
   check('control: no recognizer, a press puts nothing in Prompt and the line says voice input is not available', bare.prompt === '' && bare.pressed !== 'true' && /voice input is not available/i.test(bare.line ?? ''), bare);
+  // It said so till the page was loaded again, over every message sent after it.
+  await focusPrompt(); await page.send('Input.insertText', { text: 'h' });
+  await until(async () => (await read()).line === null, 2000, 'the line to go').catch(() => {});
+  const wrote = await read();
+  check('that line is gone with the first letter written', bare.line !== null && wrote.prompt === 'h' && wrote.line === null, { ...wrote, said: bare.line });
   await page.send('Page.removeScriptToEvaluateOnNewDocument', { identifier: none });
   await clearPrompt();
   stub.sessions = []; freshStore();
