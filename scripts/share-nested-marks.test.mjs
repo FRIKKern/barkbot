@@ -41,8 +41,25 @@ test('each warning keeps its own strong run including italic, escaped and code s
   assert.equal(reply('**[x](https://example.com)** snake_case \\*a\\*'), '<p><strong><a href="https://example.com">x</a></strong> snake_case *a*</p>');
 });
 
+test('an extra star or a literal tick leaves the complete bold pair in place', () => {
+  assert.equal(reply('***open**'), '<p>*<strong>open</strong></p>');
+  assert.equal(reply('***Note:** read this*'), '<p>*<strong>Note:</strong> read this*</p>');
+  assert.equal(reply('*Never delete **prod***'), '<p>*Never delete <strong>prod</strong>*</p>');
+  assert.equal(reply('**Price***'), '<p><strong>Price</strong>*</p>');
+  assert.equal(reply('**Press ` to open**'), '<p><strong>Press ` to open</strong></p>');
+  assert.equal(reply('**one****two**'), '<p><strong>one</strong><strong>two</strong></p>');
+  assert.equal(reply('**Use ``` for code**'), '<p><strong>Use ``` for code</strong></p>');
+  assert.equal(reply('***Note:** try ``x``'), '<p>*<strong>Note:</strong> try <code>x</code></p>');
+});
+
+test('long sequences of single ticks and overlapping star pairs keep their boundaries', () => {
+  assert.equal(reply('**' + '`x` '.repeat(3000) + 'end**'), '<p><strong>' + '<code>x</code> '.repeat(3000) + 'end</strong></p>');
+  const stars = '*'.repeat(50000);
+  assert.equal(reply(stars + '**Note:** ``x``'), '<p>' + stars + '<strong>Note:</strong> <code>x</code></p>');
+});
+
 test('operators, padded or unfinished marks and long runs in prose keep their stars', () => {
-  for (const text of ['2 ** 3 is 8 and 3 ** 2 is 9', '** padded **', '**a **', '** b**', '**open', '***open**', 'end**',
+  for (const text of ['2 ** 3 is 8 and 3 ** 2 is 9', '** padded **', '**a **', '** b**', '**open', 'end**',
     'stars ' + '*'.repeat(50000), '**open *lost '.repeat(4000).trim()]) {
     assert.equal(reply(text), `<p>${text}</p>`);
   }

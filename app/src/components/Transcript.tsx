@@ -109,13 +109,14 @@ const heightStyle = (h?: number) => (h ? {height: h, overflow: 'hidden' as const
 // a_b_c and the lone * in "2 * 3" stay text.
 // A [words](url "title") link may carry a quoted title after its address, shown as the link's tooltip.
 // Strong skips a closed chip, an escape or a whole *em* before looking for its end.
-// Each starts differently. A pair cannot start *em* and a triple can close both marks.
+// A tick with no later tick is literal. Try a complete triple first, but a
+// spare star outside either end of **bold** need not cost it the bold.
 // Keep only the outer capture in MARK: odd split entries are the matched marks.
 // A [words](url) or ![alt](url) part: its words, its address, then its title if any.
 // Labels have one bracket level. A ]( there belongs to an inner link, so the outer
 // attempt must fail. Ordinary characters, escapes and brackets have distinct starts.
 export const MD_LINK = /^(?:!\[|\[(?![ \t]*\]))((?:[^\[\]\\\r\n]|\\[^\r\n]|\[(?:[^\[\]\\\r\n]|\\[^\r\n])*\](?!\())*)\]\(((?:[^()\s]|\([^()\s]*\))+)(?: +"([^"\n]*)")?\)$/
-export const MARK = /(\\[!-\/:-@\[-`{-~]|(?<!\*)\*\*(?=\S)(?:[^*\\`]|\\(?:[\\*`]|(?![\\*`]))|`[^`]+`|(?<!\w)\*(?=[^*\s])[^*\n]+(?<!\s)\*(?:(?![\w*])|(?=\*\*(?!\*))))+(?<!\s)\*\*(?!\*)|(?<![\w*])\*[^*\s](?:[^*\n]*[^*\s])?\*(?![\w*])|(?<!\w)_[^_\s](?:[^_\n]*[^_\s])?_(?!\w)|(?<![\w~])~~[^~\s](?:[^~\n]*[^~\s])?~~(?![\w~])|`[^`]+`|(?:!\[|\[(?![ \t]*\]))(?:[^\[\]\\\r\n]|\\[^\r\n]|\[(?:[^\[\]\\\r\n]|\\[^\r\n])*\](?!\())*\]\((?:[^()\s]|\([^()\s]*\))+(?: +"[^"\n]*")?\)|<https?:\/\/[^\s<>]+>|https?:\/\/(?:[^\s<>()[\]\u2014\u2026\u201c-\u201e\u00ab\u00bb\u060c\u061b\u061f\u06d4\u3001\u3002\u3008-\u3011\uff01\uff08\uff09\uff0c\uff1a\uff1b\uff1f]|\([^\s<>()]*\)|\[(?:[^\s<>[\]]|\[[^\s<>[\]]*\])*\])*(?:[^\s<>()[\].,;:!?'"\u2018\u2019\u2014\u2026\u201c-\u201e\u00ab\u00bb\u060c\u061b\u061f\u06d4\u3001\u3002\u3008-\u3011\uff01\uff08\uff09\uff0c\uff1a\uff1b\uff1f]|\([^\s<>()]*\)|\[(?:[^\s<>[\]]|\[[^\s<>[\]]*\])*\]))/
+export const MARK = /(\\[!-\/:-@\[-`{-~]|\*\*(?=\S)(?:[^*\\`]|\\(?:[\\*`]|(?![\\*`]))|`[^`]+`|`(?![^`]*`)|(?<!\w)\*(?=[^*\s])[^*\n]+(?<!\s)\*(?:(?![\w*])|(?=\*\*(?!\*))))+(?<!\s)\*\*|(?<![\w*])\*[^*\s](?:[^*\n]*[^*\s])?\*(?![\w*])|(?<!\w)_[^_\s](?:[^_\n]*[^_\s])?_(?!\w)|(?<![\w~])~~[^~\s](?:[^~\n]*[^~\s])?~~(?![\w~])|`[^`]+`|(?:!\[|\[(?![ \t]*\]))(?:[^\[\]\\\r\n]|\\[^\r\n]|\[(?:[^\[\]\\\r\n]|\\[^\r\n])*\](?!\())*\]\((?:[^()\s]|\([^()\s]*\))+(?: +"[^"\n]*")?\)|<https?:\/\/[^\s<>]+>|https?:\/\/(?:[^\s<>()[\]\u2014\u2026\u201c-\u201e\u00ab\u00bb\u060c\u061b\u061f\u06d4\u3001\u3002\u3008-\u3011\uff01\uff08\uff09\uff0c\uff1a\uff1b\uff1f]|\([^\s<>()]*\)|\[(?:[^\s<>[\]]|\[[^\s<>[\]]*\])*\])*(?:[^\s<>()[\].,;:!?'"\u2018\u2019\u2014\u2026\u201c-\u201e\u00ab\u00bb\u060c\u061b\u061f\u06d4\u3001\u3002\u3008-\u3011\uff01\uff08\uff09\uff0c\uff1a\uff1b\uff1f]|\([^\s<>()]*\)|\[(?:[^\s<>[\]]|\[[^\s<>[\]]*\])*\]))/
 // Code and an address shown as itself are read from the left also in an Arabic line, or "./run.sh" would read "run.sh/." there; and with
 // a dir of their own they do not count for the line's dir=auto: "`npm i`" before Arabic words is an Arabic line.
 const link = (href: string, words: ReactNode, key: number, title?: string) => (

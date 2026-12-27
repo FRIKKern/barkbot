@@ -33,17 +33,28 @@ export async function replyNestedMarks({ check, precondition, ev, open, base, un
     r.strong.length === 2 && r.strong[1].text === 'plain' && r.strong[1].kids === 0, { r });
   const warning = '**Do *not* delete** the **prod** database';
   const math = '2 ** 3 is 8 and 3 ** 2 is 9';
-  const sample = [warning, '***Important***', '**`*.ts`**', '**See *the guide*: https://example.com/docs**', math, '** padded **', '**Use *"<b>&"* here**'].join('\n\n');
+  const edges = [
+    ['***Note:** read this*', '*Note: read this*', 'Note:'],
+    ['*Never delete **prod***', '*Never delete prod*', 'prod'],
+    ['**Price***', 'Price*', 'Price'],
+    ['**Press ` to open**', 'Press ` to open', 'Press ` to open'],
+    ['**Use ``` for code**', 'Use ``` for code', 'Use ``` for code'],
+    ['***Note:** try ``x``', '*Note: try x', 'Note:', 'x'],
+  ];
+  const sample = [warning, '***Important***', '**`*.ts`**', '**See *the guide*: https://example.com/docs**', math, '** padded **', '**Use *"<b>&"* here**', ...edges.map(([source]) => source)].join('\n\n');
   const ctx = { check, precondition, ev, open, base, until, stub };
   const paste = await landedReplies(ctx, sample, 'Warning **open', [warning, 'strong em', 'not']);
   const marks = await ev(() => {
-    const [action, triple, pattern, guide, math, padded, escaped] = document.querySelector('.bubble[data-role="assistant"] .bubble-text').querySelectorAll('p');
+    const [action, triple, pattern, guide, math, padded, escaped, ...edges] = document.querySelector('.bubble[data-role="assistant"] .bubble-text').querySelectorAll('p');
     return { words: action?.textContent, bold: [...action.querySelectorAll('strong')].map((s) => s.textContent),
       middle: action.querySelector('strong')?.nextSibling?.textContent, em: action.querySelector('strong > em')?.textContent,
       triple: triple?.querySelector('strong > em')?.textContent, chip: pattern?.querySelector('strong > code')?.textContent,
       links: [...guide.querySelectorAll('strong a')].map((a) => a.href), math: math?.textContent, padded: padded?.textContent,
-      escaped: escaped?.querySelector('strong em')?.textContent, tag: !!escaped?.querySelector('b') };
+      escaped: escaped?.querySelector('strong em')?.textContent, tag: !!escaped?.querySelector('b'),
+      edges: edges.map((p) => [p.textContent, ...[...p.querySelectorAll('strong, code')].map((e) => e.textContent)]) };
   });
+  check('spare stars and literal ticks preserve the bold words, including beside a two-tick chip',
+    JSON.stringify(marks.edges) === JSON.stringify(edges.map((row) => row.slice(1))), marks.edges);
   check('two separate bold runs, a nested warning, literal operators and escaped words on screen and in paste',
     marks.words === 'Do not delete the prod database' && marks.bold.join('|') === 'Do not delete|prod' && marks.middle === ' the '
       && marks.em === 'not' && marks.triple === 'Important' && marks.chip === '*.ts' && marks.links.join() === 'https://example.com/docs'

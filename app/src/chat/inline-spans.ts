@@ -17,7 +17,7 @@ export function inlineSpans(text: string, mark: RegExp): string[] {
   const input = !text.includes('**') ? text : text.replace(/`+/g, (run, at: number) => {
     if (at < closing) return at + run.length === closing ? '.'.repeat(run.length - 1) + '`' : '.'.repeat(run.length)
     const end = next.get(at)
-    if (end === undefined) return run
+    if (end === undefined) return '.'.repeat(run.length) // literal ticks inside bold
     let before = at
     while (text[before - 1] === '\\') before--
     if ((at - before) % 2) return run
@@ -38,7 +38,10 @@ export function inlineSpans(text: string, mark: RegExp): string[] {
       scan.lastIndex = end
     } else if (m[0] === '**') {
       strong.lastIndex = m.index
-      if (!strong.test(input)) continue
+      if (!strong.test(input)) {
+        scan.lastIndex = m.index + 1 // the second star can open ** in ***Note:**
+        continue
+      }
       scan.lastIndex = strong.lastIndex
     }
     parts.push(text.slice(kept, m.index), text.slice(m.index, scan.lastIndex))

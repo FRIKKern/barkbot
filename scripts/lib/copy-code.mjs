@@ -83,7 +83,19 @@ export async function copyCode({ check, precondition, ev, open, base, until, stu
 // The two live protocols in useConversation.ts. Give each punctuation mark its own delta,
 // stop before a closer in the next message and follow it with an independent reply.
 // Compare the very first DOM of each bubble with the stored replay, including its children.
-export async function landedReplies({ check, precondition, ev, open, base, until, stub }, reply, cut, card = ['**Run**', 'strong', 'Run']) {
+export async function landedReplies(ctx, reply, cut, card) {
+  // The stored-rows section announces idle, which holds the working line even
+  // during deltas. Let the live events speak for themselves on each fresh page.
+  const fleet = ctx.stub.fleet;
+  try {
+    ctx.stub.fleet = null;
+    return await compareReplies(ctx, reply, cut, card);
+  } finally {
+    ctx.stub.fleet = fleet;
+  }
+}
+
+async function compareReplies({ check, precondition, ev, open, base, until, stub }, reply, cut, card = ['**Run**', 'strong', 'Run']) {
   const messages = [reply, cut, 'Next **step**.'];
   const user = { seq: 1, role: 'user', source_markdown: 'show the example' };
   const read = () => ev(() => [...document.querySelectorAll('.bubble[data-role="assistant"] .bubble-text')].map((e) => e.innerHTML));
