@@ -4,16 +4,29 @@
 // Before each name stands a mark of 16 by 20, the size of 1.11.1's grey sheet: a picture is its own mark, filling it, a
 // file has a sheet. The name begins 10 after it.
 // Control: an empty conversation shows the empty line, once no stored row has come for a second (stored-known.ts).
+// Under 792 wide, where the panel is 148 to 279 (styles/library.css): no button of the head lies under another, the search field has room, no tab
+// moves by itself, and with Search open after a download that failed the first and the last item can still be scrolled to.
 // Run on the live page against the stand-in Barkpark (behaviour.mjs, after the picture viewer).
 import { createHash } from 'node:crypto';
 
-export async function libraryItems({ check, precondition, ev, open, base, until, stub, click, page, session }) {
+/** The pictures and files put in the stand-in, the stored rows and the window's size are taken back whatever stops the rule. */
+export async function libraryItems(given) {
+  const { stub, page, session } = given;
+  const ids = ['notes.txt', 'first.png', 'second.png'].map((s) => createHash('sha256').update(`library ${s}`).digest('hex'));
+  try {
+    await items(given, ids);
+  } finally {
+    stub.rows = [];
+    for (const p of ids) stub.pictures.delete(`${session}/${p}`);
+    await page.send('Emulation.clearDeviceMetricsOverride').catch(() => {});
+  }
+}
+
+async function items({ check, precondition, ev, open, base, until, stub, click, page, session }, [fileId, firstId, secondId]) {
   // Typed into what has the focus (the caller's own type may focus the composer first).
   const type = async (text) => { await page.send('Input.insertText', { text }); await new Promise((r) => setTimeout(r, 30)); };
   const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==', 'base64');
   const TXT = Buffer.from('library note\n');
-  const id = (s) => createHash('sha256').update(`library ${s}`).digest('hex');
-  const [fileId, firstId, secondId] = ['notes.txt', 'first.png', 'second.png'].map(id);
   stub.pictures.set(`${session}/${fileId}`, { data: TXT.toString('base64'), media_type: 'text/plain' });
   for (const p of [firstId, secondId]) stub.pictures.set(`${session}/${p}`, { data: PNG.toString('base64'), media_type: 'image/png' });
   const ref = (aid, media_type, bytes, name) => ({ id: aid, media_type, byte_size: bytes.length, url: `/v1/chat/sessions/${session}/attachments/${aid}`, name });
@@ -30,6 +43,44 @@ export async function libraryItems({ check, precondition, ev, open, base, until,
     await until(async () => (await look()).tab === 'Library', 5000, 'the Library tab').catch(() => {});
   };
 
+  // The narrow windows. A step that does not come in time is written in `late`, and that is a red.
+  const late = [], PANEL = { 640: 148, 703: 191, 720: 208, 791: 279 };
+  const comes = (f, what) => until(f, 3000, what).catch(() => { late.push(what); });
+  // The head as it stands, to the part of a pixel: each control's box from the head's own corner, and whether a press in its middle and 3
+  // inside each side meets it. The gear is there for a bot with a page of its own: with none, one stands in for it while this reads, and
+  // the others are read once more without it.
+  const head = () => ev(() => {
+    const aside = document.querySelector('aside.details'), h = aside.querySelector('.details-head'), own = h.querySelector('.bot-gear');
+    const gear = own ?? h.appendChild(Object.assign(document.createElement('button'), { className: 'close bot-gear' }));
+    if (!own) gear.setAttribute('aria-label', 'Bot settings');
+    const from = h.getBoundingClientRect();
+    const read = () => [...h.querySelectorAll('button, input')].filter((b) => getComputedStyle(b).display !== 'none').map((b) => {
+      const r = b.getBoundingClientRect(), x = r.left + r.width / 2, y = r.top + r.height / 2, meets = (px, py) => { const at = document.elementFromPoint(px, py); return !!at && b.contains(at); };
+      return { name: b.getAttribute('aria-label'), left: r.left - from.left, right: r.right - from.left, top: r.top - from.top, bottom: r.bottom - from.top, room: b.localName === 'input' ? b.clientWidth - parseFloat(getComputedStyle(b).paddingLeft) - parseFloat(getComputedStyle(b).paddingRight) : null,
+        met: meets(x, y) && meets(r.left + 3, y) && meets(r.right - 3, y) && meets(x, r.top + 3) && meets(x, r.bottom - 3) };
+    });
+    const parts = read(), was = gear.style.display;
+    gear.style.display = 'none';
+    const bare = read();
+    gear.style.display = was;
+    if (!own) gear.remove();
+    return { window: innerWidth, panel: aside.getBoundingClientRect().width, width: from.width, height: from.height, tab: aside.querySelector('[role=tab][aria-selected=true]').textContent.trim(),
+      tabs: aside.querySelector('[role=tablist]').getBoundingClientRect().top, parts, still: JSON.stringify(bare) === JSON.stringify(parts.filter((p) => p.name !== 'Bot settings')) };
+  });
+  const press = (sel) => ev((s) => document.querySelector(`aside.details ${s}`)?.click(), sel);
+  const PILL = 'button[aria-label="View conversation details"]';
+  /** The window `width` wide with the panel open and as wide as it is to be, its sliding done. `first`: the page was wide till now, and a
+   *  window made narrow takes the panel away; it is opened again. From one narrow width to another it stays open. */
+  const narrow = async (width, height, first = false) => {
+    await page.send('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 0, mobile: false });
+    await comes(async () => (await ev(() => [innerWidth, innerHeight].join())) === `${width},${height}`, `the window at ${width}`);
+    if (first) {
+      await comes(() => ev((s) => document.querySelector(s)?.getAttribute('aria-expanded') === 'false', PILL), `the panel away at ${width}`);
+      await ev((s) => document.querySelector(s)?.click(), PILL);
+    }
+    await comes(async () => { const h = await head(); return Math.abs(h.panel - PANEL[width]) < 0.01 && Math.abs(h.width - h.panel) < 0.01; }, `the panel at ${width}`);
+  };
+
   // Control: no stored rows, the Library says its empty line.
   stub.rows = [];
   await open(`${base}/`);
@@ -38,6 +89,10 @@ export async function libraryItems({ check, precondition, ev, open, base, until,
   await until(async () => (await look()).empty !== null, 3000, 'the empty line').catch(() => {});
   const bare = await look();
   check('control: an empty conversation\'s Library lists nothing and shows its empty line', bare.tab === 'Library' && bare.names.length === 0 && bare.empty === 'Pages, files, and apps this Bot makes show up here', bare);
+  // The same empty Library at 640: where the tabs stand before a first file has come.
+  await narrow(640, 700, true);
+  const empty640 = await head();
+  await page.send('Emulation.clearDeviceMetricsOverride');
 
   // A file, then a picture, then another: newest first is second.png, first.png, notes.txt.
   stub.rows = [
@@ -95,7 +150,69 @@ export async function libraryItems({ check, precondition, ev, open, base, until,
   const viewed = await look();
   check('a press on a picture in the Library opens our viewer at it (its name in the bar)', /first\.png/.test(viewed.viewer ?? ''), viewed);
   await ev(() => document.querySelector('[role=dialog].viewer button[aria-label="Back to chat"]')?.click());
+  await until(async () => (await look()).viewer === null, 3000, 'the viewer to go').catch(() => {});
 
-  stub.rows = [];
-  for (const p of [fileId, firstId, secondId]) stub.pictures.delete(`${session}/${p}`);
+  // At 640 Download all lay under Close to the pixel, and the field was 6 wide there and 66 at 720.
+  const heads = [];
+  for (const width of [640, 703, 720, 791]) {
+    await narrow(width, 700, heads.length === 0);
+    await press('[role=tab]:not([id$="-library"])');
+    await comes(async () => (await head()).tab === 'Activity', `Activity at ${width}`);
+    const activity = await head();
+    await toLibrary();
+    await comes(async () => { const h = await head(); return h.tab === 'Library' && h.parts.some((p) => p.name === 'Download all'); }, `the Library at ${width}`);
+    const rest = await head();
+    await press('.library-kind:nth-child(3)');
+    await comes(async () => (await look()).names.join() === 'notes.txt', `Files at ${width}`);
+    const files = await head();
+    await press('.library-kind');
+    await comes(async () => (await look()).names.length === 3, `All at ${width}`);
+    await press('.lib-search-hit');
+    await comes(async () => (await look()).field && (await head()).height === 104, `the search row at ${width}`);
+    const searching = await head();
+    await press('.lib-search-close');
+    await comes(async () => !(await look()).field && (await head()).height === 60, `the search row gone at ${width}`);
+    heads.push({ width, activity, rest, files, searching, closed: await head() });
+  }
+  // Each pair of boxes, unrounded: how far one lies in over the other, across and down.
+  const over = (h) => h.parts.flatMap((p, i) => h.parts.slice(i + 1).filter((q) => Math.min(p.right, q.right) - Math.max(p.left, q.left) > 0.01 && Math.min(p.bottom, q.bottom) - Math.max(p.top, q.top) > 0.01).map((q) => `${p.name} and ${q.name}`));
+  const names = (h) => h.parts.map((p) => p.name).sort().join(), near = (x, y) => Math.abs(x - y) < 0.01;
+  const whole = (h) => !over(h).length && h.still && h.parts.every((p) => p.met && p.right - p.left >= 23.99 && p.bottom - p.top >= 23.99 && p.left >= 0 && p.top >= 0 && p.right <= h.width && p.bottom <= h.height);
+  const closes = (h) => { const p = h.parts.find((x) => x.name === 'Close'); return near(p.right, h.width - 12) && near(p.left, h.width - 48) && near(p.top, 12) && near(p.bottom, 48); };
+  precondition('at 640, 703, 720 and 791 the panel is open, 148, 191, 208 and 279 wide, on the Library with the gear, Search, Download all and Close, and Search gives the field',
+    heads.map((h) => `${h.rest.window},${Math.round(h.rest.panel)}`).join(' ') === '640,148 703,191 720,208 791,279'
+      && heads.every((h) => names(h.rest) === 'Bot settings,Close,Download all,Search' && names(h.searching) === 'Bot settings,Close,Close search,Search'), heads);
+  check('in a panel that narrow every control of the Library\'s head is 24 or more, whole, under no other and what a press on it meets, with and without the gear, and Close keeps its place',
+    heads.every((h) => [h.rest, h.files, h.searching, h.closed].every((x) => whole(x) && closes(x))), heads.map((h) => ({ width: h.width, over: [h.rest, h.files, h.searching].map(over), rest: h.rest, searching: h.searching })));
+  check('and the search field has 80 or more to write in', heads.every((h) => (h.searching.parts.find((p) => p.room !== null)?.room ?? 0) >= 80), heads.map((h) => h.searching.parts.find((p) => p.room !== null)));
+  check('no tab moves by itself: the head is 60 high and the tabs stand at one place on Activity, on the Library, with one kind picked, after a search, and before a first file has come',
+    empty640.tab === 'Library' && empty640.height === 60 && near(empty640.tabs, heads[0].rest.tabs) && heads.every((h) => [h.activity, h.rest, h.files, h.closed].every((x) => x.height === 60 && near(x.tabs, h.rest.tabs))),
+    { empty: empty640.tabs, heads: heads.map((h) => [h.activity, h.rest, h.files, h.closed].map((x) => [x.height, x.tabs])) });
+
+  // Both pictures fail to come: a line of what was not downloaded stands over the list, a dozen lines of it at 148. Then Search, with
+  // nothing written, in a window just over the height from which the list scrolls by itself. The first and the last item must come
+  // into view by the two boxes a person can scroll, the list and the panel.
+  await narrow(640, 570);
+  await ev((ids) => {
+    const real = window.fetch;
+    window.fetch = (input, init) => (ids.some((p) => String(input?.url ?? input).includes(p)) ? Promise.resolve(new Response(null, { status: 503 })) : real(input, init));
+    HTMLAnchorElement.prototype.click = () => {}; // the ZIP itself is not to be saved
+  }, [firstId, secondId]);
+  await press('.lib-download');
+  await comes(() => ev(() => !!document.querySelector('aside.details .library-note') && !document.querySelector('aside.details .library-getting')), 'the line of what was not downloaded');
+  await press('.lib-search-hit');
+  await comes(async () => (await look()).field && (await head()).height === 104, 'the search row under it');
+  const reach = await ev(() => {
+    const body = document.querySelector('aside.details .details-body'), list = body.querySelector('.library-items'), rows = [...body.querySelectorAll('.library-item')], tabs = body.querySelector('.tabs-row');
+    const seen = [rows[0], rows.at(-1)].map((row) => {
+      for (const box of [list, body]) { const r = row.getBoundingClientRect(), b = box.getBoundingClientRect(); box.scrollTop += r.top - b.top - (box.clientHeight - r.height) / 2; }
+      const r = row.getBoundingClientRect(), at = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+      return { name: row.textContent, top: r.top, bottom: r.bottom, met: !!at && row.contains(at), clear: r.top >= tabs.getBoundingClientRect().bottom - 0.01 && r.bottom <= innerHeight + 0.01 };
+    });
+    return { window: [innerWidth, innerHeight], items: rows.length, note: body.querySelector('.library-note')?.getBoundingClientRect().height ?? 0, list: list.clientHeight, seen };
+  });
+  // The rest of the panel takes 418 (two rows of filters), so a line of 152 or more is what left the list none.
+  precondition('three items, Search open and a line of 152 or more over them, in a window of 640 x 570', reach.window.join() === '640,570' && reach.items === 3 && reach.note >= 152, reach);
+  check('with Search open under a long line of what was not downloaded, the first and the last item can be scrolled to and pressed', reach.seen.every((s) => s.met && s.clear), reach);
+  check('each narrow window, tab, search row and line came in time', late.length === 0, late);
 }

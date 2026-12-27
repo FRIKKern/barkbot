@@ -11,6 +11,9 @@
 // takes the line away and gives the focus to the pressed shape (chat/look-again.ts). Before, the face
 // went back to Blue and the line said "The new look was not saved, so the old one is back", with no
 // next step.
+// The five pale colours are then picked in light, each a save: they have the edge they have in Create new Bot (new-bot-layout.mjs), and Red comes back.
+import { PALE, allRead, edgesOff, faint, looksSeen } from './new-bot-layout.mjs';
+
 const BLUE = 'rgb(24, 132, 252)';
 
 export async function avatarSave({ check, precondition, ev, open, base, until, wait, click, writes, id, name, stub }) {
@@ -69,5 +72,13 @@ export async function avatarSave({ check, precondition, ev, open, base, until, w
   await wait(400);
   const again = { line: await line(), kept: stub.prefs.get(key)?.colour ?? null, focus: await ev(() => document.activeElement?.matches('.avatar-editor .shape-btn[aria-pressed=true]') ?? false) };
   check('Try again saves Red, takes the line away and gives the focus to the pressed shape', again.line === null && again.kept === 'Red' && again.focus, again);
+
+  const till = looksWrites().length;
+  const light = await looksSeen(ev, '.avatar-editor', 'light', PALE);
+  // Red is the last of the six: once it is written no save of these picks is still on its way.
+  const last = () => looksWrites().slice(till).at(-1)?.body.item === 'Red' && stub.prefs.get(key)?.colour === 'Red';
+  await until(last, 5000, 'Red saved again').catch(() => {});
+  precondition('the five pale colours were picked in the avatar editor in light, on 240, and Red is back and saved', allRead(light, PALE) && light.ground === 240 && last(), { light, kept: stub.prefs.get(key)?.colour ?? null });
+  check('the avatar editor in light: every dot, picked or not, all 13 shapes in each pale colour and the picked dot\'s ring read 3:1 or more, and only the five pale colours have an edge', !faint(light).length && !edgesOff(light, PALE).length, { faint: faint(light), edges: edgesOff(light, PALE) });
   await toggle();
 }
