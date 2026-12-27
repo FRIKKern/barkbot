@@ -9,6 +9,15 @@
 export async function streamReopen({ check, stub, ev, open, base, until, wait, page, key }) {
   const said = (t) => ev((x) => [...document.querySelectorAll('.bubble')].some((b) => b.textContent.includes(x)), t);
   const line = () => ev(() => document.querySelector('.chat-error')?.textContent ?? null);
+  const opening = () => ev(() => {
+    const log = document.querySelector('[data-transcript]');
+    const notes = [...log.querySelectorAll('.chat-note')].filter((p) => p.textContent === 'Opening the conversation…');
+    const note = notes[0], rect = note?.getBoundingClientRect();
+    const visible = !!rect && rect.height > 0 && rect.width > 0 && rect.top >= 0 && rect.bottom <= innerHeight && rect.left >= 0 && rect.right <= innerWidth &&
+      note.checkVisibility({ opacityProperty: true, visibilityProperty: true }) && note.matches('[role=status]');
+    const rows = [...log.querySelectorAll('.bubble')];
+    return { notes: notes.length, visible, rows: rows.length, replies: rows.filter((b) => b.textContent.includes('Late but here.')).length };
+  });
   stub.rows = [{ seq: 1, role: 'user', source_markdown: 'are you there', metadata: {} }];
   stub.refuseStreams = 1; const r0 = stub.streamRefusals;
   await open(`${base}/`);
@@ -26,11 +35,15 @@ export async function streamReopen({ check, stub, ev, open, base, until, wait, p
   // own bound (OPEN_MS, 10 s) would end about 4 s after the stream gives up.
   await until(() => stub.streamRefusals - r1 >= 5, 25000, 'the fifth refused connect').catch(() => {}); await wait(10000);
   const parkedAt = stub.streamRefusals - r1;
+  const reconnecting = { shown: /Reconnecting/.test(await line()), ...await opening() };
   await ev(() => document.querySelector('.prompt').focus()); await page.send('Input.insertText', { text: 'are you listening' }); await key('Enter');
   await until(async () => /stopped listening/.test((await line()) ?? ''), 45000, 'the stopped-listening line').catch(() => {}); await wait(1500);
   const told = { parkedAt, refused: stub.streamRefusals - r1, refusedLine: await ev(() => document.querySelector('.composer-refused')?.textContent ?? null) };
   await wait(1000);
   const gone = { refused: stub.streamRefusals - r1, line: await line() };
+  const stopped = await opening();
+  check('the reconnecting and stopped lines each stand without an opening note',
+    reconnecting.shown && !reconnecting.notes && /stopped listening/.test(gone.line) && !stopped.notes, { reconnecting, stopped });
   // The browser comes back online (a laptop that slept through the tries): the stream opens once more.
   stub.refuseStreams = 0;
   stub.rows = [...stub.rows, { seq: 3, role: 'assistant', source_markdown: 'Back again.', metadata: {} }];
@@ -52,12 +65,43 @@ export async function streamReopen({ check, stub, ev, open, base, until, wait, p
   const h0 = stub.headersHeld; stub.holdHeaders = 1;
   const late = await ev(async (u) => { const t = Date.now(); const r = await fetch(u); return { status: r.status, type: r.headers.get('content-type'), text: await r.text(), ms: Date.now() - t }; }, `/api/chat/${sid}/events`);
   check('a conversation stream whose headers Barkpark holds 10 s answers 504 text/plain in one line after about 8 s (control: the stand-in held exactly this connect)', stub.headersHeld - h0 === 1 && late.status === 504 && /^text\/plain/.test(late.type ?? '') && late.text.length > 0 && !late.text.includes('\n') && late.ms >= 7500 && late.ms < 9900, late);
+  // Leave during the delay for a bot with no conversation. Back on Main the stream opens promptly with no rows.
+  const prefs = stub.prefs, other = crypto.randomUUID(), before = stub.headersHeld;
+  try {
+    const { ids } = prefs.get('barkbot.bots');
+    stub.prefs = new Map(prefs);
+    stub.prefs.set('barkbot.bots', { ids: [...ids, other] });
+    stub.prefs.set(`barkbot.bot.${other}`, { name: 'June', host_id: stub.hosts[0].id, session_id: null, created_at: '2026-11-15T09:00:00Z' });
+    stub.rows = []; stub.holdHeaders = 1;
+    await open(`${base}/`);
+    await until(() => stub.headersHeld > before, 10000, 'the held stream before switching bots');
+    const leaving = await opening();
+    await ev(() => document.querySelector('.rail-list .rail-tile[aria-label^="June"]').click());
+    await until(() => ev((id) => document.querySelector('[data-transcript]')?.dataset.botId === id, other), 10000, 'June without a conversation');
+    await wait(2200);
+    const fresh = await opening(), opens = stub.opened.length;
+    await ev(() => document.querySelector('.rail-main .rail-tile').click());
+    await until(() => stub.opened.slice(opens).includes(sid), 10000, 'the empty conversation to open');
+    await wait(2200);
+    const empty = await opening();
+    check('a switch during the delay leaves no note on a new bot or on a promptly opened empty conversation',
+      !leaving.notes && !fresh.notes && !fresh.rows && !empty.notes && !empty.rows, { leaving, fresh, empty });
+  } finally {
+    stub.prefs = prefs; stub.holdHeaders = 0;
+  }
   stub.rows = [{ seq: 1, role: 'user', source_markdown: 'are you there', metadata: {} }]; stub.holdHeaders = 1; const h1 = stub.headersHeld;
   await open(`${base}/`);
-  await until(() => stub.headersHeld > h1, 10000, 'the held connect').catch(() => {});
+  await until(() => stub.headersHeld > h1, 10000, 'the held connect');
   stub.rows = [...stub.rows, { seq: 2, role: 'assistant', source_markdown: 'Late but here.', metadata: {} }];
-  await wait(5000); const held = { reply: await said('Late but here.') };
+  // open() already waits half a second after hydration. Keep the original five-second hold check.
+  await wait(900); const early = await opening();
+  await wait(1600); const slow = await opening();
+  check('while the first rows wait for headers, no opening note before two seconds and one visible status around three',
+    stub.headersHeld - h1 === 1 && !early.rows && !early.notes && !slow.rows && slow.notes === 1 && slow.visible, { early, slow });
+  await wait(2500); const held = { reply: await said('Late but here.') };
   await until(() => said('Late but here.'), 15000, 'the reply after the 504').catch(() => {}); await wait(300);
+  const landed = await opening();
+  check('the opening note goes when the stored reply lands once', !landed.notes && landed.replies === 1, landed);
   const opened = { ...held, held: stub.headersHeld - h1, after: await said('Late but here.'), line: await line() };
   check('a stand-in that holds the events headers 10 s gets a 504 and the page opens on the next try: a stored reply lands without a reload and no line shows (control: one connect held, nothing heard while held)', opened.held === 1 && !opened.reply && opened.after && opened.line === null, opened);
 }
