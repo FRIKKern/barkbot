@@ -174,7 +174,7 @@ export function QuestionCard({id, sessionId, bot, questions, locked, onChoose}: 
               {q.options.map((o, i) => {
                 const on = (picked[q.question] ?? []).includes(o.label)
                 return (
-                  <button type="button" className="ask-choice" key={o.label} aria-pressed={direct ? undefined : on} onClick={() => press(q, o.label)}>
+                  <button type="button" className="ask-choice" key={o.label} aria-keyshortcuts={LETTERS[i]} aria-pressed={direct ? undefined : on} onClick={() => press(q, o.label)}>
                     <Choice letter={LETTERS[i] ?? '·'} label={o.label} note={o.description} picked={!direct && on} />
                   </button>
                 )

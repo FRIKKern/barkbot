@@ -135,6 +135,18 @@ for (const kind of ['leave', 'choice']) test(`${kind}: answered while Listen aga
   p.up(); assert.equal(p.pass(1000).error, null);
 });
 
+test('each question gives its choices shortcuts starting at A and stopping at Z', async (t) => {
+  const p = await pages(t, {readPicks: () => ({}), keepPicks: () => {}});
+  const card = await p.mount('components/Cards.tsx');
+  const questions = [
+    {question: 'Which tree?', multi: false, options: ['oak', 'elm', 'ash'].map((label) => ({label}))},
+    {question: 'Which number?', multi: false, options: Array.from({length: 27}, (_, i) => ({label: String(i + 1)}))},
+  ];
+  const v = card.draw({id: 'ask-1', sessionId: 's', bot: 'Ada', questions, locked: false});
+  const keys = v.all.filter((x) => x.props?.className === 'ask-choice').map((x) => x.props['aria-keyshortcuts']);
+  assert.deepEqual(keys, ['A', 'B', 'C', ...'ABCDEFGHIJKLMNOPQRSTUVWXYZ', undefined]);
+});
+
 test('picks sent with Send that did not go are kept for a reload again; while they are on their way they are not', async (t) => {
   const p = await pages(t, {keepPicks, readPicks, toBox: () => {}}), kept = new Map();
   globalThis.window.sessionStorage = {getItem: (k) => kept.get(k) ?? null, setItem: (k, v) => void kept.set(k, v), removeItem: (k) => void kept.delete(k)};

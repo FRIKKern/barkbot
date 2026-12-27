@@ -17,6 +17,8 @@ export async function askLetters({ check, precondition, ev, page, wait, until, s
   await wait(300);
   const c = await choices(), ch0 = stub.choices.length;
   precondition('the tree question shows its three lettered choices', c.map((x) => x.letter + x.label).join() === 'Aoak,Belm,Cash', { c });
+  const elm = await ev(() => [...document.querySelectorAll('.ask .ask-choice')].find((b) => b.querySelector('.ask-label')?.textContent.trim() === 'elm')?.getAttribute('aria-keyshortcuts'));
+  check('the elm button exposes B as its keyboard shortcut', elm === 'B', { elm });
 
   // Control: b typed in Prompt, the card still up, sends no answer.
   await ev(() => document.querySelector('.prompt')?.focus());
