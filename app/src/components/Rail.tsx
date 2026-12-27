@@ -123,6 +123,7 @@ export function Rail({scene, onPick, onRename, working = [], waiting = [], unrea
   }
   return (
     <aside className="rail" aria-label="Bots" onKeyDown={walk}>
+      <OpenBotForm />
       <div className="rail-main">
         {/* Grok 1.11.1 draws no mark of its own on the main bot; the tile's name still says Main Bot. */}
         {main && (
@@ -191,6 +192,11 @@ export function Rail({scene, onPick, onRename, working = [], waiting = [], unrea
   )
 }
 
+// Before React hears a press the browser opens /?bot=<id> itself. Only the pressed tile contributes a value.
+function OpenBotForm() {
+  return <form id="open-bot" action="/" method="get" hidden />
+}
+
 // A bot's tile; the pointer on it brings up the bot's chat preview (oracle-hover-bot-tile-2), and so
 // does the keyboard's focus (Tab into the rail, Up and Down along it); Escape hides it (useHover).
 // `when`: when its line was written (ISO); `working`: its turn runs, so the card reads Working...
@@ -256,12 +262,17 @@ const Tile = memo(function Tile({id, shown, label, current, line, when, working,
     <>
       <button
         ref={ref}
+        type={current ? 'button' : 'submit'}
+        form="open-bot"
+        name="bot"
+        value={id}
         className={off ? 'rail-tile rail-off' : 'rail-tile'}
         aria-label={draft ? `${label}, Draft` : label}
         aria-description={said}
         aria-current={current ? 'page' : undefined}
         tabIndex={stop ? 0 : -1}
         onClick={(e) => {
+          e.preventDefault()
           if (e.metaKey || e.ctrlKey) away()
           else onPick?.(id)
         }}
