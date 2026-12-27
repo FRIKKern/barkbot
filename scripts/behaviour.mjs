@@ -3772,7 +3772,7 @@ else {
   }
 
   console.log("Behaviour · Home's own rename save, reached past the panel (the live page, task-42a9dd8ec9408de2)");
-  if (want('rename-reach')) await retry(() => renameReach({ check, ev, open, live, until, wait, stub, base, nameIn, freshStore, host, rec, HOST_ID, click, key, page }));
+  if (want('rename-reach')) await retry(() => renameReach({ check, ev, open, live, until, wait, stub, base, nameIn, freshStore, host, rec, HOST_ID, click, key, page, leave }));
 
   console.log("Behaviour · a rename reaches Settings' Bots in the rail and Create new Bot at once");
   if (want('rename-everywhere')) await retry(() => renameEverywhere({ check, precondition, ev, open, live, until, wait, stub, base, nameIn, freshStore, host, rec, HOST_ID, click, key, page }));
