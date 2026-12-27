@@ -4,6 +4,8 @@
 // every unread tile is in sight. Only the list moves, as for the open bot's tile (Rail.tsx Tile).
 // A bot stopped on a question (its tile's .rail-waiting mark) counts too, and outranks a dot: that
 // side's pill then says Waiting above or Waiting below, since that bot can do nothing until answered.
+// A pill pressed with a key that goes with its press hands the focus to the bot it brought into view: before, it took the focus
+// with it, onto the page's body. One that stays, as there are more such tiles further on, keeps it for the next press.
 import {useEffect, useState, type RefObject} from 'react'
 
 // Each side: no pill, an Unread pill, or a Waiting pill (some tile out of sight there is waiting).
@@ -18,7 +20,7 @@ const past = (list: HTMLElement) => {
     .filter((t) => t.querySelector('.unread, .rail-waiting'))
     .map((t) => {
       const r = t.getBoundingClientRect()
-      return {r, waiting: !!t.querySelector('.rail-waiting'), by: r.top < box.top - 0.5 ? r.top - box.top : r.bottom > box.bottom + 0.5 ? r.bottom - box.bottom : 0}
+      return {t, r, waiting: !!t.querySelector('.rail-waiting'), by: r.top < box.top - 0.5 ? r.top - box.top : r.bottom > box.bottom + 0.5 ? r.bottom - box.bottom : 0}
     })
 }
 const side = (out: ReturnType<typeof past>): Side => (out.some((x) => x.waiting) ? 'Waiting' : out.length ? 'Unread' : '')
@@ -49,28 +51,30 @@ export function RailEdges({list, unread, waiting, bots}: {list: RefObject<HTMLDi
     }
   }, [list, key, bots])
 
-  const go = (down: boolean) => {
+  const go = (down: boolean, pill: HTMLElement) => {
     const l = list.current
     if (!l) return
     const box = l.getBoundingClientRect()
-    const all = past(l).filter((x) => (down ? x.by > 0 : x.by < 0))
+    const that = () => past(l).filter((x) => (down ? x.by > 0 : x.by < 0))
+    const all = that()
     // A Waiting pill goes to the nearest waiting tile, an Unread one to the nearest unread tile.
     const out = all.some((x) => x.waiting) ? all.filter((x) => x.waiting) : all
     const near = out.sort((a, b) => Math.abs(a.by) - Math.abs(b.by))[0]
     if (!near) return
     if (down) l.scrollTop += Math.min(near.r.bottom - box.bottom, near.r.top - box.top)
     else l.scrollTop -= box.top - near.r.top
+    if (document.activeElement === pill && pill.matches(':focus-visible') && !that().length) near.t.focus({preventScroll: true})
   }
 
   return (
     <>
       {edges.above && (
-        <button className={edges.above === 'Waiting' ? 'rail-edge rail-edge-waiting' : 'rail-edge'} style={{top: edges.top + 6}} onClick={() => go(false)}>
+        <button className={edges.above === 'Waiting' ? 'rail-edge rail-edge-waiting' : 'rail-edge'} style={{top: edges.top + 6}} onClick={(e) => go(false, e.currentTarget)}>
           {edges.above} above
         </button>
       )}
       {edges.below && (
-        <button className={edges.below === 'Waiting' ? 'rail-edge rail-edge-waiting' : 'rail-edge'} style={{bottom: edges.bottom + 6}} onClick={() => go(true)}>
+        <button className={edges.below === 'Waiting' ? 'rail-edge rail-edge-waiting' : 'rail-edge'} style={{bottom: edges.bottom + 6}} onClick={(e) => go(true, e.currentTarget)}>
           {edges.below} below
         </button>
       )}

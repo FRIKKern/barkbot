@@ -99,6 +99,8 @@ export function Rail({scene, onPick, onRename, working = [], waiting = [], unrea
     if (tile && document.activeElement !== tile) tile.focus()
   })
   const walk = (e: ReactKeyboardEvent<HTMLElement>) => {
+    // Enter held down opens a bot once, and none when it was pressed on Unread below, which hands the focus to a tile (railEdges.tsx).
+    if (e.key === 'Enter' && e.repeat && (e.target as HTMLElement).matches('.rail-tile:not(.rail-me)')) return e.preventDefault()
     if (e.altKey && !e.ctrlKey && !e.metaKey && !e.shiftKey && !e.nativeEvent.isComposing && (e.key === 'ArrowUp' || e.key === 'ArrowDown')) {
       const id = (e.target as HTMLElement).closest<HTMLElement>('.rail-list [data-bot]')?.dataset.bot
       if (!id) return
