@@ -78,6 +78,7 @@ export const OTHER_RULES = Object.freeze({
   'bot-switcher': 'finding a bot by name',
   'switcher-words': 'finding a bot by name',
   'find-close': 'where the focus goes when Find closes',
+  'ask-answer-focus': "where the focus goes when the bot's question or ask is answered",
   interactions: 'how controls look when used',
   'buttons-answer': 'how the buttons look when used',
   // Pictures and files on their way into the box.
