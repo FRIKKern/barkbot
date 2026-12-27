@@ -38,7 +38,7 @@ async function box(t, {start, answer = async () => null, given = {}, ...more} = 
   const prompt = () => v.all.find((y) => y.props?.className === 'prompt').props;
   look(props); prompt().ref.current = editor;
   const me = {
-    sent, left, held, editor, reads, soon: p.soon,
+    sent, left, held, editor, reads, soon: p.soon, asks: p.asks,
     look: () => look(),
     draw: async (x) => { for (let i = 0; i < 3; i++) { look(x); x = undefined; await p.soon(); } },
     type: async (words) => { editor.innerText = words; prompt().onInput({currentTarget: editor, nativeEvent: {}}); await me.draw(); },
@@ -925,4 +925,25 @@ test('left again before it has been read: it is still not gone; sent or refused 
   await me.enter(); await me.draw(); assert.deepEqual(me.sent.map((m) => m.names), [['a.txt']]);
   await me.pick(file('b.txt')); await me.lands('no'); await me.draw(); await me.leave(); me.reads.length = 0;
   await me.opens({looked: true}); assert.deepEqual([beingRead(me), me.names, me.reads.length], [[], [], 0]);
+});
+
+// The page is loaded again or closed: what is being read is in no draft, and goes with it. So it asks first, and at no other time.
+test('leaving the page asks first while a file or a picture is being read, and no more once it is read, refused or taken out', async (t) => {
+  const me = await box(t);
+  assert.equal(me.asks(), false, 'nothing there');
+  await me.type('see this'); assert.equal(me.asks(), false, 'words are kept as they are written');
+  for (const [name, type] of Object.values(KINDS)) {
+    await me.pick(file(name, type)); assert.equal(me.asks(), true, `${name} is being read`);
+    await me.lands(); assert.equal(me.asks(), false, `${name} is read`); await me.draw(); assert.equal(me.asks(), false, `${name} is drawn`);
+  }
+  await me.pick(file('b.txt'), file('c.txt')); await me.lands('no'); await me.draw(); assert.equal(me.asks(), true, 'one is refused, and the other is still read');
+  me.waits.onRemoveArriving(beingRead(me).indexOf('c.txt')); assert.equal(me.asks(), false, 'and that is taken out');
+  await me.leave(); assert.equal(me.asks(), false, 'the box has gone, with nothing being read');
+});
+test('a file waits for its own bot\'s box while another bot is open: leaving the page asks first there too, till it is read', async (t) => {
+  const me = await box(t);
+  await me.pick(file('a.txt')); await me.leave(); me.reads.length = 0;
+  await me.opens({historyKey: 'bo', looked: true}); assert.deepEqual([me.reads.length, me.asks()], [0, true], 'nothing is read at Bo, and it asks');
+  await me.leave(); await me.opens({looked: true}); assert.equal(me.asks(), true, 'it is being read again');
+  await me.lands(); await me.draw(); assert.deepEqual([me.names, me.asks()], [['a.txt'], false]);
 });

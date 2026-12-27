@@ -687,6 +687,18 @@ export function Composer({placeholder, onSend, disabled, waits, wordsOnly, unkep
     unread.delete(historyKey)
     for (const {files, pasted} of its) void add(files, pasted)
   }, [looked, disabled])
+  // Closing or reloading while a picture or file is being read asks first, as while a message is on its way (useConversation.ts): it is in
+  // no draft yet, and is gone with the page. So is one that waits for another bot's box (`unread`). Read, refused or taken out, nothing asks.
+  useEffect(() => {
+    if (wordsOnly) return
+    const stay = (e: BeforeUnloadEvent) => {
+      if (!stillRead.current.length && !unread.size) return
+      e.preventDefault()
+      e.returnValue = ''
+    }
+    window.addEventListener('beforeunload', stay)
+    return () => window.removeEventListener('beforeunload', stay)
+  }, [wordsOnly])
   const dropped = useRef<(files: File[]) => void>(() => {})
   dropped.current = (files) => void add(files)
   useEffect(() => {
