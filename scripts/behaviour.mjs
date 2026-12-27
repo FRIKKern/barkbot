@@ -372,6 +372,7 @@ import { markupKept } from './lib/markup-kept.mjs';
 import { markupDoneFocus } from './lib/markup-done-focus.mjs';
 import { markupNoZoom } from './lib/markup-no-zoom.mjs';
 import { markupFull } from './lib/markup-full.mjs';
+import { markupOtherBot } from './lib/markup-other-bot.mjs';
 import { viewerAnnounce } from './lib/viewer-announce.mjs';
 import { waitingFileOpen } from './lib/waiting-file-open.mjs';
 import { dropAnywhere } from './lib/drop-anywhere.mjs';
@@ -2906,6 +2907,7 @@ else {
   if (want('markup-done-focus')) await retry(() => markupDoneFocus({ check, precondition, ev, open, base, until, stub, click, session: SESSION, page }));
   if (want('markup-no-zoom')) await retry(() => markupNoZoom({ check, precondition, ev, open, base, until, key, stub, click, session: SESSION, page }));
   if (want('markup-full')) await retry(() => markupFull({ check, precondition, ev, open, base, until, stub, click, page }));
+  if (want('markup-other-bot')) await retry(() => markupOtherBot({ check, precondition, ev, open, base, until, stub, click, page, rec, session, tileOf, host: HOST_ID, ada: ADA, bo: BEA, sa: SA, sb: SB }));
   if (want('viewer-broken')) await retry(() => viewerBroken({ check, precondition, ev, open, base, until, wait, key, stub, click, session: SESSION, page }));
   if (want('viewer-copy')) await retry(() => viewerCopy({ check, precondition, ev, open, base, until, key, stub, click, session: SESSION, page }));
   if (want('viewer-phone-name')) await retry(() => viewerPhoneName({ check, precondition, ev, open, base, until, key, stub, click, session: SESSION, page }));

@@ -40,7 +40,7 @@ export const ATTACH_EVENT = 'barkbot:attach'
 /** Hands files to the conversation's composer (the viewer's Mark up, Done): they wait as a pick would.
  *  Cancelled means full. Only the box that queued the files sets taken. */
 export const ATTACH_FILES_EVENT = 'barkbot:attach-files'
-export type AttachFilesEvent = CustomEvent<File[]> & {taken?: boolean}
+export type AttachFilesEvent = CustomEvent<File[]> & {botId?: string; taken?: boolean}
 
 const FOUR_AT_MOST = 'A message takes four pictures and files at most'
 // The picture viewer's box, given a picture or file by a drop or paste: it sends words alone.
@@ -659,6 +659,7 @@ export function Composer({placeholder, onSend, disabled, waits, wordsOnly, unkep
     const open = () => chooser.current?.click()
     const given = (e: Event) => {
       const copy = e as AttachFilesEvent, files = copy.detail
+      if (copy.botId && historyKey && copy.botId !== historyKey) return
       if (copy.taken || e.defaultPrevented || !Array.isArray(files) || !files.length || !files.every((f) => f instanceof File)) return
       // Mark up's copy into a box already holding four would be refused and lost: the sender keeps it.
       if (e.cancelable && held.current + stillRead.current.length + files.length > MAX_ATTACHMENTS) return e.preventDefault()
@@ -670,7 +671,7 @@ export function Composer({placeholder, onSend, disabled, waits, wordsOnly, unkep
       window.removeEventListener(ATTACH_EVENT, open)
       window.removeEventListener(ATTACH_FILES_EVENT, given)
     }
-  }, [disabled, wordsOnly])
+  }, [disabled, wordsOnly, historyKey])
   // A file dropped anywhere on the conversation (main.convo: transcript, header) waits here as one
   // dropped on the box does, with the same refusals. Elsewhere (rail, details panel, picture viewer)
   // it is ignored: the browser would otherwise open it in the tab and leave the page, losing the

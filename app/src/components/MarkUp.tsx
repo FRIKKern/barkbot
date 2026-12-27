@@ -24,7 +24,7 @@ const kept = new Map<string, {strokes: Stroke[]; undone: Stroke[]}>()
 /** The copy's name: the picture's name without its picture extension, then " marked.png". */
 export const markedName = (name: string) => `${name.replace(/\.(png|jpe?g|gif|webp)$/i, '') || 'image'} marked.png`
 
-export function MarkUp({img, src, name, onDone}: {img: HTMLImageElement; src: string; name: string; onDone: (file: File) => 'taken' | 'full' | 'wait'}) {
+export function MarkUp({img, src, name, onDone}: {img: HTMLImageElement; src: string; name: string; onDone: (file: File) => 'taken' | 'full' | 'wait' | 'closed'}) {
   const canvas = useRef<HTMLCanvasElement>(null)
   const tools = useRef<HTMLDivElement>(null)
   const strokes = useRef<Stroke[]>(kept.get(src)?.strokes ?? [])
@@ -154,6 +154,7 @@ export function MarkUp({img, src, name, onDone}: {img: HTMLImageElement; src: st
     // Drawn, and said through said.ts: the browser can answer at once, and the same line set again in one drawing changes nothing
     // that a screen reader hears.
     const no = (why: string) => {
+      if (!canvas.current) return
       setSaid(why)
       void say(why)
     }
@@ -161,6 +162,7 @@ export function MarkUp({img, src, name, onDone}: {img: HTMLImageElement; src: st
       setBusy(false)
       if (!blob) return no(NOT_MADE)
       const answer = onDone(new File([blob], markedName(name), {type: 'image/png'}))
+      if (answer === 'closed') return
       if (answer !== 'taken') return no(answer === 'full' ? FULL : WAIT)
       kept.delete(src)
     }

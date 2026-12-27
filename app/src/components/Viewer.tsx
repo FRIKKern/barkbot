@@ -51,7 +51,7 @@ const nameOf = (v: Viewing, i: number) => v.names[i] || 'image'
  *  its place never, and one in Arabic or Hebrew does not turn the place after it round ("4 / 1" for "1 / 4"). */
 const PLAIN = /^[ -~]{1,16}$/
 
-export function Viewer({viewing, bot, onClose, onSend, onLeft, onHolds}: {viewing: Viewing; bot?: ViewerBot | null; onClose: (toBox?: boolean) => void; onSend?: (text: string, id: string, name: string, at: {id: string; here: () => boolean}) => Promise<string | null>; onLeft?: (left: ComposerStart | null, id: string, name: string) => void; onHolds?: (words: string, line: string | undefined, id: string, name: string, message: string) => void}) {
+export function Viewer({viewing, botId, bot, onClose, onSend, onLeft, onHolds}: {viewing: Viewing; botId?: string; bot?: ViewerBot | null; onClose: (toBox?: boolean) => void; onSend?: (text: string, id: string, name: string, at: {id: string; here: () => boolean}) => Promise<string | null>; onLeft?: (left: ComposerStart | null, id: string, name: string) => void; onHolds?: (words: string, line: string | undefined, id: string, name: string, message: string) => void}) {
   const settings = useContext(ComposerSettings)
   const [at, setAt] = useState(viewing.at)
   const root = useRef<HTMLDivElement>(null)
@@ -491,9 +491,13 @@ export function Viewer({viewing, bot, onClose, onSend, onLeft, onHolds}: {viewin
     setZoomAt(null)
     setMarking(img)
   }
-  const marked = (file: File): 'taken' | 'full' | 'wait' => {
+  const marked = (file: File): 'taken' | 'full' | 'wait' | 'closed' => {
     const copy: AttachFilesEvent = new CustomEvent(ATTACH_FILES_EVENT, {detail: [file], cancelable: true})
-    if (!window.dispatchEvent(copy)) return 'full'
+    copy.botId = botId
+    window.dispatchEvent(copy)
+    // Back to chat during export: the same bot can still take it, without disturbing the new focus.
+    if (!open.current) return copy.taken ? 'taken' : 'closed'
+    if (copy.defaultPrevented) return 'full'
     if (!copy.taken) return 'wait'
     letGo()
     close.current(true)

@@ -545,11 +545,35 @@ for (const how of ['paste', 'drop']) test(`a ${how} while the first send waits e
   release(null); await me.soon(); await me.draw(ON);
   me.is([['first', ['first.txt']]], 'later', [], /may have been sent/);
 });
-function offerCopy() {
+function offerCopy(botId) {
   const copy = new CustomEvent('barkbot:attach-files', {cancelable: true, detail: [file('marked.png', 'image/png')]});
+  if (botId) copy.botId = botId;
   window.dispatchEvent(copy);
   return copy.taken ? 'taken' : copy.defaultPrevented ? 'full' : 'unanswered';
 }
+for (const draft of ['', 'for Bo']) test(`a late copy for Ada leaves Bo's ${draft ? 'draft and file' : 'empty box'} alone`, async (t) => {
+  const me = await box(t);
+  await me.leave(); await me.opens({historyKey: 'bo', looked: true});
+  if (draft) { await me.type(draft); await me.has(file('bo.txt')); }
+  assert.equal(offerCopy('ada'), 'unanswered');
+  await me.draw();
+  assert.deepEqual([me.reads.length, me.waits?.arriving ?? []], [0, []]);
+  me.is([], draft, draft ? ['bo.txt'] : []);
+});
+for (const [historyKey, named] of [['ada', 'ada'], ['ada', undefined], ['', 'ada']]) test(`the copy for ${named ?? 'any bot'} goes once to ${historyKey || 'a scene'}`, async (t) => {
+  const me = await box(t, {historyKey, looked: true});
+  assert.equal(offerCopy(named), 'taken');
+  assert.equal(me.reads.length, 1);
+  await me.lands(); await me.draw(); me.is([], '', ['marked.png']);
+});
+test('only the right bot can say its box is full', async (t) => {
+  const me = await box(t);
+  await me.has(...four());
+  assert.equal(offerCopy('bo'), 'unanswered');
+  assert.equal(offerCopy('ada'), 'full');
+  assert.equal(me.reads.length, 0);
+  me.is([], '', ['1.txt', '2.txt', '3.txt', '4.txt']);
+});
 test('Done checks at delivery and only the box that queued the picture answers', async (t) => {
   const me = await box(t);
   await me.has(...four().slice(0, 3)); await me.draw(OFF);
