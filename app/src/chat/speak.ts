@@ -81,6 +81,18 @@ function codeWords(code: string) {
 // Emphasis, as the transcript reads it (link-address.ts emphasis).
 const MARKS = emphasis(String.raw`[\s\S]*`)
 
+// A bare address, said as "a link to <site>". It keeps a balanced (...) inside it and may end on one, as the transcript links
+// it (Transcript.tsx MARK): wiki/Foo_(bar) is one address. Before, its closing ) could not end it, so
+// "https://en.wikipedia.org/wiki/Foo_(bar)." was said "a link to en.wikipedia.org)." with a stray ")". A ( or ) with no partner
+// ends it, as there. So does a mark an address seldom holds, the same as there: a long dash, an ellipsis, “ ” „ « », the Arabic
+// comma, semicolon, question mark and full stop, and the Chinese and Japanese marks and brackets. Before, the words behind one went
+// with the address: "https://example.com/docs—read it" lost "read", and a Chinese sentence all its rest. One in <...> is taken whole.
+const ADDRESS = /<https?:\/\/[^\s<>]+>|<?\b(?:https?:\/\/|www\.)(?:[^\s<>`()\u2014\u2026\u201c-\u201e\u00ab\u00bb\u060c\u061b\u061f\u06d4\u3001\u3002\u3008-\u3011\uff01\uff08\uff09\uff0c\uff1a\uff1b\uff1f]|\([^\s<>`()]*\))*(?:[^\s<>`().,;:!?\]'"\u2018\u2019\u2014\u2026\u201c-\u201e\u00ab\u00bb\u060c\u061b\u061f\u06d4\u3001\u3002\u3008-\u3011\uff01\uff08\uff09\uff0c\uff1a\uff1b\uff1f]|\([^\s<>`()]*\))>?/gi
+// Bold or italic words that end in a bare address ("**Open http://localhost:3000**"): the transcript reads the emphasis first. Read
+// after the address, its closing marks went with it and the opening ones were left to be read aloud: "**a link to localhost".
+const STARRED = /(?<![\w*])(\*{1,3})(?=[^\s*])((?:[^*`\n]|`[^`\n]*`)*(?:https?:\/\/|www\.)[^\s<>`*]*)\1(?![\w*])/gi
+const UNDERLINED = /(?<!\w)(_)(?=[^\s_])((?:[^_`\n]|`[^`\n]*`)*(?:https?:\/\/|www\.)[^\s<>`_]*)\1(?!\w)/gi
+
 /** The words a reader hears in a markdown reply: marks dropped, a link as its words, a bare address as "a link to
  *  <site>", code blocks as "code block" (with its language when the fence names a known one: "Python code block"),
  *  a table row as its cells ("Name, Size."), task boxes left out, a quote's > marks left out at every level, emoji left out (a speech engine would read each one's long name),
@@ -92,10 +104,9 @@ export function plainWords(markdown: string) {
     .replace(/^[ \t]*\|(.*)$/gm, (_, row: string) => tableRow(row))
     .replace(/^([ \t]*(?:[-*+]|\d+[.)])[ \t]+)\[[ xX]\][ \t]+/gm, '$1')
   const unmarked = linkWords(dropClosingHashes(marked))
-    // An address keeps a balanced (...) inside it and may end on one, as the transcript links it (Transcript.tsx
-    // MARK): wiki/Foo_(bar) is one address. Before, its closing ) could not end it, so "https://en.wikipedia.org/wiki/Foo_(bar)."
-    // was said "a link to en.wikipedia.org)." with a stray ")". A ( or ) with no partner ends it, as there.
-    .replace(/<?\b(?:https?:\/\/|www\.)(?:[^\s<>`()]|\([^\s<>`()]*\))*(?:[^\s<>`().,;:!?\]'"]|\([^\s<>`()]*\))>?/gi, (url) => `a link to ${site(url)}`)
+    .replace(STARRED, '$2')
+    .replace(UNDERLINED, '$2')
+    .replace(ADDRESS, (url) => `a link to ${site(url)}`)
     .replace(/`([^`]*)`/g, (_, code: string) => codeWords(code))
     .replace(/^\s*([-*_]\s*){3,}$/gm, '')
     .replace(/^\s{0,3}(#{1,6}\s+|[-*+]\s+|\d+[.)]\s+)/gm, '')

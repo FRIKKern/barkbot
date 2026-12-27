@@ -28,13 +28,15 @@ export async function speakLinks({ check, precondition, ev, open, base, until, w
   });
   await ev((s) => document.querySelector(s)?.click(), BUTTON);
   await wait(200);
-  const text = 'Opened https://github.com/owner/repo/pull/12 for review.\n\n```python\nprint(1)\n```';
+  const text = 'Opened https://github.com/owner/repo/pull/12 for review. Read https://example.com/docs\u2014twice, then **http://localhost:3000**.\n\n```python\nprint(1)\n```';
   precondition('the live page has voice chat on with a stub speechSynthesis, and the reply carries a bare https address and a ```python fence', (await pressed()) === 'true' && /https:\/\//.test(text) && /```python/.test(text), { pressed: await pressed() });
 
   await reply(text);
   const one = await said();
   check('with voice chat on, a reply with a bare pull-request link and a ```python block speaks "a link to github.com" and "Python code block", and nothing holding https',
     one.length > 0 && one.some((t) => t.includes('a link to github.com')) && one.some((t) => t.includes('Python code block')) && one.every((t) => !t.includes('https') && !t.includes('/pull/')), { one });
+  // Before, "twice" went with the address and the bold one left its opening stars: "Read a link to example.com, then **a link to localhost."
+  check('the word behind a dash after an address is spoken, and a bold address leaves no stars', one.includes('Read a link to example.com\u2014twice, then a link to localhost.'), { one });
 
   await reply('Read [the notes](https://example.com/notes).');
   const two = await said();

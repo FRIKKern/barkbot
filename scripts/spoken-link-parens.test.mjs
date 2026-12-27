@@ -45,6 +45,41 @@ test('a ) with no ( of its own still closes the words around the address', () =>
   for (const [reply, said] of cases) assert.equal(plainWords(reply), said, reply);
 });
 
+// Before, the voice's address ended only at white space, < > ` or an unpaired bracket, so the words right behind it were left
+// out. The transcript's (its MARK; scripts/reply-address-ends.test.mjs) ends at these marks.
+test('the words behind an address with only a dash, an ellipsis or a mark of another script between are said', () => {
+  const cases = [
+    ['Read https://example.com/docs\u2014read it first.', 'Read a link to example.com\u2014read it first.'],
+    ['See https://example.com/a\u2026then stop', 'See a link to example.com\u2026then stop'],
+    ['\u8bf7\u770bhttps://example.com/docs\uff0c\u7136\u540e\u91cd\u542f\u3002', '\u8bf7\u770ba link to example.com\uff0c\u7136\u540e\u91cd\u542f\u3002'],
+    ['\u0627\u0642\u0631\u0623 https://example.com/a\u060c\u062b\u0645 \u0627\u0628\u062f\u0623', '\u0627\u0642\u0631\u0623 a link to example.com\u060c\u062b\u0645 \u0627\u0628\u062f\u0623'],
+    ['\u201chttps://example.com/a\u201dis it', '\u201ca link to example.com\u201dis it'],
+    // In <...> the address is all of it, as in the transcript.
+    ['Open <https://example.com/a\u2014b> now', 'Open a link to example.com now'],
+  ];
+  for (const [reply, said] of cases) assert.equal(plainWords(reply), said, reply);
+});
+
+// Before, the closing marks went with the address and the opening ones were handed to the voice: "**a link to localhost".
+test('bold or italic words that end in an address leave no marks', () => {
+  const cases = [
+    ['Open **http://localhost:3000** now.', 'Open a link to localhost now.'],
+    ['**Run `npm start`, then https://example.com/a_b.** Done', 'Run npm start, then a link to example.com. Done'],
+    ['*https://example.com/a*, then _see https://example.com/b_ too', 'a link to example.com, then see a link to example.com too'],
+    ['- **Site:** **www.example.com**\n- **Next**', 'Site: a link to example.com\nNext'],
+  ];
+  for (const [reply, said] of cases) assert.equal(plainWords(reply), said, reply);
+});
+
+test('control: a star or _ of the address\'s own takes no words with it', () => {
+  const cases = [
+    ['Files: https://example.com/*.js and more', 'Files: a link to example.com and more'],
+    ['See https://example.com/a_b_c and snake_case', 'See a link to example.com and snake_case'],
+    ['2 * 3, www.example.com and 4 * 5', '2 * 3, a link to example.com and 4 * 5'],
+  ];
+  for (const [reply, said] of cases) assert.equal(plainWords(reply), said, reply);
+});
+
 test('the addresses said before stay as they were', () => {
   const cases = [
     ['Go to HTTPS://WWW.Example.COM.', 'Go to a link to example.com.'],
