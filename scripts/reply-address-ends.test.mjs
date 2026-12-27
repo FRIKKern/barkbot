@@ -1,0 +1,69 @@
+// Where a bare address in a reply ends (app/src/components/Transcript.tsx MARK, which draws the link and which Share's formatted copy,
+// chat/share.ts, reads too) and in Library's list of links (chat/links.ts). Before, only . , ; : ! ? ' " were taken off its end: a long
+// dash, a closing “ or ], an Arabic comma or a Chinese full stop right behind it went into the link, which then opened the wrong place.
+// Node only, as share-nested-marks.test.mjs: no React, no browser. In the page: scripts/lib/reply-link-parens.mjs.
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { registerHooks } from 'node:module';
+import { test } from 'node:test';
+
+const source = new URL('../app/src/', import.meta.url).href;
+const patterns = readFileSync(new URL('components/Transcript.tsx', source), 'utf8').split('\n').filter((line) => /^export const (MD_LINK|MARK) = /.test(line));
+assert.equal(patterns.length, 2, 'Transcript.tsx exports MD_LINK and MARK on a line each');
+const transcript = `${patterns.join('\n')}\nexport {blocks} from ${JSON.stringify(new URL('components/blocks.ts', source).href)};`;
+registerHooks({
+  resolve(specifier, context, next) {
+    if (specifier === '../components/Transcript') return next(`data:text/javascript,${encodeURIComponent(transcript)}`, context);
+    if (context.parentURL?.startsWith(source) && specifier.startsWith('.') && !/\.[a-z]+$/.test(specifier)) return next(`${specifier}.ts`, context);
+    return next(specifier, context);
+  },
+});
+const { shareHtml } = await import('../app/src/chat/share.ts');
+const { linksIn } = await import('../app/src/chat/links.ts');
+
+const plain = (s) => s.replaceAll('&quot;', '"').replaceAll('&lt;', '<').replaceAll('&gt;', '>').replaceAll('&amp;', '&');
+/** The links of a reply, and all its words. */
+const drawn = (text) => {
+  const html = shareHtml([{ key: 'r', role: 'assistant', text }], 'Rex').replace('<p><strong>Rex:</strong></p>', '');
+  return { links: [...html.matchAll(/<a href="([^"]*)">([^<]*)<\/a>/g)].map((m) => [plain(m[1]), plain(m[2])]), words: plain(html.replace(/<[^>]*>/g, '')) };
+};
+const DOCS = 'https://example.com/docs';
+
+test('a mark right behind a bare address is no part of the link, here and in Library, and no word is lost', () => {
+  for (const text of [
+    `It is in ${DOCS}—read it first.`, `See ${DOCS}… and wait.`, `Look at “${DOCS}”.`, `Look at “${DOCS}.”`, `Look at ‘${DOCS}’.`, `Schau „${DOCS}“ an.`, `Voir «${DOCS}».`,
+    `[Source: ${DOCS}]`, `[Source: ${DOCS}].`,
+    `زر ${DOCS}، ثم عد.`, `هل قرأت ${DOCS}؟`, `زر ${DOCS}؛ ثم عد.`, `دیکھیں ${DOCS}۔`,
+    `请看${DOCS}。然后点击“开始”。`, `请看${DOCS}，然后点击。`, `资料（${DOCS}）在这里`, `「${DOCS}」を見る`, `【${DOCS}】`, `看${DOCS}！`, `看${DOCS}？`, `${DOCS}：说明`, `${DOCS}；说明`, `${DOCS}、说明`,
+  ]) {
+    const { links, words } = drawn(text);
+    assert.deepEqual(links, [[DOCS, DOCS]], text);
+    assert.equal(words, text);
+    assert.deepEqual(linksIn(text).map((l) => l.href), [DOCS], `Library: ${text}`);
+  }
+});
+
+test('control: what belongs to an address stays in it', () => {
+  for (const url of [
+    'https://en.wikipedia.org/wiki/Bash_(Unix_shell)', 'https://en.wikipedia.org/wiki/Murphy’s_law', "https://en.wikipedia.org/wiki/Murphy's_law",
+    'https://en.wikipedia.org/wiki/Michelson–Morley_experiment', 'https://ar.wikipedia.org/wiki/حديقة', 'https://zh.wikipedia.org/wiki/花園', 'https://blåbær.example/syltetøy',
+    'https://example.com/a?b=1&c=2#d', 'https://example.com/a,b;c:d!e', 'https://example.com/a-b--c_d~e*f',
+    // [...] pairs, one in another too: a path as Next.js names it, a list in a query, an address of numbers.
+    'https://example.com/app/[id]/page.tsx', 'https://example.com/app/[[...slug]]', 'https://example.com/a?b[]=1&b[]=2', 'http://[::1]:3000/a', 'https://example.com/a[1]',
+  ]) assert.deepEqual(drawn(`Read ${url}, then go on.`), { links: [[url, url]], words: `Read ${url}, then go on.` }, url);
+});
+
+test('control: an address in brackets, in quotes, in bold and one a [words](address) link holds read as before', () => {
+  assert.deepEqual(drawn(`(see ${DOCS})`).links, [[DOCS, DOCS]]);
+  assert.deepEqual(drawn(`"${DOCS}".`).links, [[DOCS, DOCS]]);
+  assert.deepEqual(drawn(`**${DOCS}**`).links, [[DOCS, DOCS]]);
+  assert.deepEqual(drawn(`<${DOCS}>`).links, [[DOCS, DOCS]]);
+  assert.deepEqual(drawn(`[${DOCS}](${DOCS}/a)`).links, [[`${DOCS}/a`, DOCS]]);
+  assert.deepEqual(drawn('[the docs](https://example.com/モーニング娘。)').links, [['https://example.com/モーニング娘。', 'the docs']]);
+});
+
+test('words that only begin as an address are no link, and none is lost', () => {
+  for (const text of ['https://—', 'https://… is the start of the address, then the name', 'https://[your domain]/admin opens the page', 'https:// is how it begins', 'https://<your-domain>/x is the page']) {
+    assert.deepEqual(drawn(text), { links: [], words: text }, text);
+  }
+});

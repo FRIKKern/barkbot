@@ -67,3 +67,47 @@ test('control: plain fences, an unclosed one, one under a list item and struck w
     { kind: 'p', text: 'ok' },
   ]);
 });
+
+// A fence on a list item's own line (blocks.ts itemCode). Before, "```sh" was the item's words, its closing line opened a
+// block with no end, and all the reply after it was code.
+const code = (text, lang) => ({ kind: 'pre', text, ...(lang ? { lang } : {}) });
+
+test('"- ```sh" and "1. ```sh" are the item\'s code block, and the words after it are words', () => {
+  assert.deepEqual(blocks('- ```sh\n  npm i\n  ```\nThen wait.'), [
+    { kind: 'ul', start: 1, items: [{ text: '', lists: [code('npm i', 'sh')] }] },
+    { kind: 'p', text: 'Then wait.' },
+  ]);
+  assert.deepEqual(blocks('1. ```sh\n   npm i\n     --force\n   ```\n   Then it runs.\n2. Run'), [
+    { kind: 'ol', start: 1, items: [{ text: '', lists: [code('npm i\n  --force', 'sh'), { kind: 'p', text: 'Then it runs.' }] }, { text: 'Run', lists: [] }] },
+  ]);
+  // Under another item, with the closing line at the marker.
+  assert.deepEqual(blocks('- a\n  - ~~~\n    x\n  ~~~\n- b'), [
+    { kind: 'ul', start: 1, items: [{ text: 'a', lists: [{ kind: 'ul', start: 1, items: [{ text: '', lists: [code('x')] }] }] }, { text: 'b', lists: [] }] },
+  ]);
+});
+
+test('its code with no indent is taken as written; code that never closes ends with its item', () => {
+  assert.deepEqual(blocks('- ```py\ndef f():\n  return 1\n```\nDone.'), [
+    { kind: 'ul', start: 1, items: [{ text: '', lists: [code('def f():\n  return 1', 'py')] }] },
+    { kind: 'p', text: 'Done.' },
+  ]);
+  assert.deepEqual(blocks('- ```sh\n  npm i\n\n- Run\n\nDone.'), [
+    { kind: 'ul', start: 1, items: [{ text: '', lists: [code('npm i', 'sh')] }, { text: 'Run', lists: [] }] },
+    { kind: 'p', text: 'Done.' },
+  ]);
+});
+
+test('control: an item that only shows the mark keeps its words, and takes no block after the list', () => {
+  assert.deepEqual(blocks('Marks:\n- ```\n- ~~~\n\n```js\nx\n```\nok'), [
+    { kind: 'p', text: 'Marks:' },
+    { kind: 'ul', start: 1, items: [{ text: '```', lists: [] }, { text: '~~~', lists: [] }] },
+    code('x', 'js'),
+    { kind: 'p', text: 'ok' },
+  ]);
+  for (const after of ['```\nx\n```\nok', 'So:\n```\nx\n```\nok']) {
+    const got = blocks(`- \`\`\`\n\n${after}`);
+    assert.deepEqual(got[0], { kind: 'ul', start: 1, items: [{ text: '```', lists: [] }] }, after);
+    assert.deepEqual(got.slice(-2), [code('x'), { kind: 'p', text: 'ok' }], after);
+  }
+  assert.deepEqual(blocks('- ```npm test``` runs.'), [{ kind: 'ul', start: 1, items: [{ text: '```npm test``` runs.', lists: [] }] }]);
+});

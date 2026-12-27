@@ -59,6 +59,8 @@ export type Bubble = {
  *  with the reply bubble (0.79.3: the same ms in all four turn traces), not when the line goes.
  *  `since`: when this line was made (ms); the row shows the turn's running time from 10 s on. */
 export type Working = {label: string; leaving: boolean; first: boolean; held: boolean; ended?: boolean; since: number} | null
+/** The line of a turn nothing is heard of yet: the mark alone, as every line begins. */
+const AT_WORK: Working = {label: '', leaving: false, first: true, held: false, since: Infinity}
 /** The bot's state from Barkpark's fleet stream (agent_state); null until the stream has said. */
 export type BotState = 'working' | 'blocked' | 'idle' | 'unknown' | null
 /** The conversation's line when a message may have got no turn of its own (index.tsx says it with the bot's name). */
@@ -420,6 +422,9 @@ export function useConversation(sessionId: string | null, transport: Transport =
     setTools((all) => (typeof id === 'string' && all.some((t) => t.id === id) ? all : [...all, {id: typeof id === 'string' ? id : newId(), name, turn}]))
   }, [])
   const [working, setWorking] = useState<Working>(null)
+  // The turn that runs began where this page could not hear it: before it opened, or while the stream was away. `silent`: nothing
+  // of it is heard yet, only that the bot works. `since`: when it was said to begin, if that was heard. `heard`: when this page first knew of it.
+  const [mid, setMid] = useState<{silent: boolean; heard: number; since?: number} | null>(null)
   const [awaited, setAwaited] = useState(false) // a turn is over and its answer is not on the page yet: nobody says "replied"
   const [error, setError] = useState<string | null>(null)
   const lineNow = useRef(error)
@@ -554,6 +559,7 @@ export function useConversation(sessionId: string | null, transport: Transport =
     if (usedAny.current) (usedAny.current = false), setTools([])
     setAdvisory(null)
     setWorking(null)
+    setMid(null)
     setAwaited(false)
     setFailed(null)
     setWaiting(() => NO_ASKS)
@@ -835,6 +841,8 @@ export function useConversation(sessionId: string | null, transport: Transport =
     const advise = minmacsAdvisories(() => window.localStorage, () => Math.floor(Date.now() / 1000))
     let pulseShown = false
     let started = false
+    let first = true // no turn has been heard on this page yet
+    const unmet = () => setMid((m) => (m?.silent ? null : m)) // the turn nothing was heard of is over
     let tail = false
     let spoke = false // the turn has sent text: a summary label that comes after it is too late
     let failure: string | null = null // the line a run failure set, which the next turn clears
@@ -978,6 +986,7 @@ export function useConversation(sessionId: string | null, transport: Transport =
     // A turn's end, heard. Of a tail only the stored row is the whole answer: nobody says "replied" before it.
     const ends = (well: boolean) => {
       alive()
+      unmet()
       works = works && more > 0 // said of the turn after this one
       const [half, none, counted, of] = [tail || unsure || (done && !started), !started, lost, turn.current] // or its end was known, and the rows are being read
       if (!half && !none) setNow((all) => closed(all, of)), setError((e) => (e === NOT_READ ? null : e)) // that was of an earlier answer
@@ -1005,8 +1014,9 @@ export function useConversation(sessionId: string | null, transport: Transport =
     // Another turn, begun while the stream is down: its start is not heard, so its line is put up here.
     const another = () => {
       if (!done || up || (bot.current !== 'working' && bot.current !== 'blocked')) return
-      done = false
+      done = first = false
       started = ran = true
+      setMid(null)
       setAwaited(false)
       setWorking(null)
       show('')
@@ -1024,6 +1034,9 @@ export function useConversation(sessionId: string | null, transport: Transport =
     // The bot is called unknown and a card read from its row stands: that row alone knows whether it waits still, so it is read again.
     const reask = () => { if (up && bot.current === 'unknown' && card.current?.stored) rows(0, -1) }
     stateHeard.current = (s, was) => {
+      if (s !== 'working') unmet()
+      // It works, and this page did not hear it begin: as it opened, or with its stream away. With the stream open the turn says so itself.
+      else if (s !== was && !started && (was === null || !up)) setMid({silent: true, heard: Date.now(), ...(was === 'idle' && {since: Date.now()})})
       if (s === 'working' || s === 'blocked') {
         real = true
         alive()
@@ -1060,6 +1073,10 @@ export function useConversation(sessionId: string | null, transport: Transport =
       unsure = false // that was of the turn before: this one has an end of its own
       turned()
       if (!half) (owedOf(sessionId).began = Date.now()), (from = top)
+      const inside = half && first // the page opened in it
+      const heard = Date.now()
+      setMid((m) => (inside || (half && m?.silent) ? {heard, ...m, silent: false} : null))
+      first = false
       started = true
       const of = (running = ++turn.current)
       setNow((all) => begun(all, of))
@@ -1537,10 +1554,29 @@ export function useConversation(sessionId: string | null, transport: Transport =
 
   const picture = useCallback((id: string) => (sessionId && transport.picture ? transport.picture(sessionId, id) : null), [sessionId, transport])
 
+  // The line as it is drawn. Of a turn this page did not hear begin it is there as soon as the bot is said to work, and its time
+  // is counted from the message it answers, not from when the page opened: only once every stored row is here, and only if that
+  // message stands last; one sent from here after the turn was known is not the one it answers. Else no time is shown (Infinity). The same object until something of it changes: the transcript goes by that.
+  const lined = useRef<{of: Working; since: number; line: Working} | null>(null)
+  const drawnLine = (): Working => {
+    const of = working ?? (mid?.silent ? AT_WORK : null)
+    if (!of || !mid) return of
+    const was = lined.current
+    const last = known === 'known' ? [...bubbles].reverse().find((b) => !b.answered && !(b.key.startsWith('local-') && b.at && Date.parse(b.at) > mid.heard)) : undefined
+    const at = mid.since ?? (last?.role === 'user' && last.at ? Date.parse(last.at) : NaN)
+    const since = was && (of.ended || of.leaving) ? was.since : Number.isFinite(at) ? at : Infinity // on its way out it keeps the time it had
+    if (was?.of === of && was.since === since) return was.line
+    const line = {...of, since}
+    lined.current = {of, since, line}
+    return line
+  }
+  const line = drawnLine()
+
   const maybeNotGot = notGot && error === null
   const retry = maybeNotGot || (failed !== null && error === failed) ? sendAgain : undefined
   // Listen again: offered while the stream has given up; pressed, it stays (`trying`) until the try is answered.
   const listenAgain = useCallback(() => relisten.current?.(), [])
   const listen = stopped || trying ? listenAgain : undefined
-  return {bubbles, stored: known, tools, advisory, working, awaited, botState, error: maybeNotGot ? MAYBE_NOT_GOT : error ?? (trying ? TRYING : stopped ? STOPPED : null), dismiss: maybeNotGot ? dismiss : undefined, ready, stopped, send, turn: botTurn, resting, retry, listen, trying, relistened, picture, ask: ask?.stored && botState !== 'blocked' && botState !== 'unknown' ? null : ask, answer, choose}
+  // `working`: the line of a turn heard here. `line`: what the page draws, also of one nothing is heard of yet.
+  return {bubbles, stored: known, tools, advisory, working, line, awaited, botState, error: maybeNotGot ? MAYBE_NOT_GOT : error ?? (trying ? TRYING : stopped ? STOPPED : null), dismiss: maybeNotGot ? dismiss : undefined, ready, stopped, send, turn: botTurn, resting, retry, listen, trying, relistened, picture, ask: ask?.stored && botState !== 'blocked' && botState !== 'unknown' ? null : ask, answer, choose}
 }

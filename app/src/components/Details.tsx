@@ -28,7 +28,7 @@ import {Tooltip, useHover} from './tips'
 import {BotAlerts} from './BotAlerts'
 import {Turns} from './Turns'
 import {useLocalDay} from './useLocalDay'
-import {turns, type ToolUse} from '../chat/turns'
+import {turns, type AtWork, type ToolUse} from '../chat/turns'
 import {useMuted, useMuteNotes} from '../chat/mute'
 import {useNotifyPermission} from '../chat/notify'
 
@@ -45,7 +45,7 @@ const NONE: Bubble[] = []
 // whether a drag is on (no transition then). Without it no edge is drawn.
 // `onGear`, `gearRef`: the gear at the panel's top left (Grok 1.11.1), which opens the bot's page; `covered`: that
 // page is open over the panel, which is inert meanwhile.
-export function Details({scene, name, between, onRename, onClose, covered, onGear, gearRef, resize, bubbles = NONE, stored, tools, working, picture, suggestedHidden, onHide}: {scene: Scene; resize?: {width: number; set: (w: number) => void; drag: (on: boolean) => void}; name?: string; between?: boolean; onRename?: (name: string) => void; onClose?: () => void; covered?: boolean; onGear?: () => void; gearRef?: RefObject<HTMLButtonElement | null>; bubbles?: Bubble[]; stored?: StoredWord; tools?: ToolUse[]; working?: boolean; picture?: (id: string) => string | null; suggestedHidden?: boolean; onHide?: () => void}) {
+export function Details({scene, name, between, onRename, onClose, covered, onGear, gearRef, resize, bubbles = NONE, stored, tools, working, picture, suggestedHidden, onHide}: {scene: Scene; resize?: {width: number; set: (w: number) => void; drag: (on: boolean) => void}; name?: string; between?: boolean; onRename?: (name: string) => void; onClose?: () => void; covered?: boolean; onGear?: () => void; gearRef?: RefObject<HTMLButtonElement | null>; bubbles?: Bubble[]; stored?: StoredWord; tools?: ToolUse[]; working?: AtWork; picture?: (id: string) => string | null; suggestedHidden?: boolean; onHide?: () => void}) {
   const active = scene.active ?? ''
   const openBot = scene.bots.find((b) => b.id === active)
   const tint = colourFill(openBot?.colour)

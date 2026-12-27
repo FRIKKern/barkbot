@@ -85,10 +85,24 @@ test('a quote is marked when its own words begin at the right, and only then', a
     [`> ${AR}`, true], [`> ${HE}`, true], [`> **${AR}**`, true], [`> 12. ${AR}`, true], [`> - [x] ${AR}`, true], [`> - ${AR}`, true], [`> # ${AR}`, true],
     [`> ${AR}\n>\n> ${EN}`, true], [`> [${AR}](https://example.invalid/a)`, true],
     [`> ${EN}`, false], [`> ${EN}\n>\n> ${AR}`, false], [`> - [x] ${EN} ${AR}`, false], ['> 12:30', false], ['> ٣ apples', false], ['> 花園', false],
+    // Code and an address do not count, as they do not for the lines in the quote.
+    [`> \`npm i\` ${AR}`, true], [`> https://example.invalid/a ${AR}`, true], [`> \`\`\`sh\n> npm i\n> \`\`\`\n> ${AR}`, true],
+    [`> \`npm i\` ${EN}`, false], [`> \`${AR}\` ${EN}`, false], ['> `npm i`', false],
   ]) assert.deepEqual(marks(text), [want], text);
   assert.deepEqual(marks(`> ${EN}\n>\n> > ${AR}`), [false, true], 'a quote in a quote has its own');
   assert.deepEqual(marks(`> > - [x] ${AR}`), [true, true]);
   for (const quote of reply(mod, `> ${AR}`).filter((x) => x.type === 'blockquote')) assert.equal(quote.props.dir, undefined, 'no direction, which code and tables in it would take over');
+});
+test('code and an address have a direction of their own, also in an Arabic line, and an item\'s words begin at its bullet', async (t) => {
+  const { mod } = await transcript(t);
+  const drawn = (text, type) => flat(mod.Inline({ text })).filter((x) => x.type === type).map((x) => [words(x), x.props.dir]);
+  assert.deepEqual(drawn(`${AR} \`./run.sh\` ${AR} \`--help\``, 'code'), [['./run.sh', 'ltr'], ['--help', 'ltr']]);
+  assert.deepEqual(drawn(`${EN} \`./run.sh\``, 'code'), [['./run.sh', 'ltr']]);
+  assert.deepEqual(drawn(`${AR} <https://example.invalid/a/>`, 'a'), [['https://example.invalid/a/', 'ltr']]);
+  // The line round it still asks its own words.
+  assert.deepEqual(reply(mod, `\`npm i\` ${AR}`).filter((x) => x.type === 'p').map((x) => x.props.dir), ['auto']);
+  assert.match(readFileSync(new URL('src/components/CodeBlock.tsx', app), 'utf8'), /<div className="code-box" dir="ltr"/, 'the whole block, so its bar and its lines');
+  assert.match(readFileSync(new URL('src/styles/transcript.css', app), 'utf8'), /^\.bubble-text li \{ text-align: start; \}$/m);
 });
 test('each cell of a table, its head too, takes the direction of its own words; one the reply sets to a side stays there', async (t) => {
   const { mod } = await transcript(t);

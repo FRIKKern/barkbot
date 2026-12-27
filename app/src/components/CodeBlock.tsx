@@ -7,6 +7,8 @@
 // A block wider than the bubble takes the keyboard focus (arrow keys scroll it); one that fits stays out of the tab order.
 // A screen reader hears the block by its language (codeName.ts): the box is a group named "TypeScript code",
 // and so is a wide block's scroll area; the caption itself is hidden from it, so "ts" is not read as letters.
+// It reads from the left wherever it stands: in an Arabic list item it took the item's direction before, so "./run.sh;" read
+// ";run.sh/." and a wide block opened at the end of its lines.
 import {useLayoutEffect, useRef, useState} from 'react'
 import {codeName} from './codeName'
 import {highlight} from './highlight'
@@ -28,7 +30,7 @@ export function CodeBlock({text, lang}: {text: string; lang?: string}) {
   }, [text])
   const name = codeName(lang)
   return (
-    <div className="code-box" data-lang={lang} role="group" aria-label={name}>
+    <div className="code-box" dir="ltr" data-lang={lang} role="group" aria-label={name}>
       <div className="code-toolbar">
         {lang && <span className="code-lang" title={lang} aria-hidden="true">{lang}</span>}
         <span className="code-status" role="status" aria-live="polite">{said ?? ''}</span>
