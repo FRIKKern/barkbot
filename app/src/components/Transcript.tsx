@@ -99,9 +99,9 @@ const heightStyle = (h?: number) => (h ? {height: h, overflow: 'hidden' as const
 // img. Any other scheme (javascript:, data:) stays text. A backslash before a
 // punctuation mark (\*, \_) shows the mark alone. A bare address keeps a (...) pair inside it
 // (wiki/Bash_(Unix_shell)) but ends before a ) it did not open, as in "(see https://example.com/a)"; so with [...] (app/[id]/page.tsx).
-// It ends before a mark no address is written with, which often stands right behind it with no space: a long dash, an ellipsis, “ ” „ « »,
+// It ends before a mark an address seldom holds, which often stands right behind it with no space: a long dash, an ellipsis, “ ” „ « »,
 // the Arabic comma, semicolon, question mark and full stop, and the Chinese and Japanese marks and brackets. With one of these in it the
-// link opened nothing, and in Chinese it took the rest of the sentence. A ’ stays inside an address, not at its end. As in chat/links.ts LINK.
+// link opened the wrong place, and in Chinese it took the rest of the sentence. A ’ stays inside an address, not at its end. As in chat/links.ts LINK, but that one ends at a [ too.
 // A [words](url) address keeps a (...) pair too, so [Foo](https://en.wikipedia.org/wiki/Foo_(bar)) opens Foo_(bar).
 // An italic or struck mark needs a word edge outside it and no space just inside, so snake_case_name,
 // a_b_c and the lone * in "2 * 3" stay text.
@@ -138,7 +138,7 @@ export function Inline({text, inLink = false, br = false}: {text: string; inLink
         if (inLink) return plain(part, br, j)
         const md = MD_LINK.exec(part)
         if (md && web(md[2])) return link(md[2], md[1] ? <Inline text={md[1]} inLink br={br} /> : 'image', j, md[3])
-        if (!md && web(part)) return link(part, part, j)
+        if (j % 2 && !md && web(part)) return link(part, part, j)
         return plain(part, br, j)
       })}
     </>

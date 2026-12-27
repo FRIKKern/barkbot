@@ -60,5 +60,10 @@ test('control: an address in brackets, in quotes, in bold and one a [words](addr
   assert.deepEqual(drawn(`<${DOCS}>`).links, [[DOCS, DOCS]]);
   assert.deepEqual(drawn(`[${DOCS}](${DOCS}/a)`).links, [[`${DOCS}/a`, DOCS]]);
   assert.deepEqual(drawn('[the docs](https://example.com/モーニング娘。)').links, [['https://example.com/モーニング娘。', 'the docs']]);
-  assert.deepEqual(drawn('https://—').links, []);
+});
+
+test('words that only begin as an address are no link, and none is lost', () => {
+  for (const text of ['https://—', 'https://… is the start of the address, then the name', 'https://[your domain]/admin opens the page', 'https:// is how it begins', 'https://<your-domain>/x is the page']) {
+    assert.deepEqual(drawn(text), { links: [], words: text }, text);
+  }
 });

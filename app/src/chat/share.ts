@@ -73,7 +73,7 @@ function inline(text: string, inLink = false, br = false): string {
       if (inLink) return lines(part, br)
       const md = MD_LINK.exec(part)
       if (md && web(md[2])) return `<a href="${esc(md[2])}">${md[1] ? inline(md[1], true, br) : 'image'}</a>`
-      if (!md && web(part)) return a(part, part)
+      if (j % 2 && !md && web(part)) return a(part, part)
       return lines(part, br)
     })
     .join('')
