@@ -465,6 +465,9 @@ export function Transcript({bot, startedAt, bubbles, working, awaited, error, ad
   }, [relistened])
   const [atEnd, setAtEnd] = useState(true)
   const [fresh, setFresh] = useState(false)
+  // Jumping clears news of a reply. An ask still waits if the reader goes back up.
+  const waiting = ask && !ask.answering
+  const dot = waiting || fresh
   // `place`: the conversation (scroll-kept.ts). Left scrolled up, it opens at the same bubble and
   // offset once that bubble has replayed and its neighbors have laid out. Left at its end, it pins as before.
   const restore = useRef<Kept | null>(place ? keptAt(place) : null)
@@ -954,12 +957,12 @@ export function Transcript({bot, startedAt, bubbles, working, awaited, error, ad
     {live && !atEnd && (
       <div className="jump-dock">
         {/* The dot is drawn only; a screen reader hears it as the button's description, the name kept. */}
-        <button type="button" className="jump-latest" aria-label="Jump to latest" aria-description={fresh ? 'New reply below' : undefined} title="Jump to latest" data-fresh={fresh ? '' : undefined} onFocus={(e) => (fromBox.current = e.relatedTarget instanceof Element && !!e.relatedTarget.closest('.composer-wrap'))} onClick={jump}>
+        <button type="button" className="jump-latest" aria-label="Jump to latest" aria-description={waiting ? 'Waiting for your answer' : fresh ? 'New reply below' : undefined} title="Jump to latest" data-fresh={dot ? '' : undefined} onFocus={(e) => (fromBox.current = e.relatedTarget instanceof Element && !!e.relatedTarget.closest('.composer-wrap'))} onClick={jump}>
           <svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true">
             {/* 14 tall and 13 wide, a line of 1.45 with square ends (measured, 1.11.1). */}
             <path d="M8 0.83V14.65M2.15 8.8 8 14.65l5.85-5.85" fill="none" stroke="currentColor" strokeWidth="1.45" />
           </svg>
-          {fresh && <span className="jump-dot" aria-hidden="true" />}
+          {dot && <span className="jump-dot" aria-hidden="true" />}
         </button>
       </div>
     )}
