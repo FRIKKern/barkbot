@@ -808,12 +808,13 @@ function Home({opened, openBox, onReturn, chat, described, looked, previews, pre
   const voiceAway = useMemo(() => voiceLine(voiceElsewhere, voiceOf), [voiceElsewhere, voiceOf])
   // A description that was not saved, by the bot it was typed for: under its field on that bot's page, and over the open
   // conversation. While a pick is held the page can be the picked bot's and the conversation still this one's.
-  const lineNoteOf = (id: string) => {
+  // `of`: the bot's name, when it is not the open one.
+  const lineNoteOf = (id: string, of?: string) => {
     const note = described.notes[id]
     return note && (
       <>
-        {lineWords(note)}
-        {note.tries > 0 && lineHolds(note) && <button type="button" className="chat-retry line-again" data-bot={id} aria-disabled={note.trying || undefined} onClick={() => described.again(id)}>Try again</button>}
+        {lineWords(note, of)}
+        {note.tries > 0 && lineHolds(note) && <button key={id} type="button" className="chat-retry line-again" data-bot={id} aria-disabled={note.trying || undefined} onClick={() => described.again(id)}>Try again</button>}
       </>
     )
   }
@@ -830,6 +831,8 @@ function Home({opened, openBox, onReturn, chat, described, looked, previews, pre
   const lookElsewhere = looked && chat.bots.map((b) => looked.notes[b.id]).find((n) => n && n.id !== chat.botId)
   const lookNote = useMemo(() => lookLine(ownLook, nameOf(ownLook?.id)), [ownLook, nameOf(ownLook?.id)])
   const lookAway = useMemo(() => lookLine(lookElsewhere, nameOf(lookElsewhere?.id)), [lookElsewhere, nameOf(lookElsewhere?.id)])
+  const lineElsewhere = chat.bots.find((b) => b.id !== chat.botId && described.notes[b.id])
+  const lineAway = useMemo(() => lineElsewhere && lineNoteOf(lineElsewhere.id, lineElsewhere.name), [lineElsewhere?.name, lineElsewhere && described.notes[lineElsewhere.id]])
 
   // Why nothing is sent for now, if so: a card on the page waits for an answer (as long as it stands there: the bot is silent
   // meanwhile), the bot works, or the last message is on its way (chat/bot-busy.ts). `after`: what to do then.
@@ -1145,8 +1148,8 @@ function Home({opened, openBox, onReturn, chat, described, looked, previews, pre
       <button className="link" onClick={() => location.reload()}>Reload</button>
     </>
   ), [newer])
-  // The last of the lines, after all that is told of this bot: another bot's look that was not saved, else the newer build.
-  const updateNote = lookAway ?? newerNote
+  // The last of the lines, after all that is told of this bot: another bot's description or look that was not saved, else the newer build.
+  const updateNote = lineAway ?? lookAway ?? newerNote
   const openLast = [...convo.bubbles].reverse().find((b) => plainLine(b.text))
   const openLine = plainLine(openLast?.text ?? '')
   const offline = chat.host && !online ? `${name}'s computer is unreachable. Only accepted messages wait until it is back. Start it with: npm run host` : null

@@ -22,11 +22,13 @@ export function lineRefused(text: string): string | null {
 /** Whether these words would be lost if the page went now. Not once the bot is gone: no try can save them. */
 export const holds = (note: LineNote): boolean => note.why !== LINE_GONE
 
-export function lineWords(note: LineNote): string {
-  if (!holds(note)) return note.why
+/** `of`: the bot's name, when the line is said in another bot's conversation. */
+export function lineWords(note: LineNote, of?: string): string {
+  if (!holds(note)) return of ? note.why.replace('This bot', () => of) : note.why
+  const its = `The description${of ? ` of ${of}` : ''}`
   const again = note.tries > 1 ? ` after ${note.tries} tries` : ''
   // No try was made: nothing was sent.
-  if (!note.tries) return `The description is not saved: ${note.why}`
-  if (note.why === LINE_REFUSED || note.why === LINE_NOT_KEPT) return `The description was ${again ? 'still ' : ''}not saved${again}, so a reload will show the old one: ${note.why}`
-  return `The description may ${again ? 'still ' : ''}not ${again ? 'be' : 'have been'} saved${again}, so a reload may show the old one: ${note.why}`
+  if (!note.tries) return `${its} is not saved: ${note.why}`
+  if (note.why === LINE_REFUSED || note.why === LINE_NOT_KEPT) return `${its} was ${again ? 'still ' : ''}not saved${again}, so a reload will show the old one: ${note.why}`
+  return `${its} may ${again ? 'still ' : ''}not ${again ? 'be' : 'have been'} saved${again}, so a reload may show the old one: ${note.why}`
 }

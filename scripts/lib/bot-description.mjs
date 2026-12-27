@@ -1,7 +1,7 @@
 // The one-line description on the bot's page (components/BotLine.tsx), on the live page with two bots, `first` (Ada) and
 // `second` (Bea), real pointer and key events and the stand-in Barkpark: Enter saves it and it is there after a reload;
 // Escape puts back what stood there; Tab, X and a pick of another bot keep what was typed, for the bot it was typed for;
-// a save that fails says so, on the page and over the conversation, keeps the words, and Try again saves them; a line
+// a save that fails says so, on the page and over the conversation, also over another bot's (there with the bot's name), keeps the words, and Try again saves them; a line
 // that is too long is kept and not sent; a line changed in another window shows when the bot is opened again; and while a
 // pick is held by a first message still on its way, the picked bot's page has its own line and none of the other's failure. Every place is read once the thing asked for has happened, never after a guess
 // at how long it takes, and nothing here moves.
@@ -111,7 +111,7 @@ export async function botDescription({ check, precondition, ev, open, base, unti
     const back = (await pick(first), await openPage());
     await press(`${PAGE} button[aria-label="Close"]`);
     const closed = await settle((s) => !s.page);
-    check('a save that fails says so under the field and over the conversation, and keeps the words, after another bot and after X; the other bot says nothing', /may not have been saved/.test(failed.note ?? '') && failed.line === 'Not saved yet' && failed.bad === 'true' && clean.line === '' && !clean.note && back.line === 'Not saved yet' && /may not have been saved/.test(back.note ?? '') && /The description may not have been saved/.test(closed.over ?? '') && kept() === 'From another window', { failed, clean, back, closed });
+    check('a save that fails says so under the field and over the conversation, and keeps the words, after another bot and after X; the other bot\'s page says nothing, and its conversation says whose description it is, with Try again', /may not have been saved/.test(failed.note ?? '') && failed.line === 'Not saved yet' && failed.bad === 'true' && clean.line === '' && !clean.note && clean.over?.startsWith(`The description of ${first.name} may not have been saved, so a reload may show the old one: `) && clean.over.endsWith('Try again') && back.line === 'Not saved yet' && /may not have been saved/.test(back.note ?? '') && /The description may not have been saved/.test(closed.over ?? '') && kept() === 'From another window', { failed, clean, back, closed });
     stub.fail.delete(`PATCH ${KEY}`);
     await openPage();
     await press(`${NOTE} .line-again`);

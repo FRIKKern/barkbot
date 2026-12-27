@@ -162,6 +162,10 @@ test('a failed save says so, and only a refusal before the write is said as sure
   assert.equal(lineWords(note), 'The description may not have been saved, so a reload may show the old one: internal');
   assert.equal(lineWords({ ...note, tries: 2 }), 'The description may still not be saved after 2 tries, so a reload may show the old one: internal');
   assert.equal(lineWords({ ...note, why: LINE_NOT_KEPT }), `The description was not saved, so a reload will show the old one: ${LINE_NOT_KEPT}`);
+  // In another bot's conversation it says whose.
+  assert.equal(lineWords(note, 'Ada'), 'The description of Ada may not have been saved, so a reload may show the old one: internal');
+  assert.equal(lineWords({ ...note, tries: 0, why: 'it has 172 characters, and the most is 160' }, 'Ada'), 'The description of Ada is not saved: it has 172 characters, and the most is 160');
+  assert.equal(lineWords({ ...note, why: LINE_GONE }, "$& Ada"), '$& Ada was removed while its description was saved, so it is not kept');
   assert.equal(lineRefused('x'.repeat(172)), 'it has 172 characters, and the most is 160');
   assert.equal(lineRefused('fine'), null);
 });
