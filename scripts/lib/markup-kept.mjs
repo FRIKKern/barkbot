@@ -3,6 +3,7 @@
 // the strokes still there: Undo is enabled and the canvas has the same ink pixels. Control: Escape,
 // Right to the second picture, Mark up opens blank (Undo disabled, no ink). Before, leaving mark-up
 // threw the strokes away and Mark up always opened blank.
+// On that second picture two fingers then draw at once: two lines, and nothing between them.
 // Run on the live page against the stand-in Barkpark (behaviour.mjs, after markupUndoKeys).
 import { createHash } from 'node:crypto';
 
@@ -86,8 +87,31 @@ export async function markupKept({ check, precondition, ev, open, base, until, k
     const other = await markOn();
     check('control: Mark up on another picture opens blank: Undo disabled, no ink',
       other.caption === `${NAMES[1]} · 2 / 2` && !!other.canvas && other.painted === 0 && other.undo?.disabled === true, { other: strip(other) });
+
+    // On that blank one two fingers draw at once, one across the top and one across the foot. How far the ink reaches in the top 35 %, in the
+    // middle 20 % and in the lowest 35 % of the canvas, as parts of its width; null where there is none.
+    const p = other.canvas, two = (x) => [{ id: 1, x: p.x + p.w * x, y: p.y + p.h * 0.2 }, { id: 2, x: p.x + p.w * x, y: p.y + p.h * 0.8 }];
+    const touch = (type, touchPoints = []) => page.send('Input.dispatchTouchEvent', { type, touchPoints });
+    const reach = () => ev(() => {
+      const c = document.querySelector('.viewer .markup-canvas'), px = c.getContext('2d').getImageData(0, 0, c.width, c.height).data;
+      return Object.fromEntries([['top', 0, 0.35], ['middle', 0.4, 0.6], ['foot', 0.65, 1]].map(([name, from, to]) => {
+        let left = Infinity, right = -1;
+        for (let y = Math.ceil(from * c.height); y < Math.floor(to * c.height); y++) for (let x = 0; x < c.width; x++) if (px[(y * c.width + x) * 4 + 3]) { left = Math.min(left, x); right = Math.max(right, x); }
+        return [name, right < 0 ? null : [left / c.width, right / c.width]];
+      }));
+    });
+    await page.send('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 5 });
+    await touch('touchStart', two(0.2));
+    for (let i = 1; i <= 6; i++) await touch('touchMove', two(0.2 + 0.1 * i));
+    await touch('touchEnd');
+    const across = (r) => !!r && r[0] < 0.25 && r[1] > 0.75;
+    await until(async () => { const r = await reach(); return across(r.top) && across(r.foot); }, 3000, 'both lines').catch(() => {});
+    const fingers = await reach();
+    check('two fingers at once: each draws a line of its own across the picture, and nothing is drawn between them (before, both moved the last line, which shot to and fro)',
+      across(fingers.top) && across(fingers.foot) && fingers.middle === null, { fingers });
     await leave();
   } finally {
+    await page.send('Emulation.setTouchEmulationEnabled', { enabled: false }).catch(() => {});
     await ev(() => document.querySelector('[role=dialog].viewer [aria-label="Back to chat"]')?.click()).catch(() => {});
     stub.rows = [];
     for (const id of ids) stub.pictures.delete(`${session}/${id}`);
