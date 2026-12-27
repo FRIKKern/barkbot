@@ -86,7 +86,8 @@ export function Rail({scene, onPick, onRename, working = [], waiting = [], unrea
     ids.splice(from, 1)
     ids.splice(to, 0, id)
     setRailOrder(ids)
-    const place = ids.filter((x) => !hidden.includes(x)).indexOf(id) + 1
+    // Counted among the tiles that are drawn, as the number it is said "of" is: a hidden bot that is open has one.
+    const place = ids.filter((x) => others.some((b) => b.id === x)).indexOf(id) + 1
     setSaid(`${shown(bot)} moved to ${place} of ${others.length} in Pinned Bots`)
     return true
   }
