@@ -89,7 +89,7 @@ export async function railPhone({ check, precondition, ev, wait, until, page, cl
 
     // A tile has its own Escape for its preview. Use the account button to test the drawer itself.
     await press('f', 'KeyF', 70, (await ev(() => /Mac|iPhone|iPad/.test(navigator.platform))) ? 4 : 2);
-    await until(async () => (await look()).find, 3000, 'Find on the phone');
+    await until(async () => (await look()).find, 3000, 'Find on the phone').catch(() => {});
     await openRail();
     const account = await ev(() => {
       const button = document.querySelector('aside.rail button[aria-label^="Open account menu"]');

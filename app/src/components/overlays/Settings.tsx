@@ -495,9 +495,10 @@ export function Settings({page, seen, computerName, computer, online, bots, pref
               </div>
             )}
             {live && query.trim() && (
-              <div ref={list} id={listId} role="listbox" tabIndex={-1} aria-label="Matching settings" className="set-hits">
+              // A press anywhere in here, its scrollbar too, leaves the focus in the field.
+              <div ref={list} id={listId} role="listbox" tabIndex={-1} aria-label="Matching settings" className="set-hits" onMouseDown={(e) => e.preventDefault()}>
                 {hits.length ? hits.map((h, i) => (
-                  <div key={`${h.page}:${h.label}:${i}`} id={`${listId}-${i}`} role="option" aria-selected={i === active} className="set-hit" onMouseDown={(e) => e.preventDefault()} onClick={() => pick(h)}>
+                  <div key={`${h.page}:${h.label}:${i}`} id={`${listId}-${i}`} role="option" aria-selected={i === active} className="set-hit" onClick={() => pick(h)}>
                     {h.label} · {h.page}
                   </div>
                 )) : <p className="set-nohits">No settings match</p>}

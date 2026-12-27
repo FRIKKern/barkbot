@@ -203,6 +203,9 @@ test('Down in Search settings scrolls just far enough to show the picked match a
   let v = draw(live);
   const list = new El({ scrollTop: 0, clientHeight: 60, children: [0, 30, 60].map((offsetTop) => ({ offsetTop, offsetHeight: 30 })) });
   if (v('set-hits').ref) v('set-hits').ref.current = list;
+  let kept = false;
+  v('set-hits').onMouseDown?.({ preventDefault() { kept = true; } });
+  assert.ok(kept, 'a press between the matches or on their scrollbar leaves the focus in the field');
   const down = () => { field(v).onKeyDown({ key: 'ArrowDown', nativeEvent: {}, preventDefault() {} }); v = draw(live); };
   down();
   assert.equal(list.scrollTop, 0, 'the second row fits');
