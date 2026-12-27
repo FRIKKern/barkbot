@@ -395,6 +395,16 @@ export const opened = (url: string | null, name: string) => (url ? `${url}?name=
 const SLOW_MS = 2000
 const OnItsWay = () => <span className="on-its-way" aria-hidden="true" />
 
+// Keyed by place and mounted only while the empty conversation is still opening.
+function Opening() {
+  const [slow, setSlow] = useState(false)
+  useEffect(() => {
+    const timer = setTimeout(() => setSlow(true), 2000)
+    return () => clearTimeout(timer)
+  }, [])
+  return slow ? <p className="chat-note" role="status">Opening the conversation…</p> : null
+}
+
 /** A button held down (words being marked can drag the conversation up): a hand until it is let go, wherever that is. */
 const heldDown = (end: ReturnType<typeof followEnd>) => {
   end.touched(Infinity)
@@ -823,6 +833,7 @@ export function Transcript({bot, startedAt, bubbles, working, awaited, error, ad
           </div>
         )}
         {rows}
+        {live && place && openingSettled === false && bubbles.length === 0 && !working && !ask && !error && !advisory && !listening && <Opening key={place} />}
         {/* The row waits for the bot's Working state (held); the status line below does not. */}
         {working && !working.held && (
           <div className={`working${working.leaving ? ' leaving' : ''}`} aria-hidden="true">
