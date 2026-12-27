@@ -140,7 +140,9 @@ export async function voiceInput({ check, precondition, ev, open, base, page, wa
   await ev(() => { window.__quiet = true; document.querySelector('main .prompt').focus(); });
   await write('foo');
   const s1 = stub.sent.length, v1 = (await read()).voice;
-  await press(); const listened = (await read()).pressed === 'true';
+  // Pressed itself, not at a point: the details panel may still be sliding shut, and the button with it.
+  await ev(() => document.querySelector('main button[aria-label="Start voice input"]').click());
+  const listened = (await read()).pressed === 'true';
   await key('Escape'); await key('Enter');
   await until(() => stub.sent.length > s1, 3000, 'the message to go').catch(() => {});
   const went = stub.sent.slice(s1).map((m) => m.content), v2 = (await read()).voice;
