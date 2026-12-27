@@ -105,7 +105,7 @@ const block = (b: Block): string =>
 // As on screen, only a closed fence makes code in your own message. Keep the original
 // indentation and line breaks in the words around it, without reading them as markdown.
 const ownHtml = (text: string) =>
-  ownParts(text).map((p) => p.kind === 'pre' ? block(p) : `<p style="white-space: pre-wrap">${esc(p.text)}</p>`).join('')
+  ownParts(text).map((p) => p.kind === 'pre' ? block(p) : `<p style="white-space: pre-wrap">${lines(p.text)}</p>`).join('')
 
 export function shareHtml(bubbles: Bubble[], bot: string): string {
   return bubbles

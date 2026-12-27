@@ -55,7 +55,7 @@ const prose = (words) => `<p style="white-space: pre-wrap">${words}</p>`;
 
 test('a rich paste keeps the four spaces in your Python and the literal words around it', () => {
   const text = ['  **words** <b>&</b>', '    next', '```python', 'def f():', '    return a < b', '```', 'end  '].join('\r\n');
-  assert.equal(shareHtml(mine(text), 'Rex'), you + prose('  **words** &lt;b&gt;&amp;&lt;/b&gt;\n    next')
+  assert.equal(shareHtml(mine(text), 'Rex'), you + prose('  **words** &lt;b&gt;&amp;&lt;/b&gt;<br>    next')
     + '<pre><code>def f():\n    return a &lt; b</code></pre>' + prose('end  '));
   // Plain text and Save still use the typed fences, line endings and their usual outer trim.
   assert.equal(shareText(mine(text), 'Rex'), `You:\n${text.trim()}`);
@@ -65,7 +65,7 @@ test('a rich paste keeps the four spaces in your Python and the literal words ar
 test('your longer outer fence holds the shorter one, a second block closes and an unfinished one stays literal', () => {
   const text = ['````md', '```html', '  <script>', '```', '````', '```', '  a & b', '```', '```no end', '  **plain**'].join('\n');
   assert.equal(shareHtml(mine(text), 'Rex'), you + '<pre><code>```html\n  &lt;script&gt;\n```</code></pre><pre><code>  a &amp; b</code></pre>'
-    + prose('```no end\n  **plain**'));
+    + prose('```no end<br>  **plain**'));
 });
 
 test('control: blank words add no paragraph, and names and answered cards keep their own lines', () => {

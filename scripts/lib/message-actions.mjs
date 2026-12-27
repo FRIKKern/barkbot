@@ -404,6 +404,33 @@ export async function messageActions({ check, precondition, ev, open, base, unti
       check(`after replay the same ${row.role} row copies its stored ID, even when More opened earlier`,
         r.back && r.note === 'Copied' && r.status === r.note && r.writes.length === 1 && r.writes[0] === `seq-${41 + i}`, r);
     }
+
+    // The bot confirms a live choice before any stored row gives the answered card a number.
+    const runtime = (event) => stream.write(`event: runtime\ndata: ${JSON.stringify(event)}\n\n`);
+    const askId = 'live-tree', choiceCount = stub.choices.length;
+    runtime({ kind: 'turn_started' });
+    runtime({ kind: 'approval_requested', approval_id: askId, native: { tool_name: 'AskUserQuestion',
+      input: { questions: [{ question: QUESTION, multiSelect: false, options: ['Maple', 'Cedar'] }] } } });
+    await till(() => ev(() => document.querySelectorAll('.turn-ask .ask-choice').length === 2));
+    await ev(() => document.querySelector('.turn-ask .ask-choice')?.focus());
+    await key('Enter');
+    await till(() => stub.choices.length > choiceCount);
+    const choice = stub.choices[choiceCount];
+    precondition('the stand-in received the live choice once', stub.choices.length === choiceCount + 1
+      && choice?.request_id === askId && choice.answers?.[QUESTION] === 'Maple', { choice });
+    runtime({ kind: 'control_completed', native: { operation: 'answer_approval' } });
+    const cardId = `answered-${askId}-0`;
+    const confirmed = () => ev((id) => {
+      const row = document.querySelector(`.turn-card[data-key="${id}"]`);
+      return row?.querySelector('[aria-label="Your answer"] .ask-label')?.textContent === 'Maple' && !!row.querySelector('.msg-action[data-act=more]');
+    }, cardId);
+    await till(confirmed);
+    precondition('the confirmed answer has More on the same stream without a stored card', current() === stream && await confirmed(), { cardId });
+    const cardCopy = await choose({ id: cardId }, 'Copy request ID');
+    check('a live answered card announces No ID available yet, returns focus to More and leaves the clipboard alone',
+      cardCopy.note === 'No ID available yet' && cardCopy.status === cardCopy.note && cardCopy.back && cardCopy.writes.length === 0, cardCopy);
+    runtime({ kind: 'turn_completed' });
+
     await ev(() => { navigator.clipboard.writeText = async () => { throw new Error('refused'); }; });
     const refused = await choose(live[1], 'Copy request ID');
     check('control: a stored ID whose copy is refused still says Could not copy',
