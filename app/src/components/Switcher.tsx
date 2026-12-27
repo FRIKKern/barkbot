@@ -6,7 +6,8 @@
 // It opens on `last`, the bot open before this one (Shell.tsx lastBot), so ⌘K then Enter goes back to
 // it; with no other bot opened since the load, or that bot not listed, on the first row.
 // The mouse moves the highlight only when a person moves it. The box opens, scrolls and narrows under a mouse that
-// lies still, and Enter would else open the bot that came to lie under it.
+// lies still, and Enter would else open the bot that came to lie under it. A turn of the wheel over the list is a person's
+// too: the row that comes in under the mouse is lit, or the lit one would be out of sight and Enter open that. Any key ends it.
 import {useEffect, useRef, useState} from 'react'
 import type {SceneBot} from './Shell'
 import {arrange, useRailOrder} from '../chat/railOrder'
@@ -23,6 +24,7 @@ export function Switcher({bots, names, last, onPick}: {bots: SceneBot[]; names: 
   const [at, setAt] = useState<number | null>(null)
   const from = useRef<HTMLElement | null>(null)
   const list = useRef<HTMLDivElement>(null)
+  const wheeled = useRef(false) // what moved the list last was the wheel, not a key
   // The pinned bots as the rail orders them (Option+Up/Down or a drag, chat/railOrder.ts).
   const kept = useRailOrder()
   useEffect(() => {
@@ -33,6 +35,7 @@ export function Switcher({bots, names, last, onPick}: {bots: SceneBot[]; names: 
       from.current = document.activeElement as HTMLElement | null
       setQuery('')
       setAt(null)
+      wheeled.current = false
       setOpen(true)
     }
     window.addEventListener('keydown', down)
@@ -76,10 +79,12 @@ export function Switcher({bots, names, last, onPick}: {bots: SceneBot[]; names: 
           placeholder="Go to bot"
           value={query}
           onChange={(e) => {
+            wheeled.current = false // words pasted or spoken come with no key
             setQuery(e.target.value)
             setAt(0)
           }}
           onKeyDown={(e) => {
+            wheeled.current = false
             if (e.nativeEvent.isComposing) return
             if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
               e.preventDefault()
@@ -97,9 +102,9 @@ export function Switcher({bots, names, last, onPick}: {bots: SceneBot[]; names: 
             }
           }}
         />
-        <div ref={list} className="switcher-list" id="switcher-list" role="listbox" aria-label="Bots">
+        <div ref={list} className="switcher-list" id="switcher-list" role="listbox" aria-label="Bots" onWheel={() => void (wheeled.current = true)}>
           {rows.map((b, i) => (
-            <div key={b.id} id={`switcher-${i}`} className="switcher-row" role="option" aria-selected={i === lit} onMouseDown={(e) => e.preventDefault()} onPointerMove={() => i !== lit && byHand() && setAt(i)} onClick={() => go(b.id)}>
+            <div key={b.id} id={`switcher-${i}`} className="switcher-row" role="option" aria-selected={i === lit} onMouseDown={(e) => e.preventDefault()} onPointerMove={() => i !== lit && byHand() && setAt(i)} onMouseEnter={() => i !== lit && wheeled.current && setAt(i)} onClick={() => go(b.id)}>
               {b.name}
             </div>
           ))}
