@@ -271,8 +271,10 @@ function LoadedPage({data}: {data: PageData}) {
   // for a bot whose turn ends (the fleet stream says working, then idle), so a reply made in the
   // background shows. A read that fails leaves that line as it was; only a bot's newest read lands.
   // The open bot's line is its newest bubble (Home), so a reply lands in it as it comes.
-  // A turn-end read for a bot that is not open (tell) that brings a new line also shows a desktop
-  // notification while BarkBot is away (chat/notify.ts: one per bot); a click opens that bot.
+  // A turn-end read for a bot that is not open (tell) that brings a new message of the bot's also shows a desktop
+  // notification while BarkBot is away (chat/notify.ts: one per bot); a click opens that bot. New by its row's number:
+  // "Done." said again is a new reply. Your own message is none: it is the last one there when the bot ended with no words, or
+  // when its answer is not stored yet, so then, and when the read fails, it is read once more 2 s later.
   const [previews, setPreviews] = useState<Record<string, string>>({})
   // When each line was written (its row's inserted_at), for the card's "5 min ago".
   const [previewTimes, setPreviewTimes] = useState<Record<string, string>>({})
@@ -282,13 +284,16 @@ function LoadedPage({data}: {data: PageData}) {
   const unread = [...new Set([...liveUnread, ...keptUnread])]
   const previewReads = useRef<Record<string, number>>({})
   const lines = useRef<Record<string, string>>({})
-  const readPreview = async (id: string, sessionId: string, tell = false) => {
+  const readPreview = async (id: string, sessionId: string, tell = false, again = false) => {
     const n = (previewReads.current[id] = (previewReads.current[id] ?? 0) + 1)
+    const onceMore = () => {
+      if (tell && !again) setTimeout(() => void (previewReads.current[id] === n && readPreview(id, sessionId, true, true)), 2000)
+    }
     try {
-      const {line, at} = await lastMessage({data: {id: sessionId}})
+      const {line, at, seq, yours} = await lastMessage({data: {id: sessionId}})
       if (previewReads.current[id] !== n || !line) return
       const before = lines.current[id]
-      lines.current[id] = line
+      const now = (lines.current[id] = `${seq} ${line}`)
       setPreviews((p) => ({...p, [id]: line}))
       setPreviewTimes((t) => {
         const next = {...t}
@@ -296,9 +301,12 @@ function LoadedPage({data}: {data: PageData}) {
         else delete next[id]
         return next
       })
+      if (yours) return onceMore()
       const name = chat.bots.find((b) => b.id === id)?.name
-      if (tell && name && line !== before && notifyOn.current && !isMuted(id)) notifyReply(id, name, line, () => void navigate({to: '/', search: {bot: id}}))
-    } catch {}
+      if (tell && name && now !== before && notifyOn.current && !isMuted(id)) notifyReply(id, name, line, () => void navigate({to: '/', search: {bot: id}}))
+    } catch {
+      onceMore()
+    }
   }
   useEffect(() => {
     const todo = chat.bots.filter((b) => chat.sessions[b.id]).slice(0, PREVIEW_CAP)

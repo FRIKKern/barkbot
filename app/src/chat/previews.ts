@@ -144,8 +144,9 @@ export function previewCut(line: string) {
 type Row = {seq?: unknown; role?: unknown; source_markdown?: unknown; inserted_at?: unknown}
 
 /** A preview: the last line, and when its row was written (Barkpark's inserted_at; null when the
- *  row has none that reads as a time). */
-export type Last = {line: string; at: string | null}
+ *  row has none that reads as a time). `seq`: that row's number, so the same words said again are
+ *  known for a new message. `yours`: it is the person's own message, no reply. */
+export type Last = {line: string; at: string | null; seq?: number; yours?: true}
 
 /** Rows before a conversation's newest a repeat preview read asks for again. */
 const TAIL = 20
@@ -165,7 +166,7 @@ async function readAfter(id: string, since: number): Promise<Last & {top: number
     const r = rows[i]
     if ((r.role === 'user' || r.role === 'assistant') && typeof r.source_markdown === 'string' && plainLine(r.source_markdown)) {
       const at = typeof r.inserted_at === 'string' && Number.isFinite(Date.parse(r.inserted_at)) ? r.inserted_at : null
-      return {line: plainLine(r.source_markdown), at, top}
+      return {line: plainLine(r.source_markdown), at, ...(typeof r.seq === 'number' ? {seq: r.seq} : {}), ...(r.role === 'user' ? {yours: true as const} : {}), top}
     }
   }
   return {line: '', at: null, top}
@@ -190,5 +191,6 @@ export const lastMessage = createServerFn({method: 'GET'})
       newest.set(data.id, got.top)
       if (newest.size > KEPT) newest.delete(newest.keys().next().value as string)
     }
-    return {line: previewCut(got.line), at: got.at}
+    const {top: _, ...last} = got
+    return {...last, line: previewCut(got.line)}
   })

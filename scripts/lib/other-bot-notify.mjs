@@ -5,6 +5,8 @@
 // then the fleet stream says working, then idle. Control first: the window focused, a new reply,
 // no notification. Then the window without focus: one, titled with `second`'s name over the reply's
 // words; a click on it opens `second`. Its preview reads (any ?since= that asks for rows) are counted at the stand-in.
+// The very same words said again are a new reply, and tell once more: before, only other words did. A turn that ends with your own
+// message as the last one there tells nothing: before, your words came as the bot's. Its answer, stored a moment later, tells.
 export async function otherBotNotify({ check, precondition, ev, open, base, until, wait, live, flip, stub, first, second }) {
   const stubs = (focused) => ev((f) => {
     window.__notes = [];
@@ -25,9 +27,12 @@ export async function otherBotNotify({ check, precondition, ev, open, base, unti
   const notes = () => ev(() => window.__notes ?? null);
   const kept = stub.rowsBy.get(second.session);
   const reads = () => stub.rowReads.filter((r) => r.id === second.session).length;
-  const endTurn = async (words) => {
+  const store = (role, words) => {
     const rows = stub.rowsBy.get(second.session);
-    stub.rowsBy.set(second.session, [...rows, { ...rows.at(-1), seq: Math.max(...rows.map((r) => r.seq)) + 1, role: 'assistant', source_markdown: words }]);
+    stub.rowsBy.set(second.session, [...rows, { ...rows.at(-1), seq: Math.max(...rows.map((r) => r.seq)) + 1, role, source_markdown: words }]);
+  };
+  const endTurn = async (words, role = 'assistant') => {
+    store(role, words);
     const r0 = reads();
     flip(second.session, 'working');
     await until(async () => (await live()).tiles.includes(`${second.name}, Working`), 5000, `${second.name}'s Working`).catch(() => {});
@@ -55,6 +60,22 @@ export async function otherBotNotify({ check, precondition, ev, open, base, unti
   const away = { reads: awayReads, header: (await live()).header, notes: await notes() };
   check(`with ${first.name} open and the window without focus, ${second.name} working then idle with a stored reply shows one notification titled ${second.name} over that reply's words`,
     away.reads === 1 && away.header === first.name && away.notes?.length === 1 && away.notes[0].title === second.name && away.notes[0].body === 'The long task is done. More below.', away);
+
+  // The same words again: a new message all the same.
+  await endTurn('The **long** task is done.\nMore below.');
+  const same = await notes();
+  check(`${second.name} says the very same words in a new reply: a second notification over them`,
+    same?.length === 2 && same[1].title === second.name && same[1].body === same[0].body && same[1].tag === same[0].tag, { same });
+
+  // Your own message is the last one there as the turn ends: nothing is told, till the answer is stored.
+  const ownReads = await endTurn('Book the room, please.', 'user');
+  const own = { reads: ownReads, notes: await notes() };
+  store('assistant', 'The room is booked.');
+  await until(async () => (await notes()).length > own.notes.length, 5000, `${second.name}'s answer, stored late, to be told`).catch(() => {});
+  const late = (await notes()).slice(own.notes.length);
+  check(`${second.name}'s turn ends with your own message the last one stored: it is not told as hers (it was read)`,
+    own.reads >= 1 && own.notes.length === same.length && ![...own.notes, ...late].some((n) => /Book the room/.test(n.body ?? '')), own);
+  check(`her answer, stored a moment after the turn's end, is told once`, late.length === 1 && late[0].title === second.name && late[0].body === 'The room is booked.', { late });
 
   // A click on it opens the other bot.
   await ev(() => { const n = window.__noteObjs?.at(-1); n?.onclick?.(); });
