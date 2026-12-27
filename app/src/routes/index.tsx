@@ -176,7 +176,7 @@ function LoadedPage({data}: {data: PageData}) {
   }
   const navigate = useNavigate()
   const fleet = useFleet()
-  useFront()
+  useFront(chat.botId)
   // A conversation opened on this page (the first message), by bot id, until a reload reads it back.
   const [opened, setOpened] = useState<Record<string, string>>({})
   // Words that came with a new bot's Create, for its box to open with, unsent.

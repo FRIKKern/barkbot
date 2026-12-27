@@ -80,15 +80,15 @@ function closeOnReturn() {
 }
 
 // BarkBot open in two tabs: the one behind told of each reply being read in the one in front. So the tab that has the focus holds a
-// Web Lock of its own, and a tab that is away asks whether another tab holds one, and then says nothing, as one tab with the focus
-// says nothing. The browser lets go of a lock when its tab closes or dies, so none is left to keep a notification back.
+// Web Lock of its own that names the bot it shows, and a tab that is away says nothing of a bot that another tab shows with the focus.
+// Of any other bot it tells: the tab in front says nothing of a reply in a bot it does not show. The browser lets go of a lock when its tab closes or dies, so none is left to keep a notification back.
 // Without Web Locks every tab tells, as before.
 const FRONT = 'barkbot.front '
-const own = FRONT + Math.random()
+const own = `${FRONT}${Math.random()} `
 const locks = () => (typeof navigator === 'undefined' ? undefined : navigator.locks)
 
-/** Says to the other tabs whether this one has the focus, for as long as the page is open. */
-export function useFront() {
+/** Says to the other tabs that this one has the focus and shows bot `botId`, for as long as it does. */
+export function useFront(botId: string) {
   useEffect(() => {
     let leave: (() => void) | null = null
     const back = () => {
@@ -99,7 +99,7 @@ export function useFront() {
       if (document.hidden || !document.hasFocus()) return back()
       if (leave) return
       const held = new Promise<void>((ok) => (leave = ok))
-      locks()?.request(own, () => held).catch(() => {})
+      locks()?.request(own + botId, () => held).catch(() => {})
     }
     look()
     window.addEventListener('focus', look)
@@ -111,24 +111,24 @@ export function useFront() {
       window.removeEventListener('blur', back)
       document.removeEventListener('visibilitychange', look)
     }
-  }, [])
+  }, [botId])
 }
 
-const otherInFront = async (): Promise<boolean> => {
+const otherInFront = async (id: string): Promise<boolean> => {
   try {
-    return !!(await locks()?.query())?.held?.some((l) => l.name?.startsWith(FRONT) && l.name !== own)
+    return !!(await locks()?.query())?.held?.some((l) => l.name?.startsWith(FRONT) && !l.name.startsWith(own) && l.name.endsWith(` ${id}`))
   } catch {
     return false
   }
 }
 
-// Shown only while the page is away, no other BarkBot tab has the focus, and permission is granted; a click brings the tab forward.
+// Shown only while the page is away, no other BarkBot tab shows this bot with the focus, and permission is granted; a click brings the tab forward.
 // Away is a hidden page, or (unfocused set) a window without focus: the rail's Unread rule.
 async function show(id: string, title: string, body: string, onOpen: () => void, unfocused = false) {
   const N = api()
   if (!N || N.permission !== 'granted' || typeof document === 'undefined') return
   const here = () => !document.hidden && !(unfocused && !document.hasFocus())
-  if (here() || (await otherInFront()) || here()) return // here again: come back to while it asked
+  if (here() || (await otherInFront(id)) || here()) return // here again: come back to while it asked
   closeOnReturn()
   const tag = `barkbot:${id}`
   try {
