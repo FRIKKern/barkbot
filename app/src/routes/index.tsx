@@ -1018,6 +1018,31 @@ function Home({opened, openBox, onReturn, chat, described, previews, previewTime
     toldAsks.current.add(a.id)
     if (prefs.notify && !isMuted(chat.botId)) notifyAsk(chat.botId, name, a, () => void navigate({to: '/', search: {bot: chat.botId}}))
   }, [convo.ask, convo.botState])
+  // Give the conversation longer than its longest retry (16 s). A fleet gap leaves the clock running.
+  const lastSure = useRef<BotState>(null)
+  const waitingAlert = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
+  const notifyOn = useRef(prefs.notify)
+  notifyOn.current = prefs.notify
+  useEffect(() => () => clearTimeout(waitingAlert.current), [])
+  useEffect(() => {
+    const now = convo.botState, before = lastSure.current
+    if (!now || now === 'unknown') return
+    lastSure.current = now
+    if (now !== 'blocked') {
+      clearTimeout(waitingAlert.current)
+      return closeWaiting(chat.botId, true)
+    }
+    if (before !== 'working' && before !== 'idle') return
+    waitingAlert.current = setTimeout(() => {
+      const a = card.current
+      if (a && (a.answering || toldAsks.current.has(a.id))) return
+      if (!notifyOn.current || isMuted(chat.botId)) return
+      const open = () => void navigate({to: '/', search: {bot: chat.botId}})
+      if (!a) return notifyWaiting(chat.botId, name, open)
+      toldAsks.current.add(a.id)
+      notifyAsk(chat.botId, name, a, open)
+    }, 20_000)
+  }, [convo.botState])
   // Voice chat (Start voice chat, pressed): each reply heard live from then on is read aloud once,
   // in the bot's kept voice, speed and language (chat/speak.ts); stored rows and replays never are. A
   // second press, another bot (Home is keyed by bot) or a reload turns it off and stops the speaking;
