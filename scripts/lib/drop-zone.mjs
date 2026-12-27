@@ -64,18 +64,22 @@ export async function dropZone({ check, precondition, ev, open, base, until, stu
   check('files dragged over a line that goes from the page meanwhile: the outline stays while they are over the conversation, and goes as they leave it, for nothing or for another part of the page; control: from one place in it to the next it stays',
     JSON.stringify(crossed) === '[false,true,true,true,true,true,false]' && JSON.stringify(under) === '[true,true,true,true,false]' && JSON.stringify(beside) === '[false,true,true,false]', { crossed, under, beside });
 
-  // Chrome's own drag: a file (this one) held still over a place that goes, then taken out of the window. Nothing is dropped.
+  // Chrome's own drag: a file (this one) held still over a place that goes, then moved on to the list of bots. Nothing is dropped.
+  // Not taken out of the window: DevTools has no word for that. Its dragCancel ends a drag where it began, and this one began outside
+  // the page, so nobody in the page hears of it. A leave for nothing is among the page's own events above.
   const spot = await ev(() => {
     const convo = document.querySelector('main.convo'), r = convo.getBoundingClientRect(), x = Math.round(r.x + r.width / 2), y = Math.round(r.y + r.height / 2);
+    const rail = document.querySelector('aside.rail').getBoundingClientRect(), beside = { x: Math.round(rail.x + rail.width / 2), y };
+    const outside = !!document.elementFromPoint(beside.x, beside.y)?.closest('aside.rail'); // before the place below covers it
     const over = document.createElement('div');
     over.id = 'goes-under-the-drag'; over.style.cssText = 'position:fixed;inset:0;z-index:99';
     convo.append(over);
     window.__heard = [];
-    window.__hears = (e) => window.__heard.push(`${e.type} ${e.target === over ? 'what goes' : 'the page'}`);
+    window.__hears = (e) => window.__heard.push(`${e.type} ${e.target === over ? 'what goes' : convo.contains(e.target) ? 'the conversation' : 'the list of bots'}`);
     for (const t of ['dragenter', 'dragleave']) window.addEventListener(t, window.__hears, true);
-    return { x, y, hit: document.elementFromPoint(x, y) === over };
+    return { x, y, beside, hit: document.elementFromPoint(x, y) === over && outside };
   });
-  const real = async (type) => { await page.send('Input.dispatchDragEvent', { type, x: spot.x, y: spot.y, data: { items: [], files: [fileURLToPath(import.meta.url)], dragOperationsMask: 1 } }); };
+  const real = async (type, { x, y } = spot) => { await page.send('Input.dispatchDragEvent', { type, x, y, data: { items: [], files: [fileURLToPath(import.meta.url)], dragOperationsMask: 1 } }); };
   const own = { spot };
   try {
     await real('dragEnter');
@@ -85,7 +89,7 @@ export async function dropZone({ check, precondition, ev, open, base, until, stu
     await real('dragOver');
     await until(() => ev(() => window.__heard.length > 1), 3000, 'what is under the pointer now').catch(() => {});
     own.still = await zone();
-    await real('dragCancel');
+    await real('dragOver', spot.beside);
     await until(async () => (await zone()) === null, 3000, 'the outline to go').catch(() => {});
     own.gone = await zone();
   } catch (e) {
@@ -96,7 +100,8 @@ export async function dropZone({ check, precondition, ev, open, base, until, stu
     document.querySelector('#goes-under-the-drag')?.remove();
     return window.__heard;
   });
-  precondition('a drag of Chrome\'s own shows the outline, and nobody hears it leave what went from under it', spot.hit && !!own.over && JSON.stringify(own.heard) === '["dragenter what goes","dragenter the page","dragleave the page"]', own);
-  check('a real file held over a place that goes, then taken out of the window: the outline stays till then, and goes', !!own.over && !!own.still && own.gone === null && !own.threw, own);
+  await real('dragCancel').catch(() => {}); // Chrome's drag is over before the next rule
+  precondition('a drag of Chrome\'s own shows the outline, and nobody hears it leave what went from under it', spot.hit && !!own.over && JSON.stringify(own.heard) === '["dragenter what goes","dragenter the conversation","dragenter the list of bots","dragleave the conversation"]', own);
+  check('a real file held over a place that goes, then moved on to the list of bots: the outline stays till then, and goes',!!own.over && !!own.still && own.gone === null && !own.threw, own);
   if (own.gone !== null) await steps([['dragend', 'out']]);
 }
