@@ -30,6 +30,24 @@ registerHooks({
 const { shareHtml, shareText, shareMarkdown } = await import('../app/src/chat/share.ts');
 const reply = (text) => shareHtml([{ key: 'r', role: 'assistant', text }], 'Rex').replace('<p><strong>Rex:</strong></p>', '');
 
+test('each warning keeps its own strong run including italic, escaped and code stars', () => {
+  assert.equal(reply('**Do *not* delete** the **prod** database'), '<p><strong>Do <em>not</em> delete</strong> the <strong>prod</strong> database</p>');
+  assert.equal(reply('***Important***'), '<p><strong><em>Important</em></strong></p>');
+  assert.equal(reply('**`*.ts`**'), '<p><strong><code>*.ts</code></strong></p>');
+  assert.equal(reply('**See *the guide*: https://example.com/docs**'),
+    '<p><strong>See <em>the guide</em>: <a href="https://example.com/docs">https://example.com/docs</a></strong></p>');
+  assert.equal(reply('**Use \\* and *"<b>&"* here**'), '<p><strong>Use * and <em>&quot;&lt;b&gt;&amp;&quot;</em> here</strong></p>');
+  assert.equal(reply('**a** then **b\nc** and x**2 + y**2'), '<p><strong>a</strong> then <strong>b<br>c</strong> and x<strong>2 + y</strong>2</p>');
+  assert.equal(reply('**[x](https://example.com)** snake_case \\*a\\*'), '<p><strong><a href="https://example.com">x</a></strong> snake_case *a*</p>');
+});
+
+test('operators, padded or unfinished marks and long runs in prose keep their stars', () => {
+  for (const text of ['2 ** 3 is 8 and 3 ** 2 is 9', '** padded **', '**a **', '** b**', '**open', '***open**', 'end**',
+    'stars ' + '*'.repeat(50000), '**open *lost '.repeat(4000).trim()]) {
+    assert.equal(reply(text), `<p>${text}</p>`);
+  }
+});
+
 test('a bold run keeps the marks inside it: code and a link', () => {
   assert.equal(reply('**Run `npm test` first**'), '<p><strong>Run <code>npm test</code> first</strong></p>');
   assert.equal(reply('**see [the docs](https://example.com/docs)**'), '<p><strong>see <a href="https://example.com/docs">the docs</a></strong></p>');

@@ -2,6 +2,8 @@
 // **`npm test`** is a strong holding a code npm test, [`api.ts`](url) a link holding a code api.ts,
 // with no backtick left showing; **plain** is still one strong of plain words.
 // Run inside the stand-in's open conversation (behaviour.mjs, the stored-rows section).
+import { landedReplies } from './copy-code.mjs';
+
 export async function replyNestedMarks({ check, precondition, ev, open, base, until, stub }) {
   const reply = 'Now **`npm test`** passes and [`api.ts`](https://example.com/a) is done; **plain** stays.';
   stub.rows = [
@@ -29,5 +31,22 @@ export async function replyNestedMarks({ check, precondition, ev, open, base, un
       && !r.text.includes('`') && r.text === 'Now npm test passes and api.ts is done; plain stays.', { r });
   check('control: **plain** is still one strong of plain words, no element inside it',
     r.strong.length === 2 && r.strong[1].text === 'plain' && r.strong[1].kids === 0, { r });
-  stub.rows = [];
+  const warning = '**Do *not* delete** the **prod** database';
+  const math = '2 ** 3 is 8 and 3 ** 2 is 9';
+  const sample = [warning, '***Important***', '**`*.ts`**', '**See *the guide*: https://example.com/docs**', math, '** padded **', '**Use *"<b>&"* here**'].join('\n\n');
+  const ctx = { check, precondition, ev, open, base, until, stub };
+  const paste = await landedReplies(ctx, sample, 'Warning **open', [warning, 'strong em', 'not']);
+  const marks = await ev(() => {
+    const [action, triple, pattern, guide, math, padded, escaped] = document.querySelector('.bubble[data-role="assistant"] .bubble-text').querySelectorAll('p');
+    return { words: action?.textContent, bold: [...action.querySelectorAll('strong')].map((s) => s.textContent),
+      middle: action.querySelector('strong')?.nextSibling?.textContent, em: action.querySelector('strong > em')?.textContent,
+      triple: triple?.querySelector('strong > em')?.textContent, chip: pattern?.querySelector('strong > code')?.textContent,
+      links: [...guide.querySelectorAll('strong a')].map((a) => a.href), math: math?.textContent, padded: padded?.textContent,
+      escaped: escaped?.querySelector('strong em')?.textContent, tag: !!escaped?.querySelector('b') };
+  });
+  check('two separate bold runs, a nested warning, literal operators and escaped words on screen and in paste',
+    marks.words === 'Do not delete the prod database' && marks.bold.join('|') === 'Do not delete|prod' && marks.middle === ' the '
+      && marks.em === 'not' && marks.triple === 'Important' && marks.chip === '*.ts' && marks.links.join() === 'https://example.com/docs'
+      && marks.math === math && marks.padded === '** padded **' && marks.escaped === '"<b>&"' && !marks.tag
+      && paste.includes('<strong>Do <em>not</em> delete</strong> the <strong>prod</strong>') && paste.includes('<em>&quot;&lt;b&gt;&amp;&quot;</em>'), { marks, paste });
 }

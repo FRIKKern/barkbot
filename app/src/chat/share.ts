@@ -67,7 +67,7 @@ function inline(text: string, inLink = false, br = false): string {
       if (/^\\[!-\/:-@\[-`{-~]$/.test(part)) return esc(part.slice(1))
       const auto = /^<(https?:\/\/[^\s<>]+)>$/i.exec(part)
       if (auto && !inLink) return a(auto[1], auto[1])
-      if (part.startsWith('**') && part.endsWith('**') && part.length > 4) return `<strong>${inline(part.slice(2, -2), inLink, br)}</strong>`
+      if (j % 2 && part.startsWith('**')) return `<strong>${inline(part.slice(2, -2), inLink, br)}</strong>`
       if (part.startsWith('`') && part.endsWith('`') && part.length > 2) return `<code>${esc(part.slice(1, -1))}</code>`
       if (j % 2 && /^~~.+~~$/.test(part)) return `<del>${inline(part.slice(2, -2), inLink, br)}</del>`
       if (j % 2 && /^([*_]).+\1$/.test(part)) return `<em>${inline(part.slice(1, -1), inLink, br)}</em>`
