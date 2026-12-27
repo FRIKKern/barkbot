@@ -259,6 +259,21 @@ for (const when of ['before it was closed', 'after it was closed']) test(`Barkpa
   assert.deepEqual([b.made.map((m) => m.name), d.says], [['Pip', 'Bo'], null]);
 });
 
+for (const when of ['after the answer', 'while it said Creating…']) test(`Barkpark did not say whether the bot was made, and another name was typed ${when}: that name is there when New Bot is opened again, and can be made`, async (t) => {
+  const b = await browser(t), its = held();
+  b.answers(its.answer);
+  const d = await b.dialog();
+  d.type('Pip'); await d.create();
+  const lost = async () => { its.no(new TypeError('Failed to fetch')); await tick(); };
+  if (when.startsWith('after')) { await lost(); d.type('Bo'); } else { d.type('Bo'); await lost(); }
+  const again = await b.dialog();
+  assert.match(again.says, /did not say whether the bot was made\. Reload to see/);
+  assert.deepEqual([again.name, again.button], ['Bo', 'Create'], 'only the name that was sent goes');
+  b.answers(async () => ({id: 'bo'}));
+  await again.create();
+  assert.deepEqual([b.made.map((m) => m.name), again.says], [['Pip', 'Bo'], null]);
+});
+
 test('closed on a bot that may be saved already: the next Create, in New Bot opened again, finishes that same bot', async (t) => {
   const b = await browser(t);
   b.answers(async () => ({retry: 'an-id'}));
