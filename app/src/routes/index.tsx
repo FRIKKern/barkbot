@@ -1137,6 +1137,8 @@ function Home({opened, openBox, onReturn, chat, described, previews, previewTime
   // stops on a question or Allow/Deny (blocked) it reads Waiting for you; an unreachable computer
   // reads Unreachable whatever the stream last said.
   const computer = leaving ? '' : !online ? 'Unreachable' : state === 'working' ? 'Working' : state === 'blocked' ? 'Waiting for you' : 'Asleep'
+  // A turn nothing was heard of is only the stream's word, so with the computer unreachable its line is not drawn either.
+  const line = convo.working || online ? convo.line : null
   // The picture viewer's box: its words go as one message with the open picture, by its id, through
   // the same send (and its lines); not while the main box could not send either.
   const about = (id: string, called: string): Picture => ({id: outbox.newId(), name: called, data: '', ref: id, of: sessionId ?? undefined, src: convo.picture(id) ?? undefined})
@@ -1270,7 +1272,7 @@ function Home({opened, openBox, onReturn, chat, described, previews, previewTime
       workingBots={working}
       waitingBots={waitingBots}
       unreadBots={unread}
-      library={leaving ? undefined : {bubbles: convo.bubbles, stored: convo.stored, picture: convo.picture, tools: convo.tools, working: !!convo.working && !convo.working.ended}}
+      library={leaving ? undefined : {bubbles: convo.bubbles, stored: convo.stored, picture: convo.picture, tools: convo.tools, working: !!line && !line.ended}}
       onSendAbout={sendAbout}
       onAboutLeft={aboutLeft}
       onAboutHolds={holdsAbout}
@@ -1278,7 +1280,7 @@ function Home({opened, openBox, onReturn, chat, described, previews, previewTime
         leaving ? (
           <div className="transcript" />
         ) : chat.host ? (
-          <Transcript bot={name} startedAt={startedAt} bubbles={drawn} working={convo.working} awaited={convo.awaited} error={(convo.error === MAYBE_NOT_GOT ? `${name} was busy and may not have got ${onItsWay ? 'an earlier message' : 'this one'}. Look in the conversation first.` : refusal && without.current.has(refusal) ? outbox.unasked(refusal) : refusal) ?? (stillOut ? STILL_OUT : null) ?? renameNote ?? lineNote ?? voiceNote ?? prefsNote ?? unsavedNote ?? elsewhereNote ?? chat.notice ?? offline ?? voiceAway ?? updateNote} advisory={convo.advisory ?? madeNote} picture={convo.picture} ask={convo.ask} onAnswer={convo.answer} onChoose={convo.choose} onRetry={convo.ready && convo.retry && !onItsWay ? sendAgain : undefined} onDismiss={convo.dismiss} onListen={convo.error ? convo.listen : undefined} listening={convo.trying} relistened={convo.relistened} of={{botId: chat.botId, hostId: chat.host.id}} place={sessionId ?? undefined} />
+          <Transcript bot={name} startedAt={startedAt} bubbles={drawn} working={line} awaited={convo.awaited} error={(convo.error === MAYBE_NOT_GOT ? `${name} was busy and may not have got ${onItsWay ? 'an earlier message' : 'this one'}. Look in the conversation first.` : refusal && without.current.has(refusal) ? outbox.unasked(refusal) : refusal) ?? (stillOut ? STILL_OUT : null) ?? renameNote ?? lineNote ?? voiceNote ?? prefsNote ?? unsavedNote ?? elsewhereNote ?? chat.notice ?? offline ?? voiceAway ?? updateNote} advisory={convo.advisory ?? madeNote} picture={convo.picture} ask={convo.ask} onAnswer={convo.answer} onChoose={convo.choose} onRetry={convo.ready && convo.retry && !onItsWay ? sendAgain : undefined} onDismiss={convo.dismiss} onListen={convo.error ? convo.listen : undefined} listening={convo.trying} relistened={convo.relistened} of={{botId: chat.botId, hostId: chat.host.id}} place={sessionId ?? undefined} />
         ) : (
           <div className="transcript">
             <p className="chat-note">

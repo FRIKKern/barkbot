@@ -18,6 +18,21 @@ export async function computerWorking({ check, precondition, ev, open, base, unt
   await until(async () => (await word()) === 'Asleep', 5000, 'the card to read Asleep again').catch(() => {});
   const after = await word();
   check('the fleet stream says working: the card reads Working, then Asleep at idle (control: Asleep before the flip)', idle === 'Asleep' && working === 'Working' && after === 'Asleep', { idle, working, after });
+  // A page that opens in the middle of a turn, asked for five minutes ago, and hears nothing of it (a long tool): the working line,
+  // its time from the message, Turns and the status say so all the same. Before, no line until the next word of the turn, its time
+  // from there, and Turns "no reply yet" beside the card's Working.
+  const said = () => ev(() => {
+    const row = document.querySelector('.working:not(.leaving)');
+    return { line: !!row, time: row?.querySelector('.work-time')?.textContent ?? null, status: document.querySelector('.sr-status')?.textContent ?? null, turn: document.querySelector('aside.details .tabpanel button.row.turn .turn-time')?.textContent ?? null };
+  });
+  const quiet = await said();
+  stub.rows = [{ seq: 1, role: 'user', source_markdown: 'tidy the folder', inserted_at: new Date(Date.now() - 300_000).toISOString() }];
+  flip(SID, 'working');
+  await open(`${base}/`);
+  await until(async () => { const s = await said(); return !!s.time && !!s.turn; }, 15000, 'the line of a turn begun before the page').catch(() => {});
+  const back = await said();
+  check('a page opened five minutes into a turn it hears nothing of: the working line is there with 5m on it, the status says the bot is working, and Turns reads Working (control: no line while idle)',
+    !quiet.line && back.line && /^5m \d\ds$/.test(back.time ?? '') && / is working$/.test(back.status ?? '') && / · Working$/.test(back.turn ?? ''), { quiet, back });
   // Control: an offline computer reads Unreachable while the stream says working.
   flip(SID, 'working');
   await until(async () => (await word()) === 'Working', 5000, 'Working again').catch(() => {});
@@ -25,8 +40,9 @@ export async function computerWorking({ check, precondition, ev, open, base, unt
   stub.hosts = host(false);
   await until(async () => (await word()) === 'Unreachable', 10000, 'the page to notice the computer is gone').catch(() => {});
   await wait(300);
-  const offline = await word();
+  const offline = await word(), gone = await said();
   check('control: an offline computer reads Unreachable while working (it read Working while on)', before === 'Working' && offline === 'Unreachable', { before, offline });
-  stub.hosts = host(true); flip(SID, 'idle');
+  check('with the computer offline nothing says that a turn nothing was heard of still runs', !gone.line && !/ is working$/.test(gone.status ?? '') && !!gone.turn && !/ · Working$/.test(gone.turn), gone);
+  stub.hosts = host(true); flip(SID, 'idle'); stub.rows = [];
   stub.sessions = []; stub.stateBy.clear(); stub.fleet = null; freshStore();
 }

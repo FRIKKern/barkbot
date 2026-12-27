@@ -1,0 +1,129 @@
+// What the page tells of a bot at work when it did not hear the turn begin (app/src/chat/useConversation.ts `line`): it opened in
+// the middle of it (another bot was open, or a reload), or its stream was away. And what the page's panel says of the work
+// (app/src/routes/index.tsx). Node only: no browser, no Barkpark, no model.
+import assert from 'node:assert/strict';
+import {test} from 'node:test';
+import {AT, harness} from './lib/conversation-hook.mjs';
+import {pages} from './lib/home-page.mjs';
+
+const ASKED = Date.parse(AT), MIN = 60_000;
+const text = {native: {params: {item: {type: 'text'}}}};
+const tool = {native: {params: {item: {type: 'tool_use', id: 't', name: 'Bash', input: {description: 'Running the tests'}}}}};
+const user = {seq: 1, role: 'user', source_markdown: 'Tidy the folder', inserted_at: AT, metadata: {}};
+
+/** The conversation, opened `later` than the message in it was written. Its stream is not open yet. */
+async function page(t, later = 5 * MIN) {
+  t.mock.timers.enable({apis: ['setTimeout', 'Date'], now: ASKED + later});
+  t.mock.method(performance, 'now', () => Date.now()); // the clock of stored-known.ts
+  const h = await harness(t, {auto: false});
+  const see = () => (h.view(), h.view());
+  return {
+    ...h, see,
+    state: (s) => (h.fleet(s), see()),
+    hear: (...x) => (h.say(...x), see()),
+    pass: (ms) => { for (let k = 0; k < ms; k += 20) t.mock.timers.tick(20), h.view(); return see(); },
+  };
+}
+
+test('opened in the middle of a turn that says nothing: the line is there at once, and counts from the message', async (t) => {
+  const p = await page(t);
+  assert.equal(p.see().line, null, 'control: nothing is known of the bot yet');
+  const at = p.state('working');
+  assert.deepEqual([at.line?.label, at.line?.held, at.line?.leaving, at.working], ['', false, false, null]);
+  assert.equal(at.line.since, Infinity, 'its message is not here yet: no time is shown, not a wrong one');
+  p.reopen(); p.stored(user);
+  const back = p.pass(1500);
+  assert.equal(back.line.since, ASKED, 'five minutes, not since the page opened');
+  assert.equal(p.see().line, back.line, 'the same object while nothing changes: the transcript does not pin again');
+  const said = p.hear('item_started', tool);
+  assert.deepEqual([said.line.label, said.line.since], ['Running the tests', ASKED], 'its first word goes on with the same time');
+  p.hear('turn_completed');
+  assert.deepEqual([p.see().line.ended, p.see().line.since], [true, ASKED], 'on its way out too');
+  assert.equal(p.pass(300).line, null);
+  p.state('idle');
+  // The next one is heard from its start: counted from there, as ever.
+  p.pass(MIN); p.state('working');
+  const next = p.hear('turn_started');
+  assert.ok(next.line && next.line === next.working && next.line.since > ASKED + 6 * MIN, 'control: a turn heard from its start');
+});
+
+for (const [how, end] of [['the bot is idle', (p) => p.state('idle')], ['the bot is called unknown', (p) => p.state('unknown')], ['its end is heard', (p) => p.hear('turn_completed')], ['its failure is heard', (p) => p.hear('error', {native: {error: {message: 'usage limit'}}})]])
+  test(`a turn nothing was heard of leaves no line when ${how}`, async (t) => {
+    const p = await page(t); p.reopen(); p.stored(user);
+    assert.ok(p.state('working').line, 'control');
+    assert.equal(end(p).line, null);
+    assert.equal(p.pass(5000).line, null);
+  });
+
+test('an ask in a turn the page opened in: its card stands alone, and once answered the line is back with the message\'s time', async (t) => {
+  const p = await page(t); p.reopen(); p.stored(user); p.pass(1500); p.state('working');
+  p.hear('approval_requested', {approval_id: 'ap', native: {tool_name: 'Bash', input: {command: 'ls'}}});
+  const asks = p.state('blocked');
+  assert.deepEqual([asks.ask?.id, asks.line], ['ap', null]);
+  p.hear('control_completed', {native: {operation: 'answer_approval'}});
+  assert.equal(p.state('working').line?.since, ASKED);
+});
+
+test('an answer, or a part of one, stands after the last message: which message the turn answers is not known, so no time is shown', async (t) => {
+  const p = await page(t); p.reopen(); p.stored(user); p.stored({...user, seq: 2, role: 'assistant', source_markdown: 'Let me look.'});
+  p.state('working');
+  const v = p.pass(1500);
+  assert.deepEqual([v.stored, v.line.since], ['known', Infinity]);
+});
+
+test('a turn that begins while the stream is away counts from when the bot was said to work', async (t) => {
+  const p = await page(t); p.state('idle'); p.reopen(); p.stored(user); p.stored({...user, seq: 2, role: 'assistant', source_markdown: 'Tidy.'}); p.pass(1500);
+  p.drop();
+  const began = Date.now();
+  assert.equal(p.state('working').line?.since, began);
+  p.pass(MIN); p.reopen();
+  assert.equal(p.see().line.since, began);
+  p.hear('item_started', text);
+  assert.equal(p.hear('text_delta', {native: {delta: 'Now'}}).line.since, began);
+});
+
+test('control: with the stream open and the bot at rest before, the line waits for the turn to say so itself', async (t) => {
+  const p = await page(t); p.state('idle'); p.reopen(); p.stored(user); p.pass(1500);
+  assert.equal(p.state('working').line, null);
+  const now = Date.now(), v = p.hear('turn_started');
+  assert.ok(v.line === v.working && v.line.since === now);
+});
+
+// ── The page: its transcript and its panel ──
+const RUNS = {label: '', leaving: false, first: true, held: false, since: ASKED};
+/** The open bot's page. `of(convo, state, online)` gives what it says of the work. */
+async function home(t) {
+  t.mock.timers.enable({apis: ['setTimeout', 'setInterval', 'Date'], now: ASKED});
+  const nav = Object.getOwnPropertyDescriptor(globalThis, 'navigator');
+  Object.defineProperty(globalThis, 'navigator', {configurable: true, value: {}});
+  t.after(() => (nav ? Object.defineProperty(globalThis, 'navigator', nav) : delete globalThis.navigator));
+  const none = () => {}, nothing = async () => null, settled = () => ({mount: none, again: none, pick: none, rename: none});
+  const rest = {turn: () => ({state: 'idle', runs: false, sentAt: 0, heardAt: 0, endedAt: 0, going: false}), bubbles: [], ready: true, stopped: false, error: null, ask: null, working: null, line: null, picture: () => null, send: () => new Promise(none)};
+  let convo = rest;
+  const p = await pages(t, {
+    useConversation: () => convo, startChat: assert.fail, besideOthers: (x) => x, plainLine: (x) => x, renamer: settled, voiceSaver: settled, computerOnline: () => new Promise(none), MAYBE_NOT_GOT: 'busy',
+    createFileRoute: () => () => ({}), useRouter: () => ({}), useNavigate: () => none, placeholderFor: () => '', MAY_HAVE_GONE: 'look first.', refusalReason: (e) => e.message,
+    draftKept: {letGo: none, wentWith: none, wentAway: () => [], load: nothing, placed: none, hold: nothing, moving: none, again: none, returned: none},
+  });
+  const main = await p.mount('routes/index.tsx');
+  return async (now, state, online = true) => {
+    convo = {...rest, ...now};
+    const props = {
+      chat: {host: {id: 'h', online}, botId: 'ada', sessionId: 's-1', startedAt: null, bots: [{id: 'ada', name: 'Ada'}], bot: 'Ada', sessions: {}},
+      openBox: {current: {botId: 'ada', box: {say: none}}}, onReturn: none, described: {notes: {}}, previews: {}, previewTimes: {}, state, working: [], waitingBots: [], unread: [],
+      onOpened: none, onRenamed: none, onVoice: none, onPref: none, onPick: none, onKeep: none, onDraft: none, prefs: {}, voice: {},
+    };
+    main.draw(props); await p.soon();
+    const v = main.draw(props);
+    return {line: v.part('Transcript').working, turns: v.part('Shell').library.working, card: v.part('Shell').scene.computer};
+  };
+}
+
+test('the transcript and Turns have the line of a turn nothing was heard of, but not with the computer unreachable', async (t) => {
+  const of = await home(t);
+  assert.deepEqual(await of({line: RUNS}, 'working'), {line: RUNS, turns: true, card: 'Working'});
+  assert.deepEqual(await of({line: RUNS}, 'working', false), {line: null, turns: false, card: 'Unreachable'});
+  assert.deepEqual(await of({line: RUNS, working: RUNS}, 'working', false), {line: RUNS, turns: true, card: 'Unreachable'}, 'control: a turn heard here keeps its line, as before');
+  const ended = {...RUNS, ended: true};
+  assert.deepEqual(await of({line: ended, working: ended}, 'idle'), {line: ended, turns: false, card: 'Asleep'}, 'control: over, and on its way out');
+});
