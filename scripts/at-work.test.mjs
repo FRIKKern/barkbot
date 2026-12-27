@@ -13,10 +13,10 @@ const tool = {native: {params: {item: {type: 'tool_use', id: 't', name: 'Bash', 
 const user = {seq: 1, role: 'user', source_markdown: 'Tidy the folder', inserted_at: AT, metadata: {}};
 
 /** The conversation, opened `later` than the message in it was written. Its stream is not open yet. */
-async function page(t, later = 5 * MIN) {
+async function page(t, later = 5 * MIN, more = {}) {
   t.mock.timers.enable({apis: ['setTimeout', 'Date'], now: ASKED + later});
   t.mock.method(performance, 'now', () => Date.now()); // the clock of stored-known.ts
-  const h = await harness(t, {auto: false});
+  const h = await harness(t, {auto: false, ...more});
   const see = () => (h.view(), h.view());
   return {
     ...h, see,
@@ -46,6 +46,17 @@ test('opened in the middle of a turn that says nothing: the line is there at onc
   p.pass(MIN); p.state('working');
   const next = p.hear('turn_started');
   assert.ok(next.line && next.line === next.working && next.line.since > ASKED + 6 * MIN, 'control: a turn heard from its start');
+});
+
+test('a message sent from here while the line stands is not the one the turn answers: the time goes on', async (t) => {
+  const p = await page(t, 5 * MIN, {send: async () => ({accepted: true})}); p.reopen(); p.stored(user); p.state('working');
+  assert.equal(p.pass(1500).line.since, ASKED, 'control');
+  p.hear('item_started', tool);
+  p.pass(2 * MIN + 1000); // so long without a word that Enter sends again
+  await p.see().send('And the photos');
+  const v = p.see();
+  assert.equal(v.bubbles.at(-1).text, 'And the photos', 'control: it stands last');
+  assert.equal(v.line?.since, ASKED);
 });
 
 for (const [how, end] of [['the bot is idle', (p) => p.state('idle')], ['the bot is called unknown', (p) => p.state('unknown')], ['its end is heard', (p) => p.hear('turn_completed')], ['its failure is heard', (p) => p.hear('error', {native: {error: {message: 'usage limit'}}})]])

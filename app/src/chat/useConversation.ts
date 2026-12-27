@@ -423,8 +423,8 @@ export function useConversation(sessionId: string | null, transport: Transport =
   }, [])
   const [working, setWorking] = useState<Working>(null)
   // The turn that runs began where this page could not hear it: before it opened, or while the stream was away. `silent`: nothing
-  // of it is heard yet, only that the bot works. `since`: when it was said to begin, if that was heard.
-  const [mid, setMid] = useState<{silent: boolean; since?: number} | null>(null)
+  // of it is heard yet, only that the bot works. `since`: when it was said to begin, if that was heard. `heard`: when this page first knew of it.
+  const [mid, setMid] = useState<{silent: boolean; heard: number; since?: number} | null>(null)
   const [awaited, setAwaited] = useState(false) // a turn is over and its answer is not on the page yet: nobody says "replied"
   const [error, setError] = useState<string | null>(null)
   const lineNow = useRef(error)
@@ -1036,7 +1036,7 @@ export function useConversation(sessionId: string | null, transport: Transport =
     stateHeard.current = (s, was) => {
       if (s !== 'working') unmet()
       // It works, and this page did not hear it begin: as it opened, or with its stream away. With the stream open the turn says so itself.
-      else if (s !== was && !started && (was === null || !up)) setMid(was === 'idle' ? {silent: true, since: Date.now()} : {silent: true})
+      else if (s !== was && !started && (was === null || !up)) setMid({silent: true, heard: Date.now(), ...(was === 'idle' && {since: Date.now()})})
       if (s === 'working' || s === 'blocked') {
         real = true
         alive()
@@ -1074,7 +1074,8 @@ export function useConversation(sessionId: string | null, transport: Transport =
       turned()
       if (!half) (owedOf(sessionId).began = Date.now()), (from = top)
       const inside = half && first // the page opened in it
-      setMid((m) => (inside || (half && m?.silent) ? {...m, silent: false} : null))
+      const heard = Date.now()
+      setMid((m) => (inside || (half && m?.silent) ? {heard, ...m, silent: false} : null))
       first = false
       started = true
       const of = (running = ++turn.current)
@@ -1555,13 +1556,13 @@ export function useConversation(sessionId: string | null, transport: Transport =
 
   // The line as it is drawn. Of a turn this page did not hear begin it is there as soon as the bot is said to work, and its time
   // is counted from the message it answers, not from when the page opened: only once every stored row is here, and only if that
-  // message stands last. Else no time is shown (Infinity). The same object until something of it changes: the transcript goes by that.
+  // message stands last; one sent from here after the turn was known is not the one it answers. Else no time is shown (Infinity). The same object until something of it changes: the transcript goes by that.
   const lined = useRef<{of: Working; since: number; line: Working} | null>(null)
   const drawnLine = (): Working => {
     const of = working ?? (mid?.silent ? AT_WORK : null)
     if (!of || !mid) return of
     const was = lined.current
-    const last = known === 'known' ? [...bubbles].reverse().find((b) => !b.answered) : undefined
+    const last = known === 'known' ? [...bubbles].reverse().find((b) => !b.answered && !(b.key.startsWith('local-') && b.at && Date.parse(b.at) > mid.heard)) : undefined
     const at = mid.since ?? (last?.role === 'user' && last.at ? Date.parse(last.at) : NaN)
     const since = was && (of.ended || of.leaving) ? was.since : Number.isFinite(at) ? at : Infinity // on its way out it keeps the time it had
     if (was?.of === of && was.since === since) return was.line

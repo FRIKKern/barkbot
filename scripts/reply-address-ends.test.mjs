@@ -1,6 +1,6 @@
 // Where a bare address in a reply ends (app/src/components/Transcript.tsx MARK, which draws the link and which Share's formatted copy,
 // chat/share.ts, reads too) and in Library's list of links (chat/links.ts). Before, only . , ; : ! ? ' " were taken off its end: a long
-// dash, a closing “ or ], an Arabic comma or a Chinese full stop right behind it went into the link, which then opened nothing.
+// dash, a closing “ or ], an Arabic comma or a Chinese full stop right behind it went into the link, which then opened the wrong place.
 // Node only, as share-nested-marks.test.mjs: no React, no browser. In the page: scripts/lib/reply-link-parens.mjs.
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
