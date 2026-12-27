@@ -1,12 +1,13 @@
 // A code block under a numbered step (app/src/components/Transcript.tsx blocks/ListView): "1. Install:", an indented
 // ```sh fence, then "2. Run" is one ol of 2 whose first li holds the .code-box, and Copy gives "npm i" without the
 // step's indent. The step's words after its code, and after a list in it, stand below those, as the bot wrote them: before,
-// they stood above the code. Control: a fence after the list with no indent is its own block. Run inside the stand-in's open
-// conversation (behaviour.mjs, the stored-rows section).
+// they stood above the code. "3. ```sh", a fence on the step's own line, is that step's code box, at its number: before, its
+// closing line opened a block that took the rest of the reply. Control: a fence after the list with no indent is its own block.
+// Run inside the stand-in's open conversation (behaviour.mjs, the stored-rows section).
 const STEP = ['Install:', 'npm i', 'Then wait.', 'one thing', 'Go on.'];
 
 export async function replyListCode({ check, precondition, ev, open, base, until, stub }) {
-  const reply = ['Steps:', '1. Install:', '   ```sh', '   npm i', '   ```', '   Then wait.', '   - one thing', '', '   Go on.', '2. Run', '', '```', 'done', '```'].join('\n');
+  const reply = ['Steps:', '1. Install:', '   ```sh', '   npm i', '   ```', '   Then wait.', '   - one thing', '', '   Go on.', '2. Run', '3. ```sh', '   npm test', '   ```', '', '```', 'done', '```'].join('\n');
   stub.rows = [
     { seq: 1, role: 'user', source_markdown: 'how?' },
     { seq: 2, role: 'assistant', source_markdown: reply },
@@ -37,6 +38,8 @@ export async function replyListCode({ check, precondition, ev, open, base, until
       boxes: a ? a.querySelectorAll('.code-box').length : 0,
       lastOut: !!a?.lastElementChild && !a.lastElementChild.closest('li') && !!(a.lastElementChild.matches('.code-box') || a.lastElementChild.querySelector('.code-box')),
       second: lis[1]?.textContent ?? '',
+      // The step whose code opens on its own line: its box, that box's code, and how far under the step's top it stands.
+      third: ((li, box) => (box ? { boxes: li.querySelectorAll('.code-box').length, code: box.querySelector('pre')?.textContent, words: li.textContent.includes('`'), under: Math.round(box.getBoundingClientRect().top - li.getBoundingClientRect().top) } : null))(lis[2], lis[2]?.querySelector('.code-box')),
       places: step.map(place),
     };
   }, STEP);
@@ -51,11 +54,13 @@ export async function replyListCode({ check, precondition, ev, open, base, until
   await ev(() => document.querySelector('.bubble[data-role="assistant"] .bubble-text li .code-box button[aria-label="Copy code"]')?.click());
   await until(async () => (await ev(() => window.__copied.length)) > 0, 3000, 'copied').catch(() => {});
   const copied = await ev(() => window.__copied);
-  check('a reply with "1. Install:", an indented ```sh fence and "2. Run" draws one ol of 2 items with the .code-box inside the first li',
-    JSON.stringify(r.tops) === '["ol"]' && r.items === 2 && r.inFirst === 1 && r.inSecond === 0 && r.second === 'Run', { r });
+  check('a reply with "1. Install:", an indented ```sh fence, "2. Run" and "3. ```sh" draws one ol of 3 items with the .code-box inside the first li and none in the second',
+    JSON.stringify(r.tops) === '["ol"]' && r.items === 3 && r.inFirst === 1 && r.inSecond === 0 && r.second === 'Run', { r });
+  check('"3. ```sh" is a step with its code box and no words of the fence, the box at the step\'s own top',
+    r.third?.boxes === 1 && r.third.code === 'npm test' && !r.third.words && Math.abs(r.third.under) <= 2, { third: r.third });
   check("the step's words after its code and after its list are drawn below those, each part under the one before it",
     r.places.length === STEP.length && r.places.every((p, i) => p?.high && (i === 0 || (!!r.places[i - 1] && p.top >= r.places[i - 1].bottom - 1))), { step: STEP, places: r.places });
   check("Copy on the step's code block gives exactly npm i, without the step's indent", JSON.stringify(copied) === '["npm i"]', { copied });
-  check('control: an unindented fence after the list is still its own block, outside the list', r.boxes === 2 && r.lastOut, { r });
+  check('control: an unindented fence after the list is still its own block, outside the list', r.boxes === 3 && r.lastOut, { r });
   stub.rows = [];
 }

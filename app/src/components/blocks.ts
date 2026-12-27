@@ -56,15 +56,47 @@ const cells = (line: string) => {
 // no backtick): "```npm test``` runs the tests." is words with code in them. Before, it opened a block, so its words
 // were lost and the rest of the reply drew as code, or it paired with a later fence's opening line. ~~~ may hold `.
 const FENCE = /^\s*(`{3,}(?=[^`]*$)|~{3,})/
-const closes = (mark: string, line: string) => {
+export const closes = (mark: string, line: string) => {
   const end = /^\s*(`{3,}|~{3,})\s*$/.exec(line)?.[1]
   return !!end && end[0] === mark[0] && end.length >= mark.length
 }
+// The fence's first word names the snippet's language ("```ts", "~~~py"); a bare fence names none.
+const LANG = /^\s*(?:`{3,}(?!`)|~{3,}(?!~))\s*([^\s`]+)/
 // A line of only spaces or tabs is a blank line, as an empty one is (CommonMark): before, it was a line of
 // words, so "First.\n  \nSecond." drew as one paragraph with a line of spaces in it, and Share's formatted
 // copy pasted one <p>; between list items ("- a\n  \n- b") it left the item above an empty line under its words.
 // A code block keeps such a line as it is.
 const blank = (line: string | undefined) => line !== undefined && /^[ \t]*$/.test(line)
+/** The code block a list item opens on its own line ("- ```sh", "1. ```"), or null. `at` gives a line, none past the end; the item
+ *  is line `i`. `open`: the fence as written; the code is the lines from `i + 1` to before `stop`, each losing up to `lead` spaces;
+ *  `next`: the first line after the block. Voice chat (chat/speak.ts) asks here too. Before, "```sh" was the item's words and the
+ *  closing line opened a block of its own, so the rest of the reply drew as code, and voice chat left it out.
+ *  Code with no closing line ends where the item does (CommonMark), at a line no further in than its marker. A bot may also write the
+ *  code with no indent at all: that is taken if it begins on the next line and closes before another item or fence. An item that only
+ *  shows the mark ("- ```" in a list of marks) has no code and keeps its words. */
+export function itemCode(at: (line: number) => string | undefined, i: number) {
+  const line = at(i) ?? ''
+  const open = (ITEM.ul.exec(line)?.[1] ?? ITEM.ol.exec(line)?.[2] ?? '').trimStart()
+  const mark = FENCE.exec(open)?.[1]
+  if (!mark) return null
+  const lead = line.length - open.length
+  const indentOf = (l: string) => /^\s*/.exec(l)![0].length
+  const indent = indentOf(line)
+  let inside = false // a line of code further in than the marker
+  let loose = false // code with no indent
+  let j = i + 1
+  for (let l = at(j); l !== undefined; l = at(++j)) {
+    const deeper = indentOf(l) > indent
+    if (closes(mark, l)) return inside || loose || deeper ? {open, stop: j, next: j + 1, lead: loose ? 0 : lead} : null
+    if (blank(l)) continue
+    if (deeper && !loose) inside = true
+    else if (inside || (!loose && j > i + 1) || FENCE.test(l) || ITEM.ul.test(l) || ITEM.ol.test(l)) break
+    else loose = true
+  }
+  if (!inside) return null
+  while (blank(at(j - 1))) j--
+  return {open, stop: j, next: j, lead}
+}
 // Paragraphs part at a blank line; a run of "- " or "1. " lines is a list; a code fence keeps its lines.
 // A \r\n (or lone \r) line end is a line end as \n is: split on \n alone, a Windows-ended reply kept a \r
 // on every line, so no line was blank and no list item or quote matched, and the whole reply drew as one paragraph.
@@ -118,8 +150,7 @@ export function blocks(text: string): Block[] {
       const mark = FENCE.exec(line)![1]
       const end = lines.findIndex((l, j) => j > i && closes(mark, l))
       const stop = end < 0 ? lines.length : end
-      // The fence's first word names the snippet's language ("```ts", "~~~py"); a bare fence names none.
-      const lang = /^\s*(?:`{3,}(?!`)|~{3,}(?!~))\s*([^\s`]+)/.exec(line)?.[1]
+      const lang = LANG.exec(line)?.[1]
       // Under an item, its lines lose the fence's indent, so Copy gives "npm i", not "   npm i".
       const lead = new RegExp(`^[ \\t]{0,${fence}}`)
       const pre: Pre = {kind: 'pre', text: lines.slice(i + 1, stop).map((l) => (nest ? l.replace(lead, '') : l)).join('\n'), ...(lang ? {lang} : {})}
@@ -140,6 +171,14 @@ export function blocks(text: string): Block[] {
       const m = ITEM[kind].exec(line)!
       const task = kind === 'ul' ? TASK.exec(m[1]) : null
       const item: List['items'][number] = task ? {text: task[2], lists: [], done: task[1] !== ' '} : {text: kind === 'ul' ? m[1] : m[2], lists: []}
+      const code = itemCode((j) => lines[j], i)
+      if (code) {
+        const lead = new RegExp(`^[ \\t]{0,${code.lead}}`)
+        const lang = LANG.exec(code.open)?.[1]
+        item.text = ''
+        item.lists.push({kind: 'pre', text: lines.slice(i + 1, code.stop).map((l) => l.replace(lead, '')).join('\n'), ...(lang ? {lang} : {})})
+        i = code.next - 1
+      }
       const list: List = {kind, start: kind === 'ol' ? Number(m[1]) : 1, items: [item]}
       const indent = /^\s*/.exec(line)![0].length
       while (open.length > 1 && open.at(-1)!.indent > indent) open.pop()
