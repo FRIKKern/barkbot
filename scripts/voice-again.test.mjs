@@ -330,7 +330,8 @@ test("the page wires it: no card put back, Shell and the Voice dialog untouched,
   assert.match(home, /\{voiceWords\(note, of\)\}/);
   assert.match(home, /className="chat-retry voice-again" data-bot=\{note\.id\}[^>]*onClick=\{\(\) => onVoiceAgain\(note\.id\)\}>Try again<\/button>/);
   assert.match(home, /const voiceNote = useMemo\(\(\) => voiceLine\(ownVoice\) \?\? voiceUnreadNote, \[ownVoice, voiceUnreadNote\]\)/);
-  assert.match(home, /const elsewhereNote = useMemo\(\(\) => renameLine\(renameElsewhere\) \?\? voiceLine\(voiceElsewhere, voiceOf\), /, "another bot's line names it");
+  assert.match(home, /const voiceAway = useMemo\(\(\) => voiceLine\(voiceElsewhere, voiceOf\), /, "another bot's line names it");
+  assert.match(home, /\?\? chat\.notice \?\? offline \?\? voiceAway \?\? updateNote\}/, "and never hides that this bot's own computer is unreachable");
   const pick = home.slice(home.indexOf('const pickVoice = '), home.indexOf('// `of`: the bot'));
   const shell = readFileSync(new URL('../app/src/components/Shell.tsx', import.meta.url), 'utf8');
   assert.doesNotMatch(shell, /setVoice\(given\)/);

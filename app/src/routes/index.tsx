@@ -775,8 +775,10 @@ function Home({opened, openBox, onReturn, chat, described, previews, previewTime
   )
   // One note per answer, so the transcript's pin does not run again on every render.
   const renameNote = useMemo(() => renameLine(ownName), [ownName])
-  // Another bot's name that was not saved, after all that is this bot's own. The line says the name itself. Then another bot's voice.
-  const elsewhereNote = useMemo(() => renameLine(renameElsewhere) ?? voiceLine(voiceElsewhere, voiceOf), [renameElsewhere, voiceElsewhere, voiceOf])
+  // Another bot's name that was not saved, after all that is this bot's own. The line says the name itself.
+  const elsewhereNote = useMemo(() => renameLine(renameElsewhere), [renameElsewhere])
+  // Another bot's voice that was not saved: after what is told of this bot's own computer, too.
+  const voiceAway = useMemo(() => voiceLine(voiceElsewhere, voiceOf), [voiceElsewhere, voiceOf])
   // A description that was not saved, by the bot it was typed for: under its field on that bot's page, and over the open
   // conversation. While a pick is held the page can be the picked bot's and the conversation still this one's.
   const lineNoteOf = (id: string) => {
@@ -1251,7 +1253,7 @@ function Home({opened, openBox, onReturn, chat, described, previews, previewTime
         leaving ? (
           <div className="transcript" />
         ) : chat.host ? (
-          <Transcript bot={name} startedAt={startedAt} bubbles={drawn} working={convo.working} awaited={convo.awaited} error={(convo.error === MAYBE_NOT_GOT ? `${name} was busy and may not have got ${onItsWay ? 'an earlier message' : 'this one'}. Look in the conversation first.` : refusal && without.current.has(refusal) ? outbox.unasked(refusal) : refusal) ?? (stillOut ? STILL_OUT : null) ?? renameNote ?? lineNote ?? voiceNote ?? prefsNote ?? unsavedNote ?? elsewhereNote ?? chat.notice ?? offline ?? updateNote} advisory={convo.advisory} picture={convo.picture} ask={convo.ask} onAnswer={convo.answer} onChoose={convo.choose} onRetry={convo.ready && convo.retry && !onItsWay ? sendAgain : undefined} onDismiss={convo.dismiss} onListen={convo.error ? convo.listen : undefined} listening={convo.trying} relistened={convo.relistened} of={{botId: chat.botId, hostId: chat.host.id}} place={sessionId ?? undefined} />
+          <Transcript bot={name} startedAt={startedAt} bubbles={drawn} working={convo.working} awaited={convo.awaited} error={(convo.error === MAYBE_NOT_GOT ? `${name} was busy and may not have got ${onItsWay ? 'an earlier message' : 'this one'}. Look in the conversation first.` : refusal && without.current.has(refusal) ? outbox.unasked(refusal) : refusal) ?? (stillOut ? STILL_OUT : null) ?? renameNote ?? lineNote ?? voiceNote ?? prefsNote ?? unsavedNote ?? elsewhereNote ?? chat.notice ?? offline ?? voiceAway ?? updateNote} advisory={convo.advisory} picture={convo.picture} ask={convo.ask} onAnswer={convo.answer} onChoose={convo.choose} onRetry={convo.ready && convo.retry && !onItsWay ? sendAgain : undefined} onDismiss={convo.dismiss} onListen={convo.error ? convo.listen : undefined} listening={convo.trying} relistened={convo.relistened} of={{botId: chat.botId, hostId: chat.host.id}} place={sessionId ?? undefined} />
         ) : (
           <div className="transcript">
             <p className="chat-note">
