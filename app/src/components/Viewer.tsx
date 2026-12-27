@@ -31,6 +31,10 @@ const GROWN = 2.5
 /** What a fitted picture leaves free at the stage's foot, for its name there and as much over it (viewer.css .viewer-stage). */
 const NAME_ROOM = 55
 
+/** On a touch screen the viewer never puts the focus in its message box by itself, as the conversation does not (Composer.tsx idle): that
+ *  brings the screen's keyboard up over the picture that was pressed. Back to chat has it, and a press in the box is the person's own. */
+const byFinger = () => typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches
+
 /** Opens the viewer: Shell provides it, a picture tile calls it. Outside a Shell a tile opens nothing. */
 export const OpenViewer = createContext<((v: Viewing) => void) | null>(null)
 
@@ -252,7 +256,10 @@ export function Viewer({viewing, bot, onClose, onSend, onLeft, onHolds}: {viewin
   })
   useEffect(() => {
     const el = root.current
-    ;(el?.querySelector<HTMLElement>('.prompt') ?? el?.querySelector<HTMLElement>('[aria-label="Back to chat"]'))?.focus()
+    if (byFinger()) el?.querySelector<HTMLElement>('[aria-label="Back to chat"]')?.focus()
+    else {
+      ;(el?.querySelector<HTMLElement>('.prompt') ?? el?.querySelector<HTMLElement>('[aria-label="Back to chat"]'))?.focus()
+    }
     behind.current = el?.parentElement ? [...el.parentElement.children].filter((c) => c !== el && !c.classList.contains('overlay') && !c.hasAttribute('inert')) : []
     behind.current.forEach((c) => c.setAttribute('inert', ''))
     const key = (e: KeyboardEvent) => {
@@ -355,6 +362,7 @@ export function Viewer({viewing, bot, onClose, onSend, onLeft, onHolds}: {viewin
     refocus.current = false
     const on = document.activeElement
     if (on && on !== document.body && root.current?.contains(on)) return
+    if (byFinger()) return void root.current?.querySelector<HTMLElement>('[aria-label="Back to chat"]')?.focus()
     ;(root.current?.querySelector<HTMLElement>('.prompt') ?? root.current?.querySelector<HTMLElement>('[aria-label="Back to chat"]'))?.focus()
   })
   // The strip's current thumb stays in view as the arrows move it (not on open: nothing moved yet).

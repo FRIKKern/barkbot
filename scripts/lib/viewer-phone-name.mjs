@@ -1,6 +1,8 @@
 // On a phone (under 600) the picture viewer's top bar shows the picture's name after its mark, from 52, and stops
 // short of the three buttons, cut with an ellipsis. (While it was a pill in the middle it was once 0 wide there.)
 // Control: at 1040x760 it stands at the same place in the viewer, whole.
+// And on a touch screen the viewer opens with the focus on Back to chat, not in its message box, where it brought the screen's keyboard
+// up over the picture (Viewer.tsx byFinger); a press in the box still gives it the focus. Control: with a mouse the box has it at once.
 // Run on the live page against the stand-in Barkpark (behaviour.mjs, after viewerCopy).
 import { createHash } from 'node:crypto';
 
@@ -30,19 +32,35 @@ export async function viewerPhoneName({ check, precondition, ev, open, base, unt
     await until(async () => (await look()).open, 5000, 'the viewer').catch(() => {});
     return { at, ...(await look()) };
   };
+  const touch = (enabled) => page.send('Emulation.setTouchEmulationEnabled', { enabled, maxTouchPoints: enabled ? 5 : 1 });
+  // What has the focus in the viewer, whether the main pointer is a finger, and the message box's middle.
+  const held = () => ev(() => {
+    const p = document.querySelector('.viewer .prompt'), r = p?.getBoundingClientRect(), a = document.activeElement;
+    return { on: p && a === p ? 'the box' : a?.closest('.viewer') ? a.getAttribute('aria-label') : 'nothing in it', finger: matchMedia('(pointer: coarse)').matches, box: r && r.width > 0 ? [r.x + r.width / 2, r.y + r.height / 2] : null };
+  });
   try {
-    const phone = await view(390, 844);
+    await touch(true);
+    const phone = await view(390, 844), opened = await held();
     precondition('at 390x844 the stored picture opens in the viewer under its name', phone.w === 390 && !!phone.at && phone.open && phone.text === NAME && !!phone.name && !!phone.actions, phone);
     check('at 390x844 the viewer\'s name starts 52 in, is wider than 150, cut short, and ends left of the three buttons',
       !!phone.name && Math.abs(phone.name.left - 52) <= 1 && phone.name.width > 150 && phone.cut && phone.name.right <= phone.actions.left, phone);
+    precondition('the main pointer is a finger, and the viewer has its message box', opened.finger && !!opened.box, opened);
+    await click(...opened.box);
+    const pressed = await held();
+    check('on a touch screen the viewer opens with the focus on Back to chat, not in its message box, so no keyboard comes up; a press in the box puts it there',
+      opened.on === 'Back to chat' && pressed.on === 'the box', { opened, pressed });
     await key('Escape');
+    await touch(false);
 
     const wide = await view(1040, 760);
     precondition('at 1040x760 the stored picture opens in the viewer under its name', wide.w === 1040 && !!wide.at && wide.open && wide.text === NAME && !!wide.name && !!wide.viewer, wide);
     check('control: at 1040x760 the name starts 52 into the viewer, whole and clear of the buttons',
       !!wide.name && !!wide.viewer && !!wide.actions && Math.abs(wide.name.left - wide.viewer.left - 52) <= 1 && !wide.cut && wide.name.right <= wide.actions.left, wide);
+    const mouse = await held();
+    check('control: with no touch screen the viewer opens with the focus in its message box, ready to be written in', !mouse.finger && mouse.on === 'the box', mouse);
     await key('Escape');
   } finally {
+    await touch(false).catch(() => {});
     await page.send('Emulation.clearDeviceMetricsOverride');
     stub.rows = [];
     stub.pictures.delete(`${session}/${id}`);
