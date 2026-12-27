@@ -195,6 +195,30 @@ test('Settings with words in its search field still has every section, for a win
   assert.equal(draw({})('set-nav')['data-searching'], undefined, 'a gate scene has no field');
 });
 
+test('Down in Search settings scrolls just far enough to show the picked match and leaves one in view alone', async (t) => {
+  page(t, { find: false });
+  const draw = await mount(t, 'overlays/Settings'), live = { onPref() {} };
+  const field = (v) => [v('set-search').children].flat().find((x) => x?.type === 'input').props;
+  field(draw(live)).onChange({ target: { value: 'e' } });
+  let v = draw(live);
+  const list = new El({ scrollTop: 0, clientHeight: 60, children: [0, 30, 60].map((offsetTop) => ({ offsetTop, offsetHeight: 30 })) });
+  if (v('set-hits').ref) v('set-hits').ref.current = list;
+  const down = () => { field(v).onKeyDown({ key: 'ArrowDown', nativeEvent: {}, preventDefault() {} }); v = draw(live); };
+  down();
+  assert.equal(list.scrollTop, 0, 'the second row fits');
+  down();
+  assert.equal(list.scrollTop, 30, 'the third row was below the list');
+  list.scrollTop = 0;
+  draw(live);
+  assert.equal(list.scrollTop, 0, 'a redraw leaves a hand-scrolled list alone');
+  field(v).onChange({ target: { value: 't' } });
+  v = draw(live);
+  field(v).onChange({ target: { value: 'te' } });
+  list.scrollTop = 30;
+  draw(live);
+  assert.equal(list.scrollTop, 0, 'new words bring the first match back');
+});
+
 test('Settings made too narrow to draw its search field, and wide again: the field has its focus, its words and its caret back, unless its person went elsewhere', async (t) => {
   const p = page(t, { find: false, behind: true }), draw = await mount(t, 'overlays/Settings'), live = { onPref() {} };
   const input = () => [draw(live)('set-search').children].flat().find((x) => x?.type === 'input').props;
