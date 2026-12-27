@@ -596,7 +596,7 @@ function Home({newer, opened, openBox, onReturn, chat, described, previews, prev
   const leftOpening = (id: string, text: string) => {
     const held = {id: outbox.newId(), text, pictures: [], files: []}
     const out = outbox.enter(id, held, 0, true)
-    if (out !== 'taken') onReturn(out, held, `You left while ${openingName} was opening, so your draft was not sent and is ready to edit.`, true)
+    if (out !== 'taken') onReturn(out, held, `You wrote this while ${openingName} was opening, so it was not sent and is ready to edit.`, true)
   }
   // What the box starts with: words that came with Create, or what it held when this page left the bot. The rest comes once the
   // page is up (the server has no storage): what this browser kept for the bot, and messages that came back unsent.
