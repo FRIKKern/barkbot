@@ -192,7 +192,12 @@ function Lines({name, lines, find, onFindClose}: {name: string; lines: string[];
   useEffect(() => {
     if (find) field.current?.select()
   }, [find])
-  const step = (by: number) => setCur((n) => (hits.length ? (Math.min(n, hits.length - 1) + by + hits.length) % hits.length : 0))
+  // Each press counts up: the only match, asked for again, is the same one, and is gone back to all the same.
+  const [presses, setPresses] = useState(0)
+  const step = (by: number) => {
+    setCur((n) => (hits.length ? (Math.min(n, hits.length - 1) + by + hits.length) % hits.length : 0))
+    setPresses((n) => n + 1)
+  }
   const shut = () => {
     onFindClose()
     box.current?.focus()
@@ -213,8 +218,9 @@ function Lines({name, lines, find, onFindClose}: {name: string; lines: string[];
       want.current = true
       el.scrollTop = Math.max(0, hit.line * LINE - el.clientHeight / 2)
       look()
-    } else bring()
-  }, [q, i, hit?.line, hit?.col])
+    }
+    bring() // drawn already, it is brought in now; if not, once it is drawn (below)
+  }, [q, i, hit?.line, hit?.col, presses])
   useLayoutEffect(() => {
     if (want.current) bring()
   })
