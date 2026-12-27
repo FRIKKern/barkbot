@@ -315,6 +315,99 @@ export async function messageActions({ check, precondition, ev, open, base, unti
       ends.push({ ok: list.length === 2 && list.every((q, i) => TWO[i].test(q.name) && q.o === 1 && q.hit && near(q.x - f.tall.r, [18, 44][i]) && q.y - 12 >= f.head && q.y + 12 <= f.foot), f, list });
     }
     check('beside a reply taller than the window they stay in sight, pointed at in its upper and in its lower half', ends.every((e) => e.ok), ends);
+
+    // A complete turn on one open stream. Accept the send without the stand-in's automatic empty turn.
+    const question = 'Name a tree.', answer = 'A maple.';
+    const prior = new Set(stub.streams);
+    stub.rows = [];
+    await open(`${base}/`);
+    await windowFocus(true);
+    const current = () => stub.streams.find((s) => s.sid === session && !prior.has(s) && !s.destroyed);
+    await until(current, 30000, 'the new conversation stream').catch(() => {});
+    const stream = current();
+    precondition('the conversation is open with no replayed messages', !!stream && await ev(() => !!document.querySelector('.prompt') && !document.querySelector('.bubble')), {});
+    const sent = stub.sent.length, previous = stub.afterTake;
+    try {
+      stub.afterTake = { status: 202, body: { accepted: true } };
+      await ev(() => document.querySelector('.prompt').focus());
+      await page.send('Input.insertText', { text: question });
+      await key('Enter');
+      await until(() => ev(() => !!document.querySelector('.turn-user .msg-action[data-act=more]')), 10000, 'the accepted send').catch(() => {});
+    } finally {
+      stub.afterTake = previous;
+    }
+    precondition('the stand-in accepted the question once on this stream', stub.sent.length === sent + 1 && stub.sent[sent].content === question
+      && stub.to.at(-1) === session && current() === stream, { sent: stub.sent.slice(sent) });
+    for (const event of [{ kind: 'turn_started' }, { kind: 'text_delta', native: { delta: answer } }, { kind: 'turn_completed' }]) {
+      stream.write(`event: runtime\ndata: ${JSON.stringify(event)}\n\n`);
+    }
+    const liveRows = () => ev(() => [...document.querySelectorAll('.transcript .bubble')].map((bubble) => {
+      const row = bubble.closest('.turn');
+      return { role: bubble.dataset.role, id: row.dataset.key, text: bubble.querySelector('.bubble-text').textContent,
+        more: !!row.querySelector('.msg-action[data-act=more]') };
+    }));
+    await till(async () => (await liveRows()).length === 2);
+    const live = await liveRows();
+    precondition('your send and the whole reply both have local keys and More before any stored row',
+      current() === stream && live.length === 2 && live[0].role === 'user' && live[0].text === question && live[1].role === 'assistant' && live[1].text === answer
+        && live.every((row) => row.more && /^local-/.test(row.id)), live);
+    await ev(() => {
+      window.__copied = [];
+      Object.defineProperty(navigator, 'clipboard', { configurable: true, value: {
+        writeText: async (t) => { window.__copied.push(t); },
+        write: async () => { window.__copied.push('write'); },
+      } });
+      document.execCommand = (cmd) => { if (cmd === 'copy') window.__copied.push(cmd); return false; };
+    });
+    // Wait for feedback and focus, never for a write. More can be opened before the stored number comes.
+    const choose = async (row, action, whileOpen) => {
+      const selector = `[data-key="${row.id}"] .msg-action[data-act=more]`;
+      await ev((q) => { window.__copied = []; document.querySelector(q)?.focus(); }, selector);
+      await key('Enter');
+      await till(menu);
+      const items = await menu();
+      precondition('More offers Copy and Copy request ID', words(items) === '["Copy","Copy request ID"]', items);
+      if (action === 'Copy request ID') await key('ArrowDown');
+      if (whileOpen) await whileOpen();
+      precondition(`${action} has the focus`, await ev((a) => document.activeElement?.textContent.trim() === a, action), items);
+      await key('Enter');
+      const read = () => ev((q) => ({
+        note: document.querySelector('[role=tooltip]')?.textContent,
+        status: document.querySelector('#barkbot-said')?.textContent,
+        back: !document.querySelector('.msg-menu') && document.activeElement === document.querySelector(q),
+        writes: window.__copied,
+      }), selector);
+      await till(async () => { const r = await read(); return r.note && r.note === r.status && r.back; });
+      return read();
+    };
+    const opened = stub.opened.length;
+    for (const row of live) {
+      const r = await choose(row, 'Copy request ID');
+      check(`the live ${row.role} has no ID yet: More gets focus, the note is announced and nothing is copied`,
+        r.back && r.note === 'No ID available yet' && r.status === r.note && r.writes.length === 0, r);
+    }
+    check('looking for an ID does not reopen the stream', current() === stream && stub.opened.length === opened, { opened, now: stub.opened.length });
+    const normal = await choose(live[0], 'Copy');
+    check('control: Copy still copies the live message', normal.note === 'Copied' && normal.writes.length === 1 && normal.writes[0] === question, normal);
+    // A distinct third row shows that both matching rows have been processed before the key press.
+    const replay = async () => {
+      const stored = [...live.map((r, i) => ({ seq: 41 + i, role: r.role, source_markdown: r.text })),
+        { seq: 43, role: 'user', source_markdown: 'Next question.' }];
+      for (const row of stored) stream.write(`id: ${row.seq}\nevent: message\ndata: ${JSON.stringify(row)}\n\n`);
+      await till(() => ev(() => !!document.querySelector('[data-key="seq-43"]')));
+      const now = await liveRows();
+      precondition('the two local rows kept their keys through replay with the menu still open', current() === stream
+        && now.length === 3 && now[2].id === 'seq-43' && live.every((r, i) => now[i].id === r.id) && !!(await menu()), now);
+    };
+    for (const [i, row] of live.entries()) {
+      const r = await choose(row, 'Copy request ID', i === 0 ? replay : undefined);
+      check(`after replay the same ${row.role} row copies its stored ID, even when More opened earlier`,
+        r.back && r.note === 'Copied' && r.status === r.note && r.writes.length === 1 && r.writes[0] === `seq-${41 + i}`, r);
+    }
+    await ev(() => { navigator.clipboard.writeText = async () => { throw new Error('refused'); }; });
+    const refused = await choose(live[1], 'Copy request ID');
+    check('control: a stored ID whose copy is refused still says Could not copy',
+      refused.back && refused.note === 'Could not copy' && refused.status === refused.note && refused.writes[0] === 'copy', refused);
   } finally {
     await motion('').catch(() => {});
     await page.send('Emulation.setTouchEmulationEnabled', { enabled: false }).catch(() => {});

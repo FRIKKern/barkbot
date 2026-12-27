@@ -152,6 +152,8 @@ export function MessageMenu({within, bubbles}: {within: RefObject<HTMLElement | 
     const t = b && target(b)
     close(true)
     if (!b || !t) return
+    // A live row keeps its local key even after its stored number arrives, possibly while More is open.
+    if (a === 'id' && t.bubble.key.startsWith('local-') && t.bubble.seq === undefined) return tell(b, 'No ID available yet')
     if (a === 'save') {
       // The tile's own picture, by the address it shows; saved as the viewer's Download saves it.
       const src = b.closest('.tile')?.querySelector('img')?.getAttribute('src')
