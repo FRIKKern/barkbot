@@ -82,7 +82,20 @@ export function Details({scene, name, between, onRename, onClose, covered, onGea
   // Library till it has been on show there. What was said before this panel came is not said again.
   const [liveRoot, setLiveRoot] = useState<HTMLElement | null>(null)
   useEffect(() => setLiveRoot(document.body), [])
-  const getting = useSyncExternalStore(hearDownloads, () => gettingOf(active), () => undefined)
+  // A line of it can take the list's own scroll from it, or give it back (Place, below). The place is read as the news comes or
+  // Search is pressed, before anything is drawn, and put back as that is drawn; where nothing is, it is let go at once.
+  const held = useRef<Place | null>(null)
+  const hold = () => {
+    held.current = placeIn(list.current)
+    setTimeout(() => (held.current = null))
+  }
+  const hearHeld = useCallback((hear: () => void) => hearDownloads(() => (hold(), hear())), [])
+  useLayoutEffect(() => {
+    const place = held.current
+    held.current = null
+    if (place) putBack(place)
+  })
+  const getting = useSyncExternalStore(hearHeld, () => gettingOf(active), () => undefined)
   const note = useSyncExternalStore(hearDownloads, () => noteOf(active), () => undefined)
   const told = useSyncExternalStore(hearDownloads, lastTold, lastTold)
   const [toldBefore] = useState(() => lastTold().event)
@@ -161,6 +174,7 @@ export function Details({scene, name, between, onRename, onClose, covered, onGea
     back.current = false
   }, [searching])
   const closeSearch = () => {
+    hold()
     back.current = true
     setSearching(false)
     setQuery('')
@@ -265,7 +279,7 @@ export function Details({scene, name, between, onRename, onClose, covered, onGea
         {library && !searching && (
           <div className="close lib-search">
             <Icon d="M7 2.5a4.5 4.5 0 1 1 0 9a4.5 4.5 0 1 1 0-9M10.5 10.5l3 3" />
-            <button ref={searchButton} className="lib-search-hit" aria-label="Search" onClick={() => setSearching(true)} />
+            <button ref={searchButton} className="lib-search-hit" aria-label="Search" onClick={() => (hold(), setSearching(true))} />
           </div>
         )}
         {library && !searching && keepable.length > 0 && (
@@ -648,6 +662,39 @@ function KindFilter({kind, onPick}: {kind: Kind; onPick: (k: Kind) => void}) {
       ))}
     </div>
   )
+}
+
+// Where a person is in the Library's list. Between 600 and 791 wide with Search open the list has no scroll of its own while a line of a
+// download stands over it (library.css), and the panel scrolls; the one that takes over starts at its top. So what was looked at is
+// noted before the change and put back after it, as far down the window as it stood: the row with the focus where that is in
+// sight, else the first row in sight. `top` is null where nothing was scrolled: then the row is only kept in sight.
+type Place = {list: HTMLElement; own: boolean; row: Element; top: number | null}
+const scrollsItself = (list: HTMLElement) => getComputedStyle(list).overflowY !== 'visible'
+/** What of the list can be seen: from under the tabs, which stay, to the foot of what scrolls. */
+function sightOf(list: HTMLElement): {box: HTMLElement; top: number; bottom: number} | null {
+  const body = list.closest<HTMLElement>('.details-body')
+  if (!body) return null
+  const box = scrollsItself(list) ? list : body
+  const {top, bottom} = box.getBoundingClientRect()
+  return {box, top: Math.max(top, body.querySelector('.tabs-row')?.getBoundingClientRect().bottom ?? top), bottom}
+}
+function placeIn(list: HTMLElement | null): Place | null {
+  if (!list) return null
+  const sight = sightOf(list)
+  if (!sight) return null
+  const seen = (row: Element) => {
+    const r = row.getBoundingClientRect(), middle = (r.top + r.bottom) / 2
+    return middle > sight.top && middle < sight.bottom
+  }
+  const scrolled = sight.box.scrollTop > 0
+  const on = document.activeElement?.closest('.library-items > li')
+  const row = on && list.contains(on) && seen(on) ? on : scrolled ? [...list.children].find(seen) : undefined
+  return row ? {list, own: scrollsItself(list), row, top: scrolled ? row.getBoundingClientRect().top : null} : null
+}
+function putBack({list, own, row, top}: Place) {
+  if (!row.isConnected || scrollsItself(list) === own) return
+  const sight = sightOf(list), r = row.getBoundingClientRect()
+  if (sight) sight.box.scrollTop += r.top - Math.max(sight.top, Math.min(top ?? r.top, sight.bottom - r.height))
 }
 
 // The width a box's scroll bar takes, kept in `name` on it (details.css): its inside changes as the bar comes or goes, seen
