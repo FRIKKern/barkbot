@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { readFileSync } from 'node:fs';
 import { registerHooks } from 'node:module';
-import { HAND, LOOK, followEnd, goesUp } from '../app/src/chat/scroll-end.ts';
+import { HAND, LOOK, WORD, followEnd, goesUp } from '../app/src/chat/scroll-end.ts';
 
 // As it was: following is a yes or no, and any word of a scroll that finds the end elsewhere lets go.
 function before() {
@@ -41,6 +41,7 @@ function page(make) {
 }
 const away = (p) => { p.up(600); p.grow(400); }; // scrolled up, and a reply comes
 const onTheWay = (p) => { away(p); p.jump(); p.by(300); p.word(); }; // 700 left of a jump
+const turned = (p) => { p.hand(); p.f.wheel(-900); p.by(-900); p.above(-20); p.below(5); p.el.clientWidth = 952; };
 // [what happens, how far over the end they then stand, and how far before the mend when that was another place]
 const COURSES = [
   ['at the end, the last row grows before the word comes', (p) => { p.below(28); p.word(); p.size(); }, 0, 28],
@@ -89,6 +90,16 @@ const COURSES = [
   ['the same, long after a hand', (p) => { p.hand(); p.wait(HAND + 1); p.above(-20); p.below(5); p.word(); p.size(); }, 0, 5],
   ['a wheel up in the same frame as that', (p) => { p.hand(); p.by(-120); p.above(-20); p.below(5); p.word(); p.size(); }, 125],
   ['a slow frame: the wheel, and its word 150 ms later, as that happens', (p) => { p.hand(); p.by(-120); p.above(-20); p.below(5); p.wait(150); p.word(); p.size(); }, 125],
+  // The wheel turned up as the panel closes: the column gets wider, the end moves, and the word of the wheel's own scroll comes after.
+  ['the wheel as the panel closes, its word 150 ms later', (p) => { turned(p); p.wait(150); p.word(); p.size(); }, 905],
+  ['the same, its word 300 ms later', (p) => { turned(p); p.wait(300); p.word(); p.size(); }, 905],
+  ['the same, its word as late as it is waited for', (p) => { turned(p); p.wait(WORD); p.word(); p.size(); }, 905],
+  ['the same, the page measuring itself between the wheel and its word', (p) => { turned(p); p.size(); p.wait(16); p.word(); }, 905, 0],
+  // A wheel that has been told of, or had nothing to scroll, is over: the browser's own step long after it is nobody's.
+  ['half a pixel up on the wheel, and long after it the browser\'s own step', (p) => { p.wheel(-0.5); p.wait(HAND + 1); p.above(-20); p.below(5); p.word(); p.size(); }, 0, 5.5],
+  ['a wheel up with nothing to scroll, a long reply, and long after it the browser\'s own step', (p) => { p.below(-4300); p.size(); p.word(); p.wheel(-100); p.below(4300); p.size(); p.word(); p.wait(HAND + 1); p.above(-20); p.below(5); p.word(); p.size(); }, 0, 5],
+  ['a wheel up that scrolled nothing, and more than a second after it the browser\'s own step', (p) => { p.hand(); p.f.wheel(-1); p.wait(WORD + 1); p.above(-20); p.below(5); p.word(); p.size(); }, 0, 5],
+  ['a wheel mostly sideways, and the browser\'s own step before a second is gone', (p) => { p.hand(); p.f.wheel(-1, false); p.wait(HAND + 1); p.above(-20); p.below(5); p.word(); p.size(); }, 0, 5],
   ['a trackpad let go of, its momentum still sending wheels as that happens', (p) => { for (let n = 0; n < 60; n++) { p.hand(); p.wait(16); } p.hand(); p.by(-9); p.above(-20); p.below(5); p.wait(16); p.word(); p.size(); }, 14],
   ['words marked upward with the button held for 3 s while an answer grows', (p) => { p.hand(Infinity); p.wait(3000); p.by(-40); p.below(22); p.word(); p.size(); }, 62],
   // A wheel that a box of its own takes is no hand on the transcript (Transcript.tsx says which): the end is kept.
@@ -194,7 +205,8 @@ test('the transcript keeps this nowhere else', () => {
   assert.match(src, /if \(goesUp\(e\)\) halt\(/);
   assert.match(src, /if \(goesUp\(e\)\) restore\.current = null/); // or a place that is waited for keeps every word of a scroll from being heard
   assert.match(src, /stepRows\(e\)\n.*\n      if \(end\.goesOn\(e\) && \(e\.target === e\.currentTarget \|\| .*\.matches\('\[data-key\], \.turn'\)\)\) e\.preventDefault\(\)/);
-  assert.match(src, /if \(end\.wheel\(e\.deltaY\)\) halt\(/);
+  assert.match(src, /if \(end\.wheel\(e\.deltaY, scrolls\)\) halt\(/);
+  assert.match(src, /const scrolls = !e\.ctrlKey && Math\.abs\(e\.deltaX\) <= Math\.abs\(e\.deltaY\)\n/); // no word is waited for from a wheel that may scroll nothing
   assert.match(src, /if \(end\.fingerMoved\(e\.targetTouches\[0\]\.clientY\)\) halt\(/);
   assert.match(src, /onTouchStart=\{\(e\) => \{\s+end\.touched\(\)\s+end\.fingerDown\(e\.targetTouches\[0\]\.clientY\)/);
   assert.match(src, /if \(jumping\) halt\(el\)\s+else if \(moved\) setAtEnd\(end\.settle\(el, below\)\)/); // Find

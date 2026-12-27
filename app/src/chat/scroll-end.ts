@@ -12,6 +12,10 @@ type Box = Pick<HTMLElement, 'scrollTop' | 'scrollHeight' | 'clientHeight' | 'cl
  *  trackpad's momentum sends wheels of its own to its end, so each of them counts anew. */
 export const HAND = 250
 
+/** How long the word of a wheel's own scroll is waited for, in ms: a page that is busy as the panel moves can be this late. No
+ *  longer, for a wheel may also scroll nothing, and then no word comes. */
+export const WORD = 1000
+
 /** How often a jump under way is looked at (`arrive`), in ms: longer than a slow machine takes to start a smooth scroll. */
 export const LOOK = 400
 /** How far a wheel, or the conversation itself, goes up before it stops a jump, in px: one slow notch of a mouse is 4. */
@@ -31,6 +35,8 @@ export function followEnd(now: () => number = () => performance.now()) {
   let wide = 0 // the column then: words above can shrink by just what pictures in sight grow, and the end stands still
   let jumping = false
   let hand = -Infinity // until when
+  let up = false // a wheel has gone up at the end, and the browser has not told of its scroll yet
+  let late = -Infinity // until when that is waited for
   let rise = 0 // how far the wheel has gone up since the jump, steps down taken off, never below 0
   let finger = 0 // where the finger came down
   let far = -Infinity // the furthest down a jump has been, since the end or the width last changed
@@ -45,6 +51,12 @@ export function followEnd(now: () => number = () => performance.now()) {
     return here
   }
   const pin = (el: Box, below = 0) => {
+    // The page may measure itself between a wheel up and the word of it: they have already gone up, and are not taken back.
+    if (up && now() <= late && at !== null && at !== Infinity && el.scrollTop < at - 1 && end(el, below) - el.scrollTop >= 2) {
+      up = false
+      at = null
+      return
+    }
     el.scrollTop = end(el, below)
     at = el.scrollTop
     wide = el.clientWidth
@@ -54,22 +66,30 @@ export function followEnd(now: () => number = () => performance.now()) {
     /** On its way down by a smooth scroll: Jump to latest is not drawn, and the places passed are not a person's. */
     get jumping() { return jumping },
     pin,
-    settle: (el: Box, below = 0) => ((jumping = false), settle(el, below)),
+    settle: (el: Box, below = 0) => ((jumping = up = false), settle(el, below)),
     /** To the end from wherever this is: the next `pin` takes it there, or with `jump` a smooth scroll. */
     follow(jump = false) {
       at = Infinity
+      up = false
       jumping = jump
       rise = 0
       far = -Infinity
     },
     letGo() {
       at = null
-      jumping = false
+      jumping = up = false
     },
     /** A wheel's step. True when it stops a jump under way: the wheel has gone up, whatever small steps down are mixed in. Steps
-     *  down count only against the ones up before them, so a long spin down never has to be made up for. */
-    wheel(deltaY: number) {
-      if (!jumping) return false
+     *  down count only against the ones up before them, so a long spin down never has to be made up for. `scrolls` false: it may well
+     *  not scroll the transcript (sideways, a pinch), so no word of it is waited for. */
+    wheel(deltaY: number, scrolls = true) {
+      if (!jumping) {
+        if (deltaY && scrolls) {
+          up = deltaY < 0 && at !== null && at > 0 && at !== Infinity // nothing to scroll: no word will come
+          late = now() + WORD
+        }
+        return false
+      }
       rise = Math.max(0, rise - deltaY)
       return rise >= TURN
     },
@@ -111,8 +131,10 @@ export function followEnd(now: () => number = () => performance.now()) {
       }
       if (at !== null && at !== Infinity && !jumping && to - el.scrollTop >= 2) {
         const moved = Math.abs(to - at) >= 1 || el.clientWidth !== wide
-        if (el.scrollTop > at - 1 || (moved && now() > hand)) pin(el, below)
-      }
+        const theirs = (up && now() <= late) || now() <= hand
+        if (el.scrollTop !== at) up = false // told of
+        if (el.scrollTop > at - 1 || (moved && !theirs)) pin(el, below)
+      } else if (el.scrollTop !== at) up = false
       if (jumping && Math.abs(end(el, below) - el.scrollTop) >= 2) return false
       jumping = false
       return settle(el, below)
