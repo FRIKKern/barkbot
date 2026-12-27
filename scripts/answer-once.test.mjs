@@ -330,10 +330,45 @@ test('an old ask that was stopped, read again while a new one waits: the new car
   assert.equal(p.h.view().bubbles.find((b) => b.answered)?.seq, 5);
 });
 
+// No press here. Only the stored row will tell what was answered, and it can still
+// be pending when the completion arrives.
+const elsewhere = (p, id, command) => {
+  p.say('approval_requested', {approval_id: id, native: {tool_name: 'Bash', input: {command}}});
+  assert.equal(p.h.view().ask?.id, id);
+  const before = p.shown(), streams = p.h.streams.length;
+  p.say('control_completed', {native: {operation: 'answer_approval'}});
+  assert.deepEqual([p.h.view().ask, p.shown(), p.h.streams.length], [null, before, streams]);
+  p.card(id, command);
+};
+
+test('an Allow in another tab stands between the live words after one quiet read, before any reconnect', async (t) => {
+  const p = await page(t); p.open(); await p.send('Tidy'); p.begin(); p.part('Before');
+  const streams = p.h.streams.length;
+  elsewhere(p, 'c1', 'ls');
+  p.part('After'); p.end('Before\n\nAfter');
+  const live = ['> Tidy', 'Before', '[ls]', 'After'];
+  assert.deepEqual(p.shown(), live);
+  assert.deepEqual(p.h.view().bubbles.map((b) => b.seq), [undefined, undefined, 2, undefined], 'only the card row was taken');
+  assert.deepEqual([p.h.streams.length, p.h.main().readyState, p.h.view().awaited], [streams + 1, 1, false]);
+  assert.deepEqual(again(p), live);
+});
+
+for (const last of [false, true]) test(`two successive remote answers share one read and stay in order ${last ? 'at the end' : 'before another bubble'}`, async (t) => {
+  const p = await page(t); p.open(); await p.send('Tidy'); p.begin(); p.part('Before');
+  const streams = p.h.streams.length;
+  elsewhere(p, 'c1', 'ls'); elsewhere(p, 'c2', 'pwd');
+  if (!last) p.part('After');
+  p.end(last ? 'Before' : 'Before\n\nAfter');
+  const live = ['> Tidy', 'Before', '[ls]', '[pwd]', ...(last ? [] : ['After'])];
+  assert.deepEqual([p.shown(), p.h.streams.length], [live, streams + 1]);
+  assert.deepEqual(again(p), live);
+});
+
 test('two cards of one turn, the first answered elsewhere and the second here: they stand in the order they were asked', async (t) => {
   const p = await page(t); p.open(); await p.send('Tidy'); p.begin();
   p.say('approval_requested', {approval_id: 'c1', native: {tool_name: 'Bash', input: {command: 'ls'}}}); p.h.view(); p.say('control_completed', {native: {operation: 'answer_approval'}}); p.h.view(); p.card('c1', 'ls');
   await p.allow('c2', 'pwd'); p.card('c2', 'pwd'); p.part('Tidied.'); p.end('Tidied.');
+  assert.deepEqual(p.shown(), ['> Tidy', '[ls]', '[pwd]', 'Tidied.']);
   assert.deepEqual(again(p), ['> Tidy', '[ls]', '[pwd]', 'Tidied.']);
 });
 
@@ -446,6 +481,70 @@ const oneAsk = async (t, choice = false) => {
     },
   });
 };
+
+test('the other tab chose flint: only that row shows above the live reply, once before and after reconnect', async (t) => {
+  const p = await oneAsk(t, true), streams = p.h.streams.length;
+  assert.equal(p.h.view().ask?.id, 'c1');
+  p.taken();
+  assert.deepEqual([p.h.view().ask, p.cards(), p.h.streams.length], [null, [], streams]);
+  p.part('Chosen.'); p.end('Chosen.');
+  const live = ['> Which stone?', '[flint]', 'Chosen.'];
+  assert.deepEqual([p.shown(), p.cards(), p.h.streams.length], [live, ['flint'], streams + 1]);
+  assert.deepEqual(again(p), live);
+  assert.deepEqual(p.cards(), ['flint']);
+});
+
+for (const why of ['pending', 'canceled', 'missing', 'refused', 'unmatched']) test(`a remote choice with a ${why} row stays quiet without retry or another ask`, async (t) => {
+  const p = await oneAsk(t, true), streams = p.h.streams.length;
+  p.taken();
+  if (why === 'missing') p.rows.pop();
+  if (why === 'refused') p.refuse = 1;
+  if (why === 'unmatched') p.rows[1].metadata.answers['Stone?'] = 'sand';
+  if (why === 'pending' || why === 'canceled') p.rows[1].metadata.approval_status = why;
+  p.card('other', 'unrelated'); p.rows.push(cardRow(p.rows.length + 1, 'waiting', 'pwd', 'pending'));
+  p.part('Chosen.'); p.end('Chosen.'); p.pass(60_000);
+  const v = p.h.view();
+  assert.deepEqual([p.shown(), v.ask, v.error, v.awaited, p.h.streams.length, p.refused], [['> Which stone?', 'Chosen.'], null, null, false, streams + 1, why === 'refused' ? 1 : 0]);
+  assert.equal(p.h.streams.at(-1).readyState, 2);
+});
+
+test('a new turn asks for its question before the card read answers: its replay keeps the earlier card in place', async (t) => {
+  const p = await oneAsk(t, true);
+  p.taken(); p.part('Chosen.'); p.keep('assistant', 'Chosen.'); p.say('turn_completed');
+  const lookup = p.h.streams.at(-1);
+  assert.equal(lookup.readyState, 0);
+  p.keep('user', 'Next'); p.begin(); p.pass(100);
+  assert.equal(lookup.readyState, 2);
+  p.part('Done.'); p.end('Done.');
+  assert.deepEqual(p.shown(), ['> Which stone?', '[flint]', 'Chosen.', '> Next', 'Done.']);
+});
+
+test('switching bots closes the card read and leaves its answer behind', async (t) => {
+  const p = await oneAsk(t, true);
+  p.taken(); p.part('Chosen.'); p.say('turn_completed');
+  const lookup = p.h.streams.at(-1);
+  assert.equal(lookup.readyState, 0);
+  p.h.pick('another');
+  assert.equal(lookup.readyState, 2);
+  lookup.dispatchEvent(p.h.row(p.rows[1])); p.pass(500);
+  assert.deepEqual([p.shown(), p.h.view().ask, p.h.view().error], [[], null, null]);
+});
+
+test('a tail still reads the whole reply along with the remote card', async (t) => {
+  const p = await page(t); p.keep('user', 'Tidy'); p.open(); p.replay();
+  elsewhere(p, 'c1', 'ls'); p.part('After'); p.end('Before\n\nAfter');
+  assert.deepEqual([p.shown(), p.h.streams.length], [['> Tidy', '[ls]', 'Before\n\nAfter'], 2]);
+});
+
+for (const own of [false, true]) test(`${own ? 'a local answer' : 'an empty completion'} needs no card read at the end`, async (t) => {
+  const p = await page(t); p.open(); await p.send('Tidy'); p.begin();
+  const streams = p.h.streams.length;
+  if (own) await p.allow('c1', 'ls');
+  else p.say('control_completed', {native: {operation: 'answer_approval'}});
+  p.part('Done.'); p.end('Done.');
+  assert.equal(p.h.streams.length, streams);
+  assert.deepEqual(p.shown(), ['> Tidy', ...(own ? ['[ls]'] : []), 'Done.']);
+});
 
 for (const [method, here, stored] of [['answer', 'allow', 'deny'], ['choose', 'slate', 'flint']]) {
   test(`an uncertain ${here}: the ask and its line go at once, only ${stored} from the row stands, also after a drop`, async (t) => {
