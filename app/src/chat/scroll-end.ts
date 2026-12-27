@@ -31,6 +31,7 @@ export function followEnd(now: () => number = () => performance.now()) {
   let wide = 0 // the column then: words above can shrink by just what pictures in sight grow, and the end stands still
   let jumping = false
   let hand = -Infinity // until when
+  let up = false // a wheel has gone up at the end, and the browser has not told of its scroll yet, however long that takes
   let rise = 0 // how far the wheel has gone up since the jump, steps down taken off, never below 0
   let finger = 0 // where the finger came down
   let far = -Infinity // the furthest down a jump has been, since the end or the width last changed
@@ -45,6 +46,12 @@ export function followEnd(now: () => number = () => performance.now()) {
     return here
   }
   const pin = (el: Box, below = 0) => {
+    // The page may measure itself between a wheel up and the word of it: they have already gone up, and are not taken back.
+    if (up && at !== null && at !== Infinity && el.scrollTop < at - 1 && end(el, below) - el.scrollTop >= 2) {
+      up = false
+      at = null
+      return
+    }
     el.scrollTop = end(el, below)
     at = el.scrollTop
     wide = el.clientWidth
@@ -54,22 +61,26 @@ export function followEnd(now: () => number = () => performance.now()) {
     /** On its way down by a smooth scroll: Jump to latest is not drawn, and the places passed are not a person's. */
     get jumping() { return jumping },
     pin,
-    settle: (el: Box, below = 0) => ((jumping = false), settle(el, below)),
+    settle: (el: Box, below = 0) => ((jumping = up = false), settle(el, below)),
     /** To the end from wherever this is: the next `pin` takes it there, or with `jump` a smooth scroll. */
     follow(jump = false) {
       at = Infinity
+      up = false
       jumping = jump
       rise = 0
       far = -Infinity
     },
     letGo() {
       at = null
-      jumping = false
+      jumping = up = false
     },
     /** A wheel's step. True when it stops a jump under way: the wheel has gone up, whatever small steps down are mixed in. Steps
      *  down count only against the ones up before them, so a long spin down never has to be made up for. */
     wheel(deltaY: number) {
-      if (!jumping) return false
+      if (!jumping) {
+        if (deltaY) up = deltaY < 0 && at !== null && at > 0 && at !== Infinity // nothing to scroll: no word will come
+        return false
+      }
       rise = Math.max(0, rise - deltaY)
       return rise >= TURN
     },
@@ -111,8 +122,10 @@ export function followEnd(now: () => number = () => performance.now()) {
       }
       if (at !== null && at !== Infinity && !jumping && to - el.scrollTop >= 2) {
         const moved = Math.abs(to - at) >= 1 || el.clientWidth !== wide
-        if (el.scrollTop > at - 1 || (moved && now() > hand)) pin(el, below)
-      }
+        const theirs = up || now() <= hand
+        if (el.scrollTop !== at) up = false // told of
+        if (el.scrollTop > at - 1 || (moved && !theirs)) pin(el, below)
+      } else if (el.scrollTop !== at) up = false
       if (jumping && Math.abs(end(el, below) - el.scrollTop) >= 2) return false
       jumping = false
       return settle(el, below)
