@@ -1215,9 +1215,11 @@ export function useConversation(sessionId: string | null, transport: Transport =
           if (own && doubt.current?.id !== own.id && waiting.current.some((a) => a.id === own.id && a.answering)) (own.sure = true), settled(own.id)
           else if (several) rows(0, -1)
           else {
+            // Without a try here, a stale pending row would put back an ask answered elsewhere.
+            const tried = own || waiting.current.some((a) => a.id === doubt.current?.id)
             answered.current = null
             setWaiting(() => NO_ASKS)
-            rows(0, -1)
+            if (tried) rows(0, -1)
           }
           // So the same turn lives, also where the page took it for over or opened in it: its line is up until its next word.
           hears()

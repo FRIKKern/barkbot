@@ -388,6 +388,17 @@ test('two asks at once, an answer here that may not have reached the bot, and th
   p.taken('c1'); p.pass(500); assert.deepEqual([p.stands(), decided().sort()], [null, ['ls', 'rm']], 'it had reached the bot after all: its row says so');
 });
 
+test('an ask answered elsewhere stays gone while its row still says pending and the bot is blocked', async (t) => {
+  const p = await page(t); p.keep('user', 'Read this'); p.rows.push(cardRow(2, 'c1', 'ls', 'pending'));
+  p.h.fleet('blocked'); p.open(); p.replay();
+  assert.equal(p.h.view().ask?.id, 'c1');
+  const streams = p.h.streams.length;
+  p.say('control_completed', {native: {operation: 'answer_approval'}});
+  assert.equal(p.h.view().ask, null);
+  p.pass(500);
+  assert.deepEqual([p.h.view().ask, p.shown(), p.h.streams.length], [null, ['> Read this'], streams]);
+});
+
 // A completion names neither the card nor the answer. The row may disagree with the last press here.
 const oneAsk = async (t, choice = false) => {
   const p = await page(t); p.open(); await p.send('Which stone?'); p.begin();
@@ -423,6 +434,14 @@ for (const [method, here, stored] of [['answer', 'allow', 'deny'], ['choose', 's
     assert.deepEqual([p.cards(), p.h.streams.length], [[here], streams]);
   });
 }
+
+test('a lost call still counts as a local attempt when the bot confirms an answer', async (t) => {
+  const p = await oneAsk(t);
+  p.h.transport.answer = async () => { throw new TypeError('Failed to fetch'); };
+  await p.press(); assert.match(p.h.view().error, /connection was lost/);
+  p.taken(); p.pass(500);
+  assert.deepEqual([p.h.view().ask, p.h.view().error, p.cards()], [null, null, ['deny']]);
+});
 
 test('an uncertain Allow, then a Deny on its way: only the row can say which reached the bot', async (t) => {
   const p = await oneAsk(t);
