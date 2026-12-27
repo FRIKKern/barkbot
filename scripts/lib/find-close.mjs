@@ -19,7 +19,7 @@ export async function findClose({ check, precondition, ev, open, base, until, wa
   const read = () => ev(() => {
     const reg = globalThis.CSS?.highlights, a = document.activeElement, log = document.querySelector('.transcript');
     const rows = [...log.querySelectorAll('[data-key]')], r = rows[9]?.getBoundingClientRect(), v = log.getBoundingClientRect();
-    const first = rows[0].getBoundingClientRect(), row = rows[19];
+    const first = rows[0].getBoundingClientRect(), row = rows[19], message38 = rows[37].getBoundingClientRect();
     return {
       bar: !!document.querySelector('.find-bar'),
       word: document.querySelector('.find-field')?.value ?? null,
@@ -33,6 +33,7 @@ export async function findClose({ check, precondition, ev, open, base, until, wa
       way: rows.flatMap((e, i) => (e.tabIndex === 0 ? [i + 1] : [])),
       top: Math.round(log.scrollTop),
       tenInView: !!r && r.top >= v.top && r.bottom <= v.bottom,
+      inView38: message38.height > 0 && message38.top >= v.top && message38.bottom <= v.bottom,
     };
   });
   const frames = (n) => ev((n) => new Promise((done) => {
@@ -77,11 +78,11 @@ export async function findClose({ check, precondition, ev, open, base, until, wa
     return start;
   };
   const sameRow = (a, b) => a.key === b.key && Math.abs(a.offset - b.offset) <= 2;
-  const miss = async (by) => {
+  const miss = async (by, from = 'Prompt') => {
     await until(async () => (await read()).count === 'No matches', 3000, 'No matches');
     const none = await read(), closed = await close(by);
-    check(`walrus has no matches, ${by} clears the marks and returns to Prompt`,
-      none.word === 'walrus' && none.count === 'No matches' && !closed.bar && closed.marked === 0 && closed.current === 0 && closed.on === 'Prompt', { none, closed });
+    check(`walrus has no matches, ${by} clears the marks and returns to ${from === 'Prompt' ? from : 'message ' + from}`,
+      none.word === 'walrus' && none.count === 'No matches' && !closed.bar && closed.marked === 0 && closed.current === 0 && closed.on === from, { none, closed });
     return closed;
   };
   // The same synthetic stream as behaviour.mjs's say. Require the new words and actual growth.
@@ -104,7 +105,8 @@ export async function findClose({ check, precondition, ev, open, base, until, wa
     precondition('w took the reader to message 1', prefix.word === 'w' && prefix.marked > 0 && prefix.current === 1 && prefix.top < start.top - 300, { start, prefix });
     if (action === 'scroll') {
       // Even without a wheel or key event (a screen reader), the new position is the reader's.
-      await frames(4); // let Find finish centering the first row
+      await until(async () => { const top = (await read()).top; await frames(3); const s = await read(); return s.firstInView && s.top === top; },
+        3000, 'message 1 to stay in place');
       await ev(() => { document.querySelector('.transcript').scrollTop = 321; });
       await until(async () => (await read()).top === 321, 3000, 'scrolled by hand');
       await frames(2);
@@ -129,6 +131,24 @@ export async function findClose({ check, precondition, ev, open, base, until, wa
       check(`back at the end after ${by}, the next reply is followed`, next.gap < 2 && !next.jump, { after, next });
     }
   }
+
+  // Clicking the message cancels the reading place. Command+F puts the still-open bar back in focus.
+  await ev(() => document.querySelectorAll('.transcript [data-key]')[37].scrollIntoView({ block: 'center', behavior: 'instant' }));
+  await find();
+  const point = await ev(() => {
+    const r = document.querySelectorAll('.transcript [data-key]')[37].querySelector('.bubble-text').getBoundingClientRect();
+    return [r.left + r.width / 2, r.top + r.height / 2];
+  });
+  await click(...point);
+  const clicked = await read();
+  precondition('message 38 has focus with Find still open', clicked.bar && clicked.on === 38 && clicked.inView38, clicked);
+  await find();
+  await type('w');
+  await until(async () => { const s = await read(); return s.word === 'w' && s.firstInView && !s.inView38 && s.count?.startsWith('1 of '); }, 4000, 'w took message 38 out of view');
+  for (const letter of 'alrus') await type(letter);
+  const returned = await miss('Escape', 38);
+  check('after a click and Command+F in open Find, Escape on a miss brings the focused message 38 back into view',
+    returned.on === 38 && returned.inView38, { clicked, returned });
 
   for (const from of ['Prompt', 38]) for (const by of ['Escape', 'Close find']) {
     const start = from === 'Prompt' ? 'Prompt' : `message ${from}`;

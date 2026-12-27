@@ -191,7 +191,7 @@ export function FindBar() {
   const before = useRef<HTMLElement | null>(null)
   const mac = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.platform)
 
-  const reading = useRef<{cancel: () => void; restore: () => void} | null>(null)
+  const reading = useRef<{cancel: () => void; restore: () => boolean} | null>(null)
 
   const close = () => {
     quiet.current = false
@@ -204,8 +204,8 @@ export function FindBar() {
     // A match in a card that waits for an answer is in no message.
     if (goTo(match.current)) return
     const missed = query !== '' && counted === query && count === 0
-    if (missed) reading.current?.restore()
-    if (back?.isConnected) back.focus({preventScroll: missed})
+    const returned = missed && reading.current?.restore()
+    if (back?.isConnected) back.focus({preventScroll: !!returned})
   }
   // Reopened on the last search: its words selected before any key reaches the field.
   useLayoutEffect(() => {
@@ -218,14 +218,17 @@ export function FindBar() {
     if (!at) return
     const watch = watchCentering(log)
     const restore = () => {
-      if (!watch.moved() || log !== document.querySelector('.transcript')) return
+      if (!watch.moved() || log !== document.querySelector('.transcript')) return false
+      const top = log.scrollTop
       if (at === 'end') log.scrollTop = log.scrollHeight
       else {
         const row = rowOf(log, at.key)
-        if (!row) return
-        log.scrollTop += row.getBoundingClientRect().top - log.getBoundingClientRect().top - at.offset
+        if (!row) return false
+        log.scrollTop = top + row.getBoundingClientRect().top - log.getBoundingClientRect().top - at.offset
       }
+      if (log.scrollTop === top) return false
       matchShown(true)
+      return true
     }
     reading.current = {cancel: watch.cancel, restore}
     return () => {
@@ -343,7 +346,6 @@ export function FindBar() {
     follow.current = () => {
       const now = document.querySelector('.transcript')
       if (now === log) return
-      if (log) reading.current?.cancel()
       log = now
       seen.disconnect()
       seen.observe(box, {childList: true})
