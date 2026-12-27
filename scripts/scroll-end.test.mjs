@@ -219,3 +219,33 @@ test('Show in conversation is heard by the panel first, though the conversation 
   assert.equal(heard.length, 2, 'both can stop hearing it');
   assert.match(readFileSync(new URL('../app/src/components/Details.tsx', import.meta.url), 'utf8'), /onReveal\(\(\) => \{\n.*onClose\?\.\(\)\n      \}, true\)/);
 });
+
+// The transcript as it is drawn (Transcript.tsx), its box, its sizes and the way to the message in the test's hands.
+test('Show in conversation while the message box gets lower: nothing takes the person back to the end on the way, and the end is followed only if the way ends there', async (t) => {
+  const { pages } = await import('./lib/home-page.mjs');
+  let ask, over, top = 0, room = 700, high = 5000;
+  const sizes = [], had = globalThis.ResizeObserver;
+  globalThis.ResizeObserver = class { constructor(f) { sizes.push(f); } observe() {} disconnect() { sizes.length = 0; } };
+  t.after(() => { if (had) globalThis.ResizeObserver = had; else delete globalThis.ResizeObserver; });
+  const p = await pages(t, { firstUnseen: () => null, seenSeq: () => null, seenAt: () => null, useLocalDay: () => 'today', keptAt: () => null, topOf: () => null, rowOf: () => ({}), onReveal: (f) => { ask = f; }, showRow: (_box, _row, done) => { over = done; } });
+  const page = await p.mount('components/Transcript.tsx'), { effectsAgain } = await import('react');
+  const el = { get scrollTop() { return top; }, set scrollTop(v) { top = Math.max(0, Math.min(v, high - room)); }, get scrollHeight() { return high; }, get clientHeight() { return room; }, clientWidth: 632, dataset: {}, firstElementChild: null, querySelector: () => null, querySelectorAll: () => [], getBoundingClientRect: () => ({ top: 0, bottom: room }), contains: () => false, closest: () => null, addEventListener() {}, removeEventListener() {} };
+  let v = page.draw({ bot: 'Ada', startedAt: null, bubbles: [], working: null, error: null });
+  const box = () => v.all.find((x) => x.props?.className === 'transcript').props;
+  box().ref.current = el; effectsAgain(); v = page.draw();
+  const word = () => box().onScroll({ currentTarget: el }), size = () => sizes.forEach((f) => f());
+  const lower = (y) => { room += y; el.scrollTop = top; }; // the browser holds the place at the end, which has moved up
+  assert.equal(top, 4300, 'control: it stands at its end');
+  lower(20); size(); word(); assert.equal(top, 4280, 'control: and follows it');
+  ask('seq-3');
+  lower(20); word(); size(); // the way has not begun, and this is the end
+  el.scrollTop = 0; lower(20); size();
+  assert.equal(top, 0, 'at the message, and nobody is taken back');
+  word(); lower(20); size(); over(); size();
+  assert.equal(top, 0, 'nor when the way is over');
+  // A message that stands at the end: the end is followed again when the way is over, and not before.
+  ask('seq-40'); el.scrollTop = high; word();
+  high += 100; size(); assert.equal(top, 4220, 'a reply that grows on the way moves nobody');
+  el.scrollTop = high; word(); over(); high += 100; size();
+  assert.equal(top, high - room, 'then its end is followed as before');
+});

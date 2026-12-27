@@ -619,17 +619,26 @@ export function Transcript({bot, startedAt, bubbles, working, awaited, error, ad
     el.scrollTo({top: el.scrollTop, behavior: 'instant'})
     setAtEnd(end.settle(el, below))
   }
-  // Show in conversation (a Library item, reveal.ts): the message's row, let go of the end.
+  // Show in conversation (a Library item, reveal.ts): the message's row, let go of the end. The first steps of the way there are still
+  // at the end, and more so while the message box gets lower: that takes the end up again only if it still is the end when the way is
+  // over. Before, each new height of the conversation then took the person back down. `showing`: on the way, and whether the last word of a scroll was the end.
+  const showing = useRef<{atEnd: boolean} | null>(null)
   useEffect(
     () =>
       onReveal((key) => {
         const el = box.current
         const row = el && rowOf(el, key)
         if (!el || !row) return
+        cancelCentering(el) // the way to another message is over before this one begins
         end.letGo()
         restore.current = null
         if (mark.current) mark.current.placed = true
-        showRow(el, row)
+        showing.current = {atEnd: false}
+        showRow(el, row, () => {
+          const last = showing.current
+          showing.current = null
+          if (last?.atEnd) setAtEnd(end.settle(el, below))
+        })
       }),
     [],
   )
@@ -770,6 +779,10 @@ export function Transcript({bot, startedAt, bubbles, working, awaited, error, ad
       if (restore.current) return
       const el = e.currentTarget
       const atIt = end.heard(el, below)
+      if (showing.current) {
+        showing.current.atEnd = atIt
+        end.letGo()
+      }
       if (live && place) {
         const t = atIt ? null : topOf(el)
         const named = (key: string) => {
