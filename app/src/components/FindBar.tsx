@@ -16,7 +16,8 @@
 // searches that bot's conversation, the focus left where the pick put it.
 import {useEffect, useLayoutEffect, useRef, useState} from 'react'
 import {Icon} from './Composer'
-import {centerInTranscript, inSight, matchShown} from './reveal'
+import {rowOf, topOf} from '../chat/scroll-kept'
+import {centerInTranscript, inSight, matchShown, watchCentering} from './reveal'
 import {goTo, standOn} from './oneMessage'
 import {takeEscape} from './takeEscape'
 import {FIND_EVENT} from './toFind'
@@ -190,6 +191,8 @@ export function FindBar() {
   const before = useRef<HTMLElement | null>(null)
   const mac = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.platform)
 
+  const reading = useRef<{cancel: () => void; restore: () => boolean} | null>(null)
+
   const close = () => {
     quiet.current = false
     setOpen(false)
@@ -200,11 +203,38 @@ export function FindBar() {
     before.current = null
     // A match in a card that waits for an answer is in no message.
     if (goTo(match.current)) return
-    if (back?.isConnected) back.focus()
+    const missed = query !== '' && counted === query && count === 0
+    const returned = missed && reading.current?.restore()
+    if (back?.isConnected) back.focus({preventScroll: !!returned})
   }
   // Reopened on the last search: its words selected before any key reaches the field.
   useLayoutEffect(() => {
-    if (open && !quiet.current) field.current?.select()
+    if (!open || quiet.current) return
+    field.current?.select()
+    // Keep one place before even the selected words can move it. A bar carried to another bot has none.
+    const log = bar.current?.parentElement?.querySelector<HTMLElement>('.transcript')
+    if (!log) return
+    const at = Math.abs(log.scrollHeight - log.clientHeight - log.scrollTop) < 2 ? 'end' : topOf(log)
+    if (!at) return
+    const watch = watchCentering(log)
+    const restore = () => {
+      if (!watch.moved() || log !== document.querySelector('.transcript')) return false
+      const top = log.scrollTop
+      if (at === 'end') log.scrollTop = log.scrollHeight
+      else {
+        const row = rowOf(log, at.key)
+        if (!row) return false
+        log.scrollTop = top + row.getBoundingClientRect().top - log.getBoundingClientRect().top - at.offset
+      }
+      if (log.scrollTop === top) return false
+      matchShown(true)
+      return true
+    }
+    reading.current = {cancel: watch.cancel, restore}
+    return () => {
+      watch.cancel()
+      reading.current = null
+    }
   }, [open])
   const step = (by: number) => {
     if (count === 1) {
@@ -294,6 +324,7 @@ export function FindBar() {
     const away = !inSight(transcript, cur)
     if (away) cancelJump.current = centerInTranscript(transcript, cur)
     const stopped = matchShown(away)
+    if (stopped) reading.current?.cancel()
     // In the middle of Jump to latest the page can be behind the browser: the match is looked for once more when all stands still.
     // So is one asked for before that look came: the page may be behind still.
     if (!away && (stopped || waited)) cancelJump.current = centerInTranscript(transcript, cur, false, () => matchShown(true))
