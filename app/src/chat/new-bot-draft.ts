@@ -37,8 +37,8 @@ export type Sent = {creating: boolean; unsure: boolean; retry?: string; failed: 
 export const UNSENT: Sent = Object.freeze({creating: false, unsure: false, failed: null})
 
 let sent: Sent = UNSENT
-/** The name as it was when Create was pressed. */
-let asSent = ''
+/** The half-made bot as it was when Create was pressed. */
+let asSent = BLANK
 const told = new Set<() => void>()
 const tell = (next: Sent) => {
   sent = next
@@ -93,7 +93,7 @@ export const wordsOnly = (d: NewBotDraft) => !!d.first.trim() && same(d, wordsOf
  *  A name typed since the Create was sent is another bot's, and stays. */
 export function openDraft(live: boolean): NewBotDraft {
   if (live && sent.unsure) {
-    if (mine.name.trim() === asSent.trim()) mine = mine.first.trim() ? wordsOf(mine) : BLANK
+    if (mine.name.trim() === asSent.name.trim()) mine = mine.first.trim() ? wordsOf(mine) : BLANK
     sent = {...UNSENT, failed: sent.failed} // no dialog is there to be told: this one is just opening
   }
   if (mine !== BLANK || !live) return mine
@@ -132,13 +132,15 @@ export function sendDraft(): (answer: Omit<Sent, 'creating'> | null) => void {
   const its: Sent = {...UNSENT, creating: true, retry: sent.retry}
   // Until Barkpark answers the bot may be made: a reload or a closed tab must not offer to make it again.
   doubtDraft()
-  asSent = mine.name
+  asSent = mine
   tell(its)
   return (answer) => {
     if (sent !== its) return
     if (!answer) madeDraft()
+    // A record may already hold this bot. Finish it as sent, even if another name was typed meanwhile.
+    else if (answer.retry) mine = asSent
     // Not made, and no record kept to finish: the browser keeps the half-made bot again.
-    else if (!answer.unsure && !answer.retry) keepDraft({}, {live: true})
+    else if (!answer.unsure) keepDraft({}, {live: true})
     tell(answer ? {...answer, creating: false} : UNSENT)
   }
 }
