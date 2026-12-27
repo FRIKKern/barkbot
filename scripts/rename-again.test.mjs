@@ -5,7 +5,67 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { focusAfterSaved, NAME_REFUSED, NOT_KEPT, renameWords, renamer, renamers } from '../app/src/chat/rename-again.ts';
+import { focusAfterSetting, settingWords } from '../app/src/chat/setting-again.ts';
 import { NOT_SAVED_LINE } from './lib/rename-reach.mjs';
+
+// The Settings switches have the same saver, one for each switch (app/src/chat/setting-again.ts).
+test('a switch that was not saved keeps its line whatever another switch does, and lets go of it when it is flipped in another window', async () => {
+  const { calls, save } = saves();
+  const notes = {};
+  const of = renamers(save, (field, note) => { if (note) notes[field] = note; else delete notes[field]; });
+  // Flipped before the first one's answer is here, and saved: the first one's failure is still told.
+  const cmd = of('sendWithCmdEnter').rename('sendWithCmdEnter', 'on');
+  const spell = of('spellCheck').rename('spellCheck', 'off');
+  calls[0].no(new Error('fetch failed'));
+  await cmd;
+  calls[1].ok();
+  await spell;
+  assert.deepEqual(Object.keys(notes), ['sendWithCmdEnter']);
+  assert.equal(settingWords(notes.sendWithCmdEnter), 'The “Send with ⌘↵” setting may not have been saved, so a reload may not keep it: fetch failed');
+  // Try again saves the same position, and a second failure reads differently.
+  const again = of('sendWithCmdEnter').again();
+  assert.deepEqual([calls[2].id, calls[2].name], ['sendWithCmdEnter', 'on']);
+  calls[2].no(new Error('fetch failed'));
+  await again;
+  assert.equal(settingWords(notes.sendWithCmdEnter), 'The “Send with ⌘↵” setting may still not be saved after 2 tries, so a reload may not keep it: fetch failed');
+  // Another window flips it: the line goes, Try again saves nothing over it, and a late failure here is not told.
+  of('sendWithCmdEnter').forget();
+  assert.deepEqual(notes, {});
+  assert.equal(await of('sendWithCmdEnter').again(), false);
+  assert.equal(calls.length, 3);
+  const late = of('spellCheck').rename('spellCheck', 'on');
+  of('spellCheck').forget();
+  calls[3].no(new Error('fetch failed'));
+  await late;
+  assert.deepEqual(notes, {});
+});
+
+test("a switch's Try again gives the focus to the switch over its line, or to Prompt from the conversation, and only from its own button", () => {
+  const got = [];
+  const to = (name) => ({ focus: () => got.push(name) });
+  const row = { querySelector: (s) => (s === '[role=switch]' ? to('switch') : null) }, bare = { querySelector: () => null };
+  const doc = (line, field = 'notify') => ({ activeElement: { matches: (s) => s === '.setting-again', dataset: { field }, closest: (s) => (s === '.set-note' ? line : null) }, querySelector: (s) => (s === '.convo > .composer-wrap .prompt' ? to('prompt') : s === '.overlay .set-tab[tabindex="0"]' ? to('tab') : null) });
+  focusAfterSetting(doc({ previousElementSibling: row }), 'notify');
+  focusAfterSetting(doc({ previousElementSibling: bare }), 'notify');
+  focusAfterSetting(doc(null), 'notify');
+  focusAfterSetting(doc(null, 'spellCheck'), 'notify');
+  assert.deepEqual(got, ['switch', 'tab', 'prompt']);
+});
+
+test('the page wires it: each switch has its own saver, its line is drawn under its row and in the conversation, and a flip from another window lets go of it', () => {
+  const read = (f) => readFileSync(new URL(`../app/src/${f}`, import.meta.url), 'utf8');
+  const page = read('routes/index.tsx');
+  assert.match(page, /flips\.current \?\?= renamers\(\n\s*\(field, to\) => inOrder\(`setting:\$\{field\}`, \(\) => saveSetting\(\{data: \{field, on: to === 'on'\}\}\)\)/);
+  assert.match(page, /void flips\.current!\(field\)\.rename\(field, on \? 'on' : 'off'\)/);
+  assert.match(page, /flips\.current!\(field\)\.forget\(\)/);
+  assert.match(page, /<SwitchNotes\.Provider value=\{switchNotes\}><Home\n/);
+  const parts = read('components/overlays/SettingsParts.tsx'), under = (f, name, field) => new RegExp(`<Switch label="${name}"[^\\n]*/>\\n\\s*</\\w+>\\n\\s*<SwitchNote field="${field}" />`).test(read(`components/overlays/${f}`));
+  assert.match(parts, /className="chat-retry kept-again setting-again" data-field=\{field\}/);
+  assert.ok(under('Settings.tsx', 'Check spelling while typing', 'spellCheck'));
+  assert.ok(under('Settings.tsx', 'Send with ⌘↵', 'sendWithCmdEnter'));
+  assert.ok(under('SettingsPages.tsx', 'Automatic updates', 'autoUpdates'));
+  assert.match(read('components/overlays/Settings.tsx'), /<NotifyRow \/>\}\n\s*<SwitchNote field="notify" \/>/);
+});
 
 // A stand-in for renameBot: each save waits until the test answers it.
 function saves() {

@@ -9,7 +9,7 @@ import {SETTINGS, fit} from './fit'
 import {ago} from './ago'
 import {checkForUpdate, updateWords, type Update} from '../../chat/version'
 import {say, sayReady} from '../said'
-import {Bar, DescRow, Group, PillButton, PlainRow, SceneText, Select, Switch, info, useNotYet} from './SettingsParts'
+import {Bar, DescRow, Group, PillButton, PlainRow, SceneText, Select, Switch, SwitchNote, info, useNotYet} from './SettingsParts'
 import {WhatsNew} from './WhatsNew'
 import type {SceneBot} from '../Shell'
 import {useCopy} from './copied'
@@ -253,6 +253,7 @@ function UpdatesPage({live}: PageProps) {
       <DescRow label="Automatic updates" desc={{width: 312.2}} says="Looks for a newer build when you come back to this tab">
         <Switch label="Automatic updates" />
       </DescRow>
+      <SwitchNote field="autoUpdates" />
       <div className="set-drow stack">
         <div>
           <div className="set-label">

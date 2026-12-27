@@ -1,6 +1,6 @@
 import {createFileRoute, useNavigate, useRouter} from '@tanstack/react-router'
 import {flushSync} from 'react-dom'
-import {useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore} from 'react'
+import {useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode} from 'react'
 import {Shell, useUnread} from '../components/Shell'
 import {Transcript} from '../components/Transcript'
 import {Away} from '../components/Away'
@@ -19,6 +19,8 @@ import {askToNotify, notifyAsk, notifyReply, notifyWaiting} from '../chat/notify
 import {isMuted} from '../chat/mute'
 import {askWords, hush, speak, speaking} from '../chat/speak'
 import {DEFAULT_PREFS, loadSettings, saveSetting, type Prefs} from '../chat/settings'
+import {focusAfterSetting, SETTING_NAMES, settingWords} from '../chat/setting-again'
+import {SwitchNotes} from '../components/overlays/SettingsParts'
 import {DEFAULT_VOICE, loadVoice, saveVoice, type Voice, type VoiceField} from '../chat/voice'
 import {inOrder} from '../chat/in-order'
 import {focusAfterSaved, renamers, renameWords, type RenameNote} from '../chat/rename-again'
@@ -111,12 +113,37 @@ function LoadedPage({data}: {data: PageData}) {
   const {settings, voice, voiceReadFailed, asked, readAt, ...chat} = data
   // The switches as flipped on this page; each flip is saved for the account (a reload reads it back).
   // Flips of one switch are saved in order (chat/in-order.ts), so the last flip is the one kept.
-  // A switch whose save fails, or switches that could not be read, say so in one line where a
-  // Voice pick's does; only the newest flip's answer sets or clears it.
+  // A switch whose save fails says so under it in Settings and in one line where a Voice pick's does, with Try again
+  // (chat/setting-again.ts); only that switch's newest flip sets or clears it. Switches that could not be read say so there too.
   const {readFailed, ...read} = settings
   const [prefs, setPrefs] = useState<Prefs>(read)
-  const [prefsNote, setPrefsNote] = useState<string | null>(readFailed ? `${SETTINGS_NOT_READ}: ${readFailed}` : null)
-  const flips = useRef(0)
+  const [prefsUnread, setPrefsUnread] = useState<string | null>(readFailed ? `${SETTINGS_NOT_READ}: ${readFailed}` : null)
+  const [flipNotes, setFlipNotes] = useState<Record<string, RenameNote>>({})
+  const flips = useRef<ReturnType<typeof renamers> | null>(null)
+  flips.current ??= renamers(
+    (field, to) => inOrder(`setting:${field}`, () => saveSetting({data: {field, on: to === 'on'}})).then(
+      () => setPrefsUnread(null),
+      (e: Error) => {
+        console.warn(`barkbot: could not save a setting (${e.message})`)
+        throw e
+      },
+    ),
+    (field, note) => {
+      if (!note) focusAfterSetting(document, field)
+      setFlipNotes(({[field]: _, ...rest}) => (note ? {...rest, [field]: note} : rest))
+    },
+  )
+  // One line at a time in the conversation, always in the same order, so a Try again keeps its place while it runs.
+  const prefsNote = useMemo(() => {
+    const note = Object.keys(SETTING_NAMES).map((f) => flipNotes[f]).find(Boolean)
+    return note ? (
+      <>
+        {settingWords(note)}
+        <button key={note.id} type="button" className="chat-retry setting-again" data-field={note.id} aria-disabled={note.trying || undefined} onClick={() => void flips.current!(note.id).again()}>Try again</button>
+      </>
+    ) : prefsUnread
+  }, [flipNotes, prefsUnread])
+  const switchNotes = useMemo(() => Object.fromEntries(Object.values(flipNotes).map((n) => [n.id, {says: settingWords(n), trying: n.trying, again: () => void flips.current!(n.id).again()}])), [flipNotes])
   // Read by the turn-end preview reads, which may run from an older render's closure.
   const notifyOn = useRef(prefs.notify)
   notifyOn.current = prefs.notify
@@ -128,7 +155,9 @@ function LoadedPage({data}: {data: PageData}) {
     const bc = (shared.current = new BroadcastChannel(PREFS_CHANNEL))
     bc.onmessage = (e: MessageEvent) => {
       const {field, on} = (e.data ?? {}) as {field?: unknown; on?: unknown}
-      if (typeof field === 'string' && field in DEFAULT_PREFS && typeof on === 'boolean') setPrefs((p) => ({...p, [field as keyof Prefs]: on}))
+      if (typeof field !== 'string' || !(field in DEFAULT_PREFS) || typeof on !== 'boolean') return
+      setPrefs((p) => ({...p, [field as keyof Prefs]: on}))
+      flips.current!(field).forget() // that tab tells of its own save, and Try again here would save the older flip over it
     }
     return () => {
       bc.close()
@@ -136,16 +165,9 @@ function LoadedPage({data}: {data: PageData}) {
     }
   }, [])
   const setPref = (field: keyof Prefs, on: boolean) => {
-    const n = ++flips.current
     setPrefs((p) => ({...p, [field]: on}))
     shared.current?.postMessage({field, on})
-    inOrder(`setting:${field}`, () => saveSetting({data: {field, on}})).then(
-      () => void (flips.current === n && setPrefsNote(null)),
-      (e: Error) => {
-        console.warn(`barkbot: could not save a setting (${e.message})`)
-        if (flips.current === n) setPrefsNote(`${SETTING_NOT_KEPT}: ${e.message}`)
-      },
-    )
+    void flips.current!(field).rename(field, on ? 'on' : 'off')
   }
   const navigate = useNavigate()
   const fleet = useFleet()
@@ -302,7 +324,7 @@ function LoadedPage({data}: {data: PageData}) {
   return (
     <>
       <Away bots={bots} states={states} open={botId} previews={previews} onOpen={(id) => void navigate({to: '/', search: {bot: id}})} />
-      {!between && <Home
+      {!between && <SwitchNotes.Provider value={switchNotes}><Home
         opened={opened[botId]}
         key={botId}
         chat={{...chat, bots, bot: renamed[botId] ?? chat.bot}}
@@ -339,7 +361,7 @@ function LoadedPage({data}: {data: PageData}) {
         onDraft={(id, start) => setDrafts(({[id]: _, ...d}) => (start ? {...d, [id]: start} : d))}
         onPick={(id) => navigate({to: '/', search: {bot: id}})}
         onAnew={() => setBetween(true)}
-      />}
+      /></SwitchNotes.Provider>}
     </>
   )
 }
@@ -433,12 +455,11 @@ const asStart = ({id, text, pictures, files, line, pieces}: Draft): ComposerDraf
 
 type Started = {sessionId: string; startedAt: string}
 /** `opened`: the conversation this bot's first message opened on this page, which `chat` may not say yet. */
-type HomeProps = {opened?: string; openBox: {current: {botId: string; box: Box} | null}; onReturn: (out: outbox.Out, held: Held, line: string, away?: boolean) => void; chat: Chat; described: ReturnType<typeof useDescribe>; previews: Record<string, string>; previewTimes: Record<string, string>; state: BotState; working: string[]; waitingBots: string[]; unread: string[]; onOpened: (made: Started & {kept: boolean}) => void; unsaved?: Started; onPick: (id: string) => Promise<void>; kept?: ComposerStart; onKeep: (botId: string, start: ComposerStart | null) => void; draft?: ComposerStart; onDraft: (botId: string, start: ComposerStart | null) => void; prefs: Prefs; onPref: (field: keyof Prefs, on: boolean) => void; prefsNote: string | null; voice: Voice; voiceUnread?: string; onVoice: (botId: string, voice: Voice) => void; onRenamed: (botId: string, name: string) => Promise<unknown>; renameNote?: RenameNote; renameElsewhere?: RenameNote; onRenameAgain: (botId: string) => void; onAnew: () => void}
+type HomeProps = {opened?: string; openBox: {current: {botId: string; box: Box} | null}; onReturn: (out: outbox.Out, held: Held, line: string, away?: boolean) => void; chat: Chat; described: ReturnType<typeof useDescribe>; previews: Record<string, string>; previewTimes: Record<string, string>; state: BotState; working: string[]; waitingBots: string[]; unread: string[]; onOpened: (made: Started & {kept: boolean}) => void; unsaved?: Started; onPick: (id: string) => Promise<void>; kept?: ComposerStart; onKeep: (botId: string, start: ComposerStart | null) => void; draft?: ComposerStart; onDraft: (botId: string, start: ComposerStart | null) => void; prefs: Prefs; onPref: (field: keyof Prefs, on: boolean) => void; prefsNote: ReactNode; voice: Voice; voiceUnread?: string; onVoice: (botId: string, voice: Voice) => void; onRenamed: (botId: string, name: string) => Promise<unknown>; renameNote?: RenameNote; renameElsewhere?: RenameNote; onRenameAgain: (botId: string) => void; onAnew: () => void}
 
 // The line when a bot's kept voice, speed and language could not be read: the card shows the defaults.
 const VOICE_NOT_READ = 'Your voice settings could not be read, so the defaults are shown'
-// The lines when a Settings switch could not be saved, or the switches could not be read.
-const SETTING_NOT_KEPT = 'The setting was not saved, so a reload will not keep it'
+// The line when the Settings switches could not be read. One that could not be saved: chat/setting-again.ts.
 const SETTINGS_NOT_READ = 'Your settings could not be read, so the defaults are shown'
 
 function Home({opened, openBox, onReturn, chat, described, previews, previewTimes, state, working, waitingBots, unread, onOpened, unsaved, onPick, kept, onKeep, draft, onDraft, prefs, onPref, prefsNote, voice, voiceUnread, onVoice, onRenamed, renameNote: ownName, renameElsewhere, onRenameAgain, onAnew}: HomeProps) {

@@ -109,5 +109,10 @@ export function renamer(save: (id: string, name: string) => Promise<unknown>, sh
       })
       return done
     },
+    /** It was changed in another window, which tells of its own save: the line here goes, and an answer still to come says nothing. */
+    forget(): void {
+      turn++
+      if (note) set(null)
+    },
   }
 }

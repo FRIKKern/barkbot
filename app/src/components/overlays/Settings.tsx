@@ -8,7 +8,7 @@ import {Icon} from '../Composer'
 import {settingsSections} from './data'
 import {SETTINGS, fit} from './fit'
 import {askToNotify, useNotifyPermission} from '../../chat/notify'
-import {Bar, GroupHead, PlainRow, SceneText, Select, SettingRow, Switch, SwitchState, chevronDown, info, useNotYet, x} from './SettingsParts'
+import {Bar, GroupHead, PlainRow, SceneText, Select, SettingRow, Switch, SwitchNote, SwitchState, chevronDown, info, useNotYet, x} from './SettingsParts'
 import {MicTest} from './MicTest'
 import {RailBots} from './RailBots'
 import {arrange, useRailOrder} from '../../chat/railOrder'
@@ -302,9 +302,11 @@ function GeneralPage({live, bots}: PageProps) {
           <SettingRow label="Check spelling while typing" short>
             <Switch label="Check spelling while typing" />
           </SettingRow>
+          <SwitchNote field="spellCheck" />
           <PlainRow label="Send with ⌘↵" width={351.3} says="When on, Enter makes a new line">
             <Switch label="Send with ⌘↵" on={false} />
           </PlainRow>
+          <SwitchNote field="sendWithCmdEnter" />
         </div>
       </section>
       {/* Below the captured view (the 1.2.3 capture ends inside Appearance): kept from 0.79.3. */}
@@ -323,6 +325,7 @@ function GeneralPage({live, bots}: PageProps) {
             </>
           )}
           {live && <NotifyRow />}
+          <SwitchNote field="notify" />
         </div>
       </section>
       {/* Not on the oracle: hide a bot's tile from the rail (live page only). */}

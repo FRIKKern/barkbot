@@ -211,6 +211,24 @@ export function Switch({label, on = true, onFlip, onPress}: {label: string; on?:
   )
 }
 
+/** The settings that may not have been saved, by field, from the page (routes/index.tsx). */
+export const SwitchNotes = createContext<Record<string, {says: string; trying: boolean; again: () => void}>>({})
+
+/** Under a switch's row: that it may not have been saved, with Try again, as a bot's row in Bots in the rail has (RailBots.tsx).
+ *  The page's own line lies behind Settings. Right after its row: Try again gives the focus to the switch there (chat/setting-again.ts). */
+export function SwitchNote({field}: {field: string}) {
+  const note = useContext(SwitchNotes)[field]
+  if (!note) return null
+  return (
+    <p className="set-note kept-note" role="alert">
+      {note.says}
+      <button type="button" className="chat-retry kept-again setting-again" data-field={field} aria-disabled={note.trying || undefined} onClick={note.again}>
+        Try again
+      </button>
+    </p>
+  )
+}
+
 // A grey pill button: Check for updates, Update, Open apps. Each acts only when given onClick.
 export function PillButton({text, label, onClick, busy}: {text: string; label?: string; onClick?: () => void; busy?: boolean}) {
   return (
