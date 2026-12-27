@@ -4,6 +4,7 @@
 // same width behind it, and Close hides it again.
 // The keyboard is in the sheet, not under it (Shell.tsx sheet): on its Close as it opens, through all of it with Tab and never on what it
 // covers, and on the name again as it closes. Before, it stayed on the covered name, and Tab went on through the covered conversation.
+// The list of bots shut over the sheet: its Close has the keyboard. The window made wide with the sheet open and the wide panel closed: the name has it.
 // Control: at 800 the panel is drawn beside the conversation, 288 wide (oracle-main-800), and Tab does go through the conversation.
 // The page is the oracle scene (/gate/oracle-turn-1040): the real Shell, the panel open.
 export async function panelPhone({ check, precondition, ev, open, base, click, wait, until, page }) {
@@ -75,6 +76,37 @@ export async function panelPhone({ check, precondition, ev, open, base, click, w
     check('Close hides the phone sheet again', !closed.shown && closed.width === 0 && closed.expanded === 'false', closed);
     const back = await stop();
     check('the sheet closed, the keyboard is on the name that opened it, and Tab goes on in the conversation', back.on === 'View conversation details' && (await tabs(1))[0].in === 'conversation', back);
+
+    // The list opened with Bots, the sheet by Command+\ over it, then Escape, which shuts the list first.
+    const press = async (k) => { for (const type of ['rawKeyDown', 'keyUp']) await page.send('Input.dispatchKeyEvent', { type, ...k }); };
+    const list = () => ev(() => document.querySelector('.convo-head button.rail-toggle')?.getAttribute('aria-expanded') ?? null);
+    const inList = () => ev(() => !!document.activeElement?.closest('aside.rail'));
+    const bots = await ev(() => { const r = document.querySelector('.convo-head button.rail-toggle')?.getBoundingClientRect(); return r ? [r.x + r.width / 2, r.y + r.height / 2] : null; });
+    if (bots) await click(...bots);
+    await until(inList, 3000, 'the list of bots').catch(() => {});
+    await press({ key: '\\', code: 'Backslash', windowsVirtualKeyCode: 220, modifiers: 4 });
+    const both = { ...(await settle((l) => l.expanded === 'true')), list: await list(), inList: await inList() };
+    precondition('at 390 the list of bots and the sheet are both open, the keyboard in the list', both.expanded === 'true' && both.list === 'true' && both.inList, both);
+    await press({ key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 });
+    await until(async () => (await list()) === 'false', 3000, 'the list shut').catch(() => {});
+    await wait(450); // the list slides out, and is hidden after it
+    const over = { list: await list(), sheet: (await look()).expanded, ...(await stop()) };
+    check('Escape shuts the list first, and the keyboard is on Close in the sheet still open', over.list === 'false' && over.sheet === 'true' && over.in === 'panel' && over.on === 'Close', over);
+
+    // The wide panel closed by the person, the sheet opened at 390, then the window made wide again.
+    await size(800);
+    const wide = await settle((l) => l.width === 288);
+    if (wide.closeAt) await click(...wide.closeAt);
+    const none = await settle((l) => l.expanded === 'false');
+    await size(390);
+    await settle((l) => l.expanded === 'false');
+    const name = (await look()).pill;
+    if (name) await click(...name);
+    const again = { ...(await settle((l) => l.expanded === 'true')), ...(await stop()) };
+    precondition('the wide panel is closed, and the sheet opened at 390 has the keyboard', none.expanded === 'false' && again.expanded === 'true' && again.in === 'panel', { none, again });
+    await size(800);
+    const wider = { ...(await settle((l) => l.expanded === 'false')), ...(await stop()) };
+    check('the window made wide, where the panel is closed: the keyboard is on the name, not nowhere', wider.expanded === 'false' && wider.on === 'View conversation details', wider);
   } finally {
     await page.send('Emulation.clearDeviceMetricsOverride');
   }

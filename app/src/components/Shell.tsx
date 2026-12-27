@@ -132,7 +132,10 @@ export function Shell({scene: start, transcript, composer, onSendAbout, onAboutL
   // conversation details there still opens it, until the window is widened or narrowed again.
   const [narrowOpen, setNarrowOpen] = useState(false)
   // The window made narrower takes the panel away at once, with no slide: only a person's own close slides.
+  // The panel goes with the focus in it, turned inert: noted here, and given to the name below.
+  const leftPanel = useRef(false)
   const narrow = useNarrow(useCallback(() => {
+    leftPanel.current = !!document.activeElement?.closest('aside.details')
     setNarrowOpen(false)
     if (isNarrow()) atOnce()
   }, []))
@@ -201,16 +204,22 @@ export function Shell({scene: start, transcript, composer, onSendAbout, onAboutL
   // Under 600 the open panel is a sheet over the whole conversation (styles/mobile.css). So the conversation is inert under it, as
   // it is under the bot's page, and a focus it had, or none, goes to the sheet's Close: a second Enter shuts it again. Left on the
   // name, the keyboard and a screen reader went on through what is covered, and a letter typed there went into the message box. The
-  // focus anywhere else (a field in the panel, the list of bots) stays. Rename's own focus comes after this one.
+  // focus anywhere else (a field in the panel, the list of bots while it is open) stays. The list shut over the sheet: Bots is under
+  // it and takes no focus, so Close does. Rename's own focus comes after this one.
   // The window made wider or narrower past that line (a phone turned) shuts the list of bots too: left open, it came back over the
   // conversation by itself at the next turn, whatever the person was at by then. The focus stays on its bot, or goes to Bots.
   const phone = useNarrow(closeRail, PHONE)
   const sheet = phone && narrow && narrowOpen
   useLayoutEffect(() => {
     const at = document.activeElement
-    if (!sheet || (at && at !== document.body && !at.closest('main.convo'))) return
+    if (!sheet || (at && at !== document.body && !at.closest(railOpen ? 'main.convo' : 'main.convo, aside.rail'))) return
     document.querySelector<HTMLElement>('aside.details .close[aria-label="Close"]')?.focus()
-  }, [sheet])
+  }, [sheet, railOpen])
+  // The window made wider or narrower took the panel away with the focus in it: the name that opens it has it, as after Close.
+  useLayoutEffect(() => {
+    if (leftPanel.current && !panelOpen) pillRef.current?.focus({preventScroll: true})
+    leftPanel.current = false
+  }, [narrow, panelOpen])
   // The bot's own page (BotPage.tsx), opened by the panel's gear, stands over the conversation and the panel;
   // both stay drawn and are inert meanwhile. X or Escape closes it and the focus goes back to the gear, or to
   // the pill if the panel went (a window made narrow). A pick in the rail closes it for the bot picked.

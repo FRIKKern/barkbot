@@ -314,6 +314,20 @@ export function Viewer({viewing, bot, onClose, onSend, onLeft, onHolds}: {viewin
         else steps.current((was) => Math.floor(was * 4 + 1e-6) / 4 + 0.25)
         return
       }
+      // On a touch screen Back to chat has the focus (byFinger). With a keyboard at hand the first letter still goes into the message
+      // box, after what is there: it is given the focus before the letter lands, as the conversation's is (Composer.tsx).
+      if (byFinger() && [...e.key].length === 1 && e.key !== ' ' && !e.metaKey && !e.ctrlKey && !e.altKey) {
+        const box = root.current?.querySelector<HTMLElement>('.prompt')
+        if (!box || document.activeElement === box) return
+        box.focus()
+        const end = document.createRange()
+        end.selectNodeContents(box)
+        end.collapse(false)
+        const sel = window.getSelection()
+        sel?.removeAllRanges()
+        sel?.addRange(end)
+        return
+      }
       if (e.key !== 'Escape') return
       e.preventDefault()
       shut()

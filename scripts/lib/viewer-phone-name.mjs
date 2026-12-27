@@ -2,7 +2,7 @@
 // short of the three buttons, cut with an ellipsis. (While it was a pill in the middle it was once 0 wide there.)
 // Control: at 1040x760 it stands at the same place in the viewer, whole.
 // And on a touch screen the viewer opens with the focus on Back to chat, not in its message box, where it brought the screen's keyboard
-// up over the picture (Viewer.tsx byFinger); a press in the box still gives it the focus. Control: with a mouse the box has it at once.
+// up over the picture (Viewer.tsx byFinger); a press in the box still gives it the focus, and so does the first letter typed. Control: with a mouse the box has it at once.
 // Run on the live page against the stand-in Barkpark (behaviour.mjs, after viewerCopy).
 import { createHash } from 'node:crypto';
 
@@ -49,6 +49,18 @@ export async function viewerPhoneName({ check, precondition, ev, open, base, unt
     const pressed = await held();
     check('on a touch screen the viewer opens with the focus on Back to chat, not in its message box, so no keyboard comes up; a press in the box puts it there',
       opened.on === 'Back to chat' && pressed.on === 'the box', { opened, pressed });
+    // A tablet with a keyboard: letters typed with the focus on Back to chat, twice, so the second must come after the first.
+    const typed = [];
+    for (const [letter, vk] of [['x', 88], ['y', 89]]) {
+      const before = await ev(() => { const b = document.querySelector('.viewer [aria-label="Back to chat"]'); b?.focus(); return !!b && document.activeElement === b; });
+      for (const type of ['keyDown', 'keyUp']) await page.send('Input.dispatchKeyEvent', { type, key: letter, code: `Key${letter.toUpperCase()}`, windowsVirtualKeyCode: vk, ...(type === 'keyDown' && { text: letter }) });
+      const words = () => ev(() => document.querySelector('.viewer .prompt')?.innerText.trim() ?? null);
+      await until(async () => (await words())?.includes(letter), 3000, 'the letter').catch(() => {});
+      typed.push({ before, words: await words(), on: (await held()).on });
+    }
+    check('on a touch screen with a keyboard, a letter typed at Back to chat goes into the viewer\'s message box, after what is there',
+      typed.every((t) => t.before && t.on === 'the box') && typed[0].words === 'x' && typed[1].words === 'xy', typed);
+    for (let i = 0; i < 2; i++) for (const type of ['rawKeyDown', 'keyUp']) await page.send('Input.dispatchKeyEvent', { type, key: 'Backspace', code: 'Backspace', windowsVirtualKeyCode: 8 });
     await key('Escape');
     await touch(false);
 
