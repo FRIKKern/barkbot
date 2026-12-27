@@ -465,6 +465,7 @@ export function Transcript({bot, startedAt, bubbles, working, awaited, error, ad
   const m = mark.current
   remember(m, {ask, working, bubbles})
   if (own > m.own) m.seen = null
+  if (!atEnd) m.placed = true // the end is let go of, by whatever way: the opening is over, and keepLine takes nobody who asks for the end after it back up
   m.key = m.seen === null ? null : (m.key ?? firstUnseen(bubbles, m.seen, m.at, m.watched))
   const latest = useRef(bubbles)
   latest.current = bubbles

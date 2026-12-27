@@ -7,6 +7,8 @@
 // rows (the 10th at the top), the dot already shows. Two bots, `first` (Ada, `session`) and `second` (Bea).
 // And with no row sent to the open stream, as Barkpark does it: it stores a turn as ONE row at its end and sends it only when a stream
 // opens. The words you read, in the second message of such a turn, are at the same top after the switch, and a new reply lights the dot.
+// Last, long replies come while you are away: back at your place with the New line below it, Jump to latest goes to the end, and there
+// you stay when the next reply lands. Before, that reply took you back up to the New line.
 export async function scrollKeptLive({ check, precondition, ev, open, base, until, wait, click, stub, say, first, second }) {
   const kept = stub.rowsBy.get(first.session);
   const stored = () => Array.from({ length: 40 }, (_, i) => ({ seq: i + 1, role: i % 2 ? 'assistant' : 'user', source_markdown: `Stored row ${i + 1}: words enough to wrap the column at least once, so forty of them overflow the transcript by far.` }));
@@ -112,5 +114,21 @@ export async function scrollKeptLive({ check, precondition, ev, open, base, unti
   const control = await fresh('stored');
   check(`control: with only stored rows, ${second.name} picked and ${first.name} again, a reply landing while scrolled up lights the dot`,
     stay.header === first.name && stay.button && control.gap > 100 && control.button && control.dot, { stay, control });
+
+  // Two long replies stored while Bea is open. No wheel and no finger here: either would tell the page that the opening is over.
+  stub.rowsBy.set(first.session, [...stored(), 'A new reply after the switch (stored).', REPLY, GARDEN].map((r, i) => (typeof r === 'string' ? { seq: i + 1, role: 'assistant', source_markdown: r } : r)));
+  await pick(second, 2, 'Stored row 10:');
+  const newLine = () => ev(() => { const el = document.querySelector('.transcript'), n = el.querySelector('.new-line'); return n ? n.getBoundingClientRect().top - el.getBoundingClientRect().top : null; });
+  const came = { ...(await pick(first, 43, 'Stored row 10:')), line: await newLine() };
+  precondition(`${first.name} is back at her place, with the New line below it, two long replies under that and Jump to latest`, came.button && came.dot && came.gap > 2000 && came.line > 0, { came });
+  const jumpAt = await ev(() => { const r = document.querySelector('button[aria-label="Jump to latest"]')?.getBoundingClientRect(); return r ? [r.x + r.width / 2, r.y + r.height / 2] : null; });
+  if (jumpAt) await click(...jumpAt);
+  await until(async () => { const s = await read('Stored row 10:'); return s.gap < 2 && !s.button; }, 5000, 'the end').catch(() => {});
+  const NEXT = 'One more reply, at the end.';
+  reply(NEXT);
+  await until(async () => (await read(NEXT)).top !== null, 5000, 'the next reply').catch(() => {});
+  await wait(400);
+  const stays = { ...(await read(NEXT)), line: await newLine() };
+  check('Jump to latest pressed there goes to the end, and the next reply finds you at the end: not back up at the New line, which stands where it stood', stays.top !== null && stays.gap < 2 && !stays.button && stays.line < -1000, { came, stays });
   stub.rowsBy.set(first.session, kept);
 }
