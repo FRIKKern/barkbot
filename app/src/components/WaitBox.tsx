@@ -1,6 +1,6 @@
 import {useLayoutEffect, useRef, useState} from 'react'
 import {caretOf} from '../chat/typing-on'
-import {placeholderFor, takeBox, useTypeToBox, type Prompt} from './Composer'
+import {filesOnly, placeholderFor, takeBox, useTypeToBox, type Prompt} from './Composer'
 import {caretInSight} from './caretInSight'
 
 type Props = {
@@ -16,13 +16,20 @@ type Props = {
  *  No send, even if that page comes while Enter is held. */
 export function WaitBox({target, name, focus, sendWithCmd, spellCheck, onLeft}: Props) {
   const box = useRef<HTMLDivElement>(null)
+  // Losing focus need not mean the browser sent compositionend.
+  const unfinished = useRef(false)
   const down = useRef(false), enter = useRef(false)
   const [note, setNote] = useState('')
+  const [announce, setAnnounce] = useState(false)
   const file = () => setNote(`${name} is still opening. Add the file again then.`)
   useTypeToBox(box, true)
   useLayoutEffect(() => {
     const el: Prompt = box.current!
     if (focus.current) el.focus()
+    // Give the empty live region one paint before it has something to say.
+    let frame = requestAnimationFrame(() => {
+      frame = requestAnimationFrame(() => setAnnounce(true))
+    })
     const stay = (e: BeforeUnloadEvent) => {
       if (!el.innerText.trim()) return
       e.preventDefault()
@@ -37,13 +44,14 @@ export function WaitBox({target, name, focus, sendWithCmd, spellCheck, onLeft}: 
     window.addEventListener('beforeunload', stay)
     window.addEventListener('drop', drop, true)
     return () => {
+      cancelAnimationFrame(frame)
       window.removeEventListener('beforeunload', stay)
       window.removeEventListener('drop', drop, true)
       // innerText loses its line breaks detached. The next box can still take the nodes
       // in layout. After that only an abandoned pick owes its bot these words.
       const text = el.innerText.trim()
       focus.current = document.activeElement === el
-      el.barkbotWait = {focused: focus.current, caret: caretOf(el), enter: enter.current}
+      el.barkbotWait = {focused: focus.current, caret: caretOf(el), enter: enter.current, composing: unfinished.current}
       queueMicrotask(() => {
         if (!el.isConnected && text && takeBox(el)) onLeft(text)
       })
@@ -52,7 +60,7 @@ export function WaitBox({target, name, focus, sendWithCmd, spellCheck, onLeft}: 
   return (
     <div className="composer-wrap composer-opening">
       <div className="composer-lines">
-        <div className="composer-quiet" role="status">{note || `Opening ${name} · Keep typing`}</div>
+        <div className="composer-quiet" role="status">{note || (announce && `Opening ${name} · Keep typing`)}</div>
       </div>
       <div className="composer">
         <div
@@ -60,6 +68,7 @@ export function WaitBox({target, name, focus, sendWithCmd, spellCheck, onLeft}: 
           className="prompt"
           role="textbox"
           aria-label="Prompt"
+          aria-placeholder={placeholderFor(name)}
           aria-multiline="true"
           dir="auto" contentEditable spellCheck={spellCheck} data-bot={target} data-placeholder={placeholderFor(name)}
           onDrop={(e) => {
@@ -72,11 +81,13 @@ export function WaitBox({target, name, focus, sendWithCmd, spellCheck, onLeft}: 
           }}
           onPaste={(e) => {
             e.preventDefault()
-            if (e.clipboardData.files.length) return file()
             const text = e.clipboardData.getData('text/plain')
+            if (filesOnly([...e.clipboardData.files], text)) return file()
             if (text) document.execCommand('insertText', false, text)
             caretInSight(e.currentTarget)
           }}
+          onCompositionStart={() => { unfinished.current = true }}
+          onCompositionEnd={() => { unfinished.current = false }}
           onBlur={() => { down.current = false }}
           onKeyUp={(e) => { if (e.key === 'Enter') down.current = false }}
           onKeyDown={(e) => {

@@ -22,7 +22,7 @@ export const MESSAGE_RULES = Object.freeze([
   'keep-words', 'keep-words-same', 'keep-words-focus', 'keep-words-back', 'unload-guard', 'prompt-lines', 'paste-long-full', 'bot-page-live', 'type-early',
   // Sending: once, in order, to the right bot, while a reply is read or on its way, when the connection goes.
   'send-order', 'shown-at-once', 'send-while-reading', 'reconnect-mid-reply', 'drop-mid-answer', 'busy-keeps-words', 'stream-reopen', 'own-session', 'picture-viewer',
-  'turn-ends', 'send-again', 'send-again-focus',
+  'turn-ends', 'send-again', 'send-again-focus', 'cmd-switch',
   // Not sent by an Enter that was meant for Find, or for Jump to latest.
   'find-enter', 'jump-latest-focus',
   'inline:picking-the-open-bot-again',

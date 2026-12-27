@@ -66,6 +66,7 @@ export async function cmdSwitch({ check, precondition, ev, open, reload, base, u
     const b = await boxes();
     return b.bot === bot && !b.opening && (await state()).bot === bot;
   }, 10000, 'the conversation and live box of ' + bot);
+  await here(second);
   const empty = await boxes();
   check('the focus follows an empty Prompt too', empty.focused && empty.bot === second && !empty.words, empty);
   const ada = async () => {
@@ -113,7 +114,7 @@ export async function cmdSwitch({ check, precondition, ev, open, reload, base, u
     if (cut) {
       await during(async () => {
         const just = await boxes();
-        check(how + ' immediately opens an empty Prompt for Bea, with Ada mounted and shut', just.bot === third && just.opening && just.focused && just.placeholder === 'Message Bea' && just.line === 'Opening Bea · Keep typing' && just.words === '' && just.aside === "Ada's own" && just.inert && just.readOnly, just);
+        check(how + ' immediately opens an empty Prompt for Bea, with Ada mounted and shut', just.bot === third && just.opening && just.focused && just.placeholder === 'Message Bea' && just.words === '' && just.aside === "Ada's own" && just.inert && just.readOnly, just);
         await letters(sentence.slice(0, cut));
         const mid = await boxes(), picked = await state();
         precondition('Bea is named but her conversation has not arrived before the cut', picked.header === 'Bea' && (mid.opening || mid.bot === second), { mid, picked });
@@ -138,7 +139,6 @@ export async function cmdSwitch({ check, precondition, ev, open, reload, base, u
     await here(second);
     const after = await boxes(), posts = stub.keyed.slice(k0), sent = stub.sent.slice(s0).map((m) => m.content);
     check(how + ' sends the whole sentence to Bea once, leaving only Ada’s words at Ada', posts.length === 1 && posts[0].to === beaSession && sent.length === 1 && sent[0] === sentence && after.words === "Ada's own", { posts, sent, after });
-    console.log('    ' + how, { Ada: after.words, Bea: before.words, sent });
   }
 
   const backLine = 'You wrote this while Bea was opening. It was not sent.';
@@ -149,6 +149,43 @@ export async function cmdSwitch({ check, precondition, ev, open, reload, base, u
     check('only Bea gets the abandoned draft and its line, once', b.words === words && b.why?.includes(backLine), b);
   };
   const k0 = stub.keyed.length;
+  await ada();
+  await ev(() => {
+    document.addEventListener('focusin', function first(e) {
+      const wrap = e.target.closest('.composer-opening');
+      if (!wrap) return;
+      window.__firstLine = wrap.querySelector('[role=status]')?.textContent;
+      document.removeEventListener('focusin', first);
+    });
+  });
+  const inset = () => ev(() => {
+    const p = document.querySelector('.convo > .composer-wrap .prompt');
+    return p.getBoundingClientRect().left - p.closest('.composer').getBoundingClientRect().left;
+  });
+  let waitingInset;
+  await during(async () => {
+    await until(async () => !!(await boxes()).line, 3000, 'the opening notice');
+    const status = await ev(() => ({ first: window.__firstLine, hint: document.querySelector('.composer-opening .prompt').getAttribute('aria-placeholder') }));
+    check('the status starts empty and the waiting box names Bea', status.first === '' && status.hint === 'Message Bea' && (await boxes()).line === 'Opening Bea · Keep typing', status);
+    await ev(() => {
+      const data = new DataTransfer();
+      data.setData('text/plain', 'a\tb');
+      data.items.add(new File(['cells'], 'cells.png', { type: 'image/png' }));
+      document.activeElement.dispatchEvent(new ClipboardEvent('paste', { bubbles: true, cancelable: true, clipboardData: data }));
+    });
+    const cells = await ev(() => ({ words: document.activeElement.textContent, line: document.querySelector('.composer-opening [role=status]')?.textContent }));
+    check('a sheet pastes its words even with a picture', cells.words === 'a\tb' && cells.line === 'Opening Bea · Keep typing', cells);
+    await ev(() => getSelection().selectAllChildren(document.activeElement));
+    await key('Backspace');
+    await letters('x');
+    waitingInset = await inset();
+    await key('Backspace');
+  });
+  await here(third);
+  const readyInset = await inset(), cleared = await boxes();
+  check('the start of the line stays put', waitingInset === readyInset, { waitingInset, readyInset });
+  check('deleting the last letter leaves Message Bea visible', cleared.focused && cleared.placeholder === 'Message Bea' && await ev(() => document.activeElement.matches('.prompt:empty')), cleared);
+
   for (const how of ['Back', 'Ada again', 'third pick']) {
     await ada();
     await letters('ac'); await key('ArrowLeft');
@@ -254,7 +291,6 @@ export async function cmdSwitch({ check, precondition, ev, open, reload, base, u
     await letters('s');
     const b = await boxes(), sent = stub.keyed.slice(at);
     check((fresh ? 'reloaded' : 'warm') + ' draft first, caret after the new words, no send to Bea', b.words === 'first\nseconds' && (fresh ? sent.length === 0 : sent.length === 1 && sent[0].to === adaSession && sent[0].content === 'for Ada'), { b, sent });
-    console.log('    drafts', { fresh, Bea: b.words });
   }
 
   // Hold the record read inside startChat, after creation but before it can say
@@ -298,4 +334,29 @@ export async function cmdSwitch({ check, precondition, ev, open, reload, base, u
       stub.sessions = sessions;
     }
   }
+
+  // Simulate an interrupted word. Blur lets the page change even when it waits
+  // for a composition. The box never received a compositionend.
+  await ada();
+  const beforeWord = stub.keyed.length;
+  await during(() => ev(() => {
+    const p = document.querySelector('.composer-opening .prompt');
+    p.dispatchEvent(new CompositionEvent('compositionstart', { bubbles: true }));
+    document.execCommand('insertText', false, 'hi');
+    p.blur();
+    p.focus();
+  }));
+  await here(third);
+  const moved = await boxes();
+  precondition('the unfinished word reached Bea without a send', moved.focused && moved.words === 'hi' && stub.keyed.length === beforeWord, moved);
+  await key('Enter');
+  const kept = await boxes();
+  const stayed = kept.words === 'hi' && kept.line === 'You can send this now.' && stub.keyed.length === beforeWord;
+  if (stayed) {
+    await key('Enter');
+    await until(() => stub.keyed.length > beforeWord, 5000, 'the deliberate second Enter').catch(() => {});
+  }
+  const requests = stub.keyed.slice(beforeWord);
+  check('after an interrupted word only the second Enter sends, once to Bea',
+    stayed && requests.length === 1 && requests[0].to === beaSession && requests[0].content === 'hi', { kept, requests });
 }

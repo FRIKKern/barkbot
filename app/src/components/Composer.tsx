@@ -170,7 +170,7 @@ export type OnSend = (text: string, pictures: Picture[], files: WaitingFile[], a
 const OWN_INSIDE = {__html: ''}
 // Only a server box or a waiting box is ever offered. Look during render, take in layout:
 // it can be written in, or given back to its bot, between the two.
-export type Prompt = HTMLElement & {barkbotTaken?: true; barkbotWait?: {focused: boolean; caret: ReturnType<typeof caretOf>; enter: boolean}}
+export type Prompt = HTMLElement & {barkbotTaken?: true; barkbotWait?: {focused: boolean; caret: ReturnType<typeof caretOf>; enter: boolean; composing: boolean}}
 export const promptHere = () => typeof document === 'undefined' ? null : document.querySelector<Prompt>('.convo > .composer-wrap .prompt')
 function serversBox(bot: string, there = promptHere()) {
   return there && !there.barkbotTaken && (there.dataset.bot ?? '') === bot ? there : null
@@ -179,6 +179,16 @@ export function takeBox(el: Prompt) {
   if (el.barkbotTaken) return false
   el.barkbotTaken = true
   return true
+}
+
+// A sheet includes a picture of the copied cells. Keep the words in either box.
+// Finder and Copy Image may supply just the file names or the image address.
+export function filesOnly(files: File[], text: string) {
+  if (!files.length) return false
+  const names = files.map((f) => f.name)
+  const justNames = text.split(/\r\n|\r|\n/).every((l) => !l.trim() || names.some((n) => l.trim() === n || l.trim().endsWith(`/${n}`)))
+  const justAddress = files.every((f) => f.type.startsWith('image/')) && /^https?:\/\/\S+$/.test(text.trim())
+  return justNames || justAddress
 }
 
 /** The quiet line once what held the message is over. */
@@ -579,6 +589,7 @@ export function Composer({placeholder, onSend, disabled, aside, waits, wordsOnly
   const [writing] = useState(() => (wordsOnly || start ? null : leftIn(historyKey)))
   const awaits = useRef(!!writing?.just) // its kept draft is not in it yet: what is typed is the end of that, and is not sent alone
   const carried = useRef(false)
+  const unfinished = useRef(false)
   useLayoutEffect(() => {
     const el = box.current
     if (!el || carried.current) return
@@ -598,6 +609,7 @@ export function Composer({placeholder, onSend, disabled, aside, waits, wordsOnly
       into.append(...from.childNodes)
     }
     if (waiting) {
+      unfinished.current = waiting.composing
       if (waiting.focused) resumeBox(el, moved ? waiting.caret : null, into)
       if (waiting.enter) sayStays()
       if (moved) startSent.current = true // never send words carried in, even beside a Create draft
@@ -606,7 +618,7 @@ export function Composer({placeholder, onSend, disabled, aside, waits, wordsOnly
     const text = read(el), styled = !waiting && [...el.querySelectorAll('*')].some((x) => x.attributes.length || !/^(DIV|BR)$/.test(x.tagName))
     const focused = !waiting && (document.activeElement === el || (moved && document.activeElement === document.body && !finding()))
     const pasted = [...el.querySelectorAll('img')].map((x) => x.src).filter((src) => !text || /^(data|blob):/.test(src))
-    if (!text) awaits.current || waiting || el.replaceChildren() // a space may be the one after the draft's last word
+    if (!text) awaits.current || (waiting && el.textContent) || el.replaceChildren() // a space may be the one after the draft's last word
     else if (styled) el.replaceChildren(paragraph(text))
     if (focused && (moved || styled)) toEnd(el), inLastLine(el)
     setDraft(!!text)
@@ -1447,16 +1459,10 @@ export function Composer({placeholder, onSend, disabled, aside, waits, wordsOnly
           onPaste={(e) => {
             // A pasted picture or file is attached; pasted words go in as plain words at the caret, never
             // with the copied page's fonts, colours, links or pictures, so the box shows what is sent.
-            // Copied spreadsheet cells carry their words and a picture of the cells: the words go in. A
-            // file copied in Finder carries only its name as words, so it is still attached. A browser's Copy
-            // Image may carry only the picture's web address as words: the picture is attached.
             e.preventDefault()
             const files = [...e.clipboardData.files]
             const text = e.clipboardData.getData('text/plain')
-            const names = files.map((f) => f.name)
-            const justNames = text.split(/\r\n|\r|\n/).every((l) => !l.trim() || names.some((n) => l.trim() === n || l.trim().endsWith(`/${n}`)))
-            const justAddress = files.every((f) => f.type.startsWith('image/')) && /^https?:\/\/\S+$/.test(text.trim())
-            if (files.length && (justNames || justAddress)) { void add(files); return }
+            if (filesOnly(files, text)) { void add(files); return }
             // Words longer than LONG_PASTE wait as a text file, with the usual refusals, unless the paste
             // came from Shift+Command+V just now; a box that takes no files keeps them as words.
             const asWords = plainPaste.current !== null && performance.now() - plainPaste.current < 1000
@@ -1476,6 +1482,16 @@ export function Composer({placeholder, onSend, disabled, aside, waits, wordsOnly
             caretInSight(e.currentTarget)
           }}
           onKeyDown={(e) => {
+            // The first Enter may have been meant to finish a word in the old box.
+            // Leave enterHere false so holding that key cannot send on a repeat.
+            const sendKey = e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing && (!sendWithCmd || e.metaKey)
+            if (unfinished.current) {
+              unfinished.current = false
+              if (e.key === 'Enter') {
+                if (sendKey) e.preventDefault()
+                return sayStays()
+              }
+            }
             // An Enter held since before the box got the focus is the button's that gave it (Jump to latest, Send again, a
             // question's Send): its repeats send nothing here, and put no line in what is written.
             if (e.key === 'Enter' && !e.repeat) enterHere.current = true
@@ -1495,7 +1511,7 @@ export function Composer({placeholder, onSend, disabled, aside, waits, wordsOnly
               return
             }
             // Shift+Enter always adds a line; with Send with ⌘↵ on, so does a plain Enter.
-            if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing && (!sendWithCmd || e.metaKey)) {
+            if (sendKey) {
               e.preventDefault()
               submit()
             }
