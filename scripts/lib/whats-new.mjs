@@ -48,6 +48,12 @@ export async function whatsNew({ check, precondition, ev, open, base, click, key
   const again = await read();
   await clickOn(MARK);
   const pressed = await read();
+  // How wide and high the press on the mark is: from its middle each way, as long as what is under the pointer there is the mark.
+  const press = await ev((m) => {
+    const mark = document.querySelector(m), r = mark.getBoundingClientRect(), x = r.left + r.width / 2, y = r.top + r.height / 2;
+    const reach = (dx, dy) => { let n = 0; while (n < 80 && mark.contains(document.elementFromPoint(x + (dx * (n + 1)) / 2, y + (dy * (n + 1)) / 2))) n++; return n / 2; };
+    return { drawn: [r.width, r.height], wide: reach(-1, 0) + reach(1, 0), high: reach(0, -1) + reach(0, 1) };
+  }, MARK);
 
   await open(`${base}/gate/oracle-settings-updates`);
   await until(async () => (await read()).head === 'Updates', 15000, 'the oracle-settings-updates scene').catch(() => {});
@@ -56,5 +62,6 @@ export async function whatsNew({ check, precondition, ev, open, base, click, key
   check(`pressing Updates' notes mark opens What's new, newest first: its first row is what the newest change to the app in this checkout did ('${newest}'), at most 12 rows`, opened.expanded === 'true' && opened.rows?.[0] === newest && opened.rows.length <= 12, { opened, newest });
   check("Escape closes What's new, Settings stays open on Updates, and the focus is on the mark", escaped.rows === null && escaped.expanded === 'false' && escaped.head === 'Updates' && escaped.focused, escaped);
   check("a second press on the mark closes What's new (control: the press before it opened it again)", again.rows?.[0] === newest && pressed.rows === null && pressed.expanded === 'false', { again, pressed });
+  check('a press on the mark takes 24 or more each way round the 16 drawn (WCAG 2.5.8)', press.drawn.join() === '16,16' && press.wide >= 24 && press.high >= 24, press);
   check('control: the oracle-settings-updates scene keeps the captured notes mark, no button', gate.head === 'Updates' && !gate.mark && gate.plain, gate);
 }
