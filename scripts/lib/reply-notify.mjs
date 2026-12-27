@@ -156,10 +156,10 @@ export async function replyNotify({ check, precondition, ev, open, base, until, 
 
   // This time the conversation cannot come back. Only the fleet sees the bot halt and resume.
   state('working');
-  await until(working, 5000, 'the bot working after the replay');
-  const start = { hidden: await ev(() => document.hidden), streams: stub.streams.length, card: await card(), notes: await notes() };
+  await until(working, 5000, 'the bot working after the replay').catch(() => {});
+  const start = { working: await working(), hidden: await ev(() => document.hidden), streams: stub.streams.length, card: await card(), notes: await notes() };
   precondition('the hidden page has an open conversation and no pending question',
-    start.hidden && start.streams > 0 && !start.card && start.notes?.length === 2 && start.notes.every((n) => n.closed), start);
+    start.working && start.hidden && start.streams > 0 && !start.card && start.notes?.length === 2 && start.notes.every((n) => n.closed), start);
   const refuse = stub.refuseStreams;
   try {
     stub.refuseStreams = 99;
