@@ -69,9 +69,9 @@ function Document({children}: {children: ReactNode}) {
         <HeadContent />
       </head>
       <body>
+        <script dangerouslySetInnerHTML={{__html: OPEN_BOT_SCRIPT}} />
         {children}
         <script dangerouslySetInnerHTML={{__html: TYPING_SCRIPT}} />
-        <script dangerouslySetInnerHTML={{__html: OPEN_BOT_SCRIPT}} />
         <Scripts />
       </body>
     </html>

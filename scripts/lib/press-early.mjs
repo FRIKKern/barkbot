@@ -51,6 +51,7 @@ export async function pressEarly(rule) {
     if (race) patterns.push({ urlPattern: `*bot=${bea}`, resourceType: 'Document' });
     await page.send('Fetch.enable', { patterns });
     armed = holding = true;
+    pending = undefined;
     try {
       await leave(() => page.send('Page.reload', {}));
       await until(async () => { const s = await state(); return scripts.length && !s.mark && s.box !== undefined; }, 15000, "Ada's new page with scripts held");
@@ -109,7 +110,7 @@ export async function pressEarly(rule) {
   const picked = await state(), next = await history();
   check('a live press opens Bea in this document, one entry on, without sending', picked.live && picked.mark === 'Ada' && one(before, next) && stub.sent.length === sent, { picked, before, next });
 
-  // Keep Bea's document on the wire while the scripts are released and the next press lands.
+  // Bea's document stays on the wire while the next press lands: first before React, then after it.
   const bots = stub.prefs.get('barkbot.bots'), cy = crypto.randomUUID();
   stub.prefs.set(`barkbot.bot.${cy}`, rec('Cy', host, null));
   stub.prefs.set('barkbot.bots', { ids: [...bots.ids, cy] });
@@ -118,12 +119,29 @@ export async function pressEarly(rule) {
     await early(async () => {
       await press('Bea');
       await until(() => !!pending, 10000, "Bea's document on its way");
-      await Promise.all([release(), press('Cy')]);
+      const s = await state();
+      precondition('Ada still stands, before React, as Cy is pressed', s.mark === 'Ada' && !s.live, s);
+      await press('Cy');
+      await until(async () => { const c = await state(); return !c.mark && c.box !== undefined; }, 15000, "Cy's server page").catch(() => {});
     }, true);
-    await until(async () => on(await state(), 'Cy', cy), 15000, 'the last bot pressed');
     await wait(500);
     const last = await state();
-    check('the second press wins while Bea is loading, and neither sends', last.live && on(last, 'Cy', cy) && stub.sent.length === sent, last);
+    check('a second early press wins while Bea is loading, and neither sends', last.live && !last.mark && on(last, 'Cy', cy) && stub.sent.length === sent, last);
+
+    await open(start);
+    await early(async () => {
+      await press('Bea');
+      await until(() => !!pending, 10000, "Bea's document on its way again");
+      await release();
+      await ready();
+      await press('Cy');
+      await until(async () => on(await state(), 'Cy', cy), 10000, 'the live pick of Cy').catch(() => {});
+      const s = await state();
+      precondition('React picks Cy on the page that stood, with Bea still on the wire', s.mark === 'Ada' && on(s, 'Cy', cy), s);
+    }, true);
+    await wait(1500);
+    const late = await state();
+    check('a live press wins over the early one: Bea does not land on top of Cy', late.live && on(late, 'Cy', cy) && stub.sent.length === sent, late);
   } finally {
     stub.prefs.set('barkbot.bots', bots);
     stub.prefs.delete(`barkbot.bot.${cy}`);
