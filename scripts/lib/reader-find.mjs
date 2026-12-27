@@ -64,8 +64,27 @@ export async function readerFind({ check, precondition, ev, open, base, until, s
   check('a 50,000-line file whose line 40000 holds needle: Command+F, type needle, Enter: line 40000 is drawn, in view and marked, 1 of 1; Escape closes the find, not the reader',
     far.find && !far.bar && far.count === '1 of 1' && far.mark === 'needle' && far.num === '40000' && far.text === 'row 40000 needle' && far.inView && far.drawn < 1000 && shut.reader && !shut.find,
     { far, shut });
+
+  // Escape closes the find first from its buttons and from the reader's own too, not only from its field: then the reader.
+  const at = () => ev(() => { const on = document.activeElement; return on?.getAttribute('aria-label') ?? on?.textContent?.trim() ?? null; });
+  const reopen = async () => { await press('f', 'KeyF', 70, mods); await until(async () => (await read()).focused, 3000, 'the reader find field again').catch(() => {}); };
+  const escape = async () => { await press('Escape', 'Escape', 27); await until(async () => !(await read()).find, 3000, 'the find to close').catch(() => {}); const s = await read(); return { reader: s.reader, find: s.find, top: s.top, at: await at() }; };
+  await reopen();
+  await press('Tab', 'Tab', 9);
+  await press('Tab', 'Tab', 9);
+  const onNext = { ...(await read()), at: await at() };
+  const fromNext = await escape();
+  await reopen();
+  await ev(() => document.querySelector('.text-reader .reader-button')?.focus());
+  const onCopy = { ...(await read()), at: await at() };
+  const fromCopy = await escape();
+  check('Escape with the focus on Next match closes the find, not the reader, and the text has the focus, where it was scrolled to; on Copy the same, and Copy keeps the focus',
+    onNext.find && onNext.at === 'Next match' && fromNext.reader && !fromNext.find && fromNext.at === 'Text of big.txt' && fromNext.top === onNext.top && fromNext.top > 0
+      && onCopy.find && onCopy.at === 'Copy' && fromCopy.reader && !fromCopy.find && fromCopy.at === 'Copy',
+    { onNext, fromNext, onCopy, fromCopy });
   await press('Escape', 'Escape', 27);
   await until(async () => !(await read()).reader, 5000, 'the reader to close').catch(() => {});
+  check('control: with the find closed, Escape closes the reader', !(await read()).reader, await read());
 
   await openReader();
   await find('acorn');

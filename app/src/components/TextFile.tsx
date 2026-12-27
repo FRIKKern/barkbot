@@ -30,6 +30,8 @@ export function TextFile({name, size, href, from, onClose}: {name: string; size:
   const [copied, setCopied] = useState(false)
   /** 0: no find; each Command+F counts up, so a second one takes the field again. */
   const [find, setFind] = useState(0)
+  const finding = useRef(false)
+  finding.current = find > 0
   const shown = useRef(false)
   shown.current = !!read && 'text' in read
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined)
@@ -90,7 +92,11 @@ export function TextFile({name, size, href, from, onClose}: {name: string; size:
       }
       if (e.key !== 'Escape') return
       e.preventDefault()
-      shut()
+      if (!finding.current) return shut()
+      // Find goes first, wherever the focus is; from its own buttons (or from nowhere) the focus goes to the text, as from its field.
+      const el = root.current, on = document.activeElement
+      if (!on || !el?.contains(on) || on.closest('.reader-find')) el?.querySelector<HTMLElement>('.reader-text')?.focus()
+      setFind(0)
     }
     window.addEventListener('keydown', key)
     return () => {
