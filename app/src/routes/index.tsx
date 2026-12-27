@@ -12,6 +12,7 @@ import {computerOnline, createBot, loadChat, renameBot, startChat, type Chat} fr
 import {refusalReason} from '../chat/composer-refusal'
 import {CreateRetry} from '../chat/create-unsure'
 import {answered, heading, hearMade, madeHere, madeLine, madeSeen, openInstead, pressed, wentOn, withMade} from '../chat/new-bot-made'
+import {keepRead, orBefore} from '../chat/page-before'
 import {saveLook} from '../chat/looks'
 import {holds as lineHolds, lineWords} from '../chat/describe-again'
 import {shownLine, useDescribe} from '../chat/useDescribe'
@@ -57,7 +58,7 @@ const PREFS_CHANNEL = 'barkbot.settings'
 export const Route = createFileRoute('/')({
   validateSearch: (s: Record<string, unknown>): {bot?: string} => (typeof s.bot === 'string' ? {bot: s.bot} : {}),
   loaderDeps: ({search}) => ({bot: search.bot ?? null}),
-  loader: ({deps}) => loadPage(deps.bot),
+  loader: async ({deps}) => orBefore(await loadPage(deps.bot), deps.bot),
   errorComponent: function LoadFailed() {
     const router = useRouter()
     return <ChatLoadFailure failure="unavailable" onRetry={() => router.invalidate({sync: true})} />
@@ -113,6 +114,7 @@ type PageData = Exclude<Awaited<ReturnType<typeof loadPage>>, {loadFailure: unkn
 
 function LoadedPage({data}: {data: PageData}) {
   const {settings, voice, voiceReadFailed, asked, readAt, ...chat} = data
+  useEffect(() => keepRead(data), [])
   // A bot made while its person was at another one is in the rail at once, and stays there through a line that drops (chat/new-bot-made.ts).
   const made = useSyncExternalStore(hearMade, madeHere, () => null)
   chat.bots = useMemo(() => (made ? withMade(data.bots, made, readAt) : data.bots), [data, made])

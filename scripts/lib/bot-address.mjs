@@ -6,6 +6,7 @@
 // A line in the conversation says that it is not the bot that was asked for, and stays with that bot.
 // Control: `other`'s own ?bot= stays as it is, and there is no such line.
 // Then Back while a picked bot is loading. Before, `other`'s page stayed empty and its box shut, with the picked bot in the rail.
+// Then Back while nothing can be read: `other`'s page stays (chat/page-before.ts).
 // Last, `other`'s own record cannot be read (`stub`, the stand-in Barkpark): the first bot opens and the line says why, but the
 // address still names `other`, so a reload opens it once it can be read. Before, the address was put right to the first bot here too,
 // and a reload, which the page itself asks for, opened that one for good.
@@ -65,6 +66,28 @@ export async function botAddress({ check, precondition, ev, open, base, until, w
       on(again, other) && again.log, { loading, again });
   } finally {
     await ev(() => { if (window.__realReads) { window.fetch = window.__realReads; window.__letReads?.(); } }).catch(() => {});
+  }
+
+  // Back to `other`, whose page is there at once and is read again behind, and every one of those reads is lost. Before, "Could not
+  // load your bots" took the place of the whole page. The conversations' own streams are not touched: only what the page asks for.
+  try {
+    await ev((name) => [...document.querySelectorAll('.rail-tile')].find((t) => t.getAttribute('aria-label').split(', ')[0] === name)?.click(), first.name);
+    await until(async () => { const l = await look(); return on(l, first) && l.log; }, 10000, `${first.name}'s page`).catch(() => {});
+    const there = await look();
+    precondition(`${first.name}'s page is up`, on(there, first) && there.log, there);
+    await ev(() => {
+      window.__realReads = window.fetch;
+      window.__lost = 0;
+      window.fetch = () => { window.__lost++; return Promise.reject(new TypeError('Failed to fetch')); };
+      history.back();
+    });
+    const now = async () => ({ ...(await look()), ...(await ev(() => ({ lost: window.__lost, failed: !!document.querySelector('.load-failed'), box: !!document.querySelector('.convo .prompt'), line: document.querySelector('.chat-error')?.textContent ?? null }))) });
+    await until(async () => { const l = await now(); return l.failed || /may not be up to date/.test(l.line ?? ''); }, 8000, 'the lost read to be told').catch(() => {});
+    const kept = await now();
+    check(`Back to ${other.name} while nothing can be read: the page stays, with its conversation, its box and the list of bots, and a line says that it may not be up to date`,
+      kept.lost > 0 && !kept.failed && on(kept, other) && kept.log && kept.box && /^Barkpark could not be read just now, so this page may not be up to date\./.test(kept.line ?? ''), kept);
+  } finally {
+    await ev(() => { if (window.__realReads) window.fetch = window.__realReads; }).catch(() => {});
   }
 
   // `other` cannot be read. The wait after the line is for an address that is put right late.
