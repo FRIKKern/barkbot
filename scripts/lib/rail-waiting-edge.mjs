@@ -2,7 +2,8 @@
 // unread dot, so scrolled out of the rail's list nothing at the edge said so. Now a waiting tile past the
 // list's foot raises a Waiting below pill (components/railEdges.tsx), which outranks Unread; a press
 // scrolls that tile fully into the list's box and the pill goes. Pressed with Enter, held down, the focus is then on that
-// tile, and the bot open stays open; before, the focus was on the page's body. Control: the same last bot idle raises
+// tile, and the bot open stays open; before, the focus was on the page's body. The same when the pill goes by itself, as the bot
+// waits no longer: the focus is on the open bot's tile, with no card, and Down goes on. Control: the same last bot idle raises
 // no pill. Run on the picking-a-bot stand-in (behaviour.mjs): fourteen tiles (Main Bot, `first`, eleven
 // stand-in bots, `last`) at 1040x720, `first` open; the crowd and the pinned list are put back after.
 export async function railWaitingEdge({ check, precondition, ev, open, base, until, wait, live, flip, page, stub, rec, host, crowd, first, last }) {
@@ -56,6 +57,25 @@ export async function railWaitingEdge({ check, precondition, ev, open, base, unt
     const keyed = await look();
     check(`Enter held down on Waiting below brings ${last.name}'s tile inside the list's box and puts the focus on it; ${first.name} stays open`,
       keyed.pills.length === 0 && inside(keyed) && keyed.onTile && !keyed.nowhere && keyed.bot === first.id, { on, keyed });
+
+    // The keyboard on the pill once more, and nothing pressed: the bot goes on by itself, and the pill goes.
+    const at = () => ev(() => { const a = document.activeElement; return { name: a?.matches('.rail-list .rail-tile') ? a.getAttribute('aria-label').split(', ')[0] : null, open: a?.getAttribute('aria-current') === 'page', card: !!document.querySelector('.preview'), nowhere: a === document.body, top: document.querySelector('.rail-list').scrollTop }; });
+    await ev(() => { document.activeElement?.blur?.(); document.querySelector('.rail-list').scrollTop = 0; });
+    await until(async () => (await look()).pills.length > 0, 3000, 'the pill once more').catch(() => {});
+    await ev(() => document.querySelector('.rail-edge')?.focus());
+    const stands = await look();
+    flip(last.session, 'idle');
+    await until(async () => (await look()).pills.length === 0, 5000, 'the pill to go by itself').catch(() => {});
+    await wait(100);
+    const alone = { ...(await look()), at: await at() };
+    precondition(`Waiting below had the keyboard's focus, and went as ${last.name} waits no longer, her tile still out of sight`,
+      stands.pills.join() === 'Waiting below' && stands.onPill && alone.pills.length === 0 && alone.label === last.name && !inside(alone), { stands, alone });
+    check(`Waiting below gone by itself, the focus is on the open bot's tile, ${first.name}'s, with no card over the page and the list where it was`,
+      alone.at.name === first.name && alone.at.open && !alone.at.card && !alone.at.nowhere && alone.at.top === 0 && alone.bot === first.id, alone);
+    for (const type of ['rawKeyDown', 'keyUp']) await page.send('Input.dispatchKeyEvent', { type, key: 'ArrowDown', code: 'ArrowDown', windowsVirtualKeyCode: 40 });
+    await wait(100);
+    const next = await at();
+    check('Down then goes on to the next bot in the list', next.name === 'Bot 0' && !next.open, next);
   } finally {
     flip(last.session, 'idle');
     await page.send('Emulation.clearDeviceMetricsOverride');
