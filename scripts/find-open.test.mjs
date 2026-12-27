@@ -270,6 +270,20 @@ async function bar(t, texts, given = {}) {
     close: () => { v('find-close').onClick(); settle(); }, says: () => [v('find-field')?.value, v('find-count')?.children],
   };
 }
+test('Command+F leaves a modal alone and opens Find once it closes', async (t) => {
+  const b = await bar(t, []), look = document.querySelector;
+  const press = () => {
+    const key = Object.assign(new Event('keydown', { cancelable: true }), { key: 'f', metaKey: true });
+    window.dispatchEvent(key);
+    b.settle();
+    return [key.defaultPrevented, b.says()[0]];
+  };
+  document.querySelector = (q) => q === '[aria-modal=true]' ? new El() : look(q);
+  assert.deepEqual(press(), [false, undefined], 'the browser keeps the key and no field appears behind the dialog');
+  document.querySelector = look;
+  assert.deepEqual(press(), [true, ''], 'without the dialog the bar takes the key and shows its field');
+});
+
 test('Find opens with no key too, from the button a phone has in the panel, and searches as ever', async (t) => {
   const b = await bar(t, ['an oak', 'no tree']);
   assert.equal(b.says()[0], undefined, 'control: it is shut');
