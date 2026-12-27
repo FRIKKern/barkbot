@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { TOO_LARGE, ZIP_BUDGET, gatherLibraryFiles, libraryDownloadMessage } from '../app/src/chat/library-download.ts';
+import { TOO_LARGE, ZIP_BUDGET, dropRead, gatherLibraryFiles, gettingOf, hearDownloads, lastTold, libraryDownloadMessage, noteOf, noteRead, sayDownload, setGetting } from '../app/src/chat/library-download.ts';
 import { zip } from '../app/src/chat/zip.ts';
 import { readZip } from './lib/library-zip.mjs';
 
@@ -171,4 +171,34 @@ test('bytes from an interrupted body give their budget back to the next file', a
   assert.equal(kept.bytes.length, 20 * MiB);
   assert.ok(kept.bytes.every((byte) => byte === 42));
   assert.match(report.bytes.toString(), /"interrupted\.txt".*try.*again/i);
+});
+
+test('what a download does and says is kept by bot, outside the panel; its line goes with the next bot once it was on show, and waits till then', () => {
+  let heard = 0;
+  const off = hearDownloads(() => { heard++; });
+  const from = lastTold().event;
+  setGetting('ada', { done: 0, of: 2 });
+  sayDownload('ada', 'Preparing', false);
+  assert.deepEqual([gettingOf('ada'), gettingOf('bea'), noteOf('ada'), lastTold()], [{ done: 0, of: 2 }, undefined, undefined, { event: from + 1, text: 'Preparing' }]);
+  const same = gettingOf('ada');
+  assert.equal(gettingOf('ada'), same, 'the same object till it changes: React asks again and again');
+  // Bea is opened, and it ends there: told at once, and kept for Ada's Library, past any bot opened meanwhile.
+  dropRead('bea');
+  sayDownload('ada', 'No files downloaded.', true); setGetting('ada', null);
+  assert.deepEqual([gettingOf('ada'), noteOf('ada'), noteOf('bea'), lastTold().text], [undefined, 'No files downloaded.', undefined, 'No files downloaded.']);
+  dropRead('cleo'); noteRead('bea'); dropRead('ada');
+  assert.equal(noteOf('ada'), 'No files downloaded.', 'nobody has seen it yet');
+  // On show in Ada's Library: it stays while she is open, and goes with the next bot.
+  noteRead('ada'); dropRead('ada');
+  assert.equal(noteOf('ada'), 'No files downloaded.');
+  dropRead('bea');
+  assert.equal(noteOf('ada'), undefined);
+  // Told again in the same words: news again, and not taken for seen because the last one was.
+  sayDownload('ada', 'No files downloaded.', true); noteRead('ada');
+  sayDownload('ada', 'No files downloaded.', true); dropRead('bea');
+  assert.deepEqual([lastTold().event, noteOf('ada')], [from + 4, 'No files downloaded.']);
+  sayDownload('ada', 'Download started for 2 files.', false);
+  assert.equal(noteOf('ada'), undefined, 'one that went well leaves no line');
+  const n = heard; off(); setGetting('ada', null);
+  assert.deepEqual([n, heard], [7, 7], 'each change is heard, and none once it is let go');
 });

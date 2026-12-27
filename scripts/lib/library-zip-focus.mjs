@@ -1,5 +1,7 @@
 // Details.tsx: hold the attachment requests to observe focus, progress and the live region before
 // the download can complete. Two temporary failures with identical wording each announce once.
+// Then another bot is picked while the files are on their way: how it ended is heard on that bot's page and stands in
+// the first one's Library. Before, the panel that asked had gone with its page, and nobody was told.
 import { createHash } from 'node:crypto';
 
 export async function libraryZipFocus({ check, precondition, ev, open, base, until, key, stub, session }) {
@@ -72,12 +74,12 @@ export async function libraryZipFocus({ check, precondition, ev, open, base, unt
     }
   });
 
-  await open(`${base}/`);
-  await until(async () => (await ev(() => !!document.querySelector('aside.details [role=tab]'))), 30000, 'the panel').catch(() => {});
-  await ev(() => [...document.querySelectorAll('aside.details [role=tab]')].find((t) => t.textContent.trim() === 'Library')?.click());
-  await until(async () => { const l = await look(); return l.tab === 'Library' && l.items === 2 && l.button; }, 30000, 'the Library items').catch(() => {});
+  const library = async () => {
+    await ev(() => [...document.querySelectorAll('aside.details [role=tab]')].find((t) => t.textContent.trim() === 'Library')?.click());
+    await until(async () => { const l = await look(); return l.tab === 'Library' && l.items === 2 && l.button; }, 30000, 'the Library items').catch(() => {});
+  };
   // Hold the fetches open until the test has inspected the pending state and pressed Enter again.
-  await ev(() => {
+  const holdFetches = () => ev(() => {
     window.__reads = 0;
     window.__saved = [];
     window.__libraryHeld = [];
@@ -103,6 +105,10 @@ export async function libraryZipFocus({ check, precondition, ev, open, base, unt
     };
     document.querySelector('aside.details .details-head button[aria-label="Download all"]')?.focus();
   });
+  await open(`${base}/`);
+  await until(async () => (await ev(() => !!document.querySelector('aside.details [role=tab]'))), 30000, 'the panel').catch(() => {});
+  await library();
+  await holdFetches();
   const ready = await look();
   precondition('two pictures in the Library, the focus on Download all, nothing read or saved yet', ready.tab === 'Library' && ready.items === 2 && ready.focus && ready.reads === 0 && ready.saved === 0, ready);
   check('one empty, polite live region is already mounted before the press', ready.regions === 1 && ready.status === '', ready);
@@ -155,6 +161,59 @@ export async function libraryZipFocus({ check, precondition, ev, open, base, unt
       && finishedClosed.status === partial && finishedClosed.saved === 4
       && JSON.stringify(finishedClosed.announcements.slice(-2)) === JSON.stringify([started, partial]),
     { closed, finishedClosed });
+
+  // Another bot, with a conversation of its own and no files in it. Its page is made anew by a pick, and so is the first one's by the pick back.
+  const OTHER = '3f0c9d52-7a18-4b6e-8d21-5e4f6a7b8c9d', TALK = '00000000-0000-4000-8000-0000000000d1', SAYS = 'The nets are mended.';
+  const kept = { sessions: stub.sessions, prefs: new Map(stub.prefs) };
+  const pick = async (name, has) => {
+    await ev((n) => [...document.querySelectorAll('.rail-main .rail-tile, .rail-list .rail-tile')].find((t) => t.getAttribute('aria-label').split(', ')[0] === n)?.click(), name);
+    await until(() => ev((n, has) => document.querySelector('.convo-head [role=heading]')?.textContent.trim() === n && !!document.querySelector('.transcript')?.textContent.includes(has), name, has), 10000, `${name}'s conversation`).catch(() => {});
+    await wait(300);
+  };
+  const page = async () => ({ ...(await look()), bot: await ev(() => document.querySelector('.convo-head [role=heading]')?.textContent.trim() ?? null) });
+  try {
+    stub.sessions = [...kept.sessions, { ...kept.sessions.find((s) => s.id === session), id: TALK }];
+    stub.prefs.set('barkbot.bots', { ids: [...(kept.prefs.get('barkbot.bots')?.ids ?? []), OTHER] });
+    stub.prefs.set(`barkbot.bot.${OTHER}`, { name: 'Mira', host_id: stub.hosts[0].id, session_id: TALK, created_at: '2026-11-15T09:00:00Z' });
+    stub.rowsBy.set(TALK, [{ seq: 1, role: 'user', source_markdown: SAYS }]);
+    await open(`${base}/`);
+    await until(async () => (await ev(() => !!document.querySelector('aside.details [role=tab]'))), 30000, 'the panel').catch(() => {});
+    await library();
+    await holdFetches();
+    const first = await page();
+    await key('Enter');
+    await until(async () => (await look()).reads >= 2, 10000, 'the held fetches').catch(() => {});
+    const asked = await page();
+    await pick('Mira', SAYS);
+    const away = await page();
+    precondition('Download all pressed on the first bot, its two files held, and Mira opened with her own words and nothing in her Library', !!first.bot && first.bot !== 'Mira' && first.items === 2 && first.focus && asked.reads === 2 && asked.busy && away.bot === 'Mira' && away.reads === 2 && away.saved === 0, { first, asked, away });
+    check('on the bot opened meanwhile nothing already said is said again: her status is one, there and empty', away.regions === 1 && !away.sameRegion && away.status === '', away);
+    await pick(first.bot, names[0]);
+    await library();
+    const back = await page();
+    await ev(() => document.querySelector('aside.details .details-head button[aria-label="Download all"]')?.click());
+    await wait(100);
+    const again = await page();
+    check('back on the first bot while it works: the line says how far it is, Download all is busy, and a press fetches nothing twice',
+      back.bot === first.bot && back.progress === 'Getting 1 of 2' && back.busy && back.blocked && back.status === '' && again.reads === 2, { back, again });
+    await pick('Mira', SAYS);
+    const before = await page();
+    await ev(() => window.__libraryHeld.splice(0).forEach((release) => release(503)));
+    const lost = 'No files downloaded. “second.png”, “first.png” could not be fetched right now. Try Download all again.';
+    await until(async () => (await look()).status, 5000, 'how it ended').catch(() => {});
+    const ended = await page();
+    check('it ends with nothing downloaded while Mira is open: a screen reader hears so there, in a status that was there and empty, and her panel has no line of it',
+      before.bot === 'Mira' && before.status === '' && before.accessibleRegion && ended.bot === 'Mira' && ended.status === lost && ended.regions === 1 && ended.note === null && ended.progress === null && ended.saved === 0, { before, ended });
+    await pick(first.bot, names[0]);
+    await library();
+    const told = await page();
+    check('and the first bot\'s Library has the line when it is opened, not said twice, with Download all free for another try',
+      told.bot === first.bot && told.note === lost && told.status === '' && told.progress === null && !told.busy && !told.blocked, told);
+  } finally {
+    stub.sessions = kept.sessions;
+    stub.prefs.clear(); for (const [k, v] of kept.prefs) stub.prefs.set(k, v);
+    stub.rowsBy.delete(TALK);
+  }
 
   stub.rows = [];
   for (const p of ids) stub.pictures.delete(`${session}/${p}`);

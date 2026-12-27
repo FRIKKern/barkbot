@@ -15,7 +15,7 @@ import {numberSame} from './fileNumbers'
 import {libraryCount, librarySeen, markLibrarySeen} from './libraryCount'
 import {openWork} from '../chat/openWork'
 import {zip} from '../chat/zip'
-import {fileCount, gatherLibraryFiles, libraryDownloadMessage} from '../chat/library-download'
+import {dropRead, fileCount, gatherLibraryFiles, gettingOf, hearDownloads, lastTold, libraryDownloadMessage, noteOf, noteRead, sayDownload, setGetting} from '../chat/library-download'
 import {linksIn} from '../chat/links'
 import {dayWord} from '../chat/when'
 import {colourFill, matchWords} from './overlays/data'
@@ -77,12 +77,20 @@ export function Details({scene, name, between, onRename, onClose, covered, onGea
   // another press while fetching. Announce the start and outcome, with visual counts in between.
   // The live region sits on the body, outside this panel: closing the panel makes it inert while the
   // download goes on, and the outcome must still be heard. It mounts after hydration.
+  // Another bot picked makes this panel anew, so what a download does and says is kept outside it
+  // (chat/library-download.ts): its outcome is heard whichever bot is open, and stands in its own bot's
+  // Library till it has been on show there. What was said before this panel came is not said again.
   const [liveRoot, setLiveRoot] = useState<HTMLElement | null>(null)
   useEffect(() => setLiveRoot(document.body), [])
-  const savingNow = useRef(false)
-  const [getting, setGetting] = useState<{bot: string; done: number; of: number} | null>(null)
-  const [downloadStatus, setDownloadStatus] = useState<{bot: string; event: number; text: string; visible: boolean} | null>(null)
-  const status = downloadStatus?.bot === active ? downloadStatus : null
+  const getting = useSyncExternalStore(hearDownloads, () => gettingOf(active), () => undefined)
+  const note = useSyncExternalStore(hearDownloads, () => noteOf(active), () => undefined)
+  const told = useSyncExternalStore(hearDownloads, lastTold, lastTold)
+  const [toldBefore] = useState(() => lastTold().event)
+  useEffect(() => dropRead(active), [])
+  const noteShows = library && scene.panelOpen && !covered && note !== undefined
+  useEffect(() => {
+    if (noteShows) noteRead(active)
+  }, [noteShows, active])
   // Read once per conversation change, not on each render: a letter typed in Library's search would
   // otherwise read every reply's links again (links.ts). The hook keeps `bubbles` until a message lands.
   const listed = useMemo(() => libraryItems(bubbles), [bubbles])
@@ -105,14 +113,11 @@ export function Details({scene, name, between, onRename, onClose, covered, onGea
   useLocalDay()
   const keepable = picture ? listed.filter((it) => !it.href && it.id && (kind === 'all' || kindOf(it) === kind)) : []
   const downloadAll = async () => {
-    if (!picture || savingNow.current || keepable.length === 0) return
-    savingNow.current = true
+    if (!picture || gettingOf(active) || keepable.length === 0) return
     // Names as the Library lists them; gatherLibraryFiles makes them safe and unique inside the ZIP.
     const named = keepable.map((it) => ({name: it.name, id: it.id!}))
-    const report = (text: string, visible = false) => {
-      setDownloadStatus((prior) => ({bot: active, event: (prior?.event ?? 0) + 1, text, visible}))
-    }
-    const progress = (done: number) => setGetting({bot: active, done, of: named.length})
+    const report = (text: string, visible = false) => sayDownload(active, text, visible)
+    const progress = (done: number) => setGetting(active, {done, of: named.length})
     progress(0)
     report(`Preparing download for ${fileCount(named.length)}.`)
     try {
@@ -135,8 +140,7 @@ export function Details({scene, name, between, onRename, onClose, covered, onGea
     } catch {
       report('Could not prepare the ZIP. Try Download all again.', true)
     } finally {
-      savingNow.current = false
-      setGetting(null)
+      setGetting(active, null)
     }
   }
   // On a phone (under 600) the open panel is a sheet over the conversation (styles/mobile.css), so
@@ -228,7 +232,7 @@ export function Details({scene, name, between, onRename, onClose, covered, onGea
       {liveRoot &&
         createPortal(
           <span className="sr-only library-download-status" role="status" aria-live="polite" aria-atomic="true">
-            {downloadStatus && <span key={downloadStatus.event}>{downloadStatus.text}</span>}
+            {told.event > toldBefore && <span key={told.event}>{told.text}</span>}
           </span>,
           liveRoot,
         )}
@@ -265,7 +269,7 @@ export function Details({scene, name, between, onRename, onClose, covered, onGea
           </div>
         )}
         {library && !searching && keepable.length > 0 && (
-          <button className="close lib-download" aria-label="Download all" aria-busy={getting !== null || undefined} aria-disabled={getting !== null || undefined} onClick={downloadAll}>
+          <button className="close lib-download" aria-label="Download all" aria-busy={!!getting || undefined} aria-disabled={!!getting || undefined} onClick={downloadAll}>
             <Icon d="M8 2.5v8M4.5 7l3.5 3.5L11.5 7M3 13.5h10" />
           </button>
         )}
@@ -335,14 +339,14 @@ export function Details({scene, name, between, onRename, onClose, covered, onGea
           <div role="tabpanel" aria-busy={(waits && stored !== 'failed') || undefined} aria-labelledby={`${ids}-library`} className="tabpanel library">
             {/* None while the Library is empty, so a gate scene keeps the captured empty state. */}
             {listed.length > 0 && <KindFilter kind={kind} onPick={setKind} />}
-            {getting?.bot === active && (
+            {getting && (
               <p className="library-getting" aria-hidden="true">
                 Getting {Math.min(getting.done + 1, getting.of)} of {getting.of}
               </p>
             )}
-            {status?.visible && (
+            {note !== undefined && (
               <p className="library-note" aria-hidden="true">
-                {status.text}
+                {note}
               </p>
             )}
             {(() => {

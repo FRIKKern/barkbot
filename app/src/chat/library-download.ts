@@ -203,3 +203,50 @@ export function libraryDownloadMessage(result: Result, total: number): {text: st
   if (saved && missed.length) lines.push(`See ${MISSING} in the ZIP for details.`)
   return {text: lines.join(' '), visible: true}
 }
+
+// What each bot's Download all is doing and what it last said, kept for as long as this page is open and not in the panel that
+// asked (components/Details.tsx): another bot picked makes the panel anew while the files are still on their way, and with it
+// went how far it was, that it was on at all, and how it ended. Written by a press only, so the server's is always empty.
+type Getting = {done: number; of: number}
+const getting = new Map<string, Getting>()
+const notes = new Map<string, string>()
+const read = new Set<string>()
+let told = {event: 0, text: ''}
+const ears = new Set<() => void>()
+const tell = () => ears.forEach((hear) => hear())
+
+export function hearDownloads(hear: () => void): () => void {
+  ears.add(hear)
+  return () => void ears.delete(hear)
+}
+/** How far this bot's download is; undefined while none is on. */
+export const gettingOf = (bot: string): Getting | undefined => getting.get(bot)
+/** The line under this bot's Library about its last download, if it had one to show. */
+export const noteOf = (bot: string): string | undefined => notes.get(bot)
+/** The last thing any download said, for a screen reader; `event` counts, so the same words again are news again. */
+export const lastTold = () => told
+
+export function setGetting(bot: string, now: Getting | null) {
+  if (now) getting.set(bot, now)
+  else getting.delete(bot)
+  tell()
+}
+export function sayDownload(bot: string, text: string, visible: boolean) {
+  told = {event: told.event + 1, text}
+  read.delete(bot)
+  if (visible) notes.set(bot, text)
+  else notes.delete(bot)
+  tell()
+}
+/** This bot's line has been on show. */
+export function noteRead(bot: string) {
+  if (notes.has(bot)) read.add(bot)
+}
+/** This bot is the open one now: the others' lines that have been on show go, as they always did with their panel. One that nobody has seen waits. */
+export function dropRead(open: string) {
+  for (const bot of read) {
+    if (bot === open) continue
+    notes.delete(bot)
+    read.delete(bot)
+  }
+}
