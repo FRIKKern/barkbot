@@ -88,6 +88,10 @@ const COURSES = [
   ['the same, long after a hand', (p) => { p.hand(); p.wait(HAND + 1); p.above(-20); p.below(5); p.word(); p.size(); }, 0, 5],
   ['a wheel up in the same frame as that', (p) => { p.hand(); p.by(-120); p.above(-20); p.below(5); p.word(); p.size(); }, 125],
   ['a slow frame: the wheel, and its word 150 ms later, as that happens', (p) => { p.hand(); p.by(-120); p.above(-20); p.below(5); p.wait(150); p.word(); p.size(); }, 125],
+  // The wheel turned up as the panel closes: the column gets wider, the end moves, and the word of the wheel's own scroll comes after.
+  ['the wheel as the panel closes, its word 150 ms later', (p) => { p.hand(); p.by(-900); p.above(-20); p.below(5); p.el.clientWidth = 952; p.wait(150); p.word(); p.size(); }, 905],
+  ['the same, its word 300 ms later', (p) => { p.hand(); p.by(-900); p.above(-20); p.below(5); p.el.clientWidth = 952; p.wait(300); p.word(); p.size(); }, 905],
+  ['the same, the page measuring itself between the wheel and its word', (p) => { p.hand(); p.by(-900); p.above(-20); p.below(5); p.el.clientWidth = 952; p.size(); p.wait(16); p.word(); }, 905, 0],
   ['a trackpad let go of, its momentum still sending wheels as that happens', (p) => { for (let n = 0; n < 60; n++) { p.hand(); p.wait(16); } p.hand(); p.by(-9); p.above(-20); p.below(5); p.wait(16); p.word(); p.size(); }, 14],
   ['words marked upward with the button held for 3 s while an answer grows', (p) => { p.hand(Infinity); p.wait(3000); p.by(-40); p.below(22); p.word(); p.size(); }, 62],
   // A wheel that a box of its own takes is no hand on the transcript (Transcript.tsx says which): the end is kept.
