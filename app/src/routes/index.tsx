@@ -500,7 +500,7 @@ const VOICE_NOT_READ = 'Your voice settings could not be read, so the defaults a
 // The line when the Settings switches could not be read. One that could not be saved: chat/setting-again.ts.
 const SETTINGS_NOT_READ = 'Your settings could not be read, so the defaults are shown'
 
-function Home({opened, openBox, onReturn, chat, described, looked, previews, previewTimes, state, working, waitingBots, unread, onOpened, unsaved, onPick, kept, onKeep, draft, onDraft, prefs, onPref, prefsNote, voice, voiceUnread, onVoice, voiceNote: ownVoice, voiceElsewhere, onVoiceAgain, onRenamed, renameNote: ownName, renameElsewhere, onRenameAgain, onAnew}: HomeProps) {
+function Home({opened, openBox, onReturn, chat, described, looked: looks, previews, previewTimes, state, working, waitingBots, unread, onOpened, unsaved, onPick, kept, onKeep, draft, onDraft, prefs, onPref, prefsNote, voice, voiceUnread, onVoice, voiceNote: ownVoice, voiceElsewhere, onVoiceAgain, onRenamed, renameNote: ownName, renameElsewhere, onRenameAgain, onAnew}: HomeProps) {
   const router = useRouter()
   const navigate = useNavigate()
   // Picked another bot (`target`): its page is loading, and this one's rows are not shown under the
@@ -824,11 +824,11 @@ function Home({opened, openBox, onReturn, chat, described, looked, previews, pre
   const lookLine = (note?: LookNote, of?: string) => note && (
     <>
       {lookWords(note, of)}
-      <button key={note.id} type="button" className="chat-retry look-again" data-bot={note.id} aria-disabled={note.trying || undefined} onClick={() => looked?.again(note.id)}>Try again</button>
+      <button key={note.id} type="button" className="chat-retry look-again" data-bot={note.id} aria-disabled={note.trying || undefined} onClick={() => looks?.again(note.id)}>Try again</button>
     </>
   )
-  const ownLook = looked?.editing ? undefined : looked?.notes[chat.botId]
-  const lookElsewhere = looked && chat.bots.map((b) => looked.notes[b.id]).find((n) => n && n.id !== chat.botId)
+  const ownLook = looks?.editing ? undefined : looks?.notes[chat.botId]
+  const lookElsewhere = looks && chat.bots.map((b) => looks.notes[b.id]).find((n) => n && n.id !== chat.botId)
   const lookNote = useMemo(() => lookLine(ownLook, nameOf(ownLook?.id)), [ownLook, nameOf(ownLook?.id)])
   const lookAway = useMemo(() => lookLine(lookElsewhere, nameOf(lookElsewhere?.id)), [lookElsewhere, nameOf(lookElsewhere?.id)])
   const lineElsewhere = chat.bots.find((b) => b.id !== chat.botId && described.notes[b.id])
@@ -1289,7 +1289,7 @@ function Home({opened, openBox, onReturn, chat, described, looked, previews, pre
       onRenameBot={rename}
       onDescribeBot={described.describe}
       lineNote={lineNoteOf}
-      looked={looked}
+      looked={looks}
       onVoice={pickVoice}
       onCreateBot={create}
       onPickBot={pick}

@@ -283,9 +283,9 @@ test('the page wires it: the old line is gone, the editor offers Try again, and 
   assert.match(above, /const looked = useLooks\(\(id, field, value\) => saveLook\(\{data: \{id, field, value\}\}\), readAt\)/);
   assert.match(above, /const bots = chat\.bots\.map\(\(b\) => looked\.shown\(/);
   assert.match(above, / looked=\{looked\}\n/);
-  assert.match(home, / looked=\{looked\}\n/);
-  assert.match(home, /className="chat-retry look-again" data-bot=\{note\.id\} aria-disabled=\{note\.trying \|\| undefined\} onClick=\{\(\) => looked\?\.again\(note\.id\)\}/);
-  assert.match(home, /const ownLook = looked\?\.editing \? undefined : looked\?\.notes\[chat\.botId\]/, 'said once: in the editor while that is open');
+  assert.match(home, / looked=\{looks\}\n/);
+  assert.match(home, /className="chat-retry look-again" data-bot=\{note\.id\} aria-disabled=\{note\.trying \|\| undefined\} onClick=\{\(\) => looks\?\.again\(note\.id\)\}/);
+  assert.match(home, /const ownLook = looks\?\.editing \? undefined : looks\?\.notes\[chat\.botId\]/, 'said once: in the editor while that is open');
   assert.match(home, /\?\? lineNote \?\? lookNote \?\? voiceNote \?\?/);
   assert.match(home, /const updateNote = .*lookAway \?\? newerNote\n/,"another bot's is said after all that is this bot's own");
   const views = readFileSync(new URL('../app/src/components/overlays/Views.tsx', import.meta.url), 'utf8');
