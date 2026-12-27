@@ -103,8 +103,8 @@ test('control: with the stream open and the bot at rest before, the line waits f
 
 // ── The page: its transcript and its panel ──
 const RUNS = {label: '', leaving: false, first: true, held: false, since: ASKED};
-/** The open bot's page. `of(convo, state, online)` gives what it says of the work. */
-async function home(t) {
+/** Draw the same open bot's page again as its conversation or record changes. */
+async function drawHome(t) {
   t.mock.timers.enable({apis: ['setTimeout', 'setInterval', 'Date'], now: ASKED});
   const nav = Object.getOwnPropertyDescriptor(globalThis, 'navigator');
   Object.defineProperty(globalThis, 'navigator', {configurable: true, value: {}});
@@ -118,15 +118,30 @@ async function home(t) {
     draftKept: {letGo: none, wentWith: none, wentAway: () => [], load: nothing, placed: none, hold: nothing, moving: none, again: none, returned: none},
   });
   const main = await p.mount('routes/index.tsx');
-  return async (now, state, online = true) => {
+  return async (now, state, online = true, bot = 'Ada') => {
     convo = {...rest, ...now};
     const props = {
-      chat: {host: {id: 'h', online}, botId: 'ada', sessionId: 's-1', startedAt: null, bots: [{id: 'ada', name: 'Ada'}], bot: 'Ada', sessions: {}},
+      chat: {host: {id: 'h', online}, botId: 'ada', sessionId: 's-1', startedAt: null, bots: [{id: 'ada', name: bot}], bot, sessions: {}},
       openBox: {current: {botId: 'ada', box: {say: none}}}, onReturn: none, described: {notes: {}}, previews: {}, previewTimes: {}, state, working: [], waitingBots: [], unread: [],
       onOpened: none, onRenamed: none, onVoice: none, onPref: none, onPick: none, onKeep: none, onDraft: none, prefs: {}, voice: {},
     };
     main.draw(props); await p.soon();
-    const v = main.draw(props);
+    return main.draw(props);
+  };
+}
+
+test('the same open page gets a newer bot name: the transcript follows it', async (t) => {
+  const draw = await drawHome(t);
+  const name = async (bot) => (await draw({}, 'idle', true, bot)).part('Transcript').bot;
+  assert.equal(await name('Birch'), 'Birch');
+  assert.equal(await name('Pine'), 'Pine');
+});
+
+/** `of(convo, state, online)` gives what the page says of the work. */
+async function home(t) {
+  const draw = await drawHome(t);
+  return async (...args) => {
+    const v = await draw(...args);
     return {line: v.part('Transcript').working, turns: v.part('Shell').library.working, card: v.part('Shell').scene.computer};
   };
 }

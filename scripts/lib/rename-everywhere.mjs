@@ -64,5 +64,28 @@ export async function renameEverywhere({ check, precondition, ev, open, live, un
   check("after the rename, typing scout in Create new Bot shows 'You already have a bot named Scout'",
     dialog.open && dialog.line === 'You already have a bot named Scout', dialog);
   await key('Escape'); await wait(200);
+
+  // A later read can bring this tab's own save back, or a newer one from another tab.
+  const record = `barkbot.bot.${PIA}`;
+  const shown = async () => ({ header: (await live()).header, title: await ev(() => document.title) });
+  const named = (v, name) => v.header === name && v.title === `${name} · BarkBot`;
+  const pick = async (names, want) => {
+    const clicked = await clickOn(names.map((n) => `:is(.rail-main, .rail-list) .rail-tile[aria-label^="${n}"]`).join(', '));
+    await until(async () => named(await shown(), want), 10000, `${want}'s heading and tab title`).catch(() => {});
+    return { clicked, ...await shown() };
+  };
+  await clickOn('.who-name'); await ev(() => document.querySelector('.who-name').select());
+  await key('Backspace'); await page.send('Input.insertText', { text: 'Birch' }); await key('Enter');
+  await until(async () => stub.prefs.get(record)?.name === 'Birch' && named(await shown(), 'Birch'), 5000, 'Birch saved here').catch(() => {});
+  const here = await shown();
+  precondition('Birch was saved here and appears in the heading and tab title', stub.prefs.get(record)?.name === 'Birch' && named(here, 'Birch'), here);
+  for (const want of ['Birch', 'Pine']) {
+    if (want === 'Pine') stub.prefs.set(record, { ...stub.prefs.get(record), name: 'Pine' });
+    const away = await pick(['Quin'], 'Quin');
+    // A cached list may still say Birch when the tile is pressed.
+    const back = await pick(['Birch', 'Pine'], want);
+    check(want === 'Birch' ? 'returning from Quin keeps the name saved here in the heading and title' : 'returning from Quin shows Pine, saved in another tab after Birch, in the heading and title',
+      away.clicked && named(away, 'Quin') && back.clicked && named(back, want), { away, back });
+  }
   await open(`${base}/?bot=${PIA}`);
 }

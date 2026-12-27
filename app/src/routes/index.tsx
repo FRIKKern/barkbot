@@ -14,7 +14,7 @@ import {CreateRetry} from '../chat/create-unsure'
 import {answered, heading, hearMade, madeHere, madeLine, madeSeen, pressed, wentOn, withMade} from '../chat/new-bot-made'
 import {saveLook} from '../chat/looks'
 import {holds as lineHolds, lineWords} from '../chat/describe-again'
-import {shownLine, useDescribe} from '../chat/useDescribe'
+import {shownLine, useDescribe, type HeldLine} from '../chat/useDescribe'
 import {lastMessage, plainLine} from '../chat/previews'
 import {askToNotify, closeWaiting, heardLive, hearsLive, hearsNoMore, notifyAsk, notifyReply, notifyWaiting, useFront} from '../chat/notify'
 import {isMuted} from '../chat/mute'
@@ -204,15 +204,19 @@ function LoadedPage({data}: {data: PageData}) {
       setVoiceNotes(({[id]: _, ...rest}) => (note ? {...rest, [id]: note} : rest))
     },
   )
-  // Names given on this page, by bot id: the away card and the next bot's page say them at once,
-  // before Barkpark's list is read again (a pick may show its cached read first).
-  const [renamed, setRenamed] = useState<Record<string, string>>({})
+  // Show a name given here until a read begun after its save brings back the bot's name.
+  // A pick can show a cached list first, and another tab can have renamed the bot since.
+  const [renamed, setRenamed] = useState<Record<string, HeldLine>>({})
   // Why a name is not saved, by bot id, kept here as the names are: said also when another bot was opened before the answer
   // came, and still there with its Try again when its own bot is opened again (chat/rename-again.ts).
   const [renameNotes, setRenameNotes] = useState<Record<string, RenameNote>>({})
   const renames = useRef<ReturnType<typeof renamers> | null>(null)
   renames.current ??= renamers(
-    (id, name) => renameBot({data: {id, name}}),
+    async (id, name) => {
+      await renameBot({data: {id, name}})
+      const savedAt = performance.now()
+      setRenamed((r) => (r[id]?.line === name ? {...r, [id]: {line: name, savedAt}} : r))
+    },
     (id, note) => {
       // A Try again that saves takes its line away, button and all: the focus goes to Prompt first,
       // as Send again's does, not to the page (only while the button still has it).
@@ -225,7 +229,7 @@ function LoadedPage({data}: {data: PageData}) {
   useNamesLeave((ids) => renames.current!.unsaved(ids), chat.bots.map((b) => b.id))
   // The one-line descriptions given on this page and why one is not saved, by bot id (chat/useDescribe.ts).
   const described = useDescribe(chat.bots.map((b) => b.id), readAt)
-  const bots = chat.bots.map((b) => ({...b, name: renamed[b.id] ?? b.name, description: shownLine(described.lines[b.id], b.description, readAt)}))
+  const bots = chat.bots.map((b) => ({...b, name: shownLine(renamed[b.id], b.name, readAt) ?? b.name, description: shownLine(described.lines[b.id], b.description, readAt)}))
   const sessions = {...chat.sessions, ...opened}
   const of = (id: string) => fleet(sessions[id] ?? null)
   const working = chat.bots.filter((b) => sessions[b.id] && of(b.id) === 'working').map((b) => b.id)
@@ -365,9 +369,9 @@ function LoadedPage({data}: {data: PageData}) {
       {!between && <SwitchNotes.Provider value={switchNotes}><Home
         opened={opened[botId]}
         key={botId}
-        chat={{...chat, bots, bot: renamed[botId] ?? chat.bot}}
+        chat={{...chat, bots, bot: shownLine(renamed[botId], chat.bot, readAt) ?? chat.bot}}
         onRenamed={(id, name) => {
-          setRenamed((r) => ({...r, [id]: name}))
+          setRenamed((r) => ({...r, [id]: {line: name, savedAt: null}}))
           return renames.current!(id).rename(id, name)
         }}
         renameNote={renameNotes[botId]}
@@ -741,9 +745,8 @@ function Home({opened, openBox, onReturn, chat, described, previews, previewTime
   const maybeGot = useRef(false)
   const refusal = convo.error ?? failedLine
   if ((look || maybeGot.current) && refusal) without.current.add(refusal)
-  // The bot's name as renamed in the details panel: the composer and the transcript follow it at
-  // once, and it is saved to Barkpark, so a reload shows it too (loadChat reads it back).
-  const [name, setName] = useState(chat.bot)
+  // LoadedPage holds both a name just typed and the latest read, also while this bot stays open.
+  const name = chat.bot
   // The browser tab names the open bot, with how many other bots have a reply not yet read (the
   // rail's dots) or are waiting for you (the fleet says blocked), each bot once: '(2) Oracle · BarkBot',
   // so a bot stopped to ask shows from another tab. Its icon carries a dot while a reply is unread
@@ -794,7 +797,6 @@ function Home({opened, openBox, onReturn, chat, described, previews, previewTime
   // Numbered in chat/rename-again.ts (renamer), one for each bot, above this page (LoadedPage).
   const rename = async (id: string, next: string) => {
     if (id !== chat.botId) return
-    setName(next)
     await onRenamed(id, next)
   }
   const renameLine = (note?: RenameNote) => note && (
