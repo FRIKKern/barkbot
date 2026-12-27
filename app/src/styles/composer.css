@@ -3,6 +3,8 @@
    at least 44 high, radius 22, 16 from the bottom; border .1 -> .22 on focus in 150 ms. */
 /* Above a phone's home bar too (viewport-fit=cover in routes/__root.tsx); 0 on a computer. */
 .composer-wrap { padding: 0 16px 16px; padding-bottom: calc(16px + env(safe-area-inset-bottom, 0px)); display: flex; justify-content: center; position: relative; }
+/* Keep the old editor laid out: innerText still needs its line breaks when a message comes back. */
+.composer-wrap.composer-aside { position: absolute; inset: auto 0 0; opacity: 0; pointer-events: none; }
 /* One line is 28 high, as before; more stand 18 apart. */
 .picture-refused { font-size: 13px; line-height: 18px; padding: 5px 0; color: rgb(255 140 120); }
 /* The lines above the box stand in one column, the red one nearest it and "Removed <name>" with its Undo above that

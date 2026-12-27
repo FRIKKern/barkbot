@@ -681,6 +681,7 @@ await new Promise((ok) => httpServer((req, res) => {
         // Fail just the held preference read, after the rule has typed into the mounted page.
         const paused = stub.pauseRead;
         if (paused?.key === key && !paused.release) {
+          paused.pass = answer; // cmd-switch can let this same read succeed after a particular key
           paused.release = () => json(500, { error: { code: 'internal', message: 'the stand-in fails this refresh' } });
           return;
         }
@@ -2161,7 +2162,7 @@ else {
   // Ada a hex in Blue, Bea a cloud in Red: a fresh Create new Bot presses neither pair; the oracle scene keeps its captured pick (new-bot-fresh-looks.mjs).
   if (want('new-bot-fresh-looks')) await retry(() => newBotFreshLooks({ check, precondition, ev, open, base, until, wait, click, key, stub, first: { name: 'Ada', id: ADA }, second: { name: 'Bea', id: BEA } }));
   // ⌘2 opens the second bot (Ada) from Bea's page; ⌘5 and a bare 2 change nothing (cmd-switch.mjs).
-  if (want('cmd-switch')) await retry(() => cmdSwitch({ check, precondition, ev, open, base, until, wait, page, second: ADA, third: BEA }));
+  if (want('cmd-switch')) await retry(() => cmdSwitch({ check, precondition, ev, open, reload: reloadPage, base, until, wait, page, key, stub, second: ADA, third: BEA, adaSession: SA, beaSession: SB }));
   // ⌘K opens Go to bot listing BarkBot, Ada and Bea; typing be leaves Bea, and Enter opens her; a bare k and Escape open nothing (bot-switcher.mjs).
   if (want('bot-switcher')) await retry(() => botSwitcher({ check, precondition, ev, open, base, until, wait, page, mainName: 'BarkBot', first: { name: 'Ada', id: ADA }, second: { name: 'Bea', id: BEA } }));
   // Bea named Zoë Review: ⌘K and zoe lists her alone, review zo too, and Enter opens her; control: zzz lists no bot (switcher-words.mjs).

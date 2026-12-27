@@ -6,7 +6,7 @@ export async function markupOtherBot({ check, precondition, ev, open, base, unti
   const was = { prefs: stub.prefs, sessions: stub.sessions, rowsBy: stub.rowsBy, holdHosts: stub.holdHosts };
   const row = await drawingRow(ev, stub, sa);
   const box = () => ev(() => ({
-    bot: document.querySelector('.convo .prompt')?.dataset.bot,
+    bot: document.querySelector('.convo > .composer-wrap:not(.composer-opening) .prompt')?.dataset.bot,
     log: !!document.querySelector('.convo [role=log]'),
     chips: [...document.querySelectorAll('.convo .composer-attachments [role=listitem]')].map((c) => c.getAttribute('aria-label')),
     reading: !!document.querySelector('.convo [data-read=reading]'),
@@ -77,7 +77,7 @@ export async function markupOtherBot({ check, precondition, ev, open, base, unti
         if (when === 'loading Bo') stub.holdHosts = new Promise((ok) => { resume = ok; });
         await pick('Bo');
         if (resume) {
-          await until(async () => stub.hostReads > n && await ev((id) => document.querySelector('.who-name')?.value === 'Bo' && document.querySelector('.convo .prompt')?.dataset.bot === id), 5000, 'Bo loading with Ada leaving');
+          await until(async () => stub.hostReads > n && await ev((id) => document.querySelector('.who-name')?.value === 'Bo' && document.querySelector('.convo > .composer-wrap:not(.composer-opening) .prompt')?.dataset.bot === id, ada), 5000, 'Bo loading with Ada leaving');
           await release();
           const leaving = await box();
           check('the departing box takes no copy', leaving.bot === ada && !leaving.chips.length && !leaving.reading, leaving);
