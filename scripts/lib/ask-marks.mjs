@@ -5,6 +5,8 @@
 // text, and a press still answers with the label. Runs in behaviour.mjs's question section, the live
 // page against the stand-in Barkpark, with its helpers passed in.
 
+import { checkAskSizes } from './ask-plan.mjs';
+
 const Q = 'Use `pnpm` or **npm**?';
 
 export async function askMarks({ check, precondition, wait, until, click, ev, stub, choices, asks, say }) {
@@ -27,7 +29,9 @@ export async function askMarks({ check, precondition, wait, until, click, ev, st
     return sent.filter((s) => s.request_id === id);
   };
 
-  asks('q-1m', 'AskUserQuestion', { questions: [{ question: Q, multiSelect: false, options: ['`pnpm`', '**npm**'] }] });
+  asks('q-1m', 'AskUserQuestion', { questions: [{ question: Q, multiSelect: false, options: [
+    { label: '`pnpm`', description: 'Reuse the packages already on this computer.' }, { label: '**npm**' },
+  ] }] });
   await until(async () => (await choices()).length === 2, 5000, 'the marked question card').catch(() => {});
   await wait(300);
   precondition('the marked question card shows its two choices', (await choices()).length === 2, { c: await choices() });
@@ -36,6 +40,21 @@ export async function askMarks({ check, precondition, wait, until, click, ev, st
     m.q === 'Use pnpm or npm?' && JSON.stringify(m.qMarks) === '["code:pnpm","strong:npm"]', m);
   check('its choices `pnpm` and **npm** show as code and strong, with no backtick or star left',
     JSON.stringify(m.labels) === '[{"text":"pnpm","marks":["code:pnpm"]},{"text":"npm","marks":["strong:npm"]}]', m);
+  await checkAskSizes({ check, ev }, {
+    '.turn-ask .qcard-q': '13/20 15/22 18/25',
+    '.turn-ask .ask-label': '12/18 14/20 17/23',
+    '.turn-ask .ask-note': '12/18 13/18 16/21',
+  });
+  const narrow = await ev(() => {
+    const note = document.querySelector('.turn-ask .ask-note'), row = note?.closest('.ask-choice');
+    if (!row) return null;
+    const before = row.style.width;
+    try {
+      row.style.width = '200px';
+      return { wraps: note.offsetHeight > parseFloat(getComputedStyle(note).lineHeight), fits: row.scrollWidth <= row.clientWidth };
+    } finally { row.style.width = before; }
+  });
+  check('the description wraps inside a narrow choice', narrow?.wraps && narrow.fits, { narrow });
   const sentM = await answer('q-1m', 'npm', 'the marked choice to reach the stand-in');
   check('pressing **npm** answers with the label as the bot wrote it', sentM.length === 1 && JSON.stringify(sentM[0].answers) === JSON.stringify({ [Q]: '**npm**' }), { sentM });
 
