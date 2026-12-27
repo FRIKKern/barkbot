@@ -54,6 +54,7 @@ export const OTHER_RULES = Object.freeze({
   'status-replied-open': 'what a screen reader hears of a reply',
   'turns-working': 'the Turns card in Activity',
   'time-rows': 'the time rows',
+  'message-actions': "a message's own buttons and its More menu",
   'long-transcript': 'the speed of a long conversation',
   'press-early': 'which bot opens when its tile is pressed before the page is live',
   'one-message': "the messages in Tab's way",
