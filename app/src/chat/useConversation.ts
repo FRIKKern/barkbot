@@ -1081,6 +1081,7 @@ export function useConversation(sessionId: string | null, transport: Transport =
     // middle (`half`: the page opened in it), it is a tail. A stored ask is not one: its card follows its own row and the bot's state.
     const joined = (half: boolean) => {
       if (started) return
+      if (!half) setWorking((w) => (w?.ended ? null : w))
       unsure = false // that was of the turn before: this one has an end of its own
       turned()
       if (!half) (owedOf(sessionId).began = Date.now()), (from = top)

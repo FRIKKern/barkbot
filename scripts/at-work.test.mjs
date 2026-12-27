@@ -101,6 +101,38 @@ test('control: with the stream open and the bot at rest before, the line waits f
   assert.ok(v.line === v.working && v.line.since === now);
 });
 
+for (const [kind, event, words] of [['item_started', tool, 'Running the tests'], ['text_delta', {native: {delta: 'Hello.'}}, 'Typing…']]) {
+  for (const gap of [0, 300]) test(`a new turn ${gap} ms after one ending on “${words}” starts with its own time and no words`, async (t) => {
+    const p = await page(t); p.reopen(); p.stored(user); p.state('working');
+    const start = p.hear('turn_started').line.since;
+    p.hear(kind, event);
+    const old = p.pass(12_000).line;
+    assert.deepEqual([old.label, old.since], [words, start]);
+    p.hear('turn_completed');
+    if (gap) p.pass(gap);
+    const next = p.hear('turn_started').line;
+    assert.deepEqual([next.label, next.since], ['', start + 12_000 + gap]);
+  });
+}
+
+test('a second start from an older host in the same turn keeps its time and tool', async (t) => {
+  const p = await page(t); p.reopen(); p.stored(user); p.state('working');
+  const start = p.hear('turn_started').line.since;
+  p.hear('item_started', tool); p.pass(12_000);
+  const same = p.hear('turn_started').line;
+  assert.deepEqual([same.label, same.since], ['Running the tests', start]);
+});
+
+test('a turn the page took for over resumes with its original time when the bot confirms an answer', async (t) => {
+  const p = await page(t); p.reopen(); p.stored(user); p.state('working');
+  const start = p.hear('turn_started').line.since;
+  p.hear('item_started', tool); p.pass(12_000);
+  p.hear('approval_requested', {approval_id: 'ap', native: {tool_name: 'Bash', input: {command: 'ls'}}});
+  assert.equal(p.hear('turn_completed').line.ended, true);
+  const resumed = p.hear('control_completed', {native: {operation: 'answer_approval'}}).line;
+  assert.deepEqual([resumed.label, resumed.since, resumed.ended], ['Running the tests', start, false]);
+});
+
 // ── The page: its transcript and its panel ──
 const RUNS = {label: '', leaving: false, first: true, held: false, since: ASKED};
 /** Draw the same open bot's page again as its conversation or record changes. */
