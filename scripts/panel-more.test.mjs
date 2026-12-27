@@ -57,7 +57,7 @@ const TALK = [
 ];
 let loads = 0;
 /** The page, loaded over `store`. `live`: its scene saves prefs, as only the live page's does. */
-async function page(store, { live = true, notify = true, bubbles = TALK, permission } = {}) {
+async function page(store, { live = true, notify = true, bubbles = TALK, permission, between = false } = {}) {
   const none = () => {};
   globalThis.window = { localStorage: store, addEventListener: none, removeEventListener: none, matchMedia: () => ({ matches: false, addEventListener: none, removeEventListener: none }) };
   globalThis.document = { addEventListener: none, removeEventListener: none, visibilityState: 'visible' };
@@ -67,7 +67,7 @@ async function page(store, { live = true, notify = true, bubbles = TALK, permiss
   const draw = () => {
     globalThis.panelTest = { effects: [], line: null };
     const scene = { active, bots: [{ id: 'ada', name: 'Ada' }, { id: 'bea', name: 'Bea' }], panelOpen: true, computer: 'Asleep', voice: { voice: 'Ara' }, prefs: { notify }, ...(live && { onPref: none }) };
-    const html = renderToStaticMarkup(createElement(Details, { scene, name: 'Ada', bubbles }));
+    const html = renderToStaticMarkup(createElement(Details, { scene, name: 'Ada', bubbles, between }));
     const { line, effects } = globalThis.panelTest;
     return { html, line, effects, open: line?.['aria-expanded'], titles: [...html.matchAll(/<div class="section-title"><span>([^<]+)/g)].map((m) => m[1]),
       words: line && [...(/<button class="row more-row".*?<\/button>/.exec(html)[0]).matchAll(/>([^<]+)</g)].map((m) => m[1]) };
@@ -84,6 +84,25 @@ test('the first time only the real app\'s three cards stand there, and under the
   assert.equal(seen.open, false);
   assert.deepEqual(seen.words, ['More']);
   assert.ok(seen.html.indexOf('more-row') > seen.html.indexOf('Voice chat'));
+});
+
+test('while a pick loads the Voice row keeps its place without offering the previous bot’s voice', async () => {
+  const row = async (between) => {
+    const { html, titles } = (await page(storage(), { between })).draw();
+    assert.deepEqual(titles, REAL);
+    const button = html.match(/<button[^>]*class="pick-value"[^>]*>.*?<\/button>/)?.[0];
+    assert.ok(button);
+    assert.match(button, /aria-haspopup="dialog"/);
+    return button;
+  };
+  const waiting = await row(true);
+  assert.doesNotMatch(waiting, /data-picker|Ara/);
+  assert.match(waiting, /aria-disabled="true"/);
+  assert.match(waiting, /<span class="pick-line"[^>]*><\/span>/);
+  const ready = await row(false);
+  assert.match(ready, /data-picker="voice-picker"/);
+  assert.match(ready, />Ara</);
+  assert.doesNotMatch(ready, /aria-disabled/);
 });
 
 test('a press opens the three cards under the line, and one more folds them', async () => {

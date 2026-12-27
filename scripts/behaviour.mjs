@@ -3739,7 +3739,7 @@ else {
     stub.sessions = []; freshStore(); stub.sent = []; stub.to = []; stub.made = []; stub.refused = [];
   }
 
-  // ── A name typed while a pick loads is written to no bot ──
+  // ── Neither a name nor a voice is written while a pick loads ──
   if (want('inline:renaming-while-a-pick-loads')) {
   console.log('Behaviour · renaming while a pick loads (the live page, against the stand-in Barkpark)');
     const RIA = '6a7b8c9d-0e1f-4a2b-8c3d-4e5f6a7b8c9d', SAM = '7b8c9d0e-1f2a-4b3c-9d4e-5f6a7b8c9d0e';
@@ -3751,21 +3751,62 @@ else {
       const at = await ev(() => { const r = document.querySelector('.who-name').getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; });
       await click(...at); await ev(() => document.querySelector('.who-name').select()); await key('Backspace'); await page.send('Input.insertText', { text: 'Zed' }); await wait(100); await key('Enter');
     };
+    const riaVoice = `barkbot.voice.${RIA}`, samVoice = `barkbot.voice.${SAM}`, usual = 'barkbot.voice.default';
     const openOn = async (id, want) => {
       stub.hosts = host(true); stub.sessions = []; freshStore(); stub.prefs.set('barkbot.bots', { ids: [RIA, SAM] });
       stub.prefs.set(`barkbot.bot.${RIA}`, rec('Ria', HOST_ID, null)); stub.prefs.set(`barkbot.bot.${SAM}`, rec('Sam', HOST_ID, null));
+      stub.prefs.set(riaVoice, { voice: 'Eve', speed: 1.5, language: 'Norwegian' });
+      stub.prefs.set(samVoice, { voice: 'Luna', speed: 1, language: 'English' });
+      stub.prefs.set(usual, { voice: 'Helix', speed: 1, language: 'Auto-detect' });
       await open(`${base}/?bot=${id}`); await windowFocus(true); await until(async () => (await live()).header === want, 15000, `${want}'s page`).catch(() => {}); await wait(500);
+    };
+    // Find the button by its place even when there is no data-picker. Measure the card before the press.
+    const row = () => ev(() => {
+      const button = document.querySelector('aside.details .pick-value[aria-haspopup=dialog]');
+      return { voice: button?.querySelector('.pick-line')?.textContent, height: button?.closest('ul')?.getBoundingClientRect().height };
+    });
+    const pressVoice = async (move) => {
+      await ev(() => document.querySelector('aside.details .pick-value[aria-haspopup=dialog]')?.click());
+      await nextFrame(); await nextFrame();
+      const shown = await ev(() => {
+        const dialog = document.querySelector('[role=dialog][aria-label=Voice]');
+        return dialog && { speed: dialog.querySelector('.speed-value')?.textContent, language: dialog.querySelector('[role=combobox]')?.textContent.trim() };
+      });
+      if (shown) {
+        if (move) {
+          await ev(() => document.querySelector('input[type=range][aria-label=Speed]')?.focus());
+          await key('ArrowRight');
+        }
+        await key('Escape');
+      }
+      return shown;
     };
     // Ria open, Sam picked with every read held 3 s: the panel already shows Sam's name.
     await openOn(RIA, 'Ria');
+    const before = await row();
     let w0 = stub.writes.length;
     stub.readDelay = 3000; await clickTile('Sam'); await wait(400);
     const mid = { header: (await live()).header, field: await field() };
     await typeZed(); await wait(300);
     const typed = await field();
+    const waiting = await row(), opened = await pressVoice(true);
     await wait(5000); stub.readDelay = 0; await wait(1500);
     const during = { mid, typed, zeds: zeds(w0), ria: nameOf(RIA), sam: nameOf(SAM), header: (await live()).header, field: await field() };
     check("a name typed into the panel while a pick loads is written to no bot: both records keep their names, and after the load the picked bot shows its own (control: the field showed the picked bot's name)", mid.field === 'Sam' && during.zeds.length === 0 && during.ria === 'Ria' && during.sam === 'Sam' && during.header === 'Sam' && during.field === 'Sam', during);
+    const writes = stub.writes.slice(w0).filter((w) => w.key.startsWith('barkbot.voice.'));
+    check("while Sam opens, the Voice card stays in place and a press opens nothing and writes no voice, even to the account default",
+      mid.field === 'Sam' && before.voice === 'Eve' && before.height > 0 && waiting.height === before.height && waiting.voice === '' && !opened && !writes.length,
+      { before, waiting, opened, writes });
+    await until(async () => (await row()).voice === 'Luna', 10000, "Sam's own voice").catch(() => {});
+    const ready = await row(), sam = await pressVoice(true);
+    const kept = (k) => { const v = stub.prefs.get(k); return v?.voice === 'Luna' && v.speed === 1.1 && v.language === 'English'; };
+    await until(() => kept(samVoice) && kept(usual), 5000, "Sam's speed and the default").catch(() => {});
+    await reloadPage();
+    const after = await row(), again = await pressVoice(false);
+    check("once Sam opens, the same press opens Voice and changing Speed keeps Luna and English after a reload",
+      ready.height === before.height && ready.voice === 'Luna' && sam?.speed === '1.0x' && sam.language === 'English' &&
+      kept(samVoice) && kept(usual) && stub.prefs.get(riaVoice)?.speed === 1.5 && after.voice === 'Luna' && again?.speed === '1.1x' && again.language === 'English',
+      { ready, sam, after, again, saved: stub.prefs.get(samVoice), usual: stub.prefs.get(usual) });
     // The same window, the change made by a script rather than typed (as an extension or a tool would:
     // focus, React's value setter and an input event, blur). The field being read-only does not stop
     // that, so the save path itself must write to no bot (review of #77, P2b).
