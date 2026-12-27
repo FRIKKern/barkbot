@@ -229,6 +229,10 @@ const rubbed = (was: string, now: string) => {
   while (same < now.length && was[same] === now[same]) same++
   return now.length <= was.length && was.endsWith(now.slice(same))
 }
+/** Pictures and files picked together. `at`: the one being read now; those before it are in the box, or were refused. */
+type Picking = {files: File[]; tiles: (Arriving | null)[]; pasted: boolean; at: number}
+/** What was still being read as a box went (another bot was picked), by its bot: it is in no draft, so the bot's next box reads it again. */
+const unread = new Map<string, Pick<Picking, 'files' | 'pasted'>[]>()
 const pastedWords = new WeakMap<WaitingFile, string>() // the words of a long paste, which wait as a file: `bare`, so that they are stripped once and not at each key
 /** Whether what the box holds may have gone before (outbox.ts lost), or holds one of `drafts`: the line then; `kept`: with the draft, as only this page knows it. */
 export type Lost = (now: Had, drafts: Had[]) => {line: string; kept: boolean} | null
@@ -670,6 +674,19 @@ export function Composer({placeholder, onSend, disabled, waits, wordsOnly, unkep
     const its = wordsOnly ? null : wrap.current, convo = its?.closest<HTMLElement>('main.convo')
     return its && convo ? pressGuard(convo, its) : undefined
   }, [wordsOnly])
+  const picks = useRef(new Set<Picking>())
+  useEffect(() => () => {
+    // One taken out by its person is not read again.
+    const left = [...picks.current].map(({files, tiles, pasted, at}) => ({pasted, files: files.filter((_, i) => i >= at && !(tiles[i] && !stillRead.current.includes(tiles[i])))})).filter(({files}) => files.length)
+    if (left.length && historyKey && !wordsOnly) unread.set(historyKey, [...(unread.get(historyKey) ?? []), ...left])
+  }, [])
+  useEffect(() => {
+    // Not before the draft it stood beside is here (`looked`), nor while the box takes none.
+    if (!looked || disabled || wordsOnly || !onSend) return
+    const its = unread.get(historyKey) ?? []
+    unread.delete(historyKey)
+    for (const {files, pasted} of its) void add(files, pasted)
+  }, [looked, disabled])
   const dropped = useRef<(files: File[]) => void>(() => {})
   dropped.current = (files) => void add(files)
   useEffect(() => {
@@ -711,9 +728,12 @@ export function Composer({placeholder, onSend, disabled, waits, wordsOnly, unkep
       return its
     })
     shows(tiles)
+    const pick: Picking = {files: picked, tiles, pasted, at: 0}
+    picks.current.add(pick)
     try {
-      await take(picked, tiles, pasted)
+      await take(pick)
     } finally {
+      picks.current.delete(pick)
       if (tiles.some(Boolean)) setArriving(stillRead.current.filter((x) => !tiles.includes(x)))
       setReads(--reading.current)
       const its = enter.current
@@ -725,7 +745,8 @@ export function Composer({placeholder, onSend, disabled, waits, wordsOnly, unkep
     order.current.push(...some.flatMap((x) => x.id || []))
     if (some.length) setArriving([...stillRead.current, ...some])
   }
-  const take = async (picked: File[], tiles: (Arriving | null)[], pasted = false) => {
+  const take = async (pick: Picking) => {
+    const {files: picked, tiles, pasted} = pick
     // Each file is added when it is read, to what the box holds then, never to a copy taken before
     // (that would put back a picture that went meanwhile: task-9b801b838c6f4078). The four-at-most
     // limit is counted then too, as a message may have come back to the box meanwhile.
@@ -760,8 +781,10 @@ export function Composer({placeholder, onSend, disabled, waits, wordsOnly, unkep
     // person, it is neither added nor spoken of.
     let tile: Arriving | null = null
     const done = () => { if (tile) setArriving(stillRead.current.filter((x) => x !== tile)) }
-    const out = () => !!tile && !stillRead.current.includes(tile)
+    // Nor is anything, once the box has gone: its bot's next one reads it (`unread`).
+    const out = () => !alive.current || (!!tile && !stillRead.current.includes(tile))
     for (let [i, f] of picked.entries()) {
+      pick.at = i
       done()
       // One there was no room to show as it was picked, and there is now, is shown from here on.
       if (!tiles[i] && held.current + stillRead.current.length < MAX_ATTACHMENTS) shows([(tiles[i] = placeOf(f))])
@@ -834,6 +857,7 @@ export function Composer({placeholder, onSend, disabled, waits, wordsOnly, unkep
         if (pasted) refuse('pasted', f.name)
       }
     }
+    pick.at = picked.length
     done()
   }
   // A second press or leaving Prompt stops listening and keeps what was heard (late final words still
