@@ -141,7 +141,7 @@ export async function cmdSwitch({ check, precondition, ev, open, reload, base, u
     check(how + ' sends the whole sentence to Bea once, leaving only Ada’s words at Ada', posts.length === 1 && posts[0].to === beaSession && sent.length === 1 && sent[0] === sentence && after.words === "Ada's own", { posts, sent, after });
   }
 
-  const backLine = 'You wrote this while Bea was opening. It was not sent.';
+  const backLine = 'You left while Bea was opening, so your draft was not sent and is ready to edit.';
   const backAtBea = async (words) => {
     await here(third);
     await until(async () => (await boxes()).words === words, 5000, 'the returned draft');
