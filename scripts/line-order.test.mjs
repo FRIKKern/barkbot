@@ -2,7 +2,7 @@
 // the order is the same: what became of these words and why, what was not kept, what other tabs did, and last to look in the conversation.
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
-import {SAID} from './lib/app-lines.mjs';
+import {SAID, strings} from './lib/app-lines.mjs';
 import {W, tab, writer, sleep, tick, reset, close} from './lib/tabs.mjs';
 
 const {o, conv} = await tab();
@@ -60,6 +60,10 @@ test('a file whose name begins with the words that say what was not kept: its na
   const all = `${NOT} ${NONE}. Not kept, so add again: ${ODD}, two.txt. ${THEN}`, got = o.asOne([line, `${NONE}${LOOK}${o.missing(['two.txt'])}`]);
   assert.equal(got, all); assert.equal(o.asOne([got]), all, 'read again');
   assert.equal(o.asOne([o.missing([ODD, 'two.txt', ODD]).trim()]), `Not kept, so add again: ${ODD}, two.txt, ${ODD}.`, 'two files of one name');
+});
+test('a quote or a backtick in a regex or a comment opens no string, and the strings beside it are read', () => {
+  const source = ["const a = t.replace(/`[^`]+`|https?:\\/\\/\\S+/g, 'One two.')", "// it's", "if (/[/'`]/.test(a)) say(`Three ${a} four.`)", 'const b = c / 2, d = "Five / six."', '/* `seven */ const e = <p title="Eight nine.">{a} / {b}</p>'].join('\n');
+  assert.deepEqual(strings(source), ['One two.', 'Three ${a} four.', 'Five / six.', 'Eight nine.']);
 });
 // Every line of the app that says that something was not sent, as it stands in the source: a reason, one sentence, and after it only what ADVICE knows.
 const without = (line) => o.ADVICE.reduce((l, [advice]) => l.replaceAll(advice, ''), line).trim();
