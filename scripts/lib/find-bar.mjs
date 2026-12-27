@@ -146,6 +146,8 @@ async function conversation({ check, precondition, ev, open, base, until, stub, 
     await until(() => ev((q) => document.querySelector('.find-field')?.value === q && !!document.querySelector('.find-count')?.textContent, text), 3000, `the count for ${text}`);
   };
   for (const mode of ['highlights', 'marks']) {
+    // Keep the marked card clear of the transcript's own scroll to the end.
+    if (mode === 'marks') stub.rows.push({ seq: 4, role: 'assistant', source_markdown: filler });
     await size(390);
     await open(`${base}/`);
     await until(async () => (await cards()).length === 3, 10000, 'the three stored file cards');
@@ -230,7 +232,61 @@ async function conversation({ check, precondition, ev, open, base, until, stub, 
       await miss(await ev(() => document.querySelector('.transcript .file-size').textContent));
       await miss('report.pdfHere');
       await miss('(1)The annual');
+      if (mode === 'marks') {
+        await type('report.pdf');
+        await expect('1 of 1', [0], 0, 'report.pdf', 2);
+        await ev(() => {
+          const box = document.querySelector('.transcript'), from = box.scrollTop;
+          const stem = box.querySelectorAll('.file-card .file-base')[1];
+          const current = () => stem.querySelector('mark.find-current');
+          const text = document.createTreeWalker(box.querySelector('.bubble-text'), NodeFilter.SHOW_TEXT).nextNode();
+          const before = text.data, jump = window.__fileFind.jump = {};
+          // centerInTranscript aborts its scrollend listener on both completion and cancellation.
+          const add = box.addEventListener;
+          let centering;
+          box.addEventListener = function (type, listener, options) {
+            if (type === 'scrollend') centering = options?.signal;
+            return add.call(this, type, listener, options);
+          };
+          const arrive = ({ detail }) => {
+            const old = current(), signal = centering;
+            if (!detail || old?.textContent !== 'ledger' || !signal || signal.aborted) return;
+            jump.distance = (box.scrollTop - from) / box.clientHeight;
+            const visible = () => {
+              const r = current()?.getBoundingClientRect(), view = box.getBoundingClientRect();
+              const label = stem.closest('.file-label').getBoundingClientRect();
+              return !!r && r.height > 0 && r.top >= view.top + 100 && r.bottom <= view.bottom - 80
+                && r.left >= label.left - 1 && r.right <= label.right + 1;
+            };
+            signal.addEventListener('abort', () => {
+              jump.replaced = !old.isConnected && current()?.textContent === 'ledger' && text.data === before + '!';
+              jump.end = visible();
+              requestAnimationFrame(() => { jump.after = visible(); });
+            }, { once: true });
+            text.appendData('!');
+            jump.stayed = true;
+            const watch = () => {
+              jump.stayed &&= visible();
+              if (!signal.aborted) requestAnimationFrame(watch);
+            };
+            watch();
+          };
+          window.addEventListener('barkbot:match', arrive, { once: true });
+          window.__fileFind.restore = () => {
+            window.removeEventListener('barkbot:match', arrive);
+            delete box.addEventListener;
+            text.data = before;
+          };
+        });
+      }
       await type('ledger');
+      if (mode === 'marks') {
+        await until(() => ev(() => window.__fileFind.jump.after !== undefined), 3000, 'the file jump to finish').catch(() => {});
+        const jump = await ev(() => window.__fileFind.jump);
+        precondition('new bubble text replaced the stem mark during a jump of more than a screen',
+          jump.distance > 1 && jump.replaced && jump.after !== undefined, jump);
+        check('the stem stays in view through the text change and after the jump', jump.stayed && jump.end && jump.after, jump);
+      }
       await expect('1 of 2', [1, 2], 1, 'ledger', 1);
       await closeOn(1);
       const urls = await ev(() => { document.querySelectorAll('.transcript .file-card')[2].click(); return window.__fileFind.opened; });

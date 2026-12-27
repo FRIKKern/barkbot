@@ -347,16 +347,14 @@ export function FindBar() {
     // them was searched just now, and is watched from here on.
     watcher.current?.takeRecords()
     follow.current()
-    let cur = hl ? found[i] : document.querySelector<HTMLElement>('.transcript .find-current')
+    const cur = hl ? found[i] : document.querySelector<HTMLElement>('.transcript .find-current')
     match.current = cur instanceof Range ? cur.startContainer : (cur ?? null)
     const line = match.current?.parentElement?.closest('.file-label')
     const previous = file.current
     file.current = line instanceof HTMLElement ? line : null
     let clearName: (() => void) | undefined
-    if (file.current && cur) {
-      if (!(cur instanceof Range)) cur = fileRange(file.current)
-      clearName = revealName(file.current, cur)
-    }
+    // Measure all pieces across the name. Center on the first mark so removing it stops the scroll.
+    if (file.current && cur) clearName = revealName(file.current, cur instanceof Range ? cur : fileRange(file.current))
     const which = `${query}\n${i}`
     if (cur && shown.current === which && previous === file.current) return clearName
     const waited = cancelJump.current?.() // the match before this one was still to be looked for once more
