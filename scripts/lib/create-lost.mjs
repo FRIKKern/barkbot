@@ -2,6 +2,7 @@
 // have landed, so the dialog keeps that bot's id and its next Create finishes that same bot. Before,
 // that Create minted a second id, and the first record stayed in Barkpark, never listed. The
 // stand-in drops the write's answer (`dropPut`) once after the write lands, and once before.
+// And a Create whose dialog is closed before it is answered: opened again, New Bot says so, and makes no second bot.
 export async function createLost({ check, ev, stub, ids, live, until, wait, key, openDialog, typeName, press, failLine, dialog }) {
   const named = (n) => [...stub.prefs].filter(([k, v]) => k.startsWith('barkbot.bot.') && v?.name === n).map(([k]) => k.slice('barkbot.bot.'.length));
   const putIds = (w) => stub.writes.slice(w).filter((x) => x.method === 'PUT' && x.key.startsWith('barkbot.bot.')).map((x) => x.key.slice('barkbot.bot.'.length));
@@ -28,4 +29,28 @@ export async function createLost({ check, ev, stub, ids, live, until, wait, key,
     check(`a Create whose record write gets no answer (${when === 'after' ? 'the write landed' : 'it never landed'}): the dialog says the bot may already be saved and stays open; Create again finishes that same bot, one record, listed once and opened, none left off the list`,
       first.open && /may already be saved/.test(first.line ?? '') && !/not made/.test(first.line ?? '') && first.listed.length === 0 && one !== null && out.puts.length === 2 && out.puts.every((id) => id === one) && out.listed.join() === one && out.header === name && !out.open, out);
   }
+
+  // The page's first call for Onyx is held here until it is let go, so nothing hangs on how fast the machine is; a second call would go at once.
+  await ev(() => {
+    const real = (window.__fetch = window.fetch); window.__asked = 0;
+    window.fetch = (u, init) => {
+      if (typeof init?.body !== 'string' || !init.body.includes('Onyx')) return real(u, init);
+      return window.__asked++ ? real(u, init) : new Promise((ok, no) => { window.__letGo = () => real(u, init).then(ok, no); });
+    };
+  });
+  const how = () => ev(() => { const b = document.querySelector('.dialog.new-bot .pill.primary'); return b && { says: b.textContent.trim(), off: b.disabled, name: document.querySelector('.new-bot-name').value }; });
+  await openDialog(); await typeName('Onyx'); await press('Create');
+  await until(async () => (await how())?.says === 'Creating…', 3000, 'Create to be on its way').catch(() => {});
+  const sent = { ...(await how()), asked: await ev(() => window.__asked) };
+  await key('Escape'); await until(async () => !(await dialog()), 3000, 'New Bot to close').catch(() => {});
+  const closed = !(await dialog());
+  await openDialog();
+  const again = await how();
+  await press(again?.says ?? 'Create'); await wait(200);
+  const asked = await ev(() => { window.__letGo?.(); window.fetch = window.__fetch; return window.__asked; });
+  await until(async () => (await live()).header === 'Onyx' && named('Onyx').some((id) => ids().includes(id)) && !(await dialog()), 10000, 'Onyx to open').catch(() => {}); await wait(300);
+  const twice = { sent, closed, again, asked, records: named('Onyx').length, listed: ids().filter((id) => named('Onyx').includes(id)).length, header: (await live()).header, open: await dialog() };
+  if (twice.open) { await key('Escape'); await wait(200); }
+  check('New Bot closed with Escape while it creates, and opened again: it still says Creating…, a press there asks for no second bot, and the one bot opens with the dialog gone (control: the first press was on its way, unanswered)',
+    sent.says === 'Creating…' && sent.asked === 1 && closed && again?.says === 'Creating…' && again.off && again.name === 'Onyx' && asked === 1 && twice.records === 1 && twice.listed === 1 && twice.header === 'Onyx' && !twice.open, twice);
 }

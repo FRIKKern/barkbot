@@ -7,13 +7,14 @@
 // A half-made bot may come with words (`first`: a Bot template's opening words, or a First message typed while this dialog
 // had a box for one). The dialog does not show them; Create hands them on, and they lie unsent in the new bot's Prompt.
 // What was typed and picked is a half-made bot (chat/new-bot-draft.ts): the next open, and on the live
-// page a reload, carries on from it; a Create that lands clears it.
-import {useEffect, useRef, useState, type KeyboardEvent, type CSSProperties} from 'react'
+// page a reload, carries on from it; a Create that lands clears it. So is what became of Create: closed meanwhile and
+// opened again, the dialog says how it stands, and the same bot is not made twice.
+import {useEffect, useRef, useState, useSyncExternalStore, type KeyboardEvent, type CSSProperties} from 'react'
 import {Icon} from '../Composer'
 import {colourFill, colourName, colours, eyeInk, shapes, shapeRows} from './data'
 import {blankName, fit} from '../parts'
 import {CREATE_UNSURE, CreateRetry} from '../../chat/create-unsure'
-import {BLANK, doubtDraft, keepDraft, madeDraft, openDraft, setDraft, wordsOnly} from '../../chat/new-bot-draft'
+import {BLANK, UNSENT, hearSent, keepDraft, openDraft, sendDraft, sentNow, setDraft, wordsOnly} from '../../chat/new-bot-draft'
 import {shapeEyes, shapeView} from '../eyes'
 import type {CreateBot} from '.'
 
@@ -57,6 +58,8 @@ export function freshLooks(looks: {shape?: string; colour?: string}[]): {shape: 
   return pairs.reduce((best, p) => (count(p) < count(best) ? p : best))
 }
 
+const unsent = () => UNSENT // how Create stands in a gate scene, and on the server
+
 // `pick`: the shape and colour it opens on (a gate scene passes its capture's, which wins over a draft).
 // `looks`: the shape and colour of each bot in the rail; a blank draft opens on freshLooks(looks).
 // `names`: the names of the bots already in the rail. A typed name that is one of them (trimmed, case
@@ -71,20 +74,23 @@ export function NewBotDialog({onClose, onCreate, pick, names = [], looks = [], c
   const [name, setName] = useState(draft.name)
   const typed = name.trim().toLowerCase()
   const same = typed ? names.find((n) => n.trim().toLowerCase() === typed) : undefined
-  const [creating, setCreating] = useState(false)
-  const [failed, setFailed] = useState<string | null>(null)
-  // Barkpark did not say whether the bot was made: the line says so as it is, and Create stays off
+  // How Create stands, kept above this dialog (new-bot-draft.ts), so closed and opened again it says the same.
+  // `unsure`: Barkpark did not say whether the bot was made: the line says so as it is, and Create stays off
   // while this dialog is open, so no second bot is made blind.
-  const [unsure, setUnsure] = useState(false)
-  // A record write that got no answer may have saved the bot: its id, kept while this dialog is open
+  // `retry`: a record write that got no answer may have saved the bot: its id, kept until it is made or the page goes,
   // so every later Create finishes that same bot and never leaves its record off the list.
-  const [retry, setRetry] = useState<string | undefined>()
+  const {creating, unsure, retry, failed} = useSyncExternalStore(hearSent, live ? sentNow : unsent, unsent)
   const keep = (d: Parameters<typeof keepDraft>[0]) => keepDraft(d, {live, unsure: unsure || !!retry || creating})
   // Create is off while it creates, and a button that is off loses the focus to the page. Not made: it has it back
   // (the dialog, where Create stays off), unless the focus has gone somewhere else since.
   const button = useRef<HTMLButtonElement>(null)
   const pressed = useRef(false)
+  // Opened again while the bot is being made: it goes as the bot is made, as the dialog that sent it would have.
+  const waited = useRef(false)
   useEffect(() => {
+    const made = waited.current && !creating && !failed
+    waited.current = creating
+    if (made) return void onClose?.()
     if (creating || !pressed.current) return
     pressed.current = false
     if (document.activeElement !== document.body) return
@@ -94,25 +100,17 @@ export function NewBotDialog({onClose, onCreate, pick, names = [], looks = [], c
   const create = async () => {
     if (!onCreate || creating || unsure || blankName(name)) return
     pressed.current = document.activeElement === button.current
-    setCreating(true)
-    setFailed(null)
-    // Until Barkpark answers the bot may be made: a reload or a closed tab must not offer to make it again.
-    doubtDraft()
+    const answer = sendDraft()
     try {
       await onCreate({name: name.trim(), shape, colour, ...(retry && {retry}), ...(draft.first.trim() && {first: draft.first})})
-      madeDraft()
+      answer(null)
       onClose?.()
     } catch (e) {
       // A TypeError is the page's own call to its server lost (fetch rejects, "Failed to fetch"): the
       // bot may well be made all the same, so it is as unsure as a lost list add.
       const why = (e as Error).message
       const lost = e instanceof TypeError || why.includes(CREATE_UNSURE)
-      if (e instanceof CreateRetry) setRetry(e.retry)
-      if (lost) setUnsure(true)
-      // Not made, and no record kept to finish: the browser keeps the half-made bot again.
-      if (!lost && !(e instanceof CreateRetry) && !retry) keepDraft({}, {live})
-      setFailed(e instanceof CreateRetry ? why : lost ? CREATE_UNSURE : `The bot was not made: ${why}`)
-      setCreating(false)
+      answer({unsure: lost, retry: e instanceof CreateRetry ? e.retry : retry, failed: e instanceof CreateRetry ? why : lost ? CREATE_UNSURE : `The bot was not made: ${why}`})
     }
   }
   // A kept draft carries on; a blank one, or only words, opens on looks no bot has (a gate scene's pick wins over both).

@@ -122,6 +122,26 @@ test('a reload while a Create is in flight never offers that bot again; a Create
   assert.deepEqual(JSON.parse(data.get(p.NEW_BOT_KEY)), { ...ROBO, name: 'Rob' });
 });
 
+test('Create pressed: the browser keeps no name until it is answered; refused, it has it all again; made, or perhaps made, it does not', async () => {
+  const data = browser();
+  const p = await page();
+  const kept = () => JSON.parse(data.get(p.NEW_BOT_KEY) ?? 'null');
+  const words = { ...p.BLANK, first: ROBO.first };
+  p.keepDraft(ROBO, live);
+  p.sendDraft()({ unsure: false, failed: 'no room' });
+  assert.deepEqual([kept(), p.sentNow()], [ROBO, { creating: false, unsure: false, failed: 'no room' }], 'refused');
+  const answer = p.sendDraft();
+  assert.deepEqual([kept(), p.sentNow().creating, p.sentNow().failed], [words, true, null], 'sent: the last line is gone');
+  answer({ unsure: false, retry: 'an-id', failed: 'no answer' });
+  assert.deepEqual([kept(), p.sentNow().retry], [words, 'an-id'], 'it may be saved: no name in the browser');
+  const again = p.sendDraft();
+  assert.equal(p.sentNow().retry, 'an-id', 'the next Create finishes that same bot');
+  again({ unsure: false, retry: 'an-id', failed: 'no computer' });
+  assert.deepEqual(kept(), words, 'refused with an id still to finish: no name in the browser');
+  p.sendDraft()(null);
+  assert.deepEqual([kept(), p.sentNow(), p.openDraft(true)], [null, p.UNSENT, p.BLANK], 'made');
+});
+
 test('looks alone, or a cleared name with no words, keep nothing', async () => {
   const data = browser();
   const p = await page();
@@ -181,9 +201,8 @@ test('Create new Bot opens on the kept draft on the live page, forgets it once m
   assert.match(src, /const live = !!onCreate/);
   assert.match(src, /useState\(\(\) => openDraft\(live\)\)/);
   assert.match(src, /keepDraft\(d, \{live, unsure: unsure \|\| !!retry \|\| creating\}\)/);
-  assert.match(src, /await onCreate\([^\n]+\)\n\s+madeDraft\(\)/);
-  // Sent: no browser copy until it answers, so a reload mid-Create never offers that bot again.
-  assert.match(src, /setCreating\(true\)[^]*?doubtDraft\(\)[^]*?await onCreate\(/);
-  assert.match(src, /if \(!lost && !\(e instanceof CreateRetry\) && !retry\) keepDraft\(\{\}, \{live\}\)/);
+  // Sent before it goes, and told what came of it: what that does to the kept copy is tried above (sendDraft).
+  assert.match(src, /const answer = sendDraft\(\)\n\s+try \{\n\s+await onCreate\([^\n]+\)\n\s+answer\(null\)/);
+  assert.match(src, /catch \(e\) \{[^]*?answer\(\{unsure: lost, retry: e instanceof CreateRetry \? e\.retry : retry, failed: /);
   assert.doesNotMatch(src, /let draft = BLANK/, 'no second, page-only copy');
 });
