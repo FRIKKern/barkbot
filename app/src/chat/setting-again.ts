@@ -15,6 +15,17 @@ export const SETTING_NAMES: Record<keyof Prefs, string> = {
   suggestedHidden: 'Suggested card',
 }
 
+export type SettingNotes = {notes: Record<string, RenameNote>; shown: string | null}
+
+/** A switch's note has come, changed or gone (null). `shown`: the one the conversation tells of. It stays for as long as it has a
+ *  note, so the Try again somebody pressed is not taken from under the focus by another switch; then the first in the order above. */
+export function settingNoted(had: SettingNotes, field: string, note: RenameNote | null): SettingNotes {
+  const {[field]: _, ...rest} = had.notes
+  const notes = note ? {...rest, [field]: note} : rest
+  const first = Object.keys(SETTING_NAMES).find((f) => notes[f]) ?? null
+  return {notes, shown: first}
+}
+
 export function settingWords(note: RenameNote): string {
   const may = note.tries > 1 ? `may still not be saved after ${note.tries} tries` : 'may not have been saved'
   return `The “${SETTING_NAMES[note.id as keyof Prefs]}” setting ${may}, so a reload may not keep it: ${note.why}`
