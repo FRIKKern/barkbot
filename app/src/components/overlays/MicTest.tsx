@@ -7,6 +7,7 @@
 // The list opens nothing yet: a press on it is General's (`onPick`), which says so in `note`, under the row.
 import {useEffect, useRef, useState, type ReactNode} from 'react'
 import {Select, SettingRow} from './SettingsParts'
+import {hush, listens} from '../../chat/speak'
 import {MIC_IDLE, LISTENING, heldKey, micRun, type MicRun, type MicSaid, type MicView} from './micRun'
 
 export function MicTest({onPick, note}: {onPick: () => void; note: ReactNode}) {
@@ -22,6 +23,14 @@ export function MicTest({onPick, note}: {onPick: () => void; note: ReactNode}) {
     }
   }, [])
   const {phase, level, line, name} = view
+  // As voice input (Composer.tsx): a reply being read aloud stops, and one that comes is read after, or the test would hear the bot
+  // and say it hears you. From the press on, so nothing is left of it in the room as the listening begins.
+  const testing = phase !== 'idle'
+  useEffect(() => {
+    if (!testing) return
+    hush()
+    return listens()
+  }, [testing])
 
   return (
     <>
