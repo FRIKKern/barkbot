@@ -5,7 +5,6 @@
 // scrolled away: the button would lie over the message box, or over the name and Share. It is back when the
 // words are. The live page only: Transcript.tsx never draws it in a gate scene.
 import {useEffect, useState, type RefObject} from 'react'
-import {HEAD} from './oneMessage'
 
 export const QUOTE_EVENT = 'barkbot:quote'
 
@@ -37,9 +36,9 @@ export function QuoteSelection({within}: {within: RefObject<HTMLElement | null>}
       const h = held()
       if (!h) return setShown(null)
       const view = box!.getBoundingClientRect()
-      // All of the words under the conversation's foot, or behind what lies over its top. A button with the focus stays: taken away,
+      // All of the words under the conversation's foot, or over its top. Words behind the head's fade can still be read. A button with the focus stays: taken away,
       // it would drop the focus to the page.
-      const away = h.rect.top >= view.bottom || h.rect.bottom <= view.top + HEAD
+      const away = h.rect.top >= view.bottom || h.rect.bottom <= view.top
       if (away && !document.activeElement?.matches('.quote-selection')) return setShown(null)
       setShown({words: h.words, x: h.rect.left + h.rect.width / 2, y: Math.max(h.rect.top, view.top + ROOM)})
     }

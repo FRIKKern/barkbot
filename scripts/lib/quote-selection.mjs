@@ -85,7 +85,8 @@ export async function quoteSelection({ check, precondition, ev, open, base, unti
   check('a selection from the stored message into the reply (two bubbles) shows no Quote button', across.text.includes('tides') && across.text.includes('moon') && none === null, { across, none });
   check('control: a selection back inside the reply shows the Quote button again', !!again, { again });
 
-  // Words in the middle of the long reply, and the conversation scrolled so that they stand in its middle, 40 under its foot, or 40 over its top.
+  // Words in the middle of the long reply, and the conversation scrolled so that they stand in its middle, 40 under its foot,
+  // 40 over its top, or with their foot 50 under its top, where the head's fade lies over them and they can still be read.
   await clear();
   await ev(() => {
     const p = [...document.querySelectorAll('.bubble[data-role="assistant"] .bubble-text')].at(-1).querySelectorAll('p')[39], range = document.createRange();
@@ -95,7 +96,7 @@ export async function quoteSelection({ check, precondition, ev, open, base, unti
   const put = async (where) => {
     await ev((w) => {
       const box = document.querySelector('.transcript'), v = box.getBoundingClientRect(), r = window.getSelection().getRangeAt(0).getBoundingClientRect();
-      box.scrollTop += r.top - (w === 'under' ? v.bottom + 40 : w === 'over' ? v.top - 40 - r.height : v.top + v.height / 2);
+      box.scrollTop += r.top - (w === 'under' ? v.bottom + 40 : w === 'over' ? v.top - 40 - r.height : w === 'fade' ? v.top + 50 - r.height : v.top + v.height / 2);
     }, where);
     await ev(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(() => r(true)))));
   };
@@ -117,12 +118,17 @@ export async function quoteSelection({ check, precondition, ev, open, base, unti
   const above = await is(false);
   check('words scrolled out under the conversation, and out over its top, take their Quote button with them (control: in the middle it stands just above them, and is back there between the two)',
     near(mid) && near(mid2) && under.words === WORDS && under.below > 20 && under.button === null && above.words === WORDS && above.above > 20 && above.button === null, { mid, under, mid2, above });
+  await put('fade');
+  const fade = await is(true);
+  check('words near the top, behind the fade under the name, still have their Quote button (control: over the top, just before, they had none)',
+    above.button === null && fade.words === WORDS && fade.above <= -45 && fade.above >= -55 && fade.button !== null, { above, fade });
   // Reached by Tab, it keeps the focus while the conversation moves under it.
   await put('middle'); await is(true);
   await ev(() => document.querySelector('button.quote-selection')?.focus());
   await put('under');
+  await until(async () => { const s = await stands(); return s.button !== null && s.button >= 0 && s.button <= 12; }, 3000, 'the button moved with its words').catch(() => {});
   const held = await stands();
-  check('a Quote button with the focus is not taken from under it when its words are scrolled away', held.below > 20 && held.button !== null && held.focused, { held });
+  check('a Quote button with the focus is not taken from under it when its words are scrolled away', held.below > 20 && held.button !== null && held.button >= 0 && held.button <= 12 && held.focused, { held });
   await clear();
   // Left at its end, so the next rule's page does not open where this one was scrolled to.
   await ev(() => { const box = document.querySelector('.transcript'); box.scrollTop = box.scrollHeight; });
