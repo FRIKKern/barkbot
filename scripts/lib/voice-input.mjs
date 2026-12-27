@@ -17,6 +17,7 @@ const FAKE = `(() => {
     start() {
       window.__voice.started++;
       window.__hear = (...all) => this.onresult?.({ results: all.map(([words, final]) => said(final, words).results[0]) }); // more, as the rule asks for it
+      if (window.__quiet) return; // it hears nothing till the rule says so
       setTimeout(() => this.onresult?.(said(false, 'hello')), 50);
       setTimeout(() => this.onresult?.(said(true, 'hello there')), 200);
     }
@@ -101,6 +102,21 @@ export async function voiceInput({ check, precondition, ev, open, base, page, wa
   check('stopped and the box emptied: a word heard late does not come into it (control: the words before stood there)', before === 'anew!' && late === '', { before, late });
   await clearPrompt();
 
+  // Stopped by going on to a button: the last words still come, and the focus stays on the button.
+  await press();
+  await until(async () => (await read()).prompt === 'hello there', 3000, 'the heard words').catch(() => {});
+  const away = await ev(() => {
+    const s = getSelection(), was = { inBox: document.activeElement === document.querySelector('main .prompt'), caret: s.focusNode?.data?.slice(0, s.focusOffset) ?? null };
+    document.querySelector('main button[aria-label="Start voice input"]').focus();
+    return was;
+  });
+  await until(async () => (await read()).pressed !== 'true', 2000, 'the listening to stop').catch(() => {});
+  const last = await hear(['hello there', true], [' again', true]);
+  const gone = { ...(await read()), focus: await ev(() => document.activeElement?.getAttribute('aria-label') ?? null) };
+  check('gone on to a button with words still to come: they come into Prompt, and the focus stays on the button (control: the caret stood after the words, in Prompt)',
+    away.inBox && away.caret === 'hello there' && gone.pressed !== 'true' && last === 'hello there again' && gone.focus === 'Start voice input', { away, last, gone });
+  await clearPrompt();
+
   // Escape in Prompt while listening: stops it, keeps the words, and the details panel stays open.
   const panel = () => ev(() => document.querySelector('.app')?.getAttribute('data-panel') ?? null);
   if ((await panel()) !== 'open') await ev(() => document.querySelector('button[aria-label="View conversation details"]')?.click());
@@ -119,6 +135,22 @@ export async function voiceInput({ check, precondition, ev, open, base, page, wa
   await until(async () => (await panel()) === 'closed', 3000, 'the panel to close').catch(() => {});
   const shut = { panel: await panel(), pressed: (await read()).pressed };
   check('control: Escape in Prompt with Start voice input off closes the details panel', shut.panel === 'closed' && shut.pressed !== 'true', shut);
+
+  // Stopped before anything was heard, and sent at once: the word that then comes is in neither the emptied box nor the next message.
+  await ev(() => { window.__quiet = true; document.querySelector('main .prompt').focus(); });
+  await write('foo');
+  const s1 = stub.sent.length, v1 = (await read()).voice;
+  await press(); const listened = (await read()).pressed === 'true';
+  await key('Escape'); await key('Enter');
+  await until(() => stub.sent.length > s1, 3000, 'the message to go').catch(() => {});
+  const went = stub.sent.slice(s1).map((m) => m.content), v2 = (await read()).voice;
+  const emptied = await hear([' hello', true]);
+  await ev(() => document.querySelector('main .prompt').focus()); await write('next');
+  const next = await hear([' hello', true], [' you', true]);
+  check('stopped before a word was heard, and sent: what is heard late comes neither into the empty box nor into the next message (control: it listened, stopped, and foo went)',
+    listened && v2?.started === v1?.started + 1 && v2?.stopped > v1?.stopped && went.length === 1 && went[0] === 'foo' && emptied === '' && next === 'next', { listened, v1, v2, went, emptied, next });
+  await ev(() => { window.__quiet = false; });
+  await clearPrompt();
   await page.send('Page.removeScriptToEvaluateOnNewDocument', { identifier: fake });
 
   // Control: no recognizer in the browser.

@@ -391,6 +391,7 @@ export function Composer({placeholder, onSend, disabled, waits, wordsOnly, unkep
   const [heldUp, setHeldUp] = useState<string | null>(null)
   // Dictation: the recognizer listening now, and why it could not listen (no recognizer, no microphone).
   const recognizer = useRef<Recognizer | null>(null)
+  const sends = useRef(0) // how many messages this box has sent: a word heard for one of them comes into no later one
   const [listening, setListening] = useState(false)
   const [voiceLine, setVoiceLine] = useState<string | null>(null)
   // The refusals the note names, kept across picks still being read: a late refusal of an earlier
@@ -946,6 +947,7 @@ export function Composer({placeholder, onSend, disabled, waits, wordsOnly, unkep
     let now = stretch(0), still: {words: Stretch; at: number} | null = null
     let heard: string[] = [], sure = 0 // the results as they came last, and how many of them are final
     let hands = hand.current
+    const begun = sends.current
     const theirs = () => {
       const s = still?.words ?? now, hearing = sure < heard.length
       if (hearing && s.placed && el.contains(s.spoken) && !s.after.length && s.spoken.data.replaceAll('\u00a0', ' ').startsWith(s.put)) {
@@ -982,7 +984,8 @@ export function Composer({placeholder, onSend, disabled, waits, wordsOnly, unkep
       const [first, ...more] = dictated(words, r.lang), {spoken, after} = s
       s.put = first ? s.gap + first : ''
       if (spoken.data !== s.put) {
-        const sel = window.getSelection(), at = sel?.isCollapsed && sel.focusNode === spoken ? sel.focusOffset : null
+        // Only in a box being written in: a caret set here takes the focus back from the button its person has gone on to.
+        const sel = document.activeElement === el ? window.getSelection() : null, at = sel?.isCollapsed && sel.focusNode === spoken ? sel.focusOffset : null
         spoken.data = s.put
         if (at !== null) sel?.collapse(spoken, Math.min(at, s.put.length)) // a caret among them stays where it was
       }
@@ -1005,8 +1008,9 @@ export function Composer({placeholder, onSend, disabled, waits, wordsOnly, unkep
     // The open bot's Voice chat language (its BCP-47 tag); none (Auto-detect) keeps the browser's.
     r.lang = lang || navigator.language
     r.onresult = (e) => {
+      if (sends.current !== begun) return // its message has gone, also when nothing had been heard till then
       const gone = [still?.words, now].some((s) => s?.placed && !el.contains(s.spoken))
-      // Stopped, and the words were sent or taken out since: what is still heard late does not come into the empty box.
+      // Stopped, and the words were taken out since: what is still heard late does not come into the empty box.
       if (recognizer.current !== r && (gone || (heard.some((w) => w.trim()) && !el.innerText.trim()))) return
       if (gone || hand.current !== hands) theirs()
       heard = Array.from(e.results, (x) => x[0]?.transcript ?? '')
@@ -1219,6 +1223,7 @@ export function Composer({placeholder, onSend, disabled, waits, wordsOnly, unkep
     if (!text && !pictures.length && !files.length) return
     if (pictures.length + files.length > MAX_ATTACHMENTS) return // the line already says why
     setQuiet(null)
+    sends.current++
     el.replaceChildren()
     setDraft(false)
     const sent = {pictures, files}
