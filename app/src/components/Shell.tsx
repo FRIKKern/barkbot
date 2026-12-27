@@ -323,7 +323,7 @@ export function Shell({scene: start, transcript, composer, onSendAbout, onAboutL
   const pickLook = (step: LookChange[]) => look.pick(active, {shape: openBot?.shape, colour: openBot?.colour}, step)
   // The open bot's own line only. One line per answer, so the editor's alert is not made anew on every render.
   const lookNote = lineFor(look.notes, active)
-  const lookLine = useMemo(() => lookNote ? {text: lookWords(lookNote), trying: lookNote.trying, again: () => look.again(lookNote.id)} : null, [lookNote])
+  const lookLine = useMemo(() => lookNote ? {id: lookNote.id, text: lookWords(lookNote), trying: lookNote.trying, again: () => look.again(lookNote.id)} : null, [lookNote])
   // Share: the open conversation as text, and as formatted text beside it, on the clipboard
   // (chat/share.ts; on a phone or tablet the system share sheet instead), and a short line under the button saying what happened, also read out by a screen reader. With no message yet nothing is copied.
   const [shareNote, setShareNote] = useState<{box: DOMRect; text: string} | null>(null)

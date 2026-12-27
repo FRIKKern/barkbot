@@ -266,9 +266,11 @@ test('with the in-order saves the page uses, the last look picked is the last on
 test('a kept Try again moves the focus to the pressed shape only while the button still has it', () => {
   const focused = [];
   const shape = { focus: () => focused.push('shape') };
-  const doc = (active) => ({ activeElement: { matches: (sel) => sel === '.avatar-failed .look-again' && active }, querySelector: (sel) => (sel === '.avatar-editor .shape-btn[aria-pressed=true]' ? shape : null) });
-  focusAfterSaved(doc(true));
-  focusAfterSaved(doc(false));
+  const doc = (active) => ({ activeElement: { dataset: { bot: ID }, matches: (sel) => sel === '.avatar-failed .look-again' && active }, querySelector: (sel) => (sel === '.avatar-editor .shape-btn[aria-pressed=true]' ? shape : null) });
+  focusAfterSaved(doc(true), 'another-bot');
+  focusAfterSaved(doc(false), ID);
+  assert.deepEqual(focused, [], 'another bot’s success and a button without focus leave focus alone');
+  focusAfterSaved(doc(true), ID);
   assert.deepEqual(focused, ['shape']);
 });
 
@@ -289,7 +291,7 @@ test('the page wires it: the old line is gone, the editor offers Try again, and 
   assert.match(home, /\?\? lineNote \?\? lookNote \?\? voiceNote \?\?/);
   assert.match(home, /const updateNote = .*lookAway \?\? newerNote\n/,"another bot's is said after all that is this bot's own");
   const views = readFileSync(new URL('../app/src/components/overlays/Views.tsx', import.meta.url), 'utf8');
-  assert.match(views, /className="chat-retry look-again" aria-disabled=\{note\.trying \|\| undefined\} onClick=\{note\.again\}/);
+  assert.match(views, /className="chat-retry look-again" data-bot=\{note\.id\} aria-disabled=\{note\.trying \|\| undefined\} onClick=\{note\.again\}/);
   const looks = readFileSync(new URL('../app/src/chat/looks.ts', import.meta.url), 'utf8');
   for (const word of ['NO_BOT', 'SHAPE_REFUSED', 'COLOUR_REFUSED', 'NOT_A_LOOK']) assert.match(looks, new RegExp(`throw new Error\\(${word}\\)`));
   assert.match(looks, /const NOT_KEPT = LOOK_NOT_KEPT/);
@@ -400,18 +402,19 @@ test('a save whose bot record was gone after the write is its own failure, said 
 });
 
 test('a kept Try again with no shape button (Generate or Upload open) focuses the open tab, else the editor, never the body', () => {
-  const run = (has) => {
+  const run = (has, saved = ID) => {
     const focused = [];
     focusAfterSaved({
-      activeElement: { matches: (sel) => sel === '.avatar-failed .look-again' },
+      activeElement: { dataset: { bot: ID }, matches: (sel) => sel === '.avatar-failed .look-again' },
       querySelector: (sel) => (has.includes(sel) ? { focus: () => focused.push(sel) } : null),
-    });
+    }, saved);
     return focused;
   };
   const [shape, tab, first] = FOCUS_AFTER_SAVED;
   assert.match(tab, /\[role=tab\]\[aria-selected=true\]/);
   assert.match(first, /:not\(\.look-again\)/);
   assert.deepEqual(run([shape, tab, first]), [shape]);
+  assert.deepEqual(run([tab, first], 'another-bot'), []);
   assert.deepEqual(run([tab, first]), [tab]);
   assert.deepEqual(run([first]), [first]);
   assert.deepEqual(run([]), [], 'nothing to focus: the focus is not thrown to the body');
@@ -425,11 +428,11 @@ test('Shell wiring, mimicked: a kept Try again moves the focus, and only the ope
   const saved = call[1].trim().split('\n').at(-1).trim().replace(/,$/, '');
   assert.equal(saved, '(id) => focusAfterSaved(document, id)', 'a kept Try again asks focusAfterSaved for the focus');
   assert.match(shell, /const lookNote = lineFor\(look\.notes, active\)/);
-  assert.match(shell, /const lookLine = useMemo\(\(\) => lookNote \? \{text: lookWords\(lookNote\), trying: lookNote\.trying, again: \(\) => look\.again\(lookNote\.id\)\}/);
+  assert.match(shell, /const lookLine = useMemo\(\(\) => lookNote \? \{id: lookNote\.id, text: lookWords\(lookNote\), trying: lookNote\.trying, again: \(\) => look\.again\(lookNote\.id\)\}/);
   assert.match(shell, /look=\{\{pick: pickLook, note: lookLine\}\}/);
   const focused = [];
   const doc = {
-    activeElement: { matches: (sel) => sel === '.avatar-failed .look-again' },
+    activeElement: { dataset: { bot: ID }, matches: (sel) => sel === '.avatar-failed .look-again' },
     querySelector: (sel) => (sel === FOCUS_AFTER_SAVED[0] ? { focus: () => focused.push('shape') } : null),
   };
   const onSaved = new Function('focusAfterSaved', 'document', `return ${saved}`)(focusAfterSaved, doc);
@@ -453,8 +456,14 @@ test('Shell wiring, mimicked: a kept Try again moves the focus, and only the ope
   await mine;
   assert.equal(lineFor(notes, ID)?.id, ID);
   assert.equal(lineFor(notes, OTHER)?.id, OTHER, 'one bot’s failure leaves the other bot’s line');
-  const again = saver.again(ID);
+  const late = saver.again(OTHER);
   calls[2].ok();
+  assert.equal(await late, true);
+  assert.equal(lineFor(notes, OTHER), null);
+  assert.equal(lineFor(notes, ID)?.id, ID);
+  assert.deepEqual(focused, [], 'the other save finished while this editor’s retry had focus');
+  const again = saver.again(ID);
+  calls[3].ok();
   await again;
   assert.equal(lineFor(notes, ID), null);
   assert.deepEqual(focused, ['shape'], 'the page’s saved callback moved the focus');

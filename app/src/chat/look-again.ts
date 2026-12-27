@@ -108,7 +108,7 @@ export const FOCUS_AFTER_SAVED = [
 export function focusAfterSaved(doc: Pick<Document, 'activeElement' | 'querySelector'>, id: string): void {
   const at = doc.activeElement as HTMLElement | null
   if (at?.matches('.chat-error .look-again') && at.dataset.bot === id) return toBox(doc.querySelector<HTMLElement>('.convo > .composer-wrap .prompt'))
-  if (!at?.matches('.avatar-failed .look-again')) return
+  if (!at?.matches('.avatar-failed .look-again') || at.dataset.bot !== id) return
   for (const sel of FOCUS_AFTER_SAVED) {
     const el = doc.querySelector<HTMLElement>(sel)
     if (el) return void el.focus()

@@ -57,7 +57,10 @@ export async function avatarSave({ check, precondition, ev, open, base, until, w
   check('a reload opens the editor on Blue', reloaded.open && reloaded.colour === 'Blue character color' && (await avatarFill()) === BLUE, reloaded);
   if (!stub) return void (await toggle());
 
-  const line = () => ev(() => { const p = document.querySelector('.avatar-editor .avatar-failed'); return p ? { text: p.firstChild?.textContent ?? '', again: !!p.querySelector('button.look-again'), busy: p.querySelector('button.look-again')?.getAttribute('aria-disabled') ?? null } : null; });
+  const line = () => ev(() => {
+    const p = document.querySelector('.avatar-editor .avatar-failed'), retry = p?.querySelector('button.look-again');
+    return p ? { text: p.firstChild?.textContent ?? '', again: !!retry, bot: retry?.dataset.bot ?? null, busy: retry?.getAttribute('aria-disabled') ?? null } : null;
+  });
   precondition('control: before a save fails the editor shows no failure line', (await line()) === null, await line());
   const failFrom = writes().length;
   stub.fail.set(`PATCH ${key}`, 500);
@@ -89,39 +92,49 @@ export async function avatarSave({ check, precondition, ev, open, base, until, w
   const where = () => ev((all, n) => {
     const tile = [...document.querySelectorAll(all)].find((x) => x.getAttribute('aria-label')?.split(', ')[0] === n);
     const p = tile?.querySelector('svg.face-looks path'), s = tile?.querySelector('span.face'), over = document.querySelector('.transcript .chat-error');
-    return { tile: p ? getComputedStyle(p).fill : s ? getComputedStyle(s).backgroundColor : null, over: over?.textContent.trim() ?? null, again: !!over?.querySelector('button.look-again') };
+    const retry = over?.querySelector('button.look-again');
+    return { tile: p ? getComputedStyle(p).fill : s ? getComputedStyle(s).backgroundColor : null, over: over?.textContent.trim() ?? null, again: !!retry,
+      bot: retry?.dataset.bot ?? null, page: document.querySelector('.convo > .composer-wrap .prompt')?.dataset.bot ?? null, editing: !!document.querySelector('.avatar-editor') };
   }, TILES, name);
   // Its own message box says whose page stands there: the header has the name at the press.
   const go = async (own) => {
     await ev((all, n, own) => [...document.querySelectorAll(all)].find((x) => (x.getAttribute('aria-label')?.split(', ')[0] === n) === own)?.click(), TILES, name, own);
-    await until(async () => { const at = await box(); return !!at && (at === id) === own; }, 8000, own ? `${name}'s page` : "another bot's page").catch(() => {});
+    await until(async () => { const at = await box(); return !!at && (at === id) === own; }, 8000, own ? `${name}'s page` : "another bot's page");
+    return box();
   };
-  const told = async () => { await until(async () => /saved/.test((await where()).over ?? ''), 5000, 'the line over the conversation').catch(() => {}); return where(); };
+  const told = async (page) => {
+    await until(async () => { const x = await where(); return x.page === page && !x.editing && x.bot === id && says(x); }, 5000, 'the retry over the expected conversation');
+    return where();
+  };
   const says = (x) => x.again && new RegExp(`^The look “Blue( \\w+)?” for ${name} may not have been saved; reload to see what was kept: `).test(x.over ?? '');
   try {
     stub.failHeld = { key, field: 'colour' };
     await toggle();
+    await until(async () => (await editor()).open, 5000, 'the editor to open for Blue');
     await ev(() => document.querySelector('[aria-label="Blue character color"]')?.click());
     await until(() => !!stub.failHeld.fail, 5000, 'the pick to be held').catch(() => {});
     await toggle();
+    await until(async () => !(await editor()).open, 5000, 'the editor to close before leaving');
     const left = { held: !!stub.failHeld.fail };
-    await go(false);
-    left.other = await box();
+    left.other = await go(false);
     left.before = await where(); // no answer yet: nothing is said, and the tile is Blue still
     stub.failHeld.fail?.(); stub.failHeld = null;
-    left.there = await told();
-    await go(true);
-    left.back = await told();
+    left.there = await told(left.other);
+    left.returned = await go(true);
+    left.back = await told(id);
     await toggle();
+    await until(async () => (await editor()).open && (await line())?.bot === id && !(await where()).again, 5000, 'the retry in the editor alone');
     left.open = { ...(await where()), line: await line() };
     await toggle();
-    left.shut = await told();
+    left.shut = await told(id);
     await ev(() => { const b = document.querySelector('.transcript .chat-error button.look-again'); b?.focus(); b?.click(); });
-    await until(async () => stub.prefs.get(key)?.colour === 'Blue' && !(await where()).again, 5000, 'the Try again save').catch(() => {});
+    await until(async () => stub.prefs.get(key)?.colour === 'Blue' && !(await where()).again && await ev(() => !!document.activeElement?.matches('.convo > .composer-wrap .prompt')), 5000, 'the Try again save and focus return').catch(() => {});
     left.after = { ...(await where()), fill: await avatarFill(), kept: stub.prefs.get(key)?.colour ?? null, box: await ev(() => !!document.activeElement?.matches('.convo > .composer-wrap .prompt')) };
     check(`a pick of Blue for ${name} that fails after another bot was opened is told there, naming ${name}, whose tile stays Blue; it stands over ${name}'s own conversation when that is opened again, and in the avatar editor alone while that is open; Try again saves Blue, the line goes and the focus is in the message box (control: before the answer nothing was said)`,
       left.held && !!left.other && left.other !== id && !/saved/.test(left.before.over ?? '') && left.before.tile === BLUE && says(left.there) && left.there.tile === BLUE && says(left.back) &&
-      /^“Blue/.test(left.open.line?.text ?? '') && left.open.line.again && !left.open.again && says(left.shut) && left.after.kept === 'Blue' && left.after.fill === BLUE && !/saved/.test(left.after.over ?? '') && left.after.box, left);
+      left.there.page === left.other && left.returned === id && left.back.page === id && left.open.page === id && left.open.editing && left.open.line?.bot === id &&
+      /^“Blue/.test(left.open.line?.text ?? '') && left.open.line.again && !left.open.again && !left.shut.editing && left.shut.page === id && says(left.shut) &&
+      left.after.page === id && left.after.kept === 'Blue' && left.after.fill === BLUE && !/saved/.test(left.after.over ?? '') && left.after.box, left);
   } finally {
     stub.failHeld?.fail?.(); stub.failHeld = null;
   }
