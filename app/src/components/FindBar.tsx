@@ -78,6 +78,33 @@ function findRanges(query: string): Range[] {
   return out
 }
 
+/** Room left beside a match brought into sight in a box of its own, in px. */
+const BESIDE = 24
+/** How far a box of its own goes to have `from`..`to` between its edges: not at all when it is there already. A match wider than the
+ *  box shows its beginning. */
+function stepTo(from: number, to: number, first: number, last: number) {
+  const room = Math.max(0, Math.min(BESIDE, (last - first - (to - from)) / 2))
+  if (from < first) return from - first - room
+  return to > last ? Math.min(to - last + room, from - first - room) : 0
+}
+// A match may stand in a box that scrolls by itself: off to the side in a wide table or code block, or further down in a plan that
+// waits for an answer. The conversation's own scroll cannot bring it out, so each such box round it is scrolled first, inmost first.
+// Only for a match just asked for: somebody who moves the box after that is left alone.
+function bringOutOfBoxes(transcript: HTMLElement, match: HTMLElement | Range, node: Node | null) {
+  for (let e = node?.parentElement; e && e !== transcript; e = e.parentElement) {
+    if (!(e.scrollWidth > e.clientWidth || e.scrollHeight > e.clientHeight)) continue
+    const {overflowX, overflowY} = getComputedStyle(e)
+    const scrolls = (overflow: string) => overflow === 'auto' || overflow === 'scroll'
+    if (!scrolls(overflowX) && !scrolls(overflowY)) continue
+    const r = match.getBoundingClientRect(), box = e.getBoundingClientRect()
+    const left = box.left + e.clientLeft, top = box.top + e.clientTop
+    const across = scrolls(overflowX) ? stepTo(r.left, r.right, left, left + e.clientWidth) : 0
+    const down = scrolls(overflowY) ? stepTo(r.top, r.bottom, top, top + e.clientHeight) : 0
+    if (across) e.scrollLeft += across
+    if (down) e.scrollTop += down
+  }
+}
+
 // Marks with the CSS Custom Highlight API: nothing is added to the page, so copied text and React's
 // own nodes stay as they are.
 type Registry = {set: (name: string, h: unknown) => void; delete: (name: string) => void}
@@ -263,6 +290,7 @@ export function FindBar() {
     const transcript = document.querySelector<HTMLElement>('.transcript')
     if (!cur || !transcript) return
     standOn(match.current)
+    bringOutOfBoxes(transcript, cur, match.current)
     const away = !inSight(transcript, cur)
     if (away) cancelJump.current = centerInTranscript(transcript, cur)
     const stopped = matchShown(away)
