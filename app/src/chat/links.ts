@@ -17,7 +17,7 @@ const LINK =
 
 // Code the bubble shows as code: a ``` or ~~~ fence up to its closing line (or the reply's end when it
 // has none), then a `code span` closed by a run of as many backticks, on one paragraph.
-const FENCE = /^[ \t]*(`{3,}|~{3,})[^\n]*[\s\S]*?(?:^[ \t]*\1[`~]*[ \t]*$|(?![\s\S]))/gm
+const FENCE = /^([ \t]*)(`{3,}|~{3,})/
 const SPAN = /(?<!`)(`+)(?!`)(?:[^\n]|\n(?![ \t]*\n))*?(?<!`)\1(?!`)/g
 
 // A quote (a run of > lines) is read as the transcript reads it (components/blocks.ts QUOTE): its
@@ -28,7 +28,19 @@ const SPAN = /(?<!`)(`+)(?!`)(?:[^\n]|\n(?![ \t]*\n))*?(?<!`)\1(?!`)/g
 const QUOTED = /^[ \t]*>[^\n]*(?:\n[ \t]*>[^\n]*)*/gm
 const DEEPEST = 32
 function unfenced(text: string, depth = 0): string {
-  const out = text.replace(FENCE, '\n')
+  // After each quote prefix comes off, apply the same boundary as blocks.ts closes.
+  // Walk lines once, keeping even a bare indented mark inside a flush-left example.
+  let open: RegExpExecArray | null = null
+  const out = text.split('\n').map((line) => {
+    const mark = FENCE.exec(line)
+    if (!open) {
+      if (!mark) return line
+      open = mark
+    } else if (mark && (open[1] || /^ {0,3}$/.test(mark[1])) && mark[2].startsWith(open[2]) && !line.slice(mark[0].length).trim()) {
+      open = null
+    }
+    return ''
+  }).join('\n')
   return depth < DEEPEST ? out.replace(QUOTED, (run) => unfenced(run.replace(/^[ \t]*> ?/gm, ''), depth + 1)) : out
 }
 
