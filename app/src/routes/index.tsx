@@ -63,7 +63,18 @@ export const Route = createFileRoute('/')({
     return <ChatLoadFailure failure="unavailable" onRetry={() => router.invalidate({sync: true})} />
   },
   component: function Page() {
-    const data = Route.useLoaderData()
+    const loaded = Route.useLoaderData()
+    // A cached page can already be accepting words when the refresh answers. Do not let
+    // a failed read choose another recipient or run LoadedPage's URL repair for that bot.
+    const committed = useRef<PageData | null>(null)
+    const prior = committed.current
+    const data = !('loadFailure' in loaded) && loaded.requestedUnread && loaded.asked && loaded.botId !== loaded.asked &&
+      prior?.asked === loaded.asked && prior.botId === loaded.asked
+      ? {...prior, notice: loaded.notice}
+      : loaded
+    useLayoutEffect(() => {
+      committed.current = !('loadFailure' in data) && data.asked === data.botId ? data : null
+    }, [data])
     const router = useRouter()
     // Capture focus just before the panel leaves, including any move during the request.
     const focusRemoved = useRef(false)

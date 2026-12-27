@@ -677,6 +677,12 @@ await new Promise((ok) => httpServer((req, res) => {
       if (readAs === 'empty') return json(200, {});
       if (req.method === 'GET') {
         stub.reads++; stub.readKeys.push(key); const answer = () => (failing ? json(failing, { error: { code: 'internal', message: 'the stand-in fails this read' } }) : got());
+        // Fail just the held preference read, after the rule has typed into the mounted page.
+        const paused = stub.pauseRead;
+        if (paused?.key === key && !paused.release) {
+          paused.release = () => json(500, { error: { code: 'internal', message: 'the stand-in fails this refresh' } });
+          return;
+        }
         // `readBarrier` {key, n, ms}: the first n reads of `key` wait for each other, then all answer
         // at once, so n loads each read it before any of them writes it. After `ms` with fewer than
         // n, the waiting ones answer (`timedOut`). Later reads of it answer as usual.
@@ -2235,7 +2241,7 @@ else {
   // At 1040x420 the Voice dialog ends inside the window and its grid scrolls to Zenith; at 1040x760 the grid is 322 and the foot 4 above its row (voice-short.mjs).
   if (want('voice-short')) await retry(() => voiceShort({ check, precondition, ev, open, base, wait, until, page, click }));
   // A ?bot= naming no listed bot opens Ada, the rail's first, and the address becomes Ada's ?bot=, in place (bot-address.mjs).
-  if (want('bot-address')) await retry(() => botAddress({ check, precondition, ev, open, base, until, wait, live, first: { name: 'Ada', id: ADA }, other: { name: 'Bea', id: BEA } }));
+  if (want('bot-address')) await retry(() => botAddress({ check, precondition, ev, open, base, until, wait, live, stub, page, key, first: { name: 'Ada', id: ADA, session: SA }, other: { name: 'Bea', id: BEA, session: SB } }));
   wanted = pickSection;
   // The fleet stream refused on its first connect (404): EventSource gives up for good on a non-200,
   // so the page opens it again after a delay, and a later flip still marks the tile, with no reload.

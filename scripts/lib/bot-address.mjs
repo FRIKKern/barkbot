@@ -5,7 +5,7 @@
 // starts on `other`, so going back after the fix lands on `other`, never on the unknown id.
 // Control: `other`'s own ?bot= stays as it is.
 // Last, Back while a picked bot is loading. Before, `other`'s page stayed empty and its box shut, with the picked bot in the rail.
-export async function botAddress({ check, precondition, ev, open, base, until, wait, live, first, other }) {
+export async function botAddress({ check, precondition, ev, open, base, until, wait, live, stub, page, key, first, other }) {
   const UNKNOWN = 'c3d4e5f6-a7b8-4c9d-8e0f-0a0b0c0d0e99';
   const at = () => ev(() => new URLSearchParams(location.search).get('bot'));
   await open(`${base}/?bot=${other.id}`);
@@ -87,4 +87,91 @@ export async function botAddress({ check, precondition, ev, open, base, until, w
     nowhere.path === '/no-such-page' && !nowhere.app && nowhere.says === 'There is no page here' &&
     nowhere.link === '/' && nowhere.label === 'Open BarkBot' && nowhere.tall >= 44 &&
     home.path === '/' && home.app && home.header === first.name, { nowhere, home });
+
+  // A pick can show its cached conversation while loadChat refreshes it. The heading
+  // alone also changes on a cold pick, before the new editor can take a single word.
+  const editor = () => ev(() => {
+    const p = document.querySelector('.convo > .composer-wrap .prompt');
+    return {
+      bot: p?.dataset.bot, text: p?.innerText, same: !!p && p === window.__typing,
+      log: !!document.querySelector('main.convo [role=log]'), address: new URLSearchParams(location.search).get('bot'),
+      notice: document.querySelector('.chat-error')?.innerText ?? '',
+    };
+  });
+  const mounted = (s, b) => s.log && s.bot === b.id && s.address === b.id;
+  const pick = (b) => ev((name) => [...document.querySelectorAll('.rail-tile')].find((t) => t.getAttribute('aria-label').split(', ')[0] === name).click(), b.name);
+  const warm = async () => {
+    await open(`${base}/?bot=${other.id}`);
+    await until(async () => mounted(await editor(), other), 10000, 'the first Bea visit');
+    const n = stub.opened.length;
+    await pick(first);
+    await until(async () => stub.opened.slice(n).includes(first.session) && mounted(await editor(), first), 10000, 'Ada between visits');
+  };
+  const record = `barkbot.bot.${other.id}`;
+  for (const read of [record, 'barkbot.bots']) {
+    await warm();
+    const n = stub.readKeys.length, s = stub.sent.length, to = stub.to.length, requests = stub.keyed.length;
+    const held = stub.pauseRead = { key: read };
+    const reads = () => stub.readKeys.slice(n).filter((k) => /^barkbot\.bot[s.]/.test(k));
+    const prefix = 'Only Bea', suffix = ' should see this';
+    let typed;
+    try {
+      await pick(other);
+      await until(async () => !!held.release && mounted(await editor(), other), 4500, 'Bea mounted during the held read').catch(() => {});
+      const during = await editor();
+      precondition('a refresh overlaps the mounted Bea editor and log', !!held.release && mounted(during, other), { during, read, reads: reads() });
+      await ev(() => { window.__typing = document.querySelector('.convo > .composer-wrap .prompt'); window.__typing.focus(); });
+      await page.send('Input.insertText', { text: prefix });
+      typed = await editor();
+      precondition('the prefix landed before release', typed.same && typed.text === prefix && mounted(typed, other), { typed, read, reads: reads() });
+    } finally {
+      stub.pauseRead = null;
+      held.release?.();
+    }
+    const unread = (x) => /bots could not be read/.test(x.notice);
+    await until(async () => { const x = await editor(); return unread(x) || !x.same; }, 8000, 'the failed refresh to answer').catch(() => {});
+    await ev(() => document.querySelector('.convo > .composer-wrap .prompt')?.focus());
+    await page.send('Input.insertText', { text: suffix });
+    const after = await editor();
+    const kept = mounted(after, other) && after.same && after.text === prefix + suffix && unread(after) && stub.keyed.length === requests;
+    check(`failed ${read} keeps Bea's editor, notice, address and every word without sending`, kept, { typed, after, reads: reads(), to: stub.to.slice(to) });
+    if (!kept) continue; // never press Enter in the wrong box
+
+    // The router hears replaceState on the current entry and runs its loader again.
+    const next = stub.readKeys.length;
+    await ev(() => history.replaceState(history.state, '', location.href));
+    await until(async () => stub.readKeys.slice(next).includes(record) && !unread(await editor()), 10000, 'the successful refresh');
+    const recovered = await editor();
+    precondition('the recovered draft is still addressed to Bea', mounted(recovered, other) && recovered.same && recovered.text === prefix + suffix, { recovered });
+    await ev(() => window.__typing.focus());
+    await key('Enter');
+    await until(() => stub.sent.length > s, 8000, 'the explicit send').catch(() => {});
+    const sent = stub.sent.slice(s).map((m) => m.content), destinations = stub.to.slice(to);
+    console.log('  Held refresh and recovered destination', { read, reads: reads(), sent, destinations });
+    check('after recovery one complete message reaches Bea alone', stub.keyed.length === requests + 1 && sent.length === 1 && sent[0] === prefix + suffix && destinations.length === 1 && destinations[0] === other.session, { sent, destinations, reads: reads() });
+    await until(() => ev(() => window.dispatchEvent(new Event('beforeunload', { cancelable: true }))), 5000, 'the send answered');
+  }
+
+  // An unrelated failed read must not turn a genuinely missing or foreign bot into a match.
+  const original = stub.prefs.get(record), list = stub.prefs.get('barkbot.bots'), sessions = stub.sessions;
+  const missing = `barkbot.bot.${UNKNOWN}`;
+  for (const why of ['removed', 'foreign']) {
+    await warm();
+    try {
+      stub.prefs.set('barkbot.bots', { ids: [...list.ids, UNKNOWN] });
+      stub.fail.set(`GET ${missing}`, 500);
+      if (why === 'removed') stub.prefs.delete(record);
+      else stub.sessions = sessions.map((s) => s.id === other.session ? { ...s, execution_host_id: UNKNOWN } : s);
+      const n = stub.readKeys.length;
+      await pick(other);
+      await until(async () => stub.readKeys.slice(n).includes(missing) && mounted(await editor(), first) && /bots could not be read/.test((await editor()).notice), 10000, 'Ada as the real fallback').catch(() => {});
+      const fallback = await editor();
+      check(`another unread record cannot keep a ${why} Bea`, stub.readKeys.slice(n).includes(missing) && mounted(fallback, first) && /bots could not be read/.test(fallback.notice), { fallback, reads: stub.readKeys.slice(n) });
+    } finally {
+      stub.fail.delete(`GET ${missing}`);
+      stub.sessions = sessions;
+      stub.prefs.set('barkbot.bots', list);
+      stub.prefs.set(record, original);
+    }
+  }
 }
