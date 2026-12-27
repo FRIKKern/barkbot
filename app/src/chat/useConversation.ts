@@ -53,12 +53,13 @@ export type Bubble = {
   /** The page's own pictures, in the order of `images`: the box's own copies, drawn for as long as this page is open. */
   srcs?: (string | undefined)[]
 }
-type FailedRun = {line: string; key: string | undefined}
+type FailedRun = {line: string; key: string | undefined; turn: number | undefined}
 const userMessage = (b: Bubble) => b.role === 'user' && !b.answered
 const lastUser = (all: Bubble[]) => [...all].reverse().find(userMessage)
 // A row can give a local bubble a sequence number without changing its key (stored-row.ts).
 // Never fall back to a different bubble, even one with the very same words.
 function retryTarget(all: Bubble[], run: FailedRun) {
+  if (!run.key) return
   const last = lastUser(all)
   if (!last || last.key !== run.key || all.filter((b) => b.key === run.key).length !== 1) return
   return last
@@ -454,8 +455,15 @@ export function useConversation(sessionId: string | null, transport: Transport =
     setFailed(null)
   }, [])
   useEffect(() => {
-    if (!failed?.key) return
-    const at = bubbles.findIndex((b) => userMessage(b) && b.key === failed.key)
+    if (!failed) return
+    // A late question may stand above even the previous turn's words. Only
+    // a question below this turn's last words (or its known question if it
+    // said nothing) supersedes the failure. Cards belong to neither side.
+    let at = -1
+    bubbles.forEach((b, i) => {
+      if (b.answered) return
+      if (b.role === 'user' ? b.key === failed.key : failed.turn && b.turn === failed.turn) at = i
+    })
     if (at >= 0 && bubbles.some((b, i) => i > at && userMessage(b) && !b.sending && b.key !== failed.key)) retire(failed)
   }, [bubbles, failed, retire])
   const [advisory, setAdvisory] = useState<MinMacsAdvisory | null>(null)
@@ -589,8 +597,8 @@ export function useConversation(sessionId: string | null, transport: Transport =
     setWorking(null)
     setMid(null)
     setAwaited(false)
-    failure.current = covered.current = null
-    setFailed(null)
+    retire(failure.current)
+    covered.current = null
     setWaiting(() => NO_ASKS)
     answered.current = null // another conversation: an answer given in the last one stays there
     heard.current = nothingHeard(heard.current.going)
@@ -884,12 +892,6 @@ export function useConversation(sessionId: string | null, transport: Transport =
     const unmet = () => setMid((m) => (m?.silent ? null : m)) // the turn nothing was heard of is over
     let tail = false
     let spoke = false // the turn has sent text: a summary label that comes after it is too late
-    const told = (why: string) => {
-      const run = {line: why, key: lastUser(includingRows())?.key}
-      failure.current = run
-      setError(why)
-      setFailed(run)
-    }
     let silent: ReturnType<typeof setTimeout> | undefined
     let cutting = false
     let cutAt = 0 // the newest row as that was found
@@ -924,6 +926,7 @@ export function useConversation(sessionId: string | null, transport: Transport =
     let from = 0 // the newest row there was as a turn was last heard to begin
     let several = false // more than one ask has waited since none did
     let lapsed = false // the stream has been away since none did
+    let numbered: number | undefined // the turn we joined, even across a drop, until it ends or another takes its place
     let running: number | undefined // the turn being heard, with no drop since it began
     let before: string | null = null // the message the turn before answered
     let asks = false // the message this turn answers is on the page (another tab's is said to no stream)
@@ -977,7 +980,7 @@ export function useConversation(sessionId: string | null, transport: Transport =
       clearTimeout(late), (late = undefined)
       started = tail = spoke = ran = lost = done = answer = lives = false
       text.current = null
-      running = undefined
+      running = numbered = undefined
     }
     // What is over takes its card with it, unless the bot may still wait on it: then the card's own row says (canceled), which
     // comes when the rows are asked for from the first (rows). One card too many is better than one lost.
@@ -1057,6 +1060,7 @@ export function useConversation(sessionId: string | null, transport: Transport =
     // Another turn, begun while the stream is down: its start is not heard, so its line is put up here.
     const another = () => {
       if (!done || up || (bot.current !== 'working' && bot.current !== 'blocked')) return
+      numbered = undefined // the fleet alone heard this one, so it has no number of its own
       done = first = false
       started = ran = true
       setMid(null)
@@ -1123,7 +1127,7 @@ export function useConversation(sessionId: string | null, transport: Transport =
       setMid((m) => (inside || (half && m?.silent) ? {heard, ...m, silent: false} : null))
       first = false
       started = true
-      const of = (running = ++turn.current)
+      const of = (numbered = running = ++turn.current)
       setNow((all) => begun(all, of))
       tail = half
       ran = real || busy(bot.current)
@@ -1151,6 +1155,19 @@ export function useConversation(sessionId: string | null, transport: Transport =
     const whole = () => {
       const t = (text.current ?? '').trim()
       if (t && !tail) land({role: 'assistant', text: t})
+    }
+    const told = (why: string) => {
+      // Before whole draws the waiting rows and ends changes `before`. A local
+      // message gets its turn in begun. Otherwise trust only the question
+      // already there when this turn began, never an earlier turn's message.
+      const q = lastUser(includingRows())
+      const key = q && numbered && (q.turn === numbered || (q.turn === undefined && asks && q.key === before)) ? q.key : undefined
+      const run = {line: why, key, turn: numbered}
+      whole()
+      ends(false)
+      failure.current = run
+      setError(why)
+      setFailed(run)
     }
     const message = () => {
       whole()
@@ -1263,9 +1280,8 @@ export function useConversation(sessionId: string | null, transport: Transport =
         case 'process_failed':
         case 'protocol_error':
         case 'turn_failed':
-          // Text the bot wrote before the failure lands, as it does before an ask; then the line.
-          whole()
           if (gotNoTurn(ev)) {
+            whole()
             // The turn that runs goes on. Barkpark stores its answer so far as a message, and the rest as another.
             if (text.current !== null) text.current = ''
             const over = cutting || (done && short) // called unknown first, and taken for a turn that stopped
@@ -1282,7 +1298,6 @@ export function useConversation(sessionId: string | null, transport: Transport =
             turned()
             return setNotGot(true)
           }
-          ends(false)
           return told(runFailure(ev))
       }
     })

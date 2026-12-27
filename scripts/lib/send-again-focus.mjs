@@ -15,8 +15,14 @@ export async function sendAgainFocus({ check, precondition, ev, say, until, wait
   await idle();
   const sent0 = stub.sent.length;
   await ev(() => document.querySelector('.convo > .composer-wrap .prompt').focus());
-  await page.send('Input.insertText', { text: words }); await key('Enter');
-  await until(() => stub.sent.length > sent0, 15000, 'the message to reach the stand-in').catch(() => {});
+  await page.send('Input.insertText', { text: words });
+  // Accept the send without the stand-in's automatic successful turn. Its turn fails below.
+  const previous = stub.afterTake;
+  try {
+    stub.afterTake = { status: 202, body: { accepted: true } };
+    await key('Enter');
+    await until(() => stub.sent.length > sent0, 15000, 'the message to reach the stand-in').catch(() => {});
+  } finally { stub.afterTake = previous; }
   precondition(`the message ${words} reaches the stand-in`, stub.sent.length > sent0, { sent: stub.sent.length - sent0 });
 
   say('turn_started'); say('turn_failed', { error: 'The model gave up on purpose' });
