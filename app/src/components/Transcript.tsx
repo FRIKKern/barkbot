@@ -6,6 +6,8 @@ import {picksKey} from '../chat/askPicks'
 import type {Answers, Ask, Bubble, Working} from '../chat/useConversation'
 import {filler} from '../chat/turn'
 import {dayWord} from '../chat/when'
+import {codeText, inlineSpans} from '../chat/inline-spans'
+import {markdownHref} from '../chat/link-address'
 import {AnsweredCard, AskDiff, FileCard, PictureTiles, QuestionCard, scenePictureName} from './Cards'
 import {numberSame} from './fileNumbers'
 import {blocks, type List} from './blocks'
@@ -106,9 +108,15 @@ const heightStyle = (h?: number) => (h ? {height: h, overflow: 'hidden' as const
 // An italic or struck mark needs a word edge outside it and no space just inside, so snake_case_name,
 // a_b_c and the lone * in "2 * 3" stay text.
 // A [words](url "title") link may carry a quoted title after its address, shown as the link's tooltip.
+// Strong skips a closed chip, an escape or a whole *em* before looking for its end.
+// A tick with no later tick is literal. Try a complete triple first, but a
+// spare star outside either end of **bold** need not cost it the bold.
+// Keep only the outer capture in MARK: odd split entries are the matched marks.
 // A [words](url) or ![alt](url) part: its words, its address, then its title if any.
-export const MD_LINK = /^!?\[([^\]]*)\]\(((?:[^()\s]|\([^()\s]*\))+)(?: +"([^"\n]*)")?\)$/
-export const MARK = /(\\[!-\/:-@\[-`{-~]|\*\*[^*]+\*\*|(?<![\w*])\*[^*\s](?:[^*\n]*[^*\s])?\*(?![\w*])|(?<!\w)_[^_\s](?:[^_\n]*[^_\s])?_(?!\w)|(?<![\w~])~~[^~\s](?:[^~\n]*[^~\s])?~~(?![\w~])|`[^`]+`|!\[[^\]\n]*\]\((?:[^()\s]|\([^()\s]*\))+(?: +"[^"\n]*")?\)|\[[^\]\n]+\]\((?:[^()\s]|\([^()\s]*\))+(?: +"[^"\n]*")?\)|<https?:\/\/[^\s<>]+>|https?:\/\/(?:[^\s<>()[\]\u2014\u2026\u201c-\u201e\u00ab\u00bb\u060c\u061b\u061f\u06d4\u3001\u3002\u3008-\u3011\uff01\uff08\uff09\uff0c\uff1a\uff1b\uff1f]|\([^\s<>()]*\)|\[(?:[^\s<>[\]]|\[[^\s<>[\]]*\])*\])*(?:[^\s<>()[\].,;:!?'"\u2018\u2019\u2014\u2026\u201c-\u201e\u00ab\u00bb\u060c\u061b\u061f\u06d4\u3001\u3002\u3008-\u3011\uff01\uff08\uff09\uff0c\uff1a\uff1b\uff1f]|\([^\s<>()]*\)|\[(?:[^\s<>[\]]|\[[^\s<>[\]]*\])*\]))/
+// Labels have one bracket level. A ]( there belongs to an inner link, so the outer
+// attempt must fail. Ordinary characters, escapes and brackets have distinct starts.
+export const MD_LINK = /^(?:!\[|\[(?![ \t]*\]))((?:[^\[\]\\\r\n]|\\[^\r\n]|\[(?:[^\[\]\\\r\n]|\\[^\r\n])*\](?!\())*)\]\(((?:[^()\s]|\([^()\s]*\))+)(?: +"([^"\n]*)")?\)$/
+export const MARK = /(\\[!-\/:-@\[-`{-~]|\*\*(?=\S)(?:[^*\\`]|\\(?:[\\*`]|(?![\\*`]))|`[^`]+`|`(?![^`]*`)|(?<!\w)\*(?=[^*\s])[^*\n]+(?<!\s)\*(?:(?![\w*])|(?=\*\*(?!\*))))+(?<!\s)\*\*|(?<![\w*])\*[^*\s](?:[^*\n]*[^*\s])?\*(?![\w*])|(?<!\w)_[^_\s](?:[^_\n]*[^_\s])?_(?!\w)|(?<![\w~])~~[^~\s](?:[^~\n]*[^~\s])?~~(?![\w~])|`[^`]+`|(?:!\[|\[(?![ \t]*\]))(?:[^\[\]\\\r\n]|\\[^\r\n]|\[(?:[^\[\]\\\r\n]|\\[^\r\n])*\](?!\())*\]\((?:[^()\s]|\([^()\s]*\))+(?: +"[^"\n]*")?\)|<https?:\/\/[^\s<>]+>|https?:\/\/(?:[^\s<>()[\]\u2014\u2026\u201c-\u201e\u00ab\u00bb\u060c\u061b\u061f\u06d4\u3001\u3002\u3008-\u3011\uff01\uff08\uff09\uff0c\uff1a\uff1b\uff1f]|\([^\s<>()]*\)|\[(?:[^\s<>[\]]|\[[^\s<>[\]]*\])*\])*(?:[^\s<>()[\].,;:!?'"\u2018\u2019\u2014\u2026\u201c-\u201e\u00ab\u00bb\u060c\u061b\u061f\u06d4\u3001\u3002\u3008-\u3011\uff01\uff08\uff09\uff0c\uff1a\uff1b\uff1f]|\([^\s<>()]*\)|\[(?:[^\s<>[\]]|\[[^\s<>[\]]*\])*\]))/
 // Code and an address shown as itself are read from the left also in an Arabic line, or "./run.sh" would read "run.sh/." there; and with
 // a dir of their own they do not count for the line's dir=auto: "`npm i`" before Arabic words is an Arabic line.
 const link = (href: string, words: ReactNode, key: number, title?: string) => (
@@ -125,19 +133,21 @@ const plain = (part: string, br: boolean, key: number) => (
   <Fragment key={key}>{br ? part.split(BR).flatMap((s, k) => (k ? [<br key={k} />, s] : [s])) : part}</Fragment>
 )
 export function Inline({text, inLink = false, br = false}: {text: string; inLink?: boolean; br?: boolean}) {
+  // Ordinary single-tick commands need neither a run index nor space folding.
+  const parts = text.includes('``') ? inlineSpans(text, MARK) : text.split(MARK)
   return (
     <>
-      {text.split(MARK).map((part, j): ReactNode => {
+      {parts.map((part, j): ReactNode => {
         if (/^\\[!-\/:-@\[-`{-~]$/.test(part)) return <Fragment key={j}>{part.slice(1)}</Fragment>
         const auto = /^<(https?:\/\/[^\s<>]+)>$/i.exec(part)
         if (auto && !inLink) return link(auto[1], auto[1], j)
-        if (part.startsWith('**') && part.endsWith('**') && part.length > 4) return <strong key={j}><Inline text={part.slice(2, -2)} inLink={inLink} br={br} /></strong>
-        if (part.startsWith('`') && part.endsWith('`') && part.length > 2) return <code key={j} dir="ltr">{part.slice(1, -1)}</code>
+        if (j % 2 && part.startsWith('**')) return <strong key={j}><Inline text={part.slice(2, -2)} inLink={inLink} br={br} /></strong>
+        if (j % 2 && part.startsWith('`')) return <code key={j} dir="ltr">{/``|[ \r\n]/.test(part) ? codeText(part) : part.slice(1, -1)}</code>
         if (j % 2 && /^~~.+~~$/.test(part)) return <del key={j}><Inline text={part.slice(2, -2)} inLink={inLink} br={br} /></del>
         if (j % 2 && /^([*_]).+\1$/.test(part)) return <em key={j}><Inline text={part.slice(1, -1)} inLink={inLink} br={br} /></em>
         if (inLink) return plain(part, br, j)
-        const md = MD_LINK.exec(part)
-        if (md && web(md[2])) return link(md[2], md[1] ? <Inline text={md[1]} inLink br={br} /> : 'image', j, md[3])
+        const md = j % 2 ? MD_LINK.exec(part) : null
+        if (md && web(md[2])) return link(markdownHref(md[2]), md[1] ? <Inline text={md[1]} inLink br={br} /> : 'image', j, md[3])
         if (j % 2 && !md && web(part)) return link(part, part, j)
         return plain(part, br, j)
       })}

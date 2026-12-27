@@ -61,5 +61,128 @@ export async function copyCode({ check, precondition, ev, open, base, until, stu
   check("a 300-character code line: its pre takes the focus (tabindex 0, labelled 'Code') and ArrowRight scrolls it sideways",
     wide[0].tab === '0' && wide[0].label === 'Code' && moved.focused && moved.left > 0, { wide, moved });
   check('control: a code block that fits has no tabindex and no label', wide[1].tab === null && wide[1].label === null, { wide });
+  const script = ['P = """', '    ```json', '    {}', '    ```', 'https://example.com/inside', '"""'].join('\n');
+  const reply = ['```py', script, '```', 'Done. https://example.com/out'].join('\n');
+  const html = await landedReplies({ check, precondition, ev, open, base, until, stub }, reply, '```py\nx\n    ```\n<b>&');
+  const template = await ev(async () => {
+    const box = document.querySelector('.bubble[data-role="assistant"] .bubble-text');
+    let copied = null;
+    Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText: async (t) => { copied = t; } } });
+    box.querySelector('.code-copy')?.click();
+    await Promise.resolve();
+    return { copied, blocks: box.querySelectorAll('pre').length, code: box.querySelector('pre')?.textContent,
+      lang: box.querySelector('.code-lang')?.textContent, links: [...box.querySelectorAll('a')].map((a) => a.href),
+      paragraphs: [...box.querySelectorAll('p')].map((p) => p.textContent) };
+  });
+  check('Copy code keeps the entire Python template and only the following paragraph links',
+    template.blocks === 1 && template.lang === 'py' && template.copied === script && template.code === script
+      && template.links.join() === 'https://example.com/out' && template.paragraphs.join() === 'Done. https://example.com/out'
+      && html === '<pre><code>' + script.replaceAll('"', '&quot;') + '</code></pre><p>Done. <a href="https://example.com/out">https://example.com/out</a></p>', { template, html });
+}
+
+// The two live protocols in useConversation.ts. Give each punctuation mark its own delta,
+// stop before a closer in the next message and follow it with an independent reply.
+// Compare the very first DOM of each bubble with the stored replay, including its children.
+export async function landedReplies(ctx, reply, cut, card) {
+  // The stored-rows section announces idle, which holds the working line even
+  // during deltas. Let the live events speak for themselves on each fresh page.
+  const fleet = ctx.stub.fleet;
+  try {
+    ctx.stub.fleet = null;
+    return await compareReplies(ctx, reply, cut, card);
+  } finally {
+    ctx.stub.fleet = fleet;
+  }
+}
+
+async function compareReplies({ check, precondition, ev, open, base, until, stub }, reply, cut, card = ['**Run**', 'strong', 'Run']) {
+  const messages = [reply, cut, 'Next **step**.'];
+  const user = { seq: 1, role: 'user', source_markdown: 'show the example' };
+  const read = () => ev(() => [...document.querySelectorAll('.bubble[data-role="assistant"] .bubble-text')].map((e) => e.innerHTML));
+  const live = [];
+  for (const protocol of ['chat', 'runtime']) {
+    stub.rows = [user];
+    const old = new Set(stub.streams);
+    await open(`${base}/`);
+    const fresh = () => stub.streams.findLast((s) => !old.has(s));
+    await until(async () => fresh() && await ev(() => !!document.querySelector('.bubble[data-role="user"]')), 30000, 'open conversation');
+    const stream = fresh();
+    const send = (data) => stream.write(`event: ${protocol}\ndata: ${JSON.stringify(data)}\n\n`);
+    const chat = (type, more) => send({ type: 'stream_event', event: { type, ...more } });
+    const item = { params: { item: { type: 'text' } } };
+    await ev(() => {
+      const first = [];
+      let changed = false;
+      const track = () => {
+        const nodes = document.querySelectorAll('.bubble[data-role="assistant"] .bubble-text');
+        if (nodes.length < first.length) changed = true;
+        nodes.forEach((node, i) => {
+          if (!first[i]) first.push({ node, html: node.innerHTML });
+          else if (first[i].node !== node || first[i].html !== node.innerHTML) changed = true;
+        });
+      };
+      const observer = new MutationObserver(track);
+      observer.observe(document.querySelector('.transcript'), { subtree: true, childList: true, characterData: true, attributes: true });
+      window.__landed = () => ({ count: first.length, changed });
+    });
+    for (const [i, text] of messages.entries()) {
+      const runtime = protocol === 'runtime';
+      if (runtime) {
+        send({ kind: 'turn_started' });
+        send({ kind: 'item_started', native: item });
+      } else {
+        send({ type: 'system', subtype: 'init' });
+        chat('content_block_start', { content_block: { type: 'text' } });
+      }
+      for (const delta of text.match(/\w+|[^\w]/g)) {
+        if (runtime) send({ kind: 'text_delta', native: { delta } });
+        else chat('content_block_delta', { delta: { type: 'text_delta', text: delta } });
+      }
+      await until(() => ev(() => !!document.querySelector('.working')), 5000, 'live turn');
+      const before = await ev(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve(window.__landed())))));
+      check(`${protocol} shows no bubble between deltas of message ${i + 1}`, before.count === i && !before.changed, before);
+      if (runtime && i === 1) send({ kind: 'turn_interrupted' });
+      else if (runtime) {
+        send({ kind: 'item_completed', native: item });
+        send({ kind: 'turn_completed' });
+      } else {
+        chat('content_block_stop');
+        send({ type: 'result', is_error: false });
+      }
+      await until(async () => (await read()).length >= i + 1 && await ev(() => !document.querySelector('.working')), 5000, 'message landed');
+    }
+    if (protocol === 'runtime') {
+      const [question, selector, words, choice = question] = card;
+      const input = { questions: [{ question, multiSelect: false, options: [{ label: choice }, { label: 'Other' }] }] };
+      send({ kind: 'turn_started' });
+      send({ kind: 'approval_requested', approval_id: 'marks', native: { kind: 'approval_requested', approval_id: 'marks', tool_name: 'AskUserQuestion', input } });
+      await until(() => ev(() => !!document.querySelector('.ask .ask-label')), 5000, 'question with choices');
+      const drawn = await ev((sel) => ['.qcard-q', '.ask-label'].map((s) => {
+        const el = document.querySelector('.ask ' + s);
+        return { text: el?.querySelector(sel)?.textContent, links: el?.querySelectorAll('a').length };
+      }), selector);
+      check('the question and first choice keep their marks and the choice has no link',
+        drawn.every((d) => d.text === words) && drawn[1].links === 0, drawn);
+    }
+    const state = await ev(() => window.__landed());
+    check(`${protocol} draws each landed message once and leaves it alone`, state.count === 3 && !state.changed, state);
+    live.push(await read());
+  }
+  stub.rows = [user, ...messages.map((source_markdown, i) => ({ seq: i + 2, role: 'assistant', source_markdown }))];
+  await open(`${base}/`);
+  await until(async () => (await read()).length >= 3, 30000, 'the same stored replies');
+  const stored = await read();
   stub.rows = [];
+  precondition('three stored replies', stored.length === 3, stored);
+  const stopped = await ev(() => {
+    const [, a, b] = document.querySelectorAll('.bubble[data-role="assistant"] .bubble-text');
+    return { code: a.querySelector('pre')?.textContent, text: a.textContent, styled: !!a.querySelector('strong,em,p code,a,b'), next: b.querySelector('strong')?.textContent };
+  });
+  check('both streams and the reload agree, an unfinished mark stays in its own message',
+    live.every((a) => JSON.stringify(a) === JSON.stringify(stored)) && !stopped.styled && stopped.next === 'step'
+      && (cut.startsWith('```') ? stopped.code === cut.slice(6) : stopped.text === cut), { live, stored, stopped });
+  return ev(async (text) => {
+    const { shareHtml } = await import('/src/chat/share.ts');
+    return shareHtml([{ key: 'a', role: 'assistant', text }], 'Rex').replace('<p><strong>Rex:</strong></p>', '');
+  }, reply);
 }

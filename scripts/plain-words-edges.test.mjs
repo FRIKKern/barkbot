@@ -30,6 +30,26 @@ registerHooks({
 
 const { plainLine, plainText } = await import('../app/src/chat/previews.ts');
 const { plainWords } = await import('../app/src/chat/speak.ts');
+const { linksIn } = await import('../app/src/chat/links.ts');
+
+test('speech and Library skip the whole script, then read the explanation', () => {
+  const lines = ['```py', 'P = """', '    ```json', '    {}', '    ```', 'https://example.com/inside', '"""', '```', 'Done. https://example.com/out'];
+  for (const text of [lines.join('\n'), lines.map((s) => '> ' + s).join('\r\n')]) {
+    assert.deepEqual(linksIn(text).map((l) => l.href), ['https://example.com/out']);
+    assert.equal(plainWords(text).split(/\s+/).join(' '), 'Python code block. Done. a link to example.com');
+  }
+  for (const pad of ['    ', '\t', ' \t']) {
+    const open = ['~~~py', 'x', pad + '~~~', 'https://example.com/in'].join('\n');
+    assert.equal(plainWords(open), 'Python code block.');
+    assert.deepEqual(linksIn(open), []);
+    const closed = open + '\n   ~~~~\n~~~\ny\n~~~\nhttps://example.com/out';
+    assert.deepEqual(linksIn(closed).map((l) => l.href), ['https://example.com/out']);
+    assert.equal(plainWords(closed).split(/\s+/).join(' '), 'Python code block. code block. a link to example.com');
+  }
+  const list = '1. Install:\n    ```sh\n    npm i\n    ```\nhttps://example.com/out';
+  assert.deepEqual(linksIn(list).map((l) => l.href), ['https://example.com/out']);
+  assert.ok(plainWords(list).includes('Shell code block.'));
+});
 
 test('a link or picture whose address holds a balanced (...) leaves no ")" in the preview or in speech', () => {
   const cases = [

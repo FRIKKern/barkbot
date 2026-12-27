@@ -30,6 +30,97 @@ registerHooks({
 const { shareHtml, shareText, shareMarkdown } = await import('../app/src/chat/share.ts');
 const reply = (text) => shareHtml([{ key: 'r', role: 'assistant', text }], 'Rex').replace('<p><strong>Rex:</strong></p>', '');
 
+test('each warning keeps its own strong run including italic, escaped and code stars', () => {
+  assert.equal(reply('**Do *not* delete** the **prod** database'), '<p><strong>Do <em>not</em> delete</strong> the <strong>prod</strong> database</p>');
+  assert.equal(reply('***Important***'), '<p><strong><em>Important</em></strong></p>');
+  assert.equal(reply('**`*.ts`**'), '<p><strong><code>*.ts</code></strong></p>');
+  assert.equal(reply('**See *the guide*: https://example.com/docs**'),
+    '<p><strong>See <em>the guide</em>: <a href="https://example.com/docs">https://example.com/docs</a></strong></p>');
+  assert.equal(reply('**Use \\* and *"<b>&"* here**'), '<p><strong>Use * and <em>&quot;&lt;b&gt;&amp;&quot;</em> here</strong></p>');
+  assert.equal(reply('**a** then **b\nc** and x**2 + y**2'), '<p><strong>a</strong> then <strong>b<br>c</strong> and x<strong>2 + y</strong>2</p>');
+  assert.equal(reply('**[x](https://example.com)** snake_case \\*a\\*'), '<p><strong><a href="https://example.com">x</a></strong> snake_case *a*</p>');
+});
+
+test('an extra star or a literal tick leaves the complete bold pair in place', () => {
+  assert.equal(reply('***open**'), '<p>*<strong>open</strong></p>');
+  assert.equal(reply('***Note:** read this*'), '<p>*<strong>Note:</strong> read this*</p>');
+  assert.equal(reply('*Never delete **prod***'), '<p>*Never delete <strong>prod</strong>*</p>');
+  assert.equal(reply('**Price***'), '<p><strong>Price</strong>*</p>');
+  assert.equal(reply('**Press ` to open**'), '<p><strong>Press ` to open</strong></p>');
+  assert.equal(reply('**one****two**'), '<p><strong>one</strong><strong>two</strong></p>');
+  assert.equal(reply('**Use ``` for code**'), '<p><strong>Use ``` for code</strong></p>');
+  assert.equal(reply('***Note:** try ``x``'), '<p>*<strong>Note:</strong> try <code>x</code></p>');
+});
+
+test('long sequences of single ticks and overlapping star pairs keep their boundaries', () => {
+  assert.equal(reply('**' + '`x` '.repeat(3000) + 'end**'), '<p><strong>' + '<code>x</code> '.repeat(3000) + 'end</strong></p>');
+  const stars = '*'.repeat(50000);
+  assert.equal(reply(stars + '**Note:** ``x``'), '<p>' + stars + '<strong>Note:</strong> <code>x</code></p>');
+});
+
+test('operators, padded or unfinished marks and long runs in prose keep their stars', () => {
+  for (const text of ['2 ** 3 is 8 and 3 ** 2 is 9', '** padded **', '**a **', '** b**', '**open', 'end**',
+    'stars ' + '*'.repeat(50000), '**open *lost '.repeat(4000).trim()]) {
+    assert.equal(reply(text), `<p>${text}</p>`);
+  }
+});
+
+test('only whole matching runs make a code chip, with literal content and paired padding', () => {
+  for (const [text, body] of [
+    ['` ``` `', '```'], ['`` ` ``', '`'], ['`npm test`', 'npm test'], ['` a`', ' a'], ['`b `', 'b '],
+    ['`   `', '   '], ['`  a  `', ' a '], ['` a\r\nb `', 'a b'], ['``a`b\nc``', 'a`b c'],
+    ['`` **hi** [x](https://example.com) <b>"& ` ``', '**hi** [x](https://example.com) &lt;b&gt;&quot;&amp; `'],
+  ]) assert.equal(reply(text), `<p><code>${body}</code></p>`, text);
+  assert.equal(reply('```npm test``` runs.'), '<p><code>npm test</code> runs.</p>');
+  assert.equal(reply('`a`,``b`` [go](https://example.com)'), '<p><code>a</code>,<code>b</code> <a href="https://example.com">go</a></p>');
+  assert.equal(reply('**`*.ts`** [`` ` ``](https://example.com)'), '<p><strong><code>*.ts</code></strong> <a href="https://example.com"><code>`</code></a></p>');
+  assert.equal(reply('**`` `*.ts` ``**'), '<p><strong><code>`*.ts`</code></strong></p>');
+  assert.equal(reply('| head |\n| --- |\n| ``a|<br>``<br>end |'), '<table><thead><tr><th>head</th></tr></thead><tbody><tr><td><code>a|&lt;br&gt;</code><br>end</td></tr></tbody></table>');
+  assert.equal(reply('```sh\necho ``x``\n```'), '<pre><code>echo ``x``</code></pre>');
+});
+
+test('a failed run has no shorter opener, and neither does an escaped one', () => {
+  for (const text of ['``x`', '`x``', '``x```', 'run ' + '`'.repeat(50000) + 'x`']) assert.equal(reply(text), `<p>${text}</p>`);
+  assert.equal(reply('\\`x`'), '<p>`x`</p>');
+  assert.equal(reply('\\``x`'), '<p>``x`</p>');
+  assert.equal(reply('``bad `ok`'), '<p>``bad <code>ok</code></p>');
+  const ticks = '`'.repeat(50000);
+  assert.equal(reply('run ' + ticks + ' x ' + ticks), '<p>run <code>x</code></p>');
+});
+
+test('a citation or code path is one label, and no inner address becomes a nested anchor', () => {
+  const url = 'https://example.com/a';
+  assert.equal(reply('[[1]](https://example.com/a)'), '<p><a href="https://example.com/a">[1]</a></p>');
+  assert.equal(reply('[`app/[id]/page.tsx`](https://example.com/a)'), '<p><a href="https://example.com/a"><code>app/[id]/page.tsx</code></a></p>');
+  assert.equal(reply(`[one](${url} "Title")[[2]](${url})`), `<p><a href="${url}">one</a><a href="${url}">[2]</a></p>`);
+  assert.equal(reply(`[a\\]b](${url})`), `<p><a href="${url}">a]b</a></p>`);
+  assert.equal(reply(`[<b>"[1]" &</b>](${url}?q="a"&x=2)`), `<p><a href="${url}?q=&quot;a&quot;&amp;x=2">&lt;b&gt;&quot;[1]&quot; &amp;&lt;/b&gt;</a></p>`);
+  assert.equal(reply(`[outer [inner](${url})](page)`), `<p>[outer <a href="${url}">inner</a>](page)</p>`);
+  assert.equal(reply(`[![cat](${url})](page)`), `<p>[<a href="${url}">cat</a>](page)</p>`);
+  for (const text of ['[ ](page)', '[](page)', '[[1]]()', '[x]](page)', '[[[1]]](page)', '[x\n[y]](page)']) {
+    assert.equal(reply(text), '<p>' + text.replace('\n', '<br>') + '</p>');
+  }
+  const broken = '['.repeat(50000) + 'bad] then ';
+  assert.equal(reply(broken + `[good](${url})`), `<p>${broken}<a href="${url}">good</a></p>`);
+  for (const dest of ['javascript:alert(1)', 'data:text/plain,x', 'mailto:a@example.com', 'file:///a', '//host', './a']) {
+    assert.equal(reply(`[[1]](${dest})`), `<p>[[1]](${dest})</p>`);
+  }
+});
+
+test('only paired single escapes in the path of a Markdown web link come off', () => {
+  const raw = String.raw`https://example.com/F_\(b\)`;
+  const clean = 'https://example.com/F_(b)';
+  const draw = (s, expected) => assert.equal(reply(`[x](${s})`), `<p><a href="${expected}">x</a></p>`);
+  draw(raw, clean);
+  const suffix = String.raw`?q=\(q\)#\(f\)`;
+  draw(raw + suffix, clean + suffix);
+  draw(String.raw`HTTP://user@example.com/\(a\)/\(b\)`, 'HTTP://user@example.com/(a)/(b)');
+  for (const s of [clean, 'https://example.com/%28b%29', String.raw`https://example.com/F_\\(b\\)`, String.raw`https://example.com/F_\(b)`,
+    String.raw`https://example.com/F_(b\)`, String.raw`https://example.com\(b\)/file`, String.raw`https://u\(n\)@example.com/path`,
+    String.raw`https://example.com/file\_1`, String.raw`https://example.com?q=/\(b\)`]) draw(s, s);
+  for (const s of [raw, `<${raw}>`]) assert.equal(reply(s), `<p><a href="${raw}">${raw}</a></p>`);
+});
+
 test('a bold run keeps the marks inside it: code and a link', () => {
   assert.equal(reply('**Run `npm test` first**'), '<p><strong>Run <code>npm test</code> first</strong></p>');
   assert.equal(reply('**see [the docs](https://example.com/docs)**'), '<p><strong>see <a href="https://example.com/docs">the docs</a></strong></p>');

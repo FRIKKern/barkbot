@@ -56,7 +56,10 @@ const cells = (line: string) => {
 // no backtick): "```npm test``` runs the tests." is words with code in them. Before, it opened a block, so its words
 // were lost and the rest of the reply drew as code, or it paired with a later fence's opening line. ~~~ may hold `.
 const FENCE = /^\s*(`{3,}(?=[^`]*$)|~{3,})/
-export const closes = (mark: string, line: string) => {
+// Four spaces or a tab put a line of marks inside a flush-left example. An indented
+// opener or an item's own fence keeps its list's closing rules.
+export const closes = (mark: string, line: string, opening?: string) => {
+  if (opening?.[0] === mark[0] && !/^ {0,3}[`~]/.test(line)) return false
   const end = /^\s*(`{3,}|~{3,})\s*$/.exec(line)?.[1]
   return !!end && end[0] === mark[0] && end.length >= mark.length
 }
@@ -148,7 +151,7 @@ export function blocks(text: string): Block[] {
       i--
     } else if (kind === 'pre') {
       const mark = FENCE.exec(line)![1]
-      const end = lines.findIndex((l, j) => j > i && closes(mark, l))
+      const end = lines.findIndex((l, j) => j > i && closes(mark, l, line))
       const stop = end < 0 ? lines.length : end
       const lang = LANG.exec(line)?.[1]
       // Under an item, its lines lose the fence's indent, so Copy gives "npm i", not "   npm i".

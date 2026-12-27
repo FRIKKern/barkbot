@@ -32,6 +32,44 @@ registerHooks({
 const { linkWords } = await import('../app/src/chat/link-address.ts');
 const { plainLine, plainText } = await import('../app/src/chat/previews.ts');
 const { plainWords } = await import('../app/src/chat/speak.ts');
+const { linksIn } = await import('../app/src/chat/links.ts');
+
+test('one bracket level is part of the label in Library, previews and speech', () => {
+  const url = 'https://example.com/a';
+  for (const [label, words] of [['[1]', '[1]'], ['file [id]', 'file [id]'], ['`app/[id]/page.tsx`', 'app/[id]/page.tsx'], ['a\\]b', 'a]b']]) {
+    const text = `[${label}](${url} "Read")`;
+    assert.equal(plainLine(text), words);
+    assert.equal(plainText(text), words);
+    assert.equal(plainWords(text), words);
+    assert.deepEqual(linksIn(text), [{ key: url, href: url, name: words }]);
+  }
+  assert.deepEqual(linksIn('`[name](https://example.com/in)` [`https://example.com/label`](https://example.com/a)').map((x) => x.href), [url]);
+  assert.equal(linkWords('[[1]](a)[two](b)'), '[1]two');
+  assert.equal(linkWords('[![a cat](cat.png)](page)'), 'a cat');
+  assert.equal(linkWords('![](cat.png)'), '');
+  assert.equal(linkWords('[outer [inner](a)](b)'), '[outer inner](b)');
+  for (const text of ['[](page)', '[ ](page)', '[[1]]()', '[missing [id] rest]( )', '[x]](page)', '[[[1]]](page)', '[x\n[y]](page)']) {
+    assert.equal(linkWords(text), text);
+  }
+  const many = '['.repeat(50000);
+  const broken = many + 'bad] words https://example.com/b [good](https://example.com/a)';
+  assert.equal(linkWords(broken), many + 'bad] words https://example.com/b good');
+  assert.deepEqual(linksIn(broken).map((x) => x.href), ['https://example.com/b', url]);
+});
+
+test('Library makes its key from the corrected path, with query and fragment left intact', () => {
+  const md = String.raw`[x](https://example.com/F_\(b\))`;
+  const url = 'https://example.com/F_(b)';
+  assert.deepEqual(linksIn(md), [{ key: url, href: url, name: 'x' }]);
+  assert.equal(new URL(linksIn(md)[0].href).pathname, '/F_(b)');
+  const suffix = String.raw`?q=\(q\)#\(f\)`;
+  const raw = String.raw`https://example.com/F_\(b\)`;
+  assert.equal(linksIn(`[x](${raw}${suffix})`)[0].href, new URL(url + suffix).href);
+  for (const text of [raw, `<${raw}>`]) assert.equal(linksIn(text)[0].href, new URL(raw).href);
+  for (const dest of ['javascript:alert(1)', 'data:text/plain,x', 'mailto:a@example.com', 'file:///a', '//host', './a']) {
+    assert.deepEqual(linksIn(`[[1]](${dest})`), []);
+  }
+});
 
 test('a link or picture with no address keeps its brackets, as the transcript shows it', () => {
   const cases = [

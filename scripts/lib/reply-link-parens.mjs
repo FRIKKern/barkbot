@@ -3,6 +3,8 @@
 // stray ) after Foo. Control: a plain [a](https://example.com/x) link is unchanged.
 // A bare address ends before a long dash or a ] that stands right behind it (scripts/reply-address-ends.test.mjs has the other marks).
 // Run inside the stand-in's open conversation (behaviour.mjs, beside reply-markdown).
+import { landedReplies } from './copy-code.mjs';
+
 export async function replyLinkParens({ check, precondition, ev, open, base, until, stub }) {
   stub.rows = [
     { seq: 1, role: 'user', source_markdown: 'links please' },
@@ -28,4 +30,22 @@ export async function replyLinkParens({ check, precondition, ev, open, base, unt
   check('a bare address with a long dash or a ] right behind it is a link of the address alone, and the words after it stay',
     JSON.stringify(r.links.slice(2)) === JSON.stringify(['https://example.com/docs', 'https://example.com/b'].map((x) => ({ href: x, text: x })))
       && r.text.includes('It is in https://example.com/docs—read it [from https://example.com/b].'), { r });
+  const route = '[`app/[id]/page.tsx`](https://example.com/a)';
+  const denied = ['javascript:alert(1)', 'data:text/plain,x', 'mailto:a@example.com', 'file:///a', '//host', './file'].map((s) => `[[1]](${s})`).join(' ');
+  const reply = ['[[1]](https://example.com/a)', route, String.raw`[x](https://example.com/F_\(b\))`,
+    '[<b>"[2]" &</b>](https://example.com/a?q="a"&x=2 "Read")', denied, '`https://example.com/code` ![](https://example.com/p.png)'].join('\n\n');
+  const html = await landedReplies({ check, precondition, ev, open, base, until, stub }, reply, 'Read [[1]](pending', [route, 'code', 'app/[id]/page.tsx', '`app/[id]/page.tsx`']);
+  const page = await ev(() => {
+    const box = document.querySelector('.bubble[data-role="assistant"] .bubble-text');
+    const links = [...box.querySelectorAll('a')];
+    return { labels: links.map((a) => a.textContent), hrefs: links.map((a) => a.getAttribute('href')), path: links[2]?.pathname,
+      safe: links.every((a) => a.target === '_blank' && a.rel === 'noopener noreferrer') && !box.querySelector('a a, img, b, code a'),
+      title: links[3]?.title, code: links[1]?.querySelector('code')?.textContent, denied: box.querySelectorAll('p')[4]?.textContent };
+  });
+  check('the citation and code filename each label one safe link, and the path has ordinary parentheses',
+    page.safe && page.code === 'app/[id]/page.tsx' && page.labels.join('|') === '[1]|app/[id]/page.tsx|x|<b>"[2]" &</b>|image'
+      && page.hrefs.join('|') === 'https://example.com/a|https://example.com/a|https://example.com/F_(b)|https://example.com/a?q="a"&x=2|https://example.com/p.png'
+      && page.path === '/F_(b)' && page.title === 'Read' && page.denied === denied
+      && html.includes('<a href="https://example.com/F_(b)">x</a>') && html.includes('<a href="https://example.com/a"><code>app/[id]/page.tsx</code></a>')
+      && html.includes('&lt;b&gt;&quot;[2]&quot; &amp;&lt;/b&gt;') && html.includes(denied) && !html.includes('<img'), { page, html });
 }
