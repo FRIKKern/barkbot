@@ -58,11 +58,26 @@ export function askToNotify(): Promise<void> {
 // The open notification of each bot, by tag (the bot's id: two bots may share a name). A newer one of the same tag replaces the older (the
 // browser does that); the page coming back to the front closes them all: a hidden tab shown again,
 // or a window that stayed visible behind another app taking the focus back.
-const openNotes = new Map<string, Notification>()
+type Kind = 'reply' | 'ask' | 'waiting'
+const openNotes = new Map<string, {n: Notification; kind: Kind}>()
+const checking = new Map<string, {kind: Kind}>()
 let watching = false
 
+// The bot has the answer. Cancel a notice still checking the other tabs too. On the open
+// bot the card knows when its own ask is over, even if the fleet is a question behind.
+export function closeWaiting(id: string, fleetOnly = false) {
+  const tag = `barkbot:${id}`
+  const over = (kind?: Kind) => kind === 'waiting' || (!fleetOnly && kind === 'ask')
+  if (over(checking.get(tag)?.kind)) checking.delete(tag)
+  const note = openNotes.get(tag)
+  if (!note || !over(note.kind)) return
+  openNotes.delete(tag)
+  try { note.n.close() } catch {}
+}
+
 function closeAll() {
-  for (const n of openNotes.values()) {
+  checking.clear()
+  for (const {n} of openNotes.values()) {
     try {
       n.close()
     } catch {}
@@ -123,24 +138,32 @@ const otherInFront = async (id: string): Promise<boolean> => {
 }
 
 // Shown only while the page is away, no other BarkBot tab shows this bot with the focus, and permission is granted; a click brings the tab forward.
-// Away is a hidden page, or (unfocused set) a window without focus: the rail's Unread rule.
-async function show(id: string, title: string, body: string, onOpen: () => void, unfocused = false) {
+// Away is a hidden page or a window without focus: the rail's Unread rule.
+async function show(id: string, title: string, body: string, onOpen: () => void, kind: Kind) {
   const N = api()
   if (!N || N.permission !== 'granted' || typeof document === 'undefined') return
-  const here = () => !document.hidden && !(unfocused && !document.hasFocus())
-  if (here() || (await otherInFront(id)) || here()) return // here again: come back to while it asked
+  const here = () => !document.hidden && document.hasFocus()
+  if (here()) return
   closeOnReturn()
   const tag = `barkbot:${id}`
+  const pending = kind === 'reply' ? null : {kind}
+  if (pending) checking.set(tag, pending)
+  const seen = await otherInFront(id)
+  if (pending) {
+    if (checking.get(tag) !== pending) return
+    checking.delete(tag)
+  }
+  if (seen || here()) return
   try {
     const n = new N(title, {body, tag})
-    openNotes.set(tag, n)
+    openNotes.set(tag, {n, kind})
     n.onclick = () => {
       window.focus()
       n.close()
       onOpen()
     }
     n.onclose = () => {
-      if (openNotes.get(tag) === n) openNotes.delete(tag)
+      if (openNotes.get(tag)?.n === n) openNotes.delete(tag)
     }
   } catch {}
 }
@@ -158,18 +181,18 @@ export const heardLive = (id: string) => live.has(id)
  *  visible one whose window lacks focus (BarkBot behind another app). */
 export function notifyReply(id: string, bot: string, text: string, onOpen: () => void) {
   const first = plainText(text).split('\n').map(oneLine).find(Boolean)
-  if (first) show(id, bot, first, onOpen, true)
+  if (first) show(id, bot, first, onOpen, 'reply')
 }
 
 /** One ask heard live (the bot halts until someone answers): its question, or what it asks to do,
  *  in plain words (no stars or backtick marks). Shown when away as a reply is: a hidden page, or a visible one whose window lacks focus. */
 export function notifyAsk(id: string, bot: string, ask: {what: string; questions?: {question: string}[]}, onOpen: () => void) {
   const q = ask.questions?.[0]?.question
-  show(id, `${bot} is waiting for you`, q ? plainLine(q) : `Asks to ${plainLine(ask.what)}`, onOpen, true)
+  show(id, `${bot} is waiting for you`, q ? plainLine(q) : `Asks to ${plainLine(ask.what)}`, onOpen, 'ask')
 }
 
 /** A bot that is not open starts waiting on the person (the fleet stream says blocked): one
  *  '<bot> is waiting for you', shown when away as a reply is; a click opens that bot. */
 export function notifyWaiting(id: string, bot: string, onOpen: () => void) {
-  show(id, `${bot} is waiting for you`, '', onOpen, true)
+  show(id, `${bot} is waiting for you`, '', onOpen, 'waiting')
 }

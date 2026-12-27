@@ -16,7 +16,7 @@ import {saveLook} from '../chat/looks'
 import {holds as lineHolds, lineWords} from '../chat/describe-again'
 import {shownLine, useDescribe} from '../chat/useDescribe'
 import {lastMessage, plainLine} from '../chat/previews'
-import {askToNotify, heardLive, hearsLive, hearsNoMore, notifyAsk, notifyReply, notifyWaiting, useFront} from '../chat/notify'
+import {askToNotify, closeWaiting, heardLive, hearsLive, hearsNoMore, notifyAsk, notifyReply, notifyWaiting, useFront} from '../chat/notify'
 import {isMuted} from '../chat/mute'
 import {askWords, hush, speak, speaking} from '../chat/speak'
 import {DEFAULT_PREFS, loadSettings, saveSetting, type Prefs} from '../chat/settings'
@@ -331,14 +331,22 @@ function LoadedPage({data}: {data: PageData}) {
   }, [fleet, chat.bots, chat.sessions, opened])
   // A bot that starts waiting raises one desktop alert while BarkBot is away ('<bot> is waiting
   // for you', chat/notify.ts); a click opens that bot. It alerts again only after it stopped waiting.
-  const wasWaiting = useRef<string[]>([])
+  const wasWaiting = useRef(new Map<string, string>())
   useEffect(() => {
-    for (const id of waitingBots) {
-      const name = chat.bots.find((b) => b.id === id)?.name
-      if (!wasWaiting.current.includes(id) && name && notifyOn.current && !isMuted(id)) notifyWaiting(id, name, () => void navigate({to: '/', search: {bot: id}}))
+    // Picking a bot or losing its state is no answer. Wait for this conversation to resume or end.
+    for (const [id, session] of wasWaiting.current) {
+      const now = fleet(session, null)
+      if (sessions[id] === session && now !== 'working' && now !== 'idle') continue
+      wasWaiting.current.delete(id)
+      if (sessions[id] === session) closeWaiting(id, id === botId)
     }
-    wasWaiting.current = waitingBots
-  }, [waitingBots.join(' ')])
+    for (const id of waitingBots) {
+      if (wasWaiting.current.has(id)) continue
+      wasWaiting.current.set(id, sessions[id])
+      const name = chat.bots.find((b) => b.id === id)?.name
+      if (name && notifyOn.current && !isMuted(id)) notifyWaiting(id, name, () => void navigate({to: '/', search: {bot: id}}))
+    }
+  }, [fleet, botId, chat.bots, chat.sessions, opened])
   // A ?bot= naming no bot in the rail opened the first one: the address is put right, in place
   // (no new history entry), so a reload or a copied link names the bot that is open.
   useEffect(() => {
@@ -1001,8 +1009,11 @@ function Home({opened, openBox, onReturn, chat, described, previews, previewTime
   // An ask heard live (a question card or Allow/Deny: the bot halts until someone answers) while the
   // page is away says so once. A new row recovered after a drop tells too, only once confirmed blocked.
   const toldAsks = useRef(new Set<string>())
+  const lastAskId = useRef<string | undefined>(undefined)
   useEffect(() => {
     const a = convo.ask
+    if (lastAskId.current !== undefined && lastAskId.current !== a?.id) closeWaiting(chat.botId)
+    lastAskId.current = a?.id
     if (!a || (a.stored && (!a.recovered || convo.botState !== 'blocked')) || toldAsks.current.has(a.id)) return
     toldAsks.current.add(a.id)
     if (prefs.notify && !isMuted(chat.botId)) notifyAsk(chat.botId, name, a, () => void navigate({to: '/', search: {bot: chat.botId}}))
