@@ -3,7 +3,7 @@ import type {QueryClient} from '@tanstack/react-query'
 import {HeadContent, Outlet, Scripts, createRootRouteWithContext} from '@tanstack/react-router'
 import appCss from '../styles.css?url'
 import {THEME_SCRIPT, applyTheme, followTheme, readTheme} from '../chat/theme'
-import {TEXT_SCRIPT} from '../chat/text-size'
+import {TEXT_SCRIPT, followTextSize} from '../chat/text-size'
 import {TYPING_SCRIPT} from '../chat/typing-on'
 import {COMPOSED_SCRIPT} from '../chat/composed-keys'
 import {TAB_ICON} from '../chat/tab-icon'
@@ -48,6 +48,8 @@ function Document({children}: {children: ReactNode}) {
     applyTheme(readTheme())
     return followTheme()
   }, [])
+  // So does a Text size picked in another window.
+  useEffect(() => followTextSize(), [])
   return (
     // data-theme and data-text are set by THEME_SCRIPT and TEXT_SCRIPT before React hydrates (Settings > General's Theme and Text size).
     <html lang="en" suppressHydrationWarning>

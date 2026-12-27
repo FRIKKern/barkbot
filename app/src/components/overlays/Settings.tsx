@@ -18,7 +18,7 @@ import {Art} from './Art'
 import type {Prefs} from '../../chat/settings'
 import type {SceneBot} from '../Shell'
 import {THEMES, followTheme, pickTheme, readTheme, type Theme} from '../../chat/theme'
-import {TEXT_SIZES, pickTextSize, readTextSize, type TextSize} from '../../chat/text-size'
+import {TEXT_SIZES, followTextSize, pickTextSize, readTextSize, type TextSize} from '../../chat/text-size'
 
 // The switches that act (General's, Updates' Automatic updates), by label: their positions are the account's kept ones (prefs) and
 // a flip saves one (onPref). The Computer page's three steer nothing, so they do not flip (SettingsPages.tsx).
@@ -152,6 +152,8 @@ function ThemeSelect() {
 // Left and Up pick the previous, Right and Down the next, Home and End the ends; only the picked one is a Tab stop.
 function TextSizeRow() {
   const [size, setSize] = useState<TextSize>(() => (typeof window === 'undefined' ? 'default' : readTextSize()))
+  // A pick in another window shows here too.
+  useEffect(() => followTextSize(() => setSize(readTextSize())), [])
   const pick = (s: TextSize) => {
     setSize(s)
     pickTextSize(s)
