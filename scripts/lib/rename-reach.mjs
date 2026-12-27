@@ -17,16 +17,10 @@ export const NOT_SAVED_LINE = /\bnot (?:have been |be )?saved\b/;
 const asksOf = (ev) => () => ev(() => { const e = new Event('beforeunload', { cancelable: true }); window.dispatchEvent(e); return e.defaultPrevented; });
 export async function renameReach(o) {
   try { await rule(o); } finally {
-    const { ev, page, stub } = o;
+    const { ev, page, stub, leave } = o;
     stub.failHeld?.fail?.(); stub.failHeld = stub.slowSet = null;
-    // Stopped halfway, it can still hold a name that is not saved. Then the page is left here, with yes to the question (as bot-description.mjs).
-    if (await asksOf(ev)().catch(() => true)) {
-      await page.send('Page.enable').catch(() => {}); // else the question is never told of
-      let leaving = true;
-      page.on('Page.javascriptDialogOpening', () => { if (leaving) page.send('Page.handleJavaScriptDialog', { accept: true }).catch(() => {}); });
-      await page.send('Page.navigate', { url: 'about:blank' }).catch(() => {});
-      leaving = false;
-    }
+    // Stopped halfway, it can still hold a name that is not saved. Then the page is left here, and its question answered yes: no fault (lib/left-dialog.mjs).
+    if (await asksOf(ev)().catch(() => true)) await leave(() => page.send('Page.navigate', { url: 'about:blank' }), { asks: true }).catch(() => {});
   }
 }
 async function rule({ check, ev, open, live, until, wait, stub, base, nameIn, freshStore, host, rec, HOST_ID, click, key, page }) {
