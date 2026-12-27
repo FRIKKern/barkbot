@@ -1232,6 +1232,34 @@ test('a page asks again for its first conversation by the same name: it gets the
   assert.deepEqual([made.length, writes, record.session_id], [4, 1, SESSION]);
 });
 
+test('a first conversation that was made but not saved in its bot is saved when the page asks again by the same name', async (t) => {
+  let record = bot(null), made = 0, tries = 0, down = true;
+  chatUpstream(t, (path, {method, body}) => {
+    if (path === '/v1/chat/sessions') { made++; return Response.json({...session(SESSION), created_by: 'api_token:fixture'}, {status: 201}); }
+    if (path.startsWith('/v1/chat/sessions/')) return Response.json({...session(path.split('/').at(-1)), archived_at: null});
+    if (!path.endsWith(`/barkbot.bot.${BOT}`)) return pref(path.split('/').at(-1), null);
+    if (method === 'PATCH') {
+      tries++;
+      if (down) return refuse(503, 'unavailable');
+      record = {...record, session_id: JSON.parse(body).item};
+    }
+    return pref(`barkbot.bot.${BOT}`, record);
+  });
+  const start = () => startChat({data: {botId: BOT, hostId: HOST.id, key: 'page-unsaved'}});
+  const first = {sessionId: SESSION, startedAt: recordedAt};
+  assert.deepEqual(await start(), {...first, kept: false});
+  assert.equal(record.session_id, null);
+  const refused = tries;
+  assert.ok(refused > 0);
+  // Barkpark is back: the same conversation, now in the record, and no other is made.
+  down = false;
+  assert.deepEqual(await start(), {...first, kept: true});
+  assert.deepEqual([made, tries, record.session_id], [1, refused + 1, SESSION]);
+  // Once more: it is in the record, and nothing is written.
+  assert.deepEqual(await start(), {...first, kept: true});
+  assert.deepEqual([made, tries], [1, refused + 1]);
+});
+
 test('chat mutation handlers distinguish malformed acknowledgments, proxy refusals, and valid replies', async (t) => {
   let response;
   chatMutationUpstream(t, (_, {method}) => {
