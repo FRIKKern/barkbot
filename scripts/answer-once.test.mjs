@@ -35,8 +35,9 @@ const page = async (t) => {
     end: (words) => { p.keep('assistant', words); h.fleet('idle'); say('turn_completed'); p.pass(500); },
     // Stopped by the person: what it had said is stored, as an answer is.
     stop: (words) => { if (words) p.keep('assistant', words); h.fleet('idle'); say('turn_interrupted'); p.pass(500); },
-    // Time passes; the page's own ask for the rows is answered with all of them.
-    pass: (ms) => { for (let k = 0; k < ms; k += 20) { t.mock.timers.tick(20); for (const s of h.streams) if (!s.onopen && s.readyState === 0) { s.readyState = 1; for (const r of rows) feed(s, r); } h.view(); } },
+    // Time passes; the page's own ask for the rows is answered with all of them, but for the next `refuse`, which are refused.
+    refuse: 0, refused: 0,
+    pass: (ms) => { for (let k = 0; k < ms; k += 20) { t.mock.timers.tick(20); for (const s of h.streams) if (!s.onopen && s.readyState === 0) { if (p.refuse > 0) { p.refuse--; p.refused++; s.readyState = 2; s.onerror?.(); } else { s.readyState = 1; for (const r of rows) feed(s, r); } } h.view(); } },
     send: async (w) => { await h.view().send(w); p.keep('user', w); h.view(); },
     card: (id, command) => { rows.push(cardRow(rows.length + 1, id, command)); },
     // An Allow given here, and taken by the bot's computer.
@@ -324,6 +325,23 @@ test('two asks at once, their rows read, and the first answered on the phone in 
   p.drop(); p.pass(500); p.open(); p.replay(); p.pass(500); assert.equal(p.stands()?.[0], 'c1', 'both wait still, and none has taken the place of the other');
   p.drop(); p.rows.find((r) => r.metadata.request_id === 'c1').metadata.approval_status = 'allowed'; p.pass(500); p.open(); p.replay();
   p.pass(500); assert.deepEqual(p.stands(), ['c2', 'rm', null]);
+});
+
+test('… and that the rows are refused as the stream opens again takes nothing away: they are asked for once more, and the second stands', async (t) => {
+  const p = await twoAsks(t); p.open(); await p.send('Read both'); p.begin(); p.asks('c1', 'ls'); p.asks('c2', 'rm');
+  p.drop(); p.pass(500); p.open(); p.replay(); p.pass(5000);
+  // Both wait still: refused or not, none goes.
+  p.drop(); p.pass(500); p.refuse = 1; p.open(); p.pass(5000); assert.deepEqual([p.stands(), p.refused], [['c1', 'ls', null], 1]);
+  p.drop(); p.rows.find((r) => r.metadata.request_id === 'c1').metadata.approval_status = 'allowed'; p.pass(500); p.refuse = 2; p.open(); p.replay();
+  p.pass(500); assert.deepEqual([p.stands()?.[0], p.refused], ['c1', 2], 'not read yet');
+  p.pass(5000); assert.deepEqual([p.stands(), p.refused], [['c2', 'rm', null], 3]);
+});
+
+test('the rows are refused every time while two asks wait: five more tries, no line of an answer that could not be read, and then no more', async (t) => {
+  const p = await twoAsks(t); p.open(); await p.send('Read both'); p.begin(); p.asks('c1', 'ls'); p.asks('c2', 'rm'); p.pass(5000);
+  p.drop(); p.pass(500); p.refuse = 100; p.open(); p.pass(60_000);
+  assert.deepEqual([p.refused, p.h.view().error, p.stands()?.[0]], [6, null, 'c1']);
+  p.pass(60_000); assert.equal(p.refused, 6);
 });
 
 test('two asks at once, an answer here that may not have reached the bot, and the other answered on the phone: the first waits still, and is not said to be allowed', async (t) => {

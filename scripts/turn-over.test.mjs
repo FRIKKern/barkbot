@@ -160,6 +160,13 @@ test('a page is opened on a card that waits, and the bot is called unknown since
   const p = await page(t); p.ask('pending'); p.keep('user', 'And this'); p.h.fleet('unknown'); p.open();
   assert.equal(p.pass(30_000).ask?.id, 'ap');
 });
+test('a card read from its row was answered on the phone, the bot is called unknown, and the rows are refused once: they are asked for again, and the card goes', async (t) => {
+  const p = await page(t, {rows: (n) => n > 1}); p.ask('pending'); p.h.fleet('blocked'); p.open(); assert.equal(p.pass(1000).ask?.id, 'ap');
+  assert.equal(p.extra(), 0);
+  p.ask('allowed'); p.h.fleet('unknown'); assert.equal(p.pass(500).ask?.id, 'ap', 'refused: it stands');
+  assert.equal(p.pass(5000).ask, null);
+  assert.equal(p.extra(), 2);
+});
 for (const when of ['heard at once', 'said while the stream is away']) test(`a card read from its row, and its turn fails (${when}): its row is canceled, and the card goes`, async (t) => {
   const p = await page(t); p.ask('pending'); p.h.fleet('blocked'); p.open(); assert.equal(p.pass(1000).ask?.id, 'ap');
   if (when !== 'heard at once') p.drop();

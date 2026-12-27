@@ -777,9 +777,12 @@ export function useConversation(sessionId: string | null, transport: Transport =
         // counted in the drop. Words that are in no row even so are no answer: that turn was stopped. Not idle: read again when it is.
         if (any && done && !atWork() && lastReply(said.current)?.seq !== undefined) return arrived()
         if (any && done) unsure = true
-        if (any || (replied > from && !done)) return
+        // Asked for from the first row while a card stands: only the rows know whether it waits still, and no answer read before says
+        // so. That one is tried again too, as many times. The line is not said of it: it speaks of an answer.
+        const card = from < 0 && !done && waiting.current.length > 0
+        if (any || (replied > from && !done && !card)) return
         if (tried < 5) asking = setTimeout(() => rows(tried + 1, from), 1000 * 2 ** tried)
-        else tell(NOT_READ)
+        else if (!card) tell(NOT_READ)
       }
       const wait = (ms: number) => (clearTimeout(asking), (asking = setTimeout(shut, ms)))
       wait(10_000)
