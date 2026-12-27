@@ -195,6 +195,33 @@ test('Settings with words in its search field still has every section, for a win
   assert.equal(draw({})('set-nav')['data-searching'], undefined, 'a gate scene has no field');
 });
 
+test('Down in Search settings scrolls just far enough to show the picked match and leaves one in view alone', async (t) => {
+  page(t, { find: false });
+  const draw = await mount(t, 'overlays/Settings'), live = { onPref() {} };
+  const field = (v) => [v('set-search').children].flat().find((x) => x?.type === 'input').props;
+  field(draw(live)).onChange({ target: { value: 'e' } });
+  let v = draw(live);
+  const list = new El({ scrollTop: 0, clientHeight: 60, children: [0, 30, 60].map((offsetTop) => ({ offsetTop, offsetHeight: 30 })) });
+  if (v('set-hits').ref) v('set-hits').ref.current = list;
+  let kept = false;
+  v('set-hits').onMouseDown?.({ preventDefault() { kept = true; } });
+  assert.ok(kept, 'a press between the matches or on their scrollbar leaves the focus in the field');
+  const down = () => { field(v).onKeyDown({ key: 'ArrowDown', nativeEvent: {}, preventDefault() {} }); v = draw(live); };
+  down();
+  assert.equal(list.scrollTop, 0, 'the second row fits');
+  down();
+  assert.equal(list.scrollTop, 30, 'the third row was below the list');
+  list.scrollTop = 0;
+  draw(live);
+  assert.equal(list.scrollTop, 0, 'a redraw leaves a hand-scrolled list alone');
+  field(v).onChange({ target: { value: 't' } });
+  v = draw(live);
+  field(v).onChange({ target: { value: 'te' } });
+  list.scrollTop = 30;
+  draw(live);
+  assert.equal(list.scrollTop, 0, 'new words bring the first match back');
+});
+
 test('Settings made too narrow to draw its search field, and wide again: the field has its focus, its words and its caret back, unless its person went elsewhere', async (t) => {
   const p = page(t, { find: false, behind: true }), draw = await mount(t, 'overlays/Settings'), live = { onPref() {} };
   const input = () => [draw(live)('set-search').children].flat().find((x) => x?.type === 'input').props;
@@ -246,6 +273,20 @@ async function bar(t, texts, given = {}) {
     close: () => { v('find-close').onClick(); settle(); }, says: () => [v('find-field')?.value, v('find-count')?.children],
   };
 }
+test('Command+F leaves a modal alone and opens Find once it closes', async (t) => {
+  const b = await bar(t, []), look = document.querySelector;
+  const press = () => {
+    const key = Object.assign(new Event('keydown', { cancelable: true }), { key: 'f', metaKey: true });
+    window.dispatchEvent(key);
+    b.settle();
+    return [key.defaultPrevented, b.says()[0]];
+  };
+  document.querySelector = (q) => q === '[aria-modal=true]' ? new El() : look(q);
+  assert.deepEqual(press(), [false, undefined], 'the browser keeps the key and no field appears behind the dialog');
+  document.querySelector = look;
+  assert.deepEqual(press(), [true, ''], 'without the dialog the bar takes the key and shows its field');
+});
+
 test('Find opens with no key too, from the button a phone has in the panel, and searches as ever', async (t) => {
   const b = await bar(t, ['an oak', 'no tree']);
   assert.equal(b.says()[0], undefined, 'control: it is shut');

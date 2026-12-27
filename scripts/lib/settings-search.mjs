@@ -76,6 +76,51 @@ export async function settingsSearch({ check, precondition, ev, open, base, clic
   const focused = await read();
   check('Command+F inside Settings puts the focus on Search settings and opens no find bar behind it', focused.onField && !focused.findBar && focused.open, focused);
 
+  // In a short window walk every match both ways, then reach the last one by wheel alone.
+  try {
+    await page.send('Emulation.setDeviceMetricsOverride', { width: 900, height: 400, deviceScaleFactor: 0, mobile: false });
+    await type('e');
+    const first = 'Theme · General', last = 'Version · Updates';
+    await until(async () => (await read()).hits.includes(last), 3000, 'Version among the matches');
+    const { hits } = await read();
+    const view = () => ev((f) => {
+      const list = document.querySelector('.overlay .set-hits'), box = list.getBoundingClientRect();
+      const dialog = list.closest('[role=dialog]').getBoundingClientRect();
+      const rows = [...list.querySelectorAll('[role=option]')];
+      const visible = (row) => {
+        const r = row.getBoundingClientRect();
+        return r.height > 0 && r.top >= Math.max(box.top, dialog.top) && r.bottom <= Math.min(box.bottom, dialog.bottom);
+      };
+      return {
+        picked: rows.findIndex((r) => r.getAttribute('aria-selected') === 'true' && visible(r)),
+        onField: document.activeElement === document.querySelector(f), last: visible(rows.at(-1)),
+        x: box.left + box.width / 2, y: box.top + box.height / 2, scroll: list.scrollTop,
+      };
+    }, FIELD);
+    const start = await view();
+    precondition('Theme is picked and Version starts out of view at 900 × 400', hits[0] === first && hits.at(-1) === last && start.picked === 0 && !start.last, { hits, start });
+    const walk = async (arrow, step) => {
+      const missed = [];
+      for (let i = step > 0 ? 1 : hits.length - 2; i >= 0 && i < hits.length; i += step) {
+        await key(arrow);
+        let at = await view();
+        if (at.picked !== i) await until(async () => (at = await view()).picked === i, 300, hits[i]).catch(() => {});
+        if (at.picked !== i || !at.onField) missed.push({ expected: hits[i], at });
+      }
+      check(`${arrow} keeps every picked match inside the list and dialog with focus in Search settings`, !missed.length, missed);
+    };
+    await walk('ArrowDown', 1);
+    await walk('ArrowUp', -1);
+    const { x, y, last: already } = await view();
+    await page.send('Input.dispatchMouseEvent', { type: 'mouseWheel', x, y, deltaX: 0, deltaY: 2000 });
+    await until(async () => (await view()).last, 3000, 'Version after a wheel over the matches').catch(() => {});
+    const wheel = await view();
+    check('the wheel brings Version into view without leaving Search settings', !already && wheel.last && wheel.scroll > 0 && wheel.onField, wheel);
+    await key('Escape');
+  } finally {
+    await page.send('Emulation.clearDeviceMetricsOverride');
+  }
+
   await type('spell');
   await until(async () => (await read()).hits.length > 0, 3000, 'the matches').catch(() => {});
   const spell = await read();

@@ -379,6 +379,16 @@ export function Settings({page, seen, computerName, computer, online, bots, pref
   const order = useRailOrder()
   const hits = matching(query, live && bots ? arrange(bots.filter((b) => !b.main), order).map((b) => b.name) : [])
   const active = hits.length ? Math.min(at, hits.length - 1) : -1
+  // Move only the matches. A count announced later must leave a list scrolled by hand alone.
+  const list = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    const box = list.current
+    const row = box?.children[active] as HTMLElement | undefined
+    if (!box || !row) return
+    const top = row.offsetTop, bottom = top + row.offsetHeight
+    if (top < box.scrollTop) box.scrollTop = top
+    else if (bottom > box.scrollTop + box.clientHeight) box.scrollTop = bottom - box.clientHeight
+  }, [active, query])
   // A screen reader hears how many rows match once typing stops for 400 ms, not each letter; an
   // empty field (Settings just opened, a pick, Escape) says nothing.
   const count = !query.trim() ? '' : hits.length ? `${hits.length} setting${hits.length === 1 ? '' : 's'}` : 'No settings match'
@@ -485,9 +495,10 @@ export function Settings({page, seen, computerName, computer, online, bots, pref
               </div>
             )}
             {live && query.trim() && (
-              <div id={listId} role="listbox" aria-label="Matching settings" className="set-hits">
+              // A press anywhere in here, its scrollbar too, leaves the focus in the field.
+              <div ref={list} id={listId} role="listbox" tabIndex={-1} aria-label="Matching settings" className="set-hits" onMouseDown={(e) => e.preventDefault()}>
                 {hits.length ? hits.map((h, i) => (
-                  <div key={`${h.page}:${h.label}:${i}`} id={`${listId}-${i}`} role="option" aria-selected={i === active} className="set-hit" onMouseDown={(e) => e.preventDefault()} onClick={() => pick(h)}>
+                  <div key={`${h.page}:${h.label}:${i}`} id={`${listId}-${i}`} role="option" aria-selected={i === active} className="set-hit" onClick={() => pick(h)}>
                     {h.label} · {h.page}
                   </div>
                 )) : <p className="set-nohits">No settings match</p>}
