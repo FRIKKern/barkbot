@@ -1520,6 +1520,8 @@ else {
   wanted = 'rename persists';
   console.log('Behaviour · rename persists (the live page, against the stand-in Barkpark)');
   const live = async () => ({ ...(await name()), tiles: await ev(() => [...document.querySelectorAll('.rail-tile[aria-label]')].map((t) => t.getAttribute('aria-label'))) });
+  // A name is saved once the page has its answer, a moment after the stand-in has the write: until then leaving asks first, as it is to.
+  const nameSaved = () => until(() => ev(() => window.dispatchEvent(new Event('beforeunload', { cancelable: true }))), 5000, 'the page to have the answer to the rename').catch(() => {});
   const reload = async (want) => {
     await open(`${base}/`); await windowFocus(true);
     // Typing before React owns the field would be lost when it hydrates (seen on a cold dev server).
@@ -1552,13 +1554,14 @@ else {
   s = await live();
   check('Enter: writes the name once, to the bot\'s own key, and the live composer says "Message BarkBot Two" at once', renames().length === 1 && renames()[0]?.name === 'BarkBot Two' && legacyWrites().length === 0 && s.placeholder === 'Message BarkBot Two' && s.header === 'BarkBot Two', { writes: stub.writes, s });
 
-  s = await reload('BarkBot Two');
+  await nameSaved(); s = await reload('BarkBot Two');
   check('reload: header, rail tile and placeholder show the saved name (control: "BarkBot" before the rename)', s.value === 'BarkBot Two' && s.tiles.includes('BarkBot Two, Main Bot') && s.placeholder === 'Message BarkBot Two' && renames().length === 1, { writes: stub.writes, s });
 
   await into(); await key('End'); await typeIn('X'); await click(400, 300);
   await until(async () => renames().length > 1, 5000, 'the click-away rename to reach the stand-in').catch(() => {});
-  s = await reload('BarkBot TwoX');
-  check('click away: writes too, and a reload keeps it', renames().length === 2 && renames()[1]?.name === 'BarkBot TwoX' && s.tiles.includes('BarkBot TwoX, Main Bot') && legacyWrites().length === 0, { writes: stub.writes, s });
+  const byClick = renames().length; // before nameSaved: that takes the focus from the field, which saves too
+  await nameSaved(); s = await reload('BarkBot TwoX');
+  check('click away: writes too, and a reload keeps it', byClick === 2 && renames().length === 2 && renames()[1]?.name === 'BarkBot TwoX' && s.tiles.includes('BarkBot TwoX, Main Bot') && legacyWrites().length === 0, { writes: stub.writes, s });
 
   // ── The bot store: today's bot moves in, additively; a record is checked, never trusted ─────
   wanted = 'the bot store';
@@ -1649,6 +1652,7 @@ else {
   await into(); await key('End'); await typeIn(' Again'); await key('Enter');
   await until(() => since(w0).length > 0, 5000, 'the rename to reach the stand-in').catch(() => {});
   check('… and a rename of it still saves, to its own key, keeping its conversation', since(w0).length === 1 && since(w0)[0].key === KEY && stub.prefs.get(KEY)?.name === 'Renamed Later Again' && stub.prefs.get(KEY)?.session_id === S1, { writes: since(w0), alert: await alertLine() });
+  await nameSaved();
   stub.sessions = [{ ...session(S1), archived_at: '2026-11-15T11:00:00Z' }];
   stub.prefs.set(KEY, rec('Renamed Later', HOST_ID, S1));
   s = await showing('Renamed Later');

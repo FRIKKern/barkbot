@@ -768,7 +768,9 @@ export function Transcript({bot, startedAt, bubbles, working, awaited, error, ad
     }} onWheel={(e) => {
       if (e.deltaY >= 0 || !scrollsUpItself(e.target as Element, e.currentTarget)) {
         if (e.deltaY < 0) end.touched()
-        if (end.wheel(e.deltaY)) halt(e.currentTarget)
+        // Mostly sideways, or with Ctrl (as a pinch is told of too): it may scroll nothing here.
+        const scrolls = !e.ctrlKey && Math.abs(e.deltaX) <= Math.abs(e.deltaY)
+        if (end.wheel(e.deltaY, scrolls)) halt(e.currentTarget)
       }
       restore.current = null
       m.placed = true
