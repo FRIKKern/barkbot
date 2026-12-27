@@ -10,9 +10,11 @@ export async function askDetail({ check, until, asks, say, card }) {
   asks('ask-read', 'Read', { file_path: '/x/config.json' });
   await until(async () => /config\.json/.test((await card()).what ?? ''), 5000, 'the read card').catch(() => {});
   const read = await card();
+  say('control_completed', { native: { kind: 'control_completed', operation: 'answer_approval' } }); // the last one is over: a second ask waits behind the first
   asks('ask-mcp', 'mcp__docs__search', { query: 'tides' });
   await until(async () => /mcp__docs__search/.test((await card()).what ?? ''), 5000, 'the connected app card').catch(() => {});
   const mcp = await card();
+  say('control_completed', { native: { kind: 'control_completed', operation: 'answer_approval' } }); // the last one is over: a second ask waits behind the first
   asks('ask-bash', 'Bash', { command: 'ls -la' });
   await until(async () => /run a command/.test((await card()).what ?? ''), 5000, 'the command card').catch(() => {});
   const bash = await card();

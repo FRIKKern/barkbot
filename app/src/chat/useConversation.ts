@@ -263,6 +263,8 @@ const withNew = (all: Bubble[], more: Bubble[]) => {
   return fresh.length ? [...all, ...fresh] : all
 }
 
+const NO_ASKS: Ask[] = []
+
 let n = 0
 export const key = () => `local-${++n}`
 
@@ -424,7 +426,19 @@ export function useConversation(sessionId: string | null, transport: Transport =
   lineNow.current = error
   const [failed, setFailed] = useState<string | null>(null) // a run failure's line: Send again shows beside it while it is the line
   const [advisory, setAdvisory] = useState<MinMacsAdvisory | null>(null)
-  const [ask, setAsk] = useState<Ask | null>(null)
+  // What waits for the person's answer. A bot can ask for more than one thing at once (two pages read side by side, two helpers),
+  // and its turn goes on only when each has its answer: the first stands as the card, the others come after it.
+  const [asks, setAsks] = useState(NO_ASKS)
+  const ask = asks[0] ?? null
+  const waiting = useRef(asks) // the same, at once: more than one may come before the next drawing
+  const setWaiting = useCallback((f: (all: Ask[]) => Ask[]) => setAsks((waiting.current = f(waiting.current))), [])
+  const change = useCallback((id: string, what: Partial<Ask>) => setWaiting((all) => all.map((a) => (a.id === id ? {...a, ...what} : a))), [])
+  const cameAt = useRef(0) // when a card last came out from behind another
+  const settled = useCallback((id: string) => {
+    if (!waiting.current.some((a) => a.id === id)) return
+    if (waiting.current[0].id === id && waiting.current.length > 1) cameAt.current = Date.now()
+    setWaiting((all) => all.filter((a) => a.id !== id))
+  }, [])
   const answered = useRef<{id: string; cards: NonNullable<Bubble['answered']>[]; decided?: Bubble; sure?: boolean; seq?: number} | null>(null) // an answer given, until its card goes
   const [ready, setReady] = useState(false) // the live stream is open: a send now cannot miss its run
   const [stopped, setStopped] = useState(false) // the stream gave up for good: no send can be heard until Listen again or a reload
@@ -542,7 +556,7 @@ export function useConversation(sessionId: string | null, transport: Transport =
     setWorking(null)
     setAwaited(false)
     setFailed(null)
-    setAsk(null)
+    setWaiting(() => NO_ASKS)
     answered.current = null // another conversation: an answer given in the last one stays there
     heard.current = nothingHeard(heard.current.going)
     setNotGot(!!sessionId && owedOf(sessionId).line)
@@ -602,6 +616,7 @@ export function useConversation(sessionId: string | null, transport: Transport =
         stored.dropped()
         setReady(false)
         up = false
+        lapsed = true
         running = undefined
         clearTimeout(late), (late = undefined)
         clearTimeout(silent) // it goes on when the stream is back
@@ -643,6 +658,23 @@ export function useConversation(sessionId: string | null, transport: Transport =
     }
     window.addEventListener('online', wake)
     document.addEventListener('visibilitychange', shown)
+    // One more ask. Heard live, it comes after the card that stands, so a press on its way to that one never lands on another. Read
+    // from its row, it is the newer that stands: the other may have had its answer in the drop. That one's row does not come again
+    // by itself, so after a drop the rows are read once more: they say which wait still. A card with a message, an answer or a
+    // turn's start after it is of a turn that is over, its row never canceled: it goes, and never takes the place of a newer.
+    const asksToo = (its: Ask) => {
+      const since = Math.max(person, replied, from), had = waiting.current
+      if (!had.length) several = lapsed = false
+      setWaiting((all) => {
+        if (all.some((a) => a.id === its.id)) return all.map((a) => (a.id === its.id ? its : a))
+        if (its.seq !== undefined && its.seq <= since && all.length) return all
+        const left = all.filter((a) => a.answering || a.seq === undefined || a.seq > since)
+        return its.stored && left[0]?.seq !== undefined && left[0].seq < its.seq! && !left[0].answering ? [its, ...left] : [...left, its]
+      })
+      if (waiting.current.length < 2 || waiting.current.length <= had.length) return
+      several = true
+      if (its.stored || lapsed) rows(0, -1)
+    }
     const row = (e: Event) => {
       const m = JSON.parse((e as MessageEvent).data) as {seq: number; role: string; source_markdown?: string; inserted_at?: string; metadata?: Frame; attachments?: {id: string; media_type?: string; byte_size?: number | null; name?: string}[]}
       // A stored row names its pictures by id, and its text files and PDFs by id, type, size and name.
@@ -659,7 +691,7 @@ export function useConversation(sessionId: string | null, transport: Transport =
       const meta = m.metadata
       // An ask answered or decided (in another tab too, its control_completed lost in a drop), or canceled as its turn ended: over.
       if (['approval', 'plan', 'question'].includes(m.role) && ['allowed', 'denied', 'canceled'].includes(meta?.approval_status) && typeof meta?.request_id === 'string')
-        setAsk((a) => (a?.id === meta.request_id ? null : a))
+        settled(meta.request_id)
       // A question already answered: Barkpark's row keeps the chosen answers (metadata.answers,
       // Barkpark #28852), so after a reload its card is back, answered, where it was asked.
       if (m.role === 'question' && meta?.approval_status === 'allowed' && typeof meta.request_id === 'string' && meta.answers && typeof meta.answers === 'object' && !Array.isArray(meta.answers)) {
@@ -677,8 +709,9 @@ export function useConversation(sessionId: string | null, transport: Transport =
       if (['approval', 'plan', 'question'].includes(m.role) && meta?.approval_status === 'pending' && typeof meta.request_id === 'string') {
         // Answered here before its row came: its card gets that number all the same, or a later card would go above it (withCards).
         if (answered.current?.id === meta.request_id) answered.current.seq = m.seq
-        // Read again, it is the card that stands; and an older one never takes the place of a newer.
-        setAsk((a) => (a && a.id === meta.request_id ? {...a, seq: m.seq} : a && !(a.seq! < m.seq) ? a : {...askOf(meta.request_id, String(meta.tool_name ?? 'a tool'), meta.input), stored: true, seq: m.seq}))
+        // Read again, it is the card that is here already.
+        if (waiting.current.some((a) => a.id === meta.request_id)) change(meta.request_id, {seq: m.seq})
+        else asksToo({...askOf(meta.request_id, String(meta.tool_name ?? 'a tool'), meta.input), stored: true, seq: m.seq})
       }
     }
     // Its turn was heard on neither stream (both were away for all of it), but its answer is stored and the bot is idle: it is over.
@@ -832,6 +865,9 @@ export function useConversation(sessionId: string | null, transport: Transport =
     let newest = '' // whose it is
     let replied = 0 // the newest that is an answer
     let person = 0 // the newest that is a person's
+    let from = 0 // the newest row there was as a turn was last heard to begin
+    let several = false // more than one ask has waited since none did
+    let lapsed = false // the stream has been away since none did
     let running: number | undefined // the turn being heard, with no drop since it began
     let before: string | null = null // the message the turn before answered
     let asks = false // the message this turn answers is on the page (another tab's is said to no stream)
@@ -889,7 +925,7 @@ export function useConversation(sessionId: string | null, transport: Transport =
     }
     // What is over takes its card with it, unless the bot may still wait on it: then the card's own row says (canceled), which
     // comes when the rows are asked for from the first (rows). One card too many is better than one lost.
-    const unasked = () => { if (bot.current !== 'blocked' && bot.current !== 'unknown') setAsk(null) }
+    const unasked = () => { if (bot.current !== 'blocked' && bot.current !== 'unknown') setWaiting(() => NO_ASKS) }
     const unseen = () => {
       // Its answer is stored only when it is over, so that too tells it of a bot not said to work.
       if (!lost || !(done || ((ran || landed()) && (bot.current === 'idle' || (bot.current === 'unknown' && !lives))))) return
@@ -942,7 +978,7 @@ export function useConversation(sessionId: string | null, transport: Transport =
       if (!half && !none) setNow((all) => closed(all, of)), setError((e) => (e === NOT_READ ? null : e)) // that was of an earlier answer
       before = question() ?? before
       finish()
-      setAsk(null)
+      setWaiting(() => NO_ASKS)
       turned().endedAt = Date.now()
       if (!well) owedOf(sessionId).began = 0
       if (half) reread(counted)
@@ -1003,11 +1039,11 @@ export function useConversation(sessionId: string | null, transport: Transport =
         if (works && !up) missed = true
         works = false
         // Idle, and no turn runs as far as the page knows: a card kept from one it took for over goes, and its row says how it was answered.
-        if (s === 'idle' && !started && card.current && !card.current.stored) setAsk(null), rows(0, -1)
+        if (s === 'idle' && !started && card.current && !card.current.stored) setWaiting(() => NO_ASKS), rows(0, -1)
         // And the turn that may have stopped ended well: that word goes, and what is stored since is asked for.
         if (s === 'idle') unsure ? reread() : cutting && rows(0, cutAt), alive()
         unheard()
-        if (was === 'working') setAsk((a) => (a?.stored ? null : a)) // it had its answer; if it waits all the same, its row says so
+        if (was === 'working' && waiting.current.some((a) => a.stored)) setWaiting((all) => all.filter((a) => !a.stored)) // it had its answer; if it waits all the same, its row says so
         reask()
       }
       unseen()
@@ -1018,7 +1054,7 @@ export function useConversation(sessionId: string | null, transport: Transport =
       if (started) return
       unsure = false // that was of the turn before: this one has an end of its own
       turned()
-      if (!half) owedOf(sessionId).began = Date.now()
+      if (!half) (owedOf(sessionId).began = Date.now()), (from = top)
       started = true
       const of = (running = ++turn.current)
       setNow((all) => begun(all, of))
@@ -1133,14 +1169,17 @@ export function useConversation(sessionId: string | null, transport: Transport =
           // The turn waits here until the person answers; the text so far lands first.
           whole()
           text.current = ''
-          return setAsk(askOf(String(ev.approval_id), String(ev.native?.tool_name ?? 'a tool'), ev.native?.input))
+          return asksToo(askOf(String(ev.approval_id), String(ev.native?.tool_name ?? 'a tool'), ev.native?.input))
         }
         case 'control_completed':
           // The bot's computer has the answer: the card goes, the turn goes on. An Allow or Deny
           // given here is now sure, so its answered card takes the ask's place.
           if (ev.native?.operation !== 'answer_approval') return
-          if (answered.current) answered.current.sure = true
-          setAsk(null)
+          // It does not say which: the one answered here, or else (another tab's answer) the only one. Where more than one has
+          // waited their rows tell: a card too many is better than one lost, for the bot would wait for it for good.
+          if (answered.current) (answered.current.sure = true), settled(answered.current.id)
+          else if (several) rows(0, -1)
+          else setWaiting(() => NO_ASKS)
           // So the same turn lives, also where the page took it for over or opened in it: its line is up until its next word.
           hears()
           return goesOn()
@@ -1420,11 +1459,16 @@ export function useConversation(sessionId: string | null, transport: Transport =
     if (e instanceof TypeError) return inDoubt(id, ANSWER_LOST)
     setError(`Your answer did not reach the bot: ${e instanceof Error ? e.message : String(e)}`)
   }, [inDoubt])
+  // A card that came out from behind another stands where that one stood: the second press of a double one is not for it.
+  const justCame = () => {
+    const ms = Date.now() - cameAt.current
+    return ms >= 0 && ms < 500
+  }
   const answer = useCallback(
     async (decision: 'allow' | 'deny') => {
-      if (!sessionId || !ask || ask.answering || !transport.answer) return
+      if (!sessionId || !ask || ask.answering || !transport.answer || justCame()) return
       const id = ask.id
-      setAsk((a) => (a?.id === id ? {...a, answering: decision} : a))
+      change(id, {answering: decision})
       setError(null)
       // Its answered card, ready for when the bot's computer confirms it (control_completed): set
       // before the reply, since the confirmation can come over the stream first.
@@ -1432,11 +1476,11 @@ export function useConversation(sessionId: string | null, transport: Transport =
       try {
         const r = (await transport.answer(sessionId, id, decision)) as {unsure?: string} | undefined
         if (typeof r?.unsure !== 'string') return
-        setAsk((a) => (a?.id === id ? {...a, answering: null} : a))
+        change(id, {answering: null})
         inDoubt(id, mayHaveReached(r.unsure))
       } catch (e) {
         if (answered.current?.id === id) answered.current = null
-        setAsk((a) => (a?.id === id ? {...a, answering: null} : a))
+        change(id, {answering: null})
         notReached(id, e)
       }
     },
@@ -1446,9 +1490,9 @@ export function useConversation(sessionId: string | null, transport: Transport =
   // The same for a question: one set of choices per ask.
   const choose = useCallback(
     async (answers: Answers) => {
-      if (!sessionId || !ask || ask.answering || !transport.choose) return
+      if (!sessionId || !ask || ask.answering || !transport.choose || justCame()) return
       const id = ask.id
-      setAsk((a) => (a?.id === id ? {...a, answering: 'choice'} : a))
+      change(id, {answering: 'choice'})
       setError(null)
       // Once the bot takes the answer the card stays in the conversation, answered (oracle 1.0.3,
       // oracle-choice-answered): one per question, its chosen rows alone. Set before the
@@ -1458,11 +1502,11 @@ export function useConversation(sessionId: string | null, transport: Transport =
         const r = (await transport.choose(sessionId, id, answers)) as {unsure?: string} | undefined
         if (typeof r?.unsure !== 'string') return
         // It may have gone: the answered form stays ready, in case the bot confirms it.
-        setAsk((a) => (a?.id === id ? {...a, answering: null} : a))
+        change(id, {answering: null})
         inDoubt(id, mayHaveReached(r.unsure))
       } catch (e) {
         if (answered.current?.id === id) answered.current = null
-        setAsk((a) => (a?.id === id ? {...a, answering: null} : a))
+        change(id, {answering: null})
         notReached(id, e)
       }
     },
@@ -1472,7 +1516,7 @@ export function useConversation(sessionId: string | null, transport: Transport =
   // The asked card goes when the bot's computer has the answer; its answered form takes its place.
   useEffect(() => {
     const done = answered.current
-    if (!done || ask?.id === done.id) return
+    if (!done || asks.some((a) => a.id === done.id)) return
     answered.current = null
     const of = {turn: turn.current, ...(done.seq === undefined ? {} : {seq: done.seq})}
     // An Allow or Deny shows only once the bot's computer confirmed it, not when its turn ended or failed.
@@ -1481,7 +1525,7 @@ export function useConversation(sessionId: string | null, transport: Transport =
       return
     }
     if (done.cards.length) setBubbles((all) => withNew(all, answeredBubbles(done.id, done.cards, new Date().toISOString()).map((b) => ({...b, ...of}))))
-  }, [ask])
+  }, [asks])
 
   const picture = useCallback((id: string) => (sessionId && transport.picture ? transport.picture(sessionId, id) : null), [sessionId, transport])
 

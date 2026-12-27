@@ -105,6 +105,9 @@ export async function replyNotify({ check, precondition, ev, open, base, until, 
   precondition('a hidden page with the stub Notification shows the stored ask\'s card', /a\.txt/.test(stored.card ?? '') && Array.isArray(stored.notes), stored);
   check('control: a stored pending ask read on load, page hidden, shows no notification', stored.notes.length === 0, stored);
 
+  // The stored one is over first: a second ask waits behind it, and shows once it has its answer.
+  say('control_completed', { native: { kind: 'control_completed', operation: 'answer_approval' } });
+  await until(async () => !(await card()), 5000, 'the stored ask to go').catch(() => {});
   say('approval_requested', { approval_id: 'ask-live', native: { kind: 'approval_requested', approval_id: 'ask-live', tool_name: 'AskUserQuestion', input: { questions: [{ question: 'Which fruit?', multiSelect: false, options: [{ label: 'apple' }, { label: 'pear' }] }] } } });
   await until(async () => /Which fruit\?/.test((await card()) ?? ''), 5000, 'the live ask').catch(() => {});
   await wait(300);

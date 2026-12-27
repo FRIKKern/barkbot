@@ -806,8 +806,9 @@ export function Transcript({bot, startedAt, bubbles, working, awaited, error, ad
           </div>
         )}
         {ask && !ask.questions && (
-          // The oracle's own approval card is not read yet (Q1): this one is plain on purpose.
-          <div className="ask ask-leave" role="group" aria-label={`${bot} asks to ${ask.what}`}>
+          // The oracle's own approval card is not read yet (Q1): this one is plain on purpose. Another ask has buttons of its own
+          // (`key`): a press or the focus on this one's never goes over to it.
+          <div key={ask.id} className="ask ask-leave" role="group" aria-label={`${bot} asks to ${ask.what}`}>
             <p className="ask-what">
               {bot} asks to {ask.what}
             </p>
@@ -899,7 +900,8 @@ export function Transcript({bot, startedAt, bubbles, working, awaited, error, ad
         {/* Said aloud, out of sight; a question is said as the oracle says it (oracle-ask-choice: span 291); a reply only when it
             lands while the conversation is open, not one replayed as it opens (status-line.ts). */}
         <div className="sr-status" role="status" aria-live="polite">
-          <span key={spoken.reply}>{spoken.words}</span>
+          {/* Another ask is said anew too: right behind the last one its words can be the same. */}
+          <span key={spoken.reply || ask?.id}>{spoken.words}</span>
         </div>
         {live && <span className="sr-only slow-said" role="status" aria-live="polite">{slow && 'Sending…'}</span>}
         {/* Listen again's opening, said once out of sight: its line goes with it, so the alert cannot say it. */}

@@ -271,6 +271,59 @@ test('two cards of one turn, the first answered elsewhere and the second here: t
   assert.deepEqual(again(p), ['> Tidy', '[ls]', '[pwd]', 'Tidied.']);
 });
 
+// ── Two asks at once: Barkpark sends each as it comes, and its word that an answer was taken does not say which ──
+const twoAsks = async (t) => {
+  const p = await page(t), tool = (command) => ({tool_name: 'Bash', input: {command}});
+  const done = (id, status) => { p.rows.find((r) => r.metadata.request_id === id).metadata.approval_status = status; };
+  return Object.assign(p, {
+    asks: (id, command) => { p.card(id, command); done(id, 'pending'); p.h.fleet('blocked'); p.say('approval_requested', {approval_id: id, native: tool(command)}); p.h.view(); },
+    stands: () => { const a = p.h.view().ask; return a && [a.id, a.detail, a.answering]; },
+    // Answered, here or in another tab: its row says so, and the bot's computer has it.
+    taken: (id, left) => { done(id, 'allowed'); if (!left) p.h.fleet('working'); p.say('control_completed', {native: {operation: 'answer_approval'}}); p.h.view(); p.h.view(); },
+  });
+};
+
+test('two asks at once: the first stays where it is, the second comes once that is answered, and each has its own answer', async (t) => {
+  const p = await twoAsks(t); p.open(); await p.send('Read both'); p.begin();
+  p.asks('c1', 'ls'); p.asks('c2', 'rm');
+  assert.deepEqual(p.stands(), ['c1', 'ls', null], 'a press on its way to the first is not for the second');
+  await p.h.view().answer('allow'); assert.deepEqual(p.stands(), ['c1', 'ls', 'allow']);
+  p.taken('c1', 1); assert.deepEqual(p.stands(), ['c2', 'rm', null]);
+  // The second press of a double one lands where the first card stood.
+  await p.h.view().answer('allow'); assert.deepEqual(p.stands(), ['c2', 'rm', null]);
+  p.pass(500); await p.h.view().answer('deny'); assert.deepEqual(p.stands(), ['c2', 'rm', 'deny']);
+  p.taken('c2'); assert.equal(p.stands(), null);
+  assert.deepEqual(p.h.view().bubbles.filter((b) => b.answered).map((b) => [b.answered.detail, b.answered.decision]), [['ls', 'allow'], ['rm', 'deny']]);
+});
+
+for (const [first, left] of [['c1', 'c2'], ['c2', 'c1']]) test(`two asks at once, ${first} answered in another tab: ${left} is the one that waits here, and goes when it is answered there too`, async (t) => {
+  const p = await twoAsks(t); p.open(); await p.send('Read both'); p.begin();
+  p.asks('c1', 'ls'); p.asks('c2', 'rm');
+  p.taken(first, 1); p.pass(500); assert.equal(p.stands()?.[0], left);
+  p.taken(left); p.pass(500); assert.equal(p.stands(), null);
+});
+
+test('two asks that wait as the page opens: both can be answered, one after the other', async (t) => {
+  const p = await twoAsks(t); p.keep('user', 'Read both');
+  for (const [id, command] of [['c1', 'ls'], ['c2', 'rm']]) p.card(id, command), (p.rows.at(-1).metadata.approval_status = 'pending');
+  p.h.fleet('blocked'); p.open(); p.replay(); p.pass(500);
+  const one = p.stands()?.[0]; assert.ok(one);
+  await p.h.view().answer('allow'); p.taken(one, 1); p.pass(500);
+  assert.equal(p.stands()?.[0], one === 'c1' ? 'c2' : 'c1');
+  await p.h.view().answer('allow'); p.taken(p.stands()[0]); assert.equal(p.stands(), null);
+});
+
+test('a card answered on the phone in a drop, its row not read again, and the bot asks for another live: that one stands', async (t) => {
+  const p = await twoAsks(t); p.open(); await p.send('Read both'); p.begin(); p.asks('c1', 'ls'); p.replay(); p.drop();
+  p.rows.at(-1).metadata.approval_status = 'allowed'; p.pass(500); p.open(); p.replay();
+  p.asks('c2', 'rm'); p.pass(500); assert.deepEqual(p.stands(), ['c2', 'rm', null]);
+});
+
+test('two asks at once, and the turn ends: neither is left', async (t) => {
+  const p = await twoAsks(t); p.open(); await p.send('Read both'); p.begin(); p.asks('c1', 'ls'); p.asks('c2', 'rm');
+  p.stop(); assert.equal(p.stands(), null);
+});
+
 for (const half of [[], ['Half of']]) test(`a turn stopped ${half.length ? 'in the middle of its words' : 'before any words'}, then a question from another device: that one stands under it, above its own answer`, async (t) => {
   const p = await page(t); p.open(); await p.send('one'); p.begin(); half.forEach(p.part); p.stop(half[0]);
   p.keep('user', 'From the phone'); p.begin(); p.part('Here.'); p.end('Here.');

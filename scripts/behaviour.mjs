@@ -2549,13 +2549,15 @@ else {
   precondition('the live page has a conversation open and shows no card', stub.streams.length > 0 && !k.shown && stub.answers.length === 0, { streams: stub.streams.length, k, other: stub.other, page: await ev(() => ({ state: document.querySelector('.computer-state')?.textContent, note: document.querySelector('.chat-note')?.textContent ?? null, err: document.querySelector('.chat-error')?.textContent ?? null })) });
   say('turn_started');
   // Claude's NotebookEdit names its file notebook_path and its new text new_source; MultiEdit sends
-  // its new text inside edits[]. Each new ask takes the card's place.
+  // its new text inside edits[]. Each is over before the next: a second ask waits behind the first.
   asks('ask-nb', 'NotebookEdit', { notebook_path: '/bot/home/plot.ipynb', new_source: 'plot(x)' });
   await until(async () => /plot\.ipynb/.test((await card()).what ?? ''), 5000, 'the notebook card').catch(() => {});
   const kNb = await card();
+  say('control_completed', { native: { kind: 'control_completed', operation: 'answer_approval' } });
   asks('ask-me', 'MultiEdit', { file_path: '/bot/home/a.py', edits: [{ old_string: 'a', new_string: 'one' }, { old_string: 'b', new_string: 'two' }] });
   await until(async () => /a\.py/.test((await card()).what ?? ''), 5000, 'the multi-edit card').catch(() => {});
   const kMe = await card();
+  say('control_completed', { native: { kind: 'control_completed', operation: 'answer_approval' } });
   asks('ask-1', 'Write', { file_path: '/bot/home/notes.txt', content: 'hi' });
   await until(async () => /notes\.txt/.test((await card()).what ?? ''), 5000, 'the card').catch(() => {});
   await wait(600);
@@ -2574,7 +2576,7 @@ else {
   if (k.deny) { await click(...k.deny); await until(() => stub.answers.length > 1, 5000, 'the answer to reach the stand-in').catch(() => {}); }
   check('Deny: answers the new ask with deny', /asks to run a command/.test(k.what ?? '') && stub.answers.length === 2 && stub.answers[1].request_id === 'ask-2' && stub.answers[1].decision === 'deny', { k, answers: stub.answers });
   if (want('ask-plan')) await askPlan({ check, ev, until, asks, say, card });
-  if (want('ring-plan')) await ringPlan({ check, ev, until, wait, asks, card, page });
+  if (want('ring-plan')) await ringPlan({ check, ev, until, wait, asks, say, card, page });
   if (want('ask-diff')) await askDiff({ check, ev, until, asks, say, card });
   if (want('ask-detail')) await askDetail({ check, until, asks, say, card });
   if (want('ask-answered-card')) await askAnsweredCard({ check, precondition, ev, until, wait, click, stub, asks, say, card });
