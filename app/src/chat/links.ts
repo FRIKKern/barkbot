@@ -10,9 +10,10 @@ export type WebLink = {key: string; name: string; href: string}
 // marks and quotes are not part of it. A quote inside it stays, as the transcript links it
 // (Transcript.tsx MARK): wiki/Murphy's_law is one address, not wiki/Murphy. Both a [words](url)
 // address and a bare one keep a balanced (...) inside them, as in wiki/Foo_(bar); a ) with no ( of
-// its own in the address closes the text around it, so (see https://example.com/a) leaves it out.
+// its own in the address closes the text around it, so (see https://example.com/a) leaves it out. A bare one
+// also ends before a long dash, an ellipsis, “ ” „ « » and the Arabic, Chinese and Japanese marks, as in the transcript.
 const LINK =
-  /\[([^\]\n]*)\]\((https?:\/\/(?:[^\s()]|\([^\s()]*\))+)(?: +"[^"\n]*")?\)|<(https?:\/\/[^\s>]+)>|(https?:\/\/(?:[^\s<>()[\]`]|\([^\s<>()[\]`]*\))+)/gi
+  /\[([^\]\n]*)\]\((https?:\/\/(?:[^\s()]|\([^\s()]*\))+)(?: +"[^"\n]*")?\)|<(https?:\/\/[^\s>]+)>|(https?:\/\/(?:[^\s<>()[\]`\u2014\u2026\u201c-\u201e\u00ab\u00bb\u060c\u061b\u061f\u06d4\u3001\u3002\u3008-\u3011\uff01\uff08\uff09\uff0c\uff1a\uff1b\uff1f]|\([^\s<>()[\]`]*\))+)/gi
 
 // Code the bubble shows as code: a ``` or ~~~ fence up to its closing line (or the reply's end when it
 // has none), then a `code span` closed by a run of as many backticks, on one paragraph.
@@ -35,7 +36,7 @@ function unfenced(text: string, depth = 0): string {
 // the ** of **https://example.com/a**, the _ of _https://example.org/b_, also around quotes
 // (**"https://example.com/a"**). A mark inside the path (snake_case) and a closing one with no
 // opening run before the address stay.
-const SENTENCE = /[.,;:!?'"]+$/
+const SENTENCE = /[.,;:!?'"\u2018\u2019]+$/
 function bare(url: string, before: string): string {
   const cut = url.replace(SENTENCE, '')
   const open = /[*_~]+(?=['"]*$)/.exec(before)?.[0]
