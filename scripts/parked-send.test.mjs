@@ -490,7 +490,7 @@ test('a new bot\'s conversation is made and its answer is lost: the words come b
   const h = await home(t, {session: null, startChat});
   const one = await h.enter('one');
   calls[0].lost(); await h.see();
-  assert.equal(one.why, 'Failed to fetch'); // the line itself is composer-refusal.ts's, stood in for here
+  assert.equal(one.why, 'This message was not sent: the connection was lost before its conversation was ready. Send it again.'); // composer-refusal.ts's own line
   await h.enter('one');
   assert.ok(calls.length === 2 && calls[0].key && calls[1].key === calls[0].key);
   calls[1].made('s-1'); await h.see({ready: true});

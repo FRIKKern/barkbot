@@ -39,7 +39,8 @@ export async function dropZone({ check, precondition, ev, open, base, until, stu
 
   // Two places in the conversation, one inside the other. Each step is an event on one of them, or its going; then what shows.
   const steps = (list) => ev(async (list) => {
-    const at = { log: document.querySelector('.convo [role=log]'), out: document.body };
+    const at = (window.__places ??= {}); // kept from one call to the next: what came in one is there, or gone, in the next
+    Object.assign(at, { log: document.querySelector('.convo [role=log]'), out: document.body });
     const seen = [];
     for (const [what, name] of list) {
       if (what === 'comes') { at[name] = document.createElement('div'); at.log.append(at[name]); }
