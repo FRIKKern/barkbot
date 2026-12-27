@@ -5,7 +5,8 @@
 // Enter opens it; one more ⌘K highlights `second`. Keys are sent as macOS sends them: ⌘ held, a key
 // down with no text.
 // Then the two ways it opened another bot than was meant: after the browser's Back, and over a mouse that lies still.
-// Last, the wheel turned over the list with the mouse still: the row that comes in under it is lit, and Up then keeps its own.
+// Last, the wheel turned over the list with the mouse still: the row that comes in under it is lit, and Up then keeps its own,
+// also while a trackpad rolls on.
 export async function switcherPrevious({ check, precondition, ev, open, base, until, wait, page, mainName, first, second }) {
   const state = () => ev(() => {
     const box = document.querySelector('[role=dialog][aria-label="Go to bot"]');
@@ -132,6 +133,34 @@ export async function switcherPrevious({ check, precondition, ev, open, base, un
     const upped = await rolled();
     precondition(`Up twice scrolled the list back, ${first.name}'s row under the mouse`, upped.top < turned.top && upped.under === first.name, upped);
     check(`Up twice then highlights ${mainName} and keeps it, whatever row the mouse lies on`, upped.lit === mainName, upped);
+
+    // A trackpad rolls on after the fingers left it: here each key is followed at once by one more turn, 20 ms after the last by
+    // its own stamp. (Sent by the page, so it scrolls nothing itself.) The key still ends it, or Enter would open the row under the mouse.
+    await page.send('Input.dispatchMouseEvent', { type: 'mouseWheel', ...middle, deltaX: 0, deltaY: 300 });
+    await until(async () => (await rolled()).lit === second.name, 3000, `${second.name} to light up again`).catch(() => {});
+    await wait(200);
+    const more = await rolled();
+    precondition(`the wheel turned once more, after a rest, lights ${second.name} again`, more.top > 0 && more.under === second.name && more.lit === second.name, more);
+    await ev(() => {
+      const list = document.querySelector('.switcher-list');
+      let at = performance.now();
+      window.rolledOn = 0;
+      window.rollOn = () => {
+        const turn = new WheelEvent('wheel', { bubbles: true, deltaY: 1 });
+        Object.defineProperty(turn, 'timeStamp', { value: (at += 20) });
+        list.dispatchEvent(turn);
+        window.rolledOn += 1;
+      };
+      window.rollOn();
+      window.addEventListener('keydown', window.rollOn);
+    });
+    await press('ArrowUp', 'ArrowUp', 38);
+    await press('ArrowUp', 'ArrowUp', 38);
+    await until(async () => (await rolled()).under === first.name, 3000, `${first.name}'s row under the mouse once more`).catch(() => {});
+    await wait(200);
+    const kept = { ...(await rolled()), turns: await ev(() => (window.removeEventListener('keydown', window.rollOn), window.rolledOn)) };
+    precondition(`Up twice scrolled the list back while the wheel rolled on, ${first.name}'s row under the mouse`, kept.turns === 3 && kept.top < more.top && kept.under === first.name, kept);
+    check(`Up twice while the wheel rolls on highlights ${mainName} and keeps it`, kept.lit === mainName, kept);
     await shut();
   } finally {
     await mouse(1, 1);

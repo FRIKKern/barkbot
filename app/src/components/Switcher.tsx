@@ -7,7 +7,8 @@
 // it; with no other bot opened since the load, or that bot not listed, on the first row.
 // The mouse moves the highlight only when a person moves it. The box opens, scrolls and narrows under a mouse that
 // lies still, and Enter would else open the bot that came to lie under it. A turn of the wheel over the list is a person's
-// too: the row that comes in under the mouse is lit, or the lit one would be out of sight and Enter open that. Any key ends it.
+// too: the row that comes in under the mouse is lit, or the lit one would be out of sight and Enter open that. Any key ends it,
+// also while a trackpad rolls on by itself: the wheel counts again once it has rested.
 import {useEffect, useRef, useState} from 'react'
 import type {SceneBot} from './Shell'
 import {arrange, useRailOrder} from '../chat/railOrder'
@@ -25,6 +26,7 @@ export function Switcher({bots, names, last, onPick}: {bots: SceneBot[]; names: 
   const from = useRef<HTMLElement | null>(null)
   const list = useRef<HTMLDivElement>(null)
   const wheeled = useRef(false) // what moved the list last was the wheel, not a key
+  const turned = useRef(0) // when the wheel last turned
   // The pinned bots as the rail orders them (Option+Up/Down or a drag, chat/railOrder.ts).
   const kept = useRailOrder()
   useEffect(() => {
@@ -102,7 +104,10 @@ export function Switcher({bots, names, last, onPick}: {bots: SceneBot[]; names: 
             }
           }}
         />
-        <div ref={list} className="switcher-list" id="switcher-list" role="listbox" aria-label="Bots" onWheel={() => void (wheeled.current = true)}>
+        <div ref={list} className="switcher-list" id="switcher-list" role="listbox" aria-label="Bots" onWheel={(e) => {
+          if (e.timeStamp - turned.current > 200) wheeled.current = true
+          turned.current = e.timeStamp
+        }}>
           {rows.map((b, i) => (
             <div key={b.id} id={`switcher-${i}`} className="switcher-row" role="option" aria-selected={i === lit} onMouseDown={(e) => e.preventDefault()} onPointerMove={() => i !== lit && byHand() && setAt(i)} onMouseEnter={() => i !== lit && wheeled.current && setAt(i)} onClick={() => go(b.id)}>
               {b.name}
