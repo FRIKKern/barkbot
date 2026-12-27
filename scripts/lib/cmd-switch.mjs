@@ -2,7 +2,7 @@
 // the keys, and until this rule the keys did nothing. Read on the live page with three bots, the
 // Main Bot first, then `second` and `third` (ids); the page starts on `third`. ⌘ and a digit are
 // sent as macOS sends them: a key down with no text, ⌘ held.
-export async function cmdSwitch({ check, precondition, ev, open, base, until, wait, page, second, third }) {
+export async function cmdSwitch({ check, precondition, ev, open, reload, base, until, wait, page, key, stub, second, third, adaSession, beaSession }) {
   const state = () => ev(() => ({
     bot: new URLSearchParams(location.search).get('bot'),
     header: document.querySelector('.convo-head [role=heading]')?.textContent.trim() ?? null,
@@ -50,4 +50,252 @@ export async function cmdSwitch({ check, precondition, ev, open, base, until, wa
   const went = await state();
   check('⌘2 opens the second bot: the page is on its ?bot=, its tile is current, the header names it, and no 2 lands in Prompt',
     went.bot === second && !!went.header && went.header !== start.header && went.current?.startsWith(went.header) && went.prompt === '', { start, went });
+
+  const boxes = () => ev(() => {
+    const [p, old] = document.querySelectorAll('.convo > .composer-wrap .prompt');
+    const wrap = p?.closest('.composer-wrap');
+    return {
+      bot: p?.dataset.bot, words: p?.innerText.trim(), focused: !!p && document.activeElement === p,
+      opening: !!wrap?.classList.contains('composer-opening'), placeholder: p?.dataset.placeholder,
+      aside: old?.innerText.trim(), inert: !!old?.closest('[inert]'), readOnly: document.querySelector('.who-name')?.readOnly,
+      line: wrap?.querySelector('[role=status]')?.textContent, why: wrap?.querySelector('.composer-refused')?.textContent,
+      tiles: [...document.querySelectorAll('.rail-main .rail-tile, .rail-list .rail-tile')].map((el) => el.getAttribute('aria-label')),
+    };
+  });
+  const here = (bot) => until(async () => {
+    const b = await boxes();
+    return b.bot === bot && !b.opening && (await state()).bot === bot;
+  }, 10000, 'the conversation and live box of ' + bot);
+  const empty = await boxes();
+  check('the focus follows an empty Prompt too', empty.focused && empty.bot === second && !empty.words, empty);
+  const ada = async () => {
+    await open(base + '/?bot=' + second);
+    await here(second);
+    const b = await boxes();
+    precondition('fresh Ada, Bea third', !b.words && b.tiles[2]?.startsWith('Bea'), b);
+    await focusPrompt();
+  };
+  const letters = async (text, gap = 0) => {
+    for (const ch of text) {
+      const k = { key: ch, code: ch === ' ' ? 'Space' : 'Key' + ch.toUpperCase(), windowsVirtualKeyCode: ch.toUpperCase().charCodeAt(0) };
+      await page.send('Input.dispatchKeyEvent', { type: 'keyDown', ...k, text: ch, unmodifiedText: ch });
+      await page.send('Input.dispatchKeyEvent', { type: 'keyUp', ...k });
+      if (gap) await wait(gap);
+    }
+  };
+  const switcher = async () => {
+    await page.send('Input.dispatchKeyEvent', { type: 'rawKeyDown', key: 'k', code: 'KeyK', windowsVirtualKeyCode: 75, modifiers: 4 });
+    await page.send('Input.dispatchKeyEvent', { type: 'keyUp', key: 'k', code: 'KeyK', windowsVirtualKeyCode: 75 });
+    await until(() => ev(() => document.activeElement?.matches('.switcher-field')), 3000, 'Go to bot');
+    await letters('bea');
+    await page.send('Input.dispatchKeyEvent', { type: 'keyDown', key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13, text: '\r' });
+    await page.send('Input.dispatchKeyEvent', { type: 'keyDown', key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13, autoRepeat: true, text: '\r' });
+    await page.send('Input.dispatchKeyEvent', { type: 'keyUp', key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13 });
+  };
+  const bea = () => cmd('3');
+  // No timer releases the read. If the loader beat the last letter this is no test of a handover.
+  const during = async (act, pick = bea) => {
+    const read = stub.pauseRead = { key: 'barkbot.bot.' + third };
+    try {
+      await pick();
+      await until(() => !!read.pass, 5000, 'the picked page to be held by the stand-in');
+      await act();
+    } finally {
+      stub.pauseRead = null;
+      read.pass?.();
+    }
+  };
+  const sentence = 'Do not delete the backups';
+  for (const [how, pick, cut] of [['⌘3', bea, 7], ['⌘K', switcher, 6], ['inside a word', bea, 10], ['30 ms per key, no hold', bea, 0]]) {
+    await ada();
+    await page.send('Input.insertText', { text: "Ada's own" });
+    const k0 = stub.keyed.length, s0 = stub.sent.length;
+    if (cut) {
+      await during(async () => {
+        const just = await boxes();
+        check(how + ' immediately opens an empty Prompt for Bea, with Ada mounted and shut', just.bot === third && just.opening && just.focused && just.placeholder === 'Message Bea' && just.line === 'Opening Bea · Keep typing' && just.words === '' && just.aside === "Ada's own" && just.inert && just.readOnly, just);
+        await letters(sentence.slice(0, cut));
+        const mid = await boxes(), picked = await state();
+        precondition('Bea is named but her conversation has not arrived before the cut', picked.header === 'Bea' && (mid.opening || mid.bot === second), { mid, picked });
+        check(how + ' keeps the prefix with Bea', mid.words === sentence.slice(0, cut).trim() && mid.aside === "Ada's own", mid);
+        if (cut === 7) {
+          await key('Enter');
+          const held = await boxes();
+          check('Enter while opening makes zero requests, says why and keeps the prefix', stub.keyed.length === k0 && held.words === 'Do not' && held.line === 'Bea is still opening. Press Enter again when the conversation is here.', held);
+        }
+      }, pick);
+      await here(third);
+      const ready = await boxes();
+      check(how + ' keeps focus and never sends on arrival', ready.focused && ready.words === sentence.slice(0, cut).trim() && (cut !== 7 || ready.line === 'You can send this now.'), ready);
+    } else await pick();
+    await letters(sentence.slice(cut), cut ? 0 : 30);
+    await here(third);
+    const before = await boxes();
+    check(how + ' makes zero requests before the final Enter', stub.keyed.length === k0 && before.words === sentence, before);
+    await key('Enter');
+    await until(() => stub.sent.length > s0, 8000, 'the sentence');
+    await cmd('2');
+    await here(second);
+    const after = await boxes(), posts = stub.keyed.slice(k0), sent = stub.sent.slice(s0).map((m) => m.content);
+    check(how + ' sends the whole sentence to Bea once, leaving only Ada’s words at Ada', posts.length === 1 && posts[0].to === beaSession && sent.length === 1 && sent[0] === sentence && after.words === "Ada's own", { posts, sent, after });
+    console.log('    ' + how, { Ada: after.words, Bea: before.words, sent });
+  }
+
+  const backLine = 'You wrote this while Bea was opening. It was not sent.';
+  const backAtBea = async (words) => {
+    await here(third);
+    await until(async () => (await boxes()).words === words, 5000, 'the returned draft');
+    const b = await boxes();
+    check('only Bea gets the abandoned draft and its line, once', b.words === words && b.why?.includes(backLine), b);
+  };
+  const k0 = stub.keyed.length;
+  for (const how of ['Back', 'Ada again', 'third pick']) {
+    await ada();
+    await letters('ac'); await key('ArrowLeft');
+    await during(async () => {
+      await letters('one');
+      await page.send('Input.dispatchKeyEvent', { type: 'keyDown', key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13, modifiers: 8, text: '\r' });
+      await page.send('Input.dispatchKeyEvent', { type: 'keyUp', key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13 });
+      await letters('two');
+      const asks = await ev(() => !window.dispatchEvent(new Event('beforeunload', { cancelable: true })));
+      const b = await boxes();
+      precondition('a live two-line draft, not yet taken', b.opening && b.words === 'one\ntwo' && asks, b);
+      if (how === 'third pick') {
+        await cmd('1');
+        await letters('third');
+      } else if (how === 'Back') {
+        await until(async () => (await state()).bot === third, 3000, 'an entry for Bea');
+        await ev(() => history.back());
+        await until(async () => (await state()).bot === second, 3000, 'Back to Ada before releasing Bea');
+      } else await cmd('2');
+    });
+    if (how === 'third pick') {
+      await until(async () => (await state()).header === 'BarkBot' && !(await boxes()).opening, 8000, 'the Main Bot');
+      const b = await boxes();
+      check('the third bot starts empty and takes only its own letters', b.words === 'third', b);
+    } else {
+      await here(second);
+      await letters('b');
+      const b = await boxes();
+      check(how + ' returns the focus and middle caret to Ada, and marks Bea Draft', b.focused && b.words === 'abc' && b.tiles.some((t) => /^Bea, .*Draft/.test(t)), b);
+    }
+    await bea();
+    await backAtBea('one\ntwo');
+    if (how === 'third pick') {
+      await cmd('2'); await here(second);
+      const b = await boxes();
+      check('Ada still has only her own draft after the third pick', b.words === 'ac', b);
+    }
+  }
+
+  await ada();
+  await ev(() => document.querySelector('.rail-list .rail-tile').focus());
+  await during(async () => {
+    await letters('ac'); await key('ArrowLeft');
+    await ev(() => {
+      const data = new DataTransfer();
+      data.items.add(new File(['hi'], 'sample.txt', { type: 'text/plain' }));
+      document.querySelector('.prompt').dispatchEvent(new ClipboardEvent('paste', { bubbles: true, cancelable: true, clipboardData: data }));
+    });
+    const b = await boxes();
+    check('a letter from a tile focuses the waiting box and a file gets a line', b.focused && b.words === 'ac' && b.line === 'Bea is still opening. Add the file again then.', b);
+  });
+  await here(third);
+  await letters('b');
+  const middle = await boxes();
+  check('the caret between two letters survives the handover', middle.words === 'abc', middle);
+  await ada();
+  // A failed bot-list read only gives a notice. Fail the computer list to reach
+  // Check again, releasing the actual request after typing, never on a timer.
+  const hosts = stub.hostReads, reads = stub.readKeys.length;
+  let release;
+  stub.holdHosts = new Promise((resolve) => { release = resolve; });
+  try {
+    await bea();
+    await until(() => stub.hostReads > hosts && stub.readKeys.slice(reads).includes('barkbot.bots'), 5000, 'the next page reading its computers');
+    await letters('retry me');
+    const b = await boxes();
+    precondition('the draft is waiting when the page fails', b.opening && b.words === 'retry me', b);
+    stub.failHosts = true;
+    release();
+    await until(() => ev(() => !!document.querySelector('button[aria-label="Check again"]')), 10000, 'the failed load');
+  } finally {
+    stub.failHosts = false;
+    stub.holdHosts = null;
+    release();
+  }
+  await ev(() => document.querySelector('button[aria-label="Check again"]').click());
+  await backAtBea('retry me');
+  check('no pick, return, paste or retry sent anything', stub.keyed.length === k0, stub.keyed.slice(k0));
+
+  // A fresh page reads the saved draft. A warm one already has it in start.draft:
+  // park a message on Ada's opening stream so even a cached Bea has to wait for the pick.
+  for (const fresh of [false, true]) {
+    await open(base + '/?bot=' + third);
+    await focusPrompt(); await letters('first');
+    const at = stub.keyed.length;
+    try {
+      if (!fresh) stub.slow.add(adaSession);
+      await cmd('2'); await here(second);
+      if (fresh) {
+        await reload(); await focusPrompt();
+        await during(() => letters('second'));
+      } else {
+        await focusPrompt(); await letters('for Ada'); await key('Enter');
+        await bea(); await letters('second');
+        const b = await boxes();
+        precondition('a held pick with a warm draft at Bea', b.opening && b.words === 'second' && stub.keyed.length === at, b);
+      }
+    } finally {
+      stub.slow.delete(adaSession);
+    }
+    await here(third);
+    await until(async () => (await boxes()).words === 'first\nsecond', 5000, 'both drafts');
+    await letters('s');
+    const b = await boxes(), sent = stub.keyed.slice(at);
+    check((fresh ? 'reloaded' : 'warm') + ' draft first, caret after the new words, no send to Bea', b.words === 'first\nseconds' && (fresh ? sent.length === 0 : sent.length === 1 && sent[0].to === adaSession && sent[0].content === 'for Ada'), { b, sent });
+    console.log('    drafts', { fresh, Bea: b.words });
+  }
+
+  // Hold the record read inside startChat, after creation but before it can say
+  // whether the conversation was saved. Only then pick Bea and start writing.
+  const record = 'barkbot.bot.' + second, saved = stub.prefs.get(record), sessions = stub.sessions;
+  for (const [typed, unsaved] of [[false, false], [true, false], [true, true]]) {
+    const at = stub.keyed.length, made = stub.made.length, sent = stub.sent.length;
+    const read = { key: record };
+    try {
+      stub.sessions = [...sessions];
+      stub.prefs.set(record, { ...saved, session_id: null });
+      await ada();
+      stub.pauseRead = read;
+      stub.failSend = !unsaved;
+      await letters('for Ada'); await key('Enter');
+      await until(() => !!read.pass && stub.made.length > made, 5000, 'the first conversation waiting to save');
+      await bea();
+      if (typed) await letters('for Bea');
+      const mid = await boxes();
+      precondition('the pick is held at Ada before the answer', mid.opening && mid.words === (typed ? 'for Bea' : '') && (await state()).bot === second && stub.keyed.length === at, mid);
+      stub.pauseRead = null;
+      if (unsaved) read.release(); else read.pass();
+      await until(() => stub.keyed.length > at, 5000, 'Ada’s one send');
+      if (typed) {
+        await here(third);
+        const b = await boxes();
+        check('a held pick with words goes through on ' + (unsaved ? 'a failed save' : 'a failed send'), b.words === 'for Bea' && b.focused && (unsaved || b.tiles.some((t) => /^Ada, .*Draft/.test(t))), b);
+        await cmd('2');
+      }
+      await here(second);
+      if (!unsaved) await until(async () => !!(await boxes()).why, 5000, 'why Ada got her draft back');
+      const b = await boxes(), posts = stub.keyed.slice(at);
+      const line = await ev(() => document.querySelector('.chat-error')?.textContent);
+      check('Ada alone gets her first message ' + (unsaved ? 'and the unsaved line on return' : typed ? 'back on return' : 'back at once for an empty pick'),
+        posts.length === 1 && posts[0].content === 'for Ada' && posts[0].to === stub.made[made] &&
+        (unsaved ? stub.sent.length === sent + 1 && !b.words && /not saved to the bot/.test(line) : stub.sent.length === sent && b.words === 'for Ada' && !!b.why), { b, line, posts });
+    } finally {
+      if (stub.pauseRead === read) { stub.pauseRead = null; read.pass?.(); }
+      stub.failSend = false;
+      stub.prefs.set(record, saved);
+      stub.sessions = sessions;
+    }
+  }
 }
