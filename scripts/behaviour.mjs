@@ -2897,7 +2897,7 @@ else {
   await wait(10500);
   if (want('hosts-unread')) await retry(() => hostsUnread({ check, ev, open, base, until, stub, page, leave }));
   if (want('picture-viewer')) await retry(() => pictureTwice({ check, precondition, ev, open, base, until, key, stub, click, session: SESSION, page }));
-  if (want('picture-viewer')) await retry(() => pictureViewer({ check, precondition, ev, open, base, until, key, stub, click, session: SESSION, page }));
+  if (want('picture-viewer')) await retry(() => pictureViewer({ check, precondition, ev, open, reload: reloadPage, base, until, key, stub, click, session: SESSION, page }));
   if (want('viewer-announce')) await retry(() => viewerAnnounce({ check, precondition, ev, open, base, until, key, stub, click, session: SESSION }));
   if (want('viewer-ends')) await retry(() => viewerEnds({ check, precondition, ev, open, base, until, key, stub, click, session: SESSION, page }));
   if (want('viewer-markup')) await retry(() => viewerMarkup({ check, precondition, ev, open, base, until, key, stub, click, session: SESSION, page }));
@@ -4465,16 +4465,35 @@ else {
     await pickFile(fastPic);
     await until(async () => (await chipNames()).length === 1, 10000, 'the first chip').catch(() => {});
     const before = await chipNames();
-    // The second is still being read when Enter is pressed: the send waits for it.
-    await pickFile(slowPic); await typeSend('both pictures');
+    // Hold this read until the first thumbnail has opened. Later picks keep their usual delay.
+    await ev(() => {
+      const read = FileReader.prototype.readAsDataURL;
+      FileReader.prototype.readAsDataURL = function (file) {
+        if (!file.name?.startsWith('slow-')) return read.call(this, file);
+        window.__releasePicture = () => read.call(this, file);
+      };
+      window.__restoreRead = () => { FileReader.prototype.readAsDataURL = read; };
+    });
+    try {
+      await pickFile(slowPic); await typeSend('both pictures');
+      await until(() => ev(() => !!window.__releasePicture), 5000, 'the second picture held');
+      await ev(() => document.querySelector('.attach-pic:not([data-read=reading]) .attach-pic-open')?.click());
+      await until(() => ev(() => document.querySelector('#viewer-name')?.textContent.startsWith('fast-')), 5000, 'the first picture open');
+      precondition('Enter waits for the second read', stub.sent.length === s0, { before });
+    } finally {
+      await ev(() => { window.__restoreRead(); window.__releasePicture?.(); });
+    }
     await until(() => stub.sent.length > s0, 8000, 'the message').catch(() => {});
+    const preview = await ev(() => document.querySelector('#viewer-name')?.textContent);
+    await ev(() => document.querySelector('.viewer [aria-label="Back to chat"]')?.click());
     await wait(2500); // a picture left behind would land by now
     const box = { before, after: await chipNames() };
     const ups = stub.uploads.slice(u0);
     const named = stub.sent.slice(s0).map((m) => (m.attachments ?? []).map((a) => (typeof a === 'string' ? a : a.id)));
-    const out = { box, ups: { fast: ups.filter((x) => x === fastId).length, slow: ups.filter((x) => x === slowId).length, all: ups.length }, named, chipsEnd: await chipNames() };
+    const out = { box, preview, captions: stub.sent.slice(s0).map((m) => m.content), ups: { fast: ups.filter((x) => x === fastId).length, slow: ups.filter((x) => x === slowId).length, all: ups.length }, named, chipsEnd: await chipNames() };
+    console.log('  Deferred send', { preview, captions: out.captions, attachments: named });
     rmSync(fastPic, { force: true }); rmSync(slowPic, { force: true });
-    check('a picture added while another is still being read, then Enter: one message carries both, nothing comes back into the box, and each picture is stored once', before.length === 1 && box.after.length === 0 && out.ups.fast === 1 && out.ups.slow === 1 && out.ups.all === 2 && JSON.stringify(named) === JSON.stringify([[fastId, slowId]]) && out.chipsEnd.length === 0, out);
+    check('Enter while reading, then preview the first picture: one message carries both pictures and the caption, each stored once', preview === before[0] && out.captions[0] === 'both pictures' && before.length === 1 && box.after.length === 0 && out.ups.fast === 1 && out.ups.slow === 1 && out.ups.all === 2 && JSON.stringify(named) === JSON.stringify([[fastId, slowId]]) && out.chipsEnd.length === 0, out);
     await clearPrompt();
     // Three wait in the box; two more are picked at once and both read late: the limit is counted
     // when each lands, so the box holds four, and the line says why the fifth was not taken.

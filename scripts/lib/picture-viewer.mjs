@@ -9,7 +9,7 @@ import { deflateSync } from 'node:zlib';
 
 const NAMES = ['one.png', 'two.png', 'three.png', 'four.png', 'five.png'];
 
-export async function pictureViewer({ check, precondition, ev, open, base, until, key, stub, click, session, page }) {
+export async function pictureViewer({ check, precondition, ev, open, reload, base, until, key, stub, click, session, page }) {
   const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==', 'base64');
   // Five ids for one picture's bytes: the stand-in serves by id, and the viewer tells them apart by id.
   const ids = NAMES.map((n) => createHash('sha256').update(`viewer ${n}`).digest('hex'));
@@ -27,7 +27,7 @@ export async function pictureViewer({ check, precondition, ev, open, base, until
     const d = document.querySelector('[role=dialog].viewer');
     const tile = [...document.querySelectorAll('.turn-attached .picture-tiles .tile-open')].indexOf(document.activeElement);
     const main = document.querySelector('.convo > .composer-wrap');
-    if (!d) return { open: false, tile, main: main && getComputedStyle(main).visibility };
+    if (!d) return { open: false, tile, main: main && getComputedStyle(main).opacity };
     return {
       open: true,
       pill: d.querySelector('#viewer-name')?.textContent,
@@ -37,19 +37,39 @@ export async function pictureViewer({ check, precondition, ev, open, base, until
       strip: [...d.querySelectorAll('.viewer-thumb')].map((b) => [b.getAttribute('aria-label'), b.getAttribute('aria-current')]),
       about: d.querySelector('.viewer-compose')?.getAttribute('aria-label'),
       focus: d.contains(document.activeElement) ? document.activeElement.getAttribute('aria-label') : null,
-      main: main && getComputedStyle(main).visibility,
+      main: main && getComputedStyle(main).opacity,
       tile,
     };
   });
   const press = async (label) => { const at = await ev((l) => { const b = [...document.querySelectorAll('[role=dialog] button')].find((x) => x.getAttribute('aria-label') === l)?.getBoundingClientRect(); return b ? [b.x + b.width / 2, b.y + b.height / 2] : null; }, label); if (at) await click(...at); return !!at; };
   await ev(() => { window.__opened = []; window.open = (...a) => { window.__opened.push(a); return null; }; window.__saved = []; const c = HTMLAnchorElement.prototype.click; HTMLAnchorElement.prototype.click = function () { window.__saved.push([this.getAttribute('href'), this.download]); if (!this.download) c.call(this); }; });
 
-  await click(...t[1].at);
+  await ev(() => {
+    window.__mainPrompt = document.querySelector('.convo > .composer-wrap .prompt');
+    window.__mainPrompt.focus();
+  });
+  await page.send('Input.insertText', { text: 'hidden probe' });
+  const probe = () => ev(() => {
+    const p = window.__mainPrompt;
+    return [p.isConnected, p.getClientRects().length, getComputedStyle(p).visibility, p.textContent, p.innerText];
+  });
+  const before = await probe();
+  const position = () => ev(() => document.querySelector('.convo [role=log]').scrollTop);
+  const top = await position();
+  await click(...(await tiles())[1].at);
   await until(async () => (await seen()).open, 3000, 'the viewer').catch(() => {});
   let v = await seen();
   const opened = await ev(() => window.__opened);
   check('a press on the second tile opens our viewer at the second picture, never a new tab: its name in the bar, "two.png · 2 / 5", our route\'s picture, five in the strip with the second current, the composer about it focused, the main composer hidden (a new tab before)',
-    v.open && opened.length === 0 && v.pill === 'two.png' && v.line === 'two.png · 2 / 5' && v.group === 'Media 2 of 5' && v.img === route(ids[1]) && v.strip.length === 5 && v.strip.every(([l, c], i) => l === `View media ${i + 1} of 5` && c === (i === 1 ? 'true' : null)) && v.about === 'Message about “two.png”' && v.focus === 'Prompt' && v.main === 'hidden', { v, opened });
+    v.open && opened.length === 0 && v.pill === 'two.png' && v.line === 'two.png · 2 / 5' && v.group === 'Media 2 of 5' && v.img === route(ids[1]) && v.strip.length === 5 && v.strip.every(([l, c], i) => l === `View media ${i + 1} of 5` && c === (i === 1 ? 'true' : null)) && v.about === 'Message about “two.png”' && v.focus === 'Prompt' && v.main === '0', { v, opened });
+  const behindPicture = await probe();
+  const blocked = await ev(() => {
+    const p = window.__mainPrompt, r = p.getBoundingClientRect();
+    p.focus();
+    const hit = document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2);
+    return !!p.closest('[inert]') && document.activeElement !== p && !!hit && !hit.closest('.convo');
+  });
+  precondition('the covered Prompt cannot take focus or a click', blocked, { behindPicture });
   const wasOpen = v.open;
   await press('Download media');
   const saved = await ev(() => window.__saved);
@@ -148,8 +168,14 @@ export async function pictureViewer({ check, precondition, ev, open, base, until
   await ev(() => { const b = document.querySelector('[role=dialog].viewer .prompt'); if (b) { b.replaceChildren(); b.dispatchEvent(new Event('input', { bubbles: true })); } });
   await key('Escape');
   v = await seen();
-  check('Escape closes the viewer: focus is back on the tile pressed and the main composer shows again', wasOpen && !v.open && v.tile === 1 && v.main === 'visible', { v });
+  check('Escape closes the viewer: focus is back on the tile pressed and the main composer shows again', wasOpen && !v.open && v.tile === 1 && v.main === '1', { v });
   const inertShut = await behind();
+  const after = await probe();
+  const end = await position();
+  console.log('  Prompt before, behind and after the picture', { before, behindPicture, after });
+  check('the same Prompt keeps its layout and readable words behind the picture, with the transcript in place',
+    [before, behindPicture, after].every(([here, boxes, , text, read]) => here && boxes > 0 && text === 'hidden probe' && read === text) && top === end, { before, behindPicture, after, top, end });
+  await ev(() => { const p = window.__mainPrompt; p.replaceChildren(); p.dispatchEvent(new Event('input', { bubbles: true })); });
   check('once the viewer is closed the rail and the conversation are not inert (the closed panel stays inert on its own)', !inertShut[0] && !inertShut[1], { inertShut });
 
   await click(...t[2].at);
@@ -161,7 +187,7 @@ export async function pictureViewer({ check, precondition, ev, open, base, until
   check('the strip reaches the fourth and the fifth picture: each press shows that picture, its name and place, and makes it the current one', strip.every((s, j) => s.open && s.pill === NAMES[3 + j] && s.line === `${NAMES[3 + j]} · ${4 + j} / 5` && s.img === route(ids[3 + j]) && s.strip.filter(([, c]) => c === 'true').length === 1 && s.strip[3 + j][1] === 'true'), { strip });
   const pressed = await press('Back to chat');
   v = await seen();
-  check('Back to chat closes the viewer, and focus is back on the +3 tile', pressed && !v.open && v.tile === 2 && v.main === 'visible', { v });
+  check('Back to chat closes the viewer, and focus is back on the +3 tile', pressed && !v.open && v.tile === 2 && v.main === '1', { v });
 
   // The viewer's box sends (A2; it was drawn only before): Enter posts one message naming the open
   // picture by its id, nothing stored again, and the viewer closes; its tile shows above the bubble.
@@ -182,6 +208,56 @@ export async function pictureViewer({ check, precondition, ev, open, base, until
   check('Enter in the viewer box posts one message whose attachments name the open picture\'s id (stored once already: no upload) and closes the viewer, its tile above the new bubble; control: an empty box sends nothing and the viewer stays open (the box was drawn only before)',
     empty.sent === 0 && empty.open && about.sent.length === 1 && about.sent[0].content === 'about this one' && JSON.stringify(about.sent[0].attachments) === JSON.stringify([ids[1]]) && about.uploads === 0 && !about.open && about.last.tiles.length === 1 && about.last.tiles[0] === route(ids[1]) && about.last.text === 'about this one', { empty, about });
 
+  // Wait for the returned paragraph in the DOM, even when the bug makes innerText
+  // empty and the warning disappears. A fresh navigation would wipe the draft.
+  const draft = () => ev(() => ({
+    text: document.querySelector('.convo > .composer-wrap .prompt').innerText.trim(),
+    line: document.querySelector('.convo > .composer-wrap .composer-refused')?.textContent,
+  }));
+  const focusMain = () => ev(() => document.querySelector('.convo > .composer-wrap .prompt').focus());
+  for (const later of ['', 'second line\n\nlast line']) {
+    await open(`${base}/`);
+    await until(async () => (await tiles()).length === 3, 15000, 'the older picture');
+    const first = 'first words', expected = later ? first + '\n' + later : first;
+    const h = stub.heldSends.length, k = stub.keyed.length, sent = stub.sent.length;
+    stub.holdDrop = true;
+    try {
+      await focusMain();
+      await page.send('Input.insertText', { text: first });
+      await key('Enter');
+      await until(() => stub.heldSends.length === h + 1, 8000, 'one held message');
+      if (later) await page.send('Input.insertText', { text: later });
+      const typed = await draft();
+      precondition('only later lines stand in the main box before opening the picture', typed.text === later, { typed });
+      await click(...(await tiles())[0].at);
+      await until(async () => (await seen()).open, 3000, 'the older picture open');
+    } finally {
+      stub.holdDrop = false;
+      stub.heldSends.splice(h).forEach((drop) => drop());
+    }
+    await until(() => ev((w) => document.querySelector('.convo > .composer-wrap .prompt').textContent.startsWith(w), first), 10000, 'the returned paragraph');
+    const covered = await draft(), stillOpen = (await seen()).open;
+    await press('Back to chat');
+    await until(async () => !(await seen()).open, 3000, 'back to chat');
+    const returned = await draft();
+    await reload();
+    await until(async () => !!(await draft()).text, 8000, 'the restored draft').catch(() => {});
+    const restored = await draft();
+    const samples = { covered, returned, restored, stillOpen };
+    console.log('  Draft while covered, back in chat and after reload', samples);
+    check('a returned send stands once before the later lines while the picture is open and after close',
+      stillOpen && covered.text === expected && returned.text === expected, samples);
+    check('the warning stays with the returned words', [covered, returned, restored].every((d) => /may have been sent/.test(d.line)), samples);
+    check('the same words and line breaks survive reload', restored.text === expected, samples);
+    if (restored.text !== expected) continue;
+    await focusMain(); await key('Enter');
+    await until(() => stub.keyed.length >= k + 2, 8000, 'the explicit retry').catch(() => {});
+    await until(() => ev(() => window.dispatchEvent(new Event('beforeunload', { cancelable: true }))), 5000, 'the retry answered');
+    const tries = stub.keyed.slice(k), sameKey = !!tries[0]?.key && tries[0].key === tries[1]?.key;
+    const turns = stub.sent.slice(sent).map((m) => m.content);
+    check('only the unchanged message reuses its key and runs once', tries.length === 2 && !!tries[1].key && sameKey === !later &&
+      tries[1].content === expected && JSON.stringify(turns) === JSON.stringify(later ? [first, expected] : [first]), { sameKey, turns });
+  }
   stub.rows = [];
   ids.forEach((id) => stub.pictures.delete(`${session}/${id}`));
 }
