@@ -362,9 +362,20 @@ export function Shell({scene: start, transcript, composer, onSendAbout, onAboutL
     setShareNote({box: button.getBoundingClientRect(), text: note})
     shareTimer.current = setTimeout(() => setShareNote(null), 1500)
   }
+  // While a pick loads the live transcript has no Library. Gate scenes have neither and keep their own rows.
+  // For both exports use the stream's first quiet boundary, even if some rows are already on screen.
+  const stored = between || (transcript != null && !library) ? 'waiting' : library?.stored
+  const forExport = (button: HTMLElement | null) => {
+    if (stored === 'waiting' || stored === 'failed') {
+      if (button) sayUnder(button, stored === 'failed' ? 'Could not load the conversation' : 'Conversation still loading')
+      return null
+    }
+    return library?.bubbles ?? talk?.bubbles ?? []
+  }
   // `words`: what the line says, by default the conversation's own Share's; the bot's page names what it shares.
   const share = (button: HTMLElement, words = {none: 'Nothing to share yet', done: 'Copied', failed: 'Could not copy'}) => {
-    const said = library?.bubbles ?? talk?.bubbles ?? []
+    const said = forExport(button)
+    if (!said) return
     const text = shareText(said, shown)
     const say = (note: string) => sayUnder(button, note)
     if (!text) return say(words.none)
@@ -381,10 +392,11 @@ export function Shell({scene: start, transcript, composer, onSendAbout, onAboutL
   // downloads and Share's line says so. A / \ or : in the bot's name is made - in the file's name.
   const shareRef = useRef<HTMLButtonElement>(null)
   const saveMarkdown = () => {
-    const said = library?.bubbles ?? talk?.bubbles ?? []
+    const button = pageShare.current ?? shareRef.current // the bot's page, while open, has the Share in sight
+    const said = forExport(button)
+    if (!said) return
     const md = shareMarkdown(said, shown)
     if (!md) {
-      const button = pageShare.current ?? shareRef.current // the bot's page, while open, has the Share in sight
       if (button) sayUnder(button, 'Nothing to save yet')
       return
     }
@@ -490,7 +502,7 @@ export function Shell({scene: start, transcript, composer, onSendAbout, onAboutL
                 </span>
               </button>
             )}
-            <button ref={shareRef} className="share" aria-label="Share" onClick={(e) => share(e.currentTarget)}>
+            <button ref={shareRef} className="share" data-stored={stored} aria-label="Share" onClick={(e) => share(e.currentTarget)}>
               <span className="share-label">Share</span>
               <span className="share-icon">
                 <Icon d="M8 10V2.5M5 5.5l3-3 3 3M3 9v3.5h10V9" />
