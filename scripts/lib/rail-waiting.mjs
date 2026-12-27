@@ -15,8 +15,12 @@ export async function railWaiting({ check, precondition, ev, open, base, until, 
     window.__notes = [];
     document.hasFocus = () => false;
     class Note {
-      constructor(title, o = {}) { window.__notes.push({ title, body: o.body ?? null, tag: o.tag ?? null }); (window.__noteObjs ??= []).push(this); }
-      close() {}
+      constructor(title, o = {}) {
+        this.rec = { title, body: o.body ?? null, tag: o.tag ?? null, closed: false };
+        window.__notes.push(this.rec);
+        (window.__noteObjs ??= []).push(this);
+      }
+      close() { this.rec.closed = true; this.onclose?.(); }
     }
     Note.permission = 'granted';
     Note.requestPermission = () => Promise.resolve('granted');
@@ -46,4 +50,37 @@ export async function railWaiting({ check, precondition, ev, open, base, until, 
   await until(async () => (await tile(second.name)) === second.name, 5000, `${second.name}'s plain tile`).catch(() => {});
   const done = { tile: await tile(second.name), mark: await mark(second.name), notes: (await notes())?.length };
   check(`${second.name} idle again: her tile reads '${second.name}' with no mark, and no second alert`, done.tile === second.name && !done.mark && done.notes === 1, done);
+  await until(async () => (await notes())[0]?.closed, 2000, 'the waiting alert to close').catch(() => {});
+  const ended = { focused: await ev(() => document.hasFocus()), notes: await notes() };
+  check('idle closes the other bot’s waiting alert while the window is still behind',
+    asking.notes?.[0]?.closed === false && !ended.focused && ended.notes?.length === 1 && ended.notes[0].closed, ended);
+
+  // A newer reply under the same tag is not the waiting alert. The other bot's alert stays too.
+  flip(second.session, 'blocked');
+  await until(async () => (await notes()).length === 2, 3000, 'the next waiting alert').catch(() => {});
+  await ev(async ([a, b]) => {
+    const { notifyReply } = await import('/src/chat/notify.ts');
+    for (const bot of [a, b]) notifyReply(bot.id, bot.name, 'Ready now.', () => {});
+  }, [first, second]);
+  await until(async () => (await notes()).length === 4, 3000, 'both replies').catch(() => {});
+  flip(second.session, 'idle');
+  await until(async () => (await tile(second.name)) === second.name, 5000, 'the waiting mark to go again').catch(() => {});
+  await wait(200);
+  const resumed = { tile: await tile(second.name), notes: await notes() };
+  const replies = resumed.notes.slice(2);
+  check('idle after another wait and a reply under the same tag leaves both replies open',
+    resumed.tile === second.name && resumed.notes[1]?.title === `${second.name} is waiting for you` &&
+    replies.length === 2 && replies.every((n) => n.body === 'Ready now.' && !n.closed) &&
+    [first, second].every((b) => replies.some((n) => n.tag === `barkbot:${b.id}`)), resumed);
+  flip(second.session, 'blocked');
+  await until(async () => (await notes()).length === 5, 3000, 'a fresh wait').catch(() => {});
+  const fresh = (await notes())[4];
+  flip(second.session, 'working');
+  await until(async () => (await notes())[4]?.closed, 3000, 'the alert to close on resuming work').catch(() => {});
+  const back = { tile: await tile(second.name), notes: await notes() };
+  check('work resumes without a reply and only the waiting bot’s alert closes',
+    fresh?.title === `${second.name} is waiting for you` && !fresh.closed && back.tile === `${second.name}, Working` &&
+    back.notes.length === 5 && back.notes[4].closed && back.notes.some((n) => n.tag === `barkbot:${first.id}` && !n.closed), back);
+  await ev(() => { document.hasFocus = () => true; window.dispatchEvent(new Event('focus')); });
+  flip(second.session, 'idle');
 }
