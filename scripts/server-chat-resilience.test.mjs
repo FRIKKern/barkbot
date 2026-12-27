@@ -18,7 +18,7 @@ const {Route: {server: {handlers: replayHandlers}}} = await import(replayRoute);
 const {answerApproval, answerQuestion, createBot, loadChat, sendMessage, startChat, uploadAttachment} = await import('../app/src/chat/api.ts');
 const {refusalReason, uploadFailure} = await import('../app/src/chat/composer-refusal.ts');
 const {CREATE_UNSURE} = await import('../app/src/chat/create-unsure.ts');
-const {applySnapshot, applyState, endedFleetTurns, fleetStatus, readSnapshot, readState, replaySnapshot} = await import('../app/src/chat/fleet-state.ts');
+const {applySnapshot, applyState, endedFleetTurns, fleetStatus, fleetTurns, readSnapshot, readState, replaySnapshot} = await import('../app/src/chat/fleet-state.ts');
 const {NOT_OWN} = await import('../app/src/chat/notOwn.ts');
 const {lastMessage} = await import('../app/src/chat/previews.ts');
 const {filler, previewFiller, replayScript} = await import('../app/src/chat/turn.ts');
@@ -844,8 +844,9 @@ test('fleet partial snapshot preserves working and blocked states while ownershi
   const consume = (chunk) => {
     for (const [, kind, data] of chunk.matchAll(/event: (snapshot|state)\ndata: (.*)/g)) {
       states = kind === 'snapshot' ? applySnapshot(states, readSnapshot(data)) : applyState(states, readState(data));
-      previews.push(...endedFleetTurns(working, sessions, status));
-      working = new Map([...claims].filter(([, id]) => status(id) === 'working'));
+      const turns = fleetTurns(working, sessions, status);
+      previews.push(...turns.ended);
+      working = turns.working;
     }
   };
 
@@ -1012,6 +1013,48 @@ test('fleet queue overflow delivers a blocked bot outside the reconnect snapshot
   } finally {
     details.resolve();
     await fleet.disconnect();
+  }
+});
+
+test('fleet turns remember work through explicit unknown only for the same bot and session', () => {
+  const sessions = {bea: SESSION};
+  const reply = [['bea', SESSION]];
+  let states = null, previous = new Map();
+  const observe = (frame, bots = sessions) => {
+    states = typeof frame === 'string' ? applyState(states, fleetRow(SESSION, frame)) : applySnapshot(states, frame);
+    const turns = fleetTurns(previous, bots, (id, absent) => fleetStatus(states, id, absent));
+    previous = turns.working;
+    return [...turns.ended];
+  };
+  const quiet = (frame, bots) => assert.deepEqual(observe(frame, bots), []);
+  quiet('unknown');
+  quiet('idle');
+  quiet('working');
+  quiet('unknown');
+  quiet('unknown');
+  assert.deepEqual(observe('idle'), reply);
+  quiet('idle');
+  quiet('working');
+  quiet('unknown');
+  quiet({sessions: [], phase: 'partial'});
+  assert.deepEqual(observe('idle'), reply);
+  quiet({sessions: [], phase: 'complete'});
+  quiet('working');
+  quiet('unknown');
+  quiet('working');
+  assert.deepEqual(observe('idle'), reply);
+  for (const reset of [
+    () => quiet('blocked'),
+    () => quiet('unknown', {}),
+    () => quiet('unknown', {bea: ELSEWHERE}),
+    () => quiet('unknown', {ada: SESSION}),
+    () => quiet({sessions: []}),
+    () => { quiet({sessions: [], phase: 'partial'}); quiet({sessions: [], phase: 'complete'}); },
+  ]) {
+    quiet('working');
+    quiet('unknown');
+    reset();
+    quiet('idle');
   }
 });
 

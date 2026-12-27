@@ -44,7 +44,7 @@ import {languageTags} from '../components/overlays/data'
 import {barkpark, besideOthers, key, MAY_HAVE_GONE, MAYBE_NOT_GOT, useConversation, type BotState, type Bubble, type Outgoing, type Shown, type Transport} from '../chat/useConversation'
 import {useFleet} from '../chat/useFleet'
 import {heldBy} from '../chat/bot-busy'
-import {endedFleetTurns} from '../chat/fleet-state'
+import {fleetTurns} from '../chat/fleet-state'
 
 /** A message with the ids its words were kept under, as they were written in the picture viewer: another tab may have them so. */
 type KeptAs = outbox.Out & {kept?: string[]}
@@ -249,6 +249,7 @@ function LoadedPage({data}: {data: PageData}) {
   const described = useDescribe(chat.bots.map((b) => b.id), readAt)
   const bots = chat.bots.map((b) => ({...b, name: shownLine(renamed[b.id], b.name, readAt) ?? b.name, description: shownLine(described.lines[b.id], b.description, readAt)}))
   const sessions = {...chat.sessions, ...opened}
+  const fleetSessions = useMemo(() => Object.fromEntries(chat.bots.filter((b) => sessions[b.id]).map((b) => [b.id, sessions[b.id]])), [chat.bots, chat.sessions, opened])
   const of = (id: string) => fleet(sessions[id] ?? null)
   const working = chat.bots.filter((b) => sessions[b.id] && of(b.id) === 'working').map((b) => b.id)
   const liveUnread = useUnread(working)
@@ -348,9 +349,10 @@ function LoadedPage({data}: {data: PageData}) {
   }, [])
   const wasWorking = useRef(new Map<string, string>())
   useEffect(() => {
-    for (const [id, session] of endedFleetTurns(wasWorking.current, sessions, fleet)) void readPreview(id, session, true)
-    wasWorking.current = new Map(working.map((id) => [id, sessions[id]]))
-  }, [fleet, chat.bots, chat.sessions, opened])
+    const turns = fleetTurns(wasWorking.current, fleetSessions, fleet)
+    wasWorking.current = turns.working
+    for (const [id, session] of turns.ended) void readPreview(id, session, true)
+  }, [fleet, fleetSessions])
   // A bot that starts waiting raises one desktop alert while BarkBot is away ('<bot> is waiting
   // for you', chat/notify.ts); a click opens that bot. It alerts again only after it stopped waiting.
   const wasWaiting = useRef(new Map<string, string>())
@@ -379,11 +381,9 @@ function LoadedPage({data}: {data: PageData}) {
   useLayoutEffect(() => {
     if (between) setBetween(false)
   }, [between])
-  // Each bot with a conversation, as the fleet stream says now: the away card (Away.tsx) reads its flips.
-  const states = Object.fromEntries(chat.bots.filter((b) => sessions[b.id]).map((b) => [b.id, fleet(sessions[b.id], 'unknown')]))
   return (
     <>
-      <Away bots={bots} states={states} open={botId} previews={previews} onOpen={(id) => void navigate({to: '/', search: {bot: id}})} />
+      <Away bots={bots} sessions={fleetSessions} fleet={fleet} open={botId} previews={previews} onOpen={(id) => void navigate({to: '/', search: {bot: id}})} />
       {!between && <SwitchNotes.Provider value={switchNotes}><Home
         opened={opened[botId]}
         key={botId}

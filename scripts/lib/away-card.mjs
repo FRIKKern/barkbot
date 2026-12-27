@@ -47,6 +47,40 @@ export async function awayCard({ check, precondition, ev, open, base, until, wai
     const short = await card();
     check(`control: away for one minute while ${second.name} ends a turn, coming back shows no card`, short === null, short);
 
+    // The visible Working ends on unknown. The away card needs a confirmed idle.
+    const rows = stub.rowsBy.get(second.session);
+    const answer = 'The pears are ready.';
+    precondition('a numbered preview to replace', Number.isFinite(rows?.at(-1)?.seq), rows?.length);
+    try {
+      for (const ended of [false, true]) {
+        await leave();
+        flip(second.session, 'working');
+        await until(async () => (await live()).tiles.includes(`${second.name}, Working`), 5000, 'Working before the uncertain status');
+        flip(second.session, 'unknown');
+        await until(async () => (await live()).tiles.includes(`${second.name}, Unread activity`), 5000, 'the captured live dot on leaving Working');
+        flip(second.session, 'unknown');
+        if (ended) {
+          const start = stub.rowReads.length;
+          stub.rowsBy.set(second.session, [...rows, { seq: rows.at(-1).seq + 1, role: 'assistant', source_markdown: answer }]);
+          flip(second.session, 'idle');
+          flip(second.session, 'idle');
+          await until(() => stub.rowReads.slice(start).some((r) => r.id === second.session), 5000, 'the new answer read').catch(() => {});
+        }
+        await back(130000);
+        await wait(400);
+        const result = await card();
+        const said = await ev(() => document.querySelector('.away-said')?.textContent);
+        check(ended ? 'one confirmed answer after unknown, with the new preview' : 'unknown alone makes no claim on return',
+          ended ? result?.rows.length === 1 && result.rows[0] === second.name + 'replied' + answer && said === `While you were away: ${second.name} replied` :
+            result === null && said === '', { result, said });
+        await ev(() => document.querySelector('.away-dismiss')?.click());
+        await until(async () => !(await card()) && (await live()).tiles.includes(second.name), 5000, 'ready for the next absence');
+      }
+    } finally {
+      stub.rowsBy.set(second.session, rows);
+      flip(second.session, 'idle');
+    }
+
     // Away two minutes and more: the card names the other bot as replied, and not the open one.
     await leave();
     await endTurn();
