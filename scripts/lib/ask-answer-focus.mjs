@@ -117,5 +117,29 @@ export async function askAnswerFocus({ check, precondition, ev, page, wait, unti
   check('control: Allow pressed with the mouse answers and does not put the focus in Prompt', pressed.sent.length === 1 && pressed.sent[0].request_id === 'l-3' && pressed.sent[0].decision === 'allow' && pressed.at !== 'prompt', pressed);
   confirmed();
   await until(async () => (await leave()).what === null, 5000, 'the last card to go').catch(() => {});
+
+  // Enter held on Allow, a draft in Prompt: the repeats come where the focus is now, and are not Prompt's Enter. After it is let go, one is.
+  const box = () => ev(() => ({ draft: document.querySelector('.convo > .composer-wrap .prompt')?.innerText.trim() ?? null, quiet: document.querySelector('.convo > .composer-wrap .composer-quiet')?.textContent ?? null }));
+  await comes('l-4', 'teal');
+  await ev(() => document.querySelector('.convo > .composer-wrap .prompt')?.focus());
+  await page.send('Input.insertText', { text: 'a draft that waits' });
+  const onHeld = await standOn('.ask-allow'), before = await box(), a1 = stub.answers.length, s1 = stub.sent.length;
+  precondition('a card asks leave for teal, a draft waits in Prompt with no line over it, and the focus is on Allow', onHeld && before.draft === 'a draft that waits' && before.quiet === '', { onHeld, before });
+  const ENTER = { key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13 };
+  for (const autoRepeat of [false, true, true]) { await page.send('Input.dispatchKeyEvent', { type: 'keyDown', ...ENTER, text: '\r', autoRepeat }); await wait(50); }
+  await page.send('Input.dispatchKeyEvent', { type: 'keyUp', ...ENTER });
+  await until(() => stub.answers.length > a1, 5000, 'the held Allow to reach the stand-in').catch(() => {});
+  await wait(300);
+  const heldOn = { answers: stub.answers.slice(a1).map((x) => [x.request_id, x.decision]), sent: stub.sent.length - s1, at: await where(), ...(await box()) };
+  await key('Enter');
+  await until(async () => /still answering/.test((await box()).quiet ?? ''), 3000, 'the line on a new Enter').catch(() => {});
+  const fresh = { sent: stub.sent.length - s1, ...(await box()) };
+  check('Enter held on Allow answers once, and its repeats do nothing to the draft in Prompt: not sent, not changed, no line over it (control: let go and pressed anew, Enter is Prompt\'s, and the line says the bot is still answering)',
+    JSON.stringify(heldOn.answers) === '[["l-4","allow"]]' && heldOn.sent === 0 && heldOn.at === 'prompt' && heldOn.draft === 'a draft that waits' && heldOn.quiet === ''
+      && fresh.sent === 0 && fresh.draft === 'a draft that waits' && /still answering/.test(fresh.quiet ?? ''),
+    { heldOn, fresh });
+  await ev(() => { const p = document.querySelector('.convo > .composer-wrap .prompt'); if (p) { p.replaceChildren(); p.dispatchEvent(new InputEvent('input', { bubbles: true })); } });
+  confirmed();
+  await until(async () => (await leave()).what === null, 5000, 'the held card to go').catch(() => {});
   stub.answers.splice(a0);
 }

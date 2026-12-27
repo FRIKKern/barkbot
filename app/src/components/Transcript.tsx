@@ -711,7 +711,17 @@ export function Transcript({bot, startedAt, bubbles, working, awaited, error, ad
   // Allow or Deny: the pressed button is disabled at once and then goes with its card, so from a key (detail 0) the focus moves
   // to Prompt first, as Send again's does. Not from a finger or the mouse: a phone would put its keyboard over the conversation.
   const answerAsk = (e: MouseEvent<HTMLButtonElement>, decision: 'allow' | 'deny') => {
-    if (onAnswer && e.detail === 0) toBox(e.currentTarget.closest('.convo')?.querySelector<HTMLElement>(':scope > .composer-wrap .prompt'))
+    if (onAnswer && e.detail === 0) {
+      toBox(e.currentTarget.closest('.convo')?.querySelector<HTMLElement>(':scope > .composer-wrap .prompt'))
+      // An Enter still held is the button's: its repeats do nothing where the focus is now, or they could send a draft that waits there.
+      const still = (k: globalThis.KeyboardEvent) => {
+        if (!k.repeat || k.key !== 'Enter') return
+        k.preventDefault()
+        k.stopPropagation()
+      }
+      window.addEventListener('keydown', still, true)
+      window.addEventListener('keyup', () => window.removeEventListener('keydown', still, true), {once: true, capture: true})
+    }
     onAnswer?.(decision)
   }
   return (
