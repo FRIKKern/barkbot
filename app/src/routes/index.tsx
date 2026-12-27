@@ -16,7 +16,7 @@ import {saveLook} from '../chat/looks'
 import {holds as lineHolds, lineWords} from '../chat/describe-again'
 import {shownLine, useDescribe} from '../chat/useDescribe'
 import {lastMessage, plainLine} from '../chat/previews'
-import {askToNotify, notifyAsk, notifyReply, notifyWaiting} from '../chat/notify'
+import {askToNotify, heardLive, hearsLive, hearsNoMore, notifyAsk, notifyReply, notifyWaiting} from '../chat/notify'
 import {isMuted} from '../chat/mute'
 import {askWords, hush, speak, speaking} from '../chat/speak'
 import {DEFAULT_PREFS, loadSettings, saveSetting, type Prefs} from '../chat/settings'
@@ -271,7 +271,7 @@ function LoadedPage({data}: {data: PageData}) {
   // for a bot whose turn ends (the fleet stream says working, then idle), so a reply made in the
   // background shows. A read that fails leaves that line as it was; only a bot's newest read lands.
   // The open bot's line is its newest bubble (Home), so a reply lands in it as it comes.
-  // A turn-end read for a bot that is not open (tell) that brings a new message of the bot's also shows a desktop
+  // A turn-end read (tell) that brings a new message of the bot's, not told live by its own open page (heardLive), also shows a desktop
   // notification while BarkBot is away (chat/notify.ts: one per bot); a click opens that bot. New by its row's number:
   // "Done." said again is a new reply. Your own message is none: it is the last one there when the bot ended with no words, or
   // when its answer is not stored yet, so then, and when the read fails, it is read once more 2 s later.
@@ -303,7 +303,7 @@ function LoadedPage({data}: {data: PageData}) {
       })
       if (yours) return onceMore()
       const name = chat.bots.find((b) => b.id === id)?.name
-      if (tell && name && now !== before && notifyOn.current && !isMuted(id)) notifyReply(id, name, line, () => void navigate({to: '/', search: {bot: id}}))
+      if (tell && name && now !== before && !heardLive(id) && notifyOn.current && !isMuted(id)) notifyReply(id, name, line, () => void navigate({to: '/', search: {bot: id}}))
     } catch {
       onceMore()
     }
@@ -321,7 +321,7 @@ function LoadedPage({data}: {data: PageData}) {
   }, [])
   const wasWorking = useRef(new Map<string, string>())
   useEffect(() => {
-    for (const [id, session] of endedFleetTurns(wasWorking.current, sessions, fleet)) void readPreview(id, session, id !== botId)
+    for (const [id, session] of endedFleetTurns(wasWorking.current, sessions, fleet)) void readPreview(id, session, true)
     wasWorking.current = new Map(working.map((id) => [id, sessions[id]]))
   }, [fleet, chat.bots, chat.sessions, opened])
   // A bot that starts waiting raises one desktop alert while BarkBot is away ('<bot> is waiting
@@ -984,10 +984,12 @@ function Home({opened, openBox, onReturn, chat, described, previews, previewTime
   // A reply heard live (no seq: not a stored row, not a replay) while the page is hidden shows a
   // desktop notification, once per bubble (chat/notify.ts); a click comes back to this bot.
   const told = useRef(new Set<string>())
+  useEffect(() => () => hearsNoMore(chat.botId), [convo.ready])
   useEffect(() => {
     for (const b of convo.bubbles) {
       if (b.role !== 'assistant' || told.current.has(b.key)) continue
       told.current.add(b.key)
+      if (b.seq === undefined && !b.answered) hearsLive(chat.botId)
       if (b.seq === undefined && !b.answered && prefs.notify && !isMuted(chat.botId)) notifyReply(chat.botId, name, b.text, () => void navigate({to: '/', search: {bot: chat.botId}}))
     }
   }, [convo.bubbles])

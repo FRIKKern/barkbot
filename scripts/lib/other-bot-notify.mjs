@@ -7,6 +7,7 @@
 // words; a click on it opens `second`. Its preview reads (any ?since= that asks for rows) are counted at the stand-in.
 // The very same words said again are a new reply, and tell once more: before, only other words did. A turn that ends with your own
 // message as the last one there tells nothing: before, your words came as the bot's. Its answer, stored a moment later, tells.
+// Opened in the middle of a turn, `second`'s page does not hear its answer live: that is told too, once. Before, nobody told it.
 export async function otherBotNotify({ check, precondition, ev, open, base, until, wait, live, flip, stub, first, second }) {
   const stubs = (focused) => ev((f) => {
     window.__notes = [];
@@ -77,10 +78,48 @@ export async function otherBotNotify({ check, precondition, ev, open, base, unti
     own.reads >= 1 && own.notes.length === same.length && ![...own.notes, ...late].some((n) => /Book the room/.test(n.body ?? '')), own);
   check(`her answer, stored a moment after the turn's end, is told once`, late.length === 1 && late[0].title === second.name && late[0].body === 'The room is booked.', { late });
 
-  // A click on it opens the other bot.
+  // A click on it opens the other bot. She is at work on her next answer by then: her page opens in the middle of that turn.
+  flip(second.session, 'working');
+  await until(async () => (await live()).tiles.includes(`${second.name}, Working`), 5000, `${second.name}'s Working`).catch(() => {});
   await ev(() => { const n = window.__noteObjs?.at(-1); n?.onclick?.(); });
   await until(async () => (await live()).header === second.name, 10000, `${second.name}'s page`).catch(() => {});
   const picked = { header: (await live()).header, bot: await ev(() => new URLSearchParams(location.search).get('bot')) };
   check(`a click on ${second.name}'s notification opens ${second.name}`, picked.header === second.name && picked.bot === second.id, picked);
+
+  // The rest of that turn is heard, not its start, so its answer comes as a stored row: told all the same, once.
+  const hers = () => stub.streams.filter((s) => s.sid === second.session);
+  const say = (kind, more = {}) => hers().forEach((s) => s.write(`event: runtime\ndata: ${JSON.stringify({ kind, ...more })}\n\n`));
+  const bubbles = () => ev(() => [...document.querySelectorAll('.bubble[data-role="assistant"]')].map((b) => b.textContent));
+  const has = (words) => until(async () => (await bubbles()).some((b) => b.includes(words)), 8000, `"${words}" on ${second.name}'s page`).then(() => true, () => false);
+  await until(() => hers().length > 0, 5000, `${second.name}'s stream`).catch(() => {});
+  await has('The room is booked.');
+  await stubs(false);
+  say('text_delta', { native: { delta: 'of a long answer.' } });
+  await wait(100);
+  store('assistant', 'The end of a long answer.');
+  say('turn_completed');
+  flip(second.session, 'idle');
+  const landed = await has('The end of a long answer.');
+  await until(async () => (await notes()).length > 0, 3000, 'the answer to be told').catch(() => {});
+  await wait(500);
+  const tail = { header: (await live()).header, landed, notes: await notes() };
+  check(`${second.name} opened in the middle of her turn, the window without focus: her answer is on the page and is told once`,
+    tail.header === second.name && landed && tail.notes.length === 1 && tail.notes[0].title === second.name && tail.notes[0].body === 'The end of a long answer.', tail);
+
+  // Control: her next turn is heard from its start, and told as it is heard: the read at its end does not tell it again.
+  await stubs(false);
+  const r1 = reads();
+  flip(second.session, 'working');
+  await wait(300);
+  say('turn_started'); say('text_delta', { native: { delta: 'Heard as it came.' } }); say('item_completed', { native: { params: { item: { type: 'text' } } } });
+  const heard = await has('Heard as it came.');
+  store('assistant', 'Heard as it came.');
+  say('turn_completed');
+  flip(second.session, 'idle');
+  await until(async () => reads() > r1, 5000, `${second.name}'s line read again`).catch(() => {});
+  await wait(500);
+  const whole = { heard, reads: reads() - r1, notes: await notes() };
+  check(`control: her next answer, heard from its start, is told once, and not again when her line is read at the turn's end`,
+    heard && whole.reads >= 1 && whole.notes.length === 1 && whole.notes[0].body === 'Heard as it came.', whole);
   stub.rowsBy.set(second.session, kept);
 }

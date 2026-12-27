@@ -101,6 +101,14 @@ function show(id: string, title: string, body: string, onOpen: () => void, unfoc
   } catch {}
 }
 
+// The open bot, while its page hears its replies live and tells of them itself: from the first one heard until its stream drops
+// or its page goes. A turn the page came into the middle of (you came back to the bot, or a reload) is not heard so: its answer comes as a
+// stored row, which nothing told of. Then the read at the turn's end tells, as it does for a bot that is not open (routes/index.tsx).
+const live = new Set<string>()
+export const hearsLive = (id: string) => void live.add(id)
+export const hearsNoMore = (id: string) => void live.delete(id)
+export const heardLive = (id: string) => live.has(id)
+
 /** One reply heard live: the bot's name over the reply's first line of plain words (a reply that
  *  opens with a code fence: its first code line). Shown on a hidden page, or a
  *  visible one whose window lacks focus (BarkBot behind another app). */
