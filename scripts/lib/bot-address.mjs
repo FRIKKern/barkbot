@@ -34,17 +34,25 @@ export async function botAddress({ check, precondition, ev, open, base, until, w
     rail: document.querySelector('.rail-tile[aria-current="page"]')?.getAttribute('aria-label').split(', ')[0] ?? null,
     log: !!document.querySelector('main.convo [role=log]'),
     held: window.__heldReads ?? null,
+    ready: Object.keys(document.querySelector('.rail-tile') ?? {}).some((k) => k.startsWith('__reactProps$')),
   }));
   const on = (l, b) => l.bot === b.id && l.header === b.name && l.rail === b.name;
-  await until(async () => { const l = await look(); return on(l, other) && l.log; }, 15000, `${other.name}'s page again`).catch(() => {});
+  // The Back above may have loaded the page anew: a press before React has the rail is not heard.
+  await until(async () => { const l = await look(); return on(l, other) && l.log && l.ready; }, 15000, `${other.name}'s page again`).catch(() => {});
+  const before = await look();
+  precondition(`${other.name}'s page is there again after Back, and React has its rail`, on(before, other) && before.log && before.ready, before);
   try {
-    await ev((name) => {
+    const pressed = await ev((name) => {
+      const tile = [...document.querySelectorAll('.rail-tile')].find((t) => t.getAttribute('aria-label').split(', ')[0] === name);
+      if (!tile) return false;
       const real = window.fetch, go = new Promise((ok) => (window.__letReads = ok));
       window.__heldReads = 0;
       window.fetch = async (...x) => { window.__heldReads++; await go; return real(...x); };
       window.__realReads = real;
-      [...document.querySelectorAll('.rail-tile')].find((t) => t.getAttribute('aria-label').split(', ')[0] === name)?.click();
+      tile.click();
+      return true;
     }, first.name);
+    precondition(`${first.name} is in the rail to be pressed`, pressed, await look());
     await until(async () => { const l = await look(); return on(l, first) && l.held > 0; }, 5000, `${first.name} to load`).catch(() => {});
     const loading = await look();
     precondition(`${first.name} is pressed and its page is not there yet: the rail and the name say ${first.name}, the conversation is empty`, on(loading, first) && !loading.log && loading.held > 0, loading);

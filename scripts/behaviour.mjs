@@ -992,7 +992,7 @@ async function retry(run) {
       first = thrown ? [`${thrown instanceof Unmet ? 'precondition' : 'threw'}: ${thrown.message}`.slice(0, 300)] : [...fails];
       first.checked = checked;
       ran = ran0;
-      console.log(`  ↻ ${id}: ${first.length} failed; running it once more`);
+      console.log(`  ↻ ${id}: ${first.length} failed; running it once more (${first.join('; ')})`);
       continue;
     }
     reds.add(id);
