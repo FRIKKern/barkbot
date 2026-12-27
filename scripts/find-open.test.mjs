@@ -98,7 +98,8 @@ for (const [state, find, to] of [['with Find open', {}, 'Find'], ['with no Find'
   document.querySelector = (q) => (q.endsWith('.prompt') ? prompt : look(q));
   window.sessionStorage = { getItem: () => '{"bea":"replied"}', setItem() {}, removeItem() {} };
   globalThis.ResizeObserver = class { observe() {} disconnect() {} };
-  const draw = await mount(t, 'Away', { takeEscape: (_, act) => (close.push(act), () => {}), fleetTurns: () => ({ working: new Map(), ended: new Map() }) }), props = { bots: [{ id: 'bea', name: 'Bea' }], states: {}, open: 'ada', previews: {}, onOpen() {} };
+  const draw = await mount(t, 'Away', { takeEscape: (_, act) => (close.push(act), () => {}), fleetTurns: () => ({ working: new Map(), ended: new Map() }) });
+  const props = { bots: [{ id: 'bea', name: 'Bea' }], sessions: { bea: 's-bea' }, fleet: () => 'idle', open: 'ada', previews: {}, reads: new Map(), onOpen() {} };
   let v; for (let i = 0; i < 4; i++) v = draw(props);
   const card = (v('away').ref.current = new El({ contains: () => true, getBoundingClientRect: () => ({}) }));
   for (const act of [v('away-dismiss').onClick, close.at(-1)]) {
