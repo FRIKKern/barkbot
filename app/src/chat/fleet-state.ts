@@ -52,3 +52,15 @@ export function replaySnapshot(states: FleetStates): Snapshot {
 export function endedFleetTurns(working: ReadonlyMap<string, string>, sessions: Record<string, string>, status: FleetLookup) {
   return [...working].filter(([id, session]) => sessions[id] === session && status(session, null) === 'idle')
 }
+
+// A turn can outlive an explicit unknown (e.g. another device got NO_TURN).
+// Keep that evidence separate from the visible Working list. An absent row
+// does not count as either unknown or idle, and a new session starts fresh.
+export function fleetTurns(previous: ReadonlyMap<string, string>, sessions: Record<string, string>, status: FleetLookup) {
+  const working = new Map<string, string>()
+  for (const [id, session] of Object.entries(sessions)) {
+    const now = status(session, null)
+    if (now === 'working' || (now === 'unknown' && previous.get(id) === session)) working.set(id, session)
+  }
+  return {working, ended: new Map(endedFleetTurns(previous, sessions, status))}
+}

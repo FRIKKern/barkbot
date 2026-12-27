@@ -55,6 +55,45 @@ export async function otherBotNotify({ check, precondition, ev, open, base, unti
   check(`control: with ${first.name} open and the window focused, ${second.name} working then idle with a new stored reply shows no notification`,
     seen.reads === 1 && Array.isArray(seen.notes) && seen.notes.length === 0, seen);
 
+  // Another device can get NO_TURN while Bea is still at work. Only a confirmed
+  // idle should read her new answer. Neither a second unknown nor a second idle repeats it.
+  const beforeMute = await ev(() => localStorage.getItem('barkbot.mutedBots'));
+  const mute = (value) => ev((value) => {
+    const key = 'barkbot.mutedBots';
+    if (value === null) localStorage.removeItem(key); else localStorage.setItem(key, value);
+    window.dispatchEvent(new StorageEvent('storage', { key }));
+  }, value);
+  try {
+    for (const muted of [false, true]) {
+      await mute(JSON.stringify(muted ? [second.id] : []));
+      await stubs(false);
+      const start = reads(), words = muted ? 'A quiet answer.' : 'Confirmed after a pause.';
+      const label = (state = '') => second.name + state + (muted ? ', Alerts off' : '');
+      flip(second.session, 'working');
+      await until(async () => (await live()).tiles.includes(label(', Working')), 5000, 'Bea working before unknown');
+      flip(second.session, 'unknown');
+      await until(async () => (await live()).tiles.includes(label(', Unread activity')), 5000, 'Bea no longer shown working');
+      flip(second.session, 'unknown');
+      await wait(200);
+      const pending = { reads: reads() - start, notes: await notes() };
+      store('assistant', words);
+      flip(second.session, 'idle');
+      flip(second.session, 'idle');
+      await until(() => reads() > start, 5000, 'the confirmed end read').catch(() => {});
+      await wait(500);
+      const done = { reads: reads() - start, notes: await notes() };
+      check(`unknown leaves Bea's answer pending, then idle reads once and ${muted ? 'respects mute' : 'alerts once'}`,
+        !pending.reads && !pending.notes.length && done.reads === 1 && (muted ? !done.notes.length :
+          done.notes.length === 1 && done.notes[0].title === second.name && done.notes[0].body === words), { pending, done });
+      await ev(() => { window.__focused = true; window.dispatchEvent(new Event('focus')); });
+      await until(async () => (await live()).tiles.includes(label()), 5000, 'Bea clear again');
+    }
+  } finally {
+    await mute(beforeMute);
+    stub.rowsBy.set(second.session, kept);
+    flip(second.session, 'idle');
+  }
+
   // The window without focus (BarkBot behind another app): one, the other bot's name over its reply.
   await stubs(false);
   const awayReads = await endTurn('The **long** task is done.\nMore below.');

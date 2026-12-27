@@ -3,7 +3,7 @@ import {flushSync} from 'react-dom'
 import {useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode} from 'react'
 import {Shell, useUnread} from '../components/Shell'
 import {Transcript} from '../components/Transcript'
-import {Away} from '../components/Away'
+import {Away, type AwayRead, type Preview} from '../components/Away'
 import {ChatLoadFailure} from '../components/ChatLoadFailure'
 import {ComposerSettings} from '../components/Viewer'
 import {toBox} from '../components/toFind'
@@ -44,7 +44,7 @@ import {languageTags} from '../components/overlays/data'
 import {barkpark, besideOthers, key, MAY_HAVE_GONE, MAYBE_NOT_GOT, useConversation, type BotState, type Bubble, type Outgoing, type Shown, type Transport} from '../chat/useConversation'
 import {useFleet} from '../chat/useFleet'
 import {heldBy} from '../chat/bot-busy'
-import {endedFleetTurns} from '../chat/fleet-state'
+import {fleetTurns} from '../chat/fleet-state'
 
 /** A message with the ids its words were kept under, as they were written in the picture viewer: another tab may have them so. */
 type KeptAs = outbox.Out & {kept?: string[]}
@@ -140,6 +140,23 @@ function LoadedPage({data}: {data: PageData}) {
   // (chat/setting-again.ts); only that switch's newest flip sets or clears it. Switches that could not be read say so there too.
   const {readFailed, ...read} = settings
   const [prefs, setPrefs] = useState<Prefs>(read)
+  // With Automatic updates on, a tab shown again asks the server which build it runs (chat/version.ts);
+  // a newer one is said in the note line with Reload, so a tab left open does not run old code unsaid.
+  // A check that fails keeps what the last one said. A pick keeps even a check still in flight.
+  const [newer, setNewer] = useState<string | null>(null)
+  useEffect(() => {
+    if (!prefs.autoUpdates) {
+      setNewer(null)
+      return
+    }
+    let live = true
+    const shown = () => {
+      if (document.hidden) return
+      void checkForUpdate().then((u) => { if (live && u.state !== 'failed') setNewer(u.state === 'newer' ? updateWords(u) : null) })
+    }
+    document.addEventListener('visibilitychange', shown)
+    return () => { live = false; document.removeEventListener('visibilitychange', shown) }
+  }, [prefs.autoUpdates])
   const [prefsUnread, setPrefsUnread] = useState<string | null>(readFailed ? `${SETTINGS_NOT_READ}: ${readFailed}` : null)
   const [{notes: flipNotes, shown: flipShown}, setFlipNotes] = useState<SettingNotes>({notes: {}, shown: null})
   const flips = useRef<ReturnType<typeof renamers> | null>(null)
@@ -249,6 +266,7 @@ function LoadedPage({data}: {data: PageData}) {
   const described = useDescribe(chat.bots.map((b) => b.id), readAt)
   const bots = chat.bots.map((b) => ({...b, name: shownLine(renamed[b.id], b.name, readAt) ?? b.name, description: shownLine(described.lines[b.id], b.description, readAt)}))
   const sessions = {...chat.sessions, ...opened}
+  const fleetSessions = useMemo(() => Object.fromEntries(chat.bots.filter((b) => sessions[b.id]).map((b) => [b.id, sessions[b.id]])), [chat.bots, chat.sessions, opened])
   const of = (id: string) => fleet(sessions[id] ?? null)
   const working = chat.bots.filter((b) => sessions[b.id] && of(b.id) === 'working').map((b) => b.id)
   const liveUnread = useUnread(working)
@@ -302,33 +320,48 @@ function LoadedPage({data}: {data: PageData}) {
   // notification while BarkBot is away (chat/notify.ts: one per bot); a click opens that bot. New by its row's number:
   // "Done." said again is a new reply. Your own message is none: it is the last one there when the bot ended with no words, or
   // when its answer is not stored yet, so then, and when the read fails, it is read once more 2 s later.
-  const [previews, setPreviews] = useState<Record<string, string>>({})
-  // When each line was written (its row's inserted_at), for the card's "5 min ago".
-  const [previewTimes, setPreviewTimes] = useState<Record<string, string>>({})
-  // A bot whose newest row came after it was last seen in this browser keeps its dot after a
+  const [previewRows, setPreviewRows] = useState<Record<string, Preview>>({})
+  // Keep the line and its identity together, including on the first read.
+  const previews = useMemo(() => Object.fromEntries(Object.entries(previewRows).map(([id, row]) => [id, row.line])), [previewRows])
+  const previewTimes = useMemo(() => {
+    const times: Record<string, string> = {}
+    for (const [id, row] of Object.entries(previewRows)) if (row.at) times[id] = row.at
+    return times
+  }, [previewRows])
+  const awayReads = useRef(new Map<string, AwayRead>())
+  // A bot whose newest reply came after it was last seen in this browser keeps its dot after a
   // reload (chat/unread-kept.ts), beside the dots this page marks itself.
-  const keptUnread = useKeptUnread(botId, previewTimes, liveUnread)
+  const keptUnread = useKeptUnread(botId, previewRows, liveUnread)
   const unread = [...new Set([...liveUnread, ...keptUnread])]
   const previewReads = useRef<Record<string, number>>({})
   const lines = useRef<Record<string, string>>({})
-  const readPreview = async (id: string, sessionId: string, tell = false, again = false) => {
+  const currentSessions = useRef(fleetSessions)
+  useLayoutEffect(() => {
+    for (const [id, session] of Object.entries(currentSessions.current)) {
+      if (fleetSessions[id] === session) continue
+      previewReads.current[id] = (previewReads.current[id] ?? 0) + 1
+      delete lines.current[id]
+    }
+    currentSessions.current = fleetSessions
+  }, [fleetSessions])
+  const readPreview = async (id: string, sessionId: string, tell = false, again = false, away?: AwayRead) => {
+    if (currentSessions.current[id] !== sessionId || (!tell && previewReads.current[id])) return
     const n = (previewReads.current[id] = (previewReads.current[id] ?? 0) + 1)
     const onceMore = () => {
-      if (tell && !again) setTimeout(() => void (previewReads.current[id] === n && readPreview(id, sessionId, true, true)), 2000)
+      if (previewReads.current[id] !== n) return
+      if (tell && !again) setTimeout(() => void (previewReads.current[id] === n && readPreview(id, sessionId, true, true, away)), 2000)
+      else away?.receive(null)
     }
     try {
-      const {line, at, seq, yours} = await lastMessage({data: {id: sessionId}})
-      if (previewReads.current[id] !== n || !line) return
+      const row = {...await lastMessage({data: {id: sessionId}}), session: sessionId}
+      const {line, seq, yours} = row
+      if (previewReads.current[id] !== n) return
+      if (!line) return away?.receive(null)
       const before = lines.current[id]
       const now = (lines.current[id] = `${seq} ${line}`)
-      setPreviews((p) => ({...p, [id]: line}))
-      setPreviewTimes((t) => {
-        const next = {...t}
-        if (at) next[id] = at
-        else delete next[id]
-        return next
-      })
+      setPreviewRows((p) => ({...p, [id]: row}))
       if (yours) return onceMore()
+      away?.receive(row)
       const name = chat.bots.find((b) => b.id === id)?.name
       if (tell && name && now !== before && !heardLive(id) && notifyOn.current && !isMuted(id)) notifyReply(id, name, line, () => void navigate({to: '/', search: {bot: id}}))
     } catch {
@@ -348,9 +381,11 @@ function LoadedPage({data}: {data: PageData}) {
   }, [])
   const wasWorking = useRef(new Map<string, string>())
   useEffect(() => {
-    for (const [id, session] of endedFleetTurns(wasWorking.current, sessions, fleet)) void readPreview(id, session, true)
-    wasWorking.current = new Map(working.map((id) => [id, sessions[id]]))
-  }, [fleet, chat.bots, chat.sessions, opened])
+    const turns = fleetTurns(wasWorking.current, fleetSessions, fleet)
+    wasWorking.current = turns.working
+    // Bind this end (including its one retry) to the return that witnessed it.
+    for (const [id, session] of turns.ended) void readPreview(id, session, true, false, awayReads.current.get(id))
+  }, [fleet, fleetSessions])
   // A bot that starts waiting raises one desktop alert while BarkBot is away ('<bot> is waiting
   // for you', chat/notify.ts); a click opens that bot. It alerts again only after it stopped waiting.
   const wasWaiting = useRef(new Map<string, string>())
@@ -379,12 +414,11 @@ function LoadedPage({data}: {data: PageData}) {
   useLayoutEffect(() => {
     if (between) setBetween(false)
   }, [between])
-  // Each bot with a conversation, as the fleet stream says now: the away card (Away.tsx) reads its flips.
-  const states = Object.fromEntries(chat.bots.filter((b) => sessions[b.id]).map((b) => [b.id, fleet(sessions[b.id], 'unknown')]))
   return (
     <>
-      <Away bots={bots} states={states} open={botId} previews={previews} onOpen={(id) => void navigate({to: '/', search: {bot: id}})} />
+      <Away bots={bots} sessions={fleetSessions} fleet={fleet} open={botId} previews={previewRows} reads={awayReads.current} onOpen={(id) => void navigate({to: '/', search: {bot: id}})} />
       {!between && <SwitchNotes.Provider value={switchNotes}><Home
+        newer={newer}
         opened={opened[botId]}
         key={botId}
         chat={{...chat, bots, bot: shownLine(renamed[botId], chat.bot, readAt) ?? chat.bot}}
@@ -525,14 +559,14 @@ const asStart = ({id, text, pictures, files, line, pieces}: Draft): ComposerDraf
 
 type Started = {sessionId: string; startedAt: string}
 /** `opened`: the conversation this bot's first message opened on this page, which `chat` may not say yet. */
-type HomeProps = {opened?: string; openBox: {current: {botId: string; box: Box} | null}; onReturn: (out: outbox.Out, held: Held, line: string, away?: boolean) => void; chat: Chat; described: ReturnType<typeof useDescribe>; previews: Record<string, string>; previewTimes: Record<string, string>; state: BotState; working: string[]; waitingBots: string[]; unread: string[]; onOpened: (made: Started & {kept: boolean}) => void; unsaved?: Started; onPick: (id: string) => Promise<void>; kept?: ComposerStart; onKeep: (botId: string, start: ComposerStart | null) => void; draft?: ComposerStart; onDraft: (botId: string, start: ComposerStart | null) => void; prefs: Prefs; onPref: (field: keyof Prefs, on: boolean) => void; prefsNote: ReactNode; voice: Voice; voiceUnread?: string; onVoice: (botId: string, now: Voice, before: Voice | null) => void; voiceNote?: VoiceNote; voiceElsewhere?: VoiceNote; onVoiceAgain: (botId: string) => void; onRenamed: (botId: string, name: string) => Promise<unknown>; renameNote?: RenameNote; renameElsewhere?: RenameNote; onRenameAgain: (botId: string) => void; onAnew: () => void}
+type HomeProps = {newer: string | null; opened?: string; openBox: {current: {botId: string; box: Box} | null}; onReturn: (out: outbox.Out, held: Held, line: string, away?: boolean) => void; chat: Chat; described: ReturnType<typeof useDescribe>; previews: Record<string, string>; previewTimes: Record<string, string>; state: BotState; working: string[]; waitingBots: string[]; unread: string[]; onOpened: (made: Started & {kept: boolean}) => void; unsaved?: Started; onPick: (id: string) => Promise<void>; kept?: ComposerStart; onKeep: (botId: string, start: ComposerStart | null) => void; draft?: ComposerStart; onDraft: (botId: string, start: ComposerStart | null) => void; prefs: Prefs; onPref: (field: keyof Prefs, on: boolean) => void; prefsNote: ReactNode; voice: Voice; voiceUnread?: string; onVoice: (botId: string, now: Voice, before: Voice | null) => void; voiceNote?: VoiceNote; voiceElsewhere?: VoiceNote; onVoiceAgain: (botId: string) => void; onRenamed: (botId: string, name: string) => Promise<unknown>; renameNote?: RenameNote; renameElsewhere?: RenameNote; onRenameAgain: (botId: string) => void; onAnew: () => void}
 
 // The line when a bot's kept voice, speed and language could not be read: the card shows the defaults.
 const VOICE_NOT_READ = 'Your voice settings could not be read, so the defaults are shown'
 // The line when the Settings switches could not be read. One that could not be saved: chat/setting-again.ts.
 const SETTINGS_NOT_READ = 'Your settings could not be read, so the defaults are shown'
 
-function Home({opened, openBox, onReturn, chat, described, previews, previewTimes, state, working, waitingBots, unread, onOpened, unsaved, onPick, kept, onKeep, draft, onDraft, prefs, onPref, prefsNote, voice, voiceUnread, onVoice, voiceNote: ownVoice, voiceElsewhere, onVoiceAgain, onRenamed, renameNote: ownName, renameElsewhere, onRenameAgain, onAnew}: HomeProps) {
+function Home({newer, opened, openBox, onReturn, chat, described, previews, previewTimes, state, working, waitingBots, unread, onOpened, unsaved, onPick, kept, onKeep, draft, onDraft, prefs, onPref, prefsNote, voice, voiceUnread, onVoice, voiceNote: ownVoice, voiceElsewhere, onVoiceAgain, onRenamed, renameNote: ownName, renameElsewhere, onRenameAgain, onAnew}: HomeProps) {
   const router = useRouter()
   const navigate = useNavigate()
   // Picked another bot (`target`): its page is loading, and this one's rows are not shown under the
@@ -1191,23 +1225,6 @@ function Home({opened, openBox, onReturn, chat, described, previews, previewTime
     document.addEventListener('visibilitychange', shown)
     return () => { live = false; stop(); document.removeEventListener('visibilitychange', shown) }
   }, [chat.host])
-  // With Automatic updates on, a tab shown again asks the server which build it runs (chat/version.ts);
-  // a newer one is said in the note line with Reload, so a tab left open does not run old code unsaid.
-  // A check that fails keeps what the last one said.
-  const [newer, setNewer] = useState<string | null>(null)
-  useEffect(() => {
-    if (!prefs.autoUpdates) {
-      setNewer(null)
-      return
-    }
-    let live = true
-    const shown = () => {
-      if (document.hidden) return
-      void checkForUpdate().then((u) => { if (live && u.state !== 'failed') setNewer(u.state === 'newer' ? updateWords(u) : null) })
-    }
-    document.addEventListener('visibilitychange', shown)
-    return () => { live = false; document.removeEventListener('visibilitychange', shown) }
-  }, [prefs.autoUpdates])
   // One note per answer, so the transcript's pin does not run again on every render.
   const updateNote = useMemo(() => newer && (
     <>
