@@ -358,7 +358,7 @@ export function Composer({placeholder, onSend, disabled, aside, waits, wordsOnly
   }
   const [refused, setRefused] = useState<string | null>(start?.line ?? null)
   // The box's words as a send takes them.
-  const [words, setWords] = useState(start?.draft?.trim() ?? '')
+  const [words, drawWords] = useState(start?.draft?.trim() ?? '')
   // Which message the box holds. Any change, by any path (typing, a paste, a picture or file added or taken out, another
   // send's words coming back), makes it another one with an id of its own, also when it is changed back; what is put
   // back whole in an empty box keeps its id (`coming`: the id, and the words and files it is for, which may be drawn later).
@@ -466,10 +466,31 @@ export function Composer({placeholder, onSend, disabled, aside, waits, wordsOnly
   // and the file landed after in the emptied box.
   const [reads, setReads] = useState(0)
   // A new one each time, so one that has to wait once more is answered too. `over`: the line that `stayed` till then, if one did: of the message before.
-  const [sendAfterReads, setSendAfterReads] = useState<{over: string | null} | null>(null)
+  type WaitingSend = {over: string | null; words: string; reading: boolean}
+  const [sendAfterReads, drawEnter] = useState<WaitingSend | null>(null)
   const stands = useRef(new WeakSet<Arriving>()) // being read as an Undo or a message that came back took the last room: each is kept all the same, as what comes back unsent is
-  const enter = useRef(sendAfterReads) // the Enter that waits, as drawn last
-  enter.current = sendAfterReads
+  const enter = useRef<WaitingSend | null>(null) // a press or an edit can come before the last one is drawn
+  const setSendAfterReads = (next: WaitingSend | null) => drawEnter((enter.current = next))
+  // Even a space or a new line at the end is an edit. The file landing changes the draft id, but not these words.
+  const changed = () => {
+    if (!enter.current || enter.current.words === box.current?.innerText) return false
+    setSendAfterReads(null)
+    setQuiet({line: 'Your message changed, so it was not sent. Send it again.'})
+    return true
+  }
+  const setWords = (text: string, fromSend = false) => {
+    if (!fromSend || enter.current?.reading) changed()
+    drawWords(text)
+  }
+  // The browser can have changed the words before an input event tells us to keep them.
+  const checkWords = () => {
+    const el = box.current
+    if (!el || !changed()) return false
+    const text = read(el)
+    setDraft(!!text)
+    drawWords(text)
+    return true
+  }
   const stayed = useRef<string | null>(null) // the line of a file that did not go with the message sent just now: said till its person writes, adds or sends
   const unsay = () => {
     stayed.current = null
@@ -1196,7 +1217,7 @@ export function Composer({placeholder, onSend, disabled, aside, waits, wordsOnly
     // Its person is in the box still, and has written nothing there since: what they type next goes after all that came back.
     if (untouched && document.activeElement === el) toEnd(el)
     setDraft(true)
-    setWords(read(el))
+    setWords(read(el), true) // a send that comes back joins one waiting only for a drawing
     holds()
     return true
   }
@@ -1244,15 +1265,17 @@ export function Composer({placeholder, onSend, disabled, aside, waits, wordsOnly
   }, [])
   // Why Enter sent nothing, while it is so; and then, if all in the box is as it was, that it can go now: nothing goes by itself.
   // An empty line: it would not go yet, and the line waits for that.
-  const [quiet, setQuiet] = useState<{line: string | null; now: () => string | null} | null>(null)
+  const [quiet, setQuiet] = useState<{line: string | null; now?: () => string | null} | null>(null)
   const sayQuiet: Says = (now) => setQuiet({line: now(), now})
   const asked = useRef(stays)
   asked.current = stays
   const off = useRef(disabled)
   off.current = disabled
+  // An edit needs no clock. Its line stays until the next press or the last word or attachment goes.
+  useLayoutEffect(() => { if (!ready && quiet && !quiet.now) setQuiet(null) }, [ready, quiet])
   useEffect(() => {
-    if (!quiet) return
-    const t = setInterval(() => setQuiet((q) => { const line = q && q.now(); return !q || line === q.line ? q : line === null ? null : {...q, line} }), 500)
+    if (!quiet?.now) return
+    const t = setInterval(() => setQuiet((q) => { if (!q?.now) return q; const line = q.now(); return line === q.line ? q : line === null ? null : {...q, line} }), 500)
     return () => clearInterval(t)
   }, [quiet])
   // The box as the page may reach it from outside (Box).
@@ -1307,8 +1330,10 @@ export function Composer({placeholder, onSend, disabled, aside, waits, wordsOnly
     sayQuiet(() => all() && (asked.current?.() ?? (all() !== was ? null : off.current || held.current > MAX_ATTACHMENTS ? '' : SEND_NOW)))
   }
   // `waited`: pressed before, while a file was read or not drawn yet, and sent now that it is.
-  const submit = async (waited?: {over: string | null}) => {
+  const submit = async (waited?: WaitingSend) => {
     const el = box.current
+    if (enter.current && (waited || !disabled)) setSendAfterReads(null)
+    if (!waited) setQuiet((q) => q?.now ? q : null)
     if (awaits.current) return // the first half of it is not here yet
     if (el && onSend && !disabled && (read(el) || held.current) && stays?.()) return sayStays()
     stopVoice('abort')
@@ -1318,7 +1343,7 @@ export function Composer({placeholder, onSend, disabled, aside, waits, wordsOnly
     }
     if (!el || !onSend || disabled) return
     // Read, but not drawn yet, is as being read: what is drawn next has it, or why it was refused.
-    if (reading.current || undrawn.current) return setSendAfterReads({over: stayed.current})
+    if (reading.current || undrawn.current) return setSendAfterReads({over: stayed.current, words: el.innerText, reading: !!reading.current || !!waited?.reading})
     const text = read(el)
     if (!text && !pictures.length && !files.length) return
     if (pictures.length + files.length > MAX_ATTACHMENTS) return // the line already says why
@@ -1360,8 +1385,8 @@ export function Composer({placeholder, onSend, disabled, aside, waits, wordsOnly
   }
   useEffect(() => () => setHeldUp(null), [waits])
   useEffect(() => {
-    if (!sendAfterReads || reads) return
-    setSendAfterReads(null)
+    if (!sendAfterReads || reads || enter.current !== sendAfterReads) return
+    if (sendAfterReads.reading && checkWords()) return
     void submit(sendAfterReads)
   }, [sendAfterReads, reads])
   // A start that says send: its words go through the same submit as Enter, once (StrictMode runs
@@ -1472,6 +1497,7 @@ export function Composer({placeholder, onSend, disabled, aside, waits, wordsOnly
               if (held.current + stillRead.current.length >= MAX_ATTACHMENTS) {
                 document.execCommand('insertText', false, text)
                 caretInSight(e.currentTarget)
+                checkWords()
                 return setNote(PASTED_WORDS)
               }
               void add([new File([text], PASTED_NAME, {type: 'text/plain'})], true)
@@ -1480,6 +1506,7 @@ export function Composer({placeholder, onSend, disabled, aside, waits, wordsOnly
             if (!text) return
             document.execCommand('insertText', false, text)
             caretInSight(e.currentTarget)
+            checkWords()
           }}
           onKeyDown={(e) => {
             // The first Enter may have been meant to finish a word in the old box.
@@ -1513,7 +1540,7 @@ export function Composer({placeholder, onSend, disabled, aside, waits, wordsOnly
             // Shift+Enter always adds a line; with Send with ⌘↵ on, so does a plain Enter.
             if (sendKey) {
               e.preventDefault()
-              submit()
+              if (!e.repeat) submit()
             }
             // Up in an empty box with nothing waiting brings back the last sent words, caret at the end;
             // Up again goes to the one sent before, Down to a newer one and past the newest to an empty
@@ -1578,7 +1605,7 @@ function Round({label, area, tip, voice, popup, pressed, busy, onClick, children
   }, [hinted])
   return (
     <>
-      <button className={`round round-${area}${voice ? ' voice' : ''}`} aria-label={label} aria-haspopup={popup} aria-pressed={pressed} aria-busy={busy || undefined} onMouseDown={(e) => e.preventDefault()} onClick={onClick} {...(hinted && h.on)}>
+      <button className={`round round-${area}${voice ? ' voice' : ''}`} aria-label={label} aria-haspopup={popup} aria-pressed={pressed} aria-busy={busy || undefined} onMouseDown={(e) => e.preventDefault()} onKeyDown={(e) => { if (area === 'send' && e.key === 'Enter' && e.repeat) e.preventDefault() }} onClick={onClick} {...(hinted && h.on)}>
         {children}
       </button>
       {tip && <Tooltip box={h.box}>{tip}</Tooltip>}

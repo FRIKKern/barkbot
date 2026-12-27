@@ -27,9 +27,9 @@ async function box(t, {start, answer = async () => null, given = {}, ...more} = 
   let ids = 0, outer, v;
   const p = await pages(t, {newId: () => `id-${++ids}`, sentList: () => [], next: () => ++ids, fileSize: (n) => `${n}B`, svgPicture: async () => null, shrink: async (f) => new File(['s'], f.name, {type: f.type}), idsOf: (a, b) => JSON.stringify([...a, ...b].map((y) => y.id ?? y.name)), QUOTE_EVENT: 'barkbot:quote', quoted: (x) => (x ? ['> ' + x] : []), dictated: (x) => [x], ...given});
   document.createElement = () => new Paragraph(); document.hasFocus = () => false; window.matchMedia = () => ({matches: false});
-  const reads = [], real = globalThis.FileReader;
+  const reads = [], real = globalThis.FileReader, element = globalThis.HTMLElement;
   globalThis.FileReader = class { readAsDataURL(f) { reads.push({name: f.name, ok: () => { this.result = `data:${f.type};base64,${f.name}`; this.onload(); }, no: () => { this.error = Error('gone'); this.onerror(); }}); } };
-  t.after(() => { globalThis.FileReader = real; });
+  t.after(() => { globalThis.FileReader = real; globalThis.HTMLElement = element; });
   const sent = [], left = [], held = [], editor = new Editor(), page = await p.mount('components/Composer.tsx');
   if (start?.draft) editor.innerText = start.draft;
   const props = {placeholder: '', historyKey: 'ada', start, beside, onBox: (b) => { outer = b ?? outer; }, onDraft: (d) => left.push(d), onHolds: (h) => held.push(h),
@@ -41,7 +41,8 @@ async function box(t, {start, answer = async () => null, given = {}, ...more} = 
     sent, left, held, editor, reads, soon: p.soon, asks: p.asks,
     look: () => look(),
     draw: async (x) => { for (let i = 0; i < 3; i++) { look(x); x = undefined; await p.soon(); } },
-    type: async (words) => { editor.innerText = words; prompt().onInput({currentTarget: editor, nativeEvent: {}}); await me.draw(); },
+    input: (words, nativeEvent = {}) => { editor.innerText = words; prompt().onInput({currentTarget: editor, nativeEvent}); },
+    type: async (words) => { me.input(words); await me.draw(); },
     drop: (f) => v.all.find((y) => y.props?.onDrop).props.onDrop({dataTransfer: {files: [f]}, preventDefault() {}}),
     /** Files are picked, and drawn as being read. */
     pick: async (...files) => { v.all.find((y) => y.props?.type === 'file').props.onChange({target: {files, value: ''}}); await p.soon(); await me.draw(); },
@@ -50,9 +51,9 @@ async function box(t, {start, answer = async () => null, given = {}, ...more} = 
     /** Picked, read and drawn. */
     has: async (...files) => { for (const f of files) { await me.pick(f); await me.lands(); await me.draw(); } },
     /** Pressed in the box as it was drawn last. */
-    enter: async () => { prompt().onKeyDown({key: 'Enter', preventDefault() {}, nativeEvent: {}, currentTarget: editor}); await p.soon(); },
+    enter: async (more) => { let taken = false; prompt().onKeyDown({key: 'Enter', preventDefault() { taken = true; }, nativeEvent: {}, currentTarget: editor, ...more}); await p.soon(); return taken; },
     press: async () => { v.all.find((y) => y.props?.area === 'send').props.onClick(); await p.soon(); },
-    again: (...x) => outer.put(...x), part: (...x) => outer.part(...x), prompt,
+    again: (...x) => outer.put(...x), take: (id) => outer.take(id), part: (...x) => outer.part(...x), prompt,
     /** The microphone is pressed, and what it hears then. */
     voice: () => { globalThis.HTMLElement ??= Paragraph; document.createTextNode = () => ({data: '', get text() { return this.data; }}); let its; window.SpeechRecognition = class { constructor() { its = this; } start() {} stop() {} abort() {} }; v.all.find((y) => y.props?.area === 'mic').props.onClick(); me.hears = (x) => its.onresult({results: [[{transcript: x}]]}); me.fails = async (error) => { its.onerror({error}); its.onend(); await me.draw(); }; me.ends = async () => { its.onend(); await me.draw(); }; },
     /** The file at `i` is taken out; the last one taken out is put back. */
@@ -67,6 +68,7 @@ async function box(t, {start, answer = async () => null, given = {}, ...more} = 
     /** How many the drop outline counts as in the message. */
     get counted() { return v.all.find((y) => y.type?.part === 'DropZone').props.held; },
     get line() { return v.all.find((y) => y.props?.role === 'alert')?.props.children ?? null; },
+    get quiet() { const lines = v.all.filter((y) => y.props?.className === 'composer-quiet' && y.props.role === 'status'); assert.equal(lines.length, 1); return lines[0].props.children; },
     get mic() { return v.all.find((y) => y.props?.area === 'mic').props; },
     get busy() { return !!v.all.find((y) => y.props?.area === 'send').props.busy; },
     /** What went, once each, and what stands in the box now. */
@@ -139,6 +141,113 @@ test('Enter once it is drawn, as before: it goes at once', async (t) => {
   await me.type('see this'); await me.has(file('a.txt')); await me.enter();
   assert.deepEqual(me.sent.map((m) => m.names), [['a.txt']]);
 });
+
+const CHANGED = 'Your message changed, so it was not sent. Send it again.';
+async function waiting(me, how = 'enter') {
+  assert.ok(me.reads.length && me.waits.arriving.length, 'a file is still being read and shown');
+  await me[how](); await me.draw();
+  assert.deepEqual([me.busy, me.sent.length, me.quiet], [true, 0, null]);
+}
+for (const edit of ['see th', '']) test(`an edit to "${edit}" while Enter waits keeps the words and picture until Send`, async (t) => {
+  const me = await box(t);
+  await me.type('see this'); await me.pick(file('a.png', 'image/png')); await waiting(me);
+  const {id} = me.waits.arriving[0];
+  await me.type(edit);
+  const during = [me.busy, me.quiet, me.waits.arriving[0].id];
+  await me.lands(); await me.draw();
+  me.is([], edit, ['a.png']); assert.deepEqual(during, [false, CHANGED, id]);
+  assert.deepEqual([me.quiet, me.waits.pictures[0].id, me.held.at(-1).text], [CHANGED, id, edit]);
+  await me.type('see the lake'); assert.equal(me.quiet, CHANGED);
+  await me.press(); await me.draw(); me.is([['see the lake', ['a.png']]]); assert.equal(me.quiet, null);
+});
+test('another tab takes just the shared words while Send waits: the picture stays alone for review', async (t) => {
+  const me = await box(t, {start: {id: 'shared', draft: 'see this'}});
+  await me.pick(file('a.png', 'image/png')); await waiting(me, 'press');
+  assert.equal(me.take('shared'), true); await me.draw();
+  assert.deepEqual([me.editor.innerText, me.busy, me.quiet], ['', false, CHANGED]);
+  await me.lands(); await me.draw(); me.is([], '', ['a.png']); assert.equal(me.quiet, CHANGED);
+  await me.leave(); assert.deepEqual([kept(me).draft, kept(me).pictures[0].name], [undefined, 'a.png']);
+});
+for (const when of ['before the press is drawn', 'just before the waiting effect']) test(`an edit and Undo ${when} do not give Enter back`, async (t) => {
+  const edit = () => { me.input('see th'); me.input('see this', {inputType: 'historyUndo'}); };
+  let atEffect = false;
+  const me = await box(t, {onHolds: (h) => { if (atEffect && h.files.length) { atEffect = false; edit(); } }});
+  await me.type('see this'); await me.pick(file('note.txt'));
+  if (when.startsWith('before')) { await me.enter(); edit(); }
+  else { await waiting(me); atEffect = true; }
+  await me.lands(); await me.draw(); assert.equal(atEffect, false, 'the edit ran');
+  me.is([], 'see this', ['note.txt']); assert.equal(me.quiet, CHANGED);
+});
+test('words changed in Prompt without an input event are checked at delivery too', async (t) => {
+  const me = await box(t);
+  await me.type('see this'); await me.pick(file('note.txt')); await waiting(me);
+  await me.lands(); me.editor.innerText = 'see th'; await me.draw();
+  me.is([], 'see th', ['note.txt']); assert.equal(me.quiet, CHANGED);
+  await me.leave(); assert.equal(kept(me).draft, 'see th');
+});
+test('a fresh Send before either read ends sends just the correction, with both files in pick order', async (t) => {
+  const me = await box(t);
+  await me.type('see this'); await me.pick(file('a.txt')); await me.pick(file('b.txt')); await waiting(me);
+  me.input('see these'); await waiting(me, 'press');
+  await next(me, 'b.txt'); assert.deepEqual([me.names, me.busy, me.sent.length], [['b.txt'], true, 0]);
+  await me.lands(); await me.draw(); me.is([['see these', ['a.txt', 'b.txt']]]); assert.equal(me.quiet, null);
+});
+for (const how of ['quote', 'dictation', 'paste', 'IME', 'Shift+Enter', 'plain Enter with ⌘↵']) test(`${how} changes a message while it waits: only a new press can send it`, async (t) => {
+  const cmd = how === 'plain Enter with ⌘↵', me = await box(t, {sendWithCmd: cmd});
+  if (how === 'dictation') await LATER['dictated words'](me, 'see this');
+  else await me.type('see this');
+  assert.equal(me.editor.innerText, 'see this');
+  await me.pick(file('note.txt')); await waiting(me, cmd ? 'press' : 'enter');
+  if (how === 'quote') await LATER['a quote'](me);
+  else if (how === 'dictation') me.hears('see that');
+  else if (how === 'paste') {
+    document.execCommand = (op, _, text) => { assert.equal(op, 'insertText'); me.editor.innerText += text; }; // no input event yet
+    me.prompt().onPaste({clipboardData: {files: [], getData: () => ' too'}, preventDefault() {}, currentTarget: me.editor});
+  } else if (how === 'IME') me.input('see this 文', {isComposing: true});
+  else {
+    assert.equal(await me.enter({shiftKey: !cmd}), false, 'the browser adds the break');
+    me.input('see this\n', {inputType: 'insertLineBreak'});
+  }
+  const words = {quote: 'see this\n> said\n\n', dictation: 'see that', paste: 'see this too', IME: 'see this 文'}[how] ?? 'see this\n';
+  assert.equal(me.editor.innerText, words);
+  assert.equal(await me.enter({repeat: true, metaKey: cmd}), true, 'a held key cannot confirm');
+  await me.draw(); assert.deepEqual([me.busy, me.quiet], [false, CHANGED]);
+  await me.lands(); await me.draw(); me.is([], words, ['note.txt']);
+  await me.enter({metaKey: cmd}); await me.draw(); me.is([[words.trim(), ['note.txt']]]); assert.equal(me.quiet, null);
+});
+test('an unchanged voice result and a disabled Enter are not edits', async (t) => {
+  const me = await box(t);
+  await LATER['dictated words'](me, 'see this'); await me.pick(file('a.txt')); await waiting(me);
+  me.hears('see this'); await me.draw(OFF); await me.enter(); await me.draw(ON);
+  assert.deepEqual([me.busy, me.quiet], [true, null]);
+  await me.lands(); await me.draw(); me.is([['see this', ['a.txt']]]);
+});
+test('an edit keeps the refusal and the warning to look first, without asking to send beside it', async (t) => {
+  const look = 'A later version of this was sent. Look in the conversation before sending it.';
+  const me = await box(t, {sentToo: () => look, unkept: true});
+  await me.type('see this'); await me.pick(file('a.txt')); await waiting(me);
+  await me.type('see th'); await me.lands('no'); await me.draw();
+  me.is([], 'see th', [], `a.txt could not be read. ${look} This browser can't keep what you write.`);
+  assert.equal(me.quiet, 'Your message changed, so it was not sent.');
+  await me.type(''); assert.equal(me.quiet, null);
+});
+test('the last arriving file taken out after erasing the words ends the notice', async (t) => {
+  const me = await box(t);
+  await me.type('see this'); await me.pick(file('a.txt')); await waiting(me);
+  await me.type(''); assert.equal(me.quiet, CHANGED);
+  me.waits.onRemoveArriving(0); await me.soon(); await me.draw(); me.is([]); assert.equal(me.quiet, null);
+  await me.lands(); await me.type('other words'); me.is([], 'other words'); assert.equal(me.quiet, null);
+});
+test('switching away and back keeps the edit and reads the file again without sending', async (t) => {
+  const me = await box(t);
+  await me.type('see this'); await me.pick(file('note.txt')); await waiting(me);
+  await me.type('see th'); await me.leave(); await me.lands();
+  const start = kept(me); assert.equal(start.draft, 'see th');
+  await me.opens({historyKey: 'bo', looked: true}); me.is([]); assert.equal(me.reads.length, 0);
+  await me.leave(); await me.opens({start, looked: true}); assert.deepEqual(shows(me), ['note.txt']);
+  await me.lands(); await me.draw(); me.is([], 'see th', ['note.txt']);
+});
+
 const four = () => ['1.txt', '2.txt', '3.txt', '4.txt'].map((n) => file(n));
 test('a fifth picked while the fourth is read, and Enter: the four go, and the line says why it did not', async (t) => {
   const me = await box(t);
