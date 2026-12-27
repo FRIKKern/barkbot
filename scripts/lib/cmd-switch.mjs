@@ -256,4 +256,46 @@ export async function cmdSwitch({ check, precondition, ev, open, reload, base, u
     check((fresh ? 'reloaded' : 'warm') + ' draft first, caret after the new words, no send to Bea', b.words === 'first\nseconds' && (fresh ? sent.length === 0 : sent.length === 1 && sent[0].to === adaSession && sent[0].content === 'for Ada'), { b, sent });
     console.log('    drafts', { fresh, Bea: b.words });
   }
+
+  // Hold the record read inside startChat, after creation but before it can say
+  // whether the conversation was saved. Only then pick Bea and start writing.
+  const record = 'barkbot.bot.' + second, saved = stub.prefs.get(record), sessions = stub.sessions;
+  for (const [typed, unsaved] of [[false, false], [true, false], [true, true]]) {
+    const at = stub.keyed.length, made = stub.made.length, sent = stub.sent.length;
+    const read = { key: record };
+    try {
+      stub.sessions = [...sessions];
+      stub.prefs.set(record, { ...saved, session_id: null });
+      await ada();
+      stub.pauseRead = read;
+      stub.failSend = !unsaved;
+      await letters('for Ada'); await key('Enter');
+      await until(() => !!read.pass && stub.made.length > made, 5000, 'the first conversation waiting to save');
+      await bea();
+      if (typed) await letters('for Bea');
+      const mid = await boxes();
+      precondition('the pick is held at Ada before the answer', mid.opening && mid.words === (typed ? 'for Bea' : '') && (await state()).bot === second && stub.keyed.length === at, mid);
+      stub.pauseRead = null;
+      if (unsaved) read.release(); else read.pass();
+      await until(() => stub.keyed.length > at, 5000, 'Ada’s one send');
+      if (typed) {
+        await here(third);
+        const b = await boxes();
+        check('a held pick with words goes through on ' + (unsaved ? 'a failed save' : 'a failed send'), b.words === 'for Bea' && b.focused && (unsaved || b.tiles.some((t) => /^Ada, .*Draft/.test(t))), b);
+        await cmd('2');
+      }
+      await here(second);
+      if (!unsaved) await until(async () => !!(await boxes()).why, 5000, 'why Ada got her draft back');
+      const b = await boxes(), posts = stub.keyed.slice(at);
+      const line = await ev(() => document.querySelector('.chat-error')?.textContent);
+      check('Ada alone gets her first message ' + (unsaved ? 'and the unsaved line on return' : typed ? 'back on return' : 'back at once for an empty pick'),
+        posts.length === 1 && posts[0].content === 'for Ada' && posts[0].to === stub.made[made] &&
+        (unsaved ? stub.sent.length === sent + 1 && !b.words && /not saved to the bot/.test(line) : stub.sent.length === sent && b.words === 'for Ada' && !!b.why), { b, line, posts });
+    } finally {
+      if (stub.pauseRead === read) { stub.pauseRead = null; read.pass?.(); }
+      stub.failSend = false;
+      stub.prefs.set(record, saved);
+      stub.sessions = sessions;
+    }
+  }
 }
