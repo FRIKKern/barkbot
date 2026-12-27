@@ -16,11 +16,11 @@ import {saveLook} from '../chat/looks'
 import {holds as lineHolds, lineWords} from '../chat/describe-again'
 import {shownLine, useDescribe} from '../chat/useDescribe'
 import {lastMessage, plainLine} from '../chat/previews'
-import {askToNotify, heardLive, hearsLive, hearsNoMore, notifyAsk, notifyReply, notifyWaiting, useFront} from '../chat/notify'
+import {askToNotify, closeWaiting, heardLive, hearsLive, hearsNoMore, notifyAsk, notifyReply, notifyWaiting, useFront} from '../chat/notify'
 import {isMuted} from '../chat/mute'
 import {askWords, hush, speak, speaking} from '../chat/speak'
 import {DEFAULT_PREFS, loadSettings, saveSetting, type Prefs} from '../chat/settings'
-import {focusAfterSetting, SETTING_NAMES, settingWords} from '../chat/setting-again'
+import {focusAfterSetting, settingNoted, settingWords, type SettingNotes} from '../chat/setting-again'
 import {SwitchNotes} from '../components/overlays/SettingsParts'
 import {DEFAULT_VOICE, loadVoice, saveVoice, type Voice, type VoiceField} from '../chat/voice'
 import {inOrder} from '../chat/in-order'
@@ -123,7 +123,7 @@ function LoadedPage({data}: {data: PageData}) {
   const {readFailed, ...read} = settings
   const [prefs, setPrefs] = useState<Prefs>(read)
   const [prefsUnread, setPrefsUnread] = useState<string | null>(readFailed ? `${SETTINGS_NOT_READ}: ${readFailed}` : null)
-  const [flipNotes, setFlipNotes] = useState<Record<string, RenameNote>>({})
+  const [{notes: flipNotes, shown: flipShown}, setFlipNotes] = useState<SettingNotes>({notes: {}, shown: null})
   const flips = useRef<ReturnType<typeof renamers> | null>(null)
   flips.current ??= renamers(
     (field, to) => inOrder(`setting:${field}`, () => saveSetting({data: {field, on: to === 'on'}})).then(
@@ -135,19 +135,19 @@ function LoadedPage({data}: {data: PageData}) {
     ),
     (field, note) => {
       if (!note) focusAfterSetting(document, field)
-      setFlipNotes(({[field]: _, ...rest}) => (note ? {...rest, [field]: note} : rest))
+      setFlipNotes((had) => settingNoted(had, field, note))
     },
   )
-  // One line at a time in the conversation, always in the same order, so a Try again keeps its place while it runs.
+  // One line at a time in the conversation. A Try again keeps its place while it runs, and after (settingNoted).
   const prefsNote = useMemo(() => {
-    const note = Object.keys(SETTING_NAMES).map((f) => flipNotes[f]).find(Boolean)
+    const note = flipShown ? flipNotes[flipShown] : undefined
     return note ? (
       <>
         {settingWords(note)}
         <button key={note.id} type="button" className="chat-retry setting-again" data-field={note.id} aria-disabled={note.trying || undefined} onClick={() => void flips.current!(note.id).again()}>Try again</button>
       </>
     ) : prefsUnread
-  }, [flipNotes, prefsUnread])
+  }, [flipNotes, flipShown, prefsUnread])
   const switchNotes = useMemo(() => Object.fromEntries(Object.values(flipNotes).map((n) => [n.id, {says: settingWords(n), trying: n.trying, again: () => void flips.current!(n.id).again()}])), [flipNotes])
   // Read by the turn-end preview reads, which may run from an older render's closure.
   const notifyOn = useRef(prefs.notify)
@@ -331,14 +331,22 @@ function LoadedPage({data}: {data: PageData}) {
   }, [fleet, chat.bots, chat.sessions, opened])
   // A bot that starts waiting raises one desktop alert while BarkBot is away ('<bot> is waiting
   // for you', chat/notify.ts); a click opens that bot. It alerts again only after it stopped waiting.
-  const wasWaiting = useRef<string[]>([])
+  const wasWaiting = useRef(new Map<string, string>())
   useEffect(() => {
-    for (const id of waitingBots) {
-      const name = chat.bots.find((b) => b.id === id)?.name
-      if (!wasWaiting.current.includes(id) && name && notifyOn.current && !isMuted(id)) notifyWaiting(id, name, () => void navigate({to: '/', search: {bot: id}}))
+    // Picking a bot or losing its state is no answer. Wait for this conversation to resume or end.
+    for (const [id, session] of wasWaiting.current) {
+      const now = fleet(session, null)
+      if (sessions[id] === session && now !== 'working' && now !== 'idle') continue
+      wasWaiting.current.delete(id)
+      if (sessions[id] === session) closeWaiting(id, id === botId)
     }
-    wasWaiting.current = waitingBots
-  }, [waitingBots.join(' ')])
+    for (const id of waitingBots) {
+      if (wasWaiting.current.has(id)) continue
+      wasWaiting.current.set(id, sessions[id])
+      const name = chat.bots.find((b) => b.id === id)?.name
+      if (name && notifyOn.current && !isMuted(id)) notifyWaiting(id, name, () => void navigate({to: '/', search: {bot: id}}))
+    }
+  }, [fleet, botId, chat.bots, chat.sessions, opened])
   // A ?bot= naming no bot in the rail opened the first one: the address is put right, in place
   // (no new history entry), so a reload or a copied link names the bot that is open.
   useEffect(() => {
@@ -999,14 +1007,17 @@ function Home({opened, openBox, onReturn, chat, described, previews, previewTime
     }
   }, [convo.bubbles])
   // An ask heard live (a question card or Allow/Deny: the bot halts until someone answers) while the
-  // page is away (hidden, or its window lacks focus) says so once per ask; a stored one read on load never does.
+  // page is away says so once. A new row recovered after a drop tells too, only once confirmed blocked.
   const toldAsks = useRef(new Set<string>())
+  const lastAskId = useRef<string | undefined>(undefined)
   useEffect(() => {
     const a = convo.ask
-    if (!a || a.stored || toldAsks.current.has(a.id)) return
+    if (lastAskId.current !== undefined && lastAskId.current !== a?.id) closeWaiting(chat.botId), toldAsks.current.delete(lastAskId.current) // told again if it comes back
+    lastAskId.current = a?.id
+    if (!a || (a.stored && (!a.recovered || convo.botState !== 'blocked')) || toldAsks.current.has(a.id)) return
     toldAsks.current.add(a.id)
     if (prefs.notify && !isMuted(chat.botId)) notifyAsk(chat.botId, name, a, () => void navigate({to: '/', search: {bot: chat.botId}}))
-  }, [convo.ask])
+  }, [convo.ask, convo.botState])
   // Voice chat (Start voice chat, pressed): each reply heard live from then on is read aloud once,
   // in the bot's kept voice, speed and language (chat/speak.ts); stored rows and replays never are. A
   // second press, another bot (Home is keyed by bot) or a reload turns it off and stops the speaking;

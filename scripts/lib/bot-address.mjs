@@ -66,4 +66,25 @@ export async function botAddress({ check, precondition, ev, open, base, until, w
   } finally {
     await ev(() => { if (window.__realReads) { window.fetch = window.__realReads; window.__letReads?.(); } }).catch(() => {});
   }
+
+  // A missing path has no .app to hydrate. Wait for the link's style before measuring it.
+  await ev(() => { setTimeout(() => location.assign('/no-such-page'), 0); });
+  const lost = () => ev(() => {
+    const a = document.querySelector('main a'), r = a?.getBoundingClientRect();
+    return { path: location.pathname, says: document.querySelector('main h1')?.textContent,
+      link: a?.getAttribute('href'), label: a?.innerText, tall: r?.height ?? 0, app: !!document.querySelector('.app') };
+  });
+  await until(async () => {
+    const l = await lost();
+    return l.path === '/no-such-page' && l.tall >= 44;
+  }, 15000, 'the missing page and its styled link');
+  const nowhere = await lost();
+  await ev(() => { const a = document.querySelector('main a'); setTimeout(() => a.click(), 0); });
+  await until(async () => (await live()).header === first.name, 15000, `${first.name}'s page from there`);
+  const home = await lost();
+  home.header = (await live()).header;
+  check(`a missing page says so, with a link a finger can hit that opens ${first.name}`,
+    nowhere.path === '/no-such-page' && !nowhere.app && nowhere.says === 'There is no page here' &&
+    nowhere.link === '/' && nowhere.label === 'Open BarkBot' && nowhere.tall >= 44 &&
+    home.path === '/' && home.app && home.header === first.name, { nowhere, home });
 }

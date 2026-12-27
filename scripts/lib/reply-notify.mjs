@@ -88,7 +88,10 @@ export async function replyNotify({ check, precondition, ev, open, base, until, 
   // An ask on a hidden page. The stubs go in before the page loads, so a stored ask read on load is
   // heard too: it shows nothing (control). Then a live ask shows one, '<bot> is waiting for you'.
   const FAKE = `window.__notes = []; Object.defineProperty(document, 'hidden', { configurable: true, get: () => true });
-    class Note { constructor(title, o = {}) { window.__notes.push({ title, body: o.body ?? null }); } close() {} }
+    class Note {
+      constructor(title, o = {}) { this.rec = { title, body: o.body ?? null, closed: false }; window.__notes.push(this.rec); }
+      close() { this.rec.closed = true; this.onclose?.(); }
+    }
     Note.permission = 'granted'; Note.requestPermission = () => Promise.resolve('granted');
     Object.defineProperty(window, 'Notification', { configurable: true, writable: true, value: Note });`;
   const fleet = stub.fleet;
@@ -114,6 +117,41 @@ export async function replyNotify({ check, precondition, ev, open, base, until, 
   const live = { bot, card: await card(), notes: await notes() };
   check('an approval_requested on a hidden page makes one notification, \'<bot> is waiting for you\' over the ask\'s question',
     /Which fruit\?/.test(live.card ?? '') && live.notes?.length === 1 && live.notes[0].title === `${bot} is waiting for you` && live.notes[0].body === 'Which fruit?', live);
+  // Only the fleet hears the next question start. The conversation catches up from row 2.
+  say('control_completed', { native: { operation: 'answer_approval' } });
+  await until(async () => !(await card()) && (await notes())[0]?.closed, 3000, 'the question and its alert to go together').catch(() => {});
+  const answered = { hidden: await ev(() => document.hidden), card: await card(), notes: await notes() };
+  check('an answer elsewhere closes the open bot’s question alert without returning or waiting for a fleet change',
+    live.notes?.[0]?.closed === false && answered.hidden && !answered.card && answered.notes?.length === 1 && answered.notes[0].closed, answered);
+  const sid = stub.streams[0]?.sid;
+  const state = (agent_state) => stub.fleets.forEach((s) => s.write(`event: state\ndata: ${JSON.stringify({ session_id: sid, agent_state })}\n\n`));
+  state('working');
+  const working = () => ev(() => document.querySelector('.computer-state')?.textContent === 'Working');
+  await until(async () => !(await card()) && await working(), 5000, 'the bot working again').catch(() => {});
+  const before = { sid, streams: stub.streams.length, working: await working(), card: await card(), notes: await notes() };
+  precondition('the live question is over and the bot works on one open conversation stream',
+    !!sid && before.streams === 1 && before.working && !before.card && before.notes?.length === 1, before);
+  const opened = stub.opened.length, cursorAt = stub.lastIds.length;
+  const q = { seq: 3, role: 'question', source_markdown: 'AskUserQuestion', metadata: { request_id: 'ask-gap', tool_name: 'AskUserQuestion', approval_status: 'pending', input: { questions: [{ question: 'Which **day**?', multiSelect: false, options: [{ label: 'Monday' }, { label: 'Tuesday' }] }] } } };
+  stub.streams[0].destroy();
+  stub.rows[1].metadata.approval_status = 'canceled';
+  stub.rows.push(q);
+  state('blocked');
+  await until(async () => stub.opened.length > opened && /Which day\?/.test(await card()) && (await notes()).length >= 2, 6000, 'the recovered question and alert').catch(() => {});
+  const again = stub.streams.find((s) => s.sid === sid);
+  again?.write(`id: 3\nevent: message\ndata: ${JSON.stringify(q)}\n\n`);
+  await wait(300);
+  const gap = { reopened: stub.opened.slice(opened), cursor: stub.lastIds[cursorAt], card: await card(), notes: await notes() };
+  check('a new question stored during a break in the open conversation alerts once with its words, even with a replay',
+    !!again && gap.reopened[0] === sid && gap.cursor === '2' && /Which day\?/.test(gap.card) && gap.notes?.length === 2 &&
+    gap.notes[1].title === `${bot} is waiting for you` && gap.notes[1].body === 'Which day?' && !gap.notes[1].closed, gap);
+  // A later event on that same stream must get through, so a dead socket cannot pass the replay check.
+  again?.write('event: runtime\ndata: {"kind":"control_completed","native":{"operation":"answer_approval"}}\n\n');
+  await until(async () => !(await card()), 3000, 'the recovered question to go').catch(() => {});
+  const afterReplay = { card: await card(), notes: await notes() };
+  check('the answer following the replay removes the card with no duplicate alert',
+    !!gap.card && !afterReplay.card && afterReplay.notes?.length === 2, afterReplay);
+  q.metadata.approval_status = 'canceled';
   say('turn_completed');
   await page.send('Page.removeScriptToEvaluateOnNewDocument', { identifier });
   stub.fleet = fleet;
