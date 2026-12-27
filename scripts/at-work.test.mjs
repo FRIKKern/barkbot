@@ -5,6 +5,7 @@ import assert from 'node:assert/strict';
 import {test} from 'node:test';
 import {AT, harness} from './lib/conversation-hook.mjs';
 import {pages} from './lib/home-page.mjs';
+import {NO_TURN} from '../app/src/chat/run-failure.ts';
 
 const ASKED = Date.parse(AT), MIN = 60_000;
 const text = {native: {params: {item: {type: 'text'}}}};
@@ -134,6 +135,29 @@ test('the bot asks something: Turns is told that it waits, whether the turn was 
   assert.deepEqual(await of({line: RUNS, working: RUNS, ask: ASK}, 'blocked'), {line: RUNS, turns: 'waiting', card: 'Waiting for you'});
   assert.deepEqual(await of({ask: {...ASK, stored: true, seq: 2}}, 'blocked'), {line: null, turns: 'waiting', card: 'Waiting for you'});
   assert.deepEqual(await of({line: RUNS, working: RUNS}, 'working'), {line: RUNS, turns: true, card: 'Working'}, 'control: answered, it works again');
+});
+
+test('a working bot called unknown, for a message that got no turn of its own, is not asleep: the card says what the conversation does', async (t) => {
+  const of = await home(t), card = async (...x) => (await of(...x)).card;
+  assert.equal(await card({line: RUNS, working: RUNS}, 'unknown'), 'Working');
+  assert.equal(await card({line: RUNS, working: RUNS, ask: ASK}, 'unknown'), 'Waiting for you');
+  assert.equal(await card({line: RUNS, working: RUNS}, 'unknown', false), 'Unreachable');
+  // Controls: a turn that failed is over, and what the stream does say of the bot stands.
+  const ended = {...RUNS, ended: true};
+  assert.equal(await card({}, 'unknown'), 'Asleep');
+  assert.equal(await card({line: ended, working: ended}, 'unknown'), 'Asleep');
+  assert.equal(await card({line: RUNS, working: RUNS}, 'idle'), 'Asleep');
+});
+
+test('and the conversation keeps its line when that message is told of, so the card has what it goes by', async (t) => {
+  const p = await page(t, 0); p.state('idle'); p.reopen(); p.stored(user); p.pass(1500);
+  p.state('working'); p.hear('turn_started'); p.pass(6000);
+  p.hear('error', {native: {kind: 'terminal', terminal_state: 'error', error: {message: NO_TURN}}});
+  const v = p.state('unknown');
+  assert.ok(v.line && !v.line.ended && !v.line.leaving);
+  assert.ok(p.pass(5000).line, 'and it stays');
+  p.hear('error', {native: {error: {message: 'usage limit'}}});
+  assert.equal(p.pass(300).line, null, 'control: a failure of the turn itself takes it');
 });
 
 test('Turns says it of the newest turn alone', async (t) => {
