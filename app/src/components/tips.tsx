@@ -69,6 +69,18 @@ if (typeof document !== 'undefined') {
 /** For a control's own pointermove: whether a person moved the pointer. Safari sends a move also when the page moved under a still one. */
 export const byHand = () => moved
 
+// The focus given back to a control whose page was made anew (Shell.tsx): the person did not come to it now, so it brings
+// no box. A bot's card would else lie over the conversation just opened. The next key that moves the focus brings one as ever.
+let quiet = false
+export function focusQuietly(el: HTMLElement, options?: FocusOptions) {
+  quiet = true
+  try {
+    el.focus(options)
+  } finally {
+    quiet = false
+  }
+}
+
 // `touch` false: a focus that a finger's press leaves, or gives back as what it opened closes, brings nothing. A browser may
 // call that one visible too (a script's focus, with none or a visible one before it), and no pointer is there to leave and take the box away.
 export function useHover({focus = false, after = TIP_AFTER, touch = true}: {focus?: boolean; after?: number; touch?: boolean} = {}) {
@@ -158,7 +170,7 @@ export function useHover({focus = false, after = TIP_AFTER, touch = true}: {focu
     ...(focus && {
       onFocus: (e: {currentTarget: Element}) => {
         keyed.current = (touch || !finger) && e.currentTarget.matches(':focus-visible')
-        if (!keyed.current) return
+        if (!keyed.current || quiet) return
         // A bot's card waits for the list, which scrolls to the bot right after this event, so it comes once and in place.
         // A tooltip comes with the focus itself, unless its control is out of sight: then it is looked at again once the
         // browser has scrolled to it, or has not.

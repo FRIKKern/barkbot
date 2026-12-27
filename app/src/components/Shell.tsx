@@ -1,11 +1,11 @@
 // The three panes: rail, conversation, details. Sizes and colours come from the captured
 // oracle state fixtures/states/oracle-turn-1040.json (see styles.css). The bots' faces are
 // plain stand-ins of the same size (O2): never the oracle's mascot art.
-import {useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode, type RefObject} from 'react'
+import {useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode, type RefObject} from 'react'
 import {flushSync} from 'react-dom'
 import {Composer, Icon, placeholderFor, type ComposerStart} from './Composer'
 import {Rail} from './Rail'
-import {drawerStart, leftDrawer, notePick, takePick} from './railDrawer'
+import {backToTile, drawerStart, leaveTile, leftDrawer, notePick, takePick} from './railDrawer'
 import {Details, PANEL_WIDTH} from './Details'
 import {FacePicture, OpenBot, type Looks} from './parts'
 import {Overlay, type CreateBot} from './overlays'
@@ -22,7 +22,7 @@ import type {StoredWord} from '../chat/stored-known'
 import type {ToolUse} from '../chat/turns'
 import {plainLine, previewCut} from '../chat/previews'
 import {copyText, shareHtml, shareMarkdown, shareSheet, shareText} from '../chat/share'
-import {Tooltip} from './tips'
+import {Tooltip, focusQuietly} from './tips'
 import {FleetNote} from './FleetNote'
 import {Switcher} from './Switcher'
 import {FindBar} from './FindBar'
@@ -409,6 +409,13 @@ export function Shell({scene: start, transcript, composer, onSendAbout, onAboutL
   // This page was opened by a pick in the drawer: its Bots button takes the focus the pick left.
   useEffect(() => {
     if (takePick(active) && matchMedia(PHONE).matches) botsRef.current?.focus()
+  }, [])
+  // The keyboard was on a bot's tile as the page before this one went: it is on that tile here too, with no card over the
+  // conversation (railDrawer.ts leaveTile). The open bot's tile is brought into view by itself, and only the list moves (Rail.tsx).
+  useLayoutEffect(() => {
+    const tile = backToTile(botsRef.current?.closest('.app')?.querySelector('aside.rail'))
+    if (tile && document.activeElement === document.body) focusQuietly(tile, {preventScroll: tile.getAttribute('aria-current') === 'page'})
+    return () => leaveTile(document.activeElement)
   }, [])
   // Rename opens the bot (a pick, unless it is open) and the details panel, then puts the focus in
   // Bot name with its text selected, once the field is that bot's own: not while its pick loads.
