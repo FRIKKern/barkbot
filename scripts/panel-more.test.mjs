@@ -120,6 +120,19 @@ test('closed it says so too when Settings has turned them off for every bot, and
   assert.deepEqual((await page(storage(), { permission: 'granted' })).draw().words, ['More']);
 });
 
+test('open, a bot\'s alerts that are on say when the browser has not allowed any yet, in the words Settings has; allowed, off for the bot, or off in Settings, they do not', async () => {
+  const NOT_YET = 'Not allowed by the browser yet', settings = readFileSync(new URL('components/overlays/Settings.tsx', src), 'utf8');
+  assert.ok(settings.includes(`'${NOT_YET}'`), 'the words are Settings\' own');
+  const seen = async (more, muted = '[]') => {
+    const { html } = (await page(storage({ [KEY]: 'open', [MUTED]: muted }), more)).draw();
+    return [/role="switch" aria-checked="(true|false)"/.exec(html)?.[1], html.includes(NOT_YET), html.includes('Off for every bot in Settings')];
+  };
+  assert.deepEqual(await seen({ permission: 'default' }), ['true', true, false]);
+  assert.deepEqual(await seen({ permission: 'granted' }), ['true', false, false]);
+  assert.deepEqual(await seen({ permission: 'default' }, '["ada"]'), ['false', false, false]);
+  assert.deepEqual(await seen({ permission: 'default', notify: false }), ['false', false, true]);
+});
+
 test('a gate scene has no line, and no line stands over nothing; one card of ours is enough for it', async () => {
   const gate = (await page(storage({ [KEY]: 'open' }), { live: false, bubbles: [] })).draw();
   assert.equal(gate.line, null);
