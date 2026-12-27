@@ -185,4 +185,123 @@ export async function switcherWords({ check, precondition, ev, open, base, until
     await theme(previousTheme);
     await page.send('Emulation.clearDeviceMetricsOverride');
   }
+
+  // Start on the Zoë just picked. This rule gets no stub records: use the same panel a person uses.
+  const panel = (bot) => until(() => ev((id) => new URLSearchParams(location.search).get('bot') === id
+    && !!document.querySelector('.app[data-panel=open] aside:not([inert]) .who-name:not([readonly])')
+    && !document.querySelector('.switcher'), bot.id), 8000, `${bot.name}'s editable panel`);
+  const saved = () => until(() => ev(() => window.dispatchEvent(new Event('beforeunload', { cancelable: true }))), 5000, 'the edits saved');
+  const click = (selector) => ev((s) => document.querySelector(s).click(), selector);
+  const edit = async (selector, text) => {
+    await until(() => ev((s) => !!document.querySelector(s), selector), 5000, selector);
+    await ev((s) => { const f = document.querySelector(s); f.focus(); f.select(); }, selector);
+    if (text) await page.send('Input.insertText', { text });
+    else await press('Backspace', 'Backspace', 8);
+    await press('Enter', 'Enter', 13);
+    await until(() => ev((s, v) => document.querySelector(s)?.value === v, selector, text), 3000, 'the edited text');
+    await saved();
+  };
+  const rename = async (name) => {
+    await edit('.who-name', name);
+    await until(async () => (await state()).header === name, 5000, 'the new name in the header');
+  };
+  const describe = async (line) => {
+    await click('.bot-gear');
+    await edit('.bot-page-line', line);
+    await click('.bot-page button[aria-label="Close"]');
+    await until(() => ev(() => !document.querySelector('.bot-page')), 3000, 'the bot page closed');
+  };
+  const face = async (star) => {
+    await click('.who-face');
+    await until(() => ev(() => !!document.querySelector('.avatar-editor .shape-btn')), 3000, 'the avatar editor');
+    await click(star ? '.avatar-editor [aria-label="star character shape"]' : '.avatar-editor [aria-label="Reset character to default"]');
+    await until(() => ev((s) => !!document.querySelector(s), star ? '.who-face [data-shape=star]' : '.who-face .face.eyed'), 3000, 'the picked face');
+    await press('Escape', 'Escape', 27);
+    await until(() => ev(() => !document.querySelector('.avatar-editor')), 3000, 'the editor closed');
+    await saved();
+  };
+  const options = () => ev(() => {
+    const field = document.querySelector('.switcher-field');
+    const list = document.querySelector('.switcher-list')?.getBoundingClientRect();
+    return [...document.querySelectorAll('.switcher [role=option]')].map((o) => {
+      const name = o.querySelector('.switcher-words > span'), place = o.querySelector('.switcher-place');
+      const r = place?.getBoundingClientRect(), row = o.getBoundingClientRect();
+      return {
+        label: o.getAttribute('aria-label'), number: place?.textContent, clue: o.querySelector('.switcher-clue')?.textContent,
+        face: o.querySelector('.face-looks')?.dataset.shape ?? (o.querySelector('.face.eyed') ? 'plain' : null),
+        active: field === document.activeElement && field.getAttribute('aria-activedescendant') === o.id && o.ariaSelected === 'true',
+        cut: !!name && name.scrollWidth > name.clientWidth && getComputedStyle(name).textOverflow === 'ellipsis',
+        visible: !!r && r.width > 0 && r.height > 0 && place.scrollWidth <= place.clientWidth && name.clientWidth > 0
+          && name.getBoundingClientRect().right <= r.left && r.right <= row.right && r.right <= list.right && r.top >= list.top && r.bottom <= list.bottom,
+      };
+    });
+  });
+  const pair = (rows, name) => rows.length === 2 && rows.every((o, i) => o.visible && o.number === `${i + 1} of 2`
+    && o.label === [name, o.number, o.clue].filter(Boolean).join(', '));
+  const long = 'Research ' + 'for the next review '.repeat(6).trim();
+  const line = 'Quarterly plans';
+  let changedFirst = false, changedSecond = false;
+  await panel(second);
+  try {
+    await rename(first.name);
+    await show();
+    const both = await type('ada'), twins = await options();
+    precondition('two matches for ada after renaming Zoë without reloading', both.rows.length === 2 && both.query === 'ada', both);
+    check('the two plain Adas have visible numbers and distinct spoken names, the first active',
+      pair(twins, 'Ada') && twins[0].active && twins.every((o) => o.face === 'plain' && !o.clue), twins);
+    await click('.switcher [role=option]');
+    await panel(first);
+    check('clicking the first Ada opens her conversation', (await state()).bot === first.id, await state());
+    await show();
+    await type('ada');
+    await press('ArrowDown', 'ArrowDown', 40);
+    const down = await options();
+    check('Down changes the active descendant to the other Ada', pair(down, 'Ada') && down[1].active && !down[0].active, down);
+    await press('Enter', 'Enter', 13);
+    await panel(second);
+    check('Enter opens the second Ada by id', (await state()).bot === second.id, await state());
+
+    changedSecond = true;
+    await rename(long);
+    await describe(line);
+    await face(true);
+    await open(`${base}/?bot=${first.id}`);
+    await panel(first);
+    changedFirst = true;
+    await rename(long);
+    await describe(line);
+    await size(700);
+    await show();
+    const narrow = await type('research'), wide = await options();
+    check('at 390 both long names shorten separately from the numbers and equal descriptions leave the faces distinct',
+      narrow.fits && pair(wide, long) && wide.every((o) => o.cut && o.clue?.includes(line))
+        && wide[0].face === 'plain' && wide[1].face === 'star' && wide[1].clue.includes('star'), wide);
+    await ev(() => document.querySelector('.switcher-field').select());
+    const description = await type('quarterly');
+    check('only names are searched', description.rows.length === 0 && description.none === 'No bot by that name', description);
+    await press('Escape', 'Escape', 27);
+  } finally {
+    await page.send('Emulation.clearDeviceMetricsOverride');
+    if ((await state()).box) await press('Escape', 'Escape', 27);
+    try {
+      if (changedFirst) {
+        await open(`${base}/?bot=${first.id}`);
+        await panel(first);
+        await rename(first.name);
+        await describe('');
+      }
+    } finally {
+      await open(`${base}/?bot=${second.id}`);
+      await panel(second);
+      await rename(second.name);
+      if (changedSecond) {
+        await describe('');
+        await face(false);
+      }
+    }
+  }
+  await show();
+  const alone = await type('ada');
+  check('after renaming back, Ada has just her name again', same(alone.rows, [first.name]) && alone.lit === first.name, alone);
+  await press('Escape', 'Escape', 27);
 }
