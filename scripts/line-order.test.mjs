@@ -77,9 +77,16 @@ test('no line of the app that says that something was not sent has an advice tha
 });
 // The quiet line and the conversation's too: «Press Send again» alone is of a button of its own, for the message before.
 // «Send it before…» is Composer.tsx's own, for words the browser can't keep, and it is not said where another line says to look first (not-kept.test.mjs).
+// WaitBox cannot send. Its note is gone before the conversation's box can ask you to look first (cmd-switch.mjs).
 test('no line of the app asks for the words in the box to be sent in a way that is not known', () => {
   const send = (l) => /\bsend\b[^.]*\b(again|after|now|later|then)\b|\benter again\b/i.test(without(l.replace(/\$\{(?:[^{}]|\{[^}]*\})*\}/g, 'x')));
-  assert.deepEqual([...new Set(SAID.map(({line}) => line).filter(send))], ['Send it before you load the page again.', 'Press Send again after.']);
+  const requests = SAID.filter(({line}) => send(line)).map(({name, line}) => `${name}: ${line}`);
+  assert.deepEqual([...new Set(requests)], [
+    'components/Composer.tsx: Send it before you load the page again.',
+    'components/WaitBox.tsx: ${name} is still opening. Press Command+Enter again when the conversation is here.',
+    'components/WaitBox.tsx: ${name} is still opening. Press Enter again when the conversation is here.',
+    'routes/index.tsx: Press Send again after.',
+  ]);
   for (const more of ['Ada is done. Send this now.', 'Then send it after a while.', 'Press Enter again.']) assert.ok(send(more), more); // controls
 });
 test('each of them, beside «look in the conversation»: its reason stays, and nothing asks to send again', () => {
