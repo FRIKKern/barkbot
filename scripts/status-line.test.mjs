@@ -89,10 +89,12 @@ async function drawn(t) {
   let v;
   const draw = (bubbles, working = null, ask = null) => { v = page.draw({ bot: 'Ada', startedAt: null, bubbles, working, ask, error: null, of: { botId: 'ada', hostId: 'h' }, place: 's-1' }); box().ref.current = el; v = page.draw(); };
   const box = () => v.all.find((x) => x.props?.className === 'transcript').props;
+  const jump = () => v.all.find((x) => x.props?.className === 'jump-latest')?.props;
   return {
     draw, status: () => v.all.find((x) => x.props?.className === 'sr-status').props.children.props.children,
     holder: () => v.all.find((x) => x.props?.className === 'sr-status').props.children.key,
-    jump: () => { const b = v.all.find((x) => x.props?.className === 'jump-latest')?.props; return b ? (b['data-fresh'] === '' ? 'dot' : 'no dot') : null; },
+    jump: () => { const b = jump(); return b ? (b['data-fresh'] === '' ? 'dot' : 'no dot') : null; },
+    description: () => jump()?.['aria-description'],
     up: () => { el.scrollTop = 100; box().onWheel?.({ deltaY: -400, target: el, currentTarget: el }); box().onScroll({ currentTarget: el }); v = page.draw(); },
   };
 }
@@ -157,4 +159,30 @@ test('scrolled up as a message does not go: Jump to latest has no dot; a reply g
   h.up(); assert.equal(h.jump(), 'no dot');
   h.draw(old); assert.equal(h.jump(), 'no dot');
   h.draw([...old, { key: 'local-6', role: 'assistant', text: 'Plums too.' }]); assert.equal(h.jump(), 'dot');
+});
+test('an ask alone marks Jump to latest while it waits, even if answering it fails and it unlocks', async (t) => {
+  const h = await drawn(t), ask = { id: 'run', what: 'run a command', detail: 'echo apples', answering: null };
+  h.draw(old); h.up();
+  h.draw(old, null, ask);
+  assert.equal(h.jump(), 'dot');
+  assert.equal(h.description(), 'Waiting for your answer');
+  h.draw(old, null, { ...ask, answering: 'allow' });
+  assert.equal(h.jump(), 'no dot');
+  assert.equal(h.description(), undefined);
+  h.draw(old, null, ask);
+  assert.equal(h.jump(), 'dot');
+  assert.equal(h.description(), 'Waiting for your answer');
+  h.draw(old);
+  assert.equal(h.jump(), 'no dot');
+  assert.equal(h.description(), undefined);
+});
+test('a waiting ask takes first place on Jump to latest and leaves a new reply marked when it goes', async (t) => {
+  const h = await drawn(t), reply = [...old, { key: 'local-6', role: 'assistant', text: 'Plums too.' }];
+  h.draw(old); h.up();
+  h.draw(reply, null, { id: 'write', what: 'write a.txt', detail: null, answering: null });
+  assert.equal(h.jump(), 'dot');
+  assert.equal(h.description(), 'Waiting for your answer');
+  h.draw(reply);
+  assert.equal(h.jump(), 'dot');
+  assert.equal(h.description(), 'New reply below');
 });
