@@ -108,7 +108,7 @@ export async function botAddress({ check, precondition, ev, open, base, until, w
     await until(async () => stub.opened.slice(n).includes(first.session) && mounted(await editor(), first), 10000, 'Ada between visits');
   };
   const record = `barkbot.bot.${other.id}`;
-  for (const read of [record, 'barkbot.bots']) {
+  for (const [read, viaAda] of [[record, false], ['barkbot.bots', false], [record, true]]) {
     await warm();
     const n = stub.readKeys.length, s = stub.sent.length, to = stub.to.length, requests = stub.keyed.length;
     const held = stub.pauseRead = { key: read };
@@ -137,13 +137,41 @@ export async function botAddress({ check, precondition, ev, open, base, until, w
     check(`failed ${read} keeps Bea's editor, notice, address and every word without sending`, kept, { typed, after, reads: reads(), to: stub.to.slice(to) });
     if (!kept) continue; // never press Enter in the wrong box
 
-    // The router hears replaceState on the current entry and runs its loader again.
+    // Leave while the failed result is still current. Only now can the router
+    // cache a substitute under Bea's address and send a later pick back to Ada.
+    if (viaAda) {
+      const from = stub.opened.length, before = stub.readKeys.length;
+      await pick(first);
+      await until(async () => stub.opened.slice(from).includes(first.session) && stub.readKeys.slice(before).includes(record) && mounted(await editor(), first), 10000, 'Ada after the failed refresh');
+      const ada = await editor();
+      check('the failed refresh leaves no words for Ada', !ada.text && stub.keyed.length === requests, { ada });
+    }
     const next = stub.readKeys.length;
-    await ev(() => history.replaceState(history.state, '', location.href));
-    await until(async () => stub.readKeys.slice(next).includes(record) && !unread(await editor()), 10000, 'the successful refresh');
+    if (viaAda) {
+      const hosts = stub.hostReads, previous = stub.holdHosts;
+      let resume;
+      stub.holdHosts = new Promise((ok) => { resume = ok; });
+      try {
+        await pick(other);
+        await until(() => stub.hostReads > hosts, 5000, 'the fresh read on returning to Bea');
+        await wait(250); // give a cached substitute time to run the address repair
+        const pending = await look();
+        check('returning to Bea stays addressed to Bea while her fresh read waits', on(pending, other) && !pending.log, { pending });
+      } finally {
+        stub.holdHosts = previous;
+        resume();
+      }
+    } else {
+      // The router hears replaceState on the current entry and runs its loader again.
+      await ev(() => history.replaceState(history.state, '', location.href));
+    }
+    const ready = (x) => stub.readKeys.slice(next).includes(record) && mounted(x, other) && !unread(x) && x.text === prefix + suffix;
+    await until(async () => ready(await editor()), 10000, 'the successful refresh').catch(() => {});
     const recovered = await editor();
-    precondition('the recovered draft is still addressed to Bea', mounted(recovered, other) && recovered.same && recovered.text === prefix + suffix, { recovered });
-    await ev(() => window.__typing.focus());
+    const correct = ready(recovered) && (viaAda ? on(await look(), other) : recovered.same) && stub.keyed.length === requests;
+    check(viaAda ? 'the next pick restores the unsent draft in Bea alone' : 'the recovered draft stays in the same Bea editor', correct, { recovered, reads: reads() });
+    if (!correct) continue;
+    await ev(() => document.querySelector('.convo > .composer-wrap .prompt').focus());
     await key('Enter');
     await until(() => stub.sent.length > s, 8000, 'the explicit send').catch(() => {});
     const sent = stub.sent.slice(s).map((m) => m.content), destinations = stub.to.slice(to);

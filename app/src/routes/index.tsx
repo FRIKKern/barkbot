@@ -76,6 +76,11 @@ export const Route = createFileRoute('/')({
       committed.current = !('loadFailure' in data) && data.asked === data.botId ? data : null
     }, [data])
     const router = useRouter()
+    // Only after the next pick does the router cache the page we left. Forget a
+    // failed read there, before a return can put its substitute in the address.
+    useLayoutEffect(() => {
+      router.clearCache({filter: (m) => m.routeId === '/' && !!m.loaderData && 'requestedUnread' in m.loaderData && !!m.loaderData.requestedUnread})
+    }, [router, loaded])
     // Capture focus just before the panel leaves, including any move during the request.
     const focusRemoved = useRef(false)
     const failurePanel = useCallback((panel: HTMLElement | null) => {
