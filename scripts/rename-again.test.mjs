@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { focusAfterSaved, NAME_REFUSED, NOT_KEPT, renameWords, renamer, renamers } from '../app/src/chat/rename-again.ts';
-import { focusAfterSetting, settingWords } from '../app/src/chat/setting-again.ts';
+import { focusAfterSetting, settingNoted, settingWords } from '../app/src/chat/setting-again.ts';
 import { NOT_SAVED_LINE } from './lib/rename-reach.mjs';
 
 // The Settings switches have the same saver, one for each switch (app/src/chat/setting-again.ts).
@@ -38,6 +38,25 @@ test('a switch that was not saved keeps its line whatever another switch does, a
   calls[3].no(new Error('fetch failed'));
   await late;
   assert.deepEqual(notes, {});
+});
+
+test('the switch the conversation tells of stays there while it has a note, whatever another switch does; then the first in the order is told', () => {
+  const note = (id, more) => ({ id, name: 'on', why: 'fetch failed', tries: 1, trying: false, ...more });
+  let now = { notes: {}, shown: null };
+  const told = (id, more) => { const was = now, held = JSON.stringify(was); now = settingNoted(was, id, more && note(id, more)); assert.equal(JSON.stringify(was), held, 'what was drawn is left as it is'); return now.shown; };
+  assert.equal(told('spellCheck', {}), 'spellCheck');
+  assert.equal(told('autoUpdates', {}), 'spellCheck', 'one later in the order fails');
+  assert.equal(told('spellCheck', { trying: true }), 'spellCheck');
+  assert.equal(told('notify', {}), 'spellCheck', 'one earlier in the order fails while this one is tried');
+  assert.equal(told('spellCheck', { tries: 2 }), 'spellCheck', 'the try fails again');
+  assert.equal(told('spellCheck', null), 'notify', 'saved: the first of the others');
+  assert.deepEqual(Object.keys(now.notes).sort(), ['autoUpdates', 'notify']);
+  assert.equal(told('notify', null), 'autoUpdates');
+  assert.equal(told('autoUpdates', null), null);
+  assert.deepEqual(now, { notes: {}, shown: null });
+  const src = readFileSync(new URL('../app/src/routes/index.tsx', import.meta.url), 'utf8');
+  assert.match(src, /if \(!note\) focusAfterSetting\(document, field\)\n +setFlipNotes\(\(had\) => settingNoted\(had, field, note\)\)/);
+  assert.match(src, /const note = flipShown \? flipNotes\[flipShown\] : undefined\n/);
 });
 
 test("a switch's Try again gives the focus to the switch over its line, or to Prompt from the conversation, and only from its own button", () => {

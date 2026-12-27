@@ -22,7 +22,7 @@ import {askToNotify, closeWaiting, heardLive, hearsLive, hearsNoMore, notifyAsk,
 import {isMuted} from '../chat/mute'
 import {askWords, hush, speak, speaking} from '../chat/speak'
 import {DEFAULT_PREFS, loadSettings, saveSetting, type Prefs} from '../chat/settings'
-import {focusAfterSetting, SETTING_NAMES, settingWords} from '../chat/setting-again'
+import {focusAfterSetting, settingNoted, settingWords, type SettingNotes} from '../chat/setting-again'
 import {SwitchNotes} from '../components/overlays/SettingsParts'
 import {DEFAULT_VOICE, loadVoice, saveVoice, type Voice, type VoiceField} from '../chat/voice'
 import {inOrder} from '../chat/in-order'
@@ -125,7 +125,7 @@ function LoadedPage({data}: {data: PageData}) {
   const {readFailed, ...read} = settings
   const [prefs, setPrefs] = useState<Prefs>(read)
   const [prefsUnread, setPrefsUnread] = useState<string | null>(readFailed ? `${SETTINGS_NOT_READ}: ${readFailed}` : null)
-  const [flipNotes, setFlipNotes] = useState<Record<string, RenameNote>>({})
+  const [{notes: flipNotes, shown: flipShown}, setFlipNotes] = useState<SettingNotes>({notes: {}, shown: null})
   const flips = useRef<ReturnType<typeof renamers> | null>(null)
   flips.current ??= renamers(
     (field, to) => inOrder(`setting:${field}`, () => saveSetting({data: {field, on: to === 'on'}})).then(
@@ -137,19 +137,19 @@ function LoadedPage({data}: {data: PageData}) {
     ),
     (field, note) => {
       if (!note) focusAfterSetting(document, field)
-      setFlipNotes(({[field]: _, ...rest}) => (note ? {...rest, [field]: note} : rest))
+      setFlipNotes((had) => settingNoted(had, field, note))
     },
   )
-  // One line at a time in the conversation, always in the same order, so a Try again keeps its place while it runs.
+  // One line at a time in the conversation. A Try again keeps its place while it runs, and after (settingNoted).
   const prefsNote = useMemo(() => {
-    const note = Object.keys(SETTING_NAMES).map((f) => flipNotes[f]).find(Boolean)
+    const note = flipShown ? flipNotes[flipShown] : undefined
     return note ? (
       <>
         {settingWords(note)}
         <button key={note.id} type="button" className="chat-retry setting-again" data-field={note.id} aria-disabled={note.trying || undefined} onClick={() => void flips.current!(note.id).again()}>Try again</button>
       </>
     ) : prefsUnread
-  }, [flipNotes, prefsUnread])
+  }, [flipNotes, flipShown, prefsUnread])
   const switchNotes = useMemo(() => Object.fromEntries(Object.values(flipNotes).map((n) => [n.id, {says: settingWords(n), trying: n.trying, again: () => void flips.current!(n.id).again()}])), [flipNotes])
   // Read by the turn-end preview reads, which may run from an older render's closure.
   const notifyOn = useRef(prefs.notify)
