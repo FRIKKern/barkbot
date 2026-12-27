@@ -27,7 +27,7 @@ registerHooks({
   },
 });
 
-const { shareHtml } = await import('../app/src/chat/share.ts');
+const { shareHtml, shareText, shareMarkdown } = await import('../app/src/chat/share.ts');
 const reply = (text) => shareHtml([{ key: 'r', role: 'assistant', text }], 'Rex').replace('<p><strong>Rex:</strong></p>', '');
 
 test('a bold run keeps the marks inside it: code and a link', () => {
@@ -47,4 +47,32 @@ test('control: plain marks, a bare link, a picture with no words and escaping re
   assert.equal(reply('Go to https://example.com/a now.'), '<p>Go to <a href="https://example.com/a">https://example.com/a</a> now.</p>');
   assert.equal(reply('![](https://example.com/p.png)'), '<p><a href="https://example.com/p.png">image</a></p>');
   assert.equal(reply('**<script>x</script>**'), '<p><strong>&lt;script&gt;x&lt;/script&gt;</strong></p>');
+});
+
+const mine = (text) => [{ key: 'u', role: 'user', text }];
+const you = '<p><strong>You:</strong></p>';
+const prose = (words) => `<p style="white-space: pre-wrap">${words}</p>`;
+
+test('a rich paste keeps the four spaces in your Python and the literal words around it', () => {
+  const text = ['  **words** <b>&</b>', '    next', '```python', 'def f():', '    return a < b', '```', 'end  '].join('\r\n');
+  assert.equal(shareHtml(mine(text), 'Rex'), you + prose('  **words** &lt;b&gt;&amp;&lt;/b&gt;\n    next')
+    + '<pre><code>def f():\n    return a &lt; b</code></pre>' + prose('end  '));
+  // Plain text and Save still use the typed fences, line endings and their usual outer trim.
+  assert.equal(shareText(mine(text), 'Rex'), `You:\n${text.trim()}`);
+  assert.equal(shareMarkdown(mine(text), 'Rex'), `**You**\n\n${text.trim()}`);
+});
+
+test('your longer outer fence holds the shorter one, a second block closes and an unfinished one stays literal', () => {
+  const text = ['````md', '```html', '  <script>', '```', '````', '```', '  a & b', '```', '```no end', '  **plain**'].join('\n');
+  assert.equal(shareHtml(mine(text), 'Rex'), you + '<pre><code>```html\n  &lt;script&gt;\n```</code></pre><pre><code>  a &amp; b</code></pre>'
+    + prose('```no end\n  **plain**'));
+});
+
+test('control: blank words add no paragraph, and names and answered cards keep their own lines', () => {
+  const blank = mine('  \n\t');
+  assert.equal(shareHtml(blank, 'Rex'), '');
+  const file = { ...blank[0], images: ['one'], imageNames: ['pic.png'], files: [{ name: 'a&b.txt' }] };
+  const card = { key: 'q', role: 'assistant', text: '', answered: { question: 'Tea or coffee?', letter: 'B', label: 'Coffee' } };
+  assert.equal(shareHtml([file, card], 'A & B'), you + '<p>[pic.png]<br>[a&amp;b.txt]</p>'
+    + '<p><strong>A &amp; B:</strong></p><p>Tea or coffee?</p>' + you + '<p>B. Coffee</p>');
 });

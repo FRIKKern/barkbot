@@ -7,6 +7,7 @@
 // block alone, 'Allowed: run a command'.
 import type {Bubble} from './useConversation'
 import {blocks, MARK, MD_LINK} from '../components/Transcript'
+import {ownParts} from '../components/ownParts'
 
 type Answered = NonNullable<Bubble['answered']>
 const chose = (a: Answered) => (a.decision ? `${a.decision === 'allow' ? 'Allowed' : 'Denied'}: ${a.question}` : `${a.letter}. ${a.label}`)
@@ -101,6 +102,11 @@ const block = (b: Block): string =>
               ? `<table><thead><tr>${b.head.map((t, j) => `<th${at(b.align[j])}>${inline(t, false, true)}</th>`).join('')}</tr></thead><tbody>${b.rows.map((r) => `<tr>${r.map((t, j) => `<td${at(b.align[j])}>${inline(t, false, true)}</td>`).join('')}</tr>`).join('')}</tbody></table>`
               : list(b)
 
+// As on screen, only a closed fence makes code in your own message. Keep the original
+// indentation and line breaks in the words around it, without reading them as markdown.
+const ownHtml = (text: string) =>
+  ownParts(text).map((p) => p.kind === 'pre' ? block(p) : `<p style="white-space: pre-wrap">${esc(p.text)}</p>`).join('')
+
 export function shareHtml(bubbles: Bubble[], bot: string): string {
   return bubbles
     .map((b) => {
@@ -112,7 +118,7 @@ export function shareHtml(bubbles: Bubble[], bot: string): string {
       const text = b.text.trim()
       const you = q ? `<p><strong>${esc(head('You', t))}</strong></p><p>${lines(chose(q))}</p>` : ''
       if (!top.length && !text) return you
-      const words = !text ? '' : b.role === 'user' ? `<p>${lines(text)}</p>` : blocks(text).map(block).join('')
+      const words = !text ? '' : b.role === 'user' ? ownHtml(b.text) : blocks(text).map(block).join('')
       return `<p><strong>${esc(head(who, t))}</strong></p>${top.length ? `<p>${lines(top.join('\n'))}</p>` : ''}${words}${you}`
     })
     .join('')

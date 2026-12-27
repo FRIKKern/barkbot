@@ -4,9 +4,12 @@
 // Control: with no ClipboardItem in the page, Share writes the text alone, the same text.
 // Run on the live page against the stand-in Barkpark (behaviour.mjs, right after shareCopy).
 export async function shareRich({ check, precondition, ev, open, base, until, stub }) {
+  const code = 'def f():\n    return a < b';
+  const own = ['**words** <b>literal</b>', '```python', code, '```', '  end'].join('\n');
   stub.rows = [
     { seq: 1, role: 'user', source_markdown: 'rich question', inserted_at: '2026-11-30T10:00:00Z' },
     { seq: 2, role: 'assistant', source_markdown: 'a **b** word\n\n- one\n- two\n\nrun `c` now\n\nnot a <script>alert(1)</script> tag', inserted_at: '2026-11-30T10:01:00Z' },
+    { seq: 3, role: 'user', source_markdown: own, inserted_at: '2026-11-30T10:02:00Z' },
   ];
   // A stub clipboard: write() records each item's types and their text; writeText() records the text.
   const stubClipboard = (rich) => ev(async (r) => {
@@ -23,8 +26,15 @@ export async function shareRich({ check, precondition, ev, open, base, until, st
   const look = () => ev(() => ({ items: window.__items ?? null, texts: window.__texts ?? null, tip: document.querySelector('.tip[role=tooltip]')?.textContent ?? null }));
   const run = async (rich) => {
     await open(`${base}/`);
-    await until(async () => /not a <script>/.test(await ev(() => document.body.innerText)), 30000, 'the stored rows').catch(() => {});
-    precondition('the stored rows are on the page', /not a <script>/.test(await ev(() => document.body.innerText)), {});
+    const drawn = () => ev((expected) => /not a <script>/.test(document.body.innerText)
+      && document.querySelector('.bubble-user pre')?.textContent === expected, code);
+    await until(drawn, 30000, 'the stored rows').catch(() => {});
+    precondition('the stored reply and your Python block are on the page', await drawn(), {});
+    // This conversation has no files or links. Its Library says so only once the initial read is complete.
+    await ev(() => [...document.querySelectorAll('aside.details [role=tab]')].find((t) => t.textContent.trim().startsWith('Library'))?.click());
+    const ready = () => ev(() => !!document.querySelector('.library-empty p'));
+    await until(ready, 10000, 'the complete conversation').catch(() => {});
+    precondition('the initial read is complete', await ready(), {});
     const kind = await stubClipboard(rich);
     if (rich) precondition('the page has ClipboardItem', kind === 'function', { kind });
     await press();
@@ -43,6 +53,22 @@ export async function shareRich({ check, precondition, ev, open, base, until, st
       && html.includes('<strong>b</strong>') && html.includes('<li>one</li>') && html.includes('<code>c</code>')
       && /<strong>You, [^<]+:<\/strong>/.test(html) && !/<script/i.test(html) && html.includes('&lt;script&gt;'),
     { rich, html, text });
+  const pasted = await ev((source) => {
+    const doc = new DOMParser().parseFromString(source, 'text/html');
+    const blocks = [...doc.querySelectorAll('pre > code')];
+    const pre = blocks[0]?.parentElement;
+    return {
+      code: blocks.map((b) => b.textContent),
+      before: pre?.previousElementSibling?.textContent,
+      after: pre?.nextElementSibling?.textContent,
+      fences: doc.body.textContent.includes('```'),
+    };
+  }, html);
+  check('your rich paste has one Python code block with all four spaces, literal prose and no fence marks',
+    pasted.code.length === 1 && pasted.code[0] === code && pasted.before === '**words** <b>literal</b>'
+      && pasted.after === '  end' && !pasted.fences && html.includes('return a &lt; b'), { pasted, html });
+  check('the plain item and the fallback both keep your typed fences and indentation',
+    typeof text === 'string' && text.endsWith(`\n${own}`) && item['text/plain'] === text, { text, item });
   check('control: with no ClipboardItem, Share writes the text alone and shows Copied',
     plain.items?.length === 0 && plain.texts?.length === 1 && /^You, .+:\nrich question\n\n.+, .+:\na \*\*b\*\* word/.test(text ?? '') && plain.tip === 'Copied', plain);
 
