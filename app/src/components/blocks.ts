@@ -11,7 +11,10 @@ export type Block = {kind: 'p'; text: string} | Pre | {kind: 'h'; level: 1 | 2 |
 // (chat/speak.ts) read one: before, "-\tmilk" or "1.\tInstall" drew as a paragraph with its marker in it.
 // So do spaces or tabs after a task's box, as both of those take the box off: before, "- [x]\tShip" drew a
 // bullet with "[x]" in its words and no box, and "- [ ]  Ship" a box with a space before its words.
-export type List = {kind: 'ul' | 'ol'; start: number; items: {text: string; lists: (List | Pre)[]; done?: boolean}[]}
+// An item's words that come after its code or a list in it are a paragraph (More) in their place among those: before,
+// they were put to its first words, so "1. Stop it:", a code block and "   Then start it:" read the code last.
+export type More = {kind: 'p'; text: string}
+export type List = {kind: 'ul' | 'ol'; start: number; items: {text: string; lists: (List | Pre | More)[]; done?: boolean}[]}
 const ITEM = {ul: /^\s*[-*+][ \t](.*)$/, ol: /^\s*(\d+)[.)][ \t](.*)$/}
 const TASK = /^\[([ xX])\][ \t]+(.*)$/
 // A table: "| a | b |" lines, the first with a "|---|---|" line under it; without that line they stay text.
@@ -77,12 +80,17 @@ export function blocks(text: string): Block[] {
     if (kind === 'p') {
       // An indented line under a list item goes on with that item's words, on a line of its own, in the
       // deepest open item it sits further in than; after a blank line it is a paragraph of that item, a blank
-      // line before it and its indent gone. Any other line closes the lists.
+      // line before it and its indent gone. It closes the lists under that item, so a "- c" after it is not put
+      // to a list above it. Any other line closes all the lists.
       const indent = /^\s*/.exec(line)![0].length
       const gap = blank(lines[i - 1])
       const host = indent > 0 && (!gap || line.trim()) ? [...open].reverse().find((o) => o.indent < indent) : undefined
       if (host) {
-        host.list.items.at(-1)!.text += `${gap ? '\n\n' : '\n'}${line.trim()}`
+        open = open.slice(0, open.indexOf(host) + 1)
+        const item = host.list.items.at(-1)!
+        const last = item.lists.at(-1)
+        if (last && last.kind !== 'p') item.lists.push({kind: 'p', text: line.trim()})
+        else (last ?? item).text += `${gap ? '\n\n' : '\n'}${line.trim()}`
         continue
       }
       open = []

@@ -197,7 +197,7 @@ function ListView({list}: {list: List}) {
     <li key={j} dir="auto" className={t.done === undefined ? undefined : 'task'}>
       {t.done !== undefined && <span className="task-box" role="img" aria-label={t.done ? 'Done' : 'Not done'} data-done={t.done || undefined} />}
       <Inline text={t.text} />
-      {t.lists.map((l, k) => (l.kind === 'pre' ? <CodeBlock key={k} text={l.text} lang={l.lang} /> : <ListView key={k} list={l} />))}
+      {t.lists.map((l, k) => (l.kind === 'pre' ? <CodeBlock key={k} text={l.text} lang={l.lang} /> : l.kind === 'p' ? <p key={k} dir="auto"><Inline text={l.text} /></p> : <ListView key={k} list={l} />))}
     </li>
   ))
   return list.kind === 'ul' ? <ul>{items}</ul> : <ol start={list.start}>{items}</ol>
