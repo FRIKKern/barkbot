@@ -218,6 +218,7 @@ function LoadedPage({data}: {data: PageData}) {
       if (!note) focusAfterSaved(document, id)
       setRenameNotes(({[id]: _, ...rest}) => (note ? {...rest, [id]: note} : rest))
     },
+    true, // two quick names are not sent in order
   )
   // The one-line descriptions given on this page and why one is not saved, by bot id (chat/useDescribe.ts).
   const described = useDescribe(chat.bots.map((b) => b.id), readAt)

@@ -69,6 +69,26 @@ export async function renameReach({ check, ev, open, live, until, wait, stub, ba
   // composer follows the page's name, so it is what shows the newer name here.
   check("an older rename that fails after a newer one saved says nothing: no '“Older” may not have been saved' line (or any not-saved line) shows and the composer keeps the newer name (control: the older write was held, the newer one saved)",
     late.held && late.newer === 'called' && late.saved === 'Newer' && late.older === 'called' && !NOT_SAVED_LINE.test(late.line ?? '') && late.placeholder === 'Message Newer' && late.uma === 'Newer', { late });
+  // Two quick names, and the older one lands last: Barkpark takes 'First Typed' and writes it 2 s later, over 'Last Typed', which was sent
+  // meanwhile. Before, the older one was kept, with no line, and a reload showed it. The newer one waits for nothing: it is answered first.
+  await until(() => written(w0, 'Newer').length > 1, 3000, "'Newer' to be sent once more, after 'Older' failed").catch(() => {}); await wait(100);
+  stub.slowSet = { key: `barkbot.bot.${UMA}`, field: 'name', ms: 2000 };
+  w0 = stub.writes.length;
+  await ev(([id]) => {
+    const a = document.querySelector('.app');
+    let f = a?.[Object.keys(a).find((k) => k.startsWith('__reactFiber$'))];
+    while (f && typeof f.memoizedProps?.onRenameBot !== 'function') f = f.return;
+    window.__firstTyped = f ? Promise.resolve(f.memoizedProps.onRenameBot(id, 'First Typed')).then(() => 'called', (e) => `threw ${e?.message ?? e}`) : Promise.resolve('no handler');
+  }, [UMA]);
+  await until(() => !!stub.slowSet.taken, 5000, 'the first name to be taken').catch(() => {});
+  const two = { taken: !!stub.slowSet.taken, last: await call(UMA, 'Last Typed'), waited: !!stub.slowSet.landed, saved: nameOf(UMA) };
+  two.first = await ev(() => window.__firstTyped);
+  two.landed = !!stub.slowSet.landed; stub.slowSet = null;
+  await until(() => written(w0, 'Last Typed').length > 1 && nameOf(UMA) === 'Last Typed', 3000, 'the last name to be kept').catch(() => {}); await wait(200);
+  Object.assign(two, { kept: nameOf(UMA), wrote: stub.writes.slice(w0).map((w) => nameIn(w)).filter(Boolean), line: await ev(() => document.querySelector('.chat-error')?.textContent ?? '') });
+  check("two quick names, the older written after the newer: the last one typed is the one kept, with no line (control: the newer was answered and saved before the older landed)",
+    two.taken && two.last === 'called' && !two.waited && two.saved === 'Last Typed' && two.first === 'called' && two.landed && two.kept === 'Last Typed' &&
+    JSON.stringify(two.wrote) === JSON.stringify(['First Typed', 'Last Typed', 'Last Typed']) && !NOT_SAVED_LINE.test(two.line), { two });
   // Typed into the Bot name field with spaces around it, Enter saves the name trimmed and the field
   // then reads the trimmed name, as the header does (the field kept the spaces before).
   w0 = stub.writes.length;

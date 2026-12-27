@@ -323,6 +323,86 @@ test("another bot's rename does not wait on this bot's Try again", async () => {
   assert.deepEqual(calls.map((c) => [c.id, c.name]), [['uma', 'Older'], ['uma', 'Older'], ['val', 'Vex']]);
 });
 
+// Two names typed close together, as the page saves them. Each is sent at once; `answer` writes the name in `store` as it answers.
+function quick() {
+  const b = barkpark(), notes = {};
+  const of = renamers(b.save, (id, note) => { if (note) notes[id] = note; else delete notes[id]; }, true);
+  return { ...b, notes, uma: of('uma'), names: () => b.calls.map((c) => c.name) };
+}
+
+test('two quick names, and the older one lands last: the newer is sent and answered without waiting, and once more after the older, so it is the one kept', async () => {
+  const { store, answer, notes, uma, names } = quick();
+  const older = uma.rename('uma', 'Umaa'), newer = uma.rename('uma', 'Uma');
+  assert.deepEqual(names(), ['Umaa', 'Uma'], 'both at once');
+  answer('Uma', true);
+  assert.equal(await newer, true, 'answered while the older one still hangs');
+  assert.deepEqual(names(), ['Umaa', 'Uma'], 'nothing more while one is on its way');
+  answer('Umaa', true);
+  await older;
+  assert.equal(store.stored, 'Umaa', 'the older one landed last');
+  assert.deepEqual(names(), ['Umaa', 'Uma', 'Uma']);
+  answer('Uma', true);
+  await tick();
+  assert.deepEqual([store.stored, notes, names().length], ['Uma', {}, 3], 'the last name typed is kept, with no line, and nothing more is sent');
+});
+
+test('the older one is answered first, or fails with no word of whether it landed: the newest is sent once more all the same; surely refused, or a name typed after the answer, it is not', async () => {
+  for (const [ok, why, sent] of [[true, '', 3], [false, 'fetch failed', 3], [false, NAME_REFUSED, 2]]) {
+    const { answer, notes, uma, names } = quick();
+    const older = uma.rename('uma', 'Umaa'), newer = uma.rename('uma', 'Uma');
+    answer('Umaa', ok, why);
+    await older;
+    assert.equal(names().length, 2);
+    answer('Uma', true);
+    await newer;
+    assert.deepEqual([names().length, notes], [sent, {}], why || 'saved');
+  }
+  const { answer, uma, names } = quick();
+  for (const n of ['One', 'Two']) { const done = uma.rename('uma', n); answer(n, true); await done; }
+  assert.deepEqual(names(), ['One', 'Two']);
+});
+
+test('sent once more and not saved, the name has its line with Try again; the newest not saved at all has its own line and is not sent by itself; a third name goes last', async () => {
+  let p = quick(), older = p.uma.rename('uma', 'Umaa'), newer = p.uma.rename('uma', 'Uma');
+  p.answer('Uma', true); p.answer('Umaa', true);
+  await older; await newer;
+  p.answer('Uma', false);
+  await tick();
+  assert.equal(renameWords(p.notes.uma), `“Uma” may not have been saved, so a reload may show the old name: ${SLOW}`);
+  const again = p.uma.again();
+  p.answer('Uma', true);
+  assert.equal(await again, true);
+  assert.deepEqual([p.store.stored, p.notes], ['Uma', {}]);
+
+  p = quick(); older = p.uma.rename('uma', 'Umaa'); newer = p.uma.rename('uma', 'Uma');
+  p.answer('Uma', false); p.answer('Umaa', true);
+  await older; await newer;
+  assert.deepEqual([p.names(), p.notes.uma.name], [['Umaa', 'Uma'], 'Uma']);
+
+  // A third one is typed while the second is sent once more.
+  p = quick(); older = p.uma.rename('uma', 'Umaa'); newer = p.uma.rename('uma', 'Uma');
+  p.answer('Uma', true); p.answer('Umaa', true);
+  await older; await newer;
+  const third = p.uma.rename('uma', 'Una');
+  p.answer('Una', true); p.answer('Uma', true);
+  await third; await tick();
+  p.answer('Una', true);
+  await tick();
+  assert.deepEqual([p.names(), p.store.stored, p.notes], [['Umaa', 'Uma', 'Uma', 'Una', 'Una'], 'Una', {}]);
+});
+
+test('only names are sent once more: the settings go in order, and are written no oftener than before', async () => {
+  const { calls, save } = saves();
+  const r = renamer(save, () => {});
+  const a = r.rename('notify', 'on'), b = r.rename('notify', 'off');
+  calls[1].ok(); calls[0].ok();
+  await a; await b; await tick();
+  assert.equal(calls.length, 2);
+  const page = readFileSync(new URL('../app/src/routes/index.tsx', import.meta.url), 'utf8');
+  assert.match(page, /renames\.current \?\?= renamers\([\s\S]*?\n {4}true, \/\/ [^\n]*\n {2}\)/);
+  assert.equal(page.match(/^ {4}true,/gm)?.length, 1);
+});
+
 test('a saved Try again moves the focus to Prompt only while the Try again button still has it', () => {
   const doc = (focused) => {
     const prompt = { focused: false, focus() { this.focused = true; } };
