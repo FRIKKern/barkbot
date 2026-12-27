@@ -85,6 +85,7 @@ export const OTHER_RULES = Object.freeze({
   'viewer-ends': 'Home and End in the viewer',
   'viewer-zoom-steps': 'zoom in the viewer',
   'viewer-markup': 'drawing on a picture',
+  'markup-full': 'keeping a drawing when the message box cannot take its copy',
   'waiting-viewer': 'a waiting picture opened in the viewer',
   'waiting-file-open': 'a waiting file opened',
   'remove-focus': 'the focus after a file is taken out',

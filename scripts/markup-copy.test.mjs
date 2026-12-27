@@ -24,7 +24,7 @@ async function drawn(t, make, takes = () => true) {
   Object.assign(globalThis, { window: new EventTarget(), document: { createElement: () => make() } });
   t.after(() => { reset(); delete globalThis.__said; delete globalThis.window; delete globalThis.document; });
   const given = [], flat = (el) => (!el || typeof el !== 'object' ? [] : Array.isArray(el) ? el.flatMap(flat) : [el, ...flat(el.props?.children)]);
-  const draw = () => flat(render(() => MarkUp({ img: { naturalWidth: 40, naturalHeight: 30 }, src: 'a', name: 'oak.png', onDone: (f) => takes() && !!given.push(f.name) })));
+  const draw = () => flat(render(() => MarkUp({ img: { naturalWidth: 40, naturalHeight: 30 }, src: 'a', name: 'oak.png', onDone: (f) => takes() ? (given.push(f.name), 'taken') : 'full' })));
   const find = (cls, words) => draw().find((x) => x.props?.className === cls && (!words || x.props.children === words)).props;
   // What stands on the canvas: the lines of the last drawing, each as the places it goes through.
   let lines = [];
