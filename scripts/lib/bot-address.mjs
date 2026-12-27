@@ -7,7 +7,8 @@
 // Control: `other`'s own ?bot= stays as it is, and there is no such line.
 // Then Back while a picked bot is loading. Before, `other`'s page stayed empty and its box shut, with the picked bot in the rail.
 // Then Back while nothing can be read: `other`'s page stays (chat/page-before.ts).
-// Last, `other`'s own record cannot be read (`stub`, the stand-in Barkpark): the first bot opens and the line says why, but the
+// At the very end an address that is no page at all (components/NotFound.tsx).
+// Before that, `other`'s own record cannot be read (`stub`, the stand-in Barkpark): the first bot opens and the line says why, but the
 // address still names `other`, so a reload opens it once it can be read. Before, the address was put right to the first bot here too,
 // and a reload, which the page itself asks for, opened that one for good.
 export async function botAddress({ check, precondition, ev, open, base, until, wait, live, stub, first, other }) {
@@ -107,4 +108,15 @@ export async function botAddress({ check, precondition, ev, open, base, until, w
   } finally {
     stub.fail.delete(key);
   }
+
+  // An address that is no page of BarkBot's says so, and its link opens the bots. Before, two words and nothing to press.
+  await ev(() => { setTimeout(() => location.assign('/no-such-page'), 0); }).catch(() => {});
+  const lost = () => ev(() => { const a = document.querySelector('main a'), r = a?.getBoundingClientRect(); return { path: location.pathname, says: document.querySelector('main h1')?.textContent ?? null, link: a?.getAttribute('href') ?? null, tall: r?.height ?? 0, app: !!document.querySelector('.app') }; });
+  await until(async () => { const l = await lost(); return l.path === '/no-such-page' && (l.says !== null || /Not Found/.test(await ev(() => document.body.innerText))); }, 15000, 'the page that is not there').catch(() => {});
+  const nowhere = await lost();
+  await ev(() => { const a = document.querySelector('main a'); if (a) setTimeout(() => a.click(), 0); }).catch(() => {});
+  await until(async () => (await live()).header === first.name, 15000, `${first.name}'s page from there`).catch(() => {});
+  const home = await lost();
+  check(`an address that is no page says so, with a link a finger can hit, and the link opens ${first.name}`,
+    nowhere.path === '/no-such-page' && !nowhere.app && nowhere.says === 'There is no page here' && nowhere.link === '/' && nowhere.tall >= 44 && home.path === '/' && home.app, { nowhere, home });
 }
