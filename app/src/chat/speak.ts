@@ -67,6 +67,17 @@ function sayFences(markdown: string) {
   return out.join('\n')
 }
 
+// Words in angle brackets inside a `code` span are words, as the transcript shows them: `<button>`, `git checkout <branch>`,
+// `Array<string>`. They are said without the brackets, a type in a type too (four deep). Before, each was dropped as an HTML
+// tag once the ticks were off, so "Use a `<button>` instead of a `<div>`." was said "Use a instead of a .". Any other < in the
+// span is hidden as an escaped one is (link-address.ts hideEscapes: U+E000 plus the mark's code), so `a<b && c>d` keeps its words.
+const ANGLED = /<[/!]?([A-Za-z][^<>&|]*)>/g
+function codeWords(code: string) {
+  let said = code
+  for (let n = 0; n < 4; n++) said = said.replace(ANGLED, ' $1 ')
+  return (said === code ? code : said.trim()).replace(/</g, '\ue03c')
+}
+
 // Emphasis, as the transcript reads it (link-address.ts emphasis).
 const MARKS = emphasis(String.raw`[\s\S]*`)
 
@@ -85,7 +96,7 @@ export function plainWords(markdown: string) {
     // MARK): wiki/Foo_(bar) is one address. Before, its closing ) could not end it, so "https://en.wikipedia.org/wiki/Foo_(bar)."
     // was said "a link to en.wikipedia.org)." with a stray ")". A ( or ) with no partner ends it, as there.
     .replace(/<?\b(?:https?:\/\/|www\.)(?:[^\s<>`()]|\([^\s<>`()]*\))*(?:[^\s<>`().,;:!?\]'"]|\([^\s<>`()]*\))>?/gi, (url) => `a link to ${site(url)}`)
-    .replace(/`([^`]*)`/g, '$1')
+    .replace(/`([^`]*)`/g, (_, code: string) => codeWords(code))
     .replace(/^\s*([-*_]\s*){3,}$/gm, '')
     .replace(/^\s{0,3}(#{1,6}\s+|[-*+]\s+|\d+[.)]\s+)/gm, '')
   const words = unwrapMarks(unmarked, MARKS)
