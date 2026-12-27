@@ -2927,7 +2927,7 @@ else {
   if (want('drop-anywhere')) await retry(() => dropAnywhere({ check, precondition, ev, open, base, until, stub }));
   if (want('picture-shrink')) await retry(() => pictureShrink({ check, precondition, ev, open, base, until, key, page, stub }));
   if (want('svg-picture')) await retry(() => svgPicture({ check, precondition, ev, open, base, until, key, page, stub }));
-  if (want('drop-zone')) await retry(() => dropZone({ check, precondition, ev, open, base, until, stub }));
+  if (want('drop-zone')) await retry(() => dropZone({ check, precondition, ev, open, base, until, stub, page }));
   if (want('drop-zone-count')) await retry(() => dropZoneCount({ check, precondition, ev, open, base, until, stub }));
   if (want('paste-plain')) await retry(() => pastePlain({ check, precondition, ev, open, base, until, stub }));
   if (want('paste-cells')) await retry(() => pasteCells({ check, precondition, ev, open, base, until, stub }));
