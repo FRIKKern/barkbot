@@ -312,7 +312,7 @@
   "reply-markdown": 1,
   "reply-nested-list": 2,
   "reply-nested-marks": 1,
-  "reply-notify": 7,
+  "reply-notify": 32,
   "reply-quote": 2,
   "reply-quote-blocks": 1,
   "reply-quote-tight": 2,
