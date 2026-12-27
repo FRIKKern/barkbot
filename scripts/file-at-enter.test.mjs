@@ -3,6 +3,7 @@
 // is drawn, and a stand-in reader, so that it says when a file is read. No browser.
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
+import {took} from '../app/src/chat/sent-notes.ts';
 import {pages} from './lib/home-page.mjs';
 
 class Paragraph { constructor(...lines) { this.lines = lines; } append(...x) { this.lines.push(...x); } appendChild(x) { this.lines.push(x); } get text() { return this.lines.map((x) => (typeof x === 'string' ? x : x.data ?? '\n')).join(''); } }
@@ -160,13 +161,36 @@ for (const edit of ['see th', '']) test(`an edit to "${edit}" while Enter waits 
   await me.type('see the lake'); assert.equal(me.quiet, CHANGED);
   await me.press(); await me.draw(); me.is([['see the lake', ['a.png']]]); assert.equal(me.quiet, null);
 });
+const SENT = 'That message was already sent. What you added is still here.';
 test('another tab takes just the shared words while Send waits: the picture stays alone for review', async (t) => {
   const me = await box(t, {start: {id: 'shared', draft: 'see this'}});
   await me.pick(file('a.png', 'image/png')); await waiting(me, 'press');
-  assert.equal(me.take('shared'), true); await me.draw();
-  assert.deepEqual([me.editor.innerText, me.busy, me.quiet], ['', false, CHANGED]);
-  await me.lands(); await me.draw(); me.is([], '', ['a.png']); assert.equal(me.quiet, CHANGED);
+  took('shared'); assert.equal(me.take('shared'), true); await me.draw();
+  assert.deepEqual([me.editor.innerText, me.busy, me.quiet], ['', false, SENT]);
+  await me.lands(); await me.draw(); me.is([], '', ['a.png']); assert.equal(me.quiet, SENT);
   await me.leave(); assert.deepEqual([kept(me).draft, kept(me).pictures[0].name], [undefined, 'a.png']);
+});
+test('a stored row takes a file-only message while Enter waits: the next file stays unsent', async (t) => {
+  const me = await box(t);
+  await me.has(file('first.txt')); const {id} = me.held.at(-1);
+  await me.pick(file('next.txt')); await waiting(me);
+  assert.equal(me.take(id), true); took(id); await me.draw();
+  const during = [me.busy, me.quiet, me.names, shows(me)];
+  await me.lands(); await me.draw(); me.is([], '', ['next.txt']); assert.equal(me.quiet, SENT);
+  assert.deepEqual(during, [false, SENT, [], ['next.txt']]);
+});
+test('another tab has only started sending and the last read just failed: neither delivery nor a file is promised', async (t) => {
+  const me = await box(t, {start: {id: 'pending', draft: 'see this'}});
+  await me.pick(file('lost.txt')); await waiting(me); await me.lands('no');
+  assert.equal(me.take('pending'), true); await me.draw(); me.is([], '', [], 'lost.txt could not be read');
+  assert.equal(me.quiet, 'Another tab started sending that message.');
+  await me.type('next'); assert.equal(me.quiet, null);
+});
+test('a read lands after take and the box closes before the next drawing: only the new file is kept', async (t) => {
+  const me = await box(t, {start: {id: 'shared', draft: 'see this'}});
+  await me.pick(file('next.txt')); await waiting(me);
+  assert.equal(me.take('shared'), true); await me.lands(); await me.leave();
+  assert.deepEqual([kept(me).draft, kept(me).files[0].name, me.sent.length], [undefined, 'next.txt', 0]);
 });
 for (const when of ['before the press is drawn', 'just before the waiting effect']) test(`an edit and Undo ${when} do not give Enter back`, async (t) => {
   const edit = () => { me.input('see th'); me.input('see this', {inputType: 'historyUndo'}); };

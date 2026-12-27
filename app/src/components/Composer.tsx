@@ -17,6 +17,7 @@ import {svgPicture} from '../chat/svg-picture'
 import {QUOTE_EVENT, quoted} from './QuoteSelection'
 import {finding, toFind} from './toFind'
 import {addSent, sentList} from '../chat/sent-history'
+import {taken} from '../chat/sent-notes'
 import {dictated} from '../chat/dictation-words'
 import {hush, listens} from '../chat/speak'
 import {addedAgain, asOne, noDoubt, withTabs, hadOf, holds, looks, mayHaveGone, unasked, newId, next, type Draft, type Had, type Held, type Piece} from '../chat/outbox'
@@ -1265,14 +1266,21 @@ export function Composer({placeholder, onSend, disabled, aside, waits, wordsOnly
   }, [])
   // Why Enter sent nothing, while it is so; and then, if all in the box is as it was, that it can go now: nothing goes by itself.
   // An empty line: it would not go yet, and the line waits for that.
-  const [quiet, setQuiet] = useState<{line: string | null; now?: () => string | null} | null>(null)
+  const [quiet, setQuiet] = useState<{line: string | null; now?: () => string | null; check?: string; whileEmpty?: boolean} | null>(null)
   const sayQuiet: Says = (now) => setQuiet({line: now(), now})
   const asked = useRef(stays)
   asked.current = stays
   const off = useRef(disabled)
   off.current = disabled
   // An edit needs no clock. Its line stays until the next press or the last word or attachment goes.
-  useLayoutEffect(() => { if (!ready && quiet && !quiet.now) setQuiet(null) }, [ready, quiet])
+  useLayoutEffect(() => {
+    if (!quiet || quiet.now) return
+    if (quiet.check) {
+      // A stored row is marked sent just after take returns. Another tab may only have started sending.
+      const line = taken(quiet.check) ? 'That message was already sent.' : 'Another tab started sending that message.'
+      setQuiet({line: ready ? `${line} What you added is still here.` : line, whileEmpty: !ready})
+    } else if (quiet.whileEmpty ? ready : !ready) setQuiet(null)
+  }, [ready, quiet])
   useEffect(() => {
     if (!quiet?.now) return
     const t = setInterval(() => setQuiet((q) => { if (!q?.now) return q; const line = q.now(); return line === q.line ? q : line === null ? null : {...q, line} }), 500)
@@ -1301,6 +1309,11 @@ export function Composer({placeholder, onSend, disabled, aside, waits, wordsOnly
       setPictures([])
       setFiles([])
       held.current = 0
+      if (enter.current) {
+        setSendAfterReads(null)
+        holding.current = {} // a read may land and the box go before it is drawn again
+        setQuiet({line: null, check: which})
+      }
       setWords('')
       say(null)
       return true
