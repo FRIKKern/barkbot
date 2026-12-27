@@ -53,6 +53,17 @@ export type Bubble = {
   /** The page's own pictures, in the order of `images`: the box's own copies, drawn for as long as this page is open. */
   srcs?: (string | undefined)[]
 }
+type FailedRun = {line: string; key: string | undefined}
+const userMessage = (b: Bubble) => b.role === 'user' && !b.answered
+const lastUser = (all: Bubble[]) => [...all].reverse().find(userMessage)
+// A row can give a local bubble a sequence number without changing its key (stored-row.ts).
+// Never fall back to a different bubble, even one with the very same words.
+function retryTarget(all: Bubble[], run: FailedRun) {
+  const last = lastUser(all)
+  if (!last || last.key !== run.key || all.filter((b) => b.key === run.key).length !== 1) return
+  return last
+}
+
 /** The working line. `held`: the turn has started but the bot's state is not Working yet, so the
  *  row waits (the oracle's row comes with its rail's Working, not with the turn's start).
  *  `ended`: the turn is over and the line is about to leave; the status says "replied" from then,
@@ -413,6 +424,8 @@ export function useConversation(sessionId: string | null, transport: Transport =
   const usedAny = useRef(false) // something was put among them since they were last emptied
   const said = useRef<Bubble[]>(bubbles)
   said.current = bubbles
+  // A failure or a press may come between a stored row and the frame that draws it.
+  const includingRows = useCallback(() => gathered.current.reduce((all, f) => f(all), said.current), [])
   // A tool call is heard twice on claude's stream (its block's start, then the whole message): once by its id.
   const used = useCallback((name: unknown, id: unknown) => {
     if (typeof name !== 'string') return
@@ -429,7 +442,21 @@ export function useConversation(sessionId: string | null, transport: Transport =
   const [error, setError] = useState<string | null>(null)
   const lineNow = useRef(error)
   lineNow.current = error
-  const [failed, setFailed] = useState<string | null>(null) // a run failure's line: Send again shows beside it while it is the line
+  const [failed, setFailed] = useState<FailedRun | null>(null)
+  const failure = useRef<FailedRun | null>(null) // current even between two live events in one drawing
+  const covered = useRef<string | null>(null) // the line Reconnecting replaced
+  const retire = useCallback((was: FailedRun | null) => {
+    if (!was || failure.current !== was) return
+    failure.current = null
+    if (covered.current === was.line) covered.current = null
+    setError((e) => (e === was.line ? null : e))
+    setFailed(null)
+  }, [])
+  useEffect(() => {
+    if (!failed?.key) return
+    const at = bubbles.findIndex((b) => userMessage(b) && b.key === failed.key)
+    if (at >= 0 && bubbles.some((b, i) => i > at && userMessage(b) && !b.sending && b.key !== failed.key)) retire(failed)
+  }, [bubbles, failed, retire])
   const [advisory, setAdvisory] = useState<MinMacsAdvisory | null>(null)
   // What waits for the person's answer. A bot can ask for more than one thing at once (two pages read side by side, two helpers),
   // and its turn goes on only when each has its answer: the first stands as the card, the others come after it.
@@ -561,6 +588,7 @@ export function useConversation(sessionId: string | null, transport: Transport =
     setWorking(null)
     setMid(null)
     setAwaited(false)
+    failure.current = covered.current = null
     setFailed(null)
     setWaiting(() => NO_ASKS)
     answered.current = null // another conversation: an answer given in the last one stays there
@@ -591,7 +619,6 @@ export function useConversation(sessionId: string | null, transport: Transport =
     // said before the drop), or takes it away. A line said meanwhile stays.
     const RECONNECTING = 'Reconnecting to the conversation… replies will show once it is back'
     let down: ReturnType<typeof setTimeout> | undefined
-    let covered: string | null = null // the line Reconnecting replaced
     const open = () => {
       const s = (es = new EventSource(transport.events(sessionId)))
       for (const [type, f] of ears) s.addEventListener(type, f)
@@ -615,8 +642,8 @@ export function useConversation(sessionId: string | null, transport: Transport =
         clearTimeout(down), (down = undefined)
         setReady(true)
         setStopped(false)
-        const back = covered
-        covered = null
+        const back = covered.current
+        covered.current = null
         setError((e) => (e === ANSWER_LOST ? null : deaf(e) ? back : e))
         if (pressed) (pressed = false), setTrying(false), setRelistened((n) => n + 1)
       }
@@ -632,7 +659,7 @@ export function useConversation(sessionId: string | null, transport: Transport =
         if (!gone && started && !lost) (lost = true), expect()
         if (cutting || works) missed = !cutting // what comes after the next drop may be another turn's
         if (!gone) another(), unseen()
-        if (!gone && down === undefined) down = setTimeout(() => setError((e) => { if (e === ANSWER_LOST) return e; if (!deaf(e)) covered = e; return RECONNECTING }), 2000)
+        if (!gone && down === undefined) down = setTimeout(() => setError((e) => { if (e === ANSWER_LOST) return e; if (!deaf(e)) covered.current = e; return RECONNECTING }), 2000)
         if (gone || s.readyState !== EventSource.CLOSED) return
         s.close()
         if (tries >= 5) {
@@ -850,11 +877,11 @@ export function useConversation(sessionId: string | null, transport: Transport =
     const unmet = () => setMid((m) => (m?.silent ? null : m)) // the turn nothing was heard of is over
     let tail = false
     let spoke = false // the turn has sent text: a summary label that comes after it is too late
-    let failure: string | null = null // the line a run failure set, which the next turn clears
     const told = (why: string) => {
-      failure = why
+      const run = {line: why, key: lastUser(includingRows())?.key}
+      failure.current = run
       setError(why)
-      setFailed(why)
+      setFailed(run)
     }
     let silent: ReturnType<typeof setTimeout> | undefined
     let cutting = false
@@ -868,7 +895,7 @@ export function useConversation(sessionId: string | null, transport: Transport =
     const unsay = () => {
       cutting = false
       clearTimeout(silent)
-      if (covered === STOPPED_AWAY) covered = null
+      if (covered.current === STOPPED_AWAY) covered.current = null
       setError((e) => (e === STOPPED_AWAY ? null : e))
     }
     const alive = () => {
@@ -1160,12 +1187,7 @@ export function useConversation(sessionId: string | null, transport: Transport =
           // turn means the text before it is a whole message: it lands now, not lost (Gate B,
           // storage: a sentence, a tool, then the answer are two bubbles).
           // A run failure's line goes once the bot starts again; any other line stays.
-          if (failure !== null) {
-            const was = failure
-            failure = null
-            setError((e) => (e === was ? null : e))
-            setFailed(null)
-          }
+          retire(failure.current)
           return message()
         case 'status': {
           // The bot's own summary of the turn ("Explaining ocean tides"), once a turn, before its
@@ -1287,7 +1309,7 @@ export function useConversation(sessionId: string | null, transport: Transport =
       if (leave.current) clearTimeout(leave.current)
       if (typing.current !== null) cancelAnimationFrame(typing.current), (typing.current = null)
     }
-  }, [sessionId, transport, land, show, resume, typingSoon, end, outside, take, used, draw])
+  }, [sessionId, transport, land, show, resume, typingSoon, end, outside, take, used, draw, retire, includingRows])
   // The page's fleet stream says this bot's state changed.
   useEffect(() => {
     if (outside && sessionId) take(fleetState ?? null)
@@ -1460,23 +1482,36 @@ export function useConversation(sessionId: string | null, transport: Transport =
     [sessionId, transport, dismiss, botTurn],
   )
 
-  /** Send again, after a run failed: the person's last message goes once more as a new message, its pictures
+  /** Send again, after a run failed: that message goes once more as a new message, its pictures
    *  and files named by their stored ids, so nothing is uploaded twice. Why it did not go is the line.
    *  Answers true if the bot was at work as it was to go: nothing went, and the line it was pressed on stands, with Send again. */
   const sendAgain = useCallback(async () => {
-    const line = error !== null && error === failed ? error : null
-    const last = [...shown.current].reverse().find((b) => b.role === 'user' && !b.answered)
+    const run = failed && error === failed.line ? failed : null
+    // Include rows waiting for the next frame. Check again after the short rest before a send.
+    const target = () => run && retryTarget(includingRows(), run)
+    const current = () => run && failure.current === run && lineNow.current === run.line && target()
+    const last = run ? current() : lastUser(shown.current) // the separate "may not have got" action
     if (!last) return
     const pictures = (last.images ?? []).map((id, i): Outgoing => ({data: '', name: last.imageNames?.[i] ?? 'picture', id}))
     const files = (last.files ?? []).flatMap((f): Outgoing[] => (f.id ? [{data: '', name: f.name, id: f.id, file: true, size: f.size}] : []))
-    let said = false
-    const why = await send(last.text, [...pictures, ...files], () => ((said = true), false))
+    let said = false, superseded = false
+    const go = async () => {
+      if (current()) return null
+      superseded = true
+      return ''
+    }
+    const why = await send(last.text, [...pictures, ...files], () => ((said = true), false), undefined, undefined, run ? go : undefined)
     if (why) setError(besideOthers(why))
-    if (why !== '' || said) return
+    if (why !== '' || said || superseded) return
     // The turn that began meanwhile has taken a failed run's line with it.
-    if (line !== null) setError(line), setFailed(line)
+    if (run) {
+      if (!target() || (failure.current && failure.current !== run) || (lineNow.current && lineNow.current !== run.line)) return
+      failure.current = run
+      setError(run.line)
+      setFailed(run)
+    }
     return true
-  }, [send, error, failed])
+  }, [send, error, failed, includingRows])
 
   // One answer per ask: the buttons lock while it is on its way, and open again if it fails. Only
   // Barkpark's 4xx (thrown) is a sure no; an `unsure` answer may have reached the bot.
@@ -1584,7 +1619,7 @@ export function useConversation(sessionId: string | null, transport: Transport =
   const line = drawnLine()
 
   const maybeNotGot = notGot && error === null
-  const retry = maybeNotGot || (failed !== null && error === failed) ? sendAgain : undefined
+  const retry = maybeNotGot || (failed && error === failed.line && retryTarget(bubbles, failed)) ? sendAgain : undefined
   // Listen again: offered while the stream has given up; pressed, it stays (`trying`) until the try is answered.
   const listenAgain = useCallback(() => relisten.current?.(), [])
   const listen = stopped || trying ? listenAgain : undefined

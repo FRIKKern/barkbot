@@ -44,6 +44,23 @@ export async function sendAgain({ check, precondition, ev, say, until, wait, stu
     await until(async () => (await seen()).button, 3000, 'Send again').catch(() => {});
     const failed = await seen();
     if (failed.button && chip.startsWith('.attach-pic')) {
+      // The user's bubble was local when the run failed. Replay gives that very bubble
+      // a sequence number. A following assistant row proves the replay was drawn.
+      const before = stub.rows, opened = stub.opened.length, requests = stub.keyed.length;
+      const id = first?.attachments?.[0];
+      precondition('the picture has a stored id', typeof id === 'string', { first });
+      try {
+        const seq = Math.max(0, ...before.map((r) => r.seq)) + 1;
+        const part = 'the unfinished answer';
+        stub.rows = [...before, { seq, role: 'user', source_markdown: words, attachments: [{ id, media_type: 'image/png', name: 'dot.png' }] },
+          { seq: seq + 1, role: 'assistant', source_markdown: part }];
+        stub.streams.forEach((r) => r.destroy());
+        await until(async () => stub.opened.length > opened && await ev((t) => [...document.querySelectorAll('.bubble-text')].some((b) => b.textContent === t), part), 12000, 'the late row and partial answer');
+        const copies = await ev((t) => [...document.querySelectorAll('.bubble-user .bubble-text')].filter((b) => b.textContent === t).length, words);
+        const replay = await seen();
+        check('a late row claiming the local picture and a partial reply leave the original retry intact',
+          copies === 1 && replay.button && replay.line === failed.line && stub.keyed.length === requests, { copies, failed, replay, requests: stub.keyed.length - requests });
+      } finally { stub.rows = before; }
       const alone = {};
       try {
         for (const theme of ['light', 'dark']) {
