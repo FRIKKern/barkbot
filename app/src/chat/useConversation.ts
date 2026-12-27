@@ -146,7 +146,7 @@ export type Question = {question: string; header: string | null; multi: boolean;
  *  command, a file's text or a URL, shown as sent.
  *  `diff`: a change to a file (Edit, MultiEdit, NotebookEdit with its old source), each edit's old
  *  text and new text, drawn as lines taken out and put in; `detail` stays the new text. */
-export type Ask = {id: string; what: string; detail: string | null; markdown?: boolean; diff?: {old: string; new: string}[]; answering: 'allow' | 'deny' | 'choice' | null; questions?: Question[]; stored?: boolean; seq?: number}
+export type Ask = {id: string; what: string; detail: string | null; markdown?: boolean; diff?: {old: string; new: string}[]; answering: 'allow' | 'deny' | 'choice' | null; questions?: Question[]; stored?: boolean; seq?: number; recovered?: boolean}
 export type Answers = Record<string, string | string[]>
 // The bot's questions as it sent them; a choice given as a bare word is a label with no note.
 function questionsOf(input: Frame | undefined): Question[] {
@@ -623,6 +623,7 @@ export function useConversation(sessionId: string | null, transport: Transport =
       s.onerror = () => {
         stored.dropped()
         setReady(false)
+        if (up) missedAsks = sawUnblocked
         up = false
         lapsed = true
         running = undefined
@@ -719,7 +720,11 @@ export function useConversation(sessionId: string | null, transport: Transport =
         if (answered.current?.id === meta.request_id) answered.current.seq = m.seq
         // Read again, it is the card that is here already.
         if (waiting.current.some((a) => a.id === meta.request_id)) change(meta.request_id, {seq: m.seq})
-        else asksToo({...askOf(meta.request_id, String(meta.tool_name ?? 'a tool'), meta.input), stored: true, seq: m.seq})
+        else {
+          // Only the reopened conversation's own replay, never a separate history read.
+          const recovered = missedAsks && e.currentTarget === es && m.seq > top
+          asksToo({...askOf(meta.request_id, String(meta.tool_name ?? 'a tool'), meta.input), stored: true, seq: m.seq, recovered})
+        }
       }
     }
     // Its turn was heard on neither stream (both were away for all of it), but its answer is stored and the bot is idle: it is over.
@@ -875,6 +880,10 @@ export function useConversation(sessionId: string | null, transport: Transport =
     let real = false // the fleet has said this bot Working: a slow stream may tell of a turn after its bot is idle again
     let up = false // the stream is open
     let top = 0 // the newest stored row heard
+    // A new question after losing an open stream can have missed its live alert. A first load,
+    // even one that had to retry or opened on a waiting bot, and rows already read stay quiet.
+    let sawUnblocked = false
+    let missedAsks = false
     let newest = '' // whose it is
     let replied = 0 // the newest that is an answer
     let person = 0 // the newest that is a person's
@@ -1034,6 +1043,7 @@ export function useConversation(sessionId: string | null, transport: Transport =
     // The bot is called unknown and a card read from its row stands: that row alone knows whether it waits still, so it is read again.
     const reask = () => { if (up && bot.current === 'unknown' && card.current?.stored) rows(0, -1) }
     stateHeard.current = (s, was) => {
+      if (s === 'working' || s === 'idle') sawUnblocked = true
       if (s !== 'working') unmet()
       // It works, and this page did not hear it begin: as it opened, or with its stream away. With the stream open the turn says so itself.
       else if (s !== was && !started && (was === null || !up)) setMid({silent: true, heard: Date.now(), ...(was === 'idle' && {since: Date.now()})})
@@ -1112,6 +1122,7 @@ export function useConversation(sessionId: string | null, transport: Transport =
       resume()
     }
     on('runtime', (e) => {
+      missedAsks = false // live events have resumed after the opening rows
       const ev = JSON.parse((e as MessageEvent).data) as Frame
       if (import.meta.env.DEV) console.debug('[runtime]', ev.kind)
       const inside = ACTS.has(ev.kind) && !started

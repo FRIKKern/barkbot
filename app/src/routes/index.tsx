@@ -1019,14 +1019,14 @@ function Home({opened, openBox, onReturn, chat, described, looked: looks, previe
     }
   }, [convo.bubbles])
   // An ask heard live (a question card or Allow/Deny: the bot halts until someone answers) while the
-  // page is away (hidden, or its window lacks focus) says so once per ask; a stored one read on load never does.
+  // page is away says so once. A new row recovered after a drop tells too, only once confirmed blocked.
   const toldAsks = useRef(new Set<string>())
   useEffect(() => {
     const a = convo.ask
-    if (!a || a.stored || toldAsks.current.has(a.id)) return
+    if (!a || (a.stored && (!a.recovered || convo.botState !== 'blocked')) || toldAsks.current.has(a.id)) return
     toldAsks.current.add(a.id)
     if (prefs.notify && !isMuted(chat.botId)) notifyAsk(chat.botId, name, a, () => void navigate({to: '/', search: {bot: chat.botId}}))
-  }, [convo.ask])
+  }, [convo.ask, convo.botState])
   // Voice chat (Start voice chat, pressed): each reply heard live from then on is read aloud once,
   // in the bot's kept voice, speed and language (chat/speak.ts); stored rows and replays never are. A
   // second press, another bot (Home is keyed by bot) or a reload turns it off and stops the speaking;
