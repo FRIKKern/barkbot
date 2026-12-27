@@ -886,7 +886,7 @@ export function Composer({placeholder, onSend, disabled, waits, wordsOnly, unkep
   useEffect(() => (listening ? listens() : undefined), [listening])
   // ⌘D does what a press on Start voice input does; held past half a second it listens until let go
   // (push to talk). Repeats, an input method's keys, an open dialog, menu or list, and a box that
-  // cannot send do nothing. A Mac sends no D keyup while ⌘ is down, so letting go of ⌘ ends it too.
+  // cannot send do nothing; an inert box starts nothing. A Mac sends no D keyup while ⌘ is down, so letting go of ⌘ ends it too.
   const voiceKeys = useRef<{startVoice: () => void; stopVoice: () => void; can: boolean}>({startVoice: () => {}, stopVoice: () => {}, can: false})
   voiceKeys.current = {startVoice: () => startVoice(), stopVoice: () => stopVoice(), can: !!onSend && !disabled}
   useEffect(() => {
@@ -900,6 +900,9 @@ export function Composer({placeholder, onSend, disabled, waits, wordsOnly, unkep
       if (e.repeat) return
       heldSince = null
       if (recognizer.current) return v.stopVoice()
+      // Under the bot's own page, or a phone's open panel, the box and its button are out of sight and take no focus: listening
+      // there would not be seen, nor end as the focus goes. One that listens already is stopped, above.
+      if (box.current?.closest('[inert]')) return
       v.startVoice()
       if (recognizer.current) heldSince = performance.now()
     }
