@@ -12,6 +12,7 @@
 // went back to Blue and the line said "The new look was not saved, so the old one is back", with no
 // next step.
 // The five pale colours are then picked in light, each a save: they have the edge they have in Create new Bot (new-bot-layout.mjs), and Red comes back.
+// At the end a pick that fails after its editor was closed and another bot opened (chat/useLooks.ts): before, nobody was told, and the tile went back to the old look.
 import { PALE, allRead, edgesOff, faint, looksSeen } from './new-bot-layout.mjs';
 
 const BLUE = 'rgb(24, 132, 252)';
@@ -81,4 +82,47 @@ export async function avatarSave({ check, precondition, ev, open, base, until, w
   precondition('the five pale colours were picked in the avatar editor in light, on 240, and Red is back and saved', allRead(light, PALE) && light.ground === 240 && last(), { light, kept: stub.prefs.get(key)?.colour ?? null });
   check('the avatar editor in light: every dot, picked or not, all 13 shapes in each pale colour and the picked dot\'s ring read 3:1 or more, and only the five pale colours have an edge', !faint(light).length && !edgesOff(light, PALE).length, { faint: faint(light), edges: edgesOff(light, PALE) });
   await toggle();
+
+  // Gone on to another bot before the answer: the write is held, the first other bot in the rail is picked, and only then does it fail.
+  const TILES = '.rail-main .rail-tile, .rail-list .rail-tile';
+  const box = () => ev(() => document.querySelector('.convo > .composer-wrap .prompt')?.dataset.bot ?? null);
+  const where = () => ev((all, n) => {
+    const tile = [...document.querySelectorAll(all)].find((x) => x.getAttribute('aria-label')?.split(', ')[0] === n);
+    const p = tile?.querySelector('svg.face-looks path'), s = tile?.querySelector('span.face'), over = document.querySelector('.transcript .chat-error');
+    return { tile: p ? getComputedStyle(p).fill : s ? getComputedStyle(s).backgroundColor : null, over: over?.textContent.trim() ?? null, again: !!over?.querySelector('button.look-again') };
+  }, TILES, name);
+  // Its own message box says whose page stands there: the header has the name at the press.
+  const go = async (own) => {
+    await ev((all, n, own) => [...document.querySelectorAll(all)].find((x) => (x.getAttribute('aria-label')?.split(', ')[0] === n) === own)?.click(), TILES, name, own);
+    await until(async () => { const at = await box(); return !!at && (at === id) === own; }, 8000, own ? `${name}'s page` : "another bot's page").catch(() => {});
+  };
+  const told = async () => { await until(async () => /saved/.test((await where()).over ?? ''), 5000, 'the line over the conversation').catch(() => {}); return where(); };
+  const says = (x) => x.again && new RegExp(`^The look “Blue( \\w+)?” for ${name} may not have been saved; reload to see what was kept: `).test(x.over ?? '');
+  try {
+    stub.failHeld = { key, field: 'colour' };
+    await toggle();
+    await ev(() => document.querySelector('[aria-label="Blue character color"]')?.click());
+    await until(() => !!stub.failHeld.fail, 5000, 'the pick to be held').catch(() => {});
+    await toggle();
+    const left = { held: !!stub.failHeld.fail };
+    await go(false);
+    left.other = await box();
+    left.before = await where(); // no answer yet: nothing is said, and the tile is Blue still
+    stub.failHeld.fail?.(); stub.failHeld = null;
+    left.there = await told();
+    await go(true);
+    left.back = await told();
+    await toggle();
+    left.open = { ...(await where()), line: await line() };
+    await toggle();
+    left.shut = await told();
+    await ev(() => { const b = document.querySelector('.transcript .chat-error button.look-again'); b?.focus(); b?.click(); });
+    await until(async () => stub.prefs.get(key)?.colour === 'Blue' && !(await where()).again, 5000, 'the Try again save').catch(() => {});
+    left.after = { ...(await where()), fill: await avatarFill(), kept: stub.prefs.get(key)?.colour ?? null, box: await ev(() => !!document.activeElement?.matches('.convo > .composer-wrap .prompt')) };
+    check(`a pick of Blue for ${name} that fails after another bot was opened is told there, naming ${name}, whose tile stays Blue; it stands over ${name}'s own conversation when that is opened again, and in the avatar editor alone while that is open; Try again saves Blue, the line goes and the focus is in the message box (control: before the answer nothing was said)`,
+      left.held && !!left.other && left.other !== id && !/saved/.test(left.before.over ?? '') && left.before.tile === BLUE && says(left.there) && left.there.tile === BLUE && says(left.back) &&
+      /^“Blue/.test(left.open.line?.text ?? '') && left.open.line.again && !left.open.again && says(left.shut) && left.after.kept === 'Blue' && left.after.fill === BLUE && !/saved/.test(left.after.over ?? '') && left.after.box, left);
+  } finally {
+    stub.failHeld?.fail?.(); stub.failHeld = null;
+  }
 }

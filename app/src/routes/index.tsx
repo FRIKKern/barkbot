@@ -13,6 +13,8 @@ import {refusalReason} from '../chat/composer-refusal'
 import {CreateRetry} from '../chat/create-unsure'
 import {answered, heading, hearMade, madeHere, madeLine, madeSeen, pressed, wentOn, withMade} from '../chat/new-bot-made'
 import {saveLook} from '../chat/looks'
+import {lookWords, type LookNote} from '../chat/look-again'
+import {useLooks} from '../chat/useLooks'
 import {holds as lineHolds, lineWords} from '../chat/describe-again'
 import {shownLine, useDescribe} from '../chat/useDescribe'
 import {lastMessage, plainLine} from '../chat/previews'
@@ -225,7 +227,9 @@ function LoadedPage({data}: {data: PageData}) {
   useNamesLeave((ids) => renames.current!.unsaved(ids), chat.bots.map((b) => b.id))
   // The one-line descriptions given on this page and why one is not saved, by bot id (chat/useDescribe.ts).
   const described = useDescribe(chat.bots.map((b) => b.id), readAt)
-  const bots = chat.bots.map((b) => ({...b, name: renamed[b.id] ?? b.name, description: shownLine(described.lines[b.id], b.description, readAt)}))
+  // The shapes and colours picked on this page, their saves and why one is not kept, by bot id (chat/useLooks.ts).
+  const looked = useLooks((id, field, value) => saveLook({data: {id, field, value}}), readAt)
+  const bots = chat.bots.map((b) => looked.shown({...b, name: renamed[b.id] ?? b.name, description: shownLine(described.lines[b.id], b.description, readAt)}))
   const sessions = {...chat.sessions, ...opened}
   const of = (id: string) => fleet(sessions[id] ?? null)
   const working = chat.bots.filter((b) => sessions[b.id] && of(b.id) === 'working').map((b) => b.id)
@@ -366,6 +370,7 @@ function LoadedPage({data}: {data: PageData}) {
         renameElsewhere={chat.bots.map((b) => renameNotes[b.id]).find((n) => n && n.id !== botId)}
         onRenameAgain={(id) => void renames.current!(id).again()}
         described={described}
+        looked={looked}
         previews={previews}
         previewTimes={previewTimes}
         voice={voices[botId] ?? voice}
@@ -488,14 +493,14 @@ const asStart = ({id, text, pictures, files, line, pieces}: Draft): ComposerDraf
 
 type Started = {sessionId: string; startedAt: string}
 /** `opened`: the conversation this bot's first message opened on this page, which `chat` may not say yet. */
-type HomeProps = {opened?: string; openBox: {current: {botId: string; box: Box} | null}; onReturn: (out: outbox.Out, held: Held, line: string, away?: boolean) => void; chat: Chat; described: ReturnType<typeof useDescribe>; previews: Record<string, string>; previewTimes: Record<string, string>; state: BotState; working: string[]; waitingBots: string[]; unread: string[]; onOpened: (made: Started & {kept: boolean}) => void; unsaved?: Started; onPick: (id: string) => Promise<void>; kept?: ComposerStart; onKeep: (botId: string, start: ComposerStart | null) => void; draft?: ComposerStart; onDraft: (botId: string, start: ComposerStart | null) => void; prefs: Prefs; onPref: (field: keyof Prefs, on: boolean) => void; prefsNote: ReactNode; voice: Voice; voiceUnread?: string; onVoice: (botId: string, now: Voice, before: Voice | null) => void; voiceNote?: VoiceNote; voiceElsewhere?: VoiceNote; onVoiceAgain: (botId: string) => void; onRenamed: (botId: string, name: string) => Promise<unknown>; renameNote?: RenameNote; renameElsewhere?: RenameNote; onRenameAgain: (botId: string) => void; onAnew: () => void}
+type HomeProps = {opened?: string; openBox: {current: {botId: string; box: Box} | null}; onReturn: (out: outbox.Out, held: Held, line: string, away?: boolean) => void; chat: Chat; described: ReturnType<typeof useDescribe>; looked?: ReturnType<typeof useLooks>; previews: Record<string, string>; previewTimes: Record<string, string>; state: BotState; working: string[]; waitingBots: string[]; unread: string[]; onOpened: (made: Started & {kept: boolean}) => void; unsaved?: Started; onPick: (id: string) => Promise<void>; kept?: ComposerStart; onKeep: (botId: string, start: ComposerStart | null) => void; draft?: ComposerStart; onDraft: (botId: string, start: ComposerStart | null) => void; prefs: Prefs; onPref: (field: keyof Prefs, on: boolean) => void; prefsNote: ReactNode; voice: Voice; voiceUnread?: string; onVoice: (botId: string, now: Voice, before: Voice | null) => void; voiceNote?: VoiceNote; voiceElsewhere?: VoiceNote; onVoiceAgain: (botId: string) => void; onRenamed: (botId: string, name: string) => Promise<unknown>; renameNote?: RenameNote; renameElsewhere?: RenameNote; onRenameAgain: (botId: string) => void; onAnew: () => void}
 
 // The line when a bot's kept voice, speed and language could not be read: the card shows the defaults.
 const VOICE_NOT_READ = 'Your voice settings could not be read, so the defaults are shown'
 // The line when the Settings switches could not be read. One that could not be saved: chat/setting-again.ts.
 const SETTINGS_NOT_READ = 'Your settings could not be read, so the defaults are shown'
 
-function Home({opened, openBox, onReturn, chat, described, previews, previewTimes, state, working, waitingBots, unread, onOpened, unsaved, onPick, kept, onKeep, draft, onDraft, prefs, onPref, prefsNote, voice, voiceUnread, onVoice, voiceNote: ownVoice, voiceElsewhere, onVoiceAgain, onRenamed, renameNote: ownName, renameElsewhere, onRenameAgain, onAnew}: HomeProps) {
+function Home({opened, openBox, onReturn, chat, described, looked, previews, previewTimes, state, working, waitingBots, unread, onOpened, unsaved, onPick, kept, onKeep, draft, onDraft, prefs, onPref, prefsNote, voice, voiceUnread, onVoice, voiceNote: ownVoice, voiceElsewhere, onVoiceAgain, onRenamed, renameNote: ownName, renameElsewhere, onRenameAgain, onAnew}: HomeProps) {
   const router = useRouter()
   const navigate = useNavigate()
   // Picked another bot (`target`): its page is loading, and this one's rows are not shown under the
@@ -813,6 +818,18 @@ function Home({opened, openBox, onReturn, chat, described, previews, previewTime
     )
   }
   const lineNote = useMemo(() => lineNoteOf(chat.botId), [described.notes[chat.botId]])
+  // A look that may not be kept: this bot's own, but while the avatar editor is open and says it itself, and else another bot's.
+  const nameOf = (id?: string) => chat.bots.find((b) => b.id === id)?.name
+  const lookLine = (note?: LookNote, of?: string) => note && (
+    <>
+      {lookWords(note, of)}
+      <button key={note.id} type="button" className="chat-retry look-again" data-bot={note.id} aria-disabled={note.trying || undefined} onClick={() => looked?.again(note.id)}>Try again</button>
+    </>
+  )
+  const ownLook = looked?.editing ? undefined : looked?.notes[chat.botId]
+  const lookElsewhere = looked && chat.bots.map((b) => looked.notes[b.id]).find((n) => n && n.id !== chat.botId)
+  const lookNote = useMemo(() => lookLine(ownLook, nameOf(ownLook?.id)), [ownLook, nameOf(ownLook?.id)])
+  const lookAway = useMemo(() => lookLine(lookElsewhere, nameOf(lookElsewhere?.id)), [lookElsewhere, nameOf(lookElsewhere?.id)])
 
   // Why nothing is sent for now, if so: a card on the page waits for an answer (as long as it stands there: the bot is silent
   // meanwhile), the bot works, or the last message is on its way (chat/bot-busy.ts). `after`: what to do then.
@@ -1122,12 +1139,14 @@ function Home({opened, openBox, onReturn, chat, described, previews, previewTime
     return () => { live = false; document.removeEventListener('visibilitychange', shown) }
   }, [prefs.autoUpdates])
   // One note per answer, so the transcript's pin does not run again on every render.
-  const updateNote = useMemo(() => newer && (
+  const newerNote = useMemo(() => newer && (
     <>
       {newer}{' '}
       <button className="link" onClick={() => location.reload()}>Reload</button>
     </>
   ), [newer])
+  // The last of the lines, after all that is told of this bot: another bot's look that was not saved, else the newer build.
+  const updateNote = lookAway ?? newerNote
   const openLast = [...convo.bubbles].reverse().find((b) => plainLine(b.text))
   const openLine = plainLine(openLast?.text ?? '')
   const offline = chat.host && !online ? `${name}'s computer is unreachable. Only accepted messages wait until it is back. Start it with: npm run host` : null
@@ -1267,7 +1286,7 @@ function Home({opened, openBox, onReturn, chat, described, previews, previewTime
       onRenameBot={rename}
       onDescribeBot={described.describe}
       lineNote={lineNoteOf}
-      onSaveLook={(id, field, value) => saveLook({data: {id, field, value}})}
+      looked={looked}
       onVoice={pickVoice}
       onCreateBot={create}
       onPickBot={pick}
@@ -1283,7 +1302,7 @@ function Home({opened, openBox, onReturn, chat, described, previews, previewTime
         leaving ? (
           <div className="transcript" />
         ) : chat.host ? (
-          <Transcript bot={name} startedAt={startedAt} bubbles={drawn} working={line} awaited={convo.awaited} error={(convo.error === MAYBE_NOT_GOT ? `${name} was busy and may not have got ${onItsWay ? 'an earlier message' : 'this one'}. Look in the conversation first.` : refusal && without.current.has(refusal) ? outbox.unasked(refusal) : refusal) ?? (stillOut ? STILL_OUT : null) ?? renameNote ?? lineNote ?? voiceNote ?? prefsNote ?? unsavedNote ?? elsewhereNote ?? chat.notice ?? offline ?? voiceAway ?? updateNote} advisory={convo.advisory ?? madeNote} picture={convo.picture} ask={convo.ask} onAnswer={convo.answer} onChoose={convo.choose} onRetry={convo.ready && convo.retry && !onItsWay ? sendAgain : undefined} onDismiss={convo.dismiss} onListen={convo.error ? convo.listen : undefined} listening={convo.trying} relistened={convo.relistened} of={{botId: chat.botId, hostId: chat.host.id}} place={sessionId ?? undefined} />
+          <Transcript bot={name} startedAt={startedAt} bubbles={drawn} working={line} awaited={convo.awaited} error={(convo.error === MAYBE_NOT_GOT ? `${name} was busy and may not have got ${onItsWay ? 'an earlier message' : 'this one'}. Look in the conversation first.` : refusal && without.current.has(refusal) ? outbox.unasked(refusal) : refusal) ?? (stillOut ? STILL_OUT : null) ?? renameNote ?? lineNote ?? lookNote ?? voiceNote ?? prefsNote ?? unsavedNote ?? elsewhereNote ?? chat.notice ?? offline ?? voiceAway ?? updateNote} advisory={convo.advisory ?? madeNote} picture={convo.picture} ask={convo.ask} onAnswer={convo.answer} onChoose={convo.choose} onRetry={convo.ready && convo.retry && !onItsWay ? sendAgain : undefined} onDismiss={convo.dismiss} onListen={convo.error ? convo.listen : undefined} listening={convo.trying} relistened={convo.relistened} of={{botId: chat.botId, hostId: chat.host.id}} place={sessionId ?? undefined} />
         ) : (
           <div className="transcript">
             <p className="chat-note">

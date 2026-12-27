@@ -168,7 +168,7 @@ test('no place in the app gives the message box the focus without asking Find fi
   }
   assert.deepEqual(unknown, [], 'ask Find first: toBox (components/toFind.ts)');
   assert.deepEqual(NEED_NOT.filter((_, n) => left[n]).map((x) => x.slice(0, 2)), [], 'known, and gone or changed');
-  assert.equal(asks, 12);
+  assert.equal(asks, 13);
 });
 
 // ── Command+F in Settings ──

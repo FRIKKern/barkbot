@@ -25,13 +25,17 @@
 // look over the newer); the other look stays. Try again saves every look the line names, and the
 // line goes only when all of them are kept; a look that fails again stays on it. When one look is
 // missed and the other was saved, the line says which ("The shape of “Red star” …"). The saves of
-// one look go in order (Shell: chat/in-order.ts), so the look a save answered for last is the look
+// one look go in order (useLooks.ts: chat/in-order.ts), so the look a save answered for last is the look
 // Barkpark holds. A Try again that fails again says so in other words ("still … after 2 tries"), so
 // the line's alert is heard again (WCAG 4.1.3). While it runs, Try again is marked busy and a second
 // press does nothing, so one press is one save of each missed look.
-// Shell is made anew for each bot (Home key={botId}): `drop` ends a saver whose Shell is gone, so
-// its answers write nothing and move no focus. Its saves still go in order with the new Shell's.
+// The saver, the looks and the lines are held above the part of the page that is made anew for each bot
+// (useLooks.ts), as a name's and a voice's are: an answer that comes when another bot is open still has
+// its line, said there with the bot's name, and the line stands with its Try again when its own bot is
+// opened again. Before, all three went with the bot's page: nobody was told, and its face went back to
+// the old look. The line stands in the editor while that is open, else over the conversation.
 import {colourName} from '../components/overlays/data.ts'
+import {toBox} from '../components/toFind.ts'
 import type {LookField} from './looks'
 
 export type Look = {shape?: string; colour?: string}
@@ -66,9 +70,12 @@ export const lookName = (l: Look): string => {
 
 const same = (a: Look, b: Look) => (a.shape || '') === (b.shape || '') && (a.colour || '') === (b.colour || '')
 
-export function lookWords(note: LookNote): string {
+/** `of`: the bot's name, when the line is said over a conversation and not in the bot's own editor. */
+export function lookWords(note: LookNote, of?: string): string {
   const again = note.tries > 1
-  const name = note.only ? `The ${note.only} of ${lookName(note.wanted)}` : lookName(note.wanted)
+  const look = lookName(note.wanted)
+  const what = note.only ? `The ${note.only} of ${look}` : of ? `The ${look.startsWith('“') ? `look ${look}` : look.slice(4)}` : look
+  const name = of ? `${what} for ${of}` : what
   if (note.back) {
     const was = again ? `was still not saved after ${note.tries} tries` : 'was not saved'
     const reload = same(note.wanted, note.back) ? '' : `, so a reload will show ${lookName(note.back)}`
@@ -96,9 +103,12 @@ export const FOCUS_AFTER_SAVED = [
 /** When a saved Try again takes its line away, button and all, the focus goes into the editor
  *  (FOCUS_AFTER_SAVED), but only while the button still has it: focus the person moved elsewhere
  *  stays. WCAG 2.4.3: not Prompt, as Send again's does, because this line sits in the avatar editor,
- *  which stays open; Prompt would leave the person behind it. */
-export function focusAfterSaved(doc: Pick<Document, 'activeElement' | 'querySelector'>): void {
-  if (!doc.activeElement?.matches('.avatar-failed .look-again')) return
+ *  which stays open; Prompt would leave the person behind it. Over the conversation it does go to Prompt,
+ *  and only from bot `id`'s own button, as another bot's line can stand there. */
+export function focusAfterSaved(doc: Pick<Document, 'activeElement' | 'querySelector'>, id: string): void {
+  const at = doc.activeElement as HTMLElement | null
+  if (at?.matches('.chat-error .look-again') && at.dataset.bot === id) return toBox(doc.querySelector<HTMLElement>('.convo > .composer-wrap .prompt'))
+  if (!at?.matches('.avatar-failed .look-again')) return
   for (const sel of FOCUS_AFTER_SAVED) {
     const el = doc.querySelector<HTMLElement>(sel)
     if (el) return void el.focus()
@@ -110,9 +120,8 @@ export function focusAfterSaved(doc: Pick<Document, 'activeElement' | 'querySele
 type Missed = {value: string; why: string; sure: boolean; tries: number}
 
 /** `save` answers whether one look of bot `id` was kept (it rejects when not), `put` shows looks on
- *  bot `id`, `show` bot `id`'s line (null: none), `saved` runs when a Try again took its line away. */
-export function lookSaver(save: (id: string, field: LookField, value: string) => Promise<unknown>, put: (id: string, looks: Look) => void, show: (note: LookNote | null, id: string) => void, saved: () => void = () => {}) {
-  let live = true
+ *  bot `id`, `show` bot `id`'s line (null: none), `saved` runs when a Try again took bot `id`'s line away. */
+export function lookSaver(save: (id: string, field: LookField, value: string) => Promise<unknown>, put: (id: string, looks: Look) => void, show: (note: LookNote | null, id: string) => void, saved: (id: string) => void = () => {}) {
   const turns = new Map<string, number>()
   // Per bot: the look shown, the look Barkpark answered as kept (from the page's read until a save
   // answers), and the looks a failure left unknown (it may have come after the write).
@@ -169,7 +178,6 @@ export function lookSaver(save: (id: string, field: LookField, value: string) =>
         unknown.delete(`${id} ${field}`)
       } else if (!surelyNotSaved(why)) unknown.add(`${id} ${field}`)
     })
-    if (!live) return false
     if (again) trying.delete(id)
     // Sure only when nothing of the step was written: a Reset with one look kept is not.
     const sure = whys.every((why) => why !== null && surelyNotSaved(why))
@@ -182,7 +190,7 @@ export function lookSaver(save: (id: string, field: LookField, value: string) =>
       if (why === null) own.delete(field)
       else own.set(field, {value, why, sure, tries: before[i] + 1})
     })
-    if (refresh(id) && again) saved()
+    if (refresh(id) && again) saved(id)
     return whys.every((why) => why === null)
   }
   return {
@@ -191,7 +199,7 @@ export function lookSaver(save: (id: string, field: LookField, value: string) =>
      *  missed look the step sets anew (its Try again would save the older look over the newer one)
      *  and keeps the other. */
     pick(id: string, page: Look, changes: LookChange[]): Promise<boolean> {
-      if (!live || !changes.length) return Promise.resolve(!changes.length)
+      if (!changes.length) return Promise.resolve(true)
       if (!kept.has(id)) kept.set(id, {shape: page.shape, colour: page.colour})
       if (!shown.has(id)) shown.set(id, {...kept.get(id)})
       for (const {field} of changes) missed.get(id)?.delete(field)
@@ -201,16 +209,16 @@ export function lookSaver(save: (id: string, field: LookField, value: string) =>
      *  all are kept. Nothing while no line shows or a try runs. */
     again(id: string): Promise<boolean> {
       const own = missed.get(id)
-      if (!live || !own?.size || trying.has(id)) return Promise.resolve(false)
+      if (!own?.size || trying.has(id)) return Promise.resolve(false)
       trying.add(id)
       return run(id, [...own].map(([field, m]) => ({field, value: m.value})), true)
     },
-    /** The Shell that shows this saver is gone (or back, under StrictMode's second run). */
-    drop(): void {
-      live = false
-    },
-    revive(): void {
-      live = true
+    /** Looks of bot `id` that the page has read again since they were saved: another window may have changed them, so these,
+     *  and not what was saved here, are what it shows and what a reload shows. */
+    reread(id: string, looks: Look): void {
+      if (!kept.has(id)) return
+      kept.set(id, {...kept.get(id), ...looks})
+      shown.set(id, {...shown.get(id), ...looks})
     },
   }
 }

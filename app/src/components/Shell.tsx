@@ -7,15 +7,14 @@ import {Composer, Icon, placeholderFor, type ComposerStart} from './Composer'
 import {Rail} from './Rail'
 import {backToTile, drawerStart, leaveTile, leftDrawer, notePick, takePick} from './railDrawer'
 import {Details, PANEL_WIDTH} from './Details'
-import {FacePicture, OpenBot, type Looks} from './parts'
+import {FacePicture, OpenBot} from './parts'
 import {Overlay, type CreateBot} from './overlays'
 import type {Prefs} from '../chat/settings'
 import {Rich, Transcript, fromScene, type SceneRow} from './Transcript'
 import {scenePicture} from './Cards'
 import {OpenViewer, Viewer, type ViewerBot, type Viewing} from './Viewer'
-import type {LookField} from '../chat/looks'
-import {focusAfterSaved, lineFor, lookSaver, lookWords, type LookChange, type LookNote} from '../chat/look-again'
-import {inOrder} from '../chat/in-order'
+import {lineFor, lookWords, type LookChange} from '../chat/look-again'
+import {useLooks} from '../chat/useLooks'
 import type {Voice, VoiceField} from '../chat/voice'
 import type {Bubble} from '../chat/useConversation'
 import type {StoredWord} from '../chat/stored-known'
@@ -84,7 +83,7 @@ export type Scene = {
 // Bots are known by id everywhere: picking, renames, Working and Unread. The name is the label.
 // `onPickBot` tells the page which bot (its id) is now active, so it can load that bot's conversation.
 // `onRenameBot` tells it a bot's id and new name (for a composer the page passes in, and for saving it).
-// `onSaveLook` saves a shape or colour picked in the avatar editor to that bot; it rejects when not kept.
+// `looked` holds and saves the shapes and colours picked in the avatar editor (the live page's: chat/useLooks.ts); a gate scene has its own.
 // `onVoice` hears a Voice chat pick for the open bot: which value, and the card as it now reads.
 // The details panel stays open however narrow the window: 1.2.3 holds the conversation column at
 // 424 and narrows the panel instead (208 at 720: oracle-main-720, -790). 0.79.3 closed it under 800.
@@ -122,7 +121,7 @@ let keptWidth: number | undefined
 // (useUnread below).
 // `onSendAbout`: sends words about the picture open in the viewer (its id and name); answers why
 // not, as a send does. `onAboutLeft`: what that box held as the viewer closed; `onAboutHolds`: what it holds, each time that changes. Without `onSendAbout` (gate scenes) the viewer's box is drawn only, as captured.
-export function Shell({scene: start, transcript, composer, onSendAbout, onAboutLeft, onAboutHolds, onPickBot, onRenameBot, onDescribeBot, lineNote, onSaveLook, onVoice, onCreateBot, workingBots = [], waitingBots = [], unreadBots = [], picked: pageActive, library, keepWidth}: {scene: Scene; keepWidth?: boolean; library?: {bubbles: Bubble[]; stored?: StoredWord; picture?: (id: string) => string | null; tools?: ToolUse[]; working?: AtWork}; transcript?: ReactNode; composer?: ReactNode; onSendAbout?: (text: string, id: string, name: string, at: {id: string; here: () => boolean}) => Promise<string | null>; onAboutLeft?: (left: ComposerStart | null, id: string, name: string) => void; onAboutHolds?: (words: string, line: string | undefined, id: string, name: string, message: string) => void; onPickBot?: (id: string) => void; picked?: string; onRenameBot?: (id: string, name: string) => void; onDescribeBot?: (id: string, line: string) => void; lineNote?: (id: string) => ReactNode; onSaveLook?: (id: string, field: LookField, value: string) => Promise<unknown>; onVoice?: (id: string, field: VoiceField, value: string | number, now: Voice) => void; onCreateBot?: CreateBot; workingBots?: string[]; waitingBots?: string[]; unreadBots?: string[]}) {
+export function Shell({scene: start, transcript, composer, onSendAbout, onAboutLeft, onAboutHolds, onPickBot, onRenameBot, onDescribeBot, lineNote, looked, onVoice, onCreateBot, workingBots = [], waitingBots = [], unreadBots = [], picked: pageActive, library, keepWidth}: {scene: Scene; keepWidth?: boolean; library?: {bubbles: Bubble[]; stored?: StoredWord; picture?: (id: string) => string | null; tools?: ToolUse[]; working?: AtWork}; transcript?: ReactNode; composer?: ReactNode; onSendAbout?: (text: string, id: string, name: string, at: {id: string; here: () => boolean}) => Promise<string | null>; onAboutLeft?: (left: ComposerStart | null, id: string, name: string) => void; onAboutHolds?: (words: string, line: string | undefined, id: string, name: string, message: string) => void; onPickBot?: (id: string) => void; picked?: string; onRenameBot?: (id: string, name: string) => void; onDescribeBot?: (id: string, line: string) => void; lineNote?: (id: string) => ReactNode; looked?: ReturnType<typeof useLooks>; onVoice?: (id: string, field: VoiceField, value: string | number, now: Voice) => void; onCreateBot?: CreateBot; workingBots?: string[]; waitingBots?: string[]; unreadBots?: string[]}) {
   // A pick remounts this Shell with the scene's panelOpen; the open or closed choice made on this
   // page wins over it until the page is loaded again (keptPanel, set wherever `wanted` changes).
   const [wanted, setWantedState] = useState(() => keptPanel ?? start.panelOpen)
@@ -273,13 +272,16 @@ export function Shell({scene: start, transcript, composer, onSendAbout, onAboutL
   // onOpenChange), so its trigger in the panel shows open (Pick's aria-expanded, the pencil).
   const [opened, setOpened] = useState<string | null>(null)
   // `picked` from the page, when it gives one, is the tile the rail shows as open (a pick it holds or takes back).
-  // A look picked in the avatar editor, by bot id: the tile, pill and avatar draw it at once, before
-  // its save answers; a save that fails keeps the pick on the face, says what a reload shows and
-  // offers Try again (pickLook below).
-  const [looks, setLooks] = useState<Record<string, Looks>>({})
-  // Each bot's line (chat/look-again.ts: all its looks that may not be kept), by bot id.
-  const [lookNotes, setLookNotes] = useState<Record<string, LookNote>>({})
-  const bots = start.bots.map((b) => (looks[b.id] ? {...b, ...looks[b.id]} : b))
+  // A look picked in the avatar editor: the tile, pill and avatar draw it at once, before its save answers; a save that
+  // fails keeps the pick on the face, says what a reload shows and offers Try again (chat/useLooks.ts, look-again.ts).
+  const ownLooks = useLooks()
+  const look = looked ?? ownLooks
+  const {setEditing} = look
+  useEffect(() => {
+    setEditing(opened === 'edit-avatar')
+    return () => setEditing(false)
+  }, [opened, setEditing])
+  const bots = start.bots.map(look.shown)
   const scene: Scene = {...start, bots, panelOpen, voice, active: pageActive ?? picked ?? start.active}
   const talk = useMemo(() => (start.transcript ? fromScene(start.transcript.bubbles) : null), [start.transcript])
   const unread = useUnread(workingBots)
@@ -317,39 +319,11 @@ export function Shell({scene: start, transcript, composer, onSendAbout, onAboutL
     const last = [...(library?.bubbles ?? talk?.bubbles ?? [])].reverse().find((b) => b.role === 'assistant' && !!b.text.trim())
     return last ? {name: shown, face: <FacePicture size={22} shape={openBot?.shape} colour={openBot?.colour} main={openBot?.main} />, line: previewCut(plainLine(last.text)), all: <Rich text={last.text} />, placeholder: !library} : null
   }
-  // One step of the avatar editor (a pick, Reset, Undo), shown at once and saved (chat/look-again.ts:
-  // numbered per look, a line and Try again on failure). The saves of one look of one bot go in order
-  // (chat/in-order.ts), so the last one answered is the one Barkpark holds. This Shell is made anew
-  // for each bot (Home key={botId}): once it is gone its saver's answers write nothing.
-  const saveLookNow = useRef(onSaveLook)
-  saveLookNow.current = onSaveLook
-  const lookSaves = useRef<ReturnType<typeof lookSaver> | null>(null)
-  lookSaves.current ??= lookSaver(
-    (id, field, value) => inOrder(`look:${id}:${field}`, async () => saveLookNow.current?.(id, field, value)),
-    (id, put) => setLooks((m) => ({...m, [id]: {...m[id], ...put}})),
-    (note, id) => {
-      if (note && !note.trying) console.warn(`barkbot: could not save the avatar look (${note.why})`)
-      setLookNotes((m) => {
-        const next = {...m}
-        if (note) next[id] = note
-        else delete next[id]
-        return next
-      })
-    },
-    () => focusAfterSaved(document),
-  )
-  useEffect(() => {
-    const saves = lookSaves.current!
-    saves.revive()
-    return () => saves.drop()
-  }, [])
-  const pickLook = (step: LookChange[]) => {
-    const kept = start.bots.find((b) => b.id === active)
-    void lookSaves.current!.pick(active, {shape: kept?.shape, colour: kept?.colour}, step)
-  }
+  // One step of the avatar editor (a pick, Reset, Undo), shown at once and saved.
+  const pickLook = (step: LookChange[]) => look.pick(active, {shape: openBot?.shape, colour: openBot?.colour}, step)
   // The open bot's own line only. One line per answer, so the editor's alert is not made anew on every render.
-  const lookNote = lineFor(lookNotes, active)
-  const lookLine = useMemo(() => lookNote ? {text: lookWords(lookNote), trying: lookNote.trying, again: () => void lookSaves.current!.again(lookNote.id)} : null, [lookNote])
+  const lookNote = lineFor(look.notes, active)
+  const lookLine = useMemo(() => lookNote ? {text: lookWords(lookNote), trying: lookNote.trying, again: () => look.again(lookNote.id)} : null, [lookNote])
   // Share: the open conversation as text, and as formatted text beside it, on the clipboard
   // (chat/share.ts; on a phone or tablet the system share sheet instead), and a short line under the button saying what happened, also read out by a screen reader. With no message yet nothing is copied.
   const [shareNote, setShareNote] = useState<{box: DOMRect; text: string} | null>(null)

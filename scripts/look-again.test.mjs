@@ -1,5 +1,5 @@
-// An avatar look Barkpark may not have kept (app/src/chat/look-again.ts, wired in
-// app/src/components/Shell.tsx and overlays/Views.tsx): the pick stays on the face, the line says
+// An avatar look Barkpark may not have kept (app/src/chat/look-again.ts, held by chat/useLooks.ts, wired in
+// app/src/routes/index.tsx, components/Shell.tsx and overlays/Views.tsx): the pick stays on the face, the line says
 // what a reload shows (sure only when nothing of the step was written), and Try again saves the same
 // look once more. Before, the face went back to whatever it showed before the pick (after a timeout
 // maybe not what Barkpark holds; after two quick picks a look never saved), the line always said
@@ -10,6 +10,16 @@ import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { focusAfterSaved, FOCUS_AFTER_SAVED, lineFor, lookName, lookSaver, lookWords, LOOK_GONE, LOOK_NOT_KEPT, COLOUR_REFUSED, SHAPE_REFUSED, surelyNotSaved } from '../app/src/chat/look-again.ts';
 import { inOrder } from '../app/src/chat/in-order.ts';
+import { registerHooks } from 'node:module';
+import { REACT } from './lib/conversation-hook.mjs';
+
+// chat/useLooks.ts runs with a stand-in React that keeps its values between drawings.
+const hooks = registerHooks({
+  resolve: (name, context, next) => (name === 'react' ? next('data:text/javascript,' + encodeURIComponent(REACT), context) : next(context.parentURL?.includes('/app/src/') && name.startsWith('.') && !name.endsWith('.ts') ? `${name}.ts` : name, context)),
+});
+const { render, reset } = await import('react');
+const { useLooks } = await import('../app/src/chat/useLooks.ts');
+hooks.deregister();
 
 const ID = 'b0000000-0000-4000-8000-000000000001';
 const HEART = { shape: 'heart', colour: 'Orange' };
@@ -155,35 +165,75 @@ test('a newer pick takes an older line away at once, and its Try again does noth
   assert.equal(calls.length, 2, 'only the newer pick was saved');
 });
 
-test('remount: answers to a dropped saver write nothing and move no focus, and its Try again does nothing', async () => {
-  const { calls, lines, face, focus, saver, pick } = page();
-  const one = pick(['colour', 'Red']);
-  calls[0].no(new Error('fetch failed'));
-  await one;
-  const again = saver.again(ID);
-  const seen = { lines: lines.length, face: face() };
-  saver.drop(); // Home key={botId}: another bot's page, a new Shell
-  calls[1].ok();
-  await again;
-  const late = pick(['colour', 'Green']);
-  assert.equal(await late, false);
-  assert.equal(calls.length, 2, 'a dropped saver saves nothing new');
-  assert.equal(await saver.again(ID), false);
-  assert.equal(lines.length, seen.lines, 'no line set or cleared after the drop');
-  assert.deepEqual(face(), seen.face, 'no look put after the drop');
-  assert.equal(focus(), 0, 'no focus moved after the drop');
+// The page's own hold of the looks (chat/useLooks.ts), above the part that is made anew for each bot. Before, the looks, the
+// lines and the saver went with one bot's page, and its answers were silenced: open another bot before a save had failed, and
+// nobody was told, while the face went back to the old look.
+const UMA = 'b0000000-0000-4000-8000-00000000000a';
+const VAL = 'b0000000-0000-4000-8000-00000000000b';
+function looksPage(t) {
+  globalThis.document = { activeElement: null, querySelector: () => null };
+  t.after(() => { reset(); delete globalThis.document; });
+  t.mock.method(console, 'warn', () => {});
+  const calls = [];
+  const save = (id, field, value) => new Promise((ok, no) => calls.push({ id, field, value, ok, no }));
+  let readAt = null;
+  const view = () => { let v; for (let i = 0; i < 3; i++) v = render(() => useLooks(save, readAt)); return v; };
+  return { calls, view, settle: async () => { for (let i = 0; i < 4; i++) await tick(); return view(); }, read: (at) => { readAt = at; return view(); } };
+}
+const red = [{ field: 'colour', value: 'Red' }];
+
+test('a look whose save fails after another bot was opened stays on its bot, and its line and Try again are there, by its own id', async (t) => {
+  const p = looksPage(t);
+  p.view().pick(UMA, HEART, red);
+  await p.settle();
+  // Val is opened: her page reads the list again, and that read began before Uma's save was answered.
+  const old = { id: UMA, name: 'Uma', ...HEART };
+  assert.deepEqual(p.read(performance.now()).shown(old), { ...old, colour: 'Red' }, 'the list read meanwhile does not take the pick back');
+  p.view().pick(VAL, {}, [{ field: 'shape', value: 'star' }]);
+  await p.settle();
+  assert.deepEqual(p.calls.map((c) => [c.id, c.field, c.value]), [[UMA, 'colour', 'Red'], [VAL, 'shape', 'star']]);
+  p.calls[1].ok();
+  assert.deepEqual((await p.settle()).notes, {}, 'control: before the answer nothing is said');
+  p.calls[0].no(new Error(SLOW));
+  let v = await p.settle();
+  assert.deepEqual(Object.keys(v.notes), [UMA], 'a pick on another bot neither silences it nor takes its line');
+  assert.equal(lookWords(v.notes[UMA], 'Uma'), `The look “Red heart” for Uma may not have been saved; reload to see what was kept: ${SLOW}`);
+  assert.deepEqual([v.shown(old).colour, v.shown({ id: VAL, shape: 'heart' }).shape], ['Red', 'star']);
+  assert.deepEqual(p.read(performance.now() + 1e6).shown(old).colour, 'Red', 'one that is not saved never gives way to a read');
+  v.again(UMA);
+  await p.settle();
+  assert.deepEqual([p.calls.length, p.calls[2].id, p.calls[2].value, p.view().notes[UMA].trying], [3, UMA, 'Red', true]);
+  p.calls[2].ok();
+  assert.deepEqual((await p.settle()).notes, {});
 });
 
-test('remount: a failure that answers after the drop sets no line', async () => {
-  const { calls, lines, saver, pick } = page();
-  const one = pick(['colour', 'Red']);
-  saver.drop();
-  calls[0].no(new Error('fetch failed'));
-  assert.equal(await one, false);
-  assert.deepEqual(lines, []);
-  saver.revive(); // StrictMode's second run
-  pick(['colour', 'Blue']);
-  assert.equal(calls.length, 2);
+test('a saved look gives way to a read that began after it was saved, and to no older one; what a reload shows is then what was read', async (t) => {
+  const p = looksPage(t);
+  p.view().pick(UMA, HEART, red);
+  await p.settle();
+  const before = performance.now();
+  p.calls[0].ok();
+  await p.settle();
+  const list = { id: UMA, shape: 'heart', colour: 'Blue' }; // Blue was picked in another window
+  assert.equal(p.read(before).shown(list).colour, 'Red', 'an older read');
+  const v = p.read(performance.now() + 1);
+  assert.equal(v.shown(list).colour, 'Blue');
+  v.pick(UMA, v.shown(list), [{ field: 'shape', value: 'star' }]);
+  await p.settle();
+  p.calls[1].no(new Error(LOOK_NOT_KEPT));
+  assert.equal(lookWords((await p.settle()).notes[UMA]), `The shape of “Blue star” was not saved, so a reload will show “Blue heart”: ${LOOK_NOT_KEPT}`);
+});
+
+test('over a conversation the line names its bot, and a saved Try again there gives the focus to the message box, from that bot’s own button only', () => {
+  const note = { id: UMA, changes: red, wanted: {}, back: null, why: 'fetch failed', tries: 1, trying: false };
+  assert.equal(lookWords(note, 'Uma'), 'The original picture for Uma may not have been saved; reload to see what was kept: fetch failed');
+  assert.equal(lookWords({ ...note, wanted: { shape: 'star' }, only: 'shape' }, 'Uma'), 'The shape of “star” for Uma may not have been saved; reload to see what was kept: fetch failed');
+  const went = [];
+  const doc = { activeElement: { matches: (sel) => sel === '.chat-error .look-again', dataset: { bot: UMA } }, querySelector: (sel) => ({ focus: () => went.push(sel) }) };
+  focusAfterSaved(doc, VAL);
+  assert.deepEqual(went, []);
+  focusAfterSaved(doc, UMA);
+  assert.deepEqual(went, ['.convo > .composer-wrap .prompt']);
 });
 
 test('a bot with no look reads as the original picture, and a reason Barkpark did not give is said plainly', async () => {
@@ -201,7 +251,7 @@ test('a bot with no look reads as the original picture, and a reason Barkpark di
   assert.equal(lookName({ shape: 'star', colour: 'Red' }), '“Red star”');
 });
 
-test('with the in-order saves Shell uses, the last look picked is the last one written', async () => {
+test('with the in-order saves the page uses, the last look picked is the last one written', async () => {
   const written = [];
   const answers = [];
   const save = (id, field, value) => inOrder(`look:${id}:${field}`, () => new Promise((ok) => answers.push(() => { written.push(value); ok(); })));
@@ -225,9 +275,19 @@ test('a kept Try again moves the focus to the pressed shape only while the butto
 test('the page wires it: the old line is gone, the editor offers Try again, and the server says the sure refusals in these words', () => {
   const shell = readFileSync(new URL('../app/src/components/Shell.tsx', import.meta.url), 'utf8');
   assert.doesNotMatch(shell, /The new look was not saved, so the old one is back/);
-  assert.match(shell, /lookSaver\(/);
-  assert.match(shell, /inOrder\(`look:\$\{id\}:\$\{field\}`/);
-  assert.match(shell, /return \(\) => saves\.drop\(\)/);
+  assert.match(readFileSync(new URL('../app/src/chat/useLooks.ts', import.meta.url), 'utf8'), /inOrder\(`look:\$\{id\}:\$\{field\}`/);
+  assert.doesNotMatch(shell, /lookSaver\(|useState<Record<string, Look/, "nothing of it goes with one bot's page");
+  assert.match(shell, /const look = looked \?\? ownLooks\n/);
+  assert.match(shell, /const bots = start\.bots\.map\(look\.shown\)/);
+  const [above, home] = readFileSync(new URL('../app/src/routes/index.tsx', import.meta.url), 'utf8').split('\nfunction Home(');
+  assert.match(above, /const looked = useLooks\(\(id, field, value\) => saveLook\(\{data: \{id, field, value\}\}\), readAt\)/);
+  assert.match(above, /const bots = chat\.bots\.map\(\(b\) => looked\.shown\(/);
+  assert.match(above, / looked=\{looked\}\n/);
+  assert.match(home, / looked=\{looked\}\n/);
+  assert.match(home, /className="chat-retry look-again" data-bot=\{note\.id\} aria-disabled=\{note\.trying \|\| undefined\} onClick=\{\(\) => looked\?\.again\(note\.id\)\}/);
+  assert.match(home, /const ownLook = looked\?\.editing \? undefined : looked\?\.notes\[chat\.botId\]/, 'said once: in the editor while that is open');
+  assert.match(home, /\?\? lineNote \?\? lookNote \?\? voiceNote \?\?/);
+  assert.match(home, /const updateNote = .*lookAway \?\? newerNote\n/,"another bot's is said after all that is this bot's own");
   const views = readFileSync(new URL('../app/src/components/overlays/Views.tsx', import.meta.url), 'utf8');
   assert.match(views, /className="chat-retry look-again" aria-disabled=\{note\.trying \|\| undefined\} onClick=\{note\.again\}/);
   const looks = readFileSync(new URL('../app/src/chat/looks.ts', import.meta.url), 'utf8');
@@ -359,13 +419,13 @@ test('a kept Try again with no shape button (Generate or Upload open) focuses th
 
 test('Shell wiring, mimicked: a kept Try again moves the focus, and only the open bot’s line is shown', async () => {
   const shell = readFileSync(new URL('../app/src/components/Shell.tsx', import.meta.url), 'utf8');
-  // The saver's last argument as Shell writes it, run here against a stand-in document.
-  const call = shell.match(/lookSaver\(([\s\S]*?)\n {2}\)\n/);
-  assert.ok(call, 'Shell makes its saver with lookSaver(…)');
+  // The saver's last argument as the page writes it, run here against a stand-in document.
+  const call = readFileSync(new URL('../app/src/chat/useLooks.ts', import.meta.url), 'utf8').match(/lookSaver\(([\s\S]*?)\n {2}\)\n/);
+  assert.ok(call, 'the page makes its saver with lookSaver(…)');
   const saved = call[1].trim().split('\n').at(-1).trim().replace(/,$/, '');
-  assert.equal(saved, '() => focusAfterSaved(document)', 'a kept Try again asks focusAfterSaved for the focus');
-  assert.match(shell, /const lookNote = lineFor\(lookNotes, active\)/);
-  assert.match(shell, /const lookLine = useMemo\(\(\) => lookNote \? \{text: lookWords\(lookNote\), trying: lookNote\.trying, again: \(\) => void lookSaves\.current!\.again\(lookNote\.id\)\}/);
+  assert.equal(saved, '(id) => focusAfterSaved(document, id)', 'a kept Try again asks focusAfterSaved for the focus');
+  assert.match(shell, /const lookNote = lineFor\(look\.notes, active\)/);
+  assert.match(shell, /const lookLine = useMemo\(\(\) => lookNote \? \{text: lookWords\(lookNote\), trying: lookNote\.trying, again: \(\) => look\.again\(lookNote\.id\)\}/);
   assert.match(shell, /look=\{\{pick: pickLook, note: lookLine\}\}/);
   const focused = [];
   const doc = {
@@ -397,5 +457,5 @@ test('Shell wiring, mimicked: a kept Try again moves the focus, and only the ope
   calls[2].ok();
   await again;
   assert.equal(lineFor(notes, ID), null);
-  assert.deepEqual(focused, ['shape'], 'Shell’s saved callback moved the focus');
+  assert.deepEqual(focused, ['shape'], 'the page’s saved callback moved the focus');
 });
