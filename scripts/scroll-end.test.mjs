@@ -191,6 +191,7 @@ test('the transcript keeps this nowhere else', () => {
   assert.match(src, /end\.heard\(el, below\)/);
   // What the courses above take for granted of the page.
   assert.match(src, /if \(goesUp\(e\)\) halt\(/);
+  assert.match(src, /if \(goesUp\(e\)\) restore\.current = null/); // or a place that is waited for keeps every word of a scroll from being heard
   assert.match(src, /stepRows\(e\)\n.*\n      if \(end\.goesOn\(e\) && \(e\.target === e\.currentTarget \|\| .*\.matches\('\[data-key\], \.turn'\)\)\) e\.preventDefault\(\)/);
   assert.match(src, /if \(end\.wheel\(e\.deltaY\)\) halt\(/);
   assert.match(src, /if \(end\.fingerMoved\(e\.targetTouches\[0\]\.clientY\)\) halt\(/);

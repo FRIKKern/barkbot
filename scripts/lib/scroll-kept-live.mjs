@@ -5,6 +5,8 @@
 // one live reply, scrolled 40 px into that reply, Bea picked and Ada again: the reply is at the same
 // top within 4 px; scrolled up a little more, a new reply lights the dot. Control: with only stored
 // rows (the 10th at the top), the dot already shows. Two bots, `first` (Ada, `session`) and `second` (Bea).
+// And with no row sent to the open stream, as Barkpark does it: it stores a turn as ONE row at its end and sends it only when a stream
+// opens. The words you read, in the second message of such a turn, are at the same top after the switch, and a new reply lights the dot.
 export async function scrollKeptLive({ check, precondition, ev, open, base, until, wait, click, stub, say, first, second }) {
   const kept = stub.rowsBy.get(first.session);
   const stored = () => Array.from({ length: 40 }, (_, i) => ({ seq: i + 1, role: i % 2 ? 'assistant' : 'user', source_markdown: `Stored row ${i + 1}: words enough to wrap the column at least once, so forty of them overflow the transcript by far.` }));
@@ -75,6 +77,30 @@ export async function scrollKeptLive({ check, precondition, ev, open, base, unti
     left.top !== null && Math.abs(left.top + 40) < 2 && left.gap > 400 && back.header === first.name && back.top !== null && Math.abs(back.top - left.top) <= 4 && back.button, { left, back });
   const dot = await fresh('live');
   check(`after the live turn and the switch, a reply landing while scrolled up lights Jump to latest's dot`, dot.gap > 100 && dot.button && dot.dot, { dot });
+
+  // A turn of two messages, stored as one row that no open stream is told of. Before, nothing named the kept message after the switch:
+  // Ada opened at her end. Its second message is left with its third paragraph 12 px down.
+  const AT = 'Garden part 3:', LOOK = 'I will look in the garden first.', GARDEN = REPLY.replaceAll('Live reply part', 'Garden part');
+  const words = (text) => ev((text) => {
+    const el = document.querySelector('.transcript'), p = [...el.querySelectorAll('.bubble-text > p')].find((x) => x.textContent.startsWith(text)), jump = document.querySelector('button[aria-label="Jump to latest"]');
+    return { top: p ? p.getBoundingClientRect().top - el.getBoundingClientRect().top : null, first: p?.parentElement.firstElementChild.textContent.slice(0, 14) ?? null, bubbles: el.querySelectorAll('.bubble').length, gap: el.scrollHeight - el.scrollTop - el.clientHeight, button: !!jump, dot: !!jump?.querySelector('.jump-dot') };
+  }, text);
+  const textItem = { native: { params: { item: { type: 'text' } } } };
+  say('turn_started'); say('text_delta', { native: { delta: LOOK } }); say('item_completed', textItem); say('text_delta', { native: { delta: GARDEN } }); say('turn_completed');
+  await until(async () => (await words(AT)).top !== null, 5000, 'the two messages').catch(() => {});
+  stub.rowsBy.set(first.session, [...stored(), claim, { seq: 42, role: 'assistant', source_markdown: 'A new reply after the switch (live).' }, { seq: 43, role: 'assistant', source_markdown: `${LOOK}\n\n${GARDEN}` }]);
+  await scroll((await words(AT)).top - 12);
+  await wait(400);
+  const leftWords = await words(AT);
+  precondition(`${first.name}'s last turn stands as two messages, the second left with its third paragraph 12 px down and more than a window below`,
+    leftWords.bubbles === 44 && leftWords.first === 'Garden part 1:' && Math.abs(leftWords.top - 12) < 2 && leftWords.gap > 400, { leftWords });
+  await pick(second, 2, AT);
+  await pick(first, 43, AT);
+  const backWords = await words(AT);
+  check(`a turn whose row no open stream was told of, ${second.name} picked and ${first.name} again: the words read are at the same top within 4 px, in the turn's one row, with Jump to latest and no dot`,
+    backWords.bubbles === 43 && backWords.first === LOOK.slice(0, 14) && backWords.top !== null && Math.abs(backWords.top - leftWords.top) <= 4 && backWords.button && !backWords.dot, { leftWords, backWords });
+  const later = await fresh('not told of');
+  check(`after that switch too, a reply landing while scrolled up lights Jump to latest's dot`, later.gap > 100 && later.button && later.dot, { later });
 
   // Control: only stored rows (the 10th at the top, 12 px down): the dot already shows.
   await start('Stored row 10:');
