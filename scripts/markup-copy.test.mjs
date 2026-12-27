@@ -38,7 +38,7 @@ async function drawn(t, make, takes = () => true) {
   const on = (word) => { const b = find('markup-word', word); assert.ok(!('disabled' in b), `${word} would drop the focus`); return b['aria-disabled'] !== true; };
   stroke();
   assert.equal(ready.length, 1, 'the region is there before its first words');
-  return { given, said, point, lines: () => lines.map((l) => l.join(' ')), press: (word) => find('markup-word', word).onClick(), role: () => find('markup-said').role, stroke, done: () => find('markup-word', 'Done').onClick(), on, state: () => ({ said: find('markup-said').children, done: on('Done'), undo: on('Undo') }) };
+  return { given, said, point, lines: () => lines.map((l) => l.join(' ')), press: (word) => find('markup-word', word).onClick(), role: () => find('markup-said').role, stroke, done: () => find('markup-word', 'Done').onClick(), key: (e) => find('markup-word', 'Done').onKeyDown?.(e), on, state: () => ({ said: find('markup-said').children, done: on('Done'), undo: on('Undo') }) };
 }
 const canvas = (more) => () => ({ getContext: () => ({ drawImage() {} }), toBlob: (f) => f(new Blob(['x'])), ...more });
 
@@ -71,6 +71,18 @@ test('Undo, Redo and Done that are off say so, and a press on them does nothing'
   p.press('Undo'); p.press('Done'); assert.deepEqual([p.lines(), words(), made], [[], [false, true, false], 0]);
   p.press('Redo'); assert.deepEqual([p.lines(), words()], [['1,1'], [true, false, true]]);
   p.press('Done'); p.press('Done'); p.press('Undo'); assert.deepEqual([p.lines(), p.on('Done'), made], [['1,1'], false, 1], 'one copy at a time');
+});
+test('Enter held on Done with a full message makes one copy and says the line once; let go and pressed again, one more', async (t) => {
+  const p = await drawn(t, canvas(), () => false);
+  // A button as a browser has it: each keydown of Enter presses it, unless the page takes the key.
+  const enter = (repeat) => { let taken = false; p.key({ key: 'Enter', repeat, preventDefault: () => (taken = true) }); if (!taken) p.done(); };
+  for (const repeat of [false, true, true, true]) enter(repeat);
+  assert.deepEqual([p.said, p.state()], [[FULL], { said: FULL, done: true, undo: true }]);
+  enter(false);
+  assert.deepEqual(p.said, [FULL, FULL]);
+  let taken = false;
+  p.key({ key: 'Tab', repeat: true, preventDefault: () => (taken = true) });
+  assert.equal(taken, false, 'no other held key is taken');
 });
 // Every drawing starts with the stroke `drawn` put there, a dot at 1,1.
 test('two fingers at once draw two lines, nothing goes between them, and one lifted leaves the other drawing; a third, later, draws too', async (t) => {

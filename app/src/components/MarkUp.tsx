@@ -188,7 +188,8 @@ export function MarkUp({img, src, name, onDone}: {img: HTMLImageElement; src: st
         {/* aria-disabled, as the viewer's own: each turns off under the press that used it up, and a disabled button drops the focus to the page. */}
         <button className="markup-word" onClick={undo} aria-disabled={count === 0 || undefined}>Undo</button>
         <button className="markup-word" onClick={redo} aria-disabled={redoCount === 0 || undefined}>Redo</button>
-        <button className="markup-word" onClick={done} aria-disabled={count === 0 || busy || undefined}>Done</button>
+        {/* Enter held presses a button again and again: one press is one copy. With no room Done stays, and keeps the focus. */}
+        <button className="markup-word" onClick={done} onKeyDown={(e) => e.key === 'Enter' && e.repeat && e.preventDefault()} aria-disabled={count === 0 || busy || undefined}>Done</button>
       </div>
       <p className="markup-said">{said}</p>
     </>
