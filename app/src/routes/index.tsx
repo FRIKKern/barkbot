@@ -140,6 +140,23 @@ function LoadedPage({data}: {data: PageData}) {
   // (chat/setting-again.ts); only that switch's newest flip sets or clears it. Switches that could not be read say so there too.
   const {readFailed, ...read} = settings
   const [prefs, setPrefs] = useState<Prefs>(read)
+  // With Automatic updates on, a tab shown again asks the server which build it runs (chat/version.ts);
+  // a newer one is said in the note line with Reload, so a tab left open does not run old code unsaid.
+  // A check that fails keeps what the last one said. A pick keeps even a check still in flight.
+  const [newer, setNewer] = useState<string | null>(null)
+  useEffect(() => {
+    if (!prefs.autoUpdates) {
+      setNewer(null)
+      return
+    }
+    let live = true
+    const shown = () => {
+      if (document.hidden) return
+      void checkForUpdate().then((u) => { if (live && u.state !== 'failed') setNewer(u.state === 'newer' ? updateWords(u) : null) })
+    }
+    document.addEventListener('visibilitychange', shown)
+    return () => { live = false; document.removeEventListener('visibilitychange', shown) }
+  }, [prefs.autoUpdates])
   const [prefsUnread, setPrefsUnread] = useState<string | null>(readFailed ? `${SETTINGS_NOT_READ}: ${readFailed}` : null)
   const [{notes: flipNotes, shown: flipShown}, setFlipNotes] = useState<SettingNotes>({notes: {}, shown: null})
   const flips = useRef<ReturnType<typeof renamers> | null>(null)
@@ -401,6 +418,7 @@ function LoadedPage({data}: {data: PageData}) {
     <>
       <Away bots={bots} sessions={fleetSessions} fleet={fleet} open={botId} previews={previewRows} reads={awayReads.current} onOpen={(id) => void navigate({to: '/', search: {bot: id}})} />
       {!between && <SwitchNotes.Provider value={switchNotes}><Home
+        newer={newer}
         opened={opened[botId]}
         key={botId}
         chat={{...chat, bots, bot: shownLine(renamed[botId], chat.bot, readAt) ?? chat.bot}}
@@ -541,14 +559,14 @@ const asStart = ({id, text, pictures, files, line, pieces}: Draft): ComposerDraf
 
 type Started = {sessionId: string; startedAt: string}
 /** `opened`: the conversation this bot's first message opened on this page, which `chat` may not say yet. */
-type HomeProps = {opened?: string; openBox: {current: {botId: string; box: Box} | null}; onReturn: (out: outbox.Out, held: Held, line: string, away?: boolean) => void; chat: Chat; described: ReturnType<typeof useDescribe>; previews: Record<string, string>; previewTimes: Record<string, string>; state: BotState; working: string[]; waitingBots: string[]; unread: string[]; onOpened: (made: Started & {kept: boolean}) => void; unsaved?: Started; onPick: (id: string) => Promise<void>; kept?: ComposerStart; onKeep: (botId: string, start: ComposerStart | null) => void; draft?: ComposerStart; onDraft: (botId: string, start: ComposerStart | null) => void; prefs: Prefs; onPref: (field: keyof Prefs, on: boolean) => void; prefsNote: ReactNode; voice: Voice; voiceUnread?: string; onVoice: (botId: string, now: Voice, before: Voice | null) => void; voiceNote?: VoiceNote; voiceElsewhere?: VoiceNote; onVoiceAgain: (botId: string) => void; onRenamed: (botId: string, name: string) => Promise<unknown>; renameNote?: RenameNote; renameElsewhere?: RenameNote; onRenameAgain: (botId: string) => void; onAnew: () => void}
+type HomeProps = {newer: string | null; opened?: string; openBox: {current: {botId: string; box: Box} | null}; onReturn: (out: outbox.Out, held: Held, line: string, away?: boolean) => void; chat: Chat; described: ReturnType<typeof useDescribe>; previews: Record<string, string>; previewTimes: Record<string, string>; state: BotState; working: string[]; waitingBots: string[]; unread: string[]; onOpened: (made: Started & {kept: boolean}) => void; unsaved?: Started; onPick: (id: string) => Promise<void>; kept?: ComposerStart; onKeep: (botId: string, start: ComposerStart | null) => void; draft?: ComposerStart; onDraft: (botId: string, start: ComposerStart | null) => void; prefs: Prefs; onPref: (field: keyof Prefs, on: boolean) => void; prefsNote: ReactNode; voice: Voice; voiceUnread?: string; onVoice: (botId: string, now: Voice, before: Voice | null) => void; voiceNote?: VoiceNote; voiceElsewhere?: VoiceNote; onVoiceAgain: (botId: string) => void; onRenamed: (botId: string, name: string) => Promise<unknown>; renameNote?: RenameNote; renameElsewhere?: RenameNote; onRenameAgain: (botId: string) => void; onAnew: () => void}
 
 // The line when a bot's kept voice, speed and language could not be read: the card shows the defaults.
 const VOICE_NOT_READ = 'Your voice settings could not be read, so the defaults are shown'
 // The line when the Settings switches could not be read. One that could not be saved: chat/setting-again.ts.
 const SETTINGS_NOT_READ = 'Your settings could not be read, so the defaults are shown'
 
-function Home({opened, openBox, onReturn, chat, described, previews, previewTimes, state, working, waitingBots, unread, onOpened, unsaved, onPick, kept, onKeep, draft, onDraft, prefs, onPref, prefsNote, voice, voiceUnread, onVoice, voiceNote: ownVoice, voiceElsewhere, onVoiceAgain, onRenamed, renameNote: ownName, renameElsewhere, onRenameAgain, onAnew}: HomeProps) {
+function Home({newer, opened, openBox, onReturn, chat, described, previews, previewTimes, state, working, waitingBots, unread, onOpened, unsaved, onPick, kept, onKeep, draft, onDraft, prefs, onPref, prefsNote, voice, voiceUnread, onVoice, voiceNote: ownVoice, voiceElsewhere, onVoiceAgain, onRenamed, renameNote: ownName, renameElsewhere, onRenameAgain, onAnew}: HomeProps) {
   const router = useRouter()
   const navigate = useNavigate()
   // Picked another bot (`target`): its page is loading, and this one's rows are not shown under the
@@ -1207,23 +1225,6 @@ function Home({opened, openBox, onReturn, chat, described, previews, previewTime
     document.addEventListener('visibilitychange', shown)
     return () => { live = false; stop(); document.removeEventListener('visibilitychange', shown) }
   }, [chat.host])
-  // With Automatic updates on, a tab shown again asks the server which build it runs (chat/version.ts);
-  // a newer one is said in the note line with Reload, so a tab left open does not run old code unsaid.
-  // A check that fails keeps what the last one said.
-  const [newer, setNewer] = useState<string | null>(null)
-  useEffect(() => {
-    if (!prefs.autoUpdates) {
-      setNewer(null)
-      return
-    }
-    let live = true
-    const shown = () => {
-      if (document.hidden) return
-      void checkForUpdate().then((u) => { if (live && u.state !== 'failed') setNewer(u.state === 'newer' ? updateWords(u) : null) })
-    }
-    document.addEventListener('visibilitychange', shown)
-    return () => { live = false; document.removeEventListener('visibilitychange', shown) }
-  }, [prefs.autoUpdates])
   // One note per answer, so the transcript's pin does not run again on every render.
   const updateNote = useMemo(() => newer && (
     <>

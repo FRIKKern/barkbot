@@ -1,3 +1,5 @@
+import { PINNED_VERSION } from './pinned-version.mjs';
+
 // An address whose ?bot= names no bot in the rail opens the first bot (loadChat), and the page then
 // puts the address right: ?bot=<first bot's id>, in place, with no new history entry, so a reload
 // or a copied link names the bot that is open (app/src/routes/index.tsx). Before, the address kept
@@ -100,6 +102,103 @@ export async function botAddress({ check, precondition, ev, open, base, until, w
   });
   const mounted = (s, b) => s.log && s.bot === b.id && s.address === b.id;
   const pick = (b) => ev((name) => [...document.querySelectorAll('.rail-tile')].find((t) => t.getAttribute('aria-label').split(', ')[0] === name).click(), b.name);
+  // A version belongs to the tab. Hold only that fetch, leaving the real pick,
+  // transcript and computer polling free to finish while the answer waits.
+  const settings = stub.prefs.get('barkbot.settings'), hosts = stub.hosts;
+  const version = '9ea20bf', offer = `A newer BarkBot is running (${version}) Reload`;
+  const update = () => ev(() => ({
+    note: document.querySelector('.chat-error')?.textContent.trim() ?? '',
+    reload: [...document.querySelectorAll('.chat-error button')].filter((b) => b.textContent === 'Reload').length,
+    asked: window.__version.asked, held: window.__version.pending.length,
+  }));
+  const show = async () => {
+    const count = (await update()).asked;
+    await ev(() => document.dispatchEvent(new Event('visibilitychange')));
+    await until(async () => (await update()).held > 0, 4000, 'the automatic check');
+    const got = await update();
+    precondition('one version request on showing the page', got.asked === count + 1 && got.held === 1, got);
+  };
+  const answer = async (build, status = 200) => {
+    await ev(([build, status]) => window.__version.pending.shift()(Response.json({ build }, { status })), [build, status]);
+    await wait(250);
+  };
+  const offered = (s) => s.note.includes(offer) && s.reload === 1;
+  try {
+    stub.prefs.set('barkbot.settings', { ...settings, autoUpdates: true });
+    for (const delayed of [false, true]) {
+      await open(`${base}/?bot=${first.id}`);
+      await until(async () => mounted(await editor(), first), 10000, 'Ada ready before the automatic check');
+      const clean = await ev(() => {
+        const real = window.fetch;
+        const v = window.__version = { asked: 0, pending: [], restore: () => {
+          window.fetch = real;
+          v.pending.splice(0).forEach((ok) => ok(Response.json({ build: null })));
+          delete window.__version;
+        } };
+        window.fetch = (...args) => {
+          const target = new URL(args[0] instanceof Request ? args[0].url : args[0], location.href);
+          if (target.origin !== location.origin || target.pathname !== '/api/version') return real(...args);
+          v.asked++;
+          return new Promise((ok) => v.pending.push(ok));
+        };
+        return !document.hidden && !performance.getEntriesByType('resource').some((r) => new URL(r.name).pathname === '/api/version');
+      });
+      try {
+        precondition('visible page with no version request on mount', clean && !(await update()).reload, await update());
+        await show();
+        if (!delayed) {
+          await answer(version);
+          await until(async () => offered(await update()), 4000, 'Reload before the pick');
+        }
+        await pick(other);
+        await until(async () => mounted(await editor(), other) && (await live()).header === other.name &&
+          await ev(() => !!document.querySelector('.transcript .bubble')), 10000, 'Bea and her transcript');
+        const picked = await update();
+        if (delayed) await answer(version);
+        await wait(300);
+        const after = await update();
+        check(`the update answered ${delayed ? 'after' : 'before'} the pick stays with Bea without a second check`,
+          picked.held === Number(delayed) && after.asked === 1 && offered(after) && mounted(await editor(), other), { picked, after });
+        if (!delayed) continue;
+        await show();
+        await answer(null, 503);
+        check('a failed check leaves Reload in place', offered(await update()), await update());
+        for (const build of [PINNED_VERSION, null]) {
+          await show();
+          await answer(build);
+          const cleared = await update();
+          check(`a ${build ? 'current' : 'nameless'} build clears Reload`, !cleared.reload && !cleared.note.includes(version), cleared);
+          await show();
+          await answer(version);
+          await until(async () => offered(await update()), 4000, 'the newer build named again');
+        }
+        stub.hosts = hosts.map((h) => ({ ...h, online: false }));
+        await until(async () => (await update()).note.includes('unreachable'), 9000, 'the computer poll to report offline');
+        const offline = await update();
+        stub.hosts = hosts;
+        await until(async () => offered(await update()), 9000, 'the computer back and Reload visible');
+        check('a computer notice takes priority until the computer returns', !offline.reload && offered(await update()), offline);
+        await show();
+        await ev(() => {
+          const channel = new BroadcastChannel('barkbot.settings');
+          channel.postMessage({ field: 'autoUpdates', on: false });
+          channel.close();
+        });
+        await until(async () => !(await update()).reload, 4000, 'turning automatic updates off');
+        const off = await update();
+        await answer(version);
+        await ev(() => document.dispatchEvent(new Event('visibilitychange')));
+        await wait(300);
+        const stopped = await update();
+        check('off clears the offer, ignores the old response and stops checking', !stopped.reload && stopped.asked === off.asked && !stopped.held, stopped);
+      } finally {
+        await ev(() => window.__version?.restore()).catch(() => {});
+      }
+    }
+  } finally {
+    stub.hosts = hosts;
+    if (settings === undefined) stub.prefs.delete('barkbot.settings'); else stub.prefs.set('barkbot.settings', settings);
+  }
   const warm = async () => {
     await open(`${base}/?bot=${other.id}`);
     await until(async () => mounted(await editor(), other), 10000, 'the first Bea visit');
