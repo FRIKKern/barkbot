@@ -32,7 +32,7 @@ test('every rule that sends a message or writes in a message box is in one of th
 });
 
 test('control: it sees a send, words put in Prompt and a helper that does either, and not a comment about one', () => {
-  for (const s of ["const n = stub.sent.length;", "await typeSend('hello');", "await ev(() => document.querySelector('.prompt').focus()); await page.send('Input.insertText', { text });"]) assert.equal(touches(s), true, s);
+  for (const s of ["const n = stub.sent.length;", "await typeSend('hello');", "await askHere(options, 'hello');", "await ev(() => document.querySelector('.prompt').focus()); await page.send('Input.insertText', { text });"]) assert.equal(touches(s), true, s);
   for (const s of ['// after stub.sent has it', 'const x = 1; // typeSend(', "document.querySelector('.prompt').getBoundingClientRect()", "await page.send('Input.insertText', { text: 'a name' });"]) assert.equal(touches(s), false, s);
 });
 

@@ -5,7 +5,7 @@
 // (O2): their tabs show their own heading and one plain line that they are not in BarkBot yet.
 import {useContext, useEffect, useId, useRef, useState, type KeyboardEvent} from 'react'
 import {Icon} from '../Composer'
-import {settingsSections} from './data'
+import {searchRows, settingsSections} from './data'
 import {SETTINGS, fit} from './fit'
 import {askToNotify, useNotifyPermission} from '../../chat/notify'
 import {Bar, GroupHead, PlainRow, SceneText, Select, SettingRow, Switch, SwitchNote, SwitchState, chevronDown, info, useNotYet, x} from './SettingsParts'
@@ -29,7 +29,7 @@ const standing = (prefs?: Prefs): Record<string, boolean> => (prefs ? Object.fro
 // BarkBot is away notifies (chat/notify.ts); off, none does. Switching it on asks the browser at once
 // (a press is the gesture it wants). While the browser has not allowed it yet the switch alone would
 // pretend: a quiet line under the label says so, read again when an ask settles, the browser's
-// permission changes or the window takes the focus back. Blocked, the row is that one line instead.
+// permission changes or the window takes the focus back. Blocked, or in a browser that cannot show any, the row is that one line instead.
 const NOTIFY = 'Desktop notifications'
 function NotifyRow() {
   const kept = useContext(SwitchState)
@@ -50,7 +50,7 @@ function NotifyRow() {
         reread()
       })
   }
-  if (perm === 'denied')
+  if (perm === 'denied' || perm === 'none')
     return (
       <div className="set-prow">
         <div>
@@ -58,7 +58,7 @@ function NotifyRow() {
             <span>{NOTIFY}</span>
           </div>
           <span role="status" className="set-desc">
-            Blocked for BarkBot in this browser's site settings
+            {perm === 'none' ? 'This browser cannot show notifications from BarkBot' : "Blocked for BarkBot in this browser's site settings"}
           </span>
         </div>
       </div>
@@ -113,8 +113,10 @@ const settingsRows: [string, string[]][] = [
 const fold = (t: string) => t.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase()
 const matching = (q: string, railRows: string[]) => {
   const want = fold(q.trim())
+  if (!want) return []
   const rows = railRows.length ? settingsRows.map(([page, labels]): [string, string[]] => [page, page === 'General' ? [...labels, ...railRows] : labels]) : settingsRows
-  return want ? rows.flatMap(([page, labels]) => labels.filter((l) => fold(l).includes(want)).map((label) => ({page, label}))) : []
+  const all = rows.flatMap(([page, labels]) => labels.map((label) => ({page, label})))
+  return searchRows(all, q, (h) => [h.label], (label) => fold(label).includes(want))
 }
 // The row a page draws for a label, and its control (the row itself when it has none, as a blocked
 // Desktop notifications); in a radio group (Text size) the picked radio, its one Tab stop.

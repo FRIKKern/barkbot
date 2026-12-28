@@ -29,11 +29,12 @@ function Cross() {
 }
 
 // A press on a waiting file's name opens its own bytes in a new tab before it is sent: a PDF in the
-// browser's PDF view, anything else as plain text, never sniffed or drawn as HTML. The bytes are the
+// browser's PDF view (told by its ending, or by how its bytes begin), anything else as plain text, never drawn as HTML. The bytes are the
 // person's own pick from their disk, not a file someone else sent (those download: the attachments route).
 function openWaiting(name: string, data: string) {
-  const bytes = Uint8Array.from(atob(data), (c) => c.charCodeAt(0))
-  const type = /\.pdf$/i.test(name) ? 'application/pdf' : 'text/plain;charset=utf-8'
+  const raw = atob(data)
+  const bytes = Uint8Array.from(raw, (c) => c.charCodeAt(0))
+  const type = /\.pdf$/i.test(name) || raw.startsWith('%PDF-') ? 'application/pdf' : 'text/plain;charset=utf-8'
   const url = URL.createObjectURL(new Blob([bytes], {type}))
   const tab = window.open(url, '_blank')
   if (tab) tab.opener = null

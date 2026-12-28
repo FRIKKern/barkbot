@@ -4,12 +4,13 @@
 // between them. On the stream's next open the stored row is replayed: before, its run of live bubbles
 // stopped at the card, the row matched nothing, and the whole reply was added again under the turn.
 // Now the run passes over an answered card, so the row claims both bubbles and nothing is added.
-// Node only: no browser, no Barkpark, no model. The last case runs the real hook with stand-in React.
+// Node only: no browser, no Barkpark, no model. The stream cases run the real hook with stand-in React.
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {registerHooks, stripTypeScriptTypes} from 'node:module';
 import {test} from 'node:test';
 import {flat, foundAgain, withRow} from '../app/src/chat/stored-row.ts';
+import {harness} from './lib/conversation-hook.mjs';
 
 const AT = '2026-12-21T10:00:00Z';
 const ROW_AT = '2026-12-21T10:00:05Z';
@@ -169,6 +170,65 @@ test('unchanged: the same words twice are claimed in order, and pictures alone c
   assert.equal(flat(' a\n\tb '), 'ab');
 });
 
+const report = () => [user('u', 'Make it', {seq: 1}), said('a', 'Report ready.')];
+const pdf = {id: 'f', name: 'report.pdf', size: '2KB'};
+test('the live reply keeps its key and words and gets the stored PDF', () => {
+  const after = withRow(report(), row(2, 'assistant', 'Report ready.', {files: [pdf]}));
+  assert.deepEqual(keys(after), ['u@1', 'a@2']);
+  assert.equal(after[1].text, 'Report ready.');
+  assert.deepEqual(after[1].files, [pdf]);
+});
+test('the live reply gets the picture and its name from the stored row', () => {
+  const after = withRow(report(), row(2, 'assistant', 'Report ready.', {images: ['p'], imageNames: ['chart.png']}));
+  assert.deepEqual(keys(after), ['u@1', 'a@2']);
+  assert.deepEqual(after[1].images, ['p']);
+  assert.deepEqual(after[1].imageNames, ['chart.png']);
+});
+test('one row for two live messages puts the PDF on the first alone', () => {
+  const after = withRow([...report(), said('b', 'And a summary.')], row(2, 'assistant', 'Report ready.\n\nAnd a summary.', {files: [pdf]}));
+  assert.deepEqual(keys(after), ['u@1', 'a@2', 'b@2']);
+  assert.deepEqual(texts(after), ['Make it', 'Report ready.', 'And a summary.']);
+  assert.deepEqual(after.map((b) => b.files), [undefined, [pdf], undefined]);
+});
+test('the same stored reply with its PDF replayed again leaves the list alone', () => {
+  const stored = row(2, 'assistant', 'Report ready.', {files: [pdf]});
+  const after = withRow(report(), stored);
+  assert.deepEqual(keys(after), ['u@1', 'a@2']);
+  assert.equal(withRow(after, stored), after);
+});
+test('when the row adds words only the added bubble carries its PDF', () => {
+  const after = withRow(report(), row(2, 'assistant', 'Report ready.\n\nAnd a summary.', {files: [pdf]}));
+  assert.deepEqual(keys(after), ['u@1', 'a@2', 'seq-2@2']);
+  assert.deepEqual(texts(after), ['Make it', 'Report ready.', 'And a summary.']);
+  assert.deepEqual(after.map((b) => b.files), [undefined, undefined, [pdf]]);
+});
+test('a row with words alone adds no attachment fields to the live reply', () => {
+  const after = withRow(report(), row(2, 'assistant', 'Report ready.'));
+  assert.deepEqual(keys(after), ['u@1', 'a@2']);
+  for (const field of ['files', 'images', 'imageNames']) assert.equal(Object.hasOwn(after[1], field), false, field);
+});
+test('the real hook: after reconnect the live reply gets its PDF once', async (t) => {
+  const h = await harness(t, {auto: false});
+  h.reopen();
+  h.stored({seq: 1, role: 'user', source_markdown: 'Make it', inserted_at: AT, metadata: {}});
+  assert.deepEqual(keys(h.view().bubbles), ['seq-1@1']);
+  h.say('turn_started');
+  h.say('text_delta', {native: {delta: 'Report ready.'}});
+  h.textEnds();
+  h.say('turn_completed');
+  const live = h.view();
+  assert.deepEqual(h.replies(live), ['Report ready.']);
+  const reply = live.bubbles[1];
+  assert.equal(reply.files, undefined);
+  h.drop(); h.reopen();
+  h.stored({seq: 2, role: 'assistant', source_markdown: 'Report ready.', inserted_at: ROW_AT, metadata: {},
+    attachments: [{id: 'f', media_type: 'application/pdf', byte_size: 2000, name: 'report.pdf'}]});
+  const after = h.view();
+  assert.deepEqual(h.replies(after), ['Report ready.@2']);
+  assert.deepEqual(keys(after.bubbles), ['seq-1@1', `${reply.key}@2`]);
+  assert.deepEqual(after.bubbles[1].files?.map((f) => f.id), ['f']);
+});
+
 // Stand-in React with hook slots that keep their values, memos and effects across renders, so the hook
 // runs as a mounted component: an effect runs after its render when its deps changed, its cleanup first.
 const REACT = `
@@ -202,7 +262,7 @@ test('the real hook: a reply around an Allow is shown once after the stream open
       return next(name, context);
     },
     load(url, context, next) {
-      if (!url.endsWith('/chat/useConversation.ts')) return next(url, context);
+      if (!url.endsWith('/chat/useConversation.ts?allow')) return next(url, context);
       const source = readFileSync(new URL(url), 'utf8').replaceAll('import.meta.env.DEV', 'false');
       return {format: 'module', shortCircuit: true, source: stripTypeScriptTypes(source)};
     },
@@ -225,7 +285,8 @@ test('the real hook: a reply around an Allow is shown once after the stream open
   });
   t.after(() => { for (const k of ['window', 'document', 'requestAnimationFrame', 'cancelAnimationFrame', 'EventSource']) delete globalThis[k]; });
   const {render} = await import('react');
-  const {useConversation} = await import('../app/src/chat/useConversation.ts');
+  // This test has its own React, so it needs a separate module from the shared harness above.
+  const {useConversation} = await import('../app/src/chat/useConversation.ts?allow');
   const answers = [];
   const transport = {events: () => '/events', send: assert.fail, upload: assert.fail, choose: assert.fail, answer: async (...a) => (answers.push(a), {answered: true})};
   const view = () => {

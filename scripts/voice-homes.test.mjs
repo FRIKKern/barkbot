@@ -2,7 +2,10 @@
 // voiceHomes, drawn by VoiceDialog.tsx). The real server functions run against a stand-in Barkpark, and the
 // real window is drawn by a small stand-in for React's hooks, so a press is the button's own onClick. No browser: the
 // places in points, and the page end to end, are voice-window.mjs' in the behaviour run.
+// Last, what saveVoice leaves a new bot when two picks on two bots overlap: one whole pick, the newest, also when the older
+// one's write was given up and lands after it.
 import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
 import { createRequire, registerHooks, stripTypeScriptTypes } from 'node:module';
 import { test } from 'node:test';
 import { pathToFileURL } from 'node:url';
@@ -47,7 +50,8 @@ registerHooks({
 });
 Object.assign(process.env, { BARKPARK_URL: 'https://voices.invalid', BARKPARK_TOKEN: 'fixture', BARKPARK_WORKSPACE: 'default', BARKPARK_PROJECT: 'default', BARKPARK_DATASET: 'production', BARKBOT_HOST_NAME: 'Test Host' });
 
-const { homes, loadVoices, saveVoice } = await import(`${src}chat/voice.ts`);
+const { homes, loadVoice, loadVoices, saveVoice } = await import(`${src}chat/voice.ts`);
+const { WRITE_MS } = await import(`${src}server/bots.ts`);
 const { setHidden } = await import(`${src}chat/hidden.ts`);
 const { setRailOrder } = await import(`${src}chat/railOrder.ts`);
 const { VoiceDialog } = await import(DIALOG);
@@ -58,15 +62,35 @@ const bot = (name, more) => ({ id: `b0000000-0000-4000-8000-${String(++made).pad
 const card = (voice) => ({ voice, speed: 1, language: 'Auto-detect' });
 const tick = async () => { for (let i = 0; i < 30; i++) await new Promise((r) => setImmediate(r)); };
 
-/** Barkpark's prefs: `kept` by bot id or 'default'; `fails` says which "GET <id>" or "PATCH <id>" it refuses. */
-function barkpark(t, kept, fails = new Set()) {
+/** Barkpark's prefs: `kept` by bot id or 'default'; `fails` says which "GET <id>" or "PATCH <id>" it refuses.
+ *  `hold` {who, lands}: the first write to `who` is answered only by `hold.go()`, and lands 'before' that, 'then', or 'never' (refused);
+ *  `hold.came` is its answer. With `hold.crosses` it goes just as the next write to `who` comes in, before that one lands.
+ *  A stored value has its tag, and a PUT that names another is refused (412) when it lands; not with `tags` false, an older Barkpark.
+ *  `moves`: another BarkBot server changes the default before each PUT of it lands. */
+const tagOf = (value) => (value ? `"${createHash('sha256').update(JSON.stringify(Object.entries(value).sort())).digest('hex').slice(0, 32)}"` : null);
+function barkpark(t, kept, fails = new Set(), hold = null, { tags = true, moves = false } = {}) {
   const asked = [];
-  t.mock.method(globalThis, 'fetch', async (href, { method, body }) => {
+  const no = (status, code) => Response.json({ error: { code, message: 'no' } }, { status });
+  t.mock.method(globalThis, 'fetch', async (href, { method, body, headers }) => {
     const key = decodeURIComponent(new URL(href).pathname.split('/').at(-1)), who = key.replace('barkbot.voice.', '');
     asked.push(`${method} ${who}`);
-    if (fails.has(`${method} ${who}`)) return Response.json({ error: { code: 'refused', message: 'no' } }, { status: 400 });
-    if (method === 'PATCH') { const { field, item } = JSON.parse(body); kept[who] = { ...kept[who], [field]: item }; }
-    return Response.json({ key, dataset: 'production', value: kept[who] ?? null });
+    if (fails.has(`${method} ${who}`)) return no(400, 'refused');
+    const answer = () => Response.json({ key, dataset: 'production', value: kept[who] ?? null }, { headers: tags && kept[who] ? { etag: tagOf(kept[who]) } : {} });
+    const land = () => {
+      if (moves && method === 'PUT') kept[who] = { ...card('Iris'), mark: `other ${asked.length}` };
+      const now = tagOf(kept[who]), over = headers['if-match'], unset = headers['if-none-match'];
+      if (tags && ((over && over !== now) || (unset && now))) return no(412, 'precondition_failed');
+      const { field, item, value } = JSON.parse(body);
+      kept[who] = method === 'PUT' ? value : { ...kept[who], [field]: item };
+      return answer();
+    };
+    if (method === 'GET') return answer();
+    if (hold?.who === who && !hold.go) {
+      const landed = hold.lands === 'before' ? land() : null;
+      return new Promise((ok) => (hold.go = () => ok((hold.came ??= landed ?? (hold.lands === 'never' ? no(400, 'refused') : land())))));
+    }
+    if (hold?.crosses && hold.who === who) hold.go();
+    return land();
   });
   return asked;
 }
@@ -231,4 +255,109 @@ test('a read that a kept pick has overtaken is not shown, and a closed window re
   h.saved(a.id, 'Luna'); await tick();
   assert.equal(waits.length, 2);
   assert.deepEqual(h.now(), { [a.id]: 'Luna' });
+});
+
+const LUNA = { voice: 'Luna', speed: 1.3, language: 'Danish' }, EVE = card('Eve');
+const pickOn = (b, voice) => saveVoice({ data: { id: b.id, ...voice } });
+/** Waits for a state, turn by turn, never by the clock; one that does not come fails the test with `what()`. */
+const until = async (is, what) => {
+  for (let i = 0; i < 2000; i++) { if (is()) return; await new Promise((r) => setImmediate(r)); }
+  assert.fail(what());
+};
+
+/** Luna 1.3x in Danish is picked on Ada, and her first write to `who` ('own' or 'default') is held. Eve 1.0x is then picked on
+ *  Bea and has its answer while Ada's is held. Then Ada's goes on, and the default comes to `last`: a new bot, Cat, opens on it. */
+async function overlap(t, { who, lands, last, refuseBea = false }) {
+  const a = ada(), b = bea(), c = cat(), kept = { [a.id]: card('Helix'), [b.id]: card('Helix'), default: card('Helix') };
+  const hold = { who: who === 'own' ? a.id : 'default', lands };
+  barkpark(t, kept, new Set(refuseBea ? [`PATCH ${b.id}`] : []), hold);
+  const first = pickOn(a, LUNA);
+  let answer;
+  try {
+    await until(() => hold.go, () => `Ada's first write to ${hold.who} never came`);
+    pickOn(b, EVE).then(() => (answer = 'kept'), () => (answer = 'refused'));
+    await until(() => answer, () => "Bea's pick had no answer while Ada's was held");
+  } finally {
+    hold.go?.();
+  }
+  await first; await tick();
+  await until(() => kept.default.voice === last.voice, () => `the default never came to ${JSON.stringify(last)}: it is ${JSON.stringify(kept.default)}`);
+  assert.deepEqual(await loadVoice({ data: c.id }), last, 'a new bot opens on one whole pick');
+  assert.equal(answer, refuseBea ? 'refused' : 'kept');
+  assert.deepEqual([kept[a.id], kept[b.id]], [LUNA, refuseBea ? card('Helix') : EVE], "each bot's own voice is what was picked on it");
+}
+
+test('two picks that overlap, the older one\'s default landed and its answer slow: a new bot gets the newer pick, voice, speed and language', (t) => overlap(t, { who: 'default', lands: 'before', last: EVE }));
+test('two picks that overlap, the older one\'s default slow to land: a new bot still gets the newer pick', (t) => overlap(t, { who: 'default', lands: 'then', last: EVE }));
+test('an older pick whose own save is slow does not take the default back from a newer one', (t) => overlap(t, { who: 'own', lands: 'then', last: EVE }));
+test('control: a newer pick that was refused does not keep the older one from the default', (t) => overlap(t, { who: 'own', lands: 'then', last: LUNA, refuseBea: true }));
+test('control: a default that was refused is no error of its pick, and does not keep the next one from the default', (t) => overlap(t, { who: 'default', lands: 'never', last: EVE }));
+
+test('control: of two picks one after the other, a new bot gets the first whole, then the second whole', async (t) => {
+  const a = ada(), b = bea(), c = cat(), kept = {};
+  barkpark(t, kept);
+  await pickOn(a, LUNA);
+  assert.deepEqual(await loadVoice({ data: c.id }), LUNA);
+  await pickOn(b, EVE);
+  assert.deepEqual(await loadVoice({ data: c.id }), EVE);
+  assert.deepEqual([kept[a.id], kept[b.id]], [LUNA, EVE]);
+});
+
+/** Luna 1.3x in Danish is picked on Ada. Barkpark takes the write of the default and does not answer, so it is given up at its bound and
+ *  the pick has its answer. Then `next` is picked on Bea and is the default. Only then does Ada's land (or, with `crosses`, just as Bea's
+ *  comes in). A new bot, Cat, then opens on `next`; on Luna when nothing newer was picked. `stood`: the default before all this. */
+async function late(t, { stood, next, crosses = false }) {
+  const a = ada(), b = bea(), c = cat(), kept = stood ? { default: stood } : {}, hold = { who: 'default', lands: 'then', crosses }, answer = {};
+  barkpark(t, kept, new Set(), hold);
+  const pick = async (who, voice) => {
+    pickOn(who, voice).then(() => (answer[who.name] = 'kept'), (e) => (answer[who.name] = e.message));
+    if (who === a) {
+      await until(() => hold.go, () => "Ada's write of the default never came");
+      t.mock.timers.tick(WRITE_MS);
+    }
+    await until(() => answer[who.name], () => `${who.name}'s pick had no answer`);
+    assert.equal(answer[who.name], 'kept');
+  };
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  try {
+    await pick(a, LUNA);
+    assert.equal(hold.came, undefined, "Ada's write was given up, and has not landed");
+    assert.deepEqual(kept.default, stood);
+    if (next) {
+      await pick(b, next);
+      assert.deepEqual(await loadVoice({ data: c.id }), next, 'the newer pick is the default');
+      assert.equal(!!hold.came, crosses, "when Ada's lands");
+    }
+  } finally {
+    t.mock.timers.reset();
+    hold.go?.();
+  }
+  assert.ok(hold.came, "Ada's write has landed or been refused");
+  assert.deepEqual(await loadVoice({ data: c.id }), next ?? LUNA, 'what a new bot opens on once the late write has come');
+  assert.deepEqual([kept[a.id], kept[b.id]], [LUNA, next], "each bot's own voice is what was picked on it");
+}
+
+test('a default given up after 10 s that lands after a newer pick does not write over it', (t) => late(t, { stood: card('Helix'), next: EVE }));
+test('... nor when the newer pick is the very card that was the default before both', (t) => late(t, { stood: EVE, next: EVE }));
+test('... nor when there was no default before both', (t) => late(t, { next: EVE }));
+test('control: one that lands between the newer pick\'s read and its write is written over by the newer pick', (t) => late(t, { stood: card('Helix'), next: EVE, crosses: true }));
+test('control: one that was given up and lands late with no newer pick is the default', (t) => late(t, { stood: card('Helix') }));
+
+test('control: a Barkpark that knows no tags keeps two picks in order, the first with no default before it', async (t) => {
+  const a = ada(), b = bea(), c = cat(), kept = {};
+  barkpark(t, kept, new Set(), null, { tags: false });
+  await pickOn(a, LUNA);
+  assert.deepEqual(await loadVoice({ data: c.id }), LUNA);
+  await pickOn(b, EVE);
+  assert.deepEqual(await loadVoice({ data: c.id }), EVE);
+  assert.deepEqual([kept[a.id], kept[b.id]], [LUNA, EVE]);
+});
+
+test('control: a default that another server changes under each try is given up after the second, and the pick is still kept', async (t) => {
+  const a = ada(), kept = { default: card('Helix') };
+  const asked = barkpark(t, kept, new Set(), null, { moves: true });
+  await pickOn(a, LUNA);
+  const puts = asked.filter((x) => x === 'PUT default').length;
+  assert.ok(puts === 1 || puts === 2, `the default was written ${puts} times`);
+  assert.deepEqual(kept[a.id], LUNA);
 });

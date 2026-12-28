@@ -92,6 +92,10 @@ ul { list-style: none; margin: 0; padding: 0; }
   :root, :root[data-theme='light'] { --focus: CanvasText; }
   :is(.swatch[aria-pressed='true'], .shape-btn[aria-pressed='true'], .voice-card[aria-checked='true'], .viewer-thumb.on):focus-visible { --focus: Highlight; --ring: 4px; }
   .voice-card[aria-checked='true']:focus-visible { --ring-at: -4px; }
+  /* What is picked by its ground alone, and an answer's letter, is filled with the system's pair for it. A fill takes no room, and the
+     ring stands round it. !important: over the light theme's ink, and the sheets after this one. */
+  :is(.ask-letter.picked, .tab[aria-selected='true'], .avatar-tab[aria-selected='true'], .set-tab[aria-current='page'], .set-hit[aria-selected='true'], .set-sizes .pill[aria-checked='true'], .ca-cat[aria-pressed='true']) {
+    --ground: Canvas; forced-color-adjust: none; background: Highlight !important; color: HighlightText !important; border-color: Highlight; box-shadow: none; }
 }
 
 .icon { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.3; stroke-linecap: round; stroke-linejoin: round; }

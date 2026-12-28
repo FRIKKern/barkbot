@@ -3,6 +3,7 @@
 // Report a problem opens a new GitHub issue on BarkBot's repository whose body carries the build's
 // version, then closes the menu; Escape or Left closes the submenu and gives focus back to Support,
 // the account menu still open.
+// Typed letters (app/src/components/overlays/index.tsx) start afresh in Support, even within 500 ms.
 // At 390 there is no room beside the account menu: it lies on the rows, whole, clear of Support and over the icons of the rows
 // it covers; a second press on Support, also one with no pointer (a screen reader's), closes it and leaves the focus there; and
 // forced colours, which drop its shadow, draw a line round it.
@@ -25,10 +26,12 @@ export async function accountSupport({ check, precondition, ev, open, base, unti
       sub: box ? { id: box.id, rows: [...box.querySelectorAll('[role=menuitem]')].map((r) => r.textContent.trim()) } : null,
       focus: f && f !== document.body ? `${f.getAttribute('role') ?? f.tagName.toLowerCase()} ${f.getAttribute('aria-label') ?? f.textContent.trim()}` : null,
       settings: !!document.querySelector('.overlay [role=dialog][aria-label="BarkBot settings"]'),
-      opened: window.__opened ?? null,
+      opened: window.__support?.opened ?? null,
+      copied: window.__support?.copied,
+      result: window.__support?.result,
     };
   }, [MENU, SUB]);
-  const settle = async (want, what) => { await until(async () => want(await look()), 3000, what).catch(() => {}); await wait(100); return look(); };
+  const settle = async (want, what) => { await until(async () => want(await look()), 3000, what); await wait(100); return look(); };
   const openMenu = async () => {
     await ev(() => document.querySelector('button[aria-label^="Open account menu"]')?.click());
     return settle((l) => l.menu, 'the account menu');
@@ -40,9 +43,7 @@ export async function accountSupport({ check, precondition, ev, open, base, unti
   }, [MENU, t]);
 
   await open(`${base}/gate/oracle-turn-1040`);
-  await until(() => ev(() => !!document.querySelector('button[aria-label^="Open account menu"]')), 15000, 'the oracle scene').catch(() => {});
-  // Report a problem's new tab is caught in the page: the address it was given, no tab opened.
-  await ev(() => { window.__opened = null; window.open = (u) => { window.__opened = String(u); return null; }; });
+  await until(() => ev(() => !!document.querySelector('button[aria-label^="Open account menu"]')), 15000, 'the oracle scene');
 
   const shut = await openMenu();
   const onSupport = await focusRow('Support');
@@ -54,15 +55,87 @@ export async function accountSupport({ check, precondition, ev, open, base, unti
   // Enter opens it, its first row focused; Report a problem opens a prefilled issue and closes the menu.
   await key('Enter');
   const byEnter = await settle((l) => !!l.sub, 'the Support menu');
-  check('Enter on Support opens a Support menu with Report a problem and Copy version, Report a problem focused; Support says aria-expanded="true" and controls it',
-    byEnter.menu && JSON.stringify(byEnter.sub?.rows) === '["Report a problem","Copy version"]' && byEnter.focus === 'menuitem Report a problem' && byEnter.support?.expanded === 'true' && !!byEnter.sub?.id && byEnter.support?.controls === byEnter.sub.id, byEnter);
-  await key('Enter');
-  const reported = await settle((l) => !!l.opened, 'the issue address');
-  let url = null;
-  try { url = new URL(reported.opened); } catch {}
-  const body = url?.searchParams.get('body') ?? '';
-  check('Report a problem opens github.com/FRIKKern/barkbot/issues/new with a body carrying the version, the browser and the window size, and closes the menu',
-    url?.origin === 'https://github.com' && url.pathname === '/FRIKKern/barkbot/issues/new' && !!version && body.includes(`Version: ${version}`) && body.includes('Browser: ') && /Window: \d+ x \d+/.test(body) && !reported.menu, { opened: reported.opened, body, version, menu: reported.menu });
+  check('Enter on Support opens a Support menu with Report a problem, Copy version and Keyboard shortcuts, Report a problem focused; Support says aria-expanded="true" and controls it',
+    byEnter.menu && JSON.stringify(byEnter.sub?.rows) === '["Report a problem","Copy version","Keyboard shortcuts"]' && byEnter.focus === 'menuitem Report a problem' && byEnter.support?.expanded === 'true' && !!byEnter.sub?.id && byEnter.support?.controls === byEnter.sub.id, byEnter);
+  // Catch the issue address and the copy in the page. Freeze the clock within each run
+  // of letters so a slow runner cannot turn two quick letters into two separate searches.
+  const at = (focus) => until(async () => (await look()).focus === focus, 5000, 'focus on ' + focus);
+  const letter = async (key) => {
+    const code = 'Key' + key.toUpperCase(), windowsVirtualKeyCode = key.toUpperCase().charCodeAt(0);
+    await page.send('Input.dispatchKeyEvent', { type: 'keyDown', key, code, windowsVirtualKeyCode, text: key });
+    await page.send('Input.dispatchKeyEvent', { type: 'keyUp', key, code, windowsVirtualKeyCode });
+  };
+  try {
+    await ev(() => {
+      const open = window.open, now = Date.now, clipboard = Object.getOwnPropertyDescriptor(navigator, 'clipboard');
+      const s = window.__support = { opened: null, clock: now(), copied: [] };
+      s.restore = () => {
+        s.observer?.disconnect();
+        window.open = open;
+        Date.now = now;
+        if (clipboard) Object.defineProperty(navigator, 'clipboard', clipboard); else delete navigator.clipboard;
+        delete window.__support;
+      };
+      window.open = (url) => { s.opened = String(url); return null; };
+      Date.now = () => s.clock;
+      Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText: async (text) => { s.copied.push(text); } } });
+    });
+    await key('Enter');
+    const reported = await settle((l) => !!l.opened && !l.menu, 'the issue address and the closed menu');
+    let url = null;
+    try { url = new URL(reported.opened); } catch {}
+    const body = url?.searchParams.get('body') ?? '';
+    check('Report a problem opens github.com/FRIKKern/barkbot/issues/new with a body carrying the version, the browser and the window size, and closes the menu',
+      url?.origin === 'https://github.com' && url.pathname === '/FRIKKern/barkbot/issues/new' && !!version && body.includes(`Version: ${version}`) && body.includes('Browser: ') && /Window: \d+ x \d+/.test(body) && !reported.menu, { opened: reported.opened, body, version, menu: reported.menu });
+    await ev(() => { window.__support.opened = null; });
+
+    await openMenu();
+    await at('menu Account');
+    await letter('s');
+    await at('menuitem Support');
+    await letter('e');
+    await at('menuitem Settings');
+    const prefix = await look();
+    check('control: S then E within Account finds Settings', prefix.menu && !prefix.sub && prefix.focus === 'menuitem Settings', prefix);
+
+    await ev(() => { window.__support.clock += 501; });
+    await letter('s');
+    await at('menuitem Support');
+    await letter('s');
+    await at('menuitem Settings');
+    const repeated = await look();
+    check('control: S again steps from Support to Settings', repeated.menu && !repeated.sub && repeated.focus === 'menuitem Settings', repeated);
+
+    await ev(() => { window.__support.clock += 501; });
+    await letter('s');
+    await at('menuitem Support');
+    await key('ArrowRight');
+    await at('menuitem Report a problem');
+    await letter('c');
+    await at('menuitem Copy version');
+    const copy = await look();
+    precondition('C reached Copy version without picking either row', copy.sub?.rows[1] === 'Copy version' && copy.opened === null && !copy.copied.length, copy);
+    // The row reverts after two seconds. Remember its answer even if the next reading is late.
+    await ev((sub) => {
+      const row = document.querySelectorAll(sub + ' [role=menuitem]')[1], s = window.__support;
+      s.observer = new MutationObserver(() => {
+        const label = row.textContent.trim();
+        if (label === 'Copied' || label === 'Could not copy') s.result = label;
+      });
+      s.observer.observe(row, { childList: true, characterData: true, subtree: true });
+    }, SUB);
+    await key('Enter');
+    await until(async () => (await look()).result, 5000, 'the Copy version result');
+    const copied = await look();
+    check('S, Right, C, Enter copies the version in Support, with the menu still open and no issue tab',
+      copied.menu && !!copied.sub && copied.opened === null && copied.result === 'Copied' && copied.copied.length === 1 && copied.copied[0] === version, copied);
+    await key('Escape');
+    await at('menuitem Support');
+    await key('Escape');
+    await until(async () => !(await look()).menu, 5000, 'Account to close');
+  } finally {
+    await ev(() => window.__support?.restore());
+  }
 
   // Escape closes the submenu only, focus back on Support; Right opens it again, Left closes it.
   await openMenu();
@@ -92,7 +165,7 @@ export async function accountSupport({ check, precondition, ev, open, base, unti
   try {
     await page.send('Emulation.setDeviceMetricsOverride', { width: 390, height: 844, deviceScaleFactor: 1, mobile: false });
     await open(`${base}/gate/oracle-turn-1040`);
-    await until(() => ev(() => innerWidth === 390 && !!document.querySelector('button[aria-label^="Open account menu"]')), 15000, 'the scene at 390').catch(() => {});
+    await until(() => ev(() => innerWidth === 390 && !!document.querySelector('button[aria-label^="Open account menu"]')), 15000, 'the scene at 390');
     await openMenu(); await focusRow('Support'); await key('Enter'); await settle((l) => !!l.sub, 'the Support menu');
     const where = () => ev(([menu, sub]) => {
       const e = document.querySelector(sub); if (!e) return null;
@@ -109,7 +182,6 @@ export async function accountSupport({ check, precondition, ev, open, base, unti
     const drawn = await where();
     check('at 390 in forced colours it has a line of 1 px round it (control: none without them)', drawn?.line === 'solid 1px' && !!narrow && !narrow.line.startsWith('solid'), { drawn, narrow });
   } finally {
-    await forced(false).catch(() => {});
-    await page.send('Emulation.clearDeviceMetricsOverride').catch(() => {});
+    try { await forced(false); } finally { await page.send('Emulation.clearDeviceMetricsOverride'); }
   }
 }

@@ -21,7 +21,9 @@ import {shownLine, useDescribe, type HeldLine} from '../chat/useDescribe'
 import {lastMessage, plainLine} from '../chat/previews'
 import {askToNotify, closeWaiting, heardLive, hearsLive, hearsNoMore, notifyAsk, notifyReply, notifyWaiting, useFront} from '../chat/notify'
 import {isMuted} from '../chat/mute'
-import {askWords, hush, speak, speaking} from '../chat/speak'
+import {RUN_FAILED} from '../chat/run-failure'
+import {askWords, hush, plainWords, speak, speaking} from '../chat/speak'
+import {needStream} from '../chat/stream-room'
 import {DEFAULT_PREFS, loadSettings, saveSetting, type Prefs} from '../chat/settings'
 import {mergeSettings, type Switches} from '../chat/settings-merge'
 import {focusAfterSetting, settingNoted, settingWords, type SettingNotes} from '../chat/setting-again'
@@ -191,6 +193,7 @@ function LoadedPage({data}: {data: PageData}) {
     },
   )
   // One line at a time in the conversation. A Try again keeps its place while it runs, and after (settingNoted).
+  // The switches that could not be read have a line of their own (prefsUnread), as it can stand long and would hide the others.
   const prefsNote = useMemo(() => {
     const note = flipShown ? flipNotes[flipShown] : undefined
     return note ? (
@@ -198,8 +201,8 @@ function LoadedPage({data}: {data: PageData}) {
         {settingWords(note)}
         <button key={note.id} type="button" className="chat-retry setting-again" data-field={note.id} aria-disabled={note.trying || undefined} onClick={() => void flips.current!(note.id).again()}>Try again</button>
       </>
-    ) : prefsUnread
-  }, [flipNotes, flipShown, prefsUnread])
+    ) : null
+  }, [flipNotes, flipShown])
   const switchNotes = useMemo(() => Object.fromEntries(Object.values(flipNotes).map((n) => [n.id, {says: settingWords(n), trying: n.trying, again: () => void flips.current!(n.id).again()}])), [flipNotes])
   // Read by the turn-end preview reads, which may run from an older render's closure.
   const notifyOn = useRef(prefs.notify)
@@ -383,6 +386,7 @@ function LoadedPage({data}: {data: PageData}) {
   const keptUnread = useKeptUnread(botId, previewRows, liveUnread)
   const unread = [...new Set([...liveUnread, ...keptUnread])]
   const previewReads = useRef<Record<string, number>>({})
+  const toldBeforePause = useRef<Record<string, number>>({})
   const lines = useRef<Record<string, string>>({})
   const currentSessions = useRef(fleetSessions)
   useLayoutEffect(() => {
@@ -396,6 +400,7 @@ function LoadedPage({data}: {data: PageData}) {
   const readPreview = async (id: string, sessionId: string, tell = false, again = false, away?: AwayRead) => {
     if (currentSessions.current[id] !== sessionId || (!tell && previewReads.current[id])) return
     const n = (previewReads.current[id] = (previewReads.current[id] ?? 0) + 1)
+    if (again && toldBeforePause.current[id] === n - 1) toldBeforePause.current[id] = n
     const onceMore = () => {
       if (previewReads.current[id] !== n) return
       if (tell && !again) setTimeout(() => void (previewReads.current[id] === n && readPreview(id, sessionId, true, true, away)), 2000)
@@ -412,7 +417,7 @@ function LoadedPage({data}: {data: PageData}) {
       if (yours) return onceMore()
       away?.receive(row)
       const name = chat.bots.find((b) => b.id === id)?.name
-      if (tell && name && now !== before && !heardLive(id) && notifyOn.current && !isMuted(id)) notifyReply(id, name, line, () => void navigate({to: '/', search: {bot: id}}))
+      if (tell && name && now !== before && !heardLive(id) && toldBeforePause.current[id] !== n && notifyOn.current && !isMuted(id)) notifyReply(id, name, line, () => void navigate({to: '/', search: {bot: id}}))
     } catch {
       onceMore()
     }
@@ -469,6 +474,7 @@ function LoadedPage({data}: {data: PageData}) {
       {!between && <SwitchNotes.Provider value={switchNotes}><Home
         newer={newer}
         opened={opened[botId]}
+        onPause={() => { if (heardLive(botId)) toldBeforePause.current[botId] = previewReads.current[botId] }}
         key={botId}
         chat={{...chat, bots, bot: shownLine(renamed[botId], chat.bot, readAt) ?? chat.bot}}
         onRenamed={(id, name) => {
@@ -491,6 +497,7 @@ function LoadedPage({data}: {data: PageData}) {
         prefs={prefs}
         onPref={setPref}
         prefsNote={prefsNote}
+        prefsUnread={prefsUnread}
         state={of(botId)}
         working={working}
         waitingBots={waitingBots}
@@ -609,14 +616,14 @@ const asStart = ({id, text, pictures, files, line, pieces}: Draft): ComposerDraf
 
 type Started = {sessionId: string; startedAt: string}
 /** `opened`: the conversation this bot's first message opened on this page, which `chat` may not say yet. */
-type HomeProps = {newer: string | null; opened?: string; openBox: {current: {botId: string; box: Box} | null}; onReturn: (out: outbox.Out, held: Held, line: string, away?: boolean) => void; chat: Chat; avatar: Avatar; described: ReturnType<typeof useDescribe>; previews: Record<string, string>; previewTimes: Record<string, string>; state: BotState; working: string[]; waitingBots: string[]; unread: string[]; onOpened: (made: Started & {kept: boolean}) => void; unsaved?: Started; onPick: (id: string) => Promise<void>; kept?: ComposerStart; onKeep: (botId: string, start: ComposerStart | null) => void; draft?: ComposerStart; onDraft: (botId: string, start: ComposerStart | null) => void; prefs: Prefs; onPref: (field: keyof Prefs, on: boolean) => void; prefsNote: ReactNode; voice: Voice; voiceUnread?: string; onVoice: (botId: string, now: Voice, before: Voice | null) => void; voiceNote?: VoiceNote; voiceElsewhere?: VoiceNote; onVoiceAgain: (botId: string) => void; onRenamed: (botId: string, name: string) => Promise<unknown>; renameNote?: RenameNote; renameElsewhere?: RenameNote; onRenameAgain: (botId: string) => void; onAnew: () => void}
+type HomeProps = {newer: string | null; opened?: string; onPause: () => void; openBox: {current: {botId: string; box: Box} | null}; onReturn: (out: outbox.Out, held: Held, line: string, away?: boolean) => void; chat: Chat; avatar: Avatar; described: ReturnType<typeof useDescribe>; previews: Record<string, string>; previewTimes: Record<string, string>; state: BotState; working: string[]; waitingBots: string[]; unread: string[]; onOpened: (made: Started & {kept: boolean}) => void; unsaved?: Started; onPick: (id: string) => Promise<void>; kept?: ComposerStart; onKeep: (botId: string, start: ComposerStart | null) => void; draft?: ComposerStart; onDraft: (botId: string, start: ComposerStart | null) => void; prefs: Prefs; onPref: (field: keyof Prefs, on: boolean) => void; prefsNote: ReactNode; prefsUnread: string | null; voice: Voice; voiceUnread?: string; onVoice: (botId: string, now: Voice, before: Voice | null) => void; voiceNote?: VoiceNote; voiceElsewhere?: VoiceNote; onVoiceAgain: (botId: string) => void; onRenamed: (botId: string, name: string) => Promise<unknown>; renameNote?: RenameNote; renameElsewhere?: RenameNote; onRenameAgain: (botId: string) => void; onAnew: () => void}
 
 // The line when a bot's kept voice, speed and language could not be read: the card shows the defaults.
 const VOICE_NOT_READ = 'Your voice settings could not be read, so the defaults are shown'
 // The line when the Settings switches could not be read. One that could not be saved: chat/setting-again.ts.
 const SETTINGS_NOT_READ = 'Your settings could not be read, so the defaults are shown'
 
-function Home({newer, opened, openBox, onReturn, chat, avatar, described, previews, previewTimes, state, working, waitingBots, unread, onOpened, unsaved, onPick, kept, onKeep, draft, onDraft, prefs, onPref, prefsNote, voice, voiceUnread, onVoice, voiceNote: ownVoice, voiceElsewhere, onVoiceAgain, onRenamed, renameNote: ownName, renameElsewhere, onRenameAgain, onAnew}: HomeProps) {
+function Home({newer, opened, onPause, openBox, onReturn, chat, avatar, described, previews, previewTimes, state, working, waitingBots, unread, onOpened, unsaved, onPick, kept, onKeep, draft, onDraft, prefs, onPref, prefsNote, prefsUnread, voice, voiceUnread, onVoice, voiceNote: ownVoice, voiceElsewhere, onVoiceAgain, onRenamed, renameNote: ownName, renameElsewhere, onRenameAgain, onAnew}: HomeProps) {
   const router = useRouter()
   const navigate = useNavigate()
   // Picked another bot (`target`): its page is loading, and this one's rows are not shown under the
@@ -1140,6 +1147,8 @@ function Home({newer, opened, openBox, onReturn, chat, avatar, described, previe
   // A reply heard live (no seq: not a stored row, not a replay) while the page is hidden shows a
   // desktop notification, once per bubble (chat/notify.ts); a click comes back to this bot.
   const told = useRef(new Set<string>())
+  // Keep just this reply's outstanding preview quiet, even if it lands in the next turn.
+  useLayoutEffect(() => { if (convo.paused) onPause() }, [convo.paused])
   useEffect(() => () => hearsNoMore(chat.botId), [convo.ready])
   useEffect(() => {
     for (const b of convo.bubbles) {
@@ -1192,19 +1201,9 @@ function Home({newer, opened, openBox, onReturn, chat, avatar, described, previe
   // second press, another bot (Home is keyed by bot) or a reload turns it off and stops the speaking;
   // Escape or Start voice input stops only the speaking.
   const [voiceChat, setVoiceChat] = useState(false)
-  const heard = useRef<Set<string> | null>(null)
-  useEffect(() => {
-    const first = heard.current === null
-    heard.current ??= new Set()
-    for (const b of convo.bubbles) {
-      if (b.role !== 'assistant' || heard.current.has(b.key)) continue
-      heard.current.add(b.key)
-      if (!first && voiceChat && b.seq === undefined && !b.answered) speak(b.text, voice.speed, languageTags[voice.language], voice.voice)
-    }
-  }, [convo.bubbles])
-  // An ask heard live (a question card or Allow/Deny) is read once too, its question and choices
-  // (askWords); a stored one read on load never is. Answering it, or the ask going, hushes it.
-  const heardAsks = useRef(new Set<string>())
+  const needsStream = !!(voiceChat || !looked || stillOut || waiting || standing.length || look || outbox.mayHaveGone(refusal) || (opened && opened !== sessionId))
+  useLayoutEffect(() => needsStream ? needStream() : undefined, [needsStream])
+  // A failure can take an ask away. Hush the ask before queuing the last words and the reason.
   const spokenAsk = useRef<string | null>(null)
   useEffect(() => {
     const a = convo.ask
@@ -1212,6 +1211,39 @@ function Home({newer, opened, openBox, onReturn, chat, avatar, described, previe
       spokenAsk.current = null
       hush()
     }
+  }, [convo.ask])
+  const heard = useRef<Set<string> | null>(null)
+  useEffect(() => {
+    const first = heard.current === null
+    heard.current ??= new Set()
+    const seen = heard.current
+    // Several reports in one drawing use the last line shown. Consume the turn
+    // even while off, before any later turn's reply in the same drawing.
+    const pending = new Map<number, string>()
+    for (const f of convo.liveFailures ?? []) if (f.sessionId === sessionId) pending.set(f.turn, f.line)
+    const failuresBefore = (turn: number) => {
+      for (const [of, line] of pending) {
+        if (of >= turn) break
+        pending.delete(of)
+        const key = `failure-${sessionId}-${of}`
+        if (seen.has(key)) continue
+        seen.add(key)
+        if (voiceChat) speak(/[\p{L}\p{N}]/u.test(plainWords(line)) ? line : RUN_FAILED, voice.speed, languageTags[voice.language], voice.voice)
+      }
+    }
+    for (const b of convo.bubbles) {
+      if (b.role !== 'assistant' || heard.current.has(b.key)) continue
+      heard.current.add(b.key)
+      if (b.turn !== undefined) failuresBefore(b.turn)
+      if (!first && voiceChat && b.seq === undefined && !b.answered) speak(b.text, voice.speed, languageTags[voice.language], voice.voice)
+    }
+    failuresBefore(Infinity)
+  }, [convo.bubbles, convo.liveFailures])
+  // An ask heard live (a question card or Allow/Deny) is read once too, its question and choices
+  // (askWords); a stored one read on load never is. Answering it, or the ask going, hushes it.
+  const heardAsks = useRef(new Set<string>())
+  useEffect(() => {
+    const a = convo.ask
     if (!a || a.stored || a.answering || heardAsks.current.has(a.id)) return
     heardAsks.current.add(a.id)
     if (!voiceChat) return
@@ -1424,7 +1456,7 @@ function Home({newer, opened, openBox, onReturn, chat, avatar, described, previe
   const waits = waiting ? ONE_AT_A_TIME : undefined
   const unkept = useSyncExternalStore(heed, () => notKept(chat.botId), () => false)
   return (
-    <ComposerSettings.Provider value={{sendWithCmd: prefs.sendWithCmdEnter, spellCheck: prefs.spellCheck, lang: languageTags[voice.language], waits, stays, lost, unkept: aboutUnkept, onBox: (box) => void (aboutBox.current = box)}}>
+    <ComposerSettings.Provider value={{sendWithCmd: prefs.sendWithCmdEnter, spellCheck: prefs.spellCheck, lang: languageTags[voice.language], voiceChat, onVoiceChat: toggleVoiceChat, waits, stays, lost, unkept: aboutUnkept, onBox: (box) => void (aboutBox.current = box)}}>
     <Shell
       scene={{bots: chat.bots.map((b) => (b.id === chat.botId ? {...b, name} : b)), active: chat.botId, panelOpen: true, computer, seen: chat.host ? seen : null, computerName: chat.host?.name ?? null, voice, previews: openLine ? {...previews, [chat.botId]: openLine} : previews, previewTimes: openLine && openLast?.at ? {...previewTimes, [chat.botId]: openLast.at} : previewTimes, prefs, onPref, address: typeof location === 'undefined' ? undefined : location.origin}}
       keepWidth
@@ -1447,7 +1479,7 @@ function Home({newer, opened, openBox, onReturn, chat, avatar, described, previe
         leaving ? (
           <div className="transcript" />
         ) : chat.host ? (
-          <Transcript bot={name} startedAt={startedAt} bubbles={drawn} working={line} awaited={convo.awaited} lookAlert={lookAlert} error={(convo.error === MAYBE_NOT_GOT ? `${name} was busy and may not have got ${onItsWay ? 'an earlier message' : 'this one'}. Look in the conversation first.` : refusal && without.current.has(refusal) ? outbox.unasked(refusal) : refusal) ?? (stillOut ? STILL_OUT : null) ?? renameNote ?? lineNote ?? voiceNote ?? prefsNote ?? unsavedNote ?? elsewhereNote ?? chat.notice ?? offline ?? voiceAway ?? updateNote} advisory={convo.advisory ?? madeNote} picture={convo.picture} ask={convo.ask} onAnswer={convo.answer} onChoose={convo.choose} onRetry={convo.ready && convo.retry && !onItsWay ? sendAgain : undefined} onDismiss={convo.dismiss} onListen={convo.error ? convo.listen : undefined} listening={convo.trying} relistened={convo.relistened} of={{botId: chat.botId, hostId: chat.host.id}} place={sessionId ?? undefined} openingSettled={convo.stored === 'known'} />
+          <Transcript bot={name} startedAt={startedAt} bubbles={drawn} working={line} awaited={convo.awaited} prefsUnread={prefsUnread} lookAlert={lookAlert} error={(convo.error === MAYBE_NOT_GOT ? `${name} was busy and may not have got ${onItsWay ? 'an earlier message' : 'this one'}. Look in the conversation first.` : refusal && without.current.has(refusal) ? outbox.unasked(refusal) : refusal) ?? (stillOut ? STILL_OUT : null) ?? renameNote ?? lineNote ?? voiceNote ?? prefsNote ?? unsavedNote ?? elsewhereNote ?? chat.notice ?? offline ?? voiceAway ?? updateNote} advisory={convo.advisory ?? madeNote} picture={convo.picture} ask={convo.ask} onAnswer={convo.answer} onChoose={convo.choose} onRetry={convo.ready && convo.retry && !onItsWay ? sendAgain : undefined} onDismiss={convo.dismiss} onListen={convo.error ? convo.listen : undefined} listening={convo.trying} relistened={convo.relistened} of={{botId: chat.botId, hostId: chat.host.id}} place={sessionId ?? undefined} openingSettled={convo.stored === 'known'} />
         ) : (
           <div className="transcript">
             <p className="chat-note">

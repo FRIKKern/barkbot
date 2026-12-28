@@ -1,8 +1,8 @@
 // The text reader: a press on a sent text or code file's card opens it over the conversation, read
 // from the same attachment route the card's download uses (routes/api/chat.$id.attachments.$aid.ts,
 // same origin). The name and size at the top, Copy, Download and Close; the text in a monospace scroll,
-// each line numbered. A file over 1 MB, or one that is not UTF-8, says so and offers Download only.
-// A temporary fetch failure also offers Try again in the same dialog.
+// each line numbered. For a PDF, a file over 1 MB or a file that is not UTF-8, the reader explains why
+// it cannot show the file and offers Download and Close. A temporary fetch failure also offers Try again.
 // Modal as the picture viewer is (Viewer.tsx): the page behind is inert, Tab wraps, Escape closes,
 // and the focus goes back to the card. Copy works without the clipboard API too (copyText's hidden
 // textarea), reads Copied, or Could not copy, for 2 s and says so to a screen reader. Command+A (Ctrl+A off a Mac) takes
@@ -45,6 +45,10 @@ export function TextFile({name, size, href, from, onClose}: {name: string; size:
       .then(async (r) => {
         if (r.status === 401 || r.status === 403) return {why: 'You don’t have access to this file'}
         if (!r.ok) return {why: 'This file could not be loaded', retry: r.status >= 500 || r.status === 429}
+        if (r.headers.get('content-type')?.startsWith('application/pdf')) {
+          void r.body?.cancel()
+          return {why: 'This is a PDF, so it cannot be shown here'}
+        }
         const bytes = new Uint8Array(await r.arrayBuffer())
         if (bytes.length > MAX) return {why: 'This file is over 1 MB, too large to show here'}
         try {

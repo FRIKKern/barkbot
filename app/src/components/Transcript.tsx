@@ -289,7 +289,7 @@ const Reply = memo(Rich)
 const joins = (a: Bubble | undefined, b: Bubble) => !!a && !a.answered && a.role === b.role
 const hasAttachments = (b?: Bubble) => !!b && ((b.images?.length ?? 0) > 0 || (b.files?.length ?? 0) > 0)
 
-// One row of the conversation: a bubble (its files' row, time row and New line above it), or an
+// One row of the conversation: a time row when due, then a bubble (with its files) or an
 // answered card. Kept while its props hold: a new message in a 2,000-row conversation draws its own
 // row and updates its neighbor's corner (scripts/lib/long-transcript.mjs).
 // `before`: the nearest earlier bubble with a time; `fresh`: the New line goes above it; `day`: the
@@ -313,16 +313,23 @@ const Row = memo(function Row({b, prev, next, before, fresh, live, bot, picture,
   // oneMessage.ts puts one row at a time in Tab's way. A row is named by its words, so a screen reader says them once.
   const said = `said-${b.key.replace(/\s/g, '_')}`
   const reach = live ? {tabIndex: -1} : undefined
-  if (b.answered)
-    return (
+  const later = laterRow(before, b)
+  const label = later && timeOf(later)
+  const time = later && label && (
+    <div className="time-row time-later">
+      <time dateTime={later}>{label}</time>
+    </div>
+  )
+  if (b.answered) {
+    const card = (
       // An answered question: a card in a row of its own, no bubble (oracle-choice-answered, article 134).
       <div role="article" {...reach} aria-label={live ? answeredWords(b.answered) : undefined} className={`turn turn-card${live ? ' turn-assistant has-actions' : ''}`} data-key={b.key}>
         <AnsweredCard {...b.answered} />
         {actions}
       </div>
     )
-  const later = laterRow(before, b)
-  const time = later && timeOf(later) ? later : null
+    return <>{time}{card}</>
+  }
   // A time row parts the speakers itself: the row under it takes no extra space (oracle-file-sent article 79: 2 above).
   const change = prev && prev.role !== b.role && !time ? ' turn-change' : ''
   const attached = hasAttachments(b)
@@ -333,11 +340,7 @@ const Row = memo(function Row({b, prev, next, before, fresh, live, bot, picture,
           <span>New</span>
         </div>
       )}
-      {time && (
-        <div className="time-row time-later">
-          <time dateTime={time}>{timeOf(time)}</time>
-        </div>
-      )}
+      {time}
       {/* What the message carries, in a row of its own above its bubble (oracle-file-sent 131, -pictures-sent 128). */}
       {attached && (
         <div role="article" {...reach} {...(live && {id: `${said}-files`, 'aria-label': sentWords(b, bot), 'aria-labelledby': b.text.trim() ? `${said}-files ${said}-words` : undefined})} className={`turn turn-${b.role} turn-attached${change}${live ? ' has-actions' : ''}${far ? ' far' : ''}`} data-role={b.role} data-key={b.key}>
@@ -452,7 +455,7 @@ function FocusBack({to}: {to: {current: HTMLElement | null}}) {
   return null
 }
 
-export function Transcript({bot, startedAt, bubbles, working, awaited, error, lookAlert, advisory, picture, ask, onAnswer, onChoose, onRetry, onDismiss, onListen, listening = false, relistened = 0, lift = 0, of, place, openingSettled}: {bot: string; startedAt: string | null; bubbles: Bubble[]; working: Working; awaited?: boolean; error: ReactNode; lookAlert?: ReactNode; advisory?: MinMacsAdvisory | null; picture?: (id: string) => string | null; ask?: Ask | null; onAnswer?: (decision: 'allow' | 'deny') => void; onChoose?: (answers: Answers) => void; onRetry?: () => void; onDismiss?: () => void; onListen?: () => void; listening?: boolean; relistened?: number; lift?: number; of?: {botId: string; hostId: string}; place?: string; openingSettled?: boolean}) {
+export function Transcript({bot, startedAt, bubbles, working, awaited, error, prefsUnread, lookAlert, advisory, picture, ask, onAnswer, onChoose, onRetry, onDismiss, onListen, listening = false, relistened = 0, lift = 0, of, place, openingSettled}: {bot: string; startedAt: string | null; bubbles: Bubble[]; working: Working; awaited?: boolean; error: ReactNode; prefsUnread?: string | null; lookAlert?: ReactNode; advisory?: MinMacsAdvisory | null; picture?: (id: string) => string | null; ask?: Ask | null; onAnswer?: (decision: 'allow' | 'deny') => void; onChoose?: (answers: Answers) => void; onRetry?: () => void; onDismiss?: () => void; onListen?: () => void; listening?: boolean; relistened?: number; lift?: number; of?: {botId: string; hostId: string}; place?: string; openingSettled?: boolean}) {
   const going = of && lift === 0 ? bubbles.filter((b) => b.sending).at(-1)?.key : undefined
   const [slow, setSlow] = useState(false)
   useEffect(() => {
@@ -612,7 +615,7 @@ export function Transcript({bot, startedAt, bubbles, working, awaited, error, lo
       return () => cancelAnimationFrame(frame)
     } else if (end.following) end.pin(el, below)
     keepLine(el)
-  }, [bubbles, working, error, lookAlert, ask, advisory])
+  }, [bubbles, working, error, prefsUnread, lookAlert, ask, advisory])
   // The last batch can already be drawn when the stream goes quiet. Check New again without pinning
   // because the reader may have gone up before the browser reports the scroll.
   useLayoutEffect(() => {
@@ -718,7 +721,7 @@ export function Transcript({bot, startedAt, bubbles, working, awaited, error, lo
   useLayoutEffect(() => setLines((live && box.current?.closest('.convo')?.querySelector(':scope > .composer-wrap > .composer-lines')) || null))
   // Only the message and the answer move the conversation in the recorded turns (2026-11-10-say-hi-2,
   // 2026-11-09-long-answer). The working line uses the foot unless another row follows it.
-  const atFoot = !!working && !working.held && !advisory && !ask && !error && !lookAlert
+  const atFoot = !!working && !working.held && !advisory && !ask && !error && !lookAlert && !prefsUnread
   // Keep the allowance for a notice while reading above the end. Taking it back could clamp a small scroll up.
   const keptFoot = useRef(0)
   const foot = atEnd ? (atFoot ? WORKING : 0) : keptFoot.current
@@ -867,7 +870,7 @@ export function Transcript({bot, startedAt, bubbles, working, awaited, error, lo
           </div>
         )}
         {rows}
-        {live && place && openingSettled === false && bubbles.length === 0 && !working && !ask && !error && !advisory && !listening && <Opening key={place} />}
+        {live && place && openingSettled === false && bubbles.length === 0 && !working && !ask && !error && !prefsUnread && !advisory && !listening && <Opening key={place} />}
         {/* The row waits for the bot's Working state (held); the status line below does not. */}
         {working && !working.held && (
           <div className={`working${working.leaving ? ' leaving' : ''}`} style={atFoot ? {marginBottom: -WORKING} : undefined} aria-hidden="true">
@@ -965,7 +968,8 @@ export function Transcript({bot, startedAt, bubbles, working, awaited, error, lo
               </>
             )}
             {/* The stream gave up: Listen again tries it once more, no reload. Pressed, it stays where it is,
-                focused and marked busy, until the try is answered (the line says which). */}
+                focused and marked busy, until the try is answered (the line says which). Busy with a try the page began
+                by itself, a press starts no other: it asks for that one, so the focus goes where a press takes it. */}
             {onListen && (
               <>
                 {ROOM}
@@ -976,7 +980,6 @@ export function Transcript({bot, startedAt, bubbles, working, awaited, error, lo
                     className="chat-retry chat-listen"
                     aria-disabled={listening || undefined}
                     onClick={() => {
-                      if (listening) return
                       listenHeld.current = document.activeElement === listenButton.current
                       setListenSaid('')
                       onListen()
@@ -989,6 +992,8 @@ export function Transcript({bot, startedAt, bubbles, working, awaited, error, lo
             )}
           </p>
         )}
+        {/* A line of its own, always in this place: one that comes or goes above it does not make a screen reader say it again. */}
+        {prefsUnread && <p className="chat-error" role="alert">{prefsUnread}</p>}
         {lookAlert}
         {/* Said aloud, out of sight; a question is said as the oracle says it (oracle-ask-choice: span 291); a reply only when it
             lands while the conversation is open, not one replayed as it opens (status-line.ts). */}

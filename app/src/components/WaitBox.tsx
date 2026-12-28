@@ -1,4 +1,5 @@
 import {useLayoutEffect, useRef, useState} from 'react'
+import {openingDraft} from '../chat/outbox'
 import {caretOf} from '../chat/typing-on'
 import {filesOnly, placeholderFor, takeBox, useTypeToBox, type Prompt} from './Composer'
 import {caretInSight} from './caretInSight'
@@ -25,6 +26,13 @@ export function WaitBox({target, name, focus, sendWithCmd, spellCheck, onLeft}: 
   useTypeToBox(box, true)
   useLayoutEffect(() => {
     const el: Prompt = box.current!
+    const keep = openingDraft(target)
+    const changed = () => keep(el.innerText.trim())
+    changed() // layout can start again with the same nodes
+    el.addEventListener('input', changed)
+    // Take the last edit before a browser without locks marks this page's boxes as left.
+    window.addEventListener('pagehide', changed, true)
+    window.addEventListener('pageshow', changed)
     if (focus.current) el.focus()
     // Give the empty live region one paint before it has something to say.
     let frame = requestAnimationFrame(() => {
@@ -47,6 +55,10 @@ export function WaitBox({target, name, focus, sendWithCmd, spellCheck, onLeft}: 
       cancelAnimationFrame(frame)
       window.removeEventListener('beforeunload', stay)
       window.removeEventListener('drop', drop, true)
+      window.removeEventListener('pagehide', changed, true)
+      window.removeEventListener('pageshow', changed)
+      el.removeEventListener('input', changed)
+      keep('') // the live box takes the nodes, or onLeft keeps the words with its own line
       // innerText loses its line breaks detached. The next box can still take the nodes
       // in layout. After that only an abandoned pick owes its bot these words.
       const text = el.innerText.trim()

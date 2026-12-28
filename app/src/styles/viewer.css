@@ -4,6 +4,7 @@
    660, 8 over the window's foot, the panel with the message box. In light, where nothing is recorded, the same places in
    the theme's own tokens. --box: that panel's height, 39 less with no line of the bot's words. */
 .viewer { --ground: var(--bg); --box: 92px; --row: 42px; --under: calc(var(--box) + 22px + env(safe-area-inset-bottom, 0px)); position: fixed; z-index: 40; top: 0; bottom: 0; left: var(--rail); right: 0; background: var(--bg); color: var(--ink); }
+.viewer { --name-room: 55px; --name-foot: 43px; }
 .viewer[data-bare] { --box: 53px; }
 /* The line lies over a picture grown past the stage's top. */
 .viewer-top { position: absolute; z-index: 2; inset: 0 0 auto; height: 61px; border-bottom: 1px solid var(--wash-10); padding: 0 12px 0 20px; display: flex; align-items: center; gap: 8px; }
@@ -29,11 +30,11 @@
 /* With no picture in it (one that could not be loaded) the stage's one cell is the stage itself. */
 .viewer-stage:not(.zoomed):not(.scaled):not(:has(> img)) { grid-template: minmax(0, 1fr) / minmax(0, 1fr); }
 /* A fitted picture stands in the stage's middle (194 to 450 of 60 to 585). One that needs the room keeps clear of its name:
-   43 stay free at the foot (the name's 32 and 11 under it) and 12 over the picture, together Viewer.tsx's NAME_ROOM. The
+   43 stay free at the foot (the name's 32 and 11 under it) and 12 over the picture, together --name-room. The
    caps are the stage's own size (cqw, cqh): 100% of a row that follows the picture would cap nothing. */
 .viewer-stage { container-type: size; }
-.viewer-stage:not(.zoomed):not(.scaled):has(> img) { grid-template: minmax(0, 1fr) auto minmax(43px, 1fr) / minmax(auto, 1fr); }
-.viewer-stage:not(.zoomed):not(.scaled) > img { grid-area: 2 / 1; max-width: 100cqw; max-height: max(1px, calc(100cqh - 55px)); box-shadow: 0 0 0 1px color-mix(in srgb, var(--ink) 5.5%, transparent); /* a faint line round it, 30 on 18, gone once it is grown */ }
+.viewer-stage:not(.zoomed):not(.scaled):has(> img) { grid-template: minmax(0, 1fr) auto minmax(var(--name-foot), 1fr) / minmax(auto, 1fr); }
+.viewer-stage:not(.zoomed):not(.scaled) > img { grid-area: 2 / 1; max-width: 100cqw; max-height: max(1px, calc(100cqh - var(--name-room))); box-shadow: 0 0 0 1px color-mix(in srgb, var(--ink) 5.5%, transparent); /* a faint line round it, 30 on 18, gone once it is grown */ }
 /* A picture that could not be loaded: one plain muted line in the stage's middle, no broken-image mark,
    and under it Try again when the failure may pass (Viewer.tsx, pictureFailure.ts). On the page's ground, in the theme's
    own ink (scripts/picture-failure.test.mjs holds how it reads in both). */
@@ -97,6 +98,21 @@
   .viewer-words, .viewer-all { display: none; }
   .viewer-compose { padding-top: 4px; }
 }
+/* Below 400 the strip stands beside the picture. Keep the buttons inside the safe edges
+   and leave room round a thumb for the keyboard ring, even at either end of the scroll. */
+@media (max-height: 399.98px) {
+  .viewer { --name-room: 8px; --name-foot: 0px; --safe-left: max(0px, env(safe-area-inset-left, 0px) - var(--rail)); --safe-right: env(safe-area-inset-right, 0px); }
+  .viewer-top, .viewer-media, .viewer-composer { left: var(--safe-left); right: var(--safe-right); }
+  .viewer-top, .viewer-media { top: env(safe-area-inset-top, 0px); }
+  .viewer-top { height: 49px; }
+  .viewer-media { flex-direction: row; padding-top: 48px; }
+  .viewer-stage { min-width: 0; height: 100%; }
+  .viewer .viewer-caption { display: none; }
+  .viewer-strip { flex-direction: column; margin-top: 0; max-height: 100%; overflow: hidden auto; scrollbar-width: none; overscroll-behavior: contain; padding: 6px; scroll-padding-block: 6px; }
+  .viewer-strip::-webkit-scrollbar { display: none; }
+  .viewer-composer { transform: none; margin-inline: auto; width: auto; max-width: 568px; }
+  .viewer-copy { right: calc(16px + var(--safe-right)); }
+}
 .viewer-compose .composer-wrap { padding: 0; flex-wrap: wrap; }
 /* With its words over the buttons (composer.css) the box keeps its corners here: they follow the panel's, 26 less the 4 between. */
 .viewer-compose .composer[data-over]:not(.waiting) { border-radius: 22px; }
@@ -137,6 +153,7 @@
    the others a 1 text-colour edge, and the buttons a 1 text-colour border. A word of Mark up that is off is in the system's grey. */
 @media (forced-colors: active) {
   .markup-word[aria-disabled='true'] { color: GrayText; }
+  .markup-pen > span { forced-color-adjust: none; } /* the colour is what the pen says */
   .viewer-round, .viewer-button, .viewer-more, .viewer-retry { border: 1px solid CanvasText; }
   .viewer-thumb { border: 1px solid CanvasText; }
   .viewer-thumb.on { outline: 2px solid Highlight; outline-offset: 1px; }

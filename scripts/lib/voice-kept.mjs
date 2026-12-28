@@ -2,7 +2,9 @@
 // Auto-detect whatever was picked. `first`/`second` are two made bots ({name, id}) with no voice
 // kept; a card is the Voice row's name and the speed in its window (voice-card.mjs); `stub` is the stand-in Barkpark (its prefs, writes and failing writes).
 // Control first: both cards read Helix 1.0x. Then Eve at 1.5x is picked on the first bot: its
-// writes go to its own barkbot.voice.<id> and the account default only, and with the default
+// writes go to its own barkbot.voice.<id>, field by field, and to the account default only, whole in
+// one write each (in three, two picks could leave a default nobody picked) and with a mark of its own;
+// both end on Eve, 1.5x and Auto-detect, all three (an earlier speed's write does not count). With the default
 // cleared a reload reads Eve 1.5x and the second bot still Helix 1.0x (voice-default.mjs holds the
 // default). Last, a pick whose save fails keeps its card (a card put back may not be what Barkpark
 // holds) and its line offers Try again, which saves the same pick once more (chat/voice-again.ts):
@@ -49,11 +51,15 @@ export async function voiceKept({ check, precondition, ev, open, base, until, wa
   await ev(() => document.querySelector('input[type=range][aria-label=Speed]')?.focus());
   for (let i = 0; i < 5; i++) await arrowRight();
   await close();
-  await until(async () => [keyOf(first), DEFAULT].every((k) => stub.prefs.get(k)?.voice === 'Eve' && stub.prefs.get(k)?.speed === 1.5), 5000, 'the voice save').catch(() => {});
+  const isEnd = (v) => v?.voice === 'Eve' && v.speed === 1.5 && v.language === 'Auto-detect';
+  const ended = () => [keyOf(first), DEFAULT].every((k) => isEnd(stub.prefs.get(k)));
+  await until(async () => ended(), 5000, `Eve 1.5x, Auto-detect kept for ${first.name} and as the account default`);
   await wait(300);
   const shown = await card();
   const writes = voiceWrites(from);
-  check(`picking Eve at 1.5x on ${first.name} shows it at once and writes only ${first.name}'s own voice pref and the account default`, shown === 'Eve 1.5x' && writes.some((w) => w.key === keyOf(first)) && writes.every((w) => (w.key === keyOf(first) || w.key === DEFAULT) && w.method === 'PATCH' && w.body?.op === 'set'), { shown, writes, kept: stub.prefs.get(keyOf(first)) });
+  const ownWrite = (w) => w.key === keyOf(first) && w.method === 'PATCH' && w.body?.op === 'set';
+  const wholeDefault = (w) => w.key === DEFAULT && w.method === 'PUT' && Object.keys(w.body?.value ?? {}).sort().join() === 'language,mark,speed,voice';
+  check(`picking Eve at 1.5x on ${first.name} shows it at once and writes only ${first.name}'s own voice pref and the account default, that one whole`, shown === 'Eve 1.5x' && ended() && writes.some(ownWrite) && isEnd(writes.filter(wholeDefault).at(-1)?.body.value) && writes.every((w) => ownWrite(w) || wholeDefault(w)), { shown, writes, kept: stub.prefs.get(keyOf(first)), usual: stub.prefs.get(DEFAULT) });
   stub.prefs.delete(DEFAULT);
 
   await load(first);

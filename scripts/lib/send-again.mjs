@@ -11,6 +11,22 @@ import { actsRight, backTo, lineActs } from './line-acts.mjs';
 const PNG = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==';
 const NOTE = 'a note to send again\n';
 
+// For rules that need a real retry target. A row from history alone cannot
+// identify the turn. Leave the stand-in's automatic reply off for this send.
+export async function askHere({ stub, ev, page, key, until }, words) {
+  const shown = () => ev((w) => [...document.querySelectorAll('.bubble-user:not([data-sending]) .bubble-text')].some((b) => b.textContent === w), words);
+  if (await shown()) throw new Error('Question already on the page before Enter');
+  await ev(() => document.querySelector('.convo > .composer-wrap .prompt').focus());
+  await page.send('Input.insertText', { text: words });
+  const previous = stub.afterTake, n = stub.sent.length, posts = stub.keyed.length;
+  try {
+    stub.afterTake = { status: 202, body: { accepted: true } };
+    await key('Enter');
+    await until(() => stub.sent[n]?.content === words && shown(), 15000, 'the accepted local question');
+    if (stub.sent.length !== n + 1 || stub.keyed.length !== posts + 1) throw new Error('Expected one post for the local question');
+  } finally { stub.afterTake = previous; }
+}
+
 export async function sendAgain({ check, precondition, ev, say, until, wait, stub, page, key }) {
   const seen = () => ev(() => ({ line: document.querySelector('.chat-error')?.textContent ?? null, button: !!document.querySelector('.chat-error .chat-retry') }));
   const idle = () => until(() => ev(() => !document.querySelector('.working')), 3000, 'the line to go').catch(() => {});

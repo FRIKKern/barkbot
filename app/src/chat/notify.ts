@@ -1,6 +1,6 @@
 // A reply that lands while BarkBot is in the background shows a desktop notification: the bot's
 // name over the reply's first line (an ask the bot halts on: '<bot> is waiting for you'); a click
-// brings the tab forward on that bot. Permission is asked once, on the person's first send or on switching Desktop notifications on in Settings (never on load). Denied, or no Notification API: nothing happens.
+// brings the tab forward on that bot. Permission is asked once, on the person's first send or on switching Desktop notifications on in Settings (never on load). Denied, or no Notification API: nothing happens, and Settings and the bot's own row say which.
 import {useEffect, useState} from 'react'
 import {oneLine, plainLine, plainText} from './previews'
 
@@ -9,18 +9,30 @@ const api = () => (typeof Notification === 'undefined' ? null : Notification)
 
 let asked = false
 
-/** The browser's answer so far: granted, denied or default (not asked, or the prompt dismissed); null with no API. */
-export const notifyPermission = () => api()?.permission ?? null
+// Most browsers on a phone have the API and can answer granted, yet `new Notification` throws a TypeError there: they show one only
+// from a service worker, and BarkBot has none. The first such throw says so, for this page only; one that is shown after all takes it back.
+let cannot = false
+const told = new Set<() => void>()
+const setCannot = (now: boolean) => {
+  cannot = now
+  told.forEach((f) => f())
+}
 
-/** The browser's answer, read again when the window takes the focus back or the permission changes;
+/** The browser's answer so far: granted, denied or default (not asked, or the prompt dismissed); none when it cannot show a
+ *  notification from this page (no API, or its constructor threw a TypeError); null on the server. */
+export const notifyPermission = (): NotificationPermission | 'none' | null => (typeof window === 'undefined' ? null : cannot ? 'none' : (api()?.permission ?? 'none'))
+
+/** The browser's answer, read again when the window takes the focus back, the permission changes or a notification cannot be shown;
  *  the second item reads it again at once (after an ask settles). */
-export function useNotifyPermission(): [NotificationPermission | null, () => void] {
+export function useNotifyPermission(): [NotificationPermission | 'none' | null, () => void] {
   const [perm, setPerm] = useState(notifyPermission)
   useEffect(() => {
     const read = () => setPerm(notifyPermission())
     let gone = false
     let status: PermissionStatus | null = null
     window.addEventListener('focus', read)
+    told.add(read)
+    read() // a change after the first drawing and before this was heard by nobody
     navigator.permissions?.query({name: 'notifications'}).then(
       (s) => {
         if (gone) return
@@ -32,6 +44,7 @@ export function useNotifyPermission(): [NotificationPermission | null, () => voi
     return () => {
       gone = true
       window.removeEventListener('focus', read)
+      told.delete(read)
       status?.removeEventListener('change', read)
     }
   }, [])
@@ -154,8 +167,11 @@ async function show(id: string, title: string, body: string, onOpen: () => void,
     checking.delete(tag)
   }
   if (seen || here()) return
+  let made = false // once it is, what fails says nothing of the browser
   try {
     const n = new N(title, {body, tag})
+    made = true
+    setCannot(false)
     openNotes.set(tag, {n, kind})
     n.onclick = () => {
       window.focus()
@@ -165,7 +181,7 @@ async function show(id: string, title: string, body: string, onOpen: () => void,
     n.onclose = () => {
       if (openNotes.get(tag)?.n === n) openNotes.delete(tag)
     }
-  } catch {}
+  } catch (e) { if (!made && e instanceof TypeError) setCannot(true) }
 }
 
 // The open bot, while its page hears its replies live and tells of them itself: from the first one heard until its stream drops

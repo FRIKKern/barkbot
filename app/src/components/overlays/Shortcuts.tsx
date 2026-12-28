@@ -1,8 +1,10 @@
-// Keyboard shortcuts (ours; the oracle has none): Command+/ (or Shift+/ outside a text field) opens
-// this sheet listing the keys BarkBot answers, grouped by where they work. Send follows Settings >
+// Keyboard shortcuts (ours; the oracle has none): Command+/ (or Shift+/ outside a text field), or its row under
+// Support in the account menu, opens this sheet listing the keys BarkBot answers, grouped by where they work. Send follows Settings >
 // General's Send with ⌘↵, so the sheet says which key sends now. Escape or Close dialog closes it and
 // gives focus back (overlays/index.tsx holds the key). scripts/lib/shortcut-sheet.mjs holds it.
 // In a window too low for the whole list it is a Tab stop, so its last keys can be scrolled to without a mouse (scrolls.ts).
+// Safari keeps two of these presses for its tab overview: ⌘\ on a Norwegian keyboard, ⌘/ on a German one. Which keyboard it is a page
+// can not ask there, so both rows say it in words that are true on every one.
 import {Icon} from '../Composer'
 import {useScrolls} from './scrolls'
 
@@ -16,12 +18,12 @@ function groups(sendWithCmd: boolean): {name: string; rows: Row[]}[] {
         {keys: ['⌘,'], what: 'Settings'},
         {keys: ['⌘1', '⌘9'], what: 'Open a bot by its place in the rail'},
         {keys: ['⌘K'], what: 'Go to a bot by name'},
-        {keys: ['⌘\\'], what: 'Show or hide the details panel'},
+        {keys: ['⌘\\'], what: 'Show or hide the details panel (on some keyboards Safari keeps this key)'},
         {keys: ['⌘F'], what: 'Find in the conversation'},
         {keys: ['⌘S'], what: 'Save the conversation as Markdown'},
         {keys: ['⌘P'], what: 'Print the conversation'},
         {keys: ['⌘⇧.'], what: 'Quote the selected words of a reply'},
-        {keys: ['⌘/'], what: 'Keyboard shortcuts'},
+        {keys: ['⌘/'], what: 'Keyboard shortcuts (on some keyboards Safari keeps this key)'},
         {keys: ['Esc'], what: 'Close a dialog, menu or panel'},
       ],
     },

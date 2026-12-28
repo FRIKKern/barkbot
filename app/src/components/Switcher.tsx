@@ -12,7 +12,7 @@
 import {useEffect, useRef, useState} from 'react'
 import type {SceneBot} from './Shell'
 import {arrange, useRailOrder} from '../chat/railOrder'
-import {colourName, matchWords} from './overlays/data'
+import {colourName, searchRows} from './overlays/data'
 import {Face} from './parts'
 import {byHand} from './tips'
 
@@ -63,8 +63,7 @@ export function Switcher({bots, names, last, onPick}: {bots: SceneBot[]; names: 
     groups.set(group, place)
     return {...b, name, group, place}
   })
-  const holds = matchWords(query)
-  const rows = ordered.filter((b) => holds([b.name]))
+  const rows = searchRows(ordered, query, (b) => [b.name])
   const before = last?.()
   const lit = at === null ? (rows.length ? Math.max(0, rows.findIndex((b) => b.id === before)) : -1) : Math.min(at, rows.length - 1)
   const close = () => {

@@ -21,6 +21,7 @@
 // scripts/contrast.test.mjs reckons that one. BARKBOT_SHOTS=<folder> saves 52 pictures, <place>-<theme>-<width>.png.
 import { ALLOWED, HARBOR, HEIGHT, JUNIPER, measurer } from './light-narrow.mjs';
 import { decode } from './pixels.mjs';
+import { askHere } from './send-again.mjs';
 
 const MARKS = [
   { sel: 'svg', not: '.mark, .face, .face-picture, .shape, [data-shape]', ink: 'shapes', hide: 'svg { visibility: hidden !important; }' },
@@ -229,7 +230,9 @@ export async function lightNarrowTrouble({ check, ev, open, base, until, wait, k
   };
 
   const kept = { rows: stub.rows, fleet: stub.fleet, hosts: stub.hosts, prefs: new Map(stub.prefs), state: stub.stateBy.get(session), failHosts: stub.failHosts };
+  const sends = { sent: stub.sent, to: stub.to, keyed: stub.keyed, idem: stub.idem };
   try {
+    Object.assign(stub, { sent: [], to: [], keyed: [], idem: new Map() });
     stub.fleet = null; stub.stateBy.delete(session);
     stub.hosts = host(true);
     stub.prefs.set('barkbot.bots', { ids: [...(kept.prefs.get('barkbot.bots')?.ids ?? []), HARBOR, JUNIPER] });
@@ -301,9 +304,10 @@ export async function lightNarrowTrouble({ check, ev, open, base, until, wait, k
       await comes(async () => (await lost()) === true, 10000); stub.dropAnswer = false; await toEnd();
       await place('no-answer', at, ['main.convo'], lost, [5, 4, 2]);
       await clear();
-      await live([...TALK, { role: 'user', source_markdown: 'Is the string long enough for the whole bed?' }]);
+      await live();
+      await askHere({ stub, ev, page, key, until }, 'Is the string long enough for the whole bed?');
       say('turn_started'); say('turn_failed', { error: 'The model was busy and gave no answer this time' });
-      await comes(() => shown('.chat-error .chat-retry')); await toEnd();
+      await until(() => shown('.chat-error .chat-retry'), 8000, 'Send again on the local failure'); await toEnd();
       await place('send-again', at, ['main.convo'], async () => ((await words('.chat-error .chat-retry')) === 'Send again' && (await shown('.chat-error .chat-retry'))) || 'no Send again', [5, 4, 2]);
 
       // 4. A new bot with no conversation, its template's first words in the box. And Arabic.
@@ -394,11 +398,12 @@ export async function lightNarrowTrouble({ check, ev, open, base, until, wait, k
       await key('Escape'); await wait(250);
     }
   } finally {
+    Object.assign(stub, sends);
     stub.failHosts = kept.failHosts; stub.refuseStreams = 0; stub.refuseFleet = 0; stub.dropAnswer = false;
     await ev(() => localStorage.removeItem('barkbot.theme')).catch(() => {});
     await page.send('Emulation.setEmulatedMedia', { media: '', features: [] }).catch(() => {});
     await page.send('Emulation.clearDeviceMetricsOverride').catch(() => {});
-    stub.rows = []; stub.fleet = kept.fleet; stub.hosts = kept.hosts;
+    stub.rows = kept.rows; stub.fleet = kept.fleet; stub.hosts = kept.hosts;
     stub.prefs.clear(); for (const [k, v] of kept.prefs) stub.prefs.set(k, v);
     if (kept.state === undefined) stub.stateBy.delete(session); else stub.stateBy.set(session, kept.state);
     await open(`${base}/`).catch(() => {}); // the theme goes too

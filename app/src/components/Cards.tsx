@@ -148,11 +148,23 @@ export function QuestionCard({id, sessionId, bot, questions, locked, onChoose}: 
       e.preventDefault()
       return all[to]?.focus()
     }
-    if (e.repeat) return
+    if (q.multi && e.repeat && (e.key === 'Enter' || e.key === ' ')) return e.preventDefault()
     const i = e.key.length === 1 ? LETTERS.indexOf(e.key.toUpperCase()) : -1
     const o = q.options[i]
     if (!o) return
     e.preventDefault()
+    if (e.repeat) return
+    // A direct answer moves focus to Prompt or Find. The held letter still belongs to this question.
+    if (direct && onChoose) {
+      const key = e.key
+      const still = (k: globalThis.KeyboardEvent) => {
+        if (!k.repeat) return window.removeEventListener('keydown', still, true)
+        if (k.key !== key) return
+        k.preventDefault()
+        k.stopPropagation()
+      }
+      window.addEventListener('keydown', still, true)
+    }
     press(q, o.label, true)
   }
   const chosen = direct && locked ? picked[questions[0].question]?.[0] : undefined

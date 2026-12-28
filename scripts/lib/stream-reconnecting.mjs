@@ -4,7 +4,21 @@
 // A drop that heals within 2 s says nothing. A run failure's line shown before the drop is back after the
 // open (before, Reconnecting covered it and the open left the line empty).
 // Uses stub.refuseStreams (404s, counted in streamRefusals), stub.opened and stub.streams.
-export async function streamReconnecting({ check, stub, ev, open, base, wait }) {
+import { askHere } from './send-again.mjs';
+
+export async function streamReconnecting(options) {
+  // The following picture rule starts with no sends. Keep these sends and
+  // their counts together for the whole rule, including across reconnects.
+  const { stub } = options;
+  const was = { rows: stub.rows, fleet: stub.fleet, refuseStreams: stub.refuseStreams, sent: stub.sent, to: stub.to, keyed: stub.keyed, idem: stub.idem };
+  try {
+    Object.assign(stub, { sent: [], to: [], keyed: [], idem: new Map() });
+    await reconnect(options);
+  } finally { Object.assign(stub, was); }
+}
+
+async function reconnect(options) {
+  const { check, stub, ev, open, base, wait, until } = options;
   const line = () => ev(() => document.querySelector('.chat-error')?.textContent ?? null);
   const reconnecting = async () => /^Reconnecting to the conversation/.test((await line()) ?? '');
   // Polled every 20 ms: the bounds are seconds.
@@ -30,13 +44,52 @@ export async function streamReconnecting({ check, stub, ev, open, base, wait }) 
   const once = { refused: stub.streamRefusals - r1, healedMs: t1 && openedAt1 ? openedAt1 - t1 : null, seen, line: await line() };
   stub.refuseStreams = 0;
   check('a conversation stream refused once and opened again under 2 s never shows the Reconnecting line (control: exactly one connect refused, the open came under 2 s after it)', once.refused === 1 && once.healedMs !== null && once.healedMs < 2000 && !once.seen && once.line === null, once);
+  const retry = () => ev(() => !!document.querySelector('.chat-error .chat-retry'));
+  const messages = () => ev(() => [...document.querySelectorAll('.bubble .bubble-text')].map((x) => x.textContent));
+  const fail = (stream, error) => {
+    for (const event of [{ kind: 'turn_started' }, { kind: 'turn_failed', error }]) {
+      stream.write(`event: runtime\ndata: ${JSON.stringify(event)}\n\n`);
+    }
+  };
+  const a = 'are you there';
+  await until(async () => (await messages()).join() === a, 10000, 'the question from history');
+  fail(stub.streams.at(-1), 'The phone turn failed');
+  await until(async () => /phone turn failed/.test(await line()), 10000, 'the phone failure');
+  const phone = { line: await line(), retry: await retry(), posts: stub.keyed.length };
+  check('a question from history alone cannot identify the failed phone turn', !phone.retry && /phone turn failed/.test(phone.line) && phone.posts === 0, phone);
+
+  // A fresh page hearing the middle of an answer has the one unanswered question.
+  const question = 'What did you find?', opening = stub.opened.length;
+  stub.rows = [{ seq: 1, role: 'user', source_markdown: question, metadata: {} }];
+  stub.fleet = 'working';
+  await open(`${base}/`);
+  await until(async () => stub.opened.length > opening && (await messages()).join() === question, 10000, 'the unanswered question on the new page');
+  const answering = stub.streams.at(-1);
+  for (const event of [{ kind: 'text_delta', native: { delta: 'The end' } }, { kind: 'turn_failed', error: 'Failed after returning' }]) {
+    answering.write(`event: runtime\ndata: ${JSON.stringify(event)}\n\n`);
+  }
+  await until(async () => /Failed after returning.*Send again/.test(await line()), 10000, 'Send again on the failure after returning');
+  const returned = { line: await line(), retry: await retry(), posts: stub.keyed.length };
+  check('returning mid-answer with one unanswered question restores Send again without a post',
+    returned.retry && /Failed after returning.*Send again/.test(returned.line) && returned.posts === 0, returned);
+
   // A run failure on screen, then the stream drops and is refused twice: Reconnecting covers the failure,
   // and the open puts the failure back. The first case above is the control: no line before, none after.
-  const retry = () => ev(() => !!document.querySelector('.chat-error .chat-retry'));
-  const o3 = stub.opened.length, sent = stub.keyed.length;
-  await open(`${base}/`);
-  await poll(() => stub.opened.length > o3 && stub.streams.length > 0, 10000); await wait(300);
-  stub.streams.forEach((r) => r.write(`event: runtime\ndata: ${JSON.stringify({ kind: 'turn_started' })}\n\nevent: runtime\ndata: ${JSON.stringify({ kind: 'turn_failed', error: 'The model gave up on purpose' })}\n\n`));
+  stub.fleet = 'idle';
+  const localFailure = async () => {
+    const start = stub.opened.length;
+    stub.rows = [];
+    await open(`${base}/`);
+    await until(() => stub.opened.length > start && stub.streams.length > 0, 10000, 'the fresh stream');
+    await askHere(options, a);
+    stub.rows = [{ seq: 1, role: 'user', source_markdown: a }];
+    const stream = stub.streams.at(-1);
+    if ((await messages()).join() !== a || !stream) throw new Error('The first message must be visible on its own stream before the failure');
+    fail(stream, 'The model gave up on purpose');
+    return stream;
+  };
+  const sent = stub.keyed.length + 1;
+  await localFailure();
   const failed = await poll(async () => /gave up on purpose/.test((await line()) ?? ''), 3000);
   const before = await line();
   const offered = await retry();
@@ -52,39 +105,27 @@ export async function streamReconnecting({ check, stub, ev, open, base, wait }) 
 
   // No live turn_started after the drop. Only the replay tells us that a different
   // user message took the place of the failed one. An assistant row alone cannot.
-  const was = { rows: stub.rows, fleet: stub.fleet };
-  const messages = () => ev(() => [...document.querySelectorAll('.bubble .bubble-text')].map((x) => x.textContent));
-  try {
-    stub.fleet = 'idle';
-    for (const next of [null, 'from another device', 'are you there']) {
-      const a = 'are you there', reply = next ? 'the newer answer' : 'part of the first answer';
-      stub.rows = [{ seq: 1, role: 'user', source_markdown: a }];
-      const start = stub.opened.length, requests = stub.keyed.length;
-      await open(`${base}/`);
-      const ready = await poll(async () => stub.opened.length > start && (await messages()).join() === a, 10000);
-      const stream = stub.streams.at(-1);
-      if (!ready || !stream) throw new Error('The first message must be visible on its own stream before the failure');
-      for (const event of [{ kind: 'turn_started' }, { kind: 'turn_failed', error: 'The model gave up on purpose' }]) {
-        stream.write(`event: runtime\ndata: ${JSON.stringify(event)}\n\n`);
-      }
-      const had = await poll(async () => /gave up on purpose/.test(await line()) && await retry(), 3000);
-      const count = stub.opened.length;
-      stub.slow.add(stream.sid);
-      let covered;
-      try {
-        stream.destroy();
-        covered = await poll(reconnecting, 6000);
-        if (next) stub.rows.push({ seq: 2, role: 'user', source_markdown: next });
-        stub.rows.push({ seq: next ? 3 : 2, role: 'assistant', source_markdown: reply });
-      } finally { stub.slow.delete(stream.sid); }
-      const expected = next ? [a, next, reply] : [a, reply];
-      const complete = await poll(async () => stub.opened.length > count && JSON.stringify(await messages()) === JSON.stringify(expected), 10000);
-      const correct = async () => next ? !(await line()) && !await retry() : /gave up on purpose/.test(await line()) && await retry();
-      const settled = await poll(correct, 3000);
-      const after = { had, covered, complete, messages: await messages(), line: await line(), retry: await retry(), requests: stub.keyed.length - requests };
-      console.log('  Same history and replay with more rows', { unchanged: kept, after });
-      check(next ? `a later user row (${next === a ? 'same words' : 'new words'}) retires the failure and Send again without a request` : 'a partial answer with no later user message keeps the failure and Send again',
-        !!had && !!covered && !!complete && !!settled && after.requests === 0, { unchanged: kept, after });
-    }
-  } finally { Object.assign(stub, was); }
+  for (const next of [null, 'from another device', a]) {
+    const reply = next ? 'the newer answer' : 'part of the first answer';
+    const requests = stub.keyed.length + 1;
+    const stream = await localFailure();
+    const had = await poll(async () => /gave up on purpose/.test(await line()) && await retry(), 3000);
+    const count = stub.opened.length;
+    stub.slow.add(stream.sid);
+    let covered;
+    try {
+      stream.destroy();
+      covered = await poll(reconnecting, 6000);
+      if (next) stub.rows.push({ seq: 2, role: 'user', source_markdown: next });
+      stub.rows.push({ seq: next ? 3 : 2, role: 'assistant', source_markdown: reply });
+    } finally { stub.slow.delete(stream.sid); }
+    const expected = next ? [a, next, reply] : [a, reply];
+    const complete = await poll(async () => stub.opened.length > count && JSON.stringify(await messages()) === JSON.stringify(expected), 10000);
+    const correct = async () => next ? !(await line()) && !await retry() : /gave up on purpose/.test(await line()) && await retry();
+    const settled = await poll(correct, 3000);
+    const after = { had, covered, complete, messages: await messages(), line: await line(), retry: await retry(), requests: stub.keyed.length - requests };
+    console.log('  Same history and replay with more rows', { unchanged: kept, after });
+    check(next ? `a later user row (${next === a ? 'same words' : 'new words'}) retires the failure and Send again without a request` : 'a partial answer with no later user message keeps the failure and Send again',
+      !!had && !!covered && !!complete && !!settled && after.requests === 0, { unchanged: kept, after });
+  }
 }

@@ -28,8 +28,9 @@ export type ViewerBot = {name: string; face: ReactNode; line: string; all: React
 
 /** How much larger a press draws a picture that fits (1.11.1: 256 to 640). */
 const GROWN = 2.5
-/** What a fitted picture leaves free at the stage's foot, for its name there and as much over it (viewer.css .viewer-stage). */
-const NAME_ROOM = 55
+/** Fit and the first zoom step share the space reserved by viewer.css, in pixels. */
+const nameRoom = (stage: HTMLElement) => parseFloat(getComputedStyle(stage).getPropertyValue('--name-room'))
+const lowWindow = () => matchMedia('(max-height: 399.98px)').matches
 
 /** On a touch screen the viewer never puts the focus in its message box by itself, as the conversation does not (Composer.tsx idle): that
  *  brings the screen's keyboard up over the picture that was pressed. Back to chat has it, and a press in the box is the person's own. */
@@ -39,9 +40,9 @@ const byFinger = () => typeof matchMedia === 'function' && matchMedia('(pointer:
 export const OpenViewer = createContext<((v: Viewing) => void) | null>(null)
 
 /** The account's composer settings, as Prompt gets them (Send with ⌘↵, Check spelling while typing,
- *  the bot's dictation language): the live page provides them round Shell, so the viewer's box
+ *  the bot's dictation language and voice chat switch): the live page provides them round Shell, so the viewer's box
  *  follows them too. Outside it the box keeps the Composer's defaults. */
-export const ComposerSettings = createContext<{sendWithCmd?: boolean; spellCheck?: boolean; lang?: string; waits?: string; stays?: () => string | null; lost?: Lost; unkept?: boolean; onBox?: (box: Box | null) => void}>({})
+export const ComposerSettings = createContext<{sendWithCmd?: boolean; spellCheck?: boolean; lang?: string; voiceChat?: boolean; onVoiceChat?: () => void; waits?: string; stays?: () => string | null; lost?: Lost; unkept?: boolean; onBox?: (box: Box | null) => void}>({})
 
 /** A picture's name as the viewer shows it: the name it was sent with, else "image". */
 const nameOf = (v: Viewing, i: number) => v.names[i] || 'image'
@@ -100,7 +101,7 @@ export function Viewer({viewing, botId, bot, onClose, onSend, onLeft, onHolds}: 
   // A picture that no longer outgrows the stage lets go of its zoom too.
   const measure = (img: HTMLImageElement) => {
     const stage = img.parentElement
-    const fits = !stage || (img.naturalWidth <= stage.clientWidth && img.naturalHeight <= stage.clientHeight - NAME_ROOM)
+    const fits = !stage || (img.naturalWidth <= stage.clientWidth && img.naturalHeight <= stage.clientHeight - nameRoom(stage))
     setLarge(fits ? null : img.getAttribute('src'))
     if (fits) setZoomAt(null)
     return fits
@@ -122,6 +123,11 @@ export function Viewer({viewing, botId, bot, onClose, onSend, onLeft, onHolds}: 
     const watch = new ResizeObserver(() => {
       const img = stage.querySelector('img')
       if (img?.complete && img.naturalWidth) measure(img)
+      // On opening or turning the phone the column may hold only one whole thumb.
+      if (lowWindow()) {
+        const thumb = root.current?.querySelector('.viewer-thumb:focus') ?? root.current?.querySelector('.viewer-thumb.on')
+        thumb?.scrollIntoView({block: 'nearest', inline: 'nearest'})
+      }
     })
     watch.observe(stage)
     return () => watch.disconnect()
@@ -155,7 +161,7 @@ export function Viewer({viewing, botId, bot, onClose, onSend, onLeft, onHolds}: 
     const r = img.getBoundingClientRect()
     let was = scaleNow.current
     if (was === 1) {
-      const k = Math.min(1, s.width / img.naturalWidth, Math.max(1, s.height - NAME_ROOM) / img.naturalHeight)
+      const k = Math.min(1, s.width / img.naturalWidth, Math.max(1, s.height - nameRoom(stage)) / img.naturalHeight)
       fit.current = {w: img.naturalWidth * k, h: img.naturalHeight * k}
       if (zoomedNow.current) was = img.naturalWidth / fit.current.w
     }
@@ -300,6 +306,18 @@ export function Viewer({viewing, botId, bot, onClose, onSend, onLeft, onHolds}: 
           else stage.scrollTop += by
           return
         }
+        // In the column both pairs of arrows take the keyboard ring with the picture.
+        const strip = on?.closest('.viewer-strip')
+        if (strip && !e.shiftKey && lowWindow()) {
+          e.preventDefault()
+          const thumbs = [...strip.querySelectorAll<HTMLButtonElement>('.viewer-thumb')]
+          const step = e.key === 'ArrowRight' || e.key === 'ArrowDown' ? 1 : -1
+          const last = thumbs.length - 1
+          const next = e.key === 'Home' ? 0 : e.key === 'End' ? last : Math.min(last, Math.max(0, thumbs.findIndex((b) => b === on) + step))
+          thumbs[next].focus()
+          setAt(next)
+          return
+        }
         if (e.shiftKey || e.key === 'ArrowUp' || e.key === 'ArrowDown') return
         e.preventDefault()
         noteStage()
@@ -384,7 +402,7 @@ export function Viewer({viewing, botId, bot, onClose, onSend, onLeft, onHolds}: 
     if (byFinger()) return void root.current?.querySelector<HTMLElement>('[aria-label="Back to chat"]')?.focus()
     ;(root.current?.querySelector<HTMLElement>('.prompt') ?? root.current?.querySelector<HTMLElement>('[aria-label="Back to chat"]'))?.focus()
   })
-  // The strip's current thumb stays in view as the arrows move it (not on open: nothing moved yet).
+  // The strip's current thumb stays in view as the arrows move it.
   // Kept as the picture last shown, not a first-run flag: strict mode runs the effect twice on
   // mount, and the second run said the opening picture as if it were a move.
   const shownAt = useRef(at)
@@ -610,7 +628,7 @@ export function Viewer({viewing, botId, bot, onClose, onSend, onLeft, onHolds}: 
                 </button>
               </div>
             )}
-            <Composer placeholder={`Message about “${name}”`} onSend={send} disabled={!send} waits={settings.waits} stays={settings.stays} lost={settings.lost} unkept={settings.unkept} wordsOnly onBox={settings.onBox} about={viewing.ids[at]} beside={besideOthers} onDraft={(d) => onLeft?.(d, viewing.ids[at], name)} onHolds={(d) => onHolds?.(d.text, d.line, viewing.ids[at], name, d.id)} sendWithCmd={settings.sendWithCmd} spellCheck={settings.spellCheck} lang={settings.lang} />
+            <Composer placeholder={`Message about “${name}”`} onSend={send} disabled={!send} waits={settings.waits} stays={settings.stays} lost={settings.lost} unkept={settings.unkept} wordsOnly onBox={settings.onBox} about={viewing.ids[at]} beside={besideOthers} onDraft={(d) => onLeft?.(d, viewing.ids[at], name)} onHolds={(d) => onHolds?.(d.text, d.line, viewing.ids[at], name, d.id)} sendWithCmd={settings.sendWithCmd} spellCheck={settings.spellCheck} lang={settings.lang} voiceChat={settings.voiceChat} onVoiceChat={settings.onVoiceChat} />
           </div>
         </div>
       )}

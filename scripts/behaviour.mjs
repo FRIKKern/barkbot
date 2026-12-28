@@ -49,6 +49,7 @@ import { cmdHints, cmdHintsTen } from './lib/cmd-hints.mjs';
 import { cmdSwitch } from './lib/cmd-switch.mjs';
 import { botSwitcher } from './lib/bot-switcher.mjs';
 import { switcherWords } from './lib/switcher-words.mjs';
+import { switcherVowels } from './lib/switcher-vowels.mjs';
 import { switcherPrevious } from './lib/switcher-previous.mjs';
 import { newBotSameName } from './lib/new-bot-same-name.mjs';
 import { newBotFreshLooks } from './lib/new-bot-fresh-looks.mjs';
@@ -161,6 +162,7 @@ import { tabTitle } from './lib/tab-title.mjs';
 import { tabTitleWaiting } from './lib/tab-title-waiting.mjs';
 import { railWaiting } from './lib/rail-waiting.mjs';
 import { railHiddenWaiting } from './lib/rail-hidden-waiting.mjs';
+import { botsButtonWaiting } from './lib/bots-button-waiting.mjs';
 import { hiddenUnreadDot } from './lib/hidden-unread-dot.mjs';
 import { tabIcon } from './lib/tab-icon.mjs';
 import { unreadReload } from './lib/unread-reload.mjs';
@@ -227,6 +229,7 @@ import { unloadGuard } from './lib/unload-guard.mjs';
 import { voiceInput } from './lib/voice-input.mjs';
 import { dictateMarks } from './lib/dictate-marks.mjs';
 import { dictateMoreMarks } from './lib/dictate-more-marks.mjs';
+import { dictateJoin } from './lib/dictate-join.mjs';
 import { voiceErrors } from './lib/voice-errors.mjs';
 import { micTest } from './lib/mic-test.mjs';
 import { micTestEnd } from './lib/mic-test-end.mjs';
@@ -353,6 +356,7 @@ import { viewerCopyKey } from './lib/viewer-copy-key.mjs';
 import { viewerCopyRefused } from './lib/viewer-copy-refused.mjs';
 import { viewerLines } from './lib/viewer-lines.mjs';
 import { viewerBoxSettings } from './lib/viewer-box-settings.mjs';
+import { viewerVoice } from './lib/viewer-voice.mjs';
 import { viewerReload } from './lib/viewer-reload.mjs';
 import { viewerPhoneName } from './lib/viewer-phone-name.mjs';
 import { zoomMiddle } from './lib/zoom-middle.mjs';
@@ -421,6 +425,7 @@ import { openWorkMore } from './lib/open-work-more.mjs';
 import { openWorkCommits } from './lib/open-work-commits.mjs';
 import { openWorkLinks } from './lib/open-work-links.mjs';
 import { openWorkReveal } from './lib/open-work-reveal.mjs';
+import { openWorkNumber } from './lib/open-work-number.mjs';
 import { activityTurns } from './lib/activity-turns.mjs';
 import { activityTurnsMore } from './lib/activity-turns-more.mjs';
 import { turnsWhole } from './lib/turns-whole.mjs';
@@ -449,6 +454,7 @@ import { suggestedKeys } from './lib/suggested-keys.mjs';
 import { replyNotify } from './lib/reply-notify.mjs';
 import { settingsNotify } from './lib/settings-notify.mjs';
 import { settingsNotifyAsk } from './lib/settings-notify-ask.mjs';
+import { settingsNotifyNone } from './lib/settings-notify-none.mjs';
 import { askNotifyFocus } from './lib/ask-notify-focus.mjs';
 import { askNotifyPlain } from './lib/ask-notify-plain.mjs';
 import { notifyCloseFocus } from './lib/notify-close-focus.mjs';
@@ -458,6 +464,7 @@ import { speakHush } from './lib/speak-hush.mjs';
 import { speakLanguageVoice } from './lib/speak-language-voice.mjs';
 import { speakEmoji } from './lib/speak-emoji.mjs';
 import { speakAsk } from './lib/speak-ask.mjs';
+import { speakFailure } from './lib/speak-failure.mjs';
 import { speakTable } from './lib/speak-table.mjs';
 import { speakLinks } from './lib/speak-links.mjs';
 import { speakScriptMore } from './lib/speak-script-more.mjs';
@@ -469,6 +476,7 @@ import { fleetSameState } from './lib/fleet-same-state.mjs';
 import { fleetWake } from './lib/fleet-wake.mjs';
 import { fleetDownLine } from './lib/fleet-down-line.mjs';
 import { fleetTabs } from './lib/fleet-tabs.mjs';
+import { conversationTabs } from './lib/conversation-tabs.mjs';
 import { fleetUnlocked } from './lib/fleet-unlocked.mjs';
 import { tabsMute } from './lib/tabs-mute.mjs';
 import { tabsTheme } from './lib/tabs-theme.mjs';
@@ -2149,6 +2157,8 @@ else {
   if (want('rail-waiting')) await retry(() => railWaiting({ check, precondition, ev, open, base, until, wait, live, flip, first: { name: 'Ada', id: ADA, session: SA }, second: { name: 'Bea', id: BEA, session: SB } }));
   // Bea hidden from the rail and blocked: the account button shows the waiting mark, 'Waiting for you in a hidden bot', idle takes it away; Bea shown marks her own tile instead (rail-hidden-waiting.mjs).
   if (want('rail-hidden-waiting')) await retry(() => railHiddenWaiting({ check, precondition, ev, open, base, until, wait, live, flip, first: { name: 'Ada', id: ADA }, second: { name: 'Bea', id: BEA, session: SB } }));
+  // On a phone, Bea blocked while Ada is open: the Bots button reads 'Bots, Waiting for you' with a ringed mark, on the bot's page too; idle or working, 'Bots'; unread alone, its dot as before (bots-button-waiting.mjs).
+  if (want('bots-button-waiting')) await retry(() => botsButtonWaiting({ check, precondition, ev, open, base, until, click, windowFocus, flip, page, first: { name: 'Ada', id: ADA, session: SA }, second: { name: 'Bea', id: BEA, session: SB } }));
   // Bea hidden from the rail works then goes idle with no focus: the account button's dot, 'Unread activity in a hidden bot'; opening her with ⌘K takes it away; Bea shown marks her own tile instead (hidden-unread-dot.mjs).
   if (want('hidden-unread-dot')) await retry(() => hiddenUnreadDot({ check, precondition, ev, open, base, until, wait, windowFocus, live, flip, first: { name: 'Ada', id: ADA }, second: { name: 'Bea', id: BEA, session: SB } }));
   // The tab's icon is BarkBot's own, and gains a dot while another bot has a reply not yet read (tab-icon.mjs).
@@ -2240,8 +2250,8 @@ else {
   if (want('notify-same-name')) await retry(() => notifySameName({ check, precondition, ev, open, base, until, wait, live, flip, stub, click, tileOf, main: 'BarkBot', first: { name: 'Ada', id: ADA, session: SA }, second: { name: 'Bea', id: BEA, session: SB } }));
   // Ada open, Bea ends a turn: focused, or away one minute, no card; away 2 min (clock advanced), While you were away names Bea as replied, and its button opens her (away-card.mjs).
   if (want('away-card')) await retry(() => awayCard({ check, precondition, ev, open, base, until, wait, live, flip, stub, first: { name: 'Ada', id: ADA }, second: { name: 'Bea', id: BEA, session: SB } }));
-  // Away one minute while Bea ends a turn: the polite role=status is there and empty; away 2 min: it reads While you were away: Bea replied (away-announce.mjs).
-  if (want('away-announce')) await retry(() => awayAnnounce({ check, precondition, ev, open, base, until, wait, live, flip, first: { name: 'Ada', id: ADA }, second: { name: 'Bea', session: SB } }));
+  // Away one minute: silence. Two longer absences: Bea replied, then Bea is waiting for you (away-announce.mjs).
+  if (want('away-announce')) await retry(() => awayAnnounce({ check, precondition, ev, open, base, until, live, flip, stub, first: { name: 'Ada', id: ADA }, second: { name: 'Bea', session: SB } }));
   // Bea replies while away, opened from the rail, then Ada: the card no longer lists her; BarkBot opened keeps her on it; Bea blocked then idle stops reading waiting (away-card-stale.mjs).
   if (want('away-card-stale')) await retry(() => awayCardStale({ check, precondition, ev, open, base, until, wait, live, flip, stub, main: { name: 'BarkBot' }, first: { name: 'Ada', id: ADA }, second: { name: 'Bea', id: BEA, session: SB } }));
   // Bea replies while away, reload: the card still names her; Dismiss, reload: no card; control: opened from the rail, she stays off it over a reload (away-card-reload.mjs).
@@ -2268,6 +2278,8 @@ else {
   if (want('cmd-switch')) await retry(() => cmdSwitch({ check, precondition, ev, open, reload: reloadPage, base, until, wait, page, key, stub, second: ADA, third: BEA, adaSession: SA, beaSession: SB }));
   // ⌘K opens Go to bot listing BarkBot, Ada and Bea; typing be leaves Bea, and Enter opens her; a bare k and Escape open nothing (bot-switcher.mjs).
   if (want('bot-switcher')) await retry(() => botSwitcher({ check, precondition, ev, open, base, until, wait, page, mainName: 'BarkBot', first: { name: 'Ada', id: ADA }, second: { name: 'Bea', id: BEA } }));
+  // ⌘K and मोना list मोना before मीना. Down and Up follow the rows and Enter opens मोना (switcher-vowels.mjs).
+  if (want('switcher-vowels')) await retry(() => switcherVowels({ check, precondition, ev, open, base, until, page, key, stub, main, first: ADA, second: BEA }));
   // Bea named Zoë Review: ⌘K and zoe lists her alone, review zo too, and Enter opens her; control: zzz lists no bot (switcher-words.mjs).
   stub.prefs.set(`barkbot.bot.${BEA}`, { ...beaRec, name: 'Zoë Review' });
   if (want('switcher-words')) await retry(() => switcherWords({ check, precondition, ev, open, base, until, wait, page, first: { name: 'Ada', id: ADA }, second: { name: 'Zoë Review', id: BEA } }));
@@ -2370,6 +2382,8 @@ else {
   if (want('fleet-same-state')) await retry(() => fleetSameState({ check, precondition, stub, ev, open, base, until, wait, page, live, labels, flip, bot: { name: 'Ada', id: ADA, sid: SA }, other: { name: 'Bea', sid: SB } }));
   // Three tabs share one fleet stream; closing the tab that holds it hands it on within 2 s (fleet-tabs.mjs).
   if (want('fleet-tabs')) await retry(() => fleetTabs({ check, precondition, stub, connect, chromeJson, page, leave, ev, open, base, until, wait, flip, bot: { name: 'Ada', id: ADA }, other: { name: 'Bea', sid: SB } }));
+  if (want('conversation-tabs')) await retry(() => conversationTabs({ check, precondition, stub, connect, chromeJson, page, ev, open, base, until, flip, insertText, key, ADA, BEA, SA, SB }));
+  if (want('speak-failure')) await retry(() => speakFailure({ check, precondition, stub, connect, chromeJson, page, open, base, until, flip, ADA, BEA, SA, SB }));
   // With site data blocked (a Chrome of its own) the locks are refused: each tab has its own fleet stream, and Bea's Working shows (fleet-unlocked.mjs).
   if (want('fleet-unlocked')) await retry(() => fleetUnlocked({ check, precondition, stub, open, base, until, wait, flip, freePort, own: (child, folder) => apart.push([child, folder]), bot: { name: 'Ada', id: ADA }, other: { name: 'Bea', sid: SB } }));
   // Ada's desktop alerts switched off in one tab are off in a second open tab without a reload; control: on there before (tabs-mute.mjs).
@@ -2811,7 +2825,7 @@ else {
   // A stream that gave up opens again from its line's Listen again, no reload (lib/stream-listen-again.mjs).
   if (want('stream-listen-again')) await retry(() => streamListenAgain({ check, stub, ev, open, base, until, wait, key }));
   // A stream down longer than 2 s says Reconnecting, and the line goes on the next open (lib/stream-reconnecting.mjs).
-  if (want('stream-reconnecting')) await retry(() => streamReconnecting({ check, stub, ev, open, base, wait }));
+  if (want('stream-reconnecting')) await retry(() => streamReconnecting({ check, stub, ev, open, base, wait, until, page, key }));
   // A conversation stream answered 200 with JSON reaches the browser as 502 and opens again (lib/stream-not-events.mjs).
   if (want('stream-not-events')) await retry(() => streamNotEvents({ check, stub, ev, open, base, until, wait }));
   // A dropped conversation stream opens again within about a second (lib/stream-retry.mjs).
@@ -3151,6 +3165,8 @@ else {
   if (want('settings-notify')) await retry(() => settingsNotify({ check, precondition, ev, open, base, until, wait, stub, say, click }));
   // Switching Desktop notifications on asks the browser at once; the row says not allowed yet until it allows (settings-notify-ask.mjs).
   if (want('settings-notify-ask')) await retry(() => settingsNotifyAsk({ check, precondition, ev, open, base, until, wait, stub, click }));
+  // With no Notification, or one whose constructor throws a TypeError, Settings and the bot's own row say this browser cannot show any; another error leaves both switches (settings-notify-none.mjs).
+  if (want('settings-notify-none')) await retry(() => settingsNotifyNone({ check, precondition, ev, open, base, until, stub, say, click, page }));
   if (want('notify-close-focus')) await retry(() => notifyCloseFocus({ check, precondition, ev, open, base, until, wait, stub, say, page }));
   if (want('ask-notify-focus')) await retry(() => askNotifyFocus({ check, precondition, ev, open, base, until, wait, stub, say, page }));
   // An ask's question in a desktop notification: plain words, no stars or backtick marks (ask-notify-plain.mjs).
@@ -3179,6 +3195,8 @@ else {
   if (want('open-work-links')) await retry(() => openWorkLinks({ check, precondition, ev, open, base, until, wait, stub, page }));
   // Show in conversation on an Open work row reveals the reply that linked it last (lib/open-work-reveal.mjs).
   if (want('open-work-reveal')) await retry(() => openWorkReveal({ check, precondition, ev, open, base, until, stub, page }));
+  // A long repository gives way with dots and the number stands whole; the whole name on resting, there and in Library (lib/open-work-number.mjs).
+  if (want('open-work-number')) await retry(() => openWorkNumber({ check, precondition, ev, open, base, until, stub, page, session: SESSION }));
   [notePath, zipPath, binPath].forEach((x) => rmSync(x, { force: true }));
 
   // A stream that drops in the middle of a reply and opens again: the reply lands once and whole (lib/reconnect-mid-reply.mjs).
@@ -4902,6 +4920,12 @@ else {
 
   console.log('Behaviour · Saying colon, open quote, close quote or new paragraph in English dictation puts the mark or an empty line in Prompt (a fake recognizer, the live page)');
   if (want('dictate-more-marks')) await retry(() => dictateMoreMarks({ check, precondition, ev, open, base, page, wait, until, stub, click, clearPrompt, host, session, freshStore }));
+
+  console.log('Behaviour · English dictation joins a leading mark to the words already in Prompt');
+  if (want('dictate-join')) await retry(() => dictateJoin({ check, open: { connect, chromeJson, page }, base, until, stub, host, session, rec }));
+
+  console.log('Behaviour · A sent picture and the conversation share one voice chat switch');
+  if (want('viewer-voice')) await retry(() => viewerVoice({ check, open: { connect, chromeJson, page }, base, until, stub, host, session, rec }));
 
   console.log('Behaviour · Dictation that ends on a network, no-speech or language error says why (a fake recognizer, the live page)');
   if (want('voice-errors')) await retry(() => voiceErrors({ check, precondition, ev, open, base, page, wait, until, stub, click, clearPrompt, host, session, freshStore }));

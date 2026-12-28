@@ -214,9 +214,17 @@ export function withRow(all: Bubble[], b: Row, running?: number): Bubble[] {
     if (up !== all) return withRow(up, b, running)
     const mine = new Set(at)
     const now = all.map((x, k) => (mine.has(k) ? claim(b)(x) : x))
+    if (!more.trim()) {
+      // With no new bubble to carry them, show the attachments above the reply as on reload.
+      const first = now[at[0]]
+      if (b.files) first.files = b.files
+      if (b.images) first.images = b.images
+      if (b.imageNames) first.imageNames = b.imageNames
+      return now
+    }
     let end = at.at(-1)! + 1
     while (now[end]?.answered) end++
-    return more.trim() ? put(now, end, fresh({text: more})) : now
+    return put(now, end, fresh({text: more}))
   }
   // Nothing of it was heard. It answers the oldest stored message that has no answer: one no turn has taken, or one whose
   // turn said nothing here yet.

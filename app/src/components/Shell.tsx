@@ -24,7 +24,7 @@ import {Tooltip, focusQuietly} from './tips'
 import {FleetNote} from './FleetNote'
 import {Switcher} from './Switcher'
 import {FindBar} from './FindBar'
-import {BotPage} from './BotPage'
+import {BotPage, panelKey} from './BotPage'
 import {askRename, canTakeFocus, takeRename} from './renameAsk'
 
 /** A bot as the page knows it: by its id; the name is only its label, so two bots may share one.
@@ -256,7 +256,7 @@ export function Shell({scene: start, transcript, composer, onSendAbout, onAboutL
   togglePanel.current = () => (openNow() ? closePanel() : setPanelOpen(() => true))
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.key !== '\\' || !(e.metaKey || e.ctrlKey) || e.altKey || e.shiftKey || e.defaultPrevented || e.isComposing) return
+      if (!panelKey(e) || e.defaultPrevented || e.isComposing) return
       if (document.querySelector('[role=dialog]:not(.preview), [role=menu], [role=listbox]')) return
       e.preventDefault()
       if (e.repeat) return
@@ -449,10 +449,12 @@ export function Shell({scene: start, transcript, composer, onSendAbout, onAboutL
     field?.select()
   }, [active, between, narrow, panelOpen, renameAsked])
   // The Bots button (a phone's only way to the rail): in the conversation's header, and on the bot's page over it.
+  // The rail's marks are out of sight there, so it carries them: another bot that waits for you, hidden ones too, before unread.
+  const botWaits = waitingBots.some((id) => id !== active)
   const botsButton = (ref: RefObject<HTMLButtonElement | null>) => (
-    <button ref={ref} className="rail-toggle" aria-label={allUnread.length ? 'Bots, Unread activity' : 'Bots'} aria-expanded={railOpen} onClick={() => setRailOpen((o) => !o)}>
+    <button ref={ref} className="rail-toggle" aria-label={botWaits ? 'Bots, Waiting for you' : allUnread.length ? 'Bots, Unread activity' : 'Bots'} aria-expanded={railOpen} onClick={() => setRailOpen((o) => !o)}>
       <Icon d="M3 4.5h10M3 8h10M3 11.5h10" />
-      {allUnread.length > 0 && <span className="bots-dot" />}
+      {botWaits ? <span className="rail-waiting" /> : allUnread.length > 0 && <span className="bots-dot" />}
     </button>
   )
   return (

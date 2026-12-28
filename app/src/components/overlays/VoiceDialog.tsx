@@ -19,6 +19,7 @@ import {useEffect, useId, useLayoutEffect, useRef, useState, useSyncExternalStor
 import {Icon} from '../Composer'
 import {FacePicture, PICK_CHEVRON, fit, type Pictured} from '../parts'
 import {systemVoice, voiceLines, voicesReady, type VoiceLine} from '../../chat/speak'
+import {needStream} from '../../chat/stream-room'
 import {useHidden} from '../../chat/hidden'
 import {arrange, useRailOrder} from '../../chat/railOrder'
 import {homes} from '../../chat/voice'
@@ -138,6 +139,7 @@ export function VoiceDialog({picked = 'Helix', speed: startSpeed = 1, language, 
   }
   // The preview speaking now: its name (the button shows pressed) and its utterance.
   const [playing, setPlaying] = useState<string | null>(null)
+  useLayoutEffect(() => playing ? needStream() : undefined, [playing])
   // A browser that cannot speak: each Play is off and says so, read after mount (not on the server).
   const [mute, setMute] = useState(false)
   useEffect(() => setMute(!speech() || typeof SpeechSynthesisUtterance === 'undefined'), [])
