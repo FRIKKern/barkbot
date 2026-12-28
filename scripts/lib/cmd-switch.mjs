@@ -106,6 +106,60 @@ export async function cmdSwitch({ check, precondition, ev, open, reload, base, u
       read.pass?.();
     }
   };
+  // The stand-in calls us just before writing the answer. Its next microtask is
+  // after the write. Start looking then, even while key('Enter') or ⌘2 is running.
+  const measure = async (how, at) => {
+    const written = performance.now();
+    let held, timer, error, clear = false;
+    const limit = new Promise((resolve) => { timer = setTimeout(() => resolve(null), Math.ceil(at + 5000 - written)); });
+    try {
+      while (performance.now() - at < 5000) {
+        const asked = performance.now();
+        const idle = await Promise.race([limit, ev(() => {
+          // The name and description guards blur their own field. Never do that here.
+          if (document.activeElement?.matches('.who-name, .bot-page-line')) throw new Error('a name or description has focus');
+          if (!document.querySelector('.convo > .composer-wrap .prompt')) throw new Error('no conversation to ask');
+          return window.dispatchEvent(new Event('beforeunload', { cancelable: true }));
+        })]);
+        if (idle !== false) { clear = idle === true; break; }
+        // The last veto happened after we asked. The first clear happened by
+        // the time its reply reached us. Both bounds include scheduling delays.
+        held = Math.floor(asked - written);
+        await wait(Math.min(10, at + 5000 - performance.now()));
+      }
+    } catch (e) {
+      error = e.message;
+    } finally {
+      clearTimeout(timer);
+    }
+    const ms = Math.ceil(performance.now() - at);
+    const bounds = held === undefined ? '' : ` (held for at least ${held} ms)`;
+    const status = clear ? '' : ` (${error ?? 'timed out'})`;
+    console.log(`cmd-switch waited: ${how} ${clear && held === undefined ? 'at most ' : ''}${ms} ms after the answer${bounds}${status}`);
+    check('cmd-switch ' + how + ' stops asking to leave within 5 s of the message answer', clear && ms <= 5000, { ms, held, error });
+  };
+  // Arm at the sending Enter only. Join in finally, after the existing checks
+  // but before the next page, including on a failed check or a second try.
+  const watch = (how) => {
+    const pending = [];
+    stub.onMessageAnswer = () => {
+      const at = performance.now();
+      pending.push(Promise.resolve().then(() => measure(how, at)));
+    };
+    return async () => {
+      delete stub.onMessageAnswer;
+      if (!pending.length) {
+        console.log(`cmd-switch waited: ${how} unknown (no message answer)`);
+        check('cmd-switch ' + how + ' got a message answer to time', false, { answers: 0 });
+      }
+      await Promise.all(pending);
+    };
+  };
+  const received = async (seen, ms, what) => {
+    let failure;
+    try { await until(seen, ms, what); } catch (e) { failure = e; }
+    check(what + ' reached the stand-in', !failure, failure?.message);
+  };
   const sentence = 'Do not delete the backups';
   for (const [how, pick, cut] of [['⌘3', bea, 7], ['⌘K', switcher, 6], ['inside a word', bea, 10], ['30 ms per key, no hold', bea, 0]]) {
     await ada();
@@ -133,12 +187,17 @@ export async function cmdSwitch({ check, precondition, ev, open, reload, base, u
     await here(third);
     const before = await boxes();
     check(how + ' makes zero requests before the final Enter', stub.keyed.length === k0 && before.words === sentence, before);
-    await key('Enter');
-    await until(() => stub.sent.length > s0, 8000, 'the sentence');
-    await cmd('2');
-    await here(second);
-    const after = await boxes(), posts = stub.keyed.slice(k0), sent = stub.sent.slice(s0).map((m) => m.content);
-    check(how + ' sends the whole sentence to Bea once, leaving only Ada’s words at Ada', posts.length === 1 && posts[0].to === beaSession && sent.length === 1 && sent[0] === sentence && after.words === "Ada's own", { posts, sent, after });
+    const sentBeforeEnter = stub.sent.length, finish = watch(how);
+    try {
+      await key('Enter');
+      await received(() => stub.sent.length > sentBeforeEnter, 8000, 'the sentence after ' + how);
+      await cmd('2');
+      await here(second);
+      const after = await boxes(), posts = stub.keyed.slice(k0), sent = stub.sent.slice(s0).map((m) => m.content);
+      check(how + ' sends the whole sentence to Bea once, leaving only Ada’s words at Ada', posts.length === 1 && posts[0].to === beaSession && sent.length === 1 && sent[0] === sentence && after.words === "Ada's own", { posts, sent, after });
+    } finally {
+      await finish();
+    }
   }
 
   const backLine = 'You wrote this while Bea was opening, so it was not sent and is ready to edit.';
@@ -271,26 +330,33 @@ export async function cmdSwitch({ check, precondition, ev, open, reload, base, u
     await open(base + '/?bot=' + third);
     await focusPrompt(); await letters('first');
     const at = stub.keyed.length;
+    let finish;
     try {
-      if (!fresh) stub.slow.add(adaSession);
-      await cmd('2'); await here(second);
-      if (fresh) {
-        await reload(); await focusPrompt();
-        await during(() => letters('second'));
-      } else {
-        await focusPrompt(); await letters('for Ada'); await key('Enter');
-        await bea(); await letters('second');
-        const b = await boxes();
-        precondition('a held pick with a warm draft at Bea', b.opening && b.words === 'second' && stub.keyed.length === at, b);
+      try {
+        if (!fresh) stub.slow.add(adaSession);
+        await cmd('2'); await here(second);
+        if (fresh) {
+          await reload(); await focusPrompt();
+          await during(() => letters('second'));
+        } else {
+          await focusPrompt(); await letters('for Ada');
+          finish = watch('warm draft');
+          await key('Enter');
+          await bea(); await letters('second');
+          const b = await boxes();
+          precondition('a held pick with a warm draft at Bea', b.opening && b.words === 'second' && stub.keyed.length === at, b);
+        }
+      } finally {
+        stub.slow.delete(adaSession);
       }
+      await here(third);
+      await until(async () => (await boxes()).words === 'first\nsecond', 5000, 'both drafts');
+      await letters('s');
+      const b = await boxes(), sent = stub.keyed.slice(at);
+      check((fresh ? 'reloaded' : 'warm') + ' draft first, caret after the new words, no send to Bea', b.words === 'first\nseconds' && (fresh ? sent.length === 0 : sent.length === 1 && sent[0].to === adaSession && sent[0].content === 'for Ada'), { b, sent });
     } finally {
-      stub.slow.delete(adaSession);
+      await finish?.();
     }
-    await here(third);
-    await until(async () => (await boxes()).words === 'first\nsecond', 5000, 'both drafts');
-    await letters('s');
-    const b = await boxes(), sent = stub.keyed.slice(at);
-    check((fresh ? 'reloaded' : 'warm') + ' draft first, caret after the new words, no send to Bea', b.words === 'first\nseconds' && (fresh ? sent.length === 0 : sent.length === 1 && sent[0].to === adaSession && sent[0].content === 'for Ada'), { b, sent });
   }
 
   // Hold the record read inside startChat, after creation but before it can say
@@ -299,13 +365,16 @@ export async function cmdSwitch({ check, precondition, ev, open, reload, base, u
   for (const [typed, unsaved] of [[false, false], [true, false], [true, true]]) {
     const at = stub.keyed.length, made = stub.made.length, sent = stub.sent.length;
     const read = { key: record };
+    let finish;
     try {
       stub.sessions = [...sessions];
       stub.prefs.set(record, { ...saved, session_id: null });
       await ada();
       stub.pauseRead = read;
       stub.failSend = !unsaved;
-      await letters('for Ada'); await key('Enter');
+      await letters('for Ada');
+      finish = watch(unsaved ? 'failed save' : typed ? 'failed send with words' : 'failed send with empty pick');
+      await key('Enter');
       await until(() => !!read.pass && stub.made.length > made, 5000, 'the first conversation waiting to save');
       await bea();
       if (typed) await letters('for Bea');
@@ -313,7 +382,7 @@ export async function cmdSwitch({ check, precondition, ev, open, reload, base, u
       precondition('the pick is held at Ada before the answer', mid.opening && mid.words === (typed ? 'for Bea' : '') && (await state()).bot === second && stub.keyed.length === at, mid);
       stub.pauseRead = null;
       if (unsaved) read.release(); else read.pass();
-      await until(() => stub.keyed.length > at, 5000, 'Ada’s one send');
+      await received(() => stub.keyed.length > at, 5000, 'Ada’s one send');
       if (typed) {
         await here(third);
         const b = await boxes();
@@ -332,6 +401,7 @@ export async function cmdSwitch({ check, precondition, ev, open, reload, base, u
       stub.failSend = false;
       stub.prefs.set(record, saved);
       stub.sessions = sessions;
+      await finish?.();
     }
   }
 
@@ -354,8 +424,13 @@ export async function cmdSwitch({ check, precondition, ev, open, reload, base, u
   const kept = await boxes();
   const stayed = kept.words === 'hi' && kept.line === 'You can send this now.' && stub.keyed.length === beforeWord;
   if (stayed) {
-    await key('Enter');
-    await until(() => stub.keyed.length > beforeWord, 5000, 'the deliberate second Enter').catch(() => {});
+    const finish = watch('interrupted word');
+    try {
+      await key('Enter');
+      await received(() => stub.keyed.length > beforeWord, 5000, 'the deliberate second Enter');
+    } finally {
+      await finish();
+    }
   }
   const requests = stub.keyed.slice(beforeWord);
   check('after an interrupted word only the second Enter sends, once to Bea',

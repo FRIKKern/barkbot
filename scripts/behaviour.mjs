@@ -914,7 +914,7 @@ await new Promise((ok) => httpServer((req, res) => {
       // user's turn after it went, chat_controller.ex create_message; a gateway's empty 502). `when`: not before that is done.
       if (stub.afterTake) { const { status, body: b, when } = stub.afterTake; if (!b) tookIt(); stub.sent.push(m); stub.to.push(req.url.split('/')[4]); const say = () => { res.writeHead(status, b ? { 'content-type': 'application/json' } : {}); res.end(b ? JSON.stringify(b) : ''); }; return when ? void when.then(say) : say(); }
       // `failSend`: Barkpark refuses before the turn goes (503 runtime_unavailable): nothing is sent.
-      if (stub.failSend) { stub.failedSends.push(m); return json(503, { error: { code: 'runtime_unavailable', message: 'the stand-in could not take it' } }); }
+      if (stub.failSend) { stub.failedSends.push(m); stub.onMessageAnswer?.(); return json(503, { error: { code: 'runtime_unavailable', message: 'the stand-in could not take it' } }); }
       // Barkpark's shared 422 chat_unsupported for any session (a revoked host, a provider not ready, …).
       if (stub.unsupported) { stub.refused.push({ unsupported: m }); return json(422, { error: { code: 'chat_unsupported', message: "chat is not supported for this session's provider or operation" } }); }
       // A host that does not advertise bot_folders: Barkpark's 422 chat_unsupported for a session with a folder.
@@ -924,7 +924,7 @@ await new Promise((ok) => httpServer((req, res) => {
         return json(422, { error: { code: 'chat_unsupported', message: "chat is not supported for this session's provider or operation" } });
       }
       if (stub.noFiles && (m.attachments ?? []).some((a) => typeof a === 'object')) { stub.refused.push({ message: m }); return json(422, { error: { code: 'host_cannot_receive_attachments', message: "this session's chat host cannot receive attachments of this type — update barkpark-chat-host, or send the text alone" } }); }
-      stub.sent.push(m); stub.to.push(req.url.split('/')[4]); quickTurn(req.url.split('/')[4]); takesTurn(req.url.split('/')[4], m.content); return json(202, { accepted: true });
+      stub.sent.push(m); stub.to.push(req.url.split('/')[4]); quickTurn(req.url.split('/')[4]); takesTurn(req.url.split('/')[4], m.content); stub.onMessageAnswer?.(); return json(202, { accepted: true });
     }
     if (/^\/v1\/chat\/sessions\/[^/]+\/answer$/.test(req.url) && req.method === 'POST') { stub.choices.push(JSON.parse(body)); stub.to.push(req.url.split('/')[4]); const done = () => { res.writeHead(204); res.end(); }; if (stub.holdAnswer) return void stub.heldAnswers.push(done); return done(); }
     // `failApproval`: the answer to an ask gets that status (502 a gateway's, with no Barkpark envelope).
