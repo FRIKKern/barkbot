@@ -13,6 +13,7 @@ import {useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEven
 import {createPortal} from 'react-dom'
 import {Icon} from './Composer'
 import {useCopy} from './overlays/copied'
+import {findText, foldText} from './findText'
 
 const MAX = 1_000_000
 /** A line's height in px: .reader-text's line-height (styles/cards.css). */
@@ -167,7 +168,7 @@ export function TextFile({name, size, href, from, onClose}: {name: string; size:
           {read?.retry && <button type="button" className="reader-button reader-retry" onClick={retry}>Try again</button>}
         </div>
       ) : (
-        <Lines name={name} lines={read.lines} find={find} onFindClose={() => setFind(0)} />
+        <Lines name={name} lines={read.lines} text={read.text} find={find} onFindClose={() => setFind(0)} />
       )}
     </div>,
     document.body,
@@ -178,22 +179,44 @@ export function TextFile({name, size, href, from, onClose}: {name: string; size:
  * as every line: a 50,000-line file opens at once. End and Page Down work on what is drawn; the find
  * (`find` over 0) searches every line and scrolls its match into the drawn window. The spacer is as
  * wide as the longest line, so the side scroll does not change as other lines come in. */
-function Lines({name, lines, find, onFindClose}: {name: string; lines: string[]; find: number; onFindClose: () => void}) {
+function Lines({name, lines, text, find, onFindClose}: {name: string; lines: string[]; text: string; find: number; onFindClose: () => void}) {
   const box = useRef<HTMLDivElement>(null)
   const field = useRef<HTMLInputElement>(null)
   const [query, setQuery] = useState('')
   const [cur, setCur] = useState(0)
-  const q = find ? query.toLowerCase() : ''
-  // Every match in the file, in order: its line and where in the line it starts.
-  const hits = useMemo(() => {
-    const out: {line: number; col: number}[] = []
-    if (!q) return out
-    lines.forEach((l, line) => {
-      const low = l.toLowerCase()
-      for (let col = low.indexOf(q); col >= 0; col = low.indexOf(q, col + q.length)) out.push({line, col})
+  const open = find > 0
+  const index = useMemo(() => {
+    if (!open) return null
+    let offset = 0
+    const starts = lines.map((line) => {
+      const from = offset
+      offset += line.length
+      offset += text[offset] === '\r' ? 2 : 1
+      return from
     })
-    return out
-  }, [lines, q])
+    return {starts, ...foldText(text)}
+  }, [open, lines, text])
+  // One stop on the first line, one piece on each line the match covers. The break itself
+  // occupies no column, whether the original file uses LF or CRLF.
+  const {hits, pieces} = useMemo(() => {
+    const hits: number[] = [], pieces = new Map<number, {id: number; from: number; to: number}[]>()
+    if (!index) return {hits, pieces}
+    const {starts} = index
+    let line = 0
+    for (const {start, end} of findText(index, foldText(query).text)) {
+      while (line + 1 < starts.length && starts[line + 1] <= start) line++
+      const id = hits.length
+      for (let n = line; n < starts.length && starts[n] < end; n++) {
+        const from = Math.max(0, start - starts[n]), to = Math.min(lines[n].length, end - starts[n])
+        if (to <= from) continue
+        if (id === hits.length) hits.push(n)
+        const row = pieces.get(n) ?? []
+        row.push({id, from, to})
+        pieces.set(n, row)
+      }
+    }
+    return {hits, pieces}
+  }, [index, lines, query])
   const i = hits.length ? Math.min(cur, hits.length - 1) : 0
   const hit = hits[i]
   useEffect(() => {
@@ -211,8 +234,9 @@ function Lines({name, lines, find, onFindClose}: {name: string; lines: string[];
   }
   // A match off the drawn lines: the window scrolls to it first, then it is brought fully into view.
   const want = useRef(false)
+  const firstMark = useRef<HTMLElement>(null)
   const bring = () => {
-    const el = box.current, mark = el?.querySelector('.find-current')
+    const el = box.current, mark = firstMark.current
     if (!el || !mark) return
     want.current = false
     const v = el.getBoundingClientRect(), r = mark.getBoundingClientRect()
@@ -220,30 +244,30 @@ function Lines({name, lines, find, onFindClose}: {name: string; lines: string[];
   }
   useEffect(() => {
     const el = box.current
-    if (!el || !hit) return
-    if (hit.line * LINE < el.scrollTop || (hit.line + 1) * LINE > el.scrollTop + el.clientHeight - 24) {
+    if (!el || hit === undefined) return
+    if (hit * LINE < el.scrollTop || (hit + 1) * LINE > el.scrollTop + el.clientHeight - 24) {
       want.current = true
-      el.scrollTop = Math.max(0, hit.line * LINE - el.clientHeight / 2)
+      el.scrollTop = Math.max(0, hit * LINE - el.clientHeight / 2)
       look()
     }
     bring() // drawn already, it is brought in now; if not, once it is drawn (below)
-  }, [q, i, hit?.line, hit?.col, presses])
+  }, [query, i, hit, presses])
   useLayoutEffect(() => {
     if (want.current) bring()
   })
   const paint = (line: string, n: number) => {
-    if (!q || !line.toLowerCase().includes(q)) return line
-    const low = line.toLowerCase()
+    const row = pieces.get(n)
+    if (!row) return line
     const out: ReactNode[] = []
     let from = 0
-    for (let col = low.indexOf(q); col >= 0; col = low.indexOf(q, col + q.length)) {
+    for (const {from: col, to, id} of row) {
       out.push(line.slice(from, col))
       out.push(
-        <mark key={col} className={hit && hit.line === n && hit.col === col ? 'find-mark find-current' : 'find-mark'}>
-          {line.slice(col, col + q.length)}
+        <mark key={col} ref={id === i && n === hit ? firstMark : undefined} className={id === i ? 'find-mark find-current' : 'find-mark'}>
+          {line.slice(col, to)}
         </mark>,
       )
-      from = col + q.length
+      from = to
     }
     out.push(line.slice(from))
     return out

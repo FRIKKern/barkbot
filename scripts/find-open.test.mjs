@@ -30,7 +30,7 @@ async function mount(t, name, given = {}) {
       if (from === 'react') return next(REACTS, context);
       if (from === 'react/jsx-runtime') return next(asData('export const jsx = (type, props, key) => ({type, props, key}); export const jsxs = jsx; export const Fragment = "fragment"'), context);
       if (!context.parentURL?.startsWith(file)) return next(from, context);
-      if (/\/(toFind|scroll-end|status-line)$/.test(from)) return next(`${from}.ts`, context);
+      if (/\/(toFind|findText|scroll-end|status-line)$/.test(from)) return next(`${from}.ts`, context);
       return next(asData((asks.get(from) ?? []).map((n) => `export const ${n} = globalThis.__given('${n}')`).join('\n') + `\n// ${file} ${Math.random()}`), context);
     },
     load: (url, context, next) => (url.startsWith(file) ? { format: 'module', shortCircuit: true, source: code } : next(url, context)),
@@ -260,14 +260,21 @@ for (const [what, find, to] of [['with Find open', {}, 'Find'], ['with no Find',
 async function bar(t, texts, given = {}) {
   const { win } = page(t, { find: false }), shows = [];
   const marks = new Map(), log = new El({ getBoundingClientRect: () => ({ top: 0, bottom: 700 }) });
-  const areas = texts.map((data) => ({ nodes: [{ data, length: data.length, parentElement: { closest: (q) => (q.startsWith('button') ? null : 'a block') } }] }));
+  const was = globalThis.Text;
+  globalThis.Text = class { constructor(data) { this.data = data; } get length() { return this.data.length; } };
+  t.after(() => { if (was) globalThis.Text = was; else delete globalThis.Text; });
+  const areas = texts.map((data) => {
+    const node = new Text(data), area = { childNodes: [node], closest: (q) => q.startsWith('button') ? null : area };
+    node.parentElement = area;
+    return area;
+  });
   Object.assign(document, {
     querySelector: (q) => (q === '.transcript' ? log : null), querySelectorAll: () => areas,
-    createTreeWalker: (area) => { let i = 0; return { nextNode: () => area.nodes[i++] ?? null }; },
+    createTreeWalker: (area) => { let i = 0; return { nextNode: () => area.childNodes[i++] ?? null }; },
     createRange: () => new Range(),
   });
   if (given.log) Object.assign(document, { querySelector: (q) => (q === '.transcript' ? given.log : null) });
-  Object.assign(globalThis, { NodeFilter: { SHOW_TEXT: 4 }, Range: class { setStart(n) { this.startContainer = n; } setEnd() {} getBoundingClientRect() { return given.rect?.(this.startContainer) ?? { top: 2000, bottom: 2020 }; } }, CSS: { highlights: marks }, Highlight: class { constructor(...r) { this.size = r.length; } } });
+  Object.assign(globalThis, { NodeFilter: { SHOW_TEXT: 4 }, Range: class { setStart(n) { this.startContainer = n; } setEnd() {} getBoundingClientRect() { return given.rect?.(this.startContainer) ?? { top: 2000, bottom: 2020 }; } }, CSS: { highlights: marks }, Highlight: class extends Set { constructor(...r) { super(r); } } });
   const draw = await mount(t, 'FindBar', { centerInTranscript: (_, r) => (shows.push(r.startContainer.data), () => {}), goTo: () => true, ...given.reveal });
   let v = draw();
   const key = (k) => win.dispatchEvent(Object.assign(new Event('keydown', { cancelable: true }), { key: k, metaKey: true }));

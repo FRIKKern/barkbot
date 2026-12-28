@@ -82,24 +82,27 @@ export const WATCH = `(() => {
   window.__REACT_DEVTOOLS_GLOBAL_HOOK__ = hook;
 })();`;
 
-export async function longTranscript({ check, precondition, ev, open, base, until, wait, stub, page, key }) {
-  stub.fleet = null;
-  // A minute apart, with a two-hour gap every 100 rows, so time rows part the conversation too.
-  stub.rows = Array.from({ length: ROWS }, (_, i) => ({
-    seq: i + 1,
-    role: i % 2 ? 'assistant' : 'user',
-    inserted_at: new Date(T0 + i * 60000 + Math.floor(i / 100) * 7200000).toISOString(),
-    source_markdown: i % 2
-      ? `Reply ${i + 1}: **here** is the \`step\` you asked for.\n\n\`\`\`ts\nexport function step${i}(n: number): string {\n  const out = [n, n * 2].map((x) => \`v\${x}\`)\n  return out.join(', ') // ${i}\n}\n\`\`\`\n\nThat should do it.`
-      : `Question ${i + 1}: how would this read at https://example.com/${i + 1}?`,
-  }));
+export async function longTranscript({ check, precondition, ev, open, base, until, stub, page, key }) {
+  const { rows, fleet } = stub;
   await page.send('Page.enable'); // without it the watch never runs on the new page (turn-live.mjs)
   const { identifier } = await page.send('Page.addScriptToEvaluateOnNewDocument', { source: WATCH });
   try {
+    stub.fleet = null;
+    // A minute apart, with a two-hour gap every 100 rows, so time rows part the conversation too.
+    stub.rows = Array.from({ length: ROWS }, (_, i) => ({
+      seq: i + 1,
+      role: i % 2 ? 'assistant' : 'user',
+      inserted_at: new Date(T0 + i * 60000 + Math.floor(i / 100) * 7200000).toISOString(),
+      source_markdown: i % 2
+        ? `Reply ${i + 1}: **here** is the \`step\` you asked for, Åse.\n\n\`\`\`ts\nexport function step${i}(n: number): string {\n  const out = [n, n * 2].map((x) => \`v\${x}\`)\n  return out.join(', ') // ${i}\n}\n\`\`\`\n\nThat should do it.`
+        : `Question ${i + 1}: Åse, how would this read at https://example.com/${i + 1}?`,
+    }));
     await open(`${base}/`);
-    await until(async () => (await ev(() => document.querySelectorAll('.bubble').length)) >= ROWS && stub.streams.length > 0, 60000, 'the 2,000 stored rows').catch(() => {});
+    await until(async () => (await ev(() => document.querySelectorAll('.bubble').length)) >= ROWS && stub.streams.length > 0, 60000, 'the 2,000 stored rows');
     await ev(() => [...document.querySelectorAll('aside.details [role=tab]')].find((t) => t.textContent.trim() === 'Activity')?.click());
-    await wait(1500);
+    await until(() => ev(() => document.querySelector('aside.details .turns-more')?.textContent.trim() === 'Show 995 more turns'
+      && document.querySelector('.transcript [data-key="seq-1"] .bubble-text')?.checkVisibility({ contentVisibilityAuto: true }) === false),
+    30000, 'Activity counted and the first row outside layout');
     const loaded = await ev(() => ({
       bubbles: document.querySelectorAll('.bubble').length,
       times: document.querySelectorAll('.time-later').length,
@@ -125,14 +128,17 @@ export async function longTranscript({ check, precondition, ev, open, base, unti
 
     await ev(() => document.querySelector('.prompt')?.focus());
     await page.send('Input.insertText', { text: WORDS });
-    await wait(500);
+    await until(() => ev((words) => document.activeElement?.matches('.prompt') && document.activeElement.innerText.trim() === words, WORDS), 15000, 'the new message ready to send');
     const s0 = stub.sent.length;
     // The hook must see every stored row before the send. If it sees none, the count proves nothing.
     const armed = await ev(() => { window.__arm(); return window.__rowsAt; });
     precondition('the stand-in React hook sees the 2,000 transcript rows before the send', armed >= ROWS, { armed });
     await key('Enter');
-    await until(async () => stub.sent.length > s0 && (await ev(() => document.querySelectorAll('.bubble').length)) > ROWS, 10000, 'the message to land').catch(() => {});
-    await wait(1500);
+    await until(() => stub.sent.slice(s0).some((m) => m.content === WORDS) && ev((rows, words) => {
+      const log = document.querySelector('.transcript');
+      return log.querySelectorAll('.bubble').length > rows && [...log.querySelectorAll('.bubble-user')].at(-1)?.textContent.includes(words)
+        && log.scrollHeight - log.scrollTop - log.clientHeight < 2;
+    }, ROWS, WORDS), 30000, 'the message to land at the bottom');
     const landed = await ev((w) => {
       window.__disarm();
       const transcript = document.querySelector('.transcript');
@@ -166,11 +172,80 @@ export async function longTranscript({ check, precondition, ev, open, base, unti
     const home = { key: 'Home', code: 'Home', windowsVirtualKeyCode: 36, modifiers: 1 };
     await page.send('Input.dispatchKeyEvent', { type: 'rawKeyDown', ...home });
     await page.send('Input.dispatchKeyEvent', { type: 'keyUp', ...home });
-    await until(async () => (await first()).inView, 5000, 'the first message to come into view').catch(() => {});
+    await until(async () => (await first()).inView, 15000, 'the first message to come into view');
     const shown = await first();
     check('Alt+Home brings the first message into view and focuses it', shown.drawn && shown.focused && shown.inView, shown);
+    await findCost({ check, ev, until, key, page });
   } finally {
+    stub.rows = rows;
+    stub.fleet = fleet;
     await page.send('Page.removeScriptToEvaluateOnNewDocument', { identifier });
-    stub.rows = [];
+  }
+}
+
+// Each stored row has a distinct heading and one Å. Measure from this field's input event
+// to a frame with its own count and current Range. Only the amount of work gates the run.
+async function findCost({ check, ev, until, key, page }) {
+  try {
+    await ev(() => {
+      const proto = String.prototype;
+      const m = window.__findCost = { lower: proto.toLowerCase, normalize: proto.normalize, rows: new Set(), calls: 0, accents: 0 };
+      proto.toLowerCase = function () {
+        const row = /^(?:Question|Reply) (\d+):/.exec(this);
+        if (row) { m.rows.add(+row[1]); m.calls++; }
+        return m.lower.call(this);
+      };
+      proto.normalize = function (form) {
+        if (this.includes('Å')) m.accents++;
+        return m.normalize.call(this, form);
+      };
+      window.dispatchEvent(new Event('barkbot:find'));
+    });
+    await until(() => ev(() => document.activeElement?.matches('.find-field') && document.activeElement.value === ''), 15000, 'an empty Find field');
+    const measure = async (query, total, seq, step = false) => {
+      await ev((query, total, seq, step) => {
+        const m = window.__findCost, field = document.querySelector('.find-field');
+        m.done = null;
+        const measure = () => {
+          const start = performance.now();
+          const frame = () => {
+            const r = [...(CSS.highlights.get('find-current') ?? [])][0];
+            if (field.value === query && document.querySelector('.find-count').textContent === (step ? '2' : '1') + ' of ' + total
+              && CSS.highlights.get('find')?.size === total && r?.toString() === query
+              && r.startContainer.parentElement.closest('[data-key]')?.dataset.key === 'seq-' + seq) {
+              m.done = { ms: Math.round(performance.now() - start), rows: m.rows.size, calls: m.calls, accents: m.accents };
+            } else m.frame = requestAnimationFrame(frame);
+          };
+          m.frame = requestAnimationFrame(frame);
+        };
+        m.listener = new AbortController();
+        field.addEventListener(step ? 'keydown' : 'input', measure, { capture: true, once: true, signal: m.listener.signal });
+        if (!step) field.select();
+      }, query, total, seq, step);
+      if (step) await key('Enter');
+      else await page.send('Input.insertText', { text: query });
+      await until(() => ev(() => !!window.__findCost.done), 30000, `${query} on row ${seq}`);
+      return ev(() => window.__findCost.done);
+    };
+    const cold = await measure('Reply 1', 555, 10);
+    const warm = await measure('Reply 19', 55, 190);
+    const typed = await measure('Reply 199', 5, 1990);
+    const stepped = await measure('Reply 199', 5, 1992, true);
+    const work = { cold, warm, typed, stepped };
+    console.log(`  · Find work and input-to-frame ms: ${JSON.stringify(work)}`);
+    check('all 2,000 rows measured cold, no row folded again on either keystroke or Enter',
+      cold.rows === ROWS && cold.calls >= ROWS && cold.accents >= ROWS
+        && [warm, typed, stepped].every((m) => m.calls === cold.calls && m.accents === cold.accents), work);
+  } finally {
+    await ev(() => {
+      const m = window.__findCost;
+      if (!m) return;
+      m.listener?.abort();
+      cancelAnimationFrame(m.frame);
+      String.prototype.toLowerCase = m.lower;
+      String.prototype.normalize = m.normalize;
+      delete window.__findCost;
+      document.querySelector('.find-close')?.click();
+    });
   }
 }
