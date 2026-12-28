@@ -19,7 +19,7 @@ export function touches(source) {
 export const MESSAGE_RULES = Object.freeze([
   // Words not sent yet: kept through a reload, another bot, another page, an answer that comes late.
   'draft-kept', 'rail-draft', 'rail-draft-waiting', 'words-reload', 'waiting-reload', 'viewer-reload',
-  'keep-words', 'keep-words-same', 'keep-words-focus', 'keep-words-back', 'unload-guard', 'prompt-lines', 'paste-long-full', 'bot-page-live', 'type-early', 'bot-address',
+  'keep-words', 'keep-words-same', 'keep-words-focus', 'keep-words-back', 'unload-guard', 'prompt-lines', 'paste-long-full', 'bot-page-live', 'type-early', 'press-early', 'bot-address',
   // Sending: once, in order, to the right bot, while a reply is read or on its way, when the connection goes.
   'send-order', 'shown-at-once', 'send-while-reading', 'reconnect-mid-reply', 'drop-mid-answer', 'busy-keeps-words', 'stream-reopen', 'stream-reconnecting', 'own-session', 'picture-viewer',
   'turn-ends', 'send-again', 'send-again-focus', 'cmd-switch',
@@ -56,7 +56,6 @@ export const OTHER_RULES = Object.freeze({
   'time-rows': 'the time rows',
   'message-actions': "a message's own buttons and its More menu",
   'long-transcript': 'the speed of a long conversation',
-  'press-early': 'which bot opens when its tile is pressed before the page is live',
   'one-message': "the messages in Tab's way",
   'light-narrow': 'how the first screens look in light and in narrow windows',
   'light-narrow-trouble': 'how it looks in light and in narrow windows when something goes wrong or a person waits',
