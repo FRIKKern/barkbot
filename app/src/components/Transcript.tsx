@@ -158,9 +158,10 @@ export function Inline({text, inLink = false, br = false}: {text: string; inLink
 // The reply's blocks are read in blocks.ts; Share's formatted copy reads them from here too (chat/share.ts).
 export {blocks}
 
-/** How long a turn has been going: '12s', '1m 05s'. */
+/** How long a turn has been going: '12s', '1m 05s', '3h 07m'. */
 export const elapsed = (ms: number) => {
   const s = Math.floor(ms / 1000)
+  if (s >= 3600) return `${Math.floor(s / 3600)}h ${String(Math.floor(s / 60) % 60).padStart(2, '0')}m`
   return s < 60 ? `${s}s` : `${Math.floor(s / 60)}m ${String(s % 60).padStart(2, '0')}s`
 }
 /** The working line's running time, from 10 s on, ticking each second. Its own element, never in the
@@ -843,7 +844,7 @@ export function Transcript({bot, startedAt, bubbles, working, awaited, error, lo
           </div>
         )}
         {rows}
-        {live && place && openingSettled === false && bubbles.length === 0 && !working && !ask && !error && !lookAlert && !advisory && !listening && <Opening key={place} />}
+        {live && place && openingSettled === false && bubbles.length === 0 && !working && !ask && !error && !advisory && !listening && <Opening key={place} />}
         {/* The row waits for the bot's Working state (held); the status line below does not. */}
         {working && !working.held && (
           <div className={`working${working.leaving ? ' leaving' : ''}`} aria-hidden="true">
