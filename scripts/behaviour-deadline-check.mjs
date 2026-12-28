@@ -55,7 +55,7 @@ function fakeBrowser({ childProcesses, fs, join, syncBuiltinESMExports, writeSyn
     send(raw) {
       const { id, method, params } = JSON.parse(raw);
       if (method === stall || (stall === 'hydration' && params?.expression?.includes('document.readyState'))) return;
-      this.onmessage({ data: JSON.stringify({ id, result: { result: { value: true } } }) });
+      this.onmessage({ data: JSON.stringify({ id, result: { result: { value: 'cleared' } } }) });
     }
     close() {
       console.log('Browser socket closed');

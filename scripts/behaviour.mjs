@@ -1043,7 +1043,11 @@ const windowFocus = async (on) => { await setFocus(on); await wait(300); };
 
 // Loaded is not live: a cold dev server can take seconds more to hydrate (seen 2026-11-14: 3.4 s
 // after load on a first page), and a page read before React owns it fails on what it never ran.
-const hydrated = (what) => until(() => ev(() => { const a = document.querySelector('.app'); return document.readyState === 'complete' && !!a && Object.keys(a).some((k) => k.startsWith('__reactFiber$')); }), 30000, what);
+const hydrated = (what, stamp) => until(() => ev((stamp) => {
+  if (stamp && typeof window[stamp] !== 'string') return false; // still on the page being left
+  const a = document.querySelector('.app');
+  return document.readyState === 'complete' && !!a && Object.keys(a).some((k) => k.startsWith('__reactFiber$'));
+}, stamp), 30000, what);
 // Unsent words (barkbot.draft.<bot id>, with their id in barkbot.draftid.<bot id>, and each tab's own in barkbot.own.<bot id>.<tab>), messages not known to have gone (barkbot.out.<bot id>.<id>), notes of those that went (barkbot.went.<id>) and sent words (barkbot.sent.<bot id>) are kept in the
 // browser, as are waiting pictures and files (IndexedDB barkbot-waiting) and the Library counts seen (barkbot.librarySeen.<bot id>) and each bot's seen time (barkbot.botSeen.<bot id>), and the away card kept in the tab (sessionStorage barkbot.away): each open starts with none, so one check's words or files never wait in a later check's Prompt. reloadPage() keeps them (words-reload.mjs, waiting-reload.mjs).
 // Nor does a scroll carry over. Chrome treats Page.navigate to the address already open as a reload, which
@@ -1056,11 +1060,57 @@ const hydrated = (what) => until(() => ev(() => { const a = document.querySelect
 // It is dropped with History's own replaceState, never window.history.replaceState: @tanstack/history wraps that
 // one and tells the router, which then runs the page's loaders once more on the page being left, so every bot
 // read and write of the load came twice (train #1008: 100 record reads for 50, 16 in flight for 8, two PUTs).
+// Clear in the incoming document, before its app can read a draft. A same-origin open
+// needs the outgoing page's pagehide receipt. Never silently accept the reverse order.
+// The first open (also after about:blank) has no previous app document to hear from.
+let opening = 0;
+function clearScene(stamp, origin, needsReceipt) {
+  if (window !== top || location.origin !== origin) return;
+  try {
+    const receipt = sessionStorage.getItem(stamp);
+    if (receipt === 'used') { window[stamp] = 'cleared'; return; }
+    if (needsReceipt && receipt !== 'hidden') throw new Error('new document ran before pagehide');
+    sessionStorage.setItem(stamp, 'used');
+    for (const k of Object.keys(localStorage)) {
+      if (/^barkbot\.(draft|draftid|own|out|went|waiting|sent|seen|librarySeen|botSeen)\./.test(k)) localStorage.removeItem(k);
+    }
+    indexedDB.deleteDatabase('barkbot-waiting');
+    indexedDB.deleteDatabase('barkbot-tries');
+    sessionStorage.removeItem('barkbot.away');
+    window[stamp] = 'cleared';
+  } catch (error) {
+    window[stamp] = error.message;
+  }
+}
 async function open(url, beforeNavigate) {
-  await ev(() => { try { for (const k of Object.keys(localStorage)) if (k.startsWith('barkbot.draft.') || k.startsWith('barkbot.draftid.') || k.startsWith('barkbot.own.') || k.startsWith('barkbot.out.') || k.startsWith('barkbot.went.') || k.startsWith('barkbot.waiting.') || k.startsWith('barkbot.sent.') || k.startsWith('barkbot.seen.') || k.startsWith('barkbot.librarySeen.') || k.startsWith('barkbot.botSeen.')) localStorage.removeItem(k); } catch {} try { indexedDB.deleteDatabase('barkbot-waiting'); indexedDB.deleteDatabase('barkbot-tries'); } catch {} try { sessionStorage.removeItem('barkbot.away'); } catch {} try { History.prototype.replaceState.call(history, null, ''); } catch {} }).catch(() => {});
-  if (beforeNavigate) await beforeNavigate();
-  await leave(() => page.send('Page.navigate', { url }));
-  await hydrated(url);
+  const stamp = '__behaviourOpen' + ++opening, origin = new URL(url).origin;
+  let identifier;
+  try {
+    const needsReceipt = await ev((stamp, origin) => {
+      if (location.origin !== origin) return false;
+      History.prototype.replaceState.call(history, null, '');
+      window[stamp] = () => sessionStorage.setItem(stamp, 'hidden');
+      window.addEventListener('pagehide', window[stamp], { once: true });
+      return true;
+    }, stamp, origin);
+    const source = '(' + clearScene + ')(...' + JSON.stringify([stamp, origin, needsReceipt]) + ')';
+    ({ identifier } = await page.send('Page.addScriptToEvaluateOnNewDocument', { source }));
+    if (beforeNavigate) await beforeNavigate();
+    await leave(() => page.send('Page.navigate', { url }));
+    await hydrated(url, stamp);
+    const result = await ev((stamp) => window[stamp], stamp);
+    if (result !== 'cleared') throw new Error('open failed to clear the scene: ' + result);
+  } finally {
+    try {
+      if (identifier) await page.send('Page.removeScriptToEvaluateOnNewDocument', { identifier });
+    } finally {
+      await ev((stamp, origin) => {
+        if (typeof window[stamp] === 'function') window.removeEventListener('pagehide', window[stamp]);
+        delete window[stamp];
+        if (location.origin === origin) sessionStorage.removeItem(stamp);
+      }, stamp, origin);
+    }
+  }
   if (!has('prove-open')) await wait(500);
 }
 // `asks`: a message is on its way, so the page asks first, as it should.

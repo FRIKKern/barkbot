@@ -43,7 +43,7 @@ function switches({ precondition, ev, open, base, until, wait, page, stub, secon
     await open(base + '/?bot=' + second);
     await here(second);
     const b = await boxes();
-    precondition('fresh Ada, Bea third', !b.words && b.tiles[2]?.startsWith('Bea'), b);
+    precondition('fresh Ada, Bea third without a draft', b.words === '' && /^Bea(?:,|$)/.test(b.tiles[2]) && !b.tiles[2].includes('Draft'), b);
     await focusPrompt();
   };
   const letters = async (text, gap = 0) => {
@@ -254,7 +254,12 @@ export async function cmdSwitch(rule) {
 
   const backAtBea = async (words) => {
     await here(third);
-    await until(async () => (await boxes()).words === words, 5000, 'the returned draft');
+    let last;
+    try {
+      await until(async () => (last = await boxes()).words === words, 5000, 'the returned draft');
+    } catch (error) {
+      throw new Error(error.message + ' ' + JSON.stringify({ expected: words, held: last?.words ?? null }), { cause: error });
+    }
     const b = await boxes();
     check('only Bea gets the abandoned draft and its line, once', b.words === words && b.why?.includes(backLine), b);
   };
