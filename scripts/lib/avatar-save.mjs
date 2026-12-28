@@ -46,12 +46,31 @@ async function rule({ check, precondition, ev, open, base, until, click, writes,
     await open(`${base}/?bot=${id}`);
     await until(async () => await mounted(id) && !!(await face()), 15000, `${name}'s page`);
   };
-  const visit = async (bot) => {
-    const start = await ev((bot) => {
+  const visit = async (bot, hold = null) => {
+    const start = await ev((bot, hold) => {
       const at = performance.timeOrigin;
+      // Only streams created by this pick. Queue the real open and history together until released.
+      if (hold) {
+        const Source = window.EventSource, stop = new AbortController(), pending = [];
+        window.__avatarStream = { pending, release() {
+          window.EventSource = Source;
+          stop.abort();
+          delete window.__avatarStream;
+          for (const [s, e] of pending) if (s.readyState !== Source.CLOSED) s.dispatchEvent(e);
+        } };
+        window.EventSource = class extends Source {
+          constructor(...args) {
+            super(...args);
+            if (new URL(this.url).pathname !== `/api/chat/${hold}/events`) return;
+            for (const type of ['open', 'message']) this.addEventListener(type, (e) => {
+              e.stopImmediatePropagation(); pending.push([this, e]);
+            }, { signal: stop.signal });
+          }
+        };
+      }
       document.querySelector(`.rail-list [data-bot="${bot}"] .rail-tile`).click();
       return at;
-    }, bot);
+    }, bot, hold);
     await until(() => mounted(bot), 15000, `${bot}'s own prompt and log`);
     precondition('tile switch without a reload', await ev(() => performance.timeOrigin) === start, bot);
   };
@@ -168,6 +187,36 @@ async function rule({ check, precondition, ev, open, base, until, click, writes,
     while (f && !f.memoizedProps?.avatar?.notes) f = f.return;
     return f?.memoizedProps.avatar.notes[id]?.why ?? null;
   }, id);
+  const returnWhileOpening = async () => {
+    const sid = blue.session_id, reply = stub.rowsBy.get(sid)?.find((r) => r.role === 'assistant')?.source_markdown;
+    precondition('Bea has a stored reply and Ada is open', sid && reply && await mounted(other), { sid, reply });
+    const state = () => ev((id, reply) => {
+      const log = document.querySelector(`.convo [role=log][data-bot-id="${id}"]`);
+      const notes = log.querySelectorAll('.chat-note[role=status]'), note = notes[0];
+      const alert = log.querySelector('.look-again')?.closest('[role=alert]');
+      const box = document.querySelector('.convo > .composer-wrap .composer').getBoundingClientRect();
+      const inside = (el) => {
+        const r = el.getBoundingClientRect(), area = log.getBoundingClientRect();
+        return el.checkVisibility({ opacityProperty: true, visibilityProperty: true }) && r.width > 0 && r.height > 0 &&
+          r.left >= Math.max(0, area.left) && r.right <= Math.min(innerWidth, area.right) &&
+          r.top >= Math.max(0, area.top) && r.bottom <= Math.min(innerHeight, area.bottom, box.top);
+      };
+      return { held: window.__avatarStream?.pending.some(([s, e]) => s.readyState === EventSource.OPEN && e.type === 'message' && e.data.includes(reply)),
+        opening: note?.textContent, notes: notes.length, red: alert?.textContent.includes('“Red”'), top: box.top,
+        apart: !!note && !!alert && inside(note) && inside(alert) && note.getBoundingClientRect().bottom <= alert.getBoundingClientRect().top,
+        rows: log.querySelectorAll('.bubble').length, landed: [...log.querySelectorAll('.bubble')].some((b) => b.textContent.includes(reply)) };
+    }, id, reply);
+    let both;
+    try {
+      await visit(id, sid);
+      await until(async () => { const s = await state(); return s.held && s.red && !s.rows; }, 15000, 'Bea’s held reply and Red alert');
+      await until(async () => (both = await state()).opening === 'Opening the conversation…', 15000, 'Opening the conversation… beside Red');
+    } finally { await ev(() => window.__avatarStream?.release()); }
+    await until(async () => (await state()).landed, 15000, 'Bea’s held reply');
+    const after = await state();
+    check('opening and the Red alert fit separately, then only the alert stays and the composer holds its place',
+      both.held && both.red && both.notes === 1 && !both.rows && both.apart && !after.notes && after.red && after.top === both.top, { both, after });
+  };
   const closedSave = async (away) => {
     stub.prefs.set(key, blue);
     await load();
@@ -192,7 +241,7 @@ async function rule({ check, precondition, ev, open, base, until, click, writes,
         const there = await chat();
         check('Ada has neither the line nor its button and keeps focus after Bea’s answer', await mounted(other) && !there.lines && !there.retries && there.prompt, there);
       } catch (e) { errors.push(e.message); } // Still measure Bea on return. Every error fails the rule below.
-      await visit(id);
+      await returnWhileOpening();
     }
     const where = away ? 'after returning by tile' : 'after Escape';
     await until(async () => !!(await chat()).lines, 10000, 'Bea’s own failure ' + where);
