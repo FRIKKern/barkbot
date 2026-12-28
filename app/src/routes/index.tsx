@@ -30,6 +30,7 @@ import {DEFAULT_VOICE, loadVoice, saveVoice, type Voice, type VoiceField} from '
 import {inOrder} from '../chat/in-order'
 import {focusAfterSaved, renamers, renameWords, type RenameNote} from '../chat/rename-again'
 import {useNamesLeave} from '../chat/useNamesLeave'
+import {ACCOUNT_META, otherAccount, place} from '../chat/account'
 import {checkForUpdate, updateWords} from '../chat/version'
 import {setTabIcon} from '../chat/tab-icon'
 import {watchLeft} from '../chat/left-behind'
@@ -62,6 +63,8 @@ export const Route = createFileRoute('/')({
   validateSearch: (s: Record<string, unknown>): {bot?: string} => (typeof s.bot === 'string' ? {bot: s.bot} : {}),
   loaderDeps: ({search}) => ({bot: search.bot ?? null}),
   loader: ({deps}) => loadPage(deps.bot),
+  // The account's mark, there before any of the page's code runs.
+  head: ({loaderData}) => ({meta: loaderData && 'account' in loaderData && loaderData.account ? [{name: ACCOUNT_META, content: loaderData.account}] : []}),
   errorComponent: function LoadFailed() {
     const router = useRouter()
     return <ChatLoadFailure failure="unavailable" onRetry={() => router.invalidate({sync: true})} />
@@ -123,6 +126,8 @@ async function loadPage(asked: string | null) {
   const settingsRead = loadSettings().catch(() => null)
   const chat = await loadChat({data: asked}).catch(() => ({loadFailure: 'unavailable' as const}))
   if ('loadFailure' in chat) return chat
+  // The account changed: this page is on its way to be loaded anew, and the new one draws.
+  if (typeof window !== 'undefined' && otherAccount(chat.account)) await new Promise(() => {})
   const settings = await settingsRead
   if (!settings) return {loadFailure: 'unavailable' as const}
   const {readFailed: voiceReadFailed, ...voice} = voiceRead && chat.botId === asked ? await voiceRead : await loadVoice({data: chat.botId}).catch(unread)
@@ -554,7 +559,7 @@ const LINES: outbox.Lines = {maybe: MAYBE_SENT, beside}
 /** The draft the tabs share (drafts.ts) can be just a message that went: left there, a later tab would read it as new words. The other tab may stand at another bot, and not write it. */
 const sharedGoes = (botId: string, x: {id: string; text: string}) => {
   try {
-    if (readWords(botId) === x.text && JSON.parse(window.localStorage.getItem(`barkbot.draftid.${botId}`) ?? '{}').id === x.id) keepWords(botId, '')
+    if (readWords(botId) === x.text && JSON.parse(window.localStorage.getItem(`barkbot${place}.draftid.${botId}`) ?? '{}').id === x.id) keepWords(botId, '')
   } catch {}
 }
 /** Without locks: just this message stands in a box of this page, and another tab, that had it in the picture viewer before, wrote on and sent it all. That tab has no word of
@@ -1258,6 +1263,7 @@ function Home({newer, opened, openBox, onReturn, chat, avatar, described, previe
     const ask = () => {
       const n = ++asked
       void computerOnline({data: {hostId}}).then((h) => {
+        otherAccount(h.account)
         if (!live || n <= applied) return
         applied = n
         setOnline(h.online)

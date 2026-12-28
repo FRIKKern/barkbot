@@ -1,6 +1,7 @@
 // Whether a person was writing in the message box as this tab's page went (BarkBot loads itself again when its code changes,
 // vite.config.ts), so they can write on in the page that comes, without a click. Kept for this tab alone and for the bot that was open.
 // Only this: the draft itself is kept elsewhere (draft-kept.ts), and here is a mark of its words, not the words. Those are here only till the page is live (`EARLY`).
+import {place, PLACE_SCRIPT} from './account.ts'
 import {hashOf} from './sent-notes.ts'
 
 const KEY = 'barkbot.typing'
@@ -43,7 +44,7 @@ export function used() {
 
 // What is written in the box before the page is live has no other place yet: the words themselves, for this tab alone and by bot, till the box is the
 // live page's. `went`: the page that had them said that it goes, or its address turned to another bot (Back). Without it a tab made from an open one would have them as well.
-const EARLY = 'barkbot.early.'
+const EARLY = `barkbot${place}.early.`
 /** This bot's box is the live page's, which keeps its words itself (draft-kept.ts). Answers what was written there before and is in no box: the script below
  *  puts it in one that the server drew only. */
 export function earlyOf(bot: string): string {
@@ -77,7 +78,7 @@ const BOX = `document.querySelector('.convo > .composer-wrap .prompt')`
 // At each change, not only as the page goes: a browser may say no pagehide of a page that has not loaded, and an iPhone knows no beforeunload. If
 // nothing was said, a reload is this tab still: one made from another does not begin with that.
 const EARLY_SCRIPT = `try{(function(){
-var b=${BOX},k='${EARLY}'+b.dataset.bot,went,w,d;
+var b=${BOX},k='barkbot'+${PLACE_SCRIPT}+'.early.'+b.dataset.bot,went,w,d;
 function keep(e){try{
 if(e&&e.type!=='input')went=true;
 if(!b.isConnected||b.barkbotTaken)return;

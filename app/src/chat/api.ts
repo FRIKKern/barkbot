@@ -6,6 +6,7 @@ import {createServerFn} from '@tanstack/react-start'
 import {BAD_GATEWAY, bp, barkparkRefused, BarkparkError, BarkparkNotSetUp, gone, READ_MS} from '../server/barkpark'
 import {CREATE_UNSURE} from './create-unsure'
 import {NAME_REFUSED, NOT_KEPT} from './rename-again'
+import {account, askAccount} from '../server/account'
 import {chooseModel, MODEL} from '../server/model'
 import {isSessionId, madeHere, ourRef, ownHosts, requireOwnSessionFn} from '../server/own-session'
 import {addId, botFolder, dropBot, freshId, keyTaken, legacyName, listIds, mainBotId, NO_MESSAGES, onceFor, oneAtATime, putBot, READ_CAP, readBot, readBots, readListed, removeId, savableName, sessionOf, setBotField, trusted, validColour, validShape, write, type Bot, type OwnSession, type SessionCheck} from '../server/bots'
@@ -38,7 +39,8 @@ function chatLoadFailure(error: unknown): ChatLoadFailure {
 
 export const loadChat = createServerFn({method: 'GET'})
   .validator((botId: string | null | undefined) => (typeof botId === 'string' ? botId : null))
-  .handler(({data}) => readChat(data).catch((error: unknown) => {
+  // The account's mark is asked for beside the page's own reads, which do not wait for it.
+  .handler(({data}) => (askAccount(), readChat(data)).then(async (chat) => ({...chat, ...(await account())})).catch((error: unknown) => {
     const loadFailure = chatLoadFailure(error)
     console.warn(`barkbot: could not load the page (${loadFailure})`)
     return {loadFailure}
@@ -394,9 +396,10 @@ export const createBot = createServerFn({method: 'POST'})
  *  one of the caller's own enrolled, unrevoked computers: any other id is not reachable, never seen. */
 export const computerOnline = createServerFn({method: 'GET'})
   .validator((d: {hostId: unknown}) => ({hostId: typeof d?.hostId === 'string' ? d.hostId : ''}))
-  .handler(async ({data}): Promise<{online: boolean; lastSeenAt: string | null}> => {
+  .handler(async ({data}): Promise<{online: boolean; lastSeenAt: string | null; account?: string}> => {
+    askAccount(false) // so an open page follows the account this server is signed in as (chat/account.ts)
     const h = (await ownHosts()).find((x) => x.id === data.hostId)
-    return {online: h?.online ?? false, lastSeenAt: h?.lastSeenAt ?? null}
+    return {online: h?.online ?? false, lastSeenAt: h?.lastSeenAt ?? null, ...(await account())}
   })
 
 /** A body a page did not send (an id that is not a string, content that is not words, an attachment

@@ -22,11 +22,12 @@
 //   read as BLANK's. Before, the dialog opened on it with no swatch picked and no preview, and Create
 //   was refused for it ('that shape is not one of the shapes'); the name and the words stay.
 import {colours, shapeRows} from '../components/overlays/data'
+import {place} from './account'
 import {putIn} from './sent-notes'
 
 export type NewBotDraft = {name: string; shape: string; colour: string; first: string}
 
-export const NEW_BOT_KEY = 'barkbot.draft.:new-bot'
+export const NEW_BOT_KEY = `barkbot${place}.draft.:new-bot`
 export const BLANK: NewBotDraft = Object.freeze({name: '', shape: 'hex', colour: 'Blue', first: ''})
 
 let mine: NewBotDraft = BLANK

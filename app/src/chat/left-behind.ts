@@ -1,5 +1,6 @@
 // What a closed tab left for a bot (a draft of its own, or a message that was not sent) stands in no box till that bot is opened (draft-kept.ts).
 // Its tile in the rail says Draft from the moment the tab is gone, not only once this page is loaded again.
+import {place} from './account'
 import {leftBehind} from './drafts'
 import {waitingFor} from './outbox'
 
@@ -13,7 +14,7 @@ const sayLeft = () => {
   } catch {} // no room: they look when they are next in front
 }
 /** Whether what another tab wrote may change which bots something is left for: a page has gone, or something left was taken. */
-const mayLeave = (e: StorageEvent) => !e.key || (e.key === LEFT ? !!e.newValue : e.newValue === null && /^barkbot\.(own|out)\./.test(e.key))
+const mayLeave = (e: StorageEvent) => !e.key || (e.key === LEFT ? !!e.newValue : e.newValue === null && ['own', 'out'].some((x) => e.key!.startsWith(`barkbot${place}.${x}.`)))
 
 /** Looked for now, as another tab goes, and as this one comes to the front: a tab that crashed says nothing. `opened`: the bot whose box is in view, so its
  *  tile says nothing. Answers what ends it. */

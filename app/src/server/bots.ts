@@ -109,7 +109,7 @@ export const validColour = (v: unknown): v is string => typeof v === 'string' &&
 /** One key's value. Only Barkpark's prefs answer for this very key and dataset with a value field
  *  counts (as readListed checks); anything else (200 {}, another key or dataset) throws as a failed
  *  read, so it is never taken as "unset" and no default is saved over what is there. */
-async function read<T>(key: string): Promise<T | null> {
+export async function read<T>(key: string): Promise<T | null> {
   const a = await bp<{key?: unknown; dataset?: unknown; value?: T | null} | null>(prefs(key))
   if (!isPreference(a, key)) throw new Error(`Barkpark's answer for ${key} was not its preference`)
   return a.value as T | null
