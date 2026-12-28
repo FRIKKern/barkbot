@@ -3,9 +3,10 @@
 // the picture viewer, Send again). It answers two questions: has this message been taken (another tab holding the same one
 // lets go of it), and could a stored row be some other message's (outbox.ts `sure`). Older than a day it is gone.
 // `of`: the boxes it was written in (own-draft.ts thread), and `just`: a hash of its words and files, for a tab that shows an older version of it, or just it.
+import {place} from './account.ts'
 type Of = [id: string, to?: number][]
 type Note = {s: string; at: number; h: string; ok?: 1; old?: 1; of?: Of; just?: string}
-const PREFIX = 'barkbot.went.'
+const PREFIX = `barkbot${place}.went.`
 const DAY_MS = 24 * 3600 * 1000
 const from = new Map<string, Pick<Note, 'of' | 'just'>>()
 const here = new Map<string, Note>() // blocked or full storage: for the page's life
@@ -28,7 +29,7 @@ export const bodyOf = (text: string, refs: string[]) => hashOf(JSON.stringify([t
 
 /** `barkbot.part.<bot>`: what of its messages stands in what was written on in other tabs (own-draft.ts sayPart). It is only for a line, so it is the first
  *  to give way: a write that the browser has no room for is tried again without any of it. Every write of words goes this way. */
-export const PART = 'barkbot.part.'
+export const PART = `barkbot${place}.part.`
 export function putIn(key: string, value: string) {
   try {
     window.localStorage.setItem(key, value)
@@ -84,7 +85,7 @@ export const tookJust = (id: string, text: string, refs: string[]) => taken(id) 
 export const writtenFrom = (id: string, of: {id: string; to?: number}[], just: string) => void from.set(id, {of: of.map(({id, to}) => (to ? [id, to] : [id])), just})
 /** The messages that were taken, with the boxes they were written in. */
 export const tookAll = () => all().flatMap(([id, n]) => (n.ok ? [{id, at: n.at, of: n.of ?? [], just: n.just}] : []))
-export const LET = 'barkbot.let.' // a file that left its box (own-draft.ts letNote)
+export const LET = `barkbot${place}.let.` // a file that left its box (own-draft.ts letNote)
 /** A full store: what those that were taken say of their boxes goes, before any words do, and so do the notes of files that left theirs: one may come back. Answers whether there was any. */
 export function lighten(): boolean {
   const all = tookAll().filter((x) => x.just)

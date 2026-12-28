@@ -7,6 +7,7 @@
 // nothing and says nothing: the box then works as before.
 import type {Try} from './tries'
 import type {Picture, WaitingFile} from '../components/Attachments'
+import {place} from './account'
 import {markWaiting} from './drafts'
 import {hashOf} from './sent-notes'
 
@@ -14,7 +15,7 @@ import {hashOf} from './sent-notes'
 type Loose = {loose?: true}
 export type Waiting = {pictures: (Picture & Loose)[]; files: (WaitingFile & Loose)[]}
 
-const DB = 'barkbot-waiting'
+const DB = `barkbot-waiting${place}`
 const STORE = 'waiting'
 // The notes of tries (readTry) have a database of their own: in one, a read waits for a write before it, and what a box had
 // kept would wait for a note. Of what is typed till that is read, nothing is kept.

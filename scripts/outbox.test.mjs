@@ -20,6 +20,7 @@ export const moveOut = async (bot, id, pictures, files) => put('out:' + id, {pic
 registerHooks({ resolve(name, context, next) {
   if (name === './waiting-kept') return next('data:text/javascript,' + encodeURIComponent(KEPT), context);
   if (name === './drafts') return next('data:text/javascript,' + encodeURIComponent(`const k = (b) => 'barkbot.draft.' + b
+export const wordsKey = k
 export const markWaiting = (b, on) => void globalThis.__marks.set(b, on)
 export const beforeMark = () => false // its marks take no room here: line-handed-on.test.mjs has the real one
 export const readWords = (b) => window.localStorage.getItem(k(b)), keepWords = (b, w) => { try { w ? window.localStorage.setItem(k(b), w) : window.localStorage.removeItem(k(b)); return true } catch { return false } }`), context);

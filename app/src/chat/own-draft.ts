@@ -2,6 +2,7 @@
 // words, id and line are one write, so what a person has written in one tab stays whatever another writes. It is there for as long
 // as the box holds something. A page that is gone leaves its rows: they come into the box the next time their bot is opened
 // (draft-kept.ts load). The draft all tabs share (drafts.ts) is what a tab with nothing of its own begins with.
+import {place} from './account'
 import {beforeMark} from './drafts'
 import {hashOf, LET, lighten, PART, putIn, taken} from './sent-notes'
 
@@ -32,12 +33,12 @@ export type By = [message: string, files: string[]]
  *  `sent`: those of them that its own page sent: its person put none of those files beside what is written there since.
  *  `beat`: when its page kept it, and `left`: its page said that it goes, both only in a browser without locks (outbox.ts). `older`: a later version of it was sent, or emptied, in another tab. */
 export type Own = {botId: string; page: string; id: string; text: string; items: {id: string; name: string}[]; line?: string; doubt?: true; with?: By[]; sent?: string[]; at: number; cuts?: [at: number, n: number][]; beat?: number; left?: true; bases?: Base[]; over?: string[]; older?: How}
-const PREFIX = 'barkbot.own.'
+const PREFIX = `barkbot${place}.own.`
 const keyOf = (o: Pick<Own, 'botId' | 'page'>) => `${PREFIX}${o.botId}.${o.page}`
 // What another tab says of a row, beside it and never in it: a tab may write a letter more in the same moment, and that stays. It is of
 // the draft with that id only, and any change gives a draft a new one. `gone`: it is just what was sent or emptied there.
 type How = 'sent' | 'emptied'
-const OLD = 'barkbot.old.'
+const OLD = `barkbot${place}.old.`
 const oldKey = (botId: string, of: string) => `${OLD}${botId}.${of}`
 /** `sent`: just this was sent there, not emptied. */
 type Said = {id?: string; how?: How | 'gone'; sent?: boolean}
