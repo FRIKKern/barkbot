@@ -97,7 +97,7 @@ jobs:
     runs-on: macos-15
     # An ALL plan took 29 min on GitHub's macos-15 on 23 December 2026, and the two extra rounds are about 16 by the rules'
     # own times: about 45 in all.
-    timeout-minutes: 60
+    timeout-minutes: 80
     steps:
       # TMPDIR can sit under /var, a symlink; the runner's own per-job temp folder is a plain path.
       - run: echo "TMPDIR=$RUNNER_TEMP" >> "$GITHUB_ENV"
