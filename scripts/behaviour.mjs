@@ -5,6 +5,7 @@
 //
 //   node scripts/behaviour.mjs          start the app and a headless Chrome, run every rule, stop both
 //   node scripts/behaviour.mjs --url http://localhost:3170   use an app that is already running
+//   --prove-open     run only the two cmd-switch scenes at the draft boundary, once, against the stand-in
 //   --page-ms <ms>   deadline for each browser operation (30000 by default)
 //   --workers <n>    run the rules in n workers side by side on this machine (lib/behaviour-workers.mjs); also
 //                    BEHAVIOUR_WORKERS=<n>. 3 under the gate-fast workflow, else 1; BEHAVIOUR_WORKERS=1 runs them in order
@@ -492,8 +493,12 @@ import { workerCount, ruleUnits, planShards, roundShards, loadWeights, runWorker
 import { MESSAGE_RULES } from './lib/message-rules.mjs';
 
 const { has, opt } = gateArgs(process.argv.slice(2), {
-  name: 'node scripts/behaviour.mjs', flags: ['strict'], values: ['only', 'url', 'flaky', 'times', 'red'], numbers: ['page-ms', 'workers', 'rounds'],
+  name: 'node scripts/behaviour.mjs', flags: ['strict', 'prove-open'], values: ['only', 'url', 'flaky', 'times', 'red'], numbers: ['page-ms', 'workers', 'rounds'],
 });
+if (has('prove-open') && process.argv.length !== 3) {
+  console.error('Behaviour: --prove-open runs alone');
+  process.exit(2);
+}
 const pageMs = Number(opt('page-ms') ?? 30000);
 if (pageMs < 1 || pageMs > 2147483647) {
   console.error('Behaviour: --page-ms must be between 1 and 2147483647');
@@ -525,7 +530,7 @@ const only = (() => {
     console.log(`Behaviour: ${n} ${n === 1 ? 'round' : 'rounds'} of the ${MESSAGE_RULES.length} rules for sending and keeping messages, with no second try`);
     process.exit(await runWorkers({ ...how, shards: roundShards({ units: ruleUnits(), ids: MESSAGE_RULES, rounds: n, weights: loadWeights() }), strict: true }));
   }
-  if (workers > 1 && !opt('url')) {
+  if (workers > 1 && !opt('url') && !has('prove-open')) {
     const { shards } = planShards({ units: ruleUnits(), wanted: only, weights: loadWeights(), k: workers });
     if (shards.length > 1) process.exit(await runWorkers({ ...how, shards, strict: has('strict') }));
     console.log(`Behaviour: ${workers} workers asked for, but the rules picked are too few to split; one run, in order`);
@@ -1027,7 +1032,7 @@ async function retry(run) {
 const mouse = (type, x, y) => page.send('Input.dispatchMouseEvent', { type, x, y, button: 'left', clickCount: 1 });
 const click = async (x, y) => { await mouse('mouseMoved', x, y); await mouse('mousePressed', x, y); await mouse('mouseReleased', x, y); await wait(60); };
 const KEYS = { Escape: [27, ''], Enter: [13, '\r'], Tab: [9, ''], Backspace: [8, ''], End: [35, ''], ArrowLeft: [37, ''], ArrowRight: [39, ''], ArrowDown: [40, ''], ArrowUp: [38, ''], Home: [36, ''] };
-const key = async (k) => { const [vk, text] = KEYS[k]; await page.send('Input.dispatchKeyEvent', { type: 'keyDown', key: k, code: k, windowsVirtualKeyCode: vk, text }); await page.send('Input.dispatchKeyEvent', { type: 'keyUp', key: k, code: k, windowsVirtualKeyCode: vk }); await wait(30); };
+const key = async (k) => { const [vk, text] = KEYS[k]; await page.send('Input.dispatchKeyEvent', { type: 'keyDown', key: k, code: k, windowsVirtualKeyCode: vk, text }); await page.send('Input.dispatchKeyEvent', { type: 'keyUp', key: k, code: k, windowsVirtualKeyCode: vk }); if (!has('prove-open')) await wait(30); };
 const type = async (t) => { await page.send('Input.insertText', { text: t }); await wait(30); };
 // The same, under a name the later text-file block (its own `type`) does not shadow: a rule run above that
 // block that passes `type` reads the block's const before it is set (a ReferenceError).
@@ -1051,11 +1056,12 @@ const hydrated = (what) => until(() => ev(() => { const a = document.querySelect
 // It is dropped with History's own replaceState, never window.history.replaceState: @tanstack/history wraps that
 // one and tells the router, which then runs the page's loaders once more on the page being left, so every bot
 // read and write of the load came twice (train #1008: 100 record reads for 50, 16 in flight for 8, two PUTs).
-async function open(url) {
+async function open(url, beforeNavigate) {
   await ev(() => { try { for (const k of Object.keys(localStorage)) if (k.startsWith('barkbot.draft.') || k.startsWith('barkbot.draftid.') || k.startsWith('barkbot.own.') || k.startsWith('barkbot.out.') || k.startsWith('barkbot.went.') || k.startsWith('barkbot.waiting.') || k.startsWith('barkbot.sent.') || k.startsWith('barkbot.seen.') || k.startsWith('barkbot.librarySeen.') || k.startsWith('barkbot.botSeen.')) localStorage.removeItem(k); } catch {} try { indexedDB.deleteDatabase('barkbot-waiting'); indexedDB.deleteDatabase('barkbot-tries'); } catch {} try { sessionStorage.removeItem('barkbot.away'); } catch {} try { History.prototype.replaceState.call(history, null, ''); } catch {} }).catch(() => {});
+  if (beforeNavigate) await beforeNavigate();
   await leave(() => page.send('Page.navigate', { url }));
   await hydrated(url);
-  await wait(500);
+  if (!has('prove-open')) await wait(500);
 }
 // `asks`: a message is on its way, so the page asks first, as it should.
 async function reloadPage({ asks = false } = {}) {
@@ -1068,6 +1074,37 @@ async function reloadPage({ asks = false } = {}) {
 let pageOf = null; // the rule whose page this is
 const left = leftDialogs(page, { owner: () => pageOf, fault: (words) => { failed++; reds.add(pageOf ?? wanted); console.log(`  ✗ ${words}`); } });
 const leave = async (go, o) => { await left(go, o); pageOf = wanted; };
+
+// The same two bots and conversations for the full run and the isolated draft check.
+const host = (online) => [{ id: '00000000-0000-4000-8000-000000000001', name: 'BarkBot Mac', online, enrolled: true, revoked: false }];
+const HOST_ID = host(true)[0].id;
+const session = (id, hostId = HOST_ID) => ({ id, execution_target: 'registered_host', execution_host_id: hostId, inserted_at: '2026-11-15T09:00:00Z', status: 'active' });
+const rec = (name, host_id, session_id) => ({ name, host_id, session_id, created_at: '2026-11-15T09:00:00Z' });
+const SA = '00000000-0000-4000-8000-0000000000a1', SB = '00000000-0000-4000-8000-0000000000b1';
+const ADA = 'a1b2c3d4-e5f6-4a7b-8c9d-0e1f2a3b4c5d', BEA = 'b2c3d4e5-f6a7-4b8c-9d0e-1f2a3b4c5d6e';
+function setUpPair() {
+  stub.sessions = [session(SA), session(SB)]; stub.rows = []; freshStore(); stub.fleet = 'idle'; stub.stateBy.clear();
+  stub.prefs.set('barkbot.bots', { ids: [ADA, BEA] });
+  stub.prefs.set(`barkbot.bot.${ADA}`, rec('Ada', HOST_ID, SA));
+  stub.prefs.set(`barkbot.bot.${BEA}`, rec('Bea', HOST_ID, SB));
+  stub.rowsBy.set(SA, [{ seq: 1, role: 'user', source_markdown: 'apples please' }, { seq: 2, role: 'assistant', source_markdown: 'Here are the apples.' }]);
+  stub.rowsBy.set(SB, [{ seq: 1, role: 'user', source_markdown: 'bananas please' }, { seq: 2, role: 'assistant', source_markdown: 'Here are the bananas.' }]);
+}
+if (has('prove-open')) {
+  wanted = 'prove-open';
+  // A failed precondition must unwind the holds before the process exits.
+  const requireState = (what, ok, detail) => { if (!ok) throw new Error(what + ' ' + JSON.stringify(detail)); };
+  const saved = { ...stub };
+  try {
+    Object.assign(stub, { hosts: host(true), prefs: new Map(), rowsBy: new Map(), stateBy: new Map() });
+    setUpPair();
+    const { proveOpen } = await import('./lib/cmd-switch.mjs');
+    await proveOpen({ check, precondition: requireState, ev, open, base, until, page, key, stub, second: ADA, third: BEA });
+  } finally {
+    Object.assign(stub, saved);
+  }
+  process.exit(failed || !ran ? 1 : 0);
+}
 
 // ── Rename: the details panel's Bot name field (traces/2026-11-09-rename.json) ──────────────────
 // Each case opens the page fresh, so it starts from "Oracle" and one failure cannot leak a
@@ -1541,7 +1578,6 @@ else {
   };
   // A bot is kept as its own record (task-735e6ba3d04f2b2c), and a record names its computer: so
   // these rules run with one enrolled computer. The first load makes the Main Bot's record.
-  const host = (online) => [{ id: '00000000-0000-4000-8000-000000000001', name: 'BarkBot Mac', online, enrolled: true, revoked: false }];
   stub.hosts = host(true); freshStore();
   const reads = stub.reads;
   s = await reload('BarkBot');
@@ -1575,9 +1611,7 @@ else {
   // ── The bot store: today's bot moves in, additively; a record is checked, never trusted ─────
   wanted = 'the bot store';
   console.log('Behaviour · the bot store (the live page, against the stand-in Barkpark)');
-  const HOST_ID = host(true)[0].id;
   const S1 = '00000000-0000-4000-8000-0000000000c1', S2 = '00000000-0000-4000-8000-0000000000c2', FOREIGN = '00000000-0000-4000-8000-0000000000ff';
-  const session = (id, hostId = HOST_ID) => ({ id, execution_target: 'registered_host', execution_host_id: hostId, inserted_at: '2026-11-15T09:00:00Z', status: 'active' });
   const ids = () => stub.prefs.get('barkbot.bots')?.ids ?? [];
   const botKeys = () => [...stub.prefs.keys()].filter((k) => k.startsWith('barkbot.bot.'));
   // A page that fails to load (a 500) is a failed rule below, not a crash here.
@@ -1629,7 +1663,6 @@ else {
   else check('two loads at once that both move the Main Bot in: one write is refused (412), and both pages show the Main Bot with no line; its id is listed once', both.taken.every((t) => !t) && both.named.every(Boolean) && both.ids.length === 1 && `barkbot.bot.${both.ids[0]}` === mainKey, both);
   // A record is a claim: one naming a session not on its own computer, or a computer not the caller's, is dropped.
   const main = ids()[0]; const B = '7b0e1f2a-3c4d-4e5f-8a6b-7c8d9e0f1a2b', C = '8c1f2a3b-4d5e-4f6a-9b7c-8d9e0f1a2b3c';
-  const rec = (name, host_id, session_id) => ({ name, host_id, session_id, created_at: '2026-11-15T09:00:00Z' });
   // Barkpark's list holds only the 50 most recently active sessions: 50 newer ones on another
   // computer push S1 and FOREIGN out of it, so each is judged by its own read.
   const OTHER_HOST = '00000000-0000-4000-8000-00000000beef';
@@ -2009,14 +2042,7 @@ else {
   wanted = 'picking a bot';
   const pickSection = wanted;
   console.log('Behaviour · picking a bot (the live page, against the stand-in Barkpark)');
-  const SA = '00000000-0000-4000-8000-0000000000a1', SB = '00000000-0000-4000-8000-0000000000b1';
-  const ADA = 'a1b2c3d4-e5f6-4a7b-8c9d-0e1f2a3b4c5d', BEA = 'b2c3d4e5-f6a7-4b8c-9d0e-1f2a3b4c5d6e';
-  stub.sessions = [session(SA), session(SB)]; stub.rows = []; freshStore(); stub.fleet = 'idle'; stub.stateBy.clear();
-  stub.prefs.set('barkbot.bots', { ids: [ADA, BEA] });
-  stub.prefs.set(`barkbot.bot.${ADA}`, rec('Ada', HOST_ID, SA));
-  stub.prefs.set(`barkbot.bot.${BEA}`, rec('Bea', HOST_ID, SB));
-  stub.rowsBy.set(SA, [{ seq: 1, role: 'user', source_markdown: 'apples please' }, { seq: 2, role: 'assistant', source_markdown: 'Here are the apples.' }]);
-  stub.rowsBy.set(SB, [{ seq: 1, role: 'user', source_markdown: 'bananas please' }, { seq: 2, role: 'assistant', source_markdown: 'Here are the bananas.' }]);
+  setUpPair();
   await windowFocus(true);
   const fleets0 = stub.fleetOpens;
   const words = () => ev(() => document.querySelector('.transcript')?.textContent ?? '');

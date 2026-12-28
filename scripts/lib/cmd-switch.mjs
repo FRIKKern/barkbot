@@ -2,7 +2,7 @@
 // the keys, and until this rule the keys did nothing. Read on the live page with three bots, the
 // Main Bot first, then `second` and `third` (ids); the page starts on `third`. ⌘ and a digit are
 // sent as macOS sends them: a key down with no text, ⌘ held.
-export async function cmdSwitch({ check, precondition, ev, open, reload, base, until, wait, page, key, stub, second, third, adaSession, beaSession }) {
+function switches({ precondition, ev, open, base, until, wait, page, stub, second, third }) {
   const state = () => ev(() => ({
     bot: new URLSearchParams(location.search).get('bot'),
     header: document.querySelector('.convo-head [role=heading]')?.textContent.trim() ?? null,
@@ -24,33 +24,6 @@ export async function cmdSwitch({ check, precondition, ev, open, reload, base, u
     await page.send('Input.dispatchKeyEvent', { type: 'keyUp', ...digit(d) });
   };
 
-  await open(`${base}/?bot=${third}`);
-  await until(async () => (await state()).bot === third && (await state()).tiles === 3, 15000, "the third bot's page").catch(() => {});
-  await wait(300);
-  const start = await state();
-  precondition('the live page is on the third of three bots, its tile current, and Prompt is empty', start.bot === third && start.tiles === 3 && start.current?.startsWith(start.header ?? '\0') && start.prompt === '', start);
-
-  // Control: a bare 2 in Prompt is a 2 in Prompt, and the page stays.
-  await focusPrompt(); await bare('2'); await wait(500);
-  const typed = await state();
-  check('control: a bare 2 in Prompt types 2 and changes no bot (the page, its ?bot= and the current tile stay)',
-    typed.prompt === '2' && typed.bot === third && typed.current === start.current && typed.header === start.header, typed);
-  await clearPrompt();
-
-  // Control: ⌘5 with three bots names no bot.
-  await focusPrompt(); await cmd('5'); await wait(500);
-  const past = await state();
-  check('control: ⌘5 with three bots changes nothing (same page, ?bot=, current tile, and Prompt stays empty)',
-    past.bot === third && past.current === start.current && past.header === start.header && past.prompt === '', past);
-
-  // ⌘2 from Prompt: the second bot opens, as a press on its tile would.
-  await focusPrompt(); await cmd('2');
-  await until(async () => (await state()).bot === second, 10000, '⌘2 to open the second bot').catch(() => {});
-  await wait(500);
-  const went = await state();
-  check('⌘2 opens the second bot: the page is on its ?bot=, its tile is current, the header names it, and no 2 lands in Prompt',
-    went.bot === second && !!went.header && went.header !== start.header && went.current?.startsWith(went.header) && went.prompt === '', { start, went });
-
   const boxes = () => ev(() => {
     const [p, old] = document.querySelectorAll('.convo > .composer-wrap .prompt');
     const wrap = p?.closest('.composer-wrap');
@@ -66,9 +39,6 @@ export async function cmdSwitch({ check, precondition, ev, open, reload, base, u
     const b = await boxes();
     return b.bot === bot && !b.opening && (await state()).bot === bot;
   }, 10000, 'the conversation and live box of ' + bot);
-  await here(second);
-  const empty = await boxes();
-  check('the focus follows an empty Prompt too', empty.focused && empty.bot === second && !empty.words, empty);
   const ada = async () => {
     await open(base + '/?bot=' + second);
     await here(second);
@@ -106,6 +76,88 @@ export async function cmdSwitch({ check, precondition, ev, open, reload, base, u
       read.pass?.();
     }
   };
+  return { state, focusPrompt, clearPrompt, cmd, bare, boxes, here, ada, letters, switcher, bea, during };
+}
+
+const backLine = 'You wrote this while Bea was opening, so it was not sent and is ready to edit.';
+
+// The two consecutive scenes also run alone with Bea's draft read held across the last letter.
+async function typeMiddle({ check, ev, key, third }, { during, letters, boxes, here }) {
+  await ev(() => document.querySelector('.rail-list .rail-tile').focus());
+  await during(async () => {
+    await letters('ac'); await key('ArrowLeft');
+    await ev(() => {
+      const data = new DataTransfer();
+      data.items.add(new File(['hi'], 'sample.txt', { type: 'text/plain' }));
+      document.querySelector('.prompt').dispatchEvent(new ClipboardEvent('paste', { bubbles: true, cancelable: true, clipboardData: data }));
+    });
+    const b = await boxes();
+    check('a letter from a tile focuses the waiting box and a file gets a line', b.focused && b.words === 'ac' && b.line === 'Bea is still opening. Add the file again then.', b);
+  });
+  await here(third);
+  await letters('b');
+  const middle = await boxes();
+  check('the caret between two letters survives the handover', middle.words === 'abc', middle);
+}
+
+async function failAndRetry({ ev, precondition, stub, until }, { bea, letters, boxes }) {
+  // A failed bot-list read only gives a notice. Fail the computer list to reach
+  // Check again, releasing the actual request after typing, never on a timer.
+  const hosts = stub.hostReads, reads = stub.readKeys.length;
+  let release;
+  stub.holdHosts = new Promise((resolve) => { release = resolve; });
+  try {
+    await bea();
+    await until(() => stub.hostReads > hosts && stub.readKeys.slice(reads).includes('barkbot.bots'), 5000, 'the next page reading its computers');
+    await letters('retry me');
+    const b = await boxes();
+    precondition('the draft is waiting when the page fails', b.opening && b.words === 'retry me', b);
+    stub.failHosts = true;
+    release();
+    await until(() => ev(() => !!document.querySelector('button[aria-label="Check again"]')), 10000, 'the failed load');
+  } finally {
+    stub.failHosts = false;
+    stub.holdHosts = null;
+    release();
+  }
+  await ev(() => document.querySelector('button[aria-label="Check again"]').click());
+}
+
+export async function cmdSwitch(rule) {
+  const { check, precondition, ev, open, reload, base, until, wait, page, key, stub, second, third, adaSession, beaSession } = rule;
+  const actions = switches(rule);
+  const { state, focusPrompt, clearPrompt, cmd, bare, boxes, here, ada, letters, switcher, bea, during } = actions;
+  await open(`${base}/?bot=${third}`);
+  await until(async () => (await state()).bot === third && (await state()).tiles === 3, 15000, "the third bot's page").catch(() => {});
+  await wait(300);
+  const start = await state();
+  precondition('the live page is on the third of three bots, its tile current, and Prompt is empty', start.bot === third && start.tiles === 3 && start.current?.startsWith(start.header ?? '\0') && start.prompt === '', start);
+
+  // Control: a bare 2 in Prompt is a 2 in Prompt, and the page stays.
+  await focusPrompt(); await bare('2'); await wait(500);
+  const typed = await state();
+  check('control: a bare 2 in Prompt types 2 and changes no bot (the page, its ?bot= and the current tile stay)',
+    typed.prompt === '2' && typed.bot === third && typed.current === start.current && typed.header === start.header, typed);
+  await clearPrompt();
+
+  // Control: ⌘5 with three bots names no bot.
+  await focusPrompt(); await cmd('5'); await wait(500);
+  const past = await state();
+  check('control: ⌘5 with three bots changes nothing (same page, ?bot=, current tile, and Prompt stays empty)',
+    past.bot === third && past.current === start.current && past.header === start.header && past.prompt === '', past);
+
+  // ⌘2 from Prompt: the second bot opens, as a press on its tile would.
+  await focusPrompt(); await cmd('2');
+  await until(async () => (await state()).bot === second, 10000, '⌘2 to open the second bot').catch(() => {});
+  await wait(500);
+  const went = await state();
+  check('⌘2 opens the second bot: the page is on its ?bot=, its tile is current, the header names it, and no 2 lands in Prompt',
+    went.bot === second && !!went.header && went.header !== start.header && went.current?.startsWith(went.header) && went.prompt === '', { start, went });
+
+  await here(second);
+  const empty = await boxes();
+  check('the focus follows an empty Prompt too', empty.focused && empty.bot === second && !empty.words, empty);
+
   // The stand-in calls us just before writing the answer. Its next microtask is
   // after the write. Start looking then, even while key('Enter') or ⌘2 is running.
   const measure = async (how, at) => {
@@ -200,7 +252,6 @@ export async function cmdSwitch({ check, precondition, ev, open, reload, base, u
     }
   }
 
-  const backLine = 'You wrote this while Bea was opening, so it was not sent and is ready to edit.';
   const backAtBea = async (words) => {
     await here(third);
     await until(async () => (await boxes()).words === words, 5000, 'the returned draft');
@@ -285,42 +336,9 @@ export async function cmdSwitch({ check, precondition, ev, open, reload, base, u
   }
 
   await ada();
-  await ev(() => document.querySelector('.rail-list .rail-tile').focus());
-  await during(async () => {
-    await letters('ac'); await key('ArrowLeft');
-    await ev(() => {
-      const data = new DataTransfer();
-      data.items.add(new File(['hi'], 'sample.txt', { type: 'text/plain' }));
-      document.querySelector('.prompt').dispatchEvent(new ClipboardEvent('paste', { bubbles: true, cancelable: true, clipboardData: data }));
-    });
-    const b = await boxes();
-    check('a letter from a tile focuses the waiting box and a file gets a line', b.focused && b.words === 'ac' && b.line === 'Bea is still opening. Add the file again then.', b);
-  });
-  await here(third);
-  await letters('b');
-  const middle = await boxes();
-  check('the caret between two letters survives the handover', middle.words === 'abc', middle);
+  await typeMiddle(rule, actions);
   await ada();
-  // A failed bot-list read only gives a notice. Fail the computer list to reach
-  // Check again, releasing the actual request after typing, never on a timer.
-  const hosts = stub.hostReads, reads = stub.readKeys.length;
-  let release;
-  stub.holdHosts = new Promise((resolve) => { release = resolve; });
-  try {
-    await bea();
-    await until(() => stub.hostReads > hosts && stub.readKeys.slice(reads).includes('barkbot.bots'), 5000, 'the next page reading its computers');
-    await letters('retry me');
-    const b = await boxes();
-    precondition('the draft is waiting when the page fails', b.opening && b.words === 'retry me', b);
-    stub.failHosts = true;
-    release();
-    await until(() => ev(() => !!document.querySelector('button[aria-label="Check again"]')), 10000, 'the failed load');
-  } finally {
-    stub.failHosts = false;
-    stub.holdHosts = null;
-    release();
-  }
-  await ev(() => document.querySelector('button[aria-label="Check again"]').click());
+  await failAndRetry(rule, actions);
   await backAtBea('retry me');
   check('no pick, return, paste or retry sent anything', stub.keyed.length === k0, stub.keyed.slice(k0));
 
@@ -435,4 +453,84 @@ export async function cmdSwitch({ check, precondition, ev, open, reload, base, u
   const requests = stub.keyed.slice(beforeWord);
   check('after an interrupted word only the second Enter sends, once to Bea',
     stayed && requests.length === 1 && requests[0].to === beaSession && requests[0].content === 'hi', { kept, requests });
+}
+
+// node scripts/behaviour.mjs --prove-open. Hold the real read, never write a draft ourselves.
+// At the last point before navigation, let the outgoing page finish saving. On the old
+// open this is AFTER it erased the tab's row. The next page must see neither copy.
+export async function proveOpen(rule) {
+  const { ev, open, base, second, third, until, check, precondition, stub } = rule;
+  const actions = switches(rule);
+  const { ada, boxes, here, focusPrompt } = actions;
+  const name = 'barkbot.draft.' + third;
+  const stored = () => ev((name, id) => ({
+    shared: localStorage.getItem(name),
+    own: Object.keys(localStorage).filter((k) => k.startsWith('barkbot.own.' + id + '.')).map((k) => JSON.parse(localStorage.getItem(k)).text),
+  }), name, third);
+  // A new tab record with Ada empty comes from the live app, never the server's markup.
+  const readyAda = async (previous) => {
+    let current;
+    await until(async () => {
+      current = await ev(() => JSON.parse(sessionStorage.getItem('barkbot.tab')));
+      return current?.page && current.page !== previous && !current.went && current.empty?.includes(second);
+    }, 5000, "the new page to read Ada's empty box");
+    return current.page;
+  };
+  await ada();
+  const previous = await readyAda();
+  const start = await stored();
+  precondition('Bea starts with no draft', start.shared === null && !start.own.length, start);
+  const at = stub.keyed.length;
+  const release = () => ev(async () => {
+    const lock = window.__beaRead;
+    if (!lock) return;
+    try { lock.release(); await lock.done; } finally { delete window.__beaRead; }
+  });
+  let before, written;
+  try {
+    await ev((name) => new Promise((ready, fail) => {
+      const lock = window.__beaRead = {};
+      const gate = new Promise((resolve) => { lock.release = resolve; });
+      lock.done = navigator.locks.request(name, { ifAvailable: true }, (held) => {
+        if (!held) throw new Error('Bea was already reading before the pick');
+        ready();
+        return gate;
+      }).catch(fail);
+    }), name);
+    await typeMiddle(rule, actions);
+    await until(() => ev(async (name) => {
+      const { held, pending } = await navigator.locks.query();
+      return held.some((l) => l.name === name) && pending.some((l) => l.name === name);
+    }, name), 5000, "Bea's draft load queued behind the lock");
+    await until(async () => (await stored()).own.includes('abc'), 5000, "abc in the old tab's row");
+    await open(base + '/?bot=' + second, async () => {
+      try {
+        before = await stored();
+        precondition('no shared draft before release', before.shared === null, before);
+      } finally {
+        await release();
+      }
+      await until(async () => (written = await stored()).shared === 'abc', 5000, 'the outgoing page to write abc');
+    });
+  } finally {
+    if (!written) await release();
+  }
+  await here(second);
+  await readyAda(previous);
+  const next = await stored(), fresh = await boxes();
+  precondition('the old page wrote abc before returning to empty Ada', written?.shared === 'abc' && fresh.words === '' && fresh.tiles[2]?.startsWith('Bea'), { written, fresh });
+  await focusPrompt();
+  await failAndRetry(rule, actions);
+  await here(third);
+  // The return notice belongs to this pick. Read the whole box with it, including any prefix.
+  let box;
+  try {
+    await until(async () => !!(box = await boxes()).why, 5000, 'the returned draft');
+  } catch (error) {
+    throw new Error(error.message + ' ' + JSON.stringify({ before, written, next, box }), { cause: error });
+  }
+  check('open leaves no old draft and Bea gets exactly retry me',
+    next.shared === null && !next.own.length && box.bot === third && !box.opening && box.words === 'retry me' &&
+    box.why?.includes(backLine) && stub.keyed.length === at,
+    { before, written, next, box, requests: stub.keyed.length - at });
 }
