@@ -314,6 +314,49 @@ test('another conversation picked while the answer is awaited: the wait ends wit
   assert.deepEqual(after.bubbles, []);
 });
 
+// Keep the actual callback as if already queued when the old conversation
+// closed. Even that last call must neither open a stream nor set another timer.
+for (const [which, delay] of [
+  ['history silence', 10_000], ['history retry', 1000], ['reconnect', 1000],
+  ['missing reply', 10_000], ['stored reply', 20],
+]) test(`leaving a conversation with a queued ${which} callback stops its reads`, async (t) => {
+  const h = await harness(t, {auto: false});
+  t.mock.timers.enable({apis: ['setTimeout']});
+  h.reopen();
+  const timers = [], later = globalThis.setTimeout;
+  try {
+    globalThis.setTimeout = (run, ms, ...args) => {
+      timers.push({run, ms});
+      return later(run, ms, ...args);
+    };
+    if (which === 'reconnect') h.shut();
+    else if (which.startsWith('history')) {
+      h.say('turn_completed'); // only the end was heard: ask for the rows
+      assert.equal(h.streams.length, 2);
+      if (which === 'history retry') {
+        const read = h.streams[1];
+        read.close();
+        read.onerror();
+      }
+    } else {
+      h.stored(userRow(1, 'How many?'));
+      turnThenDrop(h);
+      h.fleet('idle');
+      h.reopen();
+      if (which === 'stored reply') answer(h, 2, 'Three.');
+    }
+    const queued = timers.filter(({ms}) => ms === delay);
+    assert.equal(queued.length, 1, `one ${which} callback was scheduled`);
+    h.pick(null);
+    assert.ok(h.streams.every((s) => s.readyState === EventSource.CLOSED));
+    const before = [h.streams.length, timers.length];
+    queued[0].run();
+    assert.deepEqual([h.streams.length, timers.length], before);
+  } finally {
+    globalThis.setTimeout = later;
+  }
+});
+
 for (const [what, first, up] of [
   ['the bot\'s own words for the turn', (h) => h.say('status', {native: {label: 'Tidying the folder'}}), (v) => v.working?.label === 'Tidying the folder'],
   ['an ask', (h) => h.say('approval_requested', {approval_id: 'ap-1', native: {tool_name: 'Bash', input: {command: 'pwd'}}}), (v) => v.ask?.id === 'ap-1'],
@@ -339,13 +382,13 @@ for (const [what, first, up] of [
 
 test('the bot\'s state a little behind: a drop just as a turn starts does not end it', async (t) => {
   const h = await harness(t);
+  const pass = clock(t, h); // one clock from the drop through cancellation of the reply timer
   h.fleet('working'); h.fleet('idle'); // an earlier turn
   h.say('turn_started');
   h.view();
   h.drop();
   h.reopen();
   h.stored(userRow(2, 'And now?'));
-  const pass = clock(t, h);
   h.fleet('working');
   assert.notEqual(h.line(pass(5000)), null, 'the bot is thinking: the line stays');
   h.fleet('idle');

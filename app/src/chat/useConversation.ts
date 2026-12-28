@@ -633,6 +633,7 @@ export function useConversation(sessionId: string | null, transport: Transport =
     const RECONNECTING = 'Reconnecting to the conversation… replies will show once it is back'
     let down: ReturnType<typeof setTimeout> | undefined
     const open = () => {
+      if (gone) return
       const s = (es = new EventSource(transport.events(sessionId)))
       for (const [type, f] of ears) s.addEventListener(type, f)
       s.onopen = () => {
@@ -849,6 +850,7 @@ export function useConversation(sessionId: string | null, transport: Transport =
     // Where no other line stands, nor the one of a message the bot may not have got.
     const tell = (why: string) => void (owedOf(sessionId).line || setError((e) => e ?? why))
     const rows = (tried = 0, from = top, forQuestion = false, cards?: Map<string, Place>) => {
+      if (gone) return
       // A new replay can take over a card lookup. A card lookup interrupts neither
       // a reply nor a question sent from another device.
       stopCards?.()
@@ -866,6 +868,7 @@ export function useConversation(sessionId: string | null, transport: Transport =
       // Closed once it has been silent: 4 s after a row, 10 s before the first (a slow connection). One that gave no row, or
       // was refused, is tried again after 1 s up to 16 s, five times; then the line says so, unless an answer came meanwhile.
       const shut = () => {
+        if (gone) return
         close()
         if (reading === places) reading.clear()
         if (forQuestion) return // one look only, with no word about a missing answer
@@ -1061,12 +1064,14 @@ export function useConversation(sessionId: string | null, transport: Transport =
       end()
     }
     const missing = () => {
+      if (gone) return
       late = undefined
       quiet()
       if (short) cutShort()
       if (!asked) (asked = true), rows()
     }
     const arrived = () => {
+      if (gone) return
       const [again, cut] = [tail, short]
       unasked()
       finish()
