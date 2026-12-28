@@ -41,7 +41,7 @@ export async function awayCard({ check, precondition, ev, open, base, until, wai
       said: document.querySelector('.away-said')?.textContent,
       saved: JSON.parse(sessionStorage.getItem('barkbot.away') ?? '{}'),
       seen: Number(localStorage.getItem('barkbot.botSeen.' + id)),
-      preview: document.querySelector(`.rail-tile[value="${id}"]`)?.getAttribute('aria-description'),
+      preview: document.querySelector(`.rail-list [data-bot="${id}"] .rail-tile`)?.getAttribute('aria-description'),
       alerts: window.__returnAlerts,
       phases: window.__returnPhases,
       title: document.title,

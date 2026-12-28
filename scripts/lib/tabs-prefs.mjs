@@ -204,7 +204,7 @@ async function freshPick({ check, connect, chromeJson, ev, base, until, stub, ho
     assert.ok(!stub.opened.includes(bea.sid), 'Bea has not been opened');
     stub.prefs.set(key, { ...stub.prefs.get(key), sendWithCmdEnter: true, spellCheck: !recovery });
     const start = stub.readKeys.length;
-    await click('.rail-tile[name=bot][value="' + bea.id + '"]');
+    await click('.rail-list [data-bot="' + bea.id + '"] .rail-tile');
     seen.bea = await loaded(bea, start);
     assert.equal(seen.bea.document, seen.ada.document, 'the pick did not reload the page');
     seen.after = await settings();
