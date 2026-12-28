@@ -51,22 +51,32 @@ async function rule({ check, precondition, ev, open, base, until, click, writes,
       const at = performance.timeOrigin;
       // Only streams created by this pick. Queue the real open and history together until released.
       if (hold) {
-        const Source = window.EventSource, stop = new AbortController(), pending = [];
-        window.__avatarStream = { pending, release() {
-          window.EventSource = Source;
-          stop.abort();
-          delete window.__avatarStream;
-          for (const [s, e] of pending) if (s.readyState !== Source.CLOSED) {
+        const Source = window.EventSource, pending = [];
+        let holding = true;
+        window.__avatarStream = {
+          pending, sent: 0,
+          restore() {
+            window.EventSource = Source;
+            holding = false;
+          },
+          release(i) {
+            const [s, e] = pending[i], size = pending.length;
+            if (s.readyState === Source.CLOSED) return 'closed';
             s.dispatchEvent(e.type === 'message' ? new MessageEvent('message', { data: e.data, lastEventId: e.lastEventId }) : new Event('open'));
-          }
-        } };
+            if (pending.length !== size) throw new Error('the replay was held again');
+            this.sent++;
+            return 'dispatched';
+          },
+        };
         window.EventSource = class extends Source {
           constructor(...args) {
             super(...args);
             if (new URL(this.url).pathname !== `/api/chat/${hold}/events`) return;
             for (const type of ['open', 'message']) this.addEventListener(type, (e) => {
+              // A flag, not an abort signal: a released event must reach the page, never come back here.
+              if (!holding) return;
               e.stopImmediatePropagation(); pending.push([this, e]);
-            }, { signal: stop.signal });
+            });
           }
         };
       }
@@ -208,13 +218,44 @@ async function rule({ check, precondition, ev, open, base, until, click, writes,
         apart: !!note && !!alert && inside(note) && inside(alert) && note.getBoundingClientRect().bottom <= alert.getBoundingClientRect().top,
         rows: log.querySelectorAll('.bubble').length, landed: [...log.querySelectorAll('.bubble')].some((b) => b.textContent.includes(reply)) };
     }, id, reply);
+    // A second read needs no layout. It can report a completed dispatch even if the
+    // first read never answers. Both keep the page deadline and both must succeed.
+    const trace = async (what, read) => {
+      console.log(`  · avatar-save: starting ${what}`);
+      const [result] = await Promise.all([
+        read().then((value) => {
+          console.log(`  · avatar-save: ${what} returned ${value ?? ''}`);
+          return value;
+        }),
+        ev(() => ({ sent: window.__avatarStream?.sent, rows: document.querySelectorAll('.convo [role=log] .bubble').length }))
+          .then((seen) => console.log(`  · avatar-save: main thread answered during ${what} ${JSON.stringify(seen)}`)),
+      ]);
+      return result;
+    };
+    const released = [];
     let both;
     try {
       await visit(id, sid);
       await until(async () => { const s = await state(); return s.held && s.red && !s.rows; }, 15000, 'Bea’s held reply and Red alert');
       await until(async () => (both = await state()).opening === 'Opening the conversation…', 15000, 'Opening the conversation… beside Red');
-    } finally { await ev(() => window.__avatarStream?.release()); }
-    await until(async () => (await state()).landed, 15000, 'Bea’s held reply');
+    } finally {
+      try {
+        const events = await trace('restoring EventSource', () => ev(() => {
+          const held = window.__avatarStream;
+          if (!held) return [];
+          held.restore();
+          return held.pending.map(([, e]) => e.type === 'message' ? `message ${e.lastEventId}` : e.type);
+        }));
+        for (const [i, type] of events.entries()) {
+          const result = await trace(`event ${i + 1} (${type})`, () => ev((i) => window.__avatarStream.release(i), i));
+          if (result === 'dispatched') released.push(type);
+        }
+      } finally {
+        await trace('clearing the hold', () => ev(() => { window.__avatarStream?.restore(); delete window.__avatarStream; }));
+      }
+    }
+    precondition('the held open and history were dispatched', released[0] === 'open' && released.some((type) => type.startsWith('message ')), released);
+    await trace('waiting for the reply', () => until(async () => (await state()).landed, 15000, 'Bea’s held reply'));
     const after = await state();
     check('opening and the Red alert fit separately, then only the alert stays and the composer holds its place',
       both.held && both.red && both.notes === 1 && !both.rows && both.apart && !after.notes && after.red && after.top === both.top, { both, after });
