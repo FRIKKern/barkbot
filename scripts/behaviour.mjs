@@ -434,6 +434,7 @@ import { dropMidAnswer } from './lib/drop-mid-answer.mjs';
 import { sendOrder } from './lib/send-order.mjs';
 import { shownAtOnce } from './lib/shown-at-once.mjs';
 import { narrowLines } from './lib/narrow-lines.mjs';
+import { stillFrames } from './lib/still-frames.mjs';
 import { askGoneAfterDrop } from './lib/ask-gone-after-drop.mjs';
 import { streamNotEvents } from './lib/stream-not-events.mjs';
 import { streamRetry } from './lib/stream-retry.mjs';
@@ -3343,6 +3344,7 @@ else {
     check('scrolled up first, the same reply leaves the reader where they were (control)', !!up && up.top < 1 && upSeen.length === 8 && upSeen.every((s) => s && s.top < 1) && upSeen.at(-1).gap - up.gap > 200, { up, upSeen });
     await wait(800); stub.rows = [];
   }
+  if (want('still-frames')) await retry(() => stillFrames({ check, precondition, ev, open, base, until, stub, say, flip, session: SESSION }));
   if (want('message-look')) await retry(() => messageLook({ check, precondition, ev, open, base, until, wait, windowFocus, stub, page, session: SESSION }));
   if (want('message-ring')) await retry(() => messageRing({ check, precondition, ev, open, base, until, windowFocus, stub, page, session: SESSION }));
   if (want('one-message')) await retry(() => oneMessage({ check, precondition, ev, open, base, until, wait, windowFocus, click, stub, say, page }));

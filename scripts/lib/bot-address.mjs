@@ -36,7 +36,7 @@ export async function botAddress({ check, precondition, ev, open, base, until, w
     rail: document.querySelector('.rail-tile[aria-current="page"]')?.getAttribute('aria-label').split(', ')[0] ?? null,
     log: !!document.querySelector('main.convo [role=log]'),
     held: window.__heldReads ?? null,
-    ready: Object.keys(document.querySelector('.rail-tile') ?? {}).some((k) => k.startsWith('__reactProps$')),
+    ready: document.querySelector('main.convo [role=log]')?.hasAttribute('data-hydrated') ?? false,
   }));
   const on = (l, b) => l.bot === b.id && l.header === b.name && l.rail === b.name;
   // The Back above may have loaded the page anew: a press before React has the rail is not heard.

@@ -274,16 +274,95 @@ async function bar(t, texts, given = {}) {
   });
   if (given.log) Object.assign(document, { querySelector: (q) => (q === '.transcript' ? given.log : null) });
   Object.assign(globalThis, { NodeFilter: { SHOW_TEXT: 4 }, Range: class { setStart(n) { this.startContainer = n; } setEnd() {} getBoundingClientRect() { return given.rect?.(this.startContainer) ?? { top: 2000, bottom: 2020 }; } }, CSS: { highlights: marks }, Highlight: class extends Set { constructor(...r) { super(r); } } });
-  const draw = await mount(t, 'FindBar', { centerInTranscript: (_, r) => (shows.push(r.startContainer.data), () => {}), goTo: () => true, ...given.reveal });
+  const render = await mount(t, 'FindBar', { centerInTranscript: (_, r) => (shows.push(r.startContainer.data), () => {}), goTo: () => true, ...given.reveal });
+  let props = given.props ?? {};
+  const reports = [];
+  const draw = () => {
+    const next = render(props);
+    if (next('find-field')) {
+      const live = next('find-count');
+      assert.equal(live?.['aria-live'], 'polite');
+      reports.push(live.children);
+    }
+    return next;
+  };
   let v = draw();
   const key = (k) => win.dispatchEvent(Object.assign(new Event('keydown', { cancelable: true }), { key: k, metaKey: true }));
   const settle = () => { for (let i = 0; i < 4; i++) v = draw(); };
   return {
+    state: (stored, between = false) => { props = { stored, between }; v = draw(); },
+    attach: (box) => { v('find-bar').ref.current = new El({ parentElement: box }); },
+    reports: () => reports.splice(0).filter((s, i, all) => !i || s !== all[i - 1]),
+    marked: () => [...(marks.get('find') ?? [])].map((r) => r.startContainer.data),
     shows, settle, button: () => { win.dispatchEvent(new Event('barkbot:find')); v = draw(); }, open: () => { key('f'); v = draw(); }, type: (value) => { v('find-field').onChange({ target: { value } }); v = draw(); },
     enter: (shiftKey = false) => { v('find-field').onKeyDown({ key: 'Enter', shiftKey, nativeEvent: {}, preventDefault() {} }); settle(); },
     close: () => { v('find-close').onClick(); settle(); }, says: () => [v('find-field')?.value, v('find-count')?.children],
   };
 }
+for (const rows of [[], ['Pine is soft.']]) test(`Find with ${rows.length} unrelated rows waits for the read, including a failure and retry`, async (t) => {
+  const b = await bar(t, rows, { props: { stored: 'waiting' } });
+  try {
+    b.open(); b.type('oak'); b.settle();
+    const waiting = b.reports();
+    b.state('failed'); b.settle();
+    const failed = b.reports();
+    b.type('birch');
+    assert.deepEqual(b.says(), ['birch', ''], 'new words before their search');
+    b.settle();
+    const changed = b.reports();
+    b.state('waiting'); b.settle();
+    const retry = b.reports();
+    b.state('known'); b.settle();
+    assert.deepEqual(b.says(), ['birch', 'No matches'], 'no new row or key');
+    assert.deepEqual(b.reports().filter(Boolean), ['No matches']);
+    assert.deepEqual({ waiting, failed, changed, retry }, { waiting: [''], failed: ['Not loaded'], changed: ['', 'Not loaded'], retry: [''] });
+    b.type(''); b.settle();
+    assert.deepEqual(b.says(), ['', '']);
+  } finally { b.close(); }
+  assert.deepEqual(b.says(), [undefined, undefined]);
+});
+
+test('the last row drawn together with known is searched before Find announces a miss', async (t) => {
+  const b = await bar(t, ['Pine.'], { props: { stored: 'waiting' } });
+  const previous = globalThis.MutationObserver, pending = [], text = document.querySelectorAll('.bubble-text')[0].childNodes[0];
+  const original = text.data;
+  try {
+    globalThis.MutationObserver = class extends previous { takeRecords() { return pending.splice(0); } };
+    b.open();
+    b.attach(new El({ querySelector: () => null }));
+    (await import('react')).effectsAgain();
+    b.type('oak'); b.settle();
+    const waiting = b.reports();
+    // The browser has not delivered its observer callback yet, but takeRecords can see the edit.
+    text.data = 'Pine or oak.';
+    pending.push({ target: text });
+    b.state('known'); b.settle();
+    assert.deepEqual([waiting, b.reports(), b.marked(), pending.length], [[''], ['', '1 of 1'], ['Pine or oak.'], 0]);
+  } finally {
+    globalThis.MutationObserver = previous;
+    text.data = original;
+    b.close();
+  }
+});
+
+test('a partial read keeps a real hit even on failure, and the next pick clears it on its first drawing', async (t) => {
+  const b = await bar(t, ['One oak.'], { props: { stored: 'waiting' } });
+  try {
+    b.open(); b.type('oak'); b.settle();
+    assert.deepEqual([b.reports(), b.marked()], [['', '1 of 1'], ['One oak.']]);
+    b.state('failed'); b.settle();
+    assert.deepEqual([b.reports(), b.marked()], [['1 of 1'], ['One oak.']]);
+    b.state('waiting', true); b.settle();
+    assert.deepEqual([b.reports(), b.marked()], [[''], []]);
+    b.state('waiting'); b.settle();
+    assert.deepEqual([b.says(), b.marked()], [['oak', '1 of 1'], ['One oak.']], 'a cancelled pick');
+    b.state('known'); b.settle();
+    assert.deepEqual(b.says(), ['oak', '1 of 1']);
+    b.type(''); b.settle();
+    assert.deepEqual([b.says(), b.marked()], [['', ''], []]);
+  } finally { b.close(); }
+});
+
 test('Command+F leaves a modal alone and opens Find once it closes', async (t) => {
   const b = await bar(t, []), look = document.querySelector;
   const press = () => {
