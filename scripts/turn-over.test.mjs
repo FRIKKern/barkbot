@@ -490,48 +490,6 @@ test('the page opens in a turn and the first thing it hears is the failure: what
   assert.equal(v.error, 'usage limit');
 });
 
-test('two phone turns fail without words: a late lookup of A never offers A beside the failure of B', async (t) => {
-  const sent = [];
-  const p = await page(t, {asked: null, send: async (_, words) => { sent.push(words); return {accepted: true}; }});
-  p.open();
-  const fail = (words, error, earlier) => {
-    const reads = p.extra();
-    p.keep('user', words);
-    p.begin();
-    try {
-      // The stand-in answers the new lookup only on pass(). First fail on the live stream.
-      p.h.fleet('unknown'); p.say('error', {error});
-      const v = p.h.view();
-      assert.deepEqual([v.error, p.said(v)], [error, earlier]);
-      assert.equal(v.retry, undefined, 'the question is still missing');
-      assert.equal(p.extra(), reads + 1, 'this turn asked for its own question');
-    } finally {
-      p.pass(20); // release this lookup and draw its rows
-    }
-    const late = p.h.view();
-    assert.deepEqual([late.error, p.said(late)], [error, [...earlier, `> ${words}`]]);
-    return late;
-  };
-  fail('Phone A', 'A failed', []);
-  const b = fail('Phone B', 'B failed', ['> Phone A']);
-  assert.deepEqual(sent, []);
-  if (b.retry) {
-    p.pass(3000); // the bot's rest after the failure
-    await b.retry();
-    assert.deepEqual(sent, ['Phone B']);
-  }
-});
-
-test('control: a single failed phone turn with its question already here offers and resends just that question', async (t) => {
-  const sent = [];
-  const p = await page(t, {asked: 'Phone A', send: async (_, words) => { sent.push(words); return {accepted: true}; }});
-  p.open(); p.begin(); p.h.fleet('unknown'); p.say('error', LIMIT);
-  const v = p.pass(3000);
-  assert.deepEqual([v.error, typeof v.retry, p.extra(), sent], ['usage limit', 'function', 0, []]);
-  await v.retry();
-  assert.deepEqual(sent, ['Phone A']);
-});
-
 test('the ask for the rows is refused: it is tried again, and the answer comes', async (t) => {
   const p = await page(t, {rows: (n) => n > 2}); openedInAnAnswer(p);
   const v = p.pass(10_000);

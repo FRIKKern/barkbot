@@ -808,7 +808,7 @@ export function useConversation(sessionId: string | null, transport: Transport =
         if (up && missed && bot.current === 'unknown') cutting || cutShort() // no more rows come, and it did not end well
       }, QUIET_MS)
     }
-    const taken = (e: Event, questionTurn?: number) => {
+    const taken = (e: Event, forQuestion = false) => {
       row(e)
       // The rows of a turn that dropped: the person's messages not stored before, then its answer.
       const {seq, role, source_markdown: words} = JSON.parse((e as MessageEvent).data) as {seq: number; role: string; source_markdown?: string}
@@ -820,9 +820,6 @@ export function useConversation(sessionId: string | null, transport: Transport =
       }
       if (seq > top && role === 'user') {
         person = seq
-        // If the turn ended before its lookup answered, ends() could not remember this
-        // question. Use the same key as question(), even before the frame draws it.
-        if (!started && questionTurn === turn.current) before = `seq-${seq}`
         const {asked} = heard.current
         if (asked?.back && !asked.row && asked.words === flat(words ?? '') && !asked.like--) asked.row = seq
       }
@@ -832,7 +829,7 @@ export function useConversation(sessionId: string | null, transport: Transport =
         setError((e) => (e === NOT_READ ? null : e))
         if (bot.current === 'idle') alive() // the turn that may have stopped ended well after all
         else if (person > cutAt) unsay() // the answer to a later message than that turn's
-        if (questionTurn === undefined && !started && !lost && atWork()) setAwaited((unsure = true)) // of a turn this page knows nothing of, and maybe only its first part
+        if (!forQuestion && !started && !lost && atWork()) setAwaited((unsure = true)) // of a turn this page knows nothing of, and maybe only its first part
       }
       if (seq > top) (top = seq), (newest = role)
       rowed = true
@@ -856,7 +853,6 @@ export function useConversation(sessionId: string | null, transport: Transport =
       stopCards?.()
       if (!cards) stopQuestion?.()
       if (!forQuestion) stopRows?.()
-      const questionTurn = forQuestion && !cards ? numbered : undefined
       const places = reading = new Map([...reading, ...(cards ?? [])])
       const more = new EventSource(transport.events(sessionId))
       let asking: ReturnType<typeof setTimeout> | undefined // the end of its silence, or its next try
@@ -894,7 +890,7 @@ export function useConversation(sessionId: string | null, transport: Transport =
         any = true
         wait(4000)
         if (cards) row(e, true)
-        else taken(e, questionTurn)
+        else taken(e, forQuestion)
       })
     }
     on('chat', (e) => {
