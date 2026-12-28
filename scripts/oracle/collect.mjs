@@ -3,7 +3,8 @@
 // measured by one instrument. Conversation text is kept as a length; UI labels as text (O2).
 // It runs in the page: no imports, no closures.
 // `whole`: a selector; what is inside it is read also outside the window (Gate A's lists, decision 0014).
-export function collect(whole) {
+// Gate A passes its control selector. The oracle sweep keeps the same element indices as markPicked.
+export function collect(whole, gateControls) {
   if (!document.body) throw new Error('cannot collect a page without a body');
   const KEYS = ['background-color', 'background-image', 'color', 'opacity', 'border-top-width', 'border-top-color', 'border-radius',
     'font-size', 'font-weight', 'line-height', 'letter-spacing', 'box-shadow', 'text-transform'];
@@ -19,12 +20,19 @@ export function collect(whole) {
     if (!alphas.has(el)) alphas.set(el, Number(getComputedStyle(el).opacity) * alphaOf(el.parentElement));
     return alphas.get(el);
   };
+  const hidden = (el) => {
+    if (alphaOf(el) === 0) return true;
+    for (let p = el; p; p = p.parentElement) if (getComputedStyle(p).visibility === 'hidden') return true;
+    return false;
+  };
   for (const el of all) {
     const r = el.getBoundingClientRect();
     if (r.width < 1 || r.height < 1) continue;
     if ((r.right < 0 || r.bottom < 0 || r.left > innerWidth || r.top > innerHeight) && !(whole && el.closest(whole))) continue;
     const cs = getComputedStyle(el);
     if (cs.visibility === 'hidden' || cs.display === 'none' || Number(cs.opacity) === 0) continue;
+    // The inert chat's transparent composer must not take the viewer's control names.
+    if (gateControls && el.matches(gateControls) && !el.closest('[role=article]') && el.closest('[inert]') && hidden(el)) continue;
     const style = {};
     for (const k of KEYS) { const v = cs.getPropertyValue(k); if (v && v !== DEF[k]) style[k] = v.length > 160 ? v.slice(0, 160) : v; }
     if (style['border-top-width'] === undefined) delete style['border-top-color'];

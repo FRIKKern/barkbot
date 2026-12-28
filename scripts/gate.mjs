@@ -23,7 +23,7 @@ import { createServer } from 'node:net';
 import { readFileSync, readdirSync, writeFileSync, mkdirSync, existsSync, rmSync } from 'node:fs';
 import { connect } from './oracle/cdp.mjs';
 import { collect } from './oracle/collect.mjs';
-import { controls, namedElements, claims } from './lib/controls.mjs';
+import { controls, namedElements, claims, CONTROL_SELECTOR } from './lib/controls.mjs';
 import { boxElements, inZone } from './lib/box-cases.mjs';
 import { transcriptKeys } from './lib/transcript.mjs';
 import { path, ROOT, items as allItems } from './lib/data.mjs';
@@ -153,9 +153,10 @@ for (const captured of states) {
     // (the same list they read on mount). A page without the stub is not measured.
     if (!(await page.evaluate(fireVoicesChanged, GATE_VOICES_FLAG))) throw new Error('the fixed speech voices are not in the page (lib/gate-voices.mjs)');
     await wait(300);
+    const readControls = () => page.evaluate(collect, null, CONTROL_SELECTOR);
     if (state.pointer) {
       // Rest our pointer on our control of the same name, as the capture did on the oracle's.
-      const hit = controls(await page.evaluate(collect)).filter((c) => c.name === state.pointer.over)[state.pointer.nth ?? 0];
+      const hit = controls(await readControls()).filter((c) => c.name === state.pointer.over)[state.pointer.nth ?? 0];
       // One 1.11.1 no longer has (Language, a row of its own on 1.3.0) is not on ours: the pointer rests where it was in the
       // capture. Nowhere in the window, and what any pointer there shows (Hide) would be read as missing.
       const over = hit ?? controls(captured).filter((c) => c.name === state.pointer.over)[state.pointer.nth ?? 0];
@@ -164,7 +165,7 @@ for (const captured of states) {
     // A capture with a field clicked into (fixture `focus`, the sweep's focusClick): click into ours,
     // the one text field by that name, and fail if focus is not there after.
     if (state.focus) {
-      const hit = controls(await page.evaluate(collect)).filter((c) => c.name === state.focus && c.e.tag === 'input');
+      const hit = controls(await readControls()).filter((c) => c.name === state.focus && c.e.tag === 'input');
       if (hit.length !== 1) throw new Error(`"${state.focus}": ${hit.length} text fields by that name on ours, need exactly 1`);
       const [x, y, bw, bh] = hit[0].e.box;
       const at = { x: x + bw / 2, y: y + bh / 2, button: 'left', clickCount: 1 };
@@ -191,11 +192,11 @@ for (const captured of states) {
     // what it changed, wait (up to 3 s) until ours shows every one of those keys before measuring.
     if (state.changed) {
       const want = new Set(state.changed);
-      for (let t = 0; t < 30; t++) { const have = new Set(namedElements(await page.evaluate(collect)).map((c) => c.key)); if ([...want].every((k) => have.has(k))) break; await wait(100); }
+      for (let t = 0; t < 30; t++) { const have = new Set(namedElements(await readControls()).map((c) => c.key)); if ([...want].every((k) => have.has(k))) break; await wait(100); }
       await wait(150);
     }
       // A list the 1.11.1 look moves is read whole, also where it is scrolled out of the window.
-      return await page.evaluate(collect, state.list ? `[role=${state.list.role}]` : null);
+      return await page.evaluate(collect, state.list ? `[role=${state.list.role}]` : null, CONTROL_SELECTOR);
     } finally {
       try { page?.close(); } catch {}
       // Its whole group: SIGTERM, then SIGKILL after 5 s (lib/chrome-launch.mjs).

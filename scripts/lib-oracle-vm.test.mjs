@@ -6,11 +6,12 @@ import { join } from 'node:path';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { runInNewContext } from 'node:vm';
+import * as names from './lib/controls.mjs';
 import { fileNumbers } from './lib/file-numbers.mjs';
 import { beforeSend, sidOf } from './lib/host-guard.mjs';
 import { esc, mark } from './lib/svg.mjs';
 import { bubbles, transcriptCases } from './lib/transcript.mjs';
-import { judged } from './lib/versions.mjs';
+import { judged, scorer } from './lib/versions.mjs';
 import { NO_BROWSER_MARKERS } from './lib/no-browser.mjs';
 import { connect, mainPage, targets } from './oracle/cdp.mjs';
 import { collect } from './oracle/collect.mjs';
@@ -254,6 +255,79 @@ test('collection works with an element that exposes attributes without dataset',
   const snapshot = runInNewContext(`(${collect})()`, env);
   assert.equal(snapshot.elements[0].dataRole, 'fixture');
   assert.throws(() => runInNewContext(`(${collect})()`, { document: { body: null } }), /cannot collect a page without a body/);
+});
+
+// The conversation is inert, its composer transparent, and the viewer comes later in the DOM.
+// Keep the reference independent of collect so losing both prompts cannot give a pass.
+const promptBox = [333, 715.5, 426, 20];
+const covered = { inert: true, wrap: { opacity: '0' } };
+function gatePage(...rows) {
+  const all = [], body = { querySelectorAll: () => all };
+  function add(parentElement, tag, attrs, style, [x, y, width, height]) {
+    const el = {
+      parentElement, tagName: tag.toUpperCase(), childNodes: [],
+      style: { visibility: parentElement.style?.visibility ?? 'visible', ...style },
+      getBoundingClientRect: () => ({ x, y, width, height, left: x, top: y, right: x + width, bottom: y + height }),
+      getAttribute: (k) => attrs[k] ?? null, hasAttribute: (k) => k in attrs,
+      matches: (s) => s.split(',').some((part) => part === tag || part === `[role=${attrs.role}]` || (part === '[inert]' && 'inert' in attrs)),
+      closest(s) { return this.matches(s) ? this : parentElement.closest?.(s) ?? null; },
+    };
+    all.push(el);
+    return el;
+  }
+  for (const { box = promptBox, label = 'Prompt', inert, wrap, self, ownInert } of rows) {
+    const section = add(body, 'section', inert ? { inert: '' } : {}, {}, box);
+    const parent = add(section, 'div', {}, wrap, box);
+    const attrs = { 'aria-label': label, ...(ownInert && { inert: '' }) };
+    if (label === 'Prompt') attrs.role = 'textbox';
+    add(parent, attrs.role ? 'div' : 'button', attrs, self, box);
+  }
+  const env = {
+    document: { body }, innerWidth: 1040, innerHeight: 760, devicePixelRatio: 2, selector: names.CONTROL_SELECTOR,
+    getComputedStyle: (e) => ({ opacity: '1', visibility: 'visible', display: 'block', backgroundColor: 'rgb(18, 18, 18)', getPropertyValue: (k) => e.style?.[k] ?? '', ...e.style }),
+  };
+  return { ours: runInNewContext(`(${collect})(null, selector)`, env), sweep: runInNewContext(`(${collect})()`, env) };
+}
+function promptCases(ours) {
+  const want = { elements: [element(0, { role: 'textbox', label: 'Prompt', box: promptBox })] };
+  return scorer(want, ours, 1, [])(want);
+}
+
+test('Gate A measures the viewer prompt even when the transparent conversation comes first', () => {
+  const { ours, sweep } = gatePage({ ...covered, box: [148, 712, 476, 20] }, { box: [332.5, 715.5, 427, 20] });
+  assert.deepEqual(names.controls(sweep).map(({ e }) => e.box[0]), [148, 332.5]);
+  assert.deepEqual(promptCases(ours), [{ key: 'control:Prompt', pass: true, why: undefined }]);
+  assert.deepEqual(names.controls(ours).map(({ e }) => e.box[0]), [332.5]);
+});
+
+test('Gate A fails a missing viewer prompt even with a covered twin at exactly the right place', () => {
+  const { ours, sweep } = gatePage(covered, { label: 'Back to chat' });
+  assert.deepEqual(names.controls(sweep).map((c) => c.name), ['Prompt', 'Back to chat']);
+  assert.deepEqual(promptCases(ours), [{ key: 'control:Prompt', pass: false, why: 'missing' }]);
+  assert.deepEqual(names.controls(ours).map((c) => c.name), ['Back to chat']);
+});
+
+test('Gate A fails the viewer prompt at the wrong size even when the covered twin fits', () => {
+  const { ours } = gatePage(covered, { box: [333, 715.5, 428, 20] });
+  assert.deepEqual(promptCases(ours), [{ key: 'control:Prompt', pass: false, why: 'box off by 0,0,2,0' }]);
+});
+
+test('Gate A fails a misplaced viewer prompt even when the covered twin fits', () => {
+  const { ours } = gatePage(covered, { box: [335, 715.5, 426, 20] });
+  assert.deepEqual(promptCases(ours), [{ key: 'control:Prompt', pass: false, why: 'box off by 2,0,0,0' }]);
+});
+
+test('Gate A keeps the usual visibility checks and drops only the inert control under a transparent parent', () => {
+  const { ours, sweep } = gatePage(
+    { ...covered, label: 'Behind' }, { label: 'Visible', inert: true }, { label: 'Usable', wrap: { opacity: '0' } },
+    { label: 'Clear', self: { opacity: '0' } }, { label: 'Fading', ownInert: true, wrap: { opacity: '0.00001' } },
+    { label: 'Hidden without inert', self: { visibility: 'hidden' } },
+    { label: 'Hidden', ownInert: true, wrap: { visibility: 'hidden' } }, { label: 'Off', ownInert: true, self: { opacity: '0' } },
+  );
+  const kept = ['Visible', 'Usable', 'Fading'];
+  assert.deepEqual(names.controls(sweep).map((c) => c.name), ['Behind', ...kept]);
+  assert.deepEqual(names.controls(ours).map((c) => c.name), kept);
+  assert.deepEqual(names.namedElements(ours).map((c) => c.key), kept.map((n) => `control:${n}`));
 });
 
 test('file-number checks isolate concurrent files and clean up after failures', async (t) => {
