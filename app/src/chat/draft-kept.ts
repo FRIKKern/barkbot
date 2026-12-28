@@ -5,7 +5,8 @@
 // the last that writes has them; what this page's box holds is kept in a place of its own as well (own-draft.ts), and comes back into its own tab (this-tab.ts).
 import * as outbox from './outbox'
 import type {Draft, Left, Lines, Out, Piece} from './outbox'
-import {keepWords, markWaiting, readWords} from './drafts'
+import {place} from './account'
+import {keepWords, markWaiting, readWords, wordsKey} from './drafts'
 import {baseOf, boxes, elsewhere, goesOn, holdsAll, inBoth, inLater, justOf, keep, lessWent, letIn, markCame, move, noCame, once, passed, readCame, remove, rowOf, rows, saidOf, sayCame, sayKept, sentOf, takenOver, tellOwed, thread, tidy, unlet, unsay, wordsOf, type Base, type By, type Own} from './own-draft'
 import {before, hashOf, noted, notedAt, putIn, taken} from './sent-notes'
 import {boxIs, thisToo, wasEmpty, wasThis} from './this-tab'
@@ -13,7 +14,7 @@ import {keepWaiting, letGoOf, readOut, readWaiting} from './waiting-kept'
 
 const STUCK_MS = 2000
 const KEPT = 8
-const idKey = (botId: string) => `barkbot.draftid.${botId}`
+const idKey = (botId: string) => `barkbot${place}.draftid.${botId}`
 const now = new Map<string, Draft>()
 const found = new Map<string, Draft>() // what `load` put in `now`: the store has it already
 const read = new Set<string>() // the bots whose kept draft is in their box: before that, nothing may write over it
@@ -136,7 +137,7 @@ function rest(o: Own): Own {
 function hide(botId: string, its: {of: string; items: Own['items']; line?: string; out?: boolean}[]) {
   for (const x of its) for (const i of x.items) mine.get(botId)?.delete(i.id)
   // Asked at once as that tab lets go of a message: nothing may be written here before this page is closed.
-  if (its.length && !hears) (hears = true), window.addEventListener?.('storage', (e) => { if (e.newValue === null && e.key?.startsWith('barkbot.out.')) for (const id of [...hidden.keys()]) leaveIt(id) })
+  if (its.length && !hears) (hears = true), window.addEventListener?.('storage', (e) => { if (e.newValue === null && e.key?.startsWith(`barkbot${place}.out.`)) for (const id of [...hidden.keys()]) leaveIt(id) })
   hidden.set(botId, [...(hidden.get(botId) ?? []).filter((x) => !its.some((y) => y.of === x.of)), ...its])
 }
 /** A file that was let go of (`left`) and is found all the same, as its tab had no room to list it, says so while it stands in a box (outbox.ts `TOOK_OUT`). */
@@ -370,7 +371,7 @@ let minds = false
 function mind() {
   if (minds) return
   minds = true
-  window.addEventListener?.('storage', (e) => { for (const id of read) if (now.get(id)?.text && (e.key === null || e.key === `barkbot.draft.${id}` || ['own', 'out'].some((x) => e.key!.startsWith(`barkbot.${x}.${id}.`)))) sayKept(id, stands(id)) })
+  window.addEventListener?.('storage', (e) => { for (const id of read) if (now.get(id)?.text && (e.key === null || e.key === wordsKey(id) || ['own', 'out'].some((x) => e.key!.startsWith(`barkbot${place}.${x}.${id}.`)))) sayKept(id, stands(id)) })
 }
 /** Writes what this bot's box holds, and with it what of its messages on their way the browser could not keep apart. */
 async function write(botId: string, lines: Lines, first = false, back?: Out[]): Promise<boolean> {

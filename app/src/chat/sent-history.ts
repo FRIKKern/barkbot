@@ -4,9 +4,10 @@
 // the page's life only. So is a list storage still reads but would not write (full, or a browser that
 // refuses writes only): the page's own copy, newest send and all, wins until a write is kept again,
 // so a send is never dropped from Up for the older list still in storage.
+import {place} from './account.ts'
 import {putIn} from './sent-notes.ts'
 const MAX = 50
-const sentKey = (key: string) => `barkbot.sent.${key}`
+const sentKey = (key: string) => `barkbot${place}.sent.${key}`
 const memory = new Map<string, string[]>()
 
 export function sentList(key: string): string[] {

@@ -10,6 +10,7 @@
 // In doubt, keep. A stored row says nothing of our ids, so it clears a message only when it can be no other's (`sure`).
 import type {Picture, WaitingFile} from '../components/Attachments'
 import type {Message} from './useConversation'
+import {place} from './account'
 import {beforeMark} from './drafts'
 import {newId} from './new-id'
 import {added, anyCame, baseOf, boxHere, cameHere, elsewhere as inOther, exactly, forget, justOf, keep, lessIfFull, letIn, letNote, older, partIn, partsHere, remove, rowOf, rows, saidAll, saidOf, sayIn, sayPart, sentIt, sentOf, settle, stillIn, tellSent, unlet, unsay, type Base, type Own} from './own-draft'
@@ -39,7 +40,7 @@ export type Out = Message & {botId: string; text: string; items: Item[]; since: 
 export type Left = {out: Out; held: Held; line: string; whole: boolean; from: string; parts?: Piece[]; gone?: boolean}
 export type Lines = {maybe: string; beside: (line: string) => string}
 
-const PREFIX = 'barkbot.out.'
+const PREFIX = `barkbot${place}.out.`
 const keyOf = (o: Pick<Out, 'botId' | 'id'>) => `${PREFIX}${o.botId}.${o.id}`
 /** `words`, `files`: whether this browser's storage has them, so the draft may let them go. `told`: which of its tries this
  *  page's person has read that they may have gone, and whether it said that again is safe. `blind`: they were told that this
@@ -401,7 +402,7 @@ export const box = (o: Out, line: string, apart = false) => put(o, 'box', line, 
 export const back = (o: Out, line: string) => put(o, 'back', line)
 /** Whether the browser has the word that this was taken, by which other tabs let go of it. If not, it is written once more. */
 function tookSaid(id: string): boolean {
-  const said = () => !!window.localStorage.getItem(`barkbot.went.${id}`)?.includes('"ok":1')
+  const said = () => !!window.localStorage.getItem(`barkbot${place}.went.${id}`)?.includes('"ok":1')
   try {
     return said() || (took(id), said())
   } catch {

@@ -4,10 +4,11 @@
 // a small barkbot.waiting.<id> flag here, so a bot holding only a picture is marked too. Blocked
 // storage changes nothing: the words are then kept for the page's life only, and no tile is marked.
 import {useSyncExternalStore} from 'react'
+import {place} from './account'
 import {putIn} from './sent-notes'
 
-export const wordsKey = (botId: string) => `barkbot.draft.${botId}`
-export const waitingKey = (botId: string) => `barkbot.waiting.${botId}`
+export const wordsKey = (botId: string) => `barkbot${place}.draft.${botId}`
+export const waitingKey = (botId: string) => `barkbot${place}.waiting.${botId}`
 const told = new Set<() => void>()
 
 export function readWords(botId: string): string | null {
@@ -76,7 +77,7 @@ function hasWaiting(botId: string): boolean {
 // A change in another tab comes as a storage event; one in this tab through keepWords or markWaiting.
 function listen(f: () => void) {
   told.add(f)
-  const other = (e: StorageEvent) => (e.key === null || e.key.startsWith('barkbot.draft.') || e.key.startsWith('barkbot.waiting.')) && f()
+  const other = (e: StorageEvent) => (e.key === null || e.key.startsWith(wordsKey('')) || e.key.startsWith(waitingKey(''))) && f()
   window.addEventListener('storage', other)
   return () => {
     told.delete(f)
