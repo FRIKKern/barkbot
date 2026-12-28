@@ -68,6 +68,36 @@ export function closed(all: Bubble[], turn: number): Bubble[] {
   return all.map((x) => (x.turn !== turn ? x : said ? {...x, whole: true} : {...x, turn: 0}))
 }
 
+/** The bubble `key` of the conversation as it stood (`was`), in the same one read anew from its rows (`now`, those read so far). What was
+ *  heard or sent here has a key of the page's own, and mostly no number: its row comes only with the next stream. So its words tell. An
+ *  answer's row begins with all that was heard of its turn; `over` is what stands above the bubble in it. A card's key is the same in both.
+ *  Null while its row is not there. */
+export function foundAgain(was: Bubble[], key: string | undefined, now: Bubble[]): {at: Bubble; over: string[]} | null {
+  const i = was.findIndex((b) => b.key === key), mine = was[i]
+  const found = (at: Bubble | undefined, over: string[] = []) => (at ? {at, over} : null)
+  if (!mine) return null
+  if (mine.answered) return found(now.find((b) => b.key === key))
+  // What one row holds: the answers that have its number, or were heard in its turn and have none.
+  const its = (b: Bubble) => answer(mine) && answer(b) && b.seq === mine.seq && (b.seq !== undefined || (b.turn !== undefined && b.turn === mine.turn))
+  const over = was.slice(0, i).filter(its).map((b) => b.text)
+  if (mine.seq !== undefined) return found(now.find((b) => !b.answered && b.seq === mine.seq), over)
+  const want = flat([...over, mine.text].join('')), carried = holds(mine)
+  const like = (b: Bubble, said: string) => (answer(mine) ? said.startsWith(want) : said === want && holds(b) === carried)
+  // Those that have no row yet stand under the last that has one, in the order their rows come: of several that say the same, it is as
+  // far down among the new rows as it was here.
+  let from = i
+  while (from > 0 && was[from - 1].seq === undefined) from--
+  const above = was[from - 1]?.seq ?? -1
+  const before = new Map<Bubble | number, {b: Bubble; said: string}>()
+  for (const b of was.slice(from, i)) {
+    if (b.answered || b.role !== mine.role || its(b)) continue
+    const of = (answer(b) && b.turn) || b
+    before.set(of, {b, said: (before.get(of)?.said ?? '') + flat(b.text)})
+  }
+  const nth = [...before.values()].filter(({b, said}) => like(b, said)).length
+  return found(now.filter((b) => !b.answered && b.role === mine.role && (b.seq ?? -1) > above && like(b, flat(b.text)))[nth], over)
+}
+
 /** The answer `b` heard live in turn `turn`. */
 export const withHeard = (all: Bubble[], b: Bubble, turn: number): Bubble[] => [...all, {...b, turn}]
 

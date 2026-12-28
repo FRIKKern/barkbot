@@ -53,7 +53,7 @@ export async function markupFull({ check, precondition, ev, open, base, until, s
       const canvas = d?.querySelector('.markup-canvas');
       const r = canvas?.getBoundingClientRect();
       const img = d?.querySelector('.viewer-stage img');
-      const word = (w) => { const b = [...(d?.querySelectorAll('.markup-tools button') ?? [])].find((x) => x.textContent === w); return b ? { at: mid(b), disabled: !!b.disabled } : null; };
+      const word = (w) => { const b = [...(d?.querySelectorAll('.markup-tools button') ?? [])].find((x) => x.textContent === w); return b ? { at: mid(b), disabled: b.disabled ? 'and drops the focus' : b.getAttribute('aria-disabled') === 'true' } : null; };
       return {
         open: !!d,
         loaded: !!img && img.complete && img.naturalWidth > 0,
@@ -63,6 +63,7 @@ export async function markupFull({ check, precondition, ev, open, base, until, s
         undo: word('Undo'),
         done: word('Done'),
         said: d?.querySelector('.markup-said')?.textContent ?? null,
+        focus: document.activeElement?.closest('.markup-tools') ? document.activeElement.textContent : null,
       };
     });
     // Open the first waiting picture, Mark up, drag across it.
@@ -91,8 +92,24 @@ export async function markupFull({ check, precondition, ev, open, base, until, s
     await click(...drawn.done.at);
     const full = await afterDone(seen, until);
     const still = await chips();
-    check('four waiting, Done on a marked picture: the viewer stays in mark-up, a line says the message holds four, Undo is still enabled and four still wait (before, the viewer closed and the drawing was lost)',
-      full.open && !!full.canvas && /holds four/.test(full.said ?? '') && full.undo?.disabled === false && still.join() === NAMES.join(), { full, still });
+    check('four waiting, Done on a marked picture: the viewer stays in mark-up, a line says the message holds four, Undo is still enabled, Done has the focus and four still wait (before, the viewer closed and the drawing was lost)',
+      full.open && !!full.canvas && /holds four/.test(full.said ?? '') && full.undo?.disabled === false && full.focus === 'Done' && still.join() === NAMES.join(), { full, still });
+
+    // Enter held on Done, which has the focus: one copy for the press, none for its repeats. A repeat comes only when Done has answered, as one
+    // that finds it at work makes no copy anyway. Control: let go and pressed again, it makes one more.
+    await ev(() => { const real = HTMLCanvasElement.prototype.toBlob; window.__copies = { n: 0, back: () => { HTMLCanvasElement.prototype.toBlob = real; } }; HTMLCanvasElement.prototype.toBlob = function (...a) { window.__copies.n++; return real.apply(this, a); }; });
+    const enter = (type, autoRepeat = false) => page.send('Input.dispatchKeyEvent', { type, key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13, ...(type === 'keyDown' && { text: '\r', autoRepeat }) });
+    const copies = () => ev(() => window.__copies.n);
+    const answered = () => until(async () => { const s = await seen(); return s.done?.disabled === false && !!s.said; }, 15000, 'Done to have its answer').catch(() => {});
+    await enter('keyDown'); await answered();
+    const held = { first: await copies() };
+    for (let i = 0; i < 4; i++) { await enter('keyDown', true); await answered(); }
+    await enter('keyUp'); held.repeats = await copies();
+    await enter('keyDown'); await enter('keyUp'); await answered();
+    Object.assign(held, { again: await copies(), focus: (await seen()).focus });
+    await ev(() => window.__copies.back());
+    check('Enter held on Done with a full message makes one copy, not one at each repeat, and Done keeps the focus (control: let go and pressed again, it makes one more)',
+      held.first === 1 && held.repeats === 1 && held.again === 2 && held.focus === 'Done', { held });
 
     // Control: one taken out, three wait; Done closes the viewer and the copy waits as the fourth.
     await back();

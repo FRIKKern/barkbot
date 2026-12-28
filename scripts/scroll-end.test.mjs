@@ -4,7 +4,8 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { readFileSync } from 'node:fs';
-import { HAND, LOOK, followEnd, goesUp } from '../app/src/chat/scroll-end.ts';
+import { registerHooks } from 'node:module';
+import { HAND, LOOK, WORD, followEnd, goesUp } from '../app/src/chat/scroll-end.ts';
 
 // As it was: following is a yes or no, and any word of a scroll that finds the end elsewhere lets go.
 function before() {
@@ -40,6 +41,7 @@ function page(make) {
 }
 const away = (p) => { p.up(600); p.grow(400); }; // scrolled up, and a reply comes
 const onTheWay = (p) => { away(p); p.jump(); p.by(300); p.word(); }; // 700 left of a jump
+const turned = (p) => { p.hand(); p.f.wheel(-900); p.by(-900); p.above(-20); p.below(5); p.el.clientWidth = 952; };
 // [what happens, how far over the end they then stand, and how far before the mend when that was another place]
 const COURSES = [
   ['at the end, the last row grows before the word comes', (p) => { p.below(28); p.word(); p.size(); }, 0, 28],
@@ -88,6 +90,16 @@ const COURSES = [
   ['the same, long after a hand', (p) => { p.hand(); p.wait(HAND + 1); p.above(-20); p.below(5); p.word(); p.size(); }, 0, 5],
   ['a wheel up in the same frame as that', (p) => { p.hand(); p.by(-120); p.above(-20); p.below(5); p.word(); p.size(); }, 125],
   ['a slow frame: the wheel, and its word 150 ms later, as that happens', (p) => { p.hand(); p.by(-120); p.above(-20); p.below(5); p.wait(150); p.word(); p.size(); }, 125],
+  // The wheel turned up as the panel closes: the column gets wider, the end moves, and the word of the wheel's own scroll comes after.
+  ['the wheel as the panel closes, its word 150 ms later', (p) => { turned(p); p.wait(150); p.word(); p.size(); }, 905],
+  ['the same, its word 300 ms later', (p) => { turned(p); p.wait(300); p.word(); p.size(); }, 905],
+  ['the same, its word as late as it is waited for', (p) => { turned(p); p.wait(WORD); p.word(); p.size(); }, 905],
+  ['the same, the page measuring itself between the wheel and its word', (p) => { turned(p); p.size(); p.wait(16); p.word(); }, 905, 0],
+  // A wheel that has been told of, or had nothing to scroll, is over: the browser's own step long after it is nobody's.
+  ['half a pixel up on the wheel, and long after it the browser\'s own step', (p) => { p.wheel(-0.5); p.wait(HAND + 1); p.above(-20); p.below(5); p.word(); p.size(); }, 0, 5.5],
+  ['a wheel up with nothing to scroll, a long reply, and long after it the browser\'s own step', (p) => { p.below(-4300); p.size(); p.word(); p.wheel(-100); p.below(4300); p.size(); p.word(); p.wait(HAND + 1); p.above(-20); p.below(5); p.word(); p.size(); }, 0, 5],
+  ['a wheel up that scrolled nothing, and more than a second after it the browser\'s own step', (p) => { p.hand(); p.f.wheel(-1); p.wait(WORD + 1); p.above(-20); p.below(5); p.word(); p.size(); }, 0, 5],
+  ['a wheel mostly sideways, and the browser\'s own step before a second is gone', (p) => { p.hand(); p.f.wheel(-1, false); p.wait(HAND + 1); p.above(-20); p.below(5); p.word(); p.size(); }, 0, 5],
   ['a trackpad let go of, its momentum still sending wheels as that happens', (p) => { for (let n = 0; n < 60; n++) { p.hand(); p.wait(16); } p.hand(); p.by(-9); p.above(-20); p.below(5); p.wait(16); p.word(); p.size(); }, 14],
   ['words marked upward with the button held for 3 s while an answer grows', (p) => { p.hand(Infinity); p.wait(3000); p.by(-40); p.below(22); p.word(); p.size(); }, 62],
   // A wheel that a box of its own takes is no hand on the transcript (Transcript.tsx says which): the end is kept.
@@ -191,8 +203,10 @@ test('the transcript keeps this nowhere else', () => {
   assert.match(src, /end\.heard\(el, below\)/);
   // What the courses above take for granted of the page.
   assert.match(src, /if \(goesUp\(e\)\) halt\(/);
+  assert.match(src, /if \(goesUp\(e\)\) restore\.current = null/); // or a place that is waited for keeps every word of a scroll from being heard
   assert.match(src, /stepRows\(e\)\n.*\n      if \(end\.goesOn\(e\) && \(e\.target === e\.currentTarget \|\| .*\.matches\('\[data-key\], \.turn'\)\)\) e\.preventDefault\(\)/);
-  assert.match(src, /if \(end\.wheel\(e\.deltaY\)\) halt\(/);
+  assert.match(src, /if \(end\.wheel\(e\.deltaY, scrolls\)\) halt\(/);
+  assert.match(src, /const scrolls = !e\.ctrlKey && Math\.abs\(e\.deltaX\) <= Math\.abs\(e\.deltaY\)\n/); // no word is waited for from a wheel that may scroll nothing
   assert.match(src, /if \(end\.fingerMoved\(e\.targetTouches\[0\]\.clientY\)\) halt\(/);
   assert.match(src, /onTouchStart=\{\(e\) => \{\s+end\.touched\(\)\s+end\.fingerDown\(e\.targetTouches\[0\]\.clientY\)/);
   assert.match(src, /if \(jumping\) halt\(el\)\s+else if \(moved\) setAtEnd\(end\.settle\(el, below\)\)/); // Find
@@ -200,4 +214,50 @@ test('the transcript keeps this nowhere else', () => {
   assert.equal(src.match(/\bhalt\(/g).length, 5); // three hands, a step to a message and Find: so a finger that only comes down does not
   assert.match(src, /behavior: still \? 'auto' : 'smooth'\}\)\n    end\.arrive\(el, below, setAtEnd\)/);
   assert.match(readFileSync(new URL('../app/src/components/FindBar.tsx', import.meta.url), 'utf8'), /if \(away\) cancelJump\.current = centerInTranscript\(transcript, cur\)\n    const stopped = matchShown\(away\)/);
+});
+
+// Node calls the listeners of one target in the order they were added, capture or not, as Chrome does on the window itself.
+test('Show in conversation is heard by the panel first, though the conversation came to the page first: a phone\'s sheet is gone before the message under it is given the focus', async (t) => {
+  const hooks = registerHooks({ resolve: (name, context, next) => next(name === './oneMessage' ? `data:text/javascript,${encodeURIComponent('export const HEAD = 60, FOOT = 4, footOf = () => 0, standOn = () => {}')}` : name, context) });
+  const was = globalThis.window;
+  globalThis.window = new EventTarget();
+  t.after(() => { hooks.deregister(); if (was) globalThis.window = was; else delete globalThis.window; });
+  const { onReveal, reveal } = await import(`${new URL('../app/src/components/reveal.ts', import.meta.url)}?first`);
+  const heard = [], off = [onReveal((key) => heard.push(`message ${key}`)), onReveal((key) => heard.push(`panel ${key}`), true)];
+  reveal('seq-3');
+  assert.deepEqual(heard, ['panel seq-3', 'message seq-3']);
+  off.forEach((stop) => stop());
+  reveal('seq-4');
+  assert.equal(heard.length, 2, 'both can stop hearing it');
+  assert.match(readFileSync(new URL('../app/src/components/Details.tsx', import.meta.url), 'utf8'), /onReveal\(\(\) => \{\n.*onClose\?\.\(\)\n      \}, true\)/);
+});
+
+// The transcript as it is drawn (Transcript.tsx), its box, its sizes and the way to the message in the test's hands.
+test('Show in conversation while the message box gets lower: nothing takes the person back to the end on the way, and the end is followed only if the way ends there', async (t) => {
+  const { pages } = await import('./lib/home-page.mjs');
+  let ask, over, top = 0, room = 700, high = 5000;
+  const sizes = [], had = globalThis.ResizeObserver;
+  globalThis.ResizeObserver = class { constructor(f) { sizes.push(f); } observe() {} disconnect() { sizes.length = 0; } };
+  t.after(() => { if (had) globalThis.ResizeObserver = had; else delete globalThis.ResizeObserver; });
+  const p = await pages(t, { firstUnseen: () => null, seenSeq: () => null, seenAt: () => null, useLocalDay: () => 'today', keptAt: () => null, topOf: () => null, rowOf: () => ({}), onReveal: (f) => { ask = f; }, showRow: (_box, _row, done) => { over = done; } });
+  const page = await p.mount('components/Transcript.tsx'), { effectsAgain } = await import('react');
+  const el = { get scrollTop() { return top; }, set scrollTop(v) { top = Math.max(0, Math.min(v, high - room)); }, get scrollHeight() { return high; }, get clientHeight() { return room; }, clientWidth: 632, dataset: {}, firstElementChild: null, querySelector: () => null, querySelectorAll: () => [], getBoundingClientRect: () => ({ top: 0, bottom: room }), contains: () => false, closest: () => null, addEventListener() {}, removeEventListener() {} };
+  let v = page.draw({ bot: 'Ada', startedAt: null, bubbles: [], working: null, error: null });
+  const box = () => v.all.find((x) => x.props?.className === 'transcript').props;
+  box().ref.current = el; effectsAgain(); v = page.draw();
+  const word = () => box().onScroll({ currentTarget: el }), size = () => sizes.forEach((f) => f());
+  const lower = (y) => { room += y; el.scrollTop = top; }; // the browser holds the place at the end, which has moved up
+  assert.equal(top, 4300, 'control: it stands at its end');
+  lower(20); size(); word(); assert.equal(top, 4280, 'control: and follows it');
+  ask('seq-3');
+  lower(20); word(); size(); // the way has not begun, and this is the end
+  el.scrollTop = 0; lower(20); size();
+  assert.equal(top, 0, 'at the message, and nobody is taken back');
+  word(); lower(20); size(); over(); size();
+  assert.equal(top, 0, 'nor when the way is over');
+  // A message that stands at the end: the end is followed again when the way is over, and not before.
+  ask('seq-40'); el.scrollTop = high; word();
+  high += 100; size(); assert.equal(top, 4220, 'a reply that grows on the way moves nobody');
+  el.scrollTop = high; word(); over(); high += 100; size();
+  assert.equal(top, high - room, 'then its end is followed as before');
 });

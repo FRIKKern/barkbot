@@ -19,7 +19,7 @@ export async function librarySeenReload({ check, precondition, ev, open, reload,
     const lib = tabs.find((t) => t.textContent.trim() === 'Library');
     return {
       tab: tabs.find((t) => t.getAttribute('aria-selected') === 'true')?.textContent.trim() ?? null,
-      count: lib?.getAttribute('data-count') ?? null,
+      count: /^Library, (\d+) items?/.exec(lib?.getAttribute('aria-label') ?? '')?.[1] ?? null, // said, not drawn
       dot: lib ? lib.hasAttribute('data-new') : null,
       name: lib?.getAttribute('aria-label') ?? null,
     };
@@ -46,7 +46,7 @@ export async function librarySeenReload({ check, precondition, ev, open, reload,
   await tab('Activity');
   await counted('2');
   const kept = await look();
-  check('after the Library was opened, a reload on Activity shows Library 2 with no dot (control: the dot showed before it was opened)', never.dot === true && kept.tab === 'Activity' && kept.count === '2' && kept.dot === false && kept.name === 'Library, 2 items', kept);
+  check('after the Library was opened, a reload on Activity shows Library with no dot, its 2 items said (control: the dot showed before it was opened)', never.dot === true && kept.tab === 'Activity' && kept.count === '2' && kept.dot === false && kept.name === 'Library, 2 items', kept);
 
   // A third picture, then a reload: the dot is back for the one new picture.
   stub.rows = rows(3);

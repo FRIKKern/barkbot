@@ -31,6 +31,10 @@ const GROWN = 2.5
 /** What a fitted picture leaves free at the stage's foot, for its name there and as much over it (viewer.css .viewer-stage). */
 const NAME_ROOM = 55
 
+/** On a touch screen the viewer never puts the focus in its message box by itself, as the conversation does not (Composer.tsx idle): that
+ *  brings the screen's keyboard up over the picture that was pressed. Back to chat has it, and a press in the box is the person's own. */
+const byFinger = () => typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches
+
 /** Opens the viewer: Shell provides it, a picture tile calls it. Outside a Shell a tile opens nothing. */
 export const OpenViewer = createContext<((v: Viewing) => void) | null>(null)
 
@@ -42,7 +46,12 @@ export const ComposerSettings = createContext<{sendWithCmd?: boolean; spellCheck
 /** A picture's name as the viewer shows it: the name it was sent with, else "image". */
 const nameOf = (v: Viewing, i: number) => v.names[i] || 'image'
 
-export function Viewer({viewing, bot, onClose, onSend, onLeft, onHolds}: {viewing: Viewing; bot?: ViewerBot | null; onClose: () => void; onSend?: (text: string, id: string, name: string, at: {id: string; here: () => boolean}) => Promise<string | null>; onLeft?: (left: ComposerStart | null, id: string, name: string) => void; onHolds?: (words: string, line: string | undefined, id: string, name: string, message: string) => void}) {
+/** A name so short and plain that it can stand in one text with its place, as Grok's line does: 16 of the widest letters and the place
+ *  fit in a window of 320, and none is written from the right. Any other is a part of its own under the picture: cut where the room ends,
+ *  its place never, and one in Arabic or Hebrew does not turn the place after it round ("4 / 1" for "1 / 4"). */
+const PLAIN = /^[ -~]{1,16}$/
+
+export function Viewer({viewing, bot, onClose, onSend, onLeft, onHolds}: {viewing: Viewing; bot?: ViewerBot | null; onClose: (toBox?: boolean) => void; onSend?: (text: string, id: string, name: string, at: {id: string; here: () => boolean}) => Promise<string | null>; onLeft?: (left: ComposerStart | null, id: string, name: string) => void; onHolds?: (words: string, line: string | undefined, id: string, name: string, message: string) => void}) {
   const settings = useContext(ComposerSettings)
   const [at, setAt] = useState(viewing.at)
   const root = useRef<HTMLDivElement>(null)
@@ -98,6 +107,15 @@ export function Viewer({viewing, bot, onClose, onSend, onLeft, onHolds}: {viewin
   }
   // The stage follows the window, so a resize asks again whether the shown picture outgrows it.
   const stageRef = useRef<HTMLDivElement>(null)
+  // The picture gives way to a line when it cannot be loaded, and Try again to the next picture. Where that takes what has the
+  // focus, it goes to the shown picture's thumb in the strip, always there: left on the page it was nowhere, behind the viewer.
+  const onStage = useRef(false)
+  const noteStage = () => void (onStage.current = !!stageRef.current?.contains(document.activeElement))
+  useLayoutEffect(() => {
+    if (!onStage.current) return
+    onStage.current = false
+    if (!document.activeElement || document.activeElement === document.body) root.current?.querySelector<HTMLElement>('.viewer-thumb.on')?.focus({preventScroll: true})
+  })
   useEffect(() => {
     const stage = stageRef.current
     if (!stage || typeof ResizeObserver === 'undefined') return
@@ -218,7 +236,7 @@ export function Viewer({viewing, bot, onClose, onSend, onLeft, onHolds}: {viewin
   // It is modal: the page behind is inert while it is open (no focus, no clicks), each attribute
   // taken back on close only where this set it; an overlay it opens (the composer menu) is not.
   // Tab and Shift+Tab wrap at its ends, so focus never leaves it.
-  // The page behind is let go before onClose, which gives focus back to the tile behind it.
+  // The page behind is let go before onClose, which gives focus back to the tile behind it. onClose(true): the message box gets it next.
   const behind = useRef<Element[]>([])
   const letGo = () => {
     behind.current.forEach((c) => c.removeAttribute('inert'))
@@ -243,7 +261,10 @@ export function Viewer({viewing, bot, onClose, onSend, onLeft, onHolds}: {viewin
   })
   useEffect(() => {
     const el = root.current
-    ;(el?.querySelector<HTMLElement>('.prompt') ?? el?.querySelector<HTMLElement>('[aria-label="Back to chat"]'))?.focus()
+    if (byFinger()) el?.querySelector<HTMLElement>('[aria-label="Back to chat"]')?.focus()
+    else {
+      ;(el?.querySelector<HTMLElement>('.prompt') ?? el?.querySelector<HTMLElement>('[aria-label="Back to chat"]'))?.focus()
+    }
     behind.current = el?.parentElement ? [...el.parentElement.children].filter((c) => c !== el && !c.classList.contains('overlay') && !c.hasAttribute('inert')) : []
     behind.current.forEach((c) => c.setAttribute('inert', ''))
     const key = (e: KeyboardEvent) => {
@@ -281,6 +302,7 @@ export function Viewer({viewing, bot, onClose, onSend, onLeft, onHolds}: {viewin
         }
         if (e.shiftKey || e.key === 'ArrowUp' || e.key === 'ArrowDown') return
         e.preventDefault()
+        noteStage()
         const last = viewing.ids.length - 1
         if (e.key === 'Home' || e.key === 'End') { setAt(e.key === 'Home' ? 0 : last); return }
         const step = e.key === 'ArrowRight' ? 1 : -1
@@ -297,6 +319,20 @@ export function Viewer({viewing, bot, onClose, onSend, onLeft, onHolds}: {viewin
         else steps.current((was) => Math.floor(was * 4 + 1e-6) / 4 + 0.25)
         return
       }
+      // On a touch screen Back to chat has the focus (byFinger). With a keyboard at hand the first letter still goes into the message
+      // box, after what is there: it is given the focus before the letter lands, as the conversation's is (Composer.tsx).
+      if (byFinger() && [...e.key].length === 1 && e.key !== ' ' && !e.metaKey && !e.ctrlKey && !e.altKey) {
+        const box = root.current?.querySelector<HTMLElement>('.prompt')
+        if (!box || document.activeElement === box) return
+        box.focus()
+        const end = document.createRange()
+        end.selectNodeContents(box)
+        end.collapse(false)
+        const sel = window.getSelection()
+        sel?.removeAllRanges()
+        sel?.addRange(end)
+        return
+      }
       if (e.key !== 'Escape') return
       e.preventDefault()
       shut()
@@ -311,6 +347,7 @@ export function Viewer({viewing, bot, onClose, onSend, onLeft, onHolds}: {viewin
   // failure is said once through the viewer's own polite status (inside the dialog: aria-modal hides
   // everything outside it). An answer for a picture no longer shown says nothing.
   const fail = (of: string, address: string) => {
+    if (!refocus.current) noteStage() // after Try again the focus has a place of its own to go to (below)
     setFailed((f) => failedAfter(f, of, srcNow.current))
     void probe(address).then((w) => {
       if (srcNow.current !== of) return
@@ -344,6 +381,7 @@ export function Viewer({viewing, bot, onClose, onSend, onLeft, onHolds}: {viewin
     refocus.current = false
     const on = document.activeElement
     if (on && on !== document.body && root.current?.contains(on)) return
+    if (byFinger()) return void root.current?.querySelector<HTMLElement>('[aria-label="Back to chat"]')?.focus()
     ;(root.current?.querySelector<HTMLElement>('.prompt') ?? root.current?.querySelector<HTMLElement>('[aria-label="Back to chat"]'))?.focus()
   })
   // The strip's current thumb stays in view as the arrows move it (not on open: nothing moved yet).
@@ -456,7 +494,8 @@ export function Viewer({viewing, bot, onClose, onSend, onLeft, onHolds}: {viewin
   const marked = (file: File) => {
     const taken = window.dispatchEvent(new CustomEvent<File[]>(ATTACH_FILES_EVENT, {detail: [file], cancelable: true}))
     if (!taken) return false
-    shut()
+    letGo()
+    close.current(true)
     toBox(document.querySelector<HTMLElement>('.convo > .composer-wrap .prompt'))
     return true
   }
@@ -471,7 +510,8 @@ export function Viewer({viewing, bot, onClose, onSend, onLeft, onHolds}: {viewin
           <button className="viewer-button" aria-label="Mark up image" aria-pressed={!!marking} aria-disabled={broken || undefined} onClick={markUp}>
             <Icon d="M11.4 1L15 4.6 4.8 14.8H1.2v-3.6zM8.9 3.5l3.6 3.6" />
           </button>
-          <button className="viewer-button" aria-label="Download media" onClick={download} disabled={broken}>
+          {/* aria-disabled, as Mark up: stepped past a picture that cannot be loaded, the focus stays on it for the next one. */}
+          <button className="viewer-button" aria-label="Download media" aria-disabled={broken || undefined} onClick={download}>
             <Icon d="M8 1.4v9.3M4 6.7l4 4 4-4M1.6 9.8v4.6h12.8V9.8" />
           </button>
           <button className="viewer-button" aria-label="Back to chat" onClick={shut}>
@@ -532,7 +572,7 @@ export function Viewer({viewing, bot, onClose, onSend, onLeft, onHolds}: {viewin
         </div>
         {marking && <MarkUp key={src} img={marking} src={src ?? ''} name={name} onDone={marked} />}
         {pill && <span className="viewer-zoom">{pill}</span>}
-        <span className="viewer-caption">{`${name} · ${at + 1} / ${total}`}</span>
+        <span className="viewer-caption">{PLAIN.test(name) ? `${name} · ${at + 1} / ${total}` : <><bdi>{name}</bdi><span>{` · ${at + 1} / ${total}`}</span></>}</span>
         <span className="sr-only viewer-said" role="status" aria-live="polite">{said}</span>
         <div className="viewer-strip">
           {viewing.ids.map((id, i) => {

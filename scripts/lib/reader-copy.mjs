@@ -1,8 +1,8 @@
 // The text reader's Copy (components/TextFile.tsx): a press puts the file's text on the clipboard, the
 // button reads Copied and a polite role=status says Copied; 2 s later the button reads Copy again. With
 // navigator.clipboard removed (a page over plain http) it falls back to the hidden textarea and the copy
-// command (chat/share.ts copyText), and the focus stays in the reader. Control: Download still opens the
-// file at our route. Run inside the stand-in's open conversation (behaviour.mjs, after textReader).
+// command (chat/copy-text.ts copyText), and the focus stays in the reader. Refused both ways, at once after a copy that
+// worked, the button and the status say Could not copy, not Copied. Control: Download still opens the file at our route. Run inside the stand-in's open conversation (behaviour.mjs, after textReader).
 import { createHash } from 'node:crypto';
 
 export async function readerCopy({ check, precondition, ev, open, base, until, wait, stub, click, session }) {
@@ -26,7 +26,7 @@ export async function readerCopy({ check, precondition, ev, open, base, until, w
   if (at) await click(...at);
   const look = () => ev(() => {
     const d = document.querySelector('[role="dialog"].text-reader');
-    const copy = d ? [...d.querySelectorAll('button')].find((b) => /^Cop/.test(b.textContent.trim())) : null;
+    const copy = d ? [...d.querySelectorAll('button')].find((b) => /^(Cop|Could not copy$)/.test(b.textContent.trim())) : null;
     return {
       lines: d ? d.querySelectorAll('.reader-code').length : 0,
       button: copy?.textContent.trim() ?? null,
@@ -66,6 +66,14 @@ export async function readerCopy({ check, precondition, ev, open, base, until, w
   const bare = await look();
   check('with navigator.clipboard removed, the reader\'s Copy still puts the file\'s text on the clipboard through the copy command, says Copied, leaves no textarea and keeps the focus in the reader',
     JSON.stringify(bare.copied) === JSON.stringify([TEXT]) && bare.button === 'Copied' && bare.said === 'Copied' && bare.left === 0 && bare.focusIn, { bare });
+
+  // The copy command refuses too, while the last Copied still stands.
+  await ev(() => { window.__copied = []; window.__refused = 0; document.execCommand = () => { window.__refused++; return false; }; });
+  await ev(() => document.querySelector('.text-reader .reader-button')?.click()); // by its place: its word is Copied still
+  await until(async () => (await look()).said === 'Could not copy', 3000, 'Could not copy').catch(() => {});
+  const no = { ...(await look()), refused: await ev(() => window.__refused) };
+  check('refused both ways, a moment after a copy that worked: the button and the role=status say Could not copy (before, both went on saying Copied), with no textarea left and the focus in the reader',
+    no.refused === 1 && no.copied.length === 0 && no.button === 'Could not copy' && no.said === 'Could not copy' && no.left === 0 && no.focusIn, { no });
 
   await press('Download');
   const saved = (await look()).opened;

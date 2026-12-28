@@ -42,6 +42,24 @@ test('a nested quote fence, and one the quote ends before it closes, are code bl
   assert.equal(plainWords(lines('> ```', '> x = 1', 'after')), 'code block.\nafter');
 });
 
+// Code in a list. Before, a fence on the item's own line ("- ```sh") was read as words and all after its closing line was left
+// out, and one four or more spaces in was read as words ("sh npm i"), where the transcript draws both as code blocks.
+const flat = (...l) => plainWords(lines(...l)).replace(/\s+/g, ' ');
+
+test('a fence on a list item\'s own line is said as a code block, and the words after it are read', () => {
+  assert.equal(plainWords(lines('- ```sh', '  npm i', '  ```', 'Then **wait**.')), 'Shell code block.\n\nThen wait.');
+  assert.equal(plainWords('- ```sh\r\n  npm i\r\n  ```\r\nThen wait.'), 'Shell code block.\n\nThen wait.');
+  assert.equal(flat('1. ```sh', '   npm i', '   ```', '2. Run it.'), 'Shell code block. Run it.');
+  assert.equal(plainWords(lines('> - ```js', '>   x()', '>   ```', '> after')), 'JavaScript code block.\nafter');
+  // In a fence that shows markdown it is code.
+  assert.equal(plainWords(lines('````md', '- ```sh', '  x', '  ```', '````', 'Done.')), 'Markdown code block.\n\nDone.');
+});
+
+test('a fence four or more spaces in is a code block, as the transcript draws it', () => {
+  assert.equal(flat('1. Install:', '', '    ```sh', '    npm i', '    ```', '2. Run it.'), 'Install: Shell code block. Run it.');
+  assert.equal(flat('- a', '  - b', '      ~~~', '      x = 1', '      ~~~', 'Done.'), 'a b code block. Done.');
+});
+
 test('control: a quote without a fence, and inline triple backticks in a quote, read as words', () => {
   assert.equal(plainWords('> **Note:** keep it'), 'Note: keep it');
   assert.equal(plainWords('> ```npm test``` runs the tests.'), 'npm test runs the tests.');

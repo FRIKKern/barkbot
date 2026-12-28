@@ -23,8 +23,8 @@ export const MESSAGE_RULES = Object.freeze([
   // Sending: once, in order, to the right bot, while a reply is read or on its way, when the connection goes.
   'send-order', 'shown-at-once', 'send-while-reading', 'reconnect-mid-reply', 'drop-mid-answer', 'busy-keeps-words', 'stream-reopen', 'own-session', 'picture-viewer',
   'turn-ends', 'send-again', 'send-again-focus',
-  // Not sent by an Enter that was meant for Find.
-  'find-enter',
+  // Not sent by an Enter that was meant for Find, or for Jump to latest.
+  'find-enter', 'jump-latest-focus',
   'inline:picking-the-open-bot-again',
   'inline:a-picture-added-while-another-is-read',
   // The first message to a new bot, or in a new conversation.
@@ -78,6 +78,7 @@ export const OTHER_RULES = Object.freeze({
   'bot-switcher': 'finding a bot by name',
   'switcher-words': 'finding a bot by name',
   'find-close': 'where the focus goes when Find closes',
+  'ask-answer-focus': "where the focus goes when the bot's question or ask is answered",
   interactions: 'how controls look when used',
   'buttons-answer': 'how the buttons look when used',
   // Pictures and files on their way into the box.
@@ -101,5 +102,6 @@ export const OTHER_RULES = Object.freeze({
   'fleet-not-events': "a list of the bots' states that never came",
   'hosts-unread': 'the page when Barkpark cannot be read',
   'bot-description': "the line on the bot's page",
+  'rename-reach': "a bot's new name",
   'inline:a-rename-and-a-new-chat-at-once': "two changes to one bot's record",
 });

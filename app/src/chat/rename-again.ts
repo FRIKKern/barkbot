@@ -20,6 +20,9 @@
 // A name typed while a Try again for that bot is running waits for the Try again to answer before
 // it is sent, so the older name's save can never land after the newer one's: the last name typed is
 // the last one written.
+// Two names typed close together do not wait for each other: a save that hangs would hold the newer
+// one back. So the older can land last. When all are answered and an older one's answer came after a
+// newer one was sent, the newest is sent once more, alone (`resend`): the last written again.
 import {toBox} from '../components/toFind.ts'
 
 export type RenameNote = {id: string; name: string; why: string; tries: number; trying: boolean}
@@ -45,13 +48,39 @@ export function renameWords(note: RenameNote): string {
 }
 
 /** When a saved Try again takes its line away, button and all, the focus goes to Prompt (as Send
- *  again's does; to Find while that is open), but only while the button still has it: focus the person moved elsewhere stays. */
-export function focusAfterSaved(doc: Pick<Document, 'activeElement' | 'querySelector'>): void {
-  if (doc.activeElement?.matches('.chat-error .rename-again')) toBox(doc.querySelector<HTMLElement>('.convo > .composer-wrap .prompt'))
+ *  again's does; to Find while that is open), but only while the button still has it: focus the person moved elsewhere stays.
+ *  `id`: only while it is that bot's button, as another bot's line can stand there. */
+export function focusAfterSaved(doc: Pick<Document, 'activeElement' | 'querySelector'>, id?: string): void {
+  if (!doc.activeElement?.matches('.chat-error .rename-again')) return
+  if (id !== undefined && (doc.activeElement as HTMLElement).dataset.bot !== id) return
+  toBox(doc.querySelector<HTMLElement>('.convo > .composer-wrap .prompt'))
 }
 
-export function renamer(save: (id: string, name: string) => Promise<unknown>, show: (note: RenameNote | null) => void) {
+/** A renamer for each bot, asked for by its id. They are held above the part of the page that is made anew for each bot, so an
+ *  answer that comes when another bot is open still has its line: `show` hears whose it is. `resend`: as renamer's. */
+export function renamers(save: (id: string, name: string) => Promise<unknown>, show: (id: string, note: RenameNote | null) => void, resend = false) {
+  const all = new Map<string, ReturnType<typeof renamer>>()
+  const of = (id: string): ReturnType<typeof renamer> => {
+    const has = all.get(id)
+    if (has) return has
+    const made = renamer(save, (note) => show(id, note), resend)
+    all.set(id, made)
+    return made
+  }
+  /** Whether a name would be lost if the page went now (useNamesLeave.ts): on its way, or not saved and told so. `ids`: the bots
+   *  in the page's list. A bot that is not there has no place for its line, and leaving would ask for ever with no word of why. */
+  const unsaved = (ids: string[]): boolean => [...all].some(([id, r]) => r.busy() || (r.told() && ids.includes(id)))
+  return Object.assign(of, {unsaved})
+}
+
+/** `resend`: `save` sends at once, in no order, so the newest name is sent once more when an older one may have landed after it.
+ *  Not for saves that go in order (in-order.ts), and one bot to each. */
+export function renamer(save: (id: string, name: string) => Promise<unknown>, show: (note: RenameNote | null) => void, resend = false) {
   let turn = 0
+  // The newest name sent, how many have no answer yet, and whether an older one may have landed after it.
+  let last = {mine: 0, id: '', name: ''}
+  let flying = 0
+  let crossed = false
   let note: RenameNote | null = null
   // The Try again in flight, if any: a rename of that bot is sent only once it has answered.
   let trying: {id: string; done: Promise<unknown>} | null = null
@@ -63,15 +92,29 @@ export function renamer(save: (id: string, name: string) => Promise<unknown>, sh
   // so a Try again answering while a newer name waits does not speak for the name shown.
   const run = async (mine: number, id: string, name: string, tries: number, after?: Promise<unknown>): Promise<boolean> => {
     if (after) await after.catch(() => {})
+    last = {mine, id, name}
+    flying++
     try {
       await save(id, name)
       if (mine === turn) set(null)
+      answered(mine < last.mine)
       return true
     } catch (e) {
       const why = e instanceof Error && e.message ? e.message : NO_WHY
       if (mine === turn) set({id, name, why, tries, trying: false})
+      answered(mine < last.mine && !surelyNotSaved(why))
       return false
     }
+  }
+  // `over`: this was an older name, and it may have been written after the newest one. The newest is sent again only once no
+  // other is on its way, and only if it was kept: one that was not has its line, and Try again.
+  const answered = (over: boolean) => {
+    flying--
+    if (over) crossed = true
+    if (flying) return
+    const again = resend && crossed && last.mine === turn && !note
+    crossed = false
+    if (again) void run(turn, last.id, last.name, 1)
   }
   return {
     /** A new name typed for bot `id`: saved, and an older rename's line goes. A Try again for that
@@ -93,5 +136,14 @@ export function renamer(save: (id: string, name: string) => Promise<unknown>, sh
       })
       return done
     },
+    /** It was changed in another window, which tells of its own save: the line here goes, and an answer still to come says nothing. */
+    forget(): void {
+      turn++
+      if (note) set(null)
+    },
+    /** A name has been sent and has no answer yet. */
+    busy: (): boolean => flying > 0,
+    /** The newest name was not saved, and its line stands. */
+    told: (): boolean => note !== null,
   }
 }

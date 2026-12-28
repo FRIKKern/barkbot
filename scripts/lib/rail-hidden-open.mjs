@@ -1,7 +1,7 @@
 // A bot hidden from the rail (Settings > General > Bots in the rail) can still be opened with ⌘K.
 // Then its tile stays, labelled "<name>, Hidden", the current tile and the rail's Tab stop, until
 // another bot is picked. Before, the tile was left out, no tile was current and the Tab stop fell
-// on the Main Bot. Control: with nothing hidden the rail has one tile per bot. `show(n)` loads the
+// on the Main Bot. Moved with Option+Up and Down, it is said to stand at 1 and 2 of 2; before, at 0. Control: with nothing hidden the rail has one tile per bot. `show(n)` loads the
 // live page with n bots: the Main Bot first, then "Bot 0", "Bot 1", …
 const META = 4;
 const CMD = { key: 'Meta', code: 'MetaLeft', windowsVirtualKeyCode: 91 };
@@ -58,6 +58,13 @@ export async function railHiddenOpen({ check, precondition, ev, wait, until, pag
     check('opened with ⌘K, the hidden Bot 1 has a tile labelled Bot 1, Hidden that is the current tile and the one Tab stop',
       open.tiles.length === 3 && open.current.length === 1 && open.current[0].startsWith('Bot 1, Hidden') && open.stops.length === 1 && open.stops[0] === open.current[0], open);
 
+    // Its place among the two pinned tiles, as a screen reader hears it: up, and down again.
+    const alt = async (key, vk) => { await send('rawKeyDown', { key, code: key, windowsVirtualKeyCode: vk }, 1); await send('keyUp', { key, code: key, windowsVirtualKeyCode: vk }, 1); await wait(200); return { ...(await rail()), said: await ev(() => document.querySelector('.rail-said')?.textContent.trim() ?? null) }; };
+    await ev(() => document.querySelector('.rail-list .rail-tile[aria-current=page]')?.focus());
+    const up = await alt('ArrowUp', 38), down = await alt('ArrowDown', 40);
+    check('Option+Up on the hidden Bot 1 says it moved to 1 of 2, above Bot 0, and Option+Down to 2 of 2, below it',
+      up.said === 'Bot 1 moved to 1 of 2 in Pinned Bots' && up.tiles[1]?.startsWith('Bot 1') && down.said === 'Bot 1 moved to 2 of 2 in Pinned Bots' && down.tiles[1]?.startsWith('Bot 0'), { up, down });
+
     await ev(() => [...document.querySelectorAll('.rail-list .rail-tile')].find((t) => t.getAttribute('aria-label').startsWith('Bot 0'))?.click());
     await until(async () => (await rail()).current[0]?.startsWith('Bot 0'), 10000, 'Bot 0 to open').catch(() => {});
     await wait(200);
@@ -65,6 +72,6 @@ export async function railHiddenOpen({ check, precondition, ev, wait, until, pag
     check('picking Bot 0 takes the hidden Bot 1\'s tile out again: two tiles, Bot 0 current and the Tab stop',
       away.tiles.length === 2 && !away.tiles.some((t) => t.includes('Hidden')) && away.current[0]?.startsWith('Bot 0') && away.stops[0] === away.current[0], away);
   } finally {
-    await ev(() => localStorage.removeItem('barkbot.hiddenBots')).catch(() => {});
+    await ev(() => { localStorage.removeItem('barkbot.hiddenBots'); localStorage.removeItem('barkbot.railOrder'); }).catch(() => {});
   }
 }

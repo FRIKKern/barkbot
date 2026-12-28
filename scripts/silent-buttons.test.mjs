@@ -88,6 +88,20 @@ test('Automatic updates steers something: it flips, is saved, and stands so when
   assert.deepEqual([on(), o.acts, page.lines()], [false, ['pref'], []]);
 });
 
+test('a switch flipped in another window stands so in Settings that is open here, and a press goes on from there', async (t) => {
+  // The page has heard it: Settings is drawn with the account's new positions (routes/index.tsx; that it hears: tabs-prefs in the browser).
+  const o = await overlays(t), saved = [], scene = {bots: BOTS, prefs: PREFS, onPref: (field, on) => saved.push([field, on])}, page = await o.mount('index.tsx', 'Overlay', {name: 'settings', scene});
+  const names = {General: ['Send with ⌘↵', 'Check spelling while typing'], Updates: ['Automatic updates']};
+  const stand = () => Object.fromEntries(Object.entries(names).flatMap(([tab, all]) => { page.press(page.find(tab, 'button')); return all.map((name) => [name, page.find(name, 'switch').props['aria-checked']]); }));
+  assert.deepEqual(stand(), {'Send with ⌘↵': false, 'Check spelling while typing': true, 'Automatic updates': true});
+  scene.prefs = {...PREFS, spellCheck: false, autoUpdates: false};
+  stand(); // heard as it is drawn, and drawn so the next time
+  assert.deepEqual(stand(), {'Send with ⌘↵': false, 'Check spelling while typing': false, 'Automatic updates': false});
+  assert.deepEqual(saved, [], 'heard, not saved once more');
+  page.press(page.find('Automatic updates', 'switch'));
+  assert.deepEqual([page.find('Automatic updates', 'switch').props['aria-checked'], saved], [true, [['autoUpdates', true]]], 'one press turns it on again');
+});
+
 for (const [by, how] of KEYS) test(`Open App Store by ${by}: the dialog's quiet line says it is not in BarkBot yet`, async (t) => {
   const o = await overlays(t), page = await o.mount('GetMobile.tsx', 'GetMobile', {onClose: o.act('close')});
   const line = () => page.all().filter((n) => n.props.className === 'mobile-note').map((n) => [page.words(n), n.props.role]);

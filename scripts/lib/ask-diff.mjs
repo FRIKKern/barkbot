@@ -13,6 +13,7 @@ export async function askDiff({ check, ev, until, asks, say, card }) {
   asks('ask-edit', 'Edit', { file_path: '/bot/home/b.txt', old_string: 'a', new_string: 'b' });
   await until(async () => /b\.txt/.test((await card()).what ?? ''), 5000, 'the edit card').catch(() => {});
   const edit = await lines(ev);
+  say('control_completed', { native: { kind: 'control_completed', operation: 'answer_approval' } }); // the last one is over: a second ask waits behind the first
   asks('ask-write', 'Write', { file_path: '/bot/home/c.txt', content: 'whole' });
   await until(async () => /c\.txt/.test((await card()).what ?? ''), 5000, 'the write card').catch(() => {});
   const write = { card: await card(), lines: await lines(ev) };

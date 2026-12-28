@@ -1,6 +1,7 @@
 // A details panel left open past midnight turns its day words (Details.tsx useLocalDay, chat/when.ts
-// watchDay): the Library row and the Turns row of a message sent at 11:58 PM read "Today 11:58 PM",
-// then "Yesterday 11:58 PM" a second after the page's local midnight, with nothing else done. Before,
+// watchDay): the Turns row of a message sent at 11:58 PM reads "Today 11:58 PM", then "Yesterday 11:58 PM"
+// a second after the page's local midnight, with nothing else done, and so does the name a screen reader
+// hears of the Library row, which shows the file's name alone. Before,
 // only the transcript's time rows turned; the panel kept "Today" until something else drew it.
 // The page's clock is set to 20 s before its next local midnight before it loads (new Date() with no
 // arguments and Date.now only), so its own midnight timer is the one that fires; no visibilitychange
@@ -29,7 +30,7 @@ export async function detailsDayTurn({ check, precondition, ev, open, base, unti
   const look = () => ev(() => ({
     clock: new Date().toDateString(),
     tab: document.querySelector('aside.details [role=tab][aria-selected=true]')?.textContent.trim() ?? null,
-    library: [...document.querySelectorAll('aside.details .library-items .library-item')].map((r) => ({ when: r.querySelector('.library-when')?.textContent ?? null, label: r.getAttribute('aria-label') })),
+    library: [...document.querySelectorAll('aside.details .library-items .library-item')].map((r) => ({ text: r.textContent, label: r.getAttribute('aria-label') })),
     turns: [...document.querySelectorAll('aside.details button.row.turn .turn-time')].map((t) => t.textContent),
   }));
   const toTab = async (name) => {
@@ -54,7 +55,7 @@ export async function detailsDayTurn({ check, precondition, ev, open, base, unti
 
     // Each tab on its own load: a tab press draws the panel, which would turn it without the fix.
     for (const [tab, rows, today, yesterday] of [
-      ['Library', (s) => s.library, (r) => r.length === 1 && r[0].when === 'Today 11:58 PM' && r[0].label === 'Open night.txt, Today 11:58 PM', (r) => r.length === 1 && r[0].when === 'Yesterday 11:58 PM' && r[0].label === 'Open night.txt, Yesterday 11:58 PM'],
+      ['Library', (s) => s.library, (r) => r.length === 1 && r[0].text === 'night.txt' && r[0].label === 'Open night.txt, Today 11:58 PM', (r) => r.length === 1 && r[0].text === 'night.txt' && r[0].label === 'Open night.txt, Yesterday 11:58 PM'],
       ['Activity', (s) => s.turns, (r) => r.length === 1 && r[0].startsWith('Today 11:58 PM · '), (r) => r.length === 1 && r[0].startsWith('Yesterday 11:58 PM · ')],
     ]) {
       await open(`${base}/`);
@@ -62,10 +63,10 @@ export async function detailsDayTurn({ check, precondition, ev, open, base, unti
       await toTab(tab);
       await until(async () => rows(await look()).length > 0, 5000, `the ${tab} row`).catch(() => {});
       const before = await look();
-      precondition(`control: before the page's midnight, the ${tab} row of a message sent at 11:58 PM reads Today 11:58 PM`, before.tab === tab && today(rows(before)), before);
+      precondition(`control: before the page's midnight, the ${tab} row of a message sent at 11:58 PM says Today 11:58 PM`, before.tab === tab && today(rows(before)), before);
       await until(async () => yesterday(rows(await look())), EARLY + 10000, `the ${tab} row to read Yesterday`).catch(() => {});
       const after = await look();
-      check(`with the panel left open on ${tab} past the page's local midnight and nothing pressed, its row of 11:58 PM reads Yesterday 11:58 PM`,
+      check(`with the panel left open on ${tab} past the page's local midnight and nothing pressed, its row of 11:58 PM says Yesterday 11:58 PM`,
         after.clock !== before.clock && yesterday(rows(after)), { before, after });
     }
   } finally {

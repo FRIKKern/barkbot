@@ -73,7 +73,7 @@ function inline(text: string, inLink = false, br = false): string {
       if (inLink) return lines(part, br)
       const md = MD_LINK.exec(part)
       if (md && web(md[2])) return `<a href="${esc(md[2])}">${md[1] ? inline(md[1], true, br) : 'image'}</a>`
-      if (!md && web(part)) return a(part, part)
+      if (j % 2 && !md && web(part)) return a(part, part)
       return lines(part, br)
     })
     .join('')
@@ -81,7 +81,7 @@ function inline(text: string, inLink = false, br = false): string {
 type Block = ReturnType<typeof blocks>[number]
 type List = Extract<Block, {kind: 'ul' | 'ol'}>
 const list = (l: List): string => {
-  const items = l.items.map((t) => `<li>${t.done === undefined ? '' : t.done ? '\u2611 ' : '\u2610 '}${inline(t.text)}${t.lists.map((c) => (c.kind === 'pre' ? `<pre><code>${esc(c.text)}</code></pre>` : list(c))).join('')}</li>`).join('')
+  const items = l.items.map((t) => `<li>${t.done === undefined ? '' : t.done ? '\u2611 ' : '\u2610 '}${inline(t.text)}${t.lists.map((c) => (c.kind === 'pre' ? `<pre><code>${esc(c.text)}</code></pre>` : c.kind === 'p' ? `<p>${inline(c.text)}</p>` : list(c))).join('')}</li>`).join('')
   return l.kind === 'ul' ? `<ul>${items}</ul>` : `<ol start="${l.start}">${items}</ol>`
 }
 // A centred or right column keeps its side in the pasted table.

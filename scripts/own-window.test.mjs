@@ -3,7 +3,7 @@
 // the document (app/src/routes/__root.tsx), and the server's answers. No browser: that Install is offered, and what the Dock
 // shows, is not seen here.
 import assert from 'node:assert/strict';
-import { execFileSync, spawn } from 'node:child_process';
+import { execFileSync } from 'node:child_process';
 import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, symlinkSync } from 'node:fs';
 import { createServer } from 'node:net';
 import { tmpdir } from 'node:os';
@@ -13,6 +13,7 @@ import { after, before, test } from 'node:test';
 import { runInNewContext } from 'node:vm';
 import { inflateSync } from 'node:zlib';
 import { path } from './lib/data.mjs';
+import { startTestApp } from './lib/start-test-app.mjs';
 
 const APP = path('app'), MANIFEST = '/barkbot.webmanifest';
 const file = (href) => join(APP, 'public', href);
@@ -98,7 +99,7 @@ before(async () => {
   const port = await new Promise((resolve, reject) => { const s = createServer(); s.on('error', reject); s.listen(0, '127.0.0.1', () => { const { port: p } = s.address(); s.close(() => resolve(p)); }); });
   const env = { ...process.env, BARKBOT_VITE_CACHE_DIR: join(dir, '.cache/vite') };
   for (const k of Object.keys(env)) if (k.startsWith('BARKPARK_') || k.startsWith('GIT_') || k === 'NODE_TEST_CONTEXT') delete env[k];
-  kid = spawn(process.execPath, [join(APP, 'node_modules/vite/bin/vite.js'), 'dev', '--host', '127.0.0.1', '--port', String(port), '--strictPort'], { cwd: join(dir, 'app'), env, stdio: ['ignore', 'pipe', 'pipe'] });
+  kid = startTestApp(port, { cwd: join(dir, 'app'), env, args: ['--host', '127.0.0.1'] });
   gone = new Promise((resolve) => kid.once('exit', resolve));
   for (const s of [kid.stdout, kid.stderr]) s.on('data', (d) => { log += d; });
   base = `http://127.0.0.1:${port}`;

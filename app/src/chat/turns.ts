@@ -9,6 +9,8 @@ import {clockOf, dayWord} from './when'
 /** A tool call heard on the live stream: its tool's name and the person's message it answered. */
 export type ToolUse = {id: string; name: string; turn: string}
 export type Turn = {key: string; when: string; took: string; words: string; tools: string | null}
+/** Whether the bot's turn still runs, or stands still until the person has answered what it asked. */
+export type AtWork = boolean | 'waiting'
 
 const ms = (at?: string) => (at ? Date.parse(at) : NaN)
 // Read once per bubble (a bubble keeps its identity until it changes): its time, and its turn's
@@ -65,8 +67,9 @@ export const toolWordsOf = (names: string[]): string | null => {
 
 /** Turns, newest first, and the total before the display limit. A message with no reply before the next one reads "no reply yet".
  *  `working`: the bot's turn still runs (the working line is up), so the newest turn reads "Working",
- *  even after an early reply (Looking…); it reads its time once the turn ends. */
-export function turns(bubbles: Bubble[], tools: ToolUse[] = [], now = new Date(), working = false, limit = Infinity): {shown: Turn[]; total: number} {
+ *  even after an early reply (Looking…); it reads its time once the turn ends. 'waiting': it reads "Waiting for you", as the Computer
+ *  card and the bot's tile do. */
+export function turns(bubbles: Bubble[], tools: ToolUse[] = [], now = new Date(), working: AtWork = false, limit = Infinity): {shown: Turn[]; total: number} {
   const out: Turn[] = []
   const day = now.toDateString()
   let total = 0
@@ -104,7 +107,7 @@ export function turns(bubbles: Bubble[], tools: ToolUse[] = [], now = new Date()
     out.push({
       key: b.key,
       when: seen.when,
-      took: working && total === 1 ? 'Working' : reply ? `replied in ${tookWords(timeOf(reply) - t)}` : 'no reply yet',
+      took: working && total === 1 ? (working === 'waiting' ? 'Waiting for you' : 'Working') : reply ? `replied in ${tookWords(timeOf(reply) - t)}` : 'no reply yet',
       words: seen.words,
       tools: toolWordsOf(tools.filter((t) => t.turn === b.key).map((t) => t.name)),
     })

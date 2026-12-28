@@ -83,20 +83,37 @@ export async function settingsLive({ check, precondition, ev, open, base, click,
   const fresh = { ...(await read()), state: await ev(() => document.querySelector('.computer-state')?.textContent ?? null) };
   check("the computer comes back while Settings is open (last_seen_at 3 hours ago, then now): within 15 s and with no reload, Settings > Computer reads 'Computer · Online now' and its hover time moves on (control: it read 3 hours before, and the header now says Asleep)", fresh.head === 'Computer' && fresh.device === 'Computer · Online now' && !!fresh.title && fresh.title !== stale.title && fresh.state === 'Asleep', { stale, fresh });
 
-  // A switch whose save Barkpark refuses says so in one line, where a Voice pick's does; a save that
-  // works (the control) says nothing, and clears it.
-  const line = () => ev(() => document.querySelector('.chat-error')?.textContent ?? null);
-  const cmd = '.overlay [role=switch][aria-label="Send with ⌘↵"]';
+  // A switch whose save Barkpark refuses says so under its row and in the conversation's one line, and goes on saying so while another
+  // switch is flipped and saved. Before, that took the line away, which lay behind Settings all the while. Try again under the row saves it.
+  const cmd = '.overlay [role=switch][aria-label="Send with ⌘↵"]', spell = '.overlay [role=switch][aria-label="Check spelling while typing"]';
+  const lines = () => ev((cmd) => {
+    const sw = document.querySelector(cmd), under = sw?.closest('.set-prow')?.nextElementSibling;
+    return { on: sw?.getAttribute('aria-checked') ?? null, under: under?.matches('.set-note[role=alert]') ? under.textContent : null, again: !!under?.querySelector('button.setting-again'), all: document.querySelectorAll('.overlay .set-note.kept-note').length, behind: document.querySelector('.chat-error')?.textContent ?? null, focus: !!sw && document.activeElement === sw };
+  }, cmd);
+  const NOT = /^The “Send with ⌘↵” setting may not have been saved, so a reload may not keep it: /;
+  const kept = () => stub.prefs.get('barkbot.settings') ?? {};
   await tab('General');
+  const quiet = await lines(), spelling = await ev((s) => document.querySelector(s)?.getAttribute('aria-checked') === 'true', spell);
   stub.fail.set('PATCH barkbot.settings', 500);
   await clickOn(cmd);
-  await until(async () => /setting was not saved/.test((await line()) ?? ''), 5000, 'the not-saved line').catch(() => {});
-  const refused = await line();
+  await until(async () => NOT.test((await lines()).behind ?? ''), 5000, 'the not-saved line').catch(() => {});
+  const refused = await lines();
   stub.fail.delete('PATCH barkbot.settings');
+  await clickOn(spell);
+  await until(() => kept().spellCheck === !spelling, 5000, 'the other switch to be saved').catch(() => {});
+  await wait(300);
+  const other = { ...(await lines()), kept: { ...kept() } };
+  await ev(() => { const b = document.querySelector('.overlay .set-note button.setting-again'); b?.focus(); b?.click(); });
+  await until(async () => kept().sendWithCmdEnter === true && (await lines()).all === 0, 5000, 'the Try again').catch(() => {});
+  const saved = { ...(await lines()), kept: { ...kept() } };
+  check("a Settings switch whose save the stand-in refuses says so under its row, with Try again, and in the conversation, and still does after another switch was saved; Try again there saves it as it stands, both lines go and the switch has the focus (control: before, and once it is saved, neither place says anything)",
+    quiet.under === null && !/saved/.test(quiet.behind ?? '') && refused.on === 'true' && NOT.test(refused.under ?? '') && refused.again && NOT.test(refused.behind ?? '') &&
+    quiet.on === 'false' && other.kept.spellCheck === !spelling && other.kept.sendWithCmdEnter !== true && other.all === 1 && NOT.test(other.under ?? '') && NOT.test(other.behind ?? '') &&
+    saved.kept.sendWithCmdEnter === true && saved.on === 'true' && saved.all === 0 && !/saved/.test(saved.behind ?? '') && saved.focus, { quiet, refused, other, saved });
+  // As they were, for what comes after.
   await clickOn(cmd);
-  await until(async () => !/setting was not saved/.test((await line()) ?? ''), 5000, 'the line to clear').catch(() => {});
-  const saved = await line();
-  check("a Settings switch whose save the stand-in refuses says it was not saved; control: a save that works says nothing", /setting was not saved/.test(refused ?? '') && !/not saved/.test(saved ?? ''), { refused, saved });
+  await clickOn(spell);
+  await until(() => kept().sendWithCmdEnter === false && kept().spellCheck === spelling, 5000, 'the switches as they were').catch(() => {});
 
   stub.hosts = host(true);
 }

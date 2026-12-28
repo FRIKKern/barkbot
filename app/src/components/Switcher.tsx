@@ -4,22 +4,29 @@
 // highlighted row; Enter opens that bot as a tile press does; Escape or a press outside
 // closes it and gives the focus back. ⌘ and a digit stop at 9, so this is how the 14th bot is reached.
 // It opens on `last`, the bot open before this one (Shell.tsx lastBot), so ⌘K then Enter goes back to
-// it; with no pick since the load, or that bot not listed, on the first row.
+// it; with no other bot opened since the load, or that bot not listed, on the first row.
+// The mouse moves the highlight only when a person moves it. The box opens, scrolls and narrows under a mouse that
+// lies still, and Enter would else open the bot that came to lie under it. A turn of the wheel over the list is a person's
+// too: the row that comes in under the mouse is lit, or the lit one would be out of sight and Enter open that. Any key ends it,
+// also while a trackpad rolls on by itself: the wheel counts again once it has rested.
 import {useEffect, useRef, useState} from 'react'
 import type {SceneBot} from './Shell'
 import {arrange, useRailOrder} from '../chat/railOrder'
 import {matchWords} from './overlays/data'
+import {byHand} from './tips'
 
 // Not while a dialog, menu or list is open (as Rail.tsx's ⌘ and a digit).
 const BLOCKED = '[role=dialog]:not(.preview), [role=menu], [role=listbox]'
 
-export function Switcher({bots, names, last, onPick}: {bots: SceneBot[]; names: Record<string, string>; last?: string; onPick: (id: string) => void}) {
+export function Switcher({bots, names, last, onPick}: {bots: SceneBot[]; names: Record<string, string>; last?: () => string | undefined; onPick: (id: string) => void}) {
   const [open, setOpen] = useState(false)
   const [query, setQuery] = useState('')
   // The highlighted row; null until the box is typed in or moved in, which means `last`'s row.
   const [at, setAt] = useState<number | null>(null)
   const from = useRef<HTMLElement | null>(null)
   const list = useRef<HTMLDivElement>(null)
+  const wheeled = useRef(false) // what moved the list last was the wheel, not a key
+  const turned = useRef(0) // when the wheel last turned
   // The pinned bots as the rail orders them (Option+Up/Down or a drag, chat/railOrder.ts).
   const kept = useRailOrder()
   useEffect(() => {
@@ -30,6 +37,7 @@ export function Switcher({bots, names, last, onPick}: {bots: SceneBot[]; names: 
       from.current = document.activeElement as HTMLElement | null
       setQuery('')
       setAt(null)
+      wheeled.current = false
       setOpen(true)
     }
     window.addEventListener('keydown', down)
@@ -47,7 +55,8 @@ export function Switcher({bots, names, last, onPick}: {bots: SceneBot[]; names: 
   const ordered = [...bots.filter((b) => b.main), ...arrange(bots.filter((b) => !b.main), kept)].map((b) => ({id: b.id, name: names[b.id] ?? b.name}))
   const holds = matchWords(query)
   const rows = ordered.filter((b) => holds([b.name]))
-  const lit = at === null ? (rows.length ? Math.max(0, rows.findIndex((b) => b.id === last)) : -1) : Math.min(at, rows.length - 1)
+  const before = last?.()
+  const lit = at === null ? (rows.length ? Math.max(0, rows.findIndex((b) => b.id === before)) : -1) : Math.min(at, rows.length - 1)
   const close = () => {
     setOpen(false)
     from.current?.focus()
@@ -72,10 +81,12 @@ export function Switcher({bots, names, last, onPick}: {bots: SceneBot[]; names: 
           placeholder="Go to bot"
           value={query}
           onChange={(e) => {
+            wheeled.current = false // words pasted or spoken come with no key
             setQuery(e.target.value)
             setAt(0)
           }}
           onKeyDown={(e) => {
+            wheeled.current = false
             if (e.nativeEvent.isComposing) return
             if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
               e.preventDefault()
@@ -93,9 +104,12 @@ export function Switcher({bots, names, last, onPick}: {bots: SceneBot[]; names: 
             }
           }}
         />
-        <div ref={list} className="switcher-list" id="switcher-list" role="listbox" aria-label="Bots">
+        <div ref={list} className="switcher-list" id="switcher-list" role="listbox" aria-label="Bots" onWheel={(e) => {
+          if (e.timeStamp - turned.current > 200) wheeled.current = true
+          turned.current = e.timeStamp
+        }}>
           {rows.map((b, i) => (
-            <div key={b.id} id={`switcher-${i}`} className="switcher-row" role="option" aria-selected={i === lit} onMouseDown={(e) => e.preventDefault()} onMouseEnter={() => setAt(i)} onClick={() => go(b.id)}>
+            <div key={b.id} id={`switcher-${i}`} className="switcher-row" role="option" aria-selected={i === lit} onMouseDown={(e) => e.preventDefault()} onPointerMove={() => i !== lit && byHand() && setAt(i)} onMouseEnter={() => i !== lit && wheeled.current && setAt(i)} onClick={() => go(b.id)}>
               {b.name}
             </div>
           ))}

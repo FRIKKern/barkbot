@@ -53,7 +53,7 @@ export async function viewerCopy({ check, precondition, ev, open, base, until, k
         broken: d.querySelector('.viewer-broken p')?.textContent === 'This picture could not be loaded just now',
         bar: [...d.querySelectorAll('.viewer-actions button')].map((b) => b.getAttribute('aria-label')).join(),
         pill: d.querySelector('.viewer-zoom')?.textContent ?? null,
-        download: d.querySelector('[aria-label="Download media"]')?.disabled ?? null,
+        download: d.querySelector('[aria-label="Download media"]')?.matches(':disabled, [aria-disabled=true]') ?? null,
         said: d.querySelector('.viewer-said')?.textContent,
         copies: window.__copies,
       };

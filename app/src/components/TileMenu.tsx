@@ -10,13 +10,14 @@
 // to the tile, but Rename, whose field takes it. A press elsewhere closes it and leaves the focus where
 // the press put it. A scroll that moves the tile (the rail's list under a wheel) closes it too, so a
 // pick never lands on a bot no longer beside it. A letter moves to the next row starting with it,
-// wrapping. While it is open, Command and a digit and Shell's Escape do nothing (role=menu:
-// Rail.tsx BLOCKED, Shell.tsx). Not captured on the oracle.
+// wrapping. The mouse lights a row only when a person moves it (litRow.ts). While it is open, Command and a digit and Shell's
+// Escape do nothing (role=menu: Rail.tsx BLOCKED, Shell.tsx). Not captured on the oracle.
 import {useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactNode, type RefObject} from 'react'
 import {createPortal} from 'react-dom'
 import {copyText} from '../chat/share'
 import {setMuted} from '../chat/mute'
 import type {Kept} from '../chat/kept-list'
+import {useLitRow} from './litRow'
 import {Tooltip} from './tips'
 
 export const MUTE_NOT_SAVED = "Not saved in this browser. The bot's Notifications card says why"
@@ -110,6 +111,7 @@ export function useTileMenu({id, name, muted = false, tile, onOpen, onAway, onRe
 /** The menu itself, a message's too (MessageActions.tsx): `tile` is the control it opened from; `icon` goes before each row, or says which. */
 export function Menu<A extends string>({at, tile, name, items, icon, className, onAct, onClose}: {at: {left: number; top: number}; tile: RefObject<HTMLElement | null>; name: string; items: [A, string][]; icon?: ReactNode | ((a: A) => ReactNode); className?: string; onAct: (a: A) => void; onClose: (back: boolean) => void}) {
   const box = useRef<HTMLDivElement>(null)
+  const lit = useLitRow()
   // Kept 8 inside the window's bottom; the first row takes the focus.
   useLayoutEffect(() => {
     const el = box.current
@@ -166,7 +168,7 @@ export function Menu<A extends string>({at, tile, name, items, icon, className, 
   return createPortal(
     <div ref={box} role="menu" tabIndex={-1} aria-label={`${name} actions`} className={`pop menu tile-menu${className ? ` ${className}` : ''}`} style={{left: at.left, top: at.top}} onKeyDown={keys} onContextMenu={(e) => e.preventDefault()}>
       {items.map(([a, label]) => (
-        <div key={a} role="menuitem" tabIndex={-1} className="menu-item" onClick={() => onAct(a)} onMouseEnter={(e) => e.currentTarget.focus()}>
+        <div key={a} role="menuitem" tabIndex={-1} className="menu-item" onClick={() => onAct(a)} {...lit}>
           {icon && <span className="menu-icon">{typeof icon === 'function' ? icon(a) : icon}</span>}
           <div className="menu-label">
             <span>{label}</span>

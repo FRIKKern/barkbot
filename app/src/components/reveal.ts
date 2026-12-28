@@ -6,16 +6,21 @@
 import {FOOT, HEAD, footOf, standOn} from './oneMessage'
 
 const EVENT = 'barkbot:reveal'
+/** Sent just before it, for who is to hear it first. Not `capture`: for an event sent on the window itself Chrome calls the listeners
+ *  in the order they were added, capture or not, and the transcript's is there before the panel's. */
+const FIRST = 'barkbot:reveal-first'
 const MARK_MS = 1500
 
 /** Ask the open transcript to show the message whose bubble key this is. */
-export const reveal = (key: string) => window.dispatchEvent(new CustomEvent<string>(EVENT, {detail: key}))
+export const reveal = (key: string) => [FIRST, EVENT].forEach((name) => window.dispatchEvent(new CustomEvent<string>(name, {detail: key})))
 
-/** Hear reveal(); the returned function stops hearing it. */
-export function onReveal(fn: (key: string) => void): () => void {
+/** Hear reveal(); the returned function stops hearing it. `first`: before those who do not say so, whoever came to the page first:
+ *  a phone's sheet goes before the row under it is given the focus (Details.tsx). */
+export function onReveal(fn: (key: string) => void, first = false): () => void {
+  const name = first ? FIRST : EVENT
   const heard = (e: Event) => fn((e as CustomEvent<string>).detail)
-  window.addEventListener(EVENT, heard)
-  return () => window.removeEventListener(EVENT, heard)
+  window.addEventListener(name, heard)
+  return () => window.removeEventListener(name, heard)
 }
 
 const MATCH = 'barkbot:match'
@@ -57,8 +62,9 @@ export function inSight(box: HTMLElement, target: HTMLElement | Range) {
  *  still; a target out of sight by then is centered, and `late` is told. A person who scrolls by hand or by key meanwhile is left alone, and
  *  so is one whose place goes up, as a screen reader's does: a jump only goes down. After LATE_MS nothing moves any more: an answer
  *  being written can keep the conversation from standing still for long.
- *  What it returns lets go of it, and answers whether `late` was still to come: a match asked for by then needs a late look of its own. */
-export function centerInTranscript(box: HTMLElement, target: HTMLElement | Range, smooth = false, late?: () => void) {
+ *  What it returns lets go of it, and answers whether `late` was still to come: a match asked for by then needs a late look of its own.
+ *  `over`: called once, as the way there is over, or is let go of. */
+export function centerInTranscript(box: HTMLElement, target: HTMLElement | Range, smooth = false, late?: () => void, over?: () => void) {
   cancelCentering(box)
   const node = target instanceof Range ? target.commonAncestorContainer : target
   const topOfTarget = () => {
@@ -92,6 +98,7 @@ export function centerInTranscript(box: HTMLElement, target: HTMLElement | Range
     cancelAnimationFrame(frame)
     listeners.abort()
     centering.delete(box)
+    over?.()
   }
   const cancel = () => {
     if (centering.get(box) !== cancel) return false
@@ -160,10 +167,10 @@ export function centerInTranscript(box: HTMLElement, target: HTMLElement | Range
   return cancel
 }
 
-/** Scroll `row` to the middle of `box`, focus it, and mark it briefly. */
-export function showRow(box: HTMLElement, row: HTMLElement) {
+/** Scroll `row` to the middle of `box`, focus it, and mark it briefly. `over`: the scroll is over, or was let go of. */
+export function showRow(box: HTMLElement, row: HTMLElement, over?: () => void) {
   const still = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches
-  centerInTranscript(box, row, !still)
+  centerInTranscript(box, row, !still, undefined, over)
   if (!row.hasAttribute('tabindex')) row.tabIndex = -1
   row.focus({preventScroll: true})
   standOn(row) // also where the window has no focus to give

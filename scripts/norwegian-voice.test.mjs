@@ -2,6 +2,7 @@
 // Norwegian reply was read in the page's language: by an English voice, also on a computer with a Norwegian one
 // (app/src/chat/speak.ts). Now it can be picked, for both; a computer may have the voice as nb or no; and on
 // Auto-detect words that are clearly Norwegian take it. In doubt, or with no such voice, all is as it was.
+// Also here, as it stands on the same stand-in: nothing is read aloud while voice input listens.
 // Node only: the speech is a stand-in, so what a real voice sounds like is not tested here.
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -73,6 +74,51 @@ test('voices that come late (Chrome): the reply waits for them and then has the 
   s.arrive([ENGLISH, ['Nora', 'nb-NO']]);
   await new Promise((done) => setTimeout(done, 0));
   assert.deepEqual(s.said, Array(3).fill(['nb-NO', 'nb-NO']));
+});
+
+// ── While voice input listens (speak.ts listens, held by Composer.tsx) nothing is read into the microphone ──
+const words = (list = [ENGLISH]) => { browser('en-US'); const s = synth(list); s.speak = (u) => s.said.push(u.text); return s; };
+
+test('what comes while voice input listens waits, and is read in order once nobody listens', () => {
+  const s = words();
+  const stop = app.listens();
+  app.speak('One. Two.', 1);
+  app.speak('Three.', 1, undefined, 'Helix');
+  assert.deepEqual(s.said, []);
+  const other = app.listens();
+  stop(); stop();
+  assert.deepEqual(s.said, [], 'one of two stopped, and stopped twice: the other listens still');
+  other();
+  assert.deepEqual(s.said, ['One.', 'Two.', 'Three.']);
+  app.speak('Four.', 1);
+  assert.deepEqual(s.said, ['One.', 'Two.', 'Three.', 'Four.'], 'with nobody listening it is read at once, as before, and nothing twice');
+});
+
+test('what waits for voice input and is hushed is never read; what comes after the hush is', () => {
+  const s = words();
+  const stop = app.listens();
+  app.speak('Gone.', 1);
+  app.hush(); // voice chat turned off, or another bot opened
+  app.speak('Here.', 1);
+  stop();
+  assert.deepEqual(s.said, ['Here.']);
+});
+
+test('voices that come late, while voice input listens: the reply waits for both', async () => {
+  const s = words([]);
+  app.speak('Late.', 1, undefined, 'Helix');
+  const stop = app.listens();
+  s.arrive([ENGLISH]);
+  await new Promise((done) => setTimeout(done, 0));
+  assert.deepEqual(s.said, []);
+  stop();
+  assert.deepEqual(s.said, ['Late.']);
+});
+
+test('the message box holds it for as long as its button is pressed', () => {
+  const box = readFileSync(path('app/src/components/Composer.tsx'), 'utf8');
+  assert.match(box, /useEffect\(\(\) => \(listening \? listens\(\) : undefined\), \[listening\]\)/);
+  assert.match(box, /pressed=\{listening \|\| undefined\}/);
 });
 
 test('a picked language wins over what the words look like', () => {

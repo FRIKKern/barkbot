@@ -7,12 +7,16 @@
 // reads them. It leaves `second`'s rows and Prompt as found.
 // Last, a reply with a quote and a table in Arabic and the same in English, at 390 in both themes: an Arabic quote's bar and its cells'
 // words are at the right, the English ones where they were. BARKBOT_SHOTS=<folder> saves rtl-quote-table-390-<theme>.png.
+// Before those in the same reply, code in an Arabic line and in an Arabic step reads from the left (where its first and last letter are
+// drawn), a line that begins with code goes by the words after it, and a step's words stand at the side of its number; the same in English.
 import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 
 const AR_ASK = 'ما هو الطقس اليوم؟';
 const AR_REPLY = 'الطقس مشمس ودافئ اليوم.';
-const SIDES = ['> الحديقة خلف المكتبة.', '| المكان | الوقت |\n|---|---|\n| الحديقة القديمة | الصباح |\n| الميناء | المساء |', '> The garden behind the library.', '| Place | Time |\n|---|---|\n| The old garden | Morning |\n| Harbour | Evening |'].join('\n\n');
+const STEP = '\n   ```\n   ./water --all;\n   ```';
+const CODE = ['شغّل `./water.sh` الآن.', '`rake --all` يسوّي الحوض.', `1. نفّذ:${STEP}`, 'Run `./water.sh` now.', `1. Do it:${STEP}`];
+const SIDES = [...CODE, '> الحديقة خلف المكتبة.', '| المكان | الوقت |\n|---|---|\n| الحديقة القديمة | الصباح |\n| الميناء | المساء |', '> The garden behind the library.', '| Place | Time |\n|---|---|\n| The old garden | Morning |\n| Harbour | Evening |'].join('\n\n');
 
 export async function textRtl({ check, precondition, ev, open, base, mouse, wait, until, tileOf, live, stub, page, first, second }) {
   const dirs = () => ev(() => {
@@ -80,11 +84,25 @@ export async function textRtl({ check, precondition, ev, open, base, mouse, wait
         const quote = (q) => { const c = getComputedStyle(q); return { bar: [c.borderLeftWidth, c.borderRightWidth], room: [c.paddingLeft, c.paddingRight], left: paint(c.borderLeftColor), right: paint(c.borderRightColor), words: inside(q.querySelector('p')) }; };
         const at = document.querySelectorAll('.bubble-assistant .bubble-text');
         const last = [...at].at(-1);
-        return { quotes: [...last.querySelectorAll('blockquote')].map(quote), tables: [...last.querySelectorAll('table')].map((t) => [...t.querySelectorAll('th, td')].map((c) => ({ text: c.textContent, dir: getComputedStyle(c).direction, ...inside(c) }))) };
+        // How far right of a code's first letter its last one is drawn (below 0: it reads from the right), and whether on one line.
+        const reads = (e) => {
+          const letter = (i) => { const r = document.createRange(), n = e.firstChild; r.setStart(n, i < 0 ? n.length + i : i); r.setEnd(n, i < 0 ? n.length + i + 1 : i + 1); return r.getBoundingClientRect(); };
+          const a = letter(0), z = letter(-1);
+          return { text: e.textContent, forward: Math.round(z.left - a.left), line: Math.abs(z.top - a.top) < 3 };
+        };
+        const line = (p) => ({ dir: getComputedStyle(p).direction, code: reads(p.querySelector('code')) });
+        const step = (li) => { const r = document.createRange(); r.selectNodeContents(li.firstChild); const w = r.getBoundingClientRect(), b = li.getBoundingClientRect(); return { ...line(li), left: Math.round(w.left - b.left), right: Math.round(b.right - w.right), wide: b.width - w.width }; };
+        return { lines: [...last.querySelectorAll(':scope > p')].map(line), steps: [...last.querySelectorAll(':scope > ol > li')].map(step), quotes: [...last.querySelectorAll('blockquote')].map(quote), tables: [...last.querySelectorAll('table')].map((t) => [...t.querySelectorAll('th, td')].map((c) => ({ text: c.textContent, dir: getComputedStyle(c).direction, ...inside(c) }))) };
       });
       if (process.env.BARKBOT_SHOTS) { const { data } = await page.send('Page.captureScreenshot', { format: 'png' }); writeFileSync(join(process.env.BARKBOT_SHOTS, `rtl-quote-table-390-${theme}.png`), Buffer.from(data, 'base64')); }
       const [arQuote, enQuote] = sides.quotes, [arTable, enTable] = sides.tables;
       precondition(`${theme}: two quotes and two tables of six cells, some with room beside their words`, sides.quotes.length === 2 && sides.tables.length === 2 && sides.tables.every((t) => t.length === 6 && t.some((c) => c.wide > 25)), sides);
+      const { lines, steps } = sides, whole = (c) => c.line && c.forward > 40;
+      precondition(`${theme}: three lines with code and two steps with a code block, with room beside the steps' words`, lines.map((l) => l.code.text).join() === './water.sh,rake --all,./water.sh' && steps.length === 2 && steps.every((s) => s.code.text === './water --all;' && s.wide > 25), { lines, steps });
+      check(`${theme}: code in an Arabic line and in an Arabic step's code block reads from the left`, lines[0]?.dir === 'rtl' && whole(lines[0].code) && steps[0]?.dir === 'rtl' && whole(steps[0].code), { lines, steps });
+      check(`${theme}: a line that begins with code goes by the Arabic words after it`, lines[1]?.dir === 'rtl' && whole(lines[1].code), lines);
+      check(`${theme}: an Arabic step's words stand at the right, beside its number`, steps[0]?.right <= 2, steps);
+      check(`control, ${theme}: an English line and step with code read as before`, lines[2]?.dir === 'ltr' && whole(lines[2].code) && steps[1]?.dir === 'ltr' && whole(steps[1].code) && steps[1].left <= 2, { lines, steps });
       check(`${theme}: an Arabic quote has its bar at the right, in the same ink as the English one's`, arQuote?.bar.join() === '0px,2px' && arQuote.room.join() === '0px,10px' && arQuote.words.right <= 1 && arQuote.right.every((n, i) => Math.abs(n - enQuote.left[i]) <= 4), sides.quotes);
       check(`${theme}: the words of an Arabic table's cells stand at the right of them`, !!arTable?.length && arTable.every((c) => c.dir === 'rtl' && c.right >= 9 && c.right <= 12), arTable);
       check(`control, ${theme}: an English quote's bar and an English table's words are at the left, as before`, enQuote?.bar.join() === '2px,0px' && enQuote.room.join() === '10px,0px' && !!enTable?.length && enTable.every((c) => c.dir === 'ltr' && c.left >= 9 && c.left <= 12), { enQuote, enTable });

@@ -6,19 +6,21 @@
 //   no-answer     a message Barkpark gave no answer to: the red line over the box, the words back in it
 //   send-again    a run that failed, its line and Send again
 //   new-bot       a new bot's empty conversation, its first words in the box, not sent
-//   rtl           messages in Arabic, with a numbered list and a task list
+//   rtl           Arabic and Hebrew lists with English and Arabic sublists, also in dark at 1280 and with large text
 //   tool, typing  the bot at work: the tool it uses; and one part of its answer landed, with "Typing…" under it
 //   wide          a wide table and a long code line, Copy lit under the pointer          lists  nested lists and a long link
 //   drop          five files dragged over a long conversation
 //   switcher      Go to bot, over three bots          shortcuts  Keyboard shortcuts
 // On each it fails on what light-narrow-more fails on (cut, sideways, over, past, faint, dim), and on
 //   under     words that lie over other words with no ground of their own, or against the edge of the box they stand in
-//   room      an item of a list with no room for its number inside its message, or a task's box over its words
+//   room      wrong list styles or indent, a misplaced task box, missing ink in rtl or a one- or two-digit number outside its message
+//             or against its words. The extent of 100 is reported only.
 //   keys      a shortcut's keys on two lines or over its words, or in light with an edge in light ink
 // A place that does not come up, or where fewer words, controls or marks are found than it must have, fails. First a control: a broken page
 // where each of these is found. Motion is off (as the system's own setting), so the working line's moving light is not read here:
 // scripts/contrast.test.mjs reckons that one. BARKBOT_SHOTS=<folder> saves 52 pictures, <place>-<theme>-<width>.png.
 import { ALLOWED, HARBOR, HEIGHT, JUNIPER, measurer } from './light-narrow.mjs';
+import { decode } from './pixels.mjs';
 
 const MARKS = [
   { sel: 'svg', not: '.mark, .face, .face-picture, .shape, [data-shape]', ink: 'shapes', hide: 'svg { visibility: hidden !important; }' },
@@ -35,8 +37,16 @@ const LONG = Array.from({ length: 14 }, (_, i) => (i % 2
   : { role: 'user', source_markdown: 'What do I do first in the week when the evenings are still cold and the ground is wet, and the beans have to go somewhere before the marigolds take all the room there is?' }));
 const ARABIC = [
   { role: 'user', source_markdown: 'ماذا أحضر إلى الحديقة اليوم؟' },
-  { role: 'assistant', source_markdown: ['أحضر هذه الأشياء معك في الصباح:', '', '1. قفازات سميكة', '2. حبل طويل', '', 'ثم:', '', '- [ ] اسق الزرع', '- [x] افتح الباب', '', 'هذا كل شيء.'].join('\n') },
+  { role: 'assistant', source_markdown: [
+    'أحضر هذه الأشياء:', '', '9. قفازات سميكة', '10. حبل طويل', '    1. من المخزن', '    2. from the shed', '11. Tools', '    1. مجرفة',
+    '', 'ثم:', '', '- [ ] اسق الزرع', '- [x] افتح الباب', '- [ ] סגור את השער', '', '99. זרעים', '100. מים',
+  ].join('\n') },
 ];
+const REPLY = '.transcript .bubble-assistant';
+const RTL = {
+  'ol[start="9"] > li:dir(rtl)': 2, 'ol > li:dir(rtl) > ol > li:dir(rtl)': 1, 'ol > li:dir(rtl) > ol > li:dir(ltr)': 1,
+  'ol > li:dir(ltr) > ol > li:dir(rtl)': 1, 'li.task:dir(rtl) > .task-box': 3, 'ol[start="99"] > li:dir(rtl)': 2,
+};
 const CELL = 'marigolds_by_the_wall_and_beans_in_the_long_bed';
 const WIDE = ['Here is the whole plan:', '',
   `| Bed | What goes there | And after it |`, '| --- | --- | --- |', `| Long | ${CELL} | ${CELL}_again |`, `| Round | chard | ${CELL}_and_more_chard |`, '',
@@ -60,21 +70,113 @@ function overWords(label, zone, under) {
   const alpha = /^rgba?\([^,]+,[^,]+,[^,]+(?:,\s*([\d.]+))?\)$/.exec(getComputedStyle(l).backgroundColor);
   return (!!alpha && Number(alpha[1] ?? 1) === 1) || `the words lie over ${n} lines of the conversation with no ground of their own`;
 }
-/** In the page: whether every item of the lists in `box` has room for its number or bullet inside it, on the side its words begin, and no
- *  task's box lies over its words. `needs`: what must be there. */
-function listRoom(box, needs) {
-  for (const s of needs) if (!document.querySelector(`${box} ${s}`)) return `no ${s}`;
+/** Check list styles and layout. For the rtl reply also return each first line for a reading of the ink in Chrome. */
+function listRoom(box, needs, size) {
+  const rows = [];
+  for (const [s, n] of Object.entries(needs)) { const got = document.querySelectorAll(`${box} ${s}`).length; if (got < n) return `${got || 'no'} ${s}, not ${n}`; }
+  const seen = (e) => e.checkVisibility({ opacityProperty: true, visibilityProperty: true });
+  const clear = (color) => Number((/^rgba\(.*,\s*([\d.]+)\)$/.exec(color) ?? /\/\s*([\d.]+)\)$/.exec(color))?.[1] ?? 1) < 0.1;
   for (const li of document.querySelectorAll(`${box} li`)) {
-    const b = li.closest(box).getBoundingClientRect(), r = li.getBoundingClientRect(), room = getComputedStyle(li).direction === 'rtl' ? b.right - r.right : r.left - b.left;
+    const name = `"${li.textContent.slice(0, 30)}"`, rtl = getComputedStyle(li).direction === 'rtl';
+    const b = li.closest(box).getBoundingClientRect(), r = li.getBoundingClientRect(), list = li.parentElement.getBoundingClientRect();
+    // Its middle by height: the letters' own box may be taller than their line.
+    const inside = (q) => q.left > b.left - 1 && q.right < b.right + 1 && (q.top + q.bottom) / 2 > b.top && (q.top + q.bottom) / 2 < b.bottom;
+    const room = rtl ? b.right - r.right : r.left - b.left, step = rtl ? list.right - r.right : r.left - list.left;
+    if (room < 30) return `${name} has ${Math.round(room)} for its number inside the message`;
+    if (Math.abs(step - 22) > 1) return `${name} stands ${Math.round(step)} in from its list, not 22`;
     const words = [...li.childNodes].find((n) => n.nodeType === 3 && n.data.trim()) ?? [...li.children].find((n) => !n.matches('ul, ol, .task-box'));
-    if (room < 30) return `"${li.textContent.slice(0, 30)}" has ${Math.round(room)} for its number inside the message`;
-    const task = li.querySelector(':scope > .task-box')?.getBoundingClientRect();
-    if (!task || !words) continue;
-    const range = document.createRange(); range.selectNodeContents(words);
-    for (const q of range.getClientRects()) if (Math.min(q.right, task.right) - Math.max(q.left, task.left) > 1 && Math.min(q.bottom, task.bottom) - Math.max(q.top, task.top) > 1) return `the box of "${li.textContent.slice(0, 30)}" lies over its words`;
+    const range = document.createRange(); if (words) range.selectNodeContents(words);
+    const lines = words ? [...range.getClientRects()].filter((q) => q.width > 1 && q.height > 1) : [];
+    if (!lines.length || !seen(li) || !lines.every(inside)) return `${name} has no words to be read inside the message`;
+    const style = getComputedStyle(li);
+    if (size && parseFloat(style.fontSize) !== size) return `${name} has ${style.fontSize} text, expected ${size}px`;
+    for (let node = li; node && !node.matches(box); node = node.parentElement) {
+      const s = getComputedStyle(node);
+      if (s.clipPath !== 'none' || (node.matches('ol, ul, li') && s.overflowX !== 'visible')) return `${name} has a clipped list or item`;
+    }
+    const row = { rtl, top: r.top, bottom: r.top + parseFloat(style.lineHeight), left: b.left, right: b.right,
+      words: rtl ? lines[0].right : lines[0].left, room };
+    if (!li.matches('.task')) {
+      const mark = getComputedStyle(li, '::marker'), ol = li.parentElement;
+      const type = ol.matches('ol') ? 'decimal' : ol.parentElement.closest('li') ? 'circle' : 'disc';
+      if (style.display !== 'list-item' || style.listStyleType === 'none' || mark.content !== 'normal' || clear(mark.color)) return `${name} has no number or bullet drawn`;
+      if (style.listStyleType !== type || style.listStyleImage !== 'none' || style.listStylePosition !== 'outside') return `${name} needs an outside ${type} marker, got ${style.listStyle}`;
+      if (mark.fontSize !== style.fontSize || !(parseFloat(mark.fontSize) > 0)) return `${name} has marker size ${mark.fontSize} for ${style.fontSize} text`;
+      if (size) {
+        if (type !== 'decimal' || ol.reversed || li.hasAttribute('value')) return `${name} is not in a forward numbered list`;
+        rows.push({ ...row, number: ol.start + [...ol.children].indexOf(li) });
+      }
+      continue;
+    }
+    if (style.listStyleType !== 'none' || style.listStyleImage !== 'none') return `${name} has a marker beside its task box`;
+    const e = li.querySelector(':scope > .task-box'), t = e?.getBoundingClientRect(), edge = e && getComputedStyle(e);
+    if (!e || !seen(e) || t.width < 10 || t.height < 10 || !(parseFloat(edge.borderTopWidth) > 0) || clear(edge.borderTopColor)) return `${name} has no box to be seen`;
+    if (edge.clipPath !== 'none') return `the box of ${name} is clipped`;
+    if (t.left < b.left || t.right > b.right || t.top < b.top || t.bottom > b.bottom) return `the box of ${name} is outside the message`;
+    if (lines.some((q) => Math.min(q.right, t.right) - Math.max(q.left, t.left) > 1 && Math.min(q.bottom, t.bottom) - Math.max(q.top, t.top) > 1)) return `the box of ${name} lies over its words`;
+    const gap = rtl ? t.left - lines[0].right : lines[0].left - t.right, level = Math.min(lines[0].bottom, t.bottom) - Math.max(lines[0].top, t.top);
+    if (gap < 4 || gap > 12 || level < t.height / 2) return `the box of ${name} is not beside its words: ${Math.round(gap)} from them, ${Math.round(level)} of it on their line`;
+    rows.push({ ...row, number: null });
   }
-  return true;
+  if (!size) return true;
+  const order = rows.map((r) => r.number ?? 'box').join(' ');
+  return order === '9 10 1 2 11 1 box box box 99 100' ? rows : `unexpected list order: ${order}`;
 }
+
+// Keep the layout fixed. Only the ink of the markers and task boxes disappears in the second picture.
+async function withListStyle(ev, css, read) {
+  await ev((rule) => {
+    const s = document.createElement('style'); s.className = 'list-room-control'; s.textContent = rule; document.head.append(s);
+  }, css);
+  try { return await read(); } finally { await ev(() => [...document.querySelectorAll('style.list-room-control')].at(-1).remove()); }
+}
+
+async function readLists(ev, page, width, size) {
+  const theme = await ev(async () => { await document.fonts.ready; return document.documentElement.dataset.theme; });
+  const rows = await ev(listRoom, REPLY, RTL, size);
+  if (!Array.isArray(rows)) return rows;
+  const photo = async () => decode((await page.send('Page.captureScreenshot', { format: 'png' })).data);
+  const ink = await photo();
+  const bare = await withListStyle(ev, `${REPLY} ol > li::marker { color:transparent !important } ${REPLY} .task-box { visibility:hidden !important }`, photo);
+  if (ink.width !== bare.width || ink.height !== bare.height) return 'list pictures changed size';
+  const scale = ink.width / width, faults = [];
+  for (const { number, rtl, top, bottom, left, right, words, room } of rows) {
+    // Include space outside the bubble. A clipped search at its edge could never see an overhang.
+    let l = Infinity, r = -Infinity, t = Infinity, b = -Infinity;
+    const start = Math.max(0, Math.floor((left - 24) * scale)), end = Math.min(ink.width, Math.ceil((right + 24) * scale));
+    for (let y = Math.max(0, Math.round(top * scale)); y < Math.min(ink.height, Math.round(bottom * scale)); y++) {
+      for (let x = start; x < end; x++) {
+        const a = ink.at(x, y), g = bare.at(x, y);
+        if (!a.some((v, i) => Math.abs(v - g[i]) > 16)) continue;
+        l = Math.min(l, x); r = Math.max(r, x + 1); t = Math.min(t, y); b = Math.max(b, y + 1);
+      }
+    }
+    const w = (r - l) / scale, h = (b - t) / scale;
+    const gap = rtl ? l / scale - words : words - r / scale, inset = rtl ? right - r / scale : l / scale - left;
+    const label = number ?? 'box', detail = w > 0 ? `${label}: ${w} × ${h}px, inset ${inset.toFixed(2)}, gap ${gap.toFixed(2)}, room ${room}` : `${label}: no ink`;
+    // 100 has the same fixed indent as English before this change. Report its reach at both sizes.
+    if (number === 100) { console.log(`  rtl ${theme}, ${width} wide at ${size}px, observation only, ${detail}`); continue; }
+    // Ignore at most the fraction of a device pixel straddling the edge. A dot alone is too short for a digit.
+    if (inset <= -1 / scale || gap < 1 || (number ? h < size / 2 || w < String(number).length * size * 0.4 : w < 12 || h < 12)) faults.push(detail);
+  }
+  return faults.length ? faults.join(', ') : true;
+}
+
+async function listControls(check, ev, read) {
+  const item = 'ol > li', box = '.task-box';
+  for (const [selector, change, reason] of [
+    [item, 'list-style:none', /no number or bullet/], [item, 'color:transparent', /no number or bullet/],
+    [box, 'display:none', /no box to be seen/], [box, 'visibility:hidden', /no box to be seen/],
+    [box, 'border-color:transparent', /no box to be seen/], [box, 'margin-inline:-60px 46px', /is outside the message/],
+    [box, 'margin-inline:0 -14px', /lies over its words/], [box, 'margin-inline:-22px 40px', /not beside its words/],
+    [item, 'list-style:disc', /needs an outside decimal marker/], ['ol > li::marker', 'font-size:80px', /marker size 80px/],
+    [box, 'clip-path:inset(50%)', /box of .* is clipped/],
+  ]) {
+    const result = await withListStyle(ev, `${REPLY} ${selector} { ${change} !important }`, read);
+    check(`control: dark at 1280, the reply fails for ${selector} with ${change}`, reason.test(String(result)), { result });
+  }
+}
+
 /** In the page: whether each row's keys stand on one line, clear of its words, and in light have an edge in dark ink. */
 function keysRead(row, light) {
   const rows = [...document.querySelectorAll(row)];
@@ -164,12 +266,12 @@ export async function lightNarrowTrouble({ check, ev, open, base, until, wait, k
         const p = await measure(['#light-narrow-probe'], width, null);
         const own = {
           bare: await ev(overWords, '.probe-bare > span', '.probe-bare', '.probe-talk'), near: await ev(overWords, '.probe-near > span', '.probe-near', '.probe-talk'), ground: await ev(overWords, '.probe-ground > span', '.probe-ground', '.probe-talk'),
-          tight: await ev(listRoom, '.probe-tight', ['li']), room: await ev(listRoom, '.probe-room', ['li']), pale: await ev(keysRead, '.probe-pale', true), key: await ev(keysRead, '.probe-key', true),
+          tight: await ev(listRoom, '.probe-tight', { li: 1 }), room: await ev(listRoom, '.probe-room', { li: 1 }), pale: await ev(keysRead, '.probe-pale', true), key: await ev(keysRead, '.probe-key', true),
         };
         await ev(() => document.getElementById('light-narrow-probe')?.remove());
         check('control: pale words, words cut short, two buttons over each other, a pale icon, words laid bare over others or against an edge, a number with no room and a key\'s edge in light ink are each found, and the good ones beside them are not',
           p.faint.length === 1 && p.faint[0].includes('pale words') && p.cut.length === 1 && p.cut[0].includes('cut short') && p.over.length === 1 && p.marks === 2 && p.dim.length === 1
-          && /no ground of their own/.test(String(own.bare)) && /from the edge/.test(String(own.near)) && own.ground === true && /inside the message/.test(String(own.tight)) && own.room === true && /light ink/.test(String(own.pale)) && own.key === true, { ...p, own });
+          && /no ground of their own/.test(String(own.bare)) && /from the edge/.test(String(own.near)) && own.ground === true && /for its number inside the message/.test(String(own.tight)) && own.room === true && /light ink/.test(String(own.pale)) && own.key === true, { ...p, own });
       }
 
       // 1. The bots could not be loaded, and Check again finds it so once more. That page has no .app, so `open` cannot wait for it.
@@ -211,7 +313,39 @@ export async function lightNarrowTrouble({ check, ev, open, base, until, wait, k
       await place('new-bot', at, ['main.convo'], async () => ((await words('.convo-head [role=heading]')) === 'Juniper' && (await words('.prompt')) === FIRST && !(await shown('.transcript .bubble'))) || 'not a new bot with its words in the box', [2, 3, 2]);
       await clear();
       await live(ARABIC);
-      await place('rtl', at, ['main.convo'], () => ev(listRoom, '.transcript .bubble-assistant', ['ol > li:dir(rtl)', 'li.task:dir(rtl) .task-box']), [6, 3, 2]);
+      const arabic = () => readLists(ev, page, width, 15);
+      const large = async (theme) => {
+        const saved = await ev(() => {
+          const root = document.documentElement, old = root.getAttribute('data-text');
+          root.dataset.text = 'large'; return old;
+        });
+        try {
+          await toEnd();
+          const room = await readLists(ev, page, width, 18);
+          check(`${theme}, ${width} wide, rtl at 18px: 9, 10 and 99 fit, as do the mixed sublists and task boxes`, room === true, { room });
+        } finally {
+          await ev((v) => {
+            const root = document.documentElement;
+            if (v === null) root.removeAttribute('data-text'); else root.dataset.text = v;
+          }, saved);
+        }
+      };
+      await place('rtl', at, ['main.convo'], arabic, [6, 3, 2]);
+      await large(t);
+      if (width === 1280) {
+        // The same page in dark: its words are light then, so the theme did turn.
+        const ink = () => ev(() => getComputedStyle(document.documentElement).getPropertyValue('--ink').trim()), light = await ink();
+        await ev(() => { document.documentElement.dataset.theme = 'dark'; }); await wait(250);
+        const dark = { room: await arabic().catch((e) => String(e)), ink: await ink(), ...(await ev(() => ({ width: innerWidth, theme: document.documentElement.dataset.theme }))) };
+        check('dark, 1280 wide, rtl: one- and two-digit numbers and task boxes are inside the message beside their words',
+          dark.room === true && dark.width === 1280 && dark.theme === 'dark' && !!dark.ink && dark.ink !== light, { dark, light });
+        try {
+          await listControls(check, ev, arabic);
+          await large('dark');
+        } finally {
+          await ev((v) => { document.documentElement.dataset.theme = v; }, t); await wait(250);
+        }
+      }
 
       // 5. The bot at work.
       await live();
@@ -236,7 +370,7 @@ export async function lightNarrowTrouble({ check, ev, open, base, until, wait, k
         return getComputedStyle(copy).opacity === '1' || 'Copy is not lit under the pointer';
       }), [4, 4, 2], '.transcript .code-box');
       await live([TALK[0], { role: 'assistant', source_markdown: LISTS }]);
-      await place('lists', at, ['main.convo'], async () => ((await ev((href) => [...document.querySelectorAll('.transcript .bubble-assistant a')].some((a) => a.getAttribute('href') === href), LINK)) ? ev(listRoom, '.transcript .bubble-assistant', ['ol > li > ul > li > ul > li', 'li.task .task-box']) : 'no long link'), [9, 4, 2]);
+      await place('lists', at, ['main.convo'], async () => ((await ev((href) => [...document.querySelectorAll('.transcript .bubble-assistant a')].some((a) => a.getAttribute('href') === href), LINK)) ? ev(listRoom, '.transcript .bubble-assistant', { 'ol > li': 3, 'ol > li > ul > li > ul > li': 2, 'li.task > .task-box': 2 }) : 'no long link'), [9, 4, 2]);
 
       // 7. Files dragged over a long conversation; Go to bot; the shortcuts.
       await live(LONG);

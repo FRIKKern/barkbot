@@ -11,6 +11,11 @@
 //   kept in the browser: nothing shows them, so a reload would lose them unseen. A reload then opens with
 //   no name, as before, and never offers to make that bot a second time; a Create that answers "not made"
 //   keeps it all again.
+// - What became of Create (`Sent`) is kept here too, above the dialog, for the page's life: closed while it creates and
+//   opened again, the dialog still says Creating…, or why the bot was not made, and Create is not there to be pressed twice.
+//   Before, all of that went with the dialog, and the next one offered the same name with Create on.
+//   Opened again after "Barkpark did not say", it opens as a reload does (no name), under that same line.
+//   A name typed since is another bot's: it stays, and Create is there for it.
 // - Blocked storage keeps it for the page's life only, as before. A gate scene (no Create) reads and
 //   writes the page's own draft only, so a capture never shows words typed on the live page.
 // - A kept shape or colour the dialog does not offer (kept by another build, or edited by hand) is
@@ -25,6 +30,26 @@ export const NEW_BOT_KEY = 'barkbot.draft.:new-bot'
 export const BLANK: NewBotDraft = Object.freeze({name: '', shape: 'hex', colour: 'Blue', first: ''})
 
 let mine: NewBotDraft = BLANK
+
+/** What became of Create. `creating`: sent, no answer yet. `unsure`: Barkpark did not say whether the bot was made.
+ *  `retry`: the id of a bot that may be saved, which the next Create finishes. `failed`: the line that says why there is no bot. */
+export type Sent = {creating: boolean; unsure: boolean; retry?: string; failed: string | null}
+export const UNSENT: Sent = Object.freeze({creating: false, unsure: false, failed: null})
+
+let sent: Sent = UNSENT
+/** The name as it was when Create was pressed. */
+let asSent = ''
+const told = new Set<() => void>()
+const tell = (next: Sent) => {
+  sent = next
+  told.forEach((f) => f())
+}
+export const sentNow = (): Sent => sent
+export function hearSent(f: () => void): () => void {
+  told.add(f)
+  return () => void told.delete(f)
+}
+
 const SHAPES = new Set(shapeRows.flat())
 const COLOURS = new Set(colours.map(([c]) => c))
 
@@ -63,8 +88,14 @@ const wordsOf = (d: NewBotDraft): NewBotDraft => ({...BLANK, first: d.first})
 /** What a reload finds after a Create whose outcome it cannot know: words, and no name or looks. */
 export const wordsOnly = (d: NewBotDraft) => !!d.first.trim() && same(d, wordsOf(d))
 
-/** The half-made bot a dialog opens on: the page's own, else (live) the one kept in this browser, else BLANK. */
+/** The half-made bot a dialog opens on: the page's own, else (live) the one kept in this browser, else BLANK.
+ *  One that may be made already is not offered again: as after a reload only its words are left, and the line that says so stays.
+ *  A name typed since the Create was sent is another bot's, and stays. */
 export function openDraft(live: boolean): NewBotDraft {
+  if (live && sent.unsure) {
+    if (mine.name.trim() === asSent.trim()) mine = mine.first.trim() ? wordsOf(mine) : BLANK
+    sent = {...UNSENT, failed: sent.failed} // no dialog is there to be told: this one is just opening
+  }
   if (mine !== BLANK || !live) return mine
   const kept = stored()
   if (kept) mine = kept
@@ -77,9 +108,10 @@ export function keepDraft(change: Partial<NewBotDraft>, {live, unsure = false}: 
   if (live && !unsure) store(mine)
 }
 
-/** Replaces the half-made bot (a Bot template's pick); the dialog it opens keeps it. */
+/** Replaces the half-made bot (a Bot template's pick); the dialog it opens keeps it. What became of the one before is not said of it. */
 export function setDraft(d: NewBotDraft) {
   mine = d
+  tell(UNSENT)
 }
 
 /** A Create is sent (or got no answer), so the bot may be made: the browser keeps its words, and no name a reload could make again. */
@@ -92,4 +124,21 @@ export function madeDraft() {
   replace(mine, BLANK)
   replace(wordsOf(mine), BLANK)
   mine = BLANK
+}
+
+/** Create is pressed. What it gives back takes the answer: null, the bot is made; else why it is not, or may be. An answer for a
+ *  half-made bot that another has taken the place of meanwhile (setDraft) leaves that one alone. */
+export function sendDraft(): (answer: Omit<Sent, 'creating'> | null) => void {
+  const its: Sent = {...UNSENT, creating: true, retry: sent.retry}
+  // Until Barkpark answers the bot may be made: a reload or a closed tab must not offer to make it again.
+  doubtDraft()
+  asSent = mine.name
+  tell(its)
+  return (answer) => {
+    if (sent !== its) return
+    if (!answer) madeDraft()
+    // Not made, and no record kept to finish: the browser keeps the half-made bot again.
+    else if (!answer.unsure && !answer.retry) keepDraft({}, {live: true})
+    tell(answer ? {...answer, creating: false} : UNSENT)
+  }
 }

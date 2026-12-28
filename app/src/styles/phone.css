@@ -42,5 +42,8 @@
   .prompt { font-size: max(16px, var(--text) - 1px); }
   .find-field, .lib-search-field, .new-bot-name, .bot-page-line, .switcher-field, .set-search input, .ca-search input { font-size: 16px; }
 }
+/* Held sideways, an iPhone's Safari draws letters larger by a rule of its own, and rows of a fixed height cut them: it keeps our sizes.
+   Asked by a property only Safari on an iPhone or iPad has, so no other browser's own text setting is touched. */
+@supports (-webkit-touch-callout: none) { html { -webkit-text-size-adjust: 100%; } }
 /* On the smallest phones "Search across apps and skills" in letters of 16 needs the glass's room too: the words say what it is. */
 @media (max-width: 343.98px) and (pointer: coarse) { .ca-search > .icon { display: none; } }

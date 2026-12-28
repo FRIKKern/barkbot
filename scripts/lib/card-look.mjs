@@ -2,8 +2,13 @@
 // screenshot at 1x, dark, or as a box. Only relations and numbers are taken; the drawings are ours.
 //   the preview card   a light edge, 53 on its 31, one px inside, and a shade: 11 on the page's 18 just under it, 18 again 22 lower
 //   a bot in the list  tilted it is 37 by 34; upright under the pointer it is 29.25 wide and tall, tilted 37 across
+//   a bot with no look is 119 at rest, in the list and in the panel; the unread dot has 2 of the list's ground round it
+//   a question's card has a shade: 16 on the page's 18 just under it, 18 again some 10 lower
 //   the panel's picture under the pencil   its eyes 18 on its 36, and round only at the very corner; at rest, tilted, it is 64 by 60
 // In light, where nothing is recorded: an edge darker than the card, and a shade. At 390 the phone's list is the same list.
+// BARKBOT_SHOTS=<folder> also saves main-view.png, main-view-light.png and main-view-unread.png there (for a person, no check reads them).
+import { writeFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { decode } from './pixels.mjs';
 
 export async function cardLook({ check, precondition, ev, open, base, page, mouse, until, windowFocus }) {
@@ -23,6 +28,7 @@ export async function cardLook({ check, precondition, ev, open, base, page, mous
     const img = decode(now);
     return { at: (px, py) => img.at(px - x, py - y) };
   };
+  const keep = async (name) => { if (process.env.BARKBOT_SHOTS) writeFileSync(join(process.env.BARKBOT_SHOTS, name), Buffer.from((await page.send('Page.captureScreenshot', { format: 'png' })).data, 'base64')); };
   // How much of a square place is not its ground: [width, height].
   const extent = async (x, y, side, ground) => {
     const img = await shot(x, y, side, side), xs = [], ys = [];
@@ -54,6 +60,29 @@ export async function cardLook({ check, precondition, ev, open, base, page, mous
     const listed = await extent(Math.round(tile.x) + 4, Math.round(tile.y) + 4, 46, 31);
     check('at rest, tilted, the bot in the list is 37 by 34', Math.abs(listed[0] - 37) <= 1 && Math.abs(listed[1] - 34) <= 1, listed);
     check('the panel\'s picture at rest is 64 by 60 on the screen, in its 64 box, the name 16 under it', Math.abs(tilted.w - 64) <= 1 && Math.abs(tilted.h - 60) <= 1 && who.w === 64 && who.h === 64 && Math.abs(tilted.name.y - who.y - who.h - 16) <= 0.5, tilted);
+    await keep('main-view.png');
+    // The grey, low in each picture, away from its eyes and edges.
+    const grey = async (b) => { const x = Math.round(b.x + b.w / 2), y = Math.round(b.y + b.h * 0.72); return (await shot(x, y, 1, 1)).at(x, y)[0]; };
+    const greys = { panel: await grey(who), list: await grey(tile) };
+    check('a bot with no look is the real one\'s grey, 119, in the list and in the panel', Object.values(greys).every((v) => Math.abs(v - 119) <= 1), greys);
+
+    // The dot is laid in as Rail.tsx lays it, on the open bot, whose face is behind it, and taken out again. On a tile that is not open the ground is the list's own.
+    const dotted = async (open) => {
+      await ev(([sel, open]) => { const t = document.querySelector(sel), d = document.createElement('span'); d.className = 'unread'; d.dataset.laid = ''; d.style.animation = 'none'; if (!open) t.removeAttribute('aria-current'); t.append(d); }, [TILE, open]);
+      const d = await box('[data-laid]'), x = Math.round(d.x), y = Math.floor(d.y), img = await shot(x - 6, y - 6, 20, 20);
+      if (!open) await keep('main-view-unread.png');
+      await ev((open) => { const d = document.querySelector('[data-laid]'), t = d.parentElement; d.remove(); if (!open) t.setAttribute('aria-current', 'page'); }, open);
+      return { dot: img.at(x + 4, y + 4), ring: [img.at(x - 1, y + 4)[0], img.at(x + 4, y - 1)[0]], face: img.at(x - 5, y - 1)[0] };
+    };
+    const dots = { shut: await dotted(false), open: await dotted(true) };
+    check('round the unread dot the face is cut away to the ground: 14 on a tile that is not open, the open one\'s own 32', Object.entries({ shut: 14, open: 32 }).every(([k, v]) => dots[k].ring.every((r) => Math.abs(r - v) <= 2) && dots[k].dot[2] === 255 && dots[k].face > 100), dots);
+
+    // The answered question on the page: straight down from the middle of its foot.
+    const q = await box('.transcript .qcard-box');
+    precondition('the scene has a question\'s card whose foot is in sight', !!q && q.y + q.h > 100 && q.y + q.h < 680, q);
+    const qx = Math.round(q.x + q.w - 40), foot = Math.round(q.y + q.h), low = await shot(qx, foot, 1, 12), cast = [1, 2, 4, 6, 10].map((n) => low.at(qx, foot + n)[0]);
+    check('the question\'s card has the real one\'s shade: 16 just under it, no darker further down, and gone 10 below', Math.abs(cast[0] - 16) <= 1 && cast.every((v, i) => !i || v >= cast[i - 1]) && cast[2] <= 17 && cast.at(-1) === 18, cast);
+
     await over('.who-face');
     const f = await box('.who-face .face'), l = Math.round(f.x), t = Math.round(f.y), pic = await shot(l - 6, t - 6, 64, 64);
     const eye = await ev(() => { const s = getComputedStyle(document.querySelector('.who-face .face'), '::before'); return { x: parseFloat(s.left), y: parseFloat(s.top), w: parseFloat(s.width), h: parseFloat(s.height) }; });
@@ -62,6 +91,7 @@ export async function cardLook({ check, precondition, ev, open, base, page, mous
     check('under the pencil the picture is 52, darkened to 36, its eyes faintly there, darker, and its corner filled 2 px in', Math.abs(f.w - 52) <= 0.5 && Math.abs(f.h - 52) <= 0.5 && Math.abs(under.face - 36) <= 2 && Math.abs(under.eye - 18) <= 1 && Math.abs(under.corner - 36) <= 2 && under.outside < 30, under);
 
     await ev(() => document.documentElement.setAttribute('data-theme', 'light'));
+    await mouse('mouseMoved', 1020, 600); await still(); await keep('main-view-light.png');
     const light = await cardOf();
     await over('.who-face');
     const lp = await shot(l - 6, t - 6, 64, 64), lit = { face: lp.at(l + 8, t + 44)[0], eye: lp.at(l + Math.round(eye.x), t + Math.round((eye.y + eye.h / 2) * 1.136))[0] };

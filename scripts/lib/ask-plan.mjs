@@ -16,6 +16,7 @@ export async function askPlan({ check, ev, until, asks, say, card }) {
   await until(async () => /start on this plan/.test((await card()).what ?? ''), 5000, 'the plan card').catch(() => {});
   const plan = await read();
   const COMMAND = 'echo "## **hi**" `pwd`';
+  say('control_completed', { native: { kind: 'control_completed', operation: 'answer_approval' } }); // the last one is over: a second ask waits behind the first
   asks('ask-cmd', 'Bash', { command: COMMAND });
   await until(async () => /run a command/.test((await card()).what ?? ''), 5000, 'the command card').catch(() => {});
   const cmd = await read();

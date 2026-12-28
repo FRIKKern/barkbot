@@ -16,7 +16,7 @@ import {linesRoom} from './linesRoom'
 import {MessageActions, MessageMenu} from './MessageActions'
 import {QuoteSelection} from './QuoteSelection'
 import {followEnd, goesUp} from '../chat/scroll-end'
-import {keep, keptAt, keyOf, rowOf, topOf, type Kept} from '../chat/scroll-kept'
+import {backIn, keep, keptAt, keyOf, rowOf, topIn, topOf, type Kept} from '../chat/scroll-kept'
 import {firstUnseen, heardLive, markSeen, markSeenAt, seenAt, seenSeq} from '../chat/seen'
 import {once, remember, statusLine, type Memory} from '../chat/status-line'
 import {cancelCentering, onMatch, onReveal, showRow} from './reveal'
@@ -99,16 +99,21 @@ const heightStyle = (h?: number) => (h ? {height: h, overflow: 'hidden' as const
 // open in a new tab; a picture ![alt](url) is a link of its alt words ('image' when empty), never an
 // img. Any other scheme (javascript:, data:) stays text. A backslash before a
 // punctuation mark (\*, \_) shows the mark alone. A bare address keeps a (...) pair inside it
-// (wiki/Bash_(Unix_shell)) but ends before a ) it did not open, as in "(see https://example.com/a)".
+// (wiki/Bash_(Unix_shell)) but ends before a ) it did not open, as in "(see https://example.com/a)"; so with [...] (app/[id]/page.tsx).
+// It ends before a mark an address seldom holds, which often stands right behind it with no space: a long dash, an ellipsis, “ ” „ « »,
+// the Arabic comma, semicolon, question mark and full stop, and the Chinese and Japanese marks and brackets. With one of these in it the
+// link opened the wrong place, and in Chinese it took the rest of the sentence. A ’ stays inside an address, not at its end. As in chat/links.ts LINK, but that one ends at a [ too.
 // A [words](url) address keeps a (...) pair too, so [Foo](https://en.wikipedia.org/wiki/Foo_(bar)) opens Foo_(bar).
 // An italic or struck mark needs a word edge outside it and no space just inside, so snake_case_name,
 // a_b_c and the lone * in "2 * 3" stay text.
 // A [words](url "title") link may carry a quoted title after its address, shown as the link's tooltip.
 // A [words](url) or ![alt](url) part: its words, its address, then its title if any.
 export const MD_LINK = /^!?\[([^\]]*)\]\(((?:[^()\s]|\([^()\s]*\))+)(?: +"([^"\n]*)")?\)$/
-export const MARK = /(\\[!-\/:-@\[-`{-~]|\*\*[^*]+\*\*|(?<![\w*])\*[^*\s](?:[^*\n]*[^*\s])?\*(?![\w*])|(?<!\w)_[^_\s](?:[^_\n]*[^_\s])?_(?!\w)|(?<![\w~])~~[^~\s](?:[^~\n]*[^~\s])?~~(?![\w~])|`[^`]+`|!\[[^\]\n]*\]\((?:[^()\s]|\([^()\s]*\))+(?: +"[^"\n]*")?\)|\[[^\]\n]+\]\((?:[^()\s]|\([^()\s]*\))+(?: +"[^"\n]*")?\)|<https?:\/\/[^\s<>]+>|https?:\/\/(?:[^\s<>()]|\([^\s<>()]*\))*(?:[^\s<>().,;:!?'"]|\([^\s<>()]*\)))/
+export const MARK = /(\\[!-\/:-@\[-`{-~]|\*\*[^*]+\*\*|(?<![\w*])\*[^*\s](?:[^*\n]*[^*\s])?\*(?![\w*])|(?<!\w)_[^_\s](?:[^_\n]*[^_\s])?_(?!\w)|(?<![\w~])~~[^~\s](?:[^~\n]*[^~\s])?~~(?![\w~])|`[^`]+`|!\[[^\]\n]*\]\((?:[^()\s]|\([^()\s]*\))+(?: +"[^"\n]*")?\)|\[[^\]\n]+\]\((?:[^()\s]|\([^()\s]*\))+(?: +"[^"\n]*")?\)|<https?:\/\/[^\s<>]+>|https?:\/\/(?:[^\s<>()[\]\u2014\u2026\u201c-\u201e\u00ab\u00bb\u060c\u061b\u061f\u06d4\u3001\u3002\u3008-\u3011\uff01\uff08\uff09\uff0c\uff1a\uff1b\uff1f]|\([^\s<>()]*\)|\[(?:[^\s<>[\]]|\[[^\s<>[\]]*\])*\])*(?:[^\s<>()[\].,;:!?'"\u2018\u2019\u2014\u2026\u201c-\u201e\u00ab\u00bb\u060c\u061b\u061f\u06d4\u3001\u3002\u3008-\u3011\uff01\uff08\uff09\uff0c\uff1a\uff1b\uff1f]|\([^\s<>()]*\)|\[(?:[^\s<>[\]]|\[[^\s<>[\]]*\])*\]))/
+// Code and an address shown as itself are read from the left also in an Arabic line, or "./run.sh" would read "run.sh/." there; and with
+// a dir of their own they do not count for the line's dir=auto: "`npm i`" before Arabic words is an Arabic line.
 const link = (href: string, words: ReactNode, key: number, title?: string) => (
-  <a key={key} href={href} title={title || undefined} target="_blank" rel="noopener noreferrer">
+  <a key={key} dir={words === href ? 'ltr' : undefined} href={href} title={title || undefined} target="_blank" rel="noopener noreferrer">
     {words}
   </a>
 )
@@ -128,13 +133,13 @@ export function Inline({text, inLink = false, br = false}: {text: string; inLink
         const auto = /^<(https?:\/\/[^\s<>]+)>$/i.exec(part)
         if (auto && !inLink) return link(auto[1], auto[1], j)
         if (part.startsWith('**') && part.endsWith('**') && part.length > 4) return <strong key={j}><Inline text={part.slice(2, -2)} inLink={inLink} br={br} /></strong>
-        if (part.startsWith('`') && part.endsWith('`') && part.length > 2) return <code key={j}>{part.slice(1, -1)}</code>
+        if (part.startsWith('`') && part.endsWith('`') && part.length > 2) return <code key={j} dir="ltr">{part.slice(1, -1)}</code>
         if (j % 2 && /^~~.+~~$/.test(part)) return <del key={j}><Inline text={part.slice(2, -2)} inLink={inLink} br={br} /></del>
         if (j % 2 && /^([*_]).+\1$/.test(part)) return <em key={j}><Inline text={part.slice(1, -1)} inLink={inLink} br={br} /></em>
         if (inLink) return plain(part, br, j)
         const md = MD_LINK.exec(part)
         if (md && web(md[2])) return link(md[2], md[1] ? <Inline text={md[1]} inLink br={br} /> : 'image', j, md[3])
-        if (!md && web(part)) return link(part, part, j)
+        if (j % 2 && !md && web(part)) return link(part, part, j)
         return plain(part, br, j)
       })}
     </>
@@ -198,7 +203,7 @@ function ListView({list}: {list: List}) {
     <li key={j} dir="auto" className={t.done === undefined ? undefined : 'task'}>
       {t.done !== undefined && <span className="task-box" role="img" aria-label={t.done ? 'Done' : 'Not done'} data-done={t.done || undefined} />}
       <Inline text={t.text} />
-      {t.lists.map((l, k) => (l.kind === 'pre' ? <CodeBlock key={k} text={l.text} lang={l.lang} /> : <ListView key={k} list={l} />))}
+      {t.lists.map((l, k) => (l.kind === 'pre' ? <CodeBlock key={k} text={l.text} lang={l.lang} /> : l.kind === 'p' ? <p key={k} dir="auto"><Inline text={l.text} /></p> : <ListView key={k} list={l} />))}
     </li>
   ))
   return list.kind === 'ul' ? <ul>{items}</ul> : <ol start={list.start}>{items}</ol>
@@ -206,9 +211,9 @@ function ListView({list}: {list: List}) {
 
 // Whether words begin at the right: their first letter is Hebrew, Arabic or another of that side, as dir=auto reads them. A quote asks
 // here, not by dir=auto: that one passes over the paragraphs in it, which have a dir of their own, and finds no word. The x of a ticked
-// task is no letter. The quote is marked and gets no direction, or code and tables in it would turn too.
+// task is no letter, and code and addresses do not count, as above. The quote is marked and gets no direction, or tables in it would turn too.
 const FROM_RIGHT = /^\P{L}*(?=\p{L})[\u0590-\u08FF\uFB1D-\uFDFF\uFE70-\uFEFF\u{10800}-\u{10FFF}\u{1E800}-\u{1EFFF}]/u
-const fromRight = (text: string) => FROM_RIGHT.test(text.replace(/^[ \t>]*[-*+][ \t]+\[[xX]\]/gm, ''))
+const fromRight = (text: string) => FROM_RIGHT.test(text.replace(/^[ \t>]*[-*+][ \t]+\[[xX]\]/gm, '').replace(/`[^`]+`|https?:\/\/\S+/g, ''))
 
 // A reply's paragraphs, headings, rules, quotes, lists, tables and code blocks, with its marks. Your own message stays as typed.
 // A quote's lines are read the same way, so a list, code block, heading or quote inside it shows formatted.
@@ -412,6 +417,18 @@ const scrollsUpItself = (from: Element, box: Element) => {
 // The room between a line's words and its buttons. It stays on the line of the words when the buttons go down, so they begin at its left edge.
 const ROOM = '\u00a0 '
 
+/** In a card that waits for an answer. One that goes by itself (answered in another tab, or its turn is over) with the focus in it
+ *  leaves the focus on the conversation: not on the page, and not in Prompt, where an Enter meant for Allow would send the draft. */
+function FocusBack({to}: {to: {current: HTMLElement | null}}) {
+  useLayoutEffect(
+    () => () => {
+      if (document.activeElement?.closest('.ask')) to.current?.focus({preventScroll: true})
+    },
+    [],
+  )
+  return null
+}
+
 export function Transcript({bot, startedAt, bubbles, working, awaited, error, advisory, picture, ask, onAnswer, onChoose, onRetry, onDismiss, onListen, listening = false, relistened = 0, lift = 0, of, place}: {bot: string; startedAt: string | null; bubbles: Bubble[]; working: Working; awaited?: boolean; error: ReactNode; advisory?: MinMacsAdvisory | null; picture?: (id: string) => string | null; ask?: Ask | null; onAnswer?: (decision: 'allow' | 'deny') => void; onChoose?: (answers: Answers) => void; onRetry?: () => void; onDismiss?: () => void; onListen?: () => void; listening?: boolean; relistened?: number; lift?: number; of?: {botId: string; hostId: string}; place?: string}) {
   const going = of && lift === 0 ? bubbles.filter((b) => b.sending).at(-1)?.key : undefined
   const [slow, setSlow] = useState(false)
@@ -452,6 +469,7 @@ export function Transcript({bot, startedAt, bubbles, working, awaited, error, ad
   // `place`: the conversation (scroll-kept.ts). Left scrolled up, it opens at the same bubble and
   // offset once that bubble has replayed and its neighbors have laid out. Left at its end, it pins as before.
   const restore = useRef<Kept | null>(place ? keptAt(place) : null)
+  const leftAt = useRef(restore.current).current // the same for good: the place may be back before the newest bubble seen then is
   // Restored, the dot waits for the newest bubble seen when it was left, so the replay is not news.
   const seen = useRef<string | undefined>(restore.current?.last)
   const replaying = useRef(!!restore.current?.last)
@@ -465,6 +483,7 @@ export function Transcript({bot, startedAt, bubbles, working, awaited, error, ad
   const m = mark.current
   remember(m, {ask, working, bubbles})
   if (own > m.own) m.seen = null
+  if (!atEnd) m.placed = true // the end is let go of, by whatever way: the opening is over, and keepLine takes nobody who asks for the end after it back up
   m.key = m.seen === null ? null : (m.key ?? firstUnseen(bubbles, m.seen, m.at, m.watched))
   const latest = useRef(bubbles)
   latest.current = bubbles
@@ -539,10 +558,11 @@ export function Transcript({bot, startedAt, bubbles, working, awaited, error, ad
       setFresh(false)
     }
     const at = restore.current
-    const hit = at && bubbles.find((b) => keyOf(b) === at.key)
-    const row = hit ? rowOf(el, hit.key) : null
-    if (at && row) {
-      const shift = () => row.getBoundingClientRect().top - el.getBoundingClientRect().top - at.offset
+    const hit = at && backIn(at, 'key', bubbles)
+    const row = hit ? rowOf(el, hit.at.key) : null
+    if (at && hit && row) {
+      const over = hit.over.reduce((n, words) => n + blocks(words).length, 0)
+      const shift = () => topIn(row, over) - el.getBoundingClientRect().top - at.offset
       end.letGo()
       el.scrollTop += shift()
       // Bringing the row into view can replace estimated heights above it with actual heights.
@@ -565,15 +585,15 @@ export function Transcript({bot, startedAt, bubbles, working, awaited, error, ad
   }, [bubbles, working, error, ask, advisory])
   useEffect(() => {
     const last = newest
-    // The replay has landed once the newest bubble seen when it was left is back (kept by keyOf).
+    // The replay has landed once the newest bubble seen when it was left is back, by its number or its words (backIn).
     if (replaying.current) {
-      const back = bubbles.find((b) => keyOf(b) === seen.current)
+      const back = bubbles.find((b) => keyOf(b) === seen.current) ?? (leftAt && backIn(leftAt, 'last', bubbles)?.at)
       if (!back) return
       replaying.current = false
       seen.current = back.key
       // A kept row that did not come back with it never will: the place is let go, so scrolls are kept again.
       const at = restore.current
-      if (at && !bubbles.some((b) => keyOf(b) === at.key)) restore.current = null
+      if (at && !backIn(at, 'key', bubbles)) restore.current = null
     }
     if (end.following) seen.current = last?.key
     else if (last?.role === 'assistant' && last.key !== seen.current) setFresh(true)
@@ -605,17 +625,26 @@ export function Transcript({bot, startedAt, bubbles, working, awaited, error, ad
     el.scrollTo({top: el.scrollTop, behavior: 'instant'})
     setAtEnd(end.settle(el, below))
   }
-  // Show in conversation (a Library item, reveal.ts): the message's row, let go of the end.
+  // Show in conversation (a Library item, reveal.ts): the message's row, let go of the end. The first steps of the way there are still
+  // at the end, and more so while the message box gets lower: that takes the end up again only if it still is the end when the way is
+  // over. Before, each new height of the conversation then took the person back down. `showing`: on the way, and whether the last word of a scroll was the end.
+  const showing = useRef<{atEnd: boolean} | null>(null)
   useEffect(
     () =>
       onReveal((key) => {
         const el = box.current
         const row = el && rowOf(el, key)
         if (!el || !row) return
+        cancelCentering(el) // the way to another message is over before this one begins
         end.letGo()
         restore.current = null
         if (mark.current) mark.current.placed = true
-        showRow(el, row)
+        showing.current = {atEnd: false}
+        showRow(el, row, () => {
+          const last = showing.current
+          showing.current = null
+          if (last?.atEnd) setAtEnd(end.settle(el, below))
+        })
       }),
     [],
   )
@@ -722,11 +751,28 @@ export function Transcript({bot, startedAt, bubbles, working, awaited, error, ad
   })
   const status = statusLine(bot, {ask, working, bubbles, live, openedAt: m.at, turned: m.turned, awaited, old: m.old})
   const spoken = live ? once(m, status) : status
+  // Allow or Deny: the pressed button is disabled at once and then goes with its card, so from a key (detail 0) the focus moves
+  // to Prompt first, as Send again's does. Not from a finger or the mouse: a phone would put its keyboard over the conversation.
+  const answerAsk = (e: MouseEvent<HTMLButtonElement>, decision: 'allow' | 'deny') => {
+    if (onAnswer && e.detail === 0) {
+      toBox(e.currentTarget.closest('.convo')?.querySelector<HTMLElement>(':scope > .composer-wrap .prompt'))
+      // An Enter still held is the button's: its repeats do nothing where the focus is now, or they could send a draft that waits there.
+      const still = (k: globalThis.KeyboardEvent) => {
+        if (!k.repeat || k.key !== 'Enter') return
+        k.preventDefault()
+        k.stopPropagation()
+      }
+      window.addEventListener('keydown', still, true)
+      window.addEventListener('keyup', () => window.removeEventListener('keydown', still, true), {once: true, capture: true})
+    }
+    onAnswer?.(decision)
+  }
   return (
     <>
     <div className="transcript" role="log" aria-label="Conversation transcript" aria-description={live ? 'Tab goes to one message. Alt with Up or Down, Option on a Mac, goes to the others.' : undefined} tabIndex={0} data-transcript="" data-bot-id={of?.botId} data-host-id={of?.hostId} ref={box} onKeyDown={(e) => {
       // Tab can go to something above: a hand, but not one that stops a jump.
       if (goesUp(e) || e.key === 'Tab') end.touched()
+      if (goesUp(e)) restore.current = null // as the wheel and a finger do: a place whose row has not come yet is waited for no more
       if (goesUp(e)) halt(e.currentTarget)
       stepRows(e)
       // Only on the conversation or a message: in a control or a box of its own the key has work of its own.
@@ -736,7 +782,9 @@ export function Transcript({bot, startedAt, bubbles, working, awaited, error, ad
     }} onWheel={(e) => {
       if (e.deltaY >= 0 || !scrollsUpItself(e.target as Element, e.currentTarget)) {
         if (e.deltaY < 0) end.touched()
-        if (end.wheel(e.deltaY)) halt(e.currentTarget)
+        // Mostly sideways, or with Ctrl (as a pinch is told of too): it may scroll nothing here.
+        const scrolls = !e.ctrlKey && Math.abs(e.deltaX) <= Math.abs(e.deltaY)
+        if (end.wheel(e.deltaY, scrolls)) halt(e.currentTarget)
       }
       restore.current = null
       m.placed = true
@@ -752,13 +800,18 @@ export function Transcript({bot, startedAt, bubbles, working, awaited, error, ad
       if (restore.current) return
       const el = e.currentTarget
       const atIt = end.heard(el, below)
+      if (showing.current) {
+        showing.current.atEnd = atIt
+        end.letGo()
+      }
       if (live && place) {
         const t = atIt ? null : topOf(el)
         const named = (key: string) => {
           const b = byKey.get(key)
           return b ? keyOf(b) : key
         }
-        keep(place, t && {...t, key: named(t.key), last: seen.current && named(seen.current)})
+        const ours = [t?.key, seen.current].some((key) => key && !key.startsWith('seq-')) // heard or sent here
+        keep(place, t && {...t, key: named(t.key), last: seen.current && named(seen.current), ...(ours && {left: {bubbles, key: t.key, last: seen.current}})})
       }
       if (end.jumping) return
       setAtEnd(atIt)
@@ -795,12 +848,15 @@ export function Transcript({bot, startedAt, bubbles, working, awaited, error, ad
         )}
         {ask?.questions && (
           <div role="article" className="turn turn-card turn-ask">
+            <FocusBack key={`focus-${ask.id}`} to={box} />
             <QuestionCard key={picksKey(ask.id, place)} id={ask.id} sessionId={place} bot={bot} questions={ask.questions} locked={!!ask.answering} onChoose={onChoose} />
           </div>
         )}
         {ask && !ask.questions && (
-          // The oracle's own approval card is not read yet (Q1): this one is plain on purpose.
-          <div className="ask ask-leave" role="group" aria-label={`${bot} asks to ${ask.what}`}>
+          // The oracle's own approval card is not read yet (Q1): this one is plain on purpose. Another ask has buttons of its own
+          // (`key`): a press or the focus on this one's never goes over to it.
+          <div key={ask.id} className="ask ask-leave" role="group" aria-label={`${bot} asks to ${ask.what}`}>
+            <FocusBack to={box} />
             <p className="ask-what">
               {bot} asks to {ask.what}
             </p>
@@ -818,10 +874,10 @@ export function Transcript({bot, startedAt, bubbles, working, awaited, error, ad
               ))
             )}
             <div className="ask-buttons">
-              <button className="ask-deny" disabled={!!ask.answering} onClick={() => onAnswer?.('deny')}>
+              <button className="ask-deny" disabled={!!ask.answering} onClick={(e) => answerAsk(e, 'deny')}>
                 Deny
               </button>
-              <button className="ask-allow" disabled={!!ask.answering} onClick={() => onAnswer?.('allow')}>
+              <button className="ask-allow" disabled={!!ask.answering} onClick={(e) => answerAsk(e, 'allow')}>
                 Allow
               </button>
             </div>
@@ -892,7 +948,8 @@ export function Transcript({bot, startedAt, bubbles, working, awaited, error, ad
         {/* Said aloud, out of sight; a question is said as the oracle says it (oracle-ask-choice: span 291); a reply only when it
             lands while the conversation is open, not one replayed as it opens (status-line.ts). */}
         <div className="sr-status" role="status" aria-live="polite">
-          <span key={spoken.reply}>{spoken.words}</span>
+          {/* Another ask is said anew too: right behind the last one its words can be the same. */}
+          <span key={spoken.reply || ask?.id}>{spoken.words}</span>
         </div>
         {live && <span className="sr-only slow-said" role="status" aria-live="polite">{slow && 'Sending…'}</span>}
         {/* Listen again's opening, said once out of sight: its line goes with it, so the alert cannot say it. */}

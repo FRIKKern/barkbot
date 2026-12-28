@@ -18,9 +18,9 @@ import {QUOTE_EVENT, quoted} from './QuoteSelection'
 import {finding, toFind} from './toFind'
 import {addSent, sentList} from '../chat/sent-history'
 import {dictated} from '../chat/dictation-words'
-import {hush} from '../chat/speak'
+import {hush, listens} from '../chat/speak'
 import {addedAgain, asOne, noDoubt, withTabs, hadOf, holds, looks, mayHaveGone, unasked, newId, next, type Draft, type Had, type Held, type Piece} from '../chat/outbox'
-import {given, justOf, leaves, leftIn, used} from '../chat/typing-on'
+import {earlyOf, given, justOf, leaves, leftIn, used} from '../chat/typing-on'
 
 export type {Picture, WaitingFile} from './Attachments'
 const PICTURE_TYPES = ['image/png', 'image/jpeg', 'image/gif', 'image/webp']
@@ -64,7 +64,7 @@ type Recognizer = {
   start(): void
   stop(): void
   abort(): void
-  onresult: ((e: {results: ArrayLike<ArrayLike<{transcript: string}>>}) => void) | null
+  onresult: ((e: {results: ArrayLike<ArrayLike<{transcript: string}> & {isFinal?: boolean}>}) => void) | null
   onerror: ((e: {error: string}) => void) | null
   onend: (() => void) | null
 }
@@ -72,10 +72,18 @@ const recognizerClass = () => {
   const w = window as unknown as {SpeechRecognition?: new () => Recognizer; webkitSpeechRecognition?: new () => Recognizer}
   return w.SpeechRecognition ?? w.webkitSpeechRecognition
 }
+/** Heard words that stand together: those of the results from `from` on, but for `had`, the first words of them if they stand elsewhere.
+ *  `spoken` has the first line of them, as written last (`put`), and `after` a paragraph for each line more. */
+type Stretch = {from: number; had: string[]; spoken: Text; put: string; gap: string; after: HTMLElement[]; placed: boolean}
+const wordsOf = (heard: string) => heard.split(/\s+/).filter(Boolean)
 const NO_VOICE = 'Voice input is not available in this browser'
 const VOICE_REFUSED = 'Voice input needs the microphone, and it was refused'
 const VOICE_OFFLINE = 'Voice input could not reach the speech service'
 const VOICE_SILENT = 'Voice input heard nothing'
+// Nobody refused these two: there is no microphone to open, and the browser, or a setting of it, lets no page use speech recognition.
+const VOICE_NO_MIC = 'Voice input could not open a microphone: connect one, or pick it in System Settings > Sound'
+const VOICE_BARRED = 'Voice input is not allowed by this browser or its settings'
+const VOICE_ENDED = 'Voice input stopped listening: press it again to go on'
 // The language a recognizer was asked for, by its English name ('Danish'), else its tag as given.
 const languageName = (tag: string) => {
   try {
@@ -161,11 +169,12 @@ export type OnSend = (text: string, pictures: Picture[], files: WaitingFile[], a
 const OWN_INSIDE = {__html: ''}
 // Something else on the page can still make React draw all of it anew as it takes it over (the browser knows what the server did not,
 // an extension put something in). Then what stands in the server's box, which goes, is carried to the one that comes. Any later box is
-// marked as taken, on itself, so nothing is carried from one bot's box to another's, nor when a dev server swaps this file.
+// marked as taken, on itself, so nothing is carried from one bot's box to another's, nor when a dev server swaps this file. Nor if the address turned
+// to another bot before the page was live (Back): those words wait for their own (typing-on.ts).
 const TAKEN = 'barkbotTaken'
-const serversBox = () => {
+const serversBox = (bot: string) => {
   const there = typeof document === 'undefined' ? null : document.querySelector<HTMLElement>('.convo > .composer-wrap .prompt')
-  return there && !(TAKEN in there) ? there : null
+  return there && !(TAKEN in there) && (there.dataset.bot ?? '') === bot ? there : null
 }
 
 /** The quiet line once what held the message is over. */
@@ -206,6 +215,15 @@ function inLastLine(el: HTMLElement) {
   while (at.lastChild && at.lastChild.nodeName !== 'BR') at = at.lastChild
   window.getSelection()?.collapse(at, at instanceof Text ? at.length : Math.max(0, at.childNodes.length - 1))
 }
+/** Whether the box is being written in with the caret after all its words. */
+function caretLast(el: HTMLElement) {
+  const sel = document.activeElement === el ? window.getSelection() : null, at = sel?.focusNode
+  if (!sel?.isCollapsed || !at || !el.contains(at)) return false
+  const rest = document.createRange()
+  rest.selectNodeContents(el)
+  rest.setStart(at, sel.focusOffset)
+  return !rest.toString().trim()
+}
 
 /** How long an Enter waits for the kept draft of a box that was being written in, should that never come. */
 const DRAFT_MS = 2000
@@ -216,6 +234,10 @@ const rubbed = (was: string, now: string) => {
   while (same < now.length && was[same] === now[same]) same++
   return now.length <= was.length && was.endsWith(now.slice(same))
 }
+/** Pictures and files picked together. `at`: the one being read now; those before it are in the box, or were refused. */
+type Picking = {files: File[]; tiles: (Arriving | null)[]; pasted: boolean; at: number}
+/** What was still being read as a box went (another bot was picked), by its bot: it is in no draft, so the bot's next box reads it again. */
+const unread = new Map<string, Pick<Picking, 'files' | 'pasted'>[]>()
 const pastedWords = new WeakMap<WaitingFile, string>() // the words of a long paste, which wait as a file: `bare`, so that they are stripped once and not at each key
 /** Whether what the box holds may have gone before (outbox.ts lost), or holds one of `drafts`: the line then; `kept`: with the draft, as only this page knows it. */
 export type Lost = (now: Had, drafts: Had[]) => {line: string; kept: boolean} | null
@@ -378,6 +400,7 @@ export function Composer({placeholder, onSend, disabled, waits, wordsOnly, unkep
   const [heldUp, setHeldUp] = useState<string | null>(null)
   // Dictation: the recognizer listening now, and why it could not listen (no recognizer, no microphone).
   const recognizer = useRef<Recognizer | null>(null)
+  const sends = useRef(0) // how many messages this box has sent: a word heard for one of them comes into no later one
   const [listening, setListening] = useState(false)
   const [voiceLine, setVoiceLine] = useState<string | null>(null)
   // The refusals the note names, kept across picks still being read: a late refusal of an earlier
@@ -400,8 +423,12 @@ export function Composer({placeholder, onSend, disabled, waits, wordsOnly, unkep
     refusals.current = new Map()
     setNote(null)
   }
-  // New words by any way (typed, a quote, dictated, Up) take that line away, and no other that is said since.
+  // New words by any way (typed, a quote, dictated, Up) take that line away, and no other that is said since. Why voice input could not
+  // listen goes too, as with a picture or file added (add) and a message sent (submit): its person has gone on another way.
+  const hand = useRef(0) // how many times that was: voice input asks whether something was written since it last did
   const wrote = () => {
+    hand.current++
+    setVoiceLine(null)
     const line = stayed.current
     if (!line) return
     stayed.current = null
@@ -504,7 +531,7 @@ export function Composer({placeholder, onSend, disabled, waits, wordsOnly, unkep
   // What was put in it before the page was live counts as typed now: kept, and after the words this browser had (`restored`). Nothing goes
   // by itself: an Enter pressed that early made a line, as the browser does. Of a paste its plain words stay, as below (onPaste), and a
   // picture waits with the message.
-  const [was] = useState(() => (wordsOnly ? null : serversBox()))
+  const [was] = useState(() => (wordsOnly ? null : serversBox(historyKey)))
   // The box was being written in as this tab's page went (typing-on.ts): it is written on in, in the same word.
   const [writing] = useState(() => (wordsOnly || start ? null : leftIn(historyKey)))
   const awaits = useRef(!!writing?.just) // its kept draft is not in it yet: what is typed is the end of that, and is not sent alone
@@ -512,7 +539,9 @@ export function Composer({placeholder, onSend, disabled, waits, wordsOnly, unkep
     const el = box.current
     if (!el) return
     Object.assign(el, {[TAKEN]: true})
-    if (start?.draft) return
+    const early = wordsOnly ? '' : earlyOf(historyKey)
+    if (early && !was) el.append(paragraph(early)) // its page was left, and the bot was picked in this one
+    else if (start?.draft) return
     const moved = !!was?.firstChild && was !== el && !el.firstChild
     if (moved) el.append(...was.childNodes)
     if (!el.firstChild) return
@@ -652,6 +681,31 @@ export function Composer({placeholder, onSend, disabled, waits, wordsOnly, unkep
     const its = wordsOnly ? null : wrap.current, convo = its?.closest<HTMLElement>('main.convo')
     return its && convo ? pressGuard(convo, its) : undefined
   }, [wordsOnly])
+  const picks = useRef(new Set<Picking>())
+  useEffect(() => () => {
+    // One taken out by its person is not read again.
+    const left = [...picks.current].map(({files, tiles, pasted, at}) => ({pasted, files: files.filter((_, i) => i >= at && !(tiles[i] && !stillRead.current.includes(tiles[i])))})).filter(({files}) => files.length)
+    if (left.length && historyKey && !wordsOnly) unread.set(historyKey, [...(unread.get(historyKey) ?? []), ...left])
+  }, [])
+  useEffect(() => {
+    // Not before the draft it stood beside is here (`looked`), nor while the box takes none.
+    if (!looked || disabled || wordsOnly || !onSend) return
+    const its = unread.get(historyKey) ?? []
+    unread.delete(historyKey)
+    for (const {files, pasted} of its) void add(files, pasted)
+  }, [looked, disabled])
+  // Closing or reloading while a picture or file is being read asks first, as while a message is on its way (useConversation.ts): it is in
+  // no draft yet, and is gone with the page. So is one that waits for another bot's box (`unread`). Read, refused or taken out, nothing asks.
+  useEffect(() => {
+    if (wordsOnly) return
+    const stay = (e: BeforeUnloadEvent) => {
+      if (!stillRead.current.length && !unread.size) return
+      e.preventDefault()
+      e.returnValue = ''
+    }
+    window.addEventListener('beforeunload', stay)
+    return () => window.removeEventListener('beforeunload', stay)
+  }, [wordsOnly])
   const dropped = useRef<(files: File[]) => void>(() => {})
   dropped.current = (files) => void add(files)
   useEffect(() => {
@@ -684,6 +738,7 @@ export function Composer({placeholder, onSend, disabled, waits, wordsOnly, unkep
     // A send's line stays, and turns (the box changes); a refusal from an earlier pick goes, once
     // no pick is still being read.
     if (!reading.current) unsay()
+    setVoiceLine(null)
     setReads(++reading.current)
     let room = MAX_ATTACHMENTS - held.current - stillRead.current.length
     const tiles = picked.map((f) => {
@@ -692,9 +747,12 @@ export function Composer({placeholder, onSend, disabled, waits, wordsOnly, unkep
       return its
     })
     shows(tiles)
+    const pick: Picking = {files: picked, tiles, pasted, at: 0}
+    picks.current.add(pick)
     try {
-      await take(picked, tiles, pasted)
+      await take(pick)
     } finally {
+      picks.current.delete(pick)
       if (tiles.some(Boolean)) setArriving(stillRead.current.filter((x) => !tiles.includes(x)))
       setReads(--reading.current)
       const its = enter.current
@@ -706,7 +764,8 @@ export function Composer({placeholder, onSend, disabled, waits, wordsOnly, unkep
     order.current.push(...some.flatMap((x) => x.id || []))
     if (some.length) setArriving([...stillRead.current, ...some])
   }
-  const take = async (picked: File[], tiles: (Arriving | null)[], pasted = false) => {
+  const take = async (pick: Picking) => {
+    const {files: picked, tiles, pasted} = pick
     // Each file is added when it is read, to what the box holds then, never to a copy taken before
     // (that would put back a picture that went meanwhile: task-9b801b838c6f4078). The four-at-most
     // limit is counted then too, as a message may have come back to the box meanwhile.
@@ -741,8 +800,10 @@ export function Composer({placeholder, onSend, disabled, waits, wordsOnly, unkep
     // person, it is neither added nor spoken of.
     let tile: Arriving | null = null
     const done = () => { if (tile) setArriving(stillRead.current.filter((x) => x !== tile)) }
-    const out = () => !!tile && !stillRead.current.includes(tile)
+    // Nor is anything, once the box has gone: its bot's next one reads it (`unread`).
+    const out = () => !alive.current || (!!tile && !stillRead.current.includes(tile))
     for (let [i, f] of picked.entries()) {
+      pick.at = i
       done()
       // One there was no room to show as it was picked, and there is now, is shown from here on.
       if (!tiles[i] && held.current + stillRead.current.length < MAX_ATTACHMENTS) shows([(tiles[i] = placeOf(f))])
@@ -815,6 +876,7 @@ export function Composer({placeholder, onSend, disabled, waits, wordsOnly, unkep
         if (pasted) refuse('pasted', f.name)
       }
     }
+    pick.at = picked.length
     done()
   }
   // A second press or leaving Prompt stops listening and keeps what was heard (late final words still
@@ -827,9 +889,11 @@ export function Composer({placeholder, onSend, disabled, waits, wordsOnly, unkep
     r[how]()
   }
   useEffect(() => () => recognizer.current?.abort(), [])
+  // A reply that comes while it listens is read aloud after, never into the microphone (chat/speak.ts).
+  useEffect(() => (listening ? listens() : undefined), [listening])
   // ⌘D does what a press on Start voice input does; held past half a second it listens until let go
   // (push to talk). Repeats, an input method's keys, an open dialog, menu or list, and a box that
-  // cannot send do nothing. A Mac sends no D keyup while ⌘ is down, so letting go of ⌘ ends it too.
+  // cannot send do nothing; an inert box starts nothing. A Mac sends no D keyup while ⌘ is down, so letting go of ⌘ ends it too.
   const voiceKeys = useRef<{startVoice: () => void; stopVoice: () => void; can: boolean}>({startVoice: () => {}, stopVoice: () => {}, can: false})
   voiceKeys.current = {startVoice: () => startVoice(), stopVoice: () => stopVoice(), can: !!onSend && !disabled}
   useEffect(() => {
@@ -843,6 +907,9 @@ export function Composer({placeholder, onSend, disabled, waits, wordsOnly, unkep
       if (e.repeat) return
       heldSince = null
       if (recognizer.current) return v.stopVoice()
+      // Under the bot's own page, or a phone's open panel, the box and its button are out of sight and take no focus: listening
+      // there would not be seen, nor end as the focus goes. One that listens already is stopped, above.
+      if (box.current?.closest('[inert]')) return
       v.startVoice()
       if (recognizer.current) heldSince = performance.now()
     }
@@ -921,33 +988,56 @@ export function Composer({placeholder, onSend, disabled, waits, wordsOnly, unkep
     setVoiceLine(null)
     // A reply being read aloud stops first, so the microphone never types the bot's own words.
     hush()
-    // Heard words go after what is typed: at the end of the last paragraph, or in a new one in an
-    // empty box (put in at the first word, so the placeholder stays until then).
-    const last = el.lastChild
-    const into = el.innerText.trim() ? (last instanceof HTMLElement && /^(P|DIV)$/.test(last.tagName) ? last : el) : null
-    const fresh = into ? null : document.createElement('p')
-    const gap = into && !/\s$/.test(into.textContent ?? '') ? ' ' : ''
-    const spoken = document.createTextNode('')
-    ;(into ?? (fresh as HTMLElement)).appendChild(spoken)
-    let placed = !!into
-    const after: HTMLElement[] = [] // the paragraphs a spoken line break made
-    const r = new Rec()
-    r.continuous = true
-    r.interimResults = true
-    // The open bot's Voice chat language (its BCP-47 tag); none (Auto-detect) keeps the browser's.
-    r.lang = lang || navigator.language
-    r.onresult = (e) => {
-      const heard = Array.from(e.results, (x) => x[0]?.transcript ?? '').join('').trim()
-      if (!placed && fresh && heard) {
-        if (el.innerText.trim()) el.append(fresh)
-        else el.replaceChildren(fresh)
-        placed = true
+    // What its person writes or takes out while it listens is theirs. Words heard before that are not written again, and the next
+    // ones go after it all, in a stretch of their own (`now`). Only what was still being heard just then goes on where it stands
+    // (`still`), till that result (`at`) is final, if they left it as it was.
+    const stretch = (from: number, had: string[] = []): Stretch => ({from, had, spoken: document.createTextNode(''), put: '', gap: '', after: [], placed: false})
+    let now = stretch(0), still: {words: Stretch; at: number} | null = null
+    let heard: string[] = [], sure = 0 // the results as they came last, and how many of them are final
+    let hands = hand.current
+    const begun = sends.current
+    const theirs = () => {
+      const s = still?.words ?? now, hearing = sure < heard.length
+      if (hearing && s.placed && el.contains(s.spoken) && !s.after.length && s.spoken.data.replaceAll('\u00a0', ' ').startsWith(s.put)) {
+        if (s.spoken.data.length > s.put.length) s.spoken.splitText(s.put.length) // what was written on after them
+        if (!still) still = {words: s, at: sure}, now = stretch(sure + 1)
+      } else {
+        still = null
+        now = stretch(sure, wordsOf(heard.slice(sure).join('')))
       }
-      if (!el.contains(spoken)) return // the words were sent or taken out meanwhile
+    }
+    const write = (s: Stretch, words: string) => {
+      if (s.had.length) {
+        const all = wordsOf(words), other = all.findIndex((w, i) => w.toLowerCase() !== s.had[i]?.toLowerCase())
+        words = other < 0 ? '' : all.slice(other).join(' ')
+      }
+      if (!s.placed) {
+        // Heard words go after what is typed: at the end of the last paragraph, or in a new one in an
+        // empty box (put in at the first word, so the placeholder stays until then).
+        if (!words) return
+        s.placed = true
+        const end = el.lastChild, into = el.innerText.trim() ? (end instanceof HTMLElement && /^(P|DIV)$/.test(end.tagName) ? end : el) : null
+        if (into) {
+          // The break that ends an empty last line only holds that line open: the words take its place.
+          if (into.lastChild?.nodeName === 'BR') into.lastChild.remove()
+          s.gap = into.lastChild?.nodeName === 'BR' || (into !== el && !into.lastChild) || /\s$/.test(into.textContent ?? '') ? '' : ' '
+          into.appendChild(s.spoken)
+        } else {
+          const fresh = document.createElement('p')
+          fresh.appendChild(s.spoken)
+          el.replaceChildren(fresh)
+        }
+      }
       // Spoken marks in English (dictation-words.ts); each line break is one more paragraph after it.
-      const [first, ...more] = dictated(heard, r.lang)
-      spoken.data = first ? gap + first : ''
-      more.forEach((words, i) => {
+      const [first, ...more] = dictated(words, r.lang), {spoken, after} = s
+      s.put = first ? s.gap + first : ''
+      if (spoken.data !== s.put) {
+        // Only in a box being written in: a caret set here takes the focus back from the button its person has gone on to.
+        const sel = document.activeElement === el ? window.getSelection() : null, at = sel?.isCollapsed && sel.focusNode === spoken ? sel.focusOffset : null
+        spoken.data = s.put
+        if (at !== null) sel?.collapse(spoken, Math.min(at, s.put.length)) // a caret among them stays where it was
+      }
+      more.forEach((line, i) => {
         let p = after[i]
         if (!p) {
           p = after[i] = document.createElement('p')
@@ -955,25 +1045,59 @@ export function Composer({placeholder, onSend, disabled, waits, wordsOnly, unkep
           if (before) before.after(p)
           else el.append(p)
         }
-        if (words) p.textContent = words
+        if (line) p.textContent = line
         else p.replaceChildren(document.createElement('br'))
       })
       after.splice(more.length).forEach((p) => p.remove())
-      if (heard) wrote()
+    }
+    const r = new Rec()
+    r.continuous = true
+    r.interimResults = true
+    // The open bot's Voice chat language (its BCP-47 tag); none (Auto-detect) keeps the browser's.
+    r.lang = lang || navigator.language
+    r.onresult = (e) => {
+      if (sends.current !== begun) return // its message has gone, also when nothing had been heard till then
+      const gone = [still?.words, now].some((s) => s?.placed && !el.contains(s.spoken))
+      // Stopped, and the words were taken out since: what is still heard late does not come into the empty box.
+      if (recognizer.current !== r && (gone || (heard.some((w) => w.trim()) && !el.innerText.trim()))) return
+      if (gone || hand.current !== hands) theirs()
+      heard = Array.from(e.results, (x) => x[0]?.transcript ?? '')
+      const open = Array.from(e.results).findIndex((x) => !x.isFinal)
+      sure = open < 0 ? heard.length : open
+      const text = (from: number, to?: number) => heard.slice(from, to).join('').trim(), last = caretLast(el)
+      if (still) {
+        const over = sure > still.at
+        write(still.words, text(still.words.from, over ? still.at + 1 : undefined))
+        if (over) still = null
+      }
+      if (!still) write(now, text(now.from))
+      if (text(0)) {
+        wrote()
+        // The caret stood before the words, and what was typed next came in front of them. At the end it stays at the end, in sight.
+        if (last) inLastLine(el), caretInSight(el)
+      }
+      hands = hand.current
       setDraft(!!el.innerText.trim())
       setWords(read(el))
     }
+    let explained = false // why it ends has been said, or is a stop we asked for
     r.onerror = (e) => {
       // Each reason the browser gives says why listening ended; 'aborted' is a stop we asked for.
-      if (e.error === 'not-allowed' || e.error === 'service-not-allowed' || e.error === 'audio-capture') setVoiceLine(VOICE_REFUSED)
+      explained = true
+      if (e.error === 'not-allowed') setVoiceLine(VOICE_REFUSED)
+      else if (e.error === 'service-not-allowed') setVoiceLine(VOICE_BARRED)
+      else if (e.error === 'audio-capture') setVoiceLine(VOICE_NO_MIC)
       else if (e.error === 'network') setVoiceLine(VOICE_OFFLINE)
-      else if (e.error === 'no-speech') setVoiceLine(VOICE_SILENT)
+      else if (e.error === 'no-speech') setVoiceLine(heard.some((w) => w.trim()) ? VOICE_ENDED : VOICE_SILENT)
       else if (e.error === 'language-not-supported') setVoiceLine(`Voice input cannot listen in ${languageName(r.lang)} in this browser`)
+      else explained = e.error === 'aborted'
     }
     r.onend = () => {
       if (recognizer.current !== r) return
       recognizer.current = null
       setListening(false)
+      // The browser ended it by itself (a long silence, a limit of its own): its person may be talking still.
+      if (!explained) setVoiceLine(VOICE_ENDED)
     }
     try {
       r.start()
@@ -1154,6 +1278,7 @@ export function Composer({placeholder, onSend, disabled, waits, wordsOnly, unkep
     if (!text && !pictures.length && !files.length) return
     if (pictures.length + files.length > MAX_ATTACHMENTS) return // the line already says why
     setQuiet(null)
+    sends.current++
     el.replaceChildren()
     setDraft(false)
     const sent = {pictures, files}
@@ -1177,6 +1302,7 @@ export function Composer({placeholder, onSend, disabled, waits, wordsOnly, unkep
       for (const went of ['pasted', 'smaller'] as const) refusals.current.delete(went)
       setNote((stayed.current = noteOf(refusals.current) || null))
     } else unsay()
+    setVoiceLine(null)
     setRemoved(null)
     // Not a person's Enter or press always: a start sends by itself, and so does a message whose files were still being read.
     if (!finding() || el.closest('.composer')?.contains(document.activeElement)) el.focus()
@@ -1212,6 +1338,7 @@ export function Composer({placeholder, onSend, disabled, waits, wordsOnly, unkep
   }, [removed, shown, quiet?.line])
   // When Shift+Command+V was pressed in Prompt (the paste it makes follows its keydown), else null.
   const plainPaste = useRef<number | null>(null)
+  const enterHere = useRef(false) // the Enter that is down was pressed in this box
   return (
     <div className="composer-wrap" ref={wrap}>
       {/* Only a box that takes files says a drop on the conversation will be taken. */}
@@ -1277,7 +1404,13 @@ export function Composer({placeholder, onSend, disabled, waits, wordsOnly, unkep
             setDraft(!!el.innerText.trim())
             setWords(read(el))
           }}
-          onBlur={() => stopVoice()}
+          onBlur={() => {
+            enterHere.current = false
+            stopVoice()
+          }}
+          onKeyUp={(e) => {
+            if (e.key === 'Enter') enterHere.current = false
+          }}
           onPaste={(e) => {
             // A pasted picture or file is attached; pasted words go in as plain words at the caret, never
             // with the copied page's fonts, colours, links or pictures, so the box shows what is sent.
@@ -1310,6 +1443,10 @@ export function Composer({placeholder, onSend, disabled, waits, wordsOnly, unkep
             caretInSight(e.currentTarget)
           }}
           onKeyDown={(e) => {
+            // An Enter held since before the box got the focus is the button's that gave it (Jump to latest, Send again, a
+            // question's Send): its repeats send nothing here, and put no line in what is written.
+            if (e.key === 'Enter' && !e.repeat) enterHere.current = true
+            else if (e.key === 'Enter' && !enterHere.current) return e.preventDefault()
             plainPaste.current = (e.metaKey || e.ctrlKey) && e.shiftKey && !e.altKey && (e.code === 'KeyV' || e.key.toLowerCase() === 'v') ? performance.now() : null
             if (wordsOnly && note === WORDS_ONLY) setNote(null)
             // Escape while dictating stops listening as a second press does (the words stay) and is

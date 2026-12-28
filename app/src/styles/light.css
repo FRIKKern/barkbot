@@ -42,10 +42,6 @@
 :root[data-theme='light'] .bubble-text :is(th, td) { border-color: rgb(17 17 17 / 0.16); }
 :root[data-theme='light'] .bubble-text .task-box { border-color: rgb(17 17 17 / 0.4); }
 :root[data-theme='light'] .bubble-text .task-box[data-done] { background: rgb(17 17 17 / 0.16); }
-/* An Arabic item's number hung out over the message's side, and its task box lay on its words: transcript.css has why. */
-:root[data-theme='light'] .bubble-text ol { padding-left: 0; }
-:root[data-theme='light'] .bubble-text ol > li { margin-inline-start: 22px; }
-:root[data-theme='light'] .bubble-text .task-box { margin-inline: -22px 8px; }
 :root[data-theme='light'] .bubble-text pre { background: rgb(17 17 17 / 0.04); --tok-kw: rgb(102 51 170); --tok-str: rgb(30 110 45); --tok-num: rgb(145 70 0); --tok-com: rgb(17 17 17 / 0.66); }
 /* A code block has one wash, its box's, as in the dark (transcript.css). The two rules here for pre and code laid theirs over it as well:
    the ground went to 220, each line had a band of its own, and a number read 4.2:1 and a comment 4.4:1. On 236 both read 5.7:1. WCAG 1.4.3. */
@@ -75,10 +71,10 @@
 /* A sent picture's and a question's edge were written in light ink, not to be seen on white: a pale picture ran into the page.
    As strong as the dark theme's, in dark ink. */
 :root[data-theme='light'] .tile { box-shadow: rgb(17 17 17 / 0.06) 0 0 0 0.5px; }
-:root[data-theme='light'] .qcard-box { box-shadow: rgb(17 17 17 / 0.1) 0 0 0 0.5px; }
+:root[data-theme='light'] .qcard-box { box-shadow: rgb(17 17 17 / 0.1) 0 0 0 0.5px; --shade: 0 2px 8px rgb(0 0 0 / 0.09); } /* half the dark's shade, as the file's below */
 /* A picked answer's letter: dark ink on the blue read 3.7:1, white 5.1:1. WCAG 1.4.3. */
 :root[data-theme='light'] .ask-letter.picked { color: rgb(255 255 255); }
-:root[data-theme='light'] .file-box { background-color: rgb(250 250 250); box-shadow: rgb(17 17 17 / 0.12) 0 0 0 0.5px; }
+:root[data-theme='light'] .file-box { background-color: rgb(250 250 250); box-shadow: rgb(17 17 17 / 0.12) 0 0 0 0.5px; --shade: 0 1px 4px rgb(0 0 0 / 0.05), 0 6px 12px rgb(0 0 0 / 0.1); }
 :root[data-theme='light'] .page-sheet { background-color: rgb(255 255 255); box-shadow: rgb(17 17 17 / 0.16) 0 0 0 0.5px; }
 /* The sheet's lines, as clear on it as in the dark (2.05:1, the real app's): the dark's near white was not to be seen. */
 :root[data-theme='light'] .page-line { background-color: rgb(17 17 17 / 0.34); }
@@ -102,6 +98,13 @@
    strong as the dark theme's. :where: the filled button, and Add account and Sign out in Settings, whose edge
    follows the theme, keep theirs. */
 :root[data-theme='light'] :where(.pill:not(.set-actions .pill), .mobile-pill:not(.primary)) { box-shadow: rgb(17 17 17 / 0.15) 0 0 0 0.5px inset; }
+/* overlays.css: the looks to choose between in Create new Bot and Edit avatar. Five of the twelve colours read under 3:1 on their ground here, 240:
+   Yellow 1.3, Amber and Green 2.0, Cyan 2.2, Orange 2.6; with Yellow picked no shape's outline was to be seen. Those five have a thin edge, the darker
+   shade of the colour itself that the bot's own page has below (62 %): 3.2:1 for Yellow, 4.7 or more for the others. The black lies over the dot's own
+   colour, which goes on under its border, and gives the same shade. The seven that are seen stand as they were. WCAG 1.4.11. */
+:root[data-theme='light'] .swatch:is([aria-label^='Orange '], [aria-label^='Amber '], [aria-label^='Yellow '], [aria-label^='Green '], [aria-label^='Cyan ']) > span { border: 1px solid rgb(0 0 0 / 0.38); }
+:root[data-theme='light'] :is(.new-bot-form, .new-bot-looks):has(.swatch[aria-pressed='true']:is([aria-label^='Orange '], [aria-label^='Amber '], [aria-label^='Yellow '], [aria-label^='Green '], [aria-label^='Cyan '])) .shape > path:first-child {
+  stroke: color-mix(in srgb, var(--shape) 62%, rgb(0 0 0)); stroke-width: 1.5px; vector-effect: non-scaling-stroke; }
 /* overlays.css: a key on Keyboard shortcuts had its edge in light ink as well, and its ground alone reads 1.1:1: no key was to be seen. As a quiet button's. */
 :root[data-theme='light'] .shortcuts kbd { box-shadow: rgb(17 17 17 / 0.15) 0 0 0 0.5px inset; }
 /* overlays.css: Create while it is off, as the dark theme's: a wash of the ink. */

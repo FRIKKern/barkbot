@@ -12,10 +12,12 @@
 //  e. something in the page is not as the server drew it (an extension put it there), so React draws all of it anew, the box too:
 //     the letters stand in the new box, after the draft from before, and the next ones come after them with no click.
 //  f. control: nothing written, the box is empty and says whom you write to.
+//  g. the page goes before it is live too, loaded again twice, or left with Back and come to again: the letters stand there each time,
+//     once, also when it is live, and after a load of the live page; sent, they do not come back. The page that Back shows has none of them.
 import { hands } from './keep-words.mjs';
 
 export async function typeEarly(rule) {
-  const { check, precondition, ev, base, until, wait, key, page, leave, windowFocus, stub, first } = rule;
+  const { check, precondition, ev, open, base, until, wait, key, page, leave, windowFocus, stub, first } = rule;
   const kept = stub.rowsBy.get(first.session);
   const { state, settle, go, write, clear, forget } = hands(rule);
   const live = () => ev(() => { const p = document.querySelector('.prompt'); return !!p && Object.keys(p).some((k) => k.startsWith('__reactProps$')); });
@@ -124,6 +126,43 @@ export async function typeEarly(rule) {
     const more = await inBox(`${BOTH}!`);
     check('the page is drawn anew as it goes live, with another box: the letters stand in that one, once, after the draft from before, and the next one comes after them with no click', e.dead && anew.prompt === BOTH && more.prompt === `${BOTH}!`, { early: e, after: anew.prompt, more: more.prompt });
     await clear();
+    // g.
+    const there = (f) => until(() => ev(f).catch(() => false), 15000, 'the page that comes'), backIn = async () => (await settle((s) => s.prompt === NEW, 3000)).prompt;
+    const inTheMoment = {
+      'loaded again, twice': async () => {
+        const seen = [];
+        for (let i = 0; i < 2; i++) {
+          await ev(() => { window.__before = true; });
+          await leave(() => page.send('Page.reload', {}));
+          await there(() => !window.__before && !!document.querySelector('.prompt'));
+          seen.push(await backIn());
+        }
+        return { seen };
+      },
+      'left with Back and come to again': async () => {
+        const { currentIndex: at, entries } = await page.send('Page.getNavigationHistory'), to = (i) => leave(() => page.send('Page.navigateToHistoryEntry', { entryId: entries[i].id }));
+        await to(at - 1);
+        await there(() => location.pathname.startsWith('/gate/') && !!document.body);
+        const other = (await state()).prompt;
+        await to(at);
+        await there(() => location.pathname === '/' && !!document.querySelector('.prompt'));
+        return { other, seen: [await backIn()] };
+      },
+    };
+    for (const [how, goes] of Object.entries(inTheMoment)) {
+      await open(`${base}/gate/oracle-turn-1040`); await go(first); // the page that Back shows
+      let g;
+      const e = await early(async () => { await letters(NEW); g = await goes(); }), live = await inBox(NEW);
+      check(`letters typed before the page is live, and it is ${how}, in that moment: they stand there again, once, and also when it is live`, e.dead && g.seen.every((x) => x === NEW) && !(g.other ?? '').includes(NEW) && live.prompt === NEW, { early: e, ...g, after: live.prompt });
+      await rule.reload(); await settle((s) => s.header === first.name);
+      const kept = await inBox(NEW);
+      await ev(() => document.querySelector('.prompt')?.focus());
+      const sent = await enter();
+      await rule.reload(); await settle((s) => s.header === first.name); await wait(500);
+      const over = (await state()).prompt;
+      check('… the live page keeps them as its own: loaded again they stand there once, Enter sends just them, once, and then they are gone', kept.prompt === NEW && JSON.stringify(sent) === JSON.stringify({ sent: [NEW], after: '' }) && over === '', { kept: kept.prompt, sent, over });
+      await clear();
+    }
   } finally {
     await mayCopy('prompt').catch(() => {});
     stub.rowsBy.set(first.session, kept);

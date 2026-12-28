@@ -52,10 +52,12 @@ const still = (e: {clientX: number; clientY: number}) => Object.values(last).som
 // What takes away the one box that shows, and the one that waits.
 let showing: (() => void) | null = null
 let waiting: (() => void) | null = null
+let moved = false // the pointer's newest move was a person's: it came to another place
 let finger = false // what a person used last was a finger, not a mouse, a pen or a key
 const checks = new Set<() => void>() // each control's own, run when anything turns inert and as the phone's list opens or shuts
 if (typeof document !== 'undefined') {
   const note = (e: PointerEvent) => {
+    moved = last[e.pointerType]?.x !== e.clientX || last[e.pointerType]?.y !== e.clientY
     last[e.pointerType] = {x: e.clientX, y: e.clientY}
     finger = e.pointerType === 'touch'
   }
@@ -64,11 +66,28 @@ if (typeof document !== 'undefined') {
   new MutationObserver(() => checks.forEach((check) => check())).observe(document, {attributeFilter: ['inert', 'data-rail-open'], subtree: true})
 }
 
+/** For a control's own pointermove: whether a person moved the pointer. Safari sends a move also when the page moved under a still one. */
+export const byHand = () => moved
+
+// The focus given back to a control whose page was made anew (Shell.tsx): the person did not come to it now, so it brings
+// no box. A bot's card would else lie over the conversation just opened. The next key that moves the focus brings one as ever,
+// but the window left and come back to does not: the browser then tells the same control of its focus once more.
+let quiet = false
+export function focusQuietly(el: HTMLElement, options?: FocusOptions) {
+  quiet = true
+  try {
+    el.focus(options)
+  } finally {
+    quiet = false
+  }
+}
+
 // `touch` false: a focus that a finger's press leaves, or gives back as what it opened closes, brings nothing. A browser may
 // call that one visible too (a script's focus, with none or a visible one before it), and no pointer is there to leave and take the box away.
 export function useHover({focus = false, after = TIP_AFTER, touch = true}: {focus?: boolean; after?: number; touch?: boolean} = {}) {
   const [box, setBox] = useState<Box | null>(null)
   const keyed = useRef(false) // the keyboard's focus is on the control, whatever brought its box up
+  const hushed = useRef(false) // its focus came quietly and has not left it since
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined)
   const of = useRef<Element | null>(null) // the control a box shows or waits for
   // One function for the control's whole life, so `showing` and `waiting` can tell whose box it is.
@@ -153,13 +172,16 @@ export function useHover({focus = false, after = TIP_AFTER, touch = true}: {focu
     ...(focus && {
       onFocus: (e: {currentTarget: Element}) => {
         keyed.current = (touch || !finger) && e.currentTarget.matches(':focus-visible')
-        if (!keyed.current) return
+        if (quiet) hushed.current = true
+        if (!keyed.current || hushed.current) return
         // A bot's card waits for the list, which scrolls to the bot right after this event, so it comes once and in place.
         // A tooltip comes with the focus itself, unless its control is out of sight: then it is looked at again once the
         // browser has scrolled to it, or has not.
         show(e.currentTarget, after && inSight(e.currentTarget) ? 0 : 1)
       },
-      onBlur: () => {
+      onBlur: (e: {currentTarget: Element}) => {
+        // A window that is left keeps its active element; a focus that moves on does not.
+        if (document.activeElement !== e.currentTarget) hushed.current = false
         keyed.current = false
         hide()
       },

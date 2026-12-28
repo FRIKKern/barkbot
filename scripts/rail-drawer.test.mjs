@@ -5,7 +5,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
-import { drawerStart, leftDrawer, notePick, takePick } from '../app/src/components/railDrawer.ts';
+import { backToTile, drawerStart, leaveTile, leftDrawer, notePick, takePick } from '../app/src/components/railDrawer.ts';
 
 // An element: a tag, classes, attributes and a parent. It answers the compound selectors railDrawer.ts
 // asks (tag, .class, [name="value"], :not(…), comma lists); no descendant combinators.
@@ -101,6 +101,35 @@ test('a pick from the drawer is taken once, by the picked bot\'s page only', () 
   notePick('c', false);
   assert.equal(takePick('b'), false);
   assert.equal(takePick('c'), false);
+});
+
+test('the tile the keyboard was on as a page went is the one the next page gives the focus, once; a mouse\'s and the account\'s are not', async () => {
+  // A tile as the list draws it: in a box that names its bot, but for the Main Bot's, over the list.
+  const tile = (id, { seen = true, me = false } = {}) => {
+    const t = { id, matches: (q) => q === ':focus-visible' && seen };
+    t.closest = (q) => (q === '.rail-tile:not(.rail-me)' ? (me ? null : t) : q === '[data-bot]' && id !== 'main' ? { dataset: { bot: id } } : null);
+    return t;
+  };
+  const rail = (open, ...ids) => ({
+    querySelector: (q) => (q === '.rail-main .rail-tile' ? tile('main') : q === '.rail-tile[tabindex="0"]:not(.rail-me)' ? tile(open) : null),
+    querySelectorAll: (q) => (q === '[data-bot]' ? ids.map((id) => ({ dataset: { bot: id }, querySelector: () => tile(id) })) : []),
+  });
+  const next = (at, r = rail('b', 'a', 'b', 'c')) => { leaveTile(at); return backToTile(r)?.id ?? null; };
+  assert.equal(next(tile('b')), 'b', 'the picked bot\'s');
+  assert.equal(next(tile('c')), 'c', 'who walked on while it loaded is where they went');
+  assert.equal(next(tile('main')), 'main');
+  assert.equal(next(tile('h')), 'b', 'a hidden bot that was left has no tile: the open bot\'s');
+  assert.equal(next(tile('b', { seen: false })), null, 'a mouse\'s press: as before');
+  assert.equal(next(tile('me', { me: true })), null, 'the account');
+  assert.equal(next(null), null);
+  assert.equal(next({ closest: () => null }), null, 'the message box');
+  leaveTile(tile('b'));
+  assert.equal(backToTile(rail('b', 'a', 'b'))?.id, 'b');
+  assert.equal(backToTile(rail('b', 'a', 'b')), null, 'once');
+  // No list on the page that came (the bots could not be read): a page later on takes nothing.
+  leaveTile(tile('b'));
+  await null;
+  assert.equal(backToTile(rail('b', 'a', 'b')), null, 'only the page drawn in the same go');
 });
 
 test('Shell wires the drawer: focus to the Tab stop on open, close on a focus that left, the pick handed to the next page', () => {

@@ -1,11 +1,11 @@
 // The three panes: rail, conversation, details. Sizes and colours come from the captured
 // oracle state fixtures/states/oracle-turn-1040.json (see styles.css). The bots' faces are
 // plain stand-ins of the same size (O2): never the oracle's mascot art.
-import {useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode, type RefObject} from 'react'
+import {useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode, type RefObject} from 'react'
 import {flushSync} from 'react-dom'
 import {Composer, Icon, placeholderFor, type ComposerStart} from './Composer'
 import {Rail} from './Rail'
-import {drawerStart, leftDrawer, notePick, takePick} from './railDrawer'
+import {backToTile, drawerStart, leaveTile, leftDrawer, notePick, takePick} from './railDrawer'
 import {Details, PANEL_WIDTH} from './Details'
 import {FacePicture, OpenBot, type Looks} from './parts'
 import {Overlay, type CreateBot} from './overlays'
@@ -19,10 +19,10 @@ import {inOrder} from '../chat/in-order'
 import type {Voice, VoiceField} from '../chat/voice'
 import type {Bubble} from '../chat/useConversation'
 import type {StoredWord} from '../chat/stored-known'
-import type {ToolUse} from '../chat/turns'
+import type {AtWork, ToolUse} from '../chat/turns'
 import {plainLine, previewCut} from '../chat/previews'
 import {copyText, shareHtml, shareMarkdown, shareSheet, shareText} from '../chat/share'
-import {Tooltip} from './tips'
+import {Tooltip, focusQuietly} from './tips'
 import {FleetNote} from './FleetNote'
 import {Switcher} from './Switcher'
 import {FindBar} from './FindBar'
@@ -100,9 +100,10 @@ let keptPanel: boolean | undefined
 // the focus, is kept in renameAsk.ts across the remount of a pick, with whether the person went on
 // elsewhere while that pick loaded.
 
-// The bot open before the one open now, set on each pick that changes bot (tile, ⌘ and a digit, Go to
-// bot, Rename): Go to bot opens on it (Switcher.tsx). Kept here across the remount of a pick.
+// The bot open before the one open now: Go to bot opens on it (Switcher.tsx). Noted as the open bot changes, however
+// it does: a pick, Back and Forward, a new bot, an alert or the away card. Kept here across the remount of a pick.
 let lastBot: string | undefined
+let openedBot: string | undefined
 
 // The details panel's width (--details), dragged on its left edge (Details.tsx): 280 to 560, 320 at
 // first. The live page (`keepWidth`) keeps it in this browser and reads it back on load; a gate
@@ -115,13 +116,13 @@ let keptWidth: number | undefined
 // transcript's working row; both flip at the same ms in traces say-hi, say-hi-2, storage).
 // `library`: the open conversation's bubbles and picture route, which the Library tab lists (the live
 // page's; a gate scene gives none, so its Library stays empty as captured), and the tools its turns
-// used while the page was open (Activity's Turns), and whether its turn still runs (the newest Turns row reads Working).
+// used while the page was open (Activity's Turns), and whether its turn still runs (the newest Turns row reads Working) or waits for you.
 // `waitingBots`: ids of bots that are not open and halt to ask (the fleet stream says blocked).
 // `unreadBots`: ids of bots the page itself marks unread; Shell adds its own by the oracle's rule
 // (useUnread below).
 // `onSendAbout`: sends words about the picture open in the viewer (its id and name); answers why
 // not, as a send does. `onAboutLeft`: what that box held as the viewer closed; `onAboutHolds`: what it holds, each time that changes. Without `onSendAbout` (gate scenes) the viewer's box is drawn only, as captured.
-export function Shell({scene: start, transcript, composer, onSendAbout, onAboutLeft, onAboutHolds, onPickBot, onRenameBot, onDescribeBot, lineNote, onSaveLook, onVoice, onCreateBot, workingBots = [], waitingBots = [], unreadBots = [], picked: pageActive, library, keepWidth}: {scene: Scene; keepWidth?: boolean; library?: {bubbles: Bubble[]; stored?: StoredWord; picture?: (id: string) => string | null; tools?: ToolUse[]; working?: boolean}; transcript?: ReactNode; composer?: ReactNode; onSendAbout?: (text: string, id: string, name: string, at: {id: string; here: () => boolean}) => Promise<string | null>; onAboutLeft?: (left: ComposerStart | null, id: string, name: string) => void; onAboutHolds?: (words: string, line: string | undefined, id: string, name: string, message: string) => void; onPickBot?: (id: string) => void; picked?: string; onRenameBot?: (id: string, name: string) => void; onDescribeBot?: (id: string, line: string) => void; lineNote?: (id: string) => ReactNode; onSaveLook?: (id: string, field: LookField, value: string) => Promise<unknown>; onVoice?: (id: string, field: VoiceField, value: string | number, now: Voice) => void; onCreateBot?: CreateBot; workingBots?: string[]; waitingBots?: string[]; unreadBots?: string[]}) {
+export function Shell({scene: start, transcript, composer, onSendAbout, onAboutLeft, onAboutHolds, onPickBot, onRenameBot, onDescribeBot, lineNote, onSaveLook, onVoice, onCreateBot, workingBots = [], waitingBots = [], unreadBots = [], picked: pageActive, library, keepWidth}: {scene: Scene; keepWidth?: boolean; library?: {bubbles: Bubble[]; stored?: StoredWord; picture?: (id: string) => string | null; tools?: ToolUse[]; working?: AtWork}; transcript?: ReactNode; composer?: ReactNode; onSendAbout?: (text: string, id: string, name: string, at: {id: string; here: () => boolean}) => Promise<string | null>; onAboutLeft?: (left: ComposerStart | null, id: string, name: string) => void; onAboutHolds?: (words: string, line: string | undefined, id: string, name: string, message: string) => void; onPickBot?: (id: string) => void; picked?: string; onRenameBot?: (id: string, name: string) => void; onDescribeBot?: (id: string, line: string) => void; lineNote?: (id: string) => ReactNode; onSaveLook?: (id: string, field: LookField, value: string) => Promise<unknown>; onVoice?: (id: string, field: VoiceField, value: string | number, now: Voice) => void; onCreateBot?: CreateBot; workingBots?: string[]; waitingBots?: string[]; unreadBots?: string[]}) {
   // A pick remounts this Shell with the scene's panelOpen; the open or closed choice made on this
   // page wins over it until the page is loaded again (keptPanel, set wherever `wanted` changes).
   const [wanted, setWantedState] = useState(() => keptPanel ?? start.panelOpen)
@@ -131,7 +132,10 @@ export function Shell({scene: start, transcript, composer, onSendAbout, onAboutL
   // conversation details there still opens it, until the window is widened or narrowed again.
   const [narrowOpen, setNarrowOpen] = useState(false)
   // The window made narrower takes the panel away at once, with no slide: only a person's own close slides.
+  // The panel goes with the focus in it, turned inert: noted here, and given to the name below.
+  const leftPanel = useRef(false)
   const narrow = useNarrow(useCallback(() => {
+    leftPanel.current = !!document.activeElement?.closest('aside.details')
     setNarrowOpen(false)
     if (isNarrow()) atOnce()
   }, []))
@@ -192,10 +196,30 @@ export function Shell({scene: start, transcript, composer, onSendAbout, onAboutL
   }, [railOpen])
   const closePanel = useCallback(() => {
     const inPanel = !!document.activeElement?.closest('aside.details')
-    if (isNarrow()) setNarrowOpen(false)
+    // Drawn at once: what a phone's sheet covered takes no focus till the sheet is gone (below).
+    if (isNarrow()) flushSync(() => setNarrowOpen(false))
     else setWanted(false)
     if (inPanel) pillRef.current?.focus()
   }, [])
+  // Under 600 the open panel is a sheet over the whole conversation (styles/mobile.css). So the conversation is inert under it, as
+  // it is under the bot's page, and a focus it had, or none, goes to the sheet's Close: a second Enter shuts it again. Left on the
+  // name, the keyboard and a screen reader went on through what is covered, and a letter typed there went into the message box. The
+  // focus anywhere else (a field in the panel, the list of bots while it is open) stays. The list shut over the sheet: Bots is under
+  // it and takes no focus, so Close does. Rename's own focus comes after this one.
+  // The window made wider or narrower past that line (a phone turned) shuts the list of bots too: left open, it came back over the
+  // conversation by itself at the next turn, whatever the person was at by then. The focus stays on its bot, or goes to Bots.
+  const phone = useNarrow(closeRail, PHONE)
+  const sheet = phone && narrow && narrowOpen
+  useLayoutEffect(() => {
+    const at = document.activeElement
+    if (!sheet || (at && at !== document.body && !at.closest(railOpen ? 'main.convo' : 'main.convo, aside.rail'))) return
+    document.querySelector<HTMLElement>('aside.details .close[aria-label="Close"]')?.focus()
+  }, [sheet, railOpen])
+  // The window made wider or narrower took the panel away with the focus in it: the name that opens it has it, as after Close.
+  useLayoutEffect(() => {
+    if (leftPanel.current && !panelOpen) pillRef.current?.focus({preventScroll: true})
+    leftPanel.current = false
+  }, [narrow, panelOpen])
   // The bot's own page (BotPage.tsx), opened by the panel's gear, stands over the conversation and the panel;
   // both stay drawn and are inert meanwhile. X or Escape closes it and the focus goes back to the gear, or to
   // the pill if the panel went (a window made narrow). A pick in the rail closes it for the bot picked.
@@ -228,7 +252,7 @@ export function Shell({scene: start, transcript, composer, onSendAbout, onAboutL
   }, [closePanel, closeRail, closePage, railOpen, paged])
   // Command+\ (Ctrl+\ off a Mac) opens and closes the details panel as a press on the pill does,
   // wherever the focus is: so it opens again without Tabbing back to the pill. A close from inside
-  // the panel puts the focus on the pill (closePanel); an open leaves the focus where it was.
+  // the panel puts the focus on the pill (closePanel); an open leaves the focus where it was, but for a phone's sheet.
   const togglePanel = useRef(() => {})
   togglePanel.current = () => (openNow() ? closePanel() : setPanelOpen(() => true))
   useEffect(() => {
@@ -269,9 +293,13 @@ export function Shell({scene: start, transcript, composer, onSendAbout, onAboutL
   // picture's thumbnail sits in the main composer, hidden while the viewer is open.
   const shownViewer = useRef(viewing)
   shownViewer.current = viewing
-  const closeViewer = useCallback(() => {
+  // `toBox`: what was marked up waits in the message box, so a phone's sheet the picture was opened from (Library) goes too.
+  const closeViewer = useCallback((toBox = false) => {
     const from = shownViewer.current?.from
-    flushSync(() => setViewing(null))
+    flushSync(() => {
+      setViewing(null)
+      if (toBox && matchMedia(PHONE).matches) setNarrowOpen(false)
+    })
     from?.focus()
   }, [])
   const active = scene.active ?? ''
@@ -383,7 +411,6 @@ export function Shell({scene: start, transcript, composer, onSendAbout, onAboutL
     return () => window.removeEventListener('keydown', onKey)
   }, [])
   const pick = (id: string) => {
-    if (id !== active && active) lastBot = active
     // The bot's page goes first, so what is under it can take the focus below. On a phone the panel it was opened
     // from is a sheet over the conversation, and goes with it: a pick ends in a conversation.
     const phone = matchMedia(PHONE).matches
@@ -401,9 +428,21 @@ export function Shell({scene: start, transcript, composer, onSendAbout, onAboutL
     setPicked(id)
     onPickBot?.(id)
   }
+  useEffect(() => {
+    if (!active || active === openedBot) return
+    lastBot = openedBot
+    openedBot = active
+  }, [active])
   // This page was opened by a pick in the drawer: its Bots button takes the focus the pick left.
   useEffect(() => {
     if (takePick(active) && matchMedia(PHONE).matches) botsRef.current?.focus()
+  }, [])
+  // The keyboard was on a bot's tile as the page before this one went: it is on that tile here too, with no card over the
+  // conversation (railDrawer.ts leaveTile). The open bot's tile is brought into view by itself, and only the list moves (Rail.tsx).
+  useLayoutEffect(() => {
+    const tile = backToTile(botsRef.current?.closest('.app')?.querySelector('aside.rail'))
+    if (tile && document.activeElement === document.body) focusQuietly(tile, {preventScroll: tile.getAttribute('aria-current') === 'page'})
+    return () => leaveTile(document.activeElement)
   }, [])
   // Rename opens the bot (a pick, unless it is open) and the details panel, then puts the focus in
   // Bot name with its text selected, once the field is that bot's own: not while its pick loads.
@@ -440,7 +479,7 @@ export function Shell({scene: start, transcript, composer, onSendAbout, onAboutL
 
         {/* The transcript (Transcript.tsx) is the oracle's role=log, named "Conversation transcript" and
             focusable (tabindex 0); <main> is unnamed, as on the oracle (oracle-main-1280: main i46, log i64). */}
-        <main className="convo" inert={paged}>
+        <main className="convo" inert={paged || sheet}>
           <header className="convo-head">
             {botsButton(botsRef)}
             {active && (
@@ -497,7 +536,7 @@ export function Shell({scene: start, transcript, composer, onSendAbout, onAboutL
         }} />
         {viewing && <Viewer key={`${viewing.ids.join()} ${viewing.at}`} viewing={viewing} bot={viewing.waiting ? null : lastWords()} onClose={closeViewer} onSend={onSendAbout} onLeft={onAboutLeft} onHolds={onAboutHolds} />}
         {/* ⌘K: Go to bot, a pick by typed name (Switcher.tsx). */}
-        <Switcher bots={scene.bots} names={names} last={lastBot} onPick={pick} />
+        <Switcher bots={scene.bots} names={names} last={() => lastBot} onPick={pick} />
       </div>
     </OpenViewer.Provider>
   )
@@ -534,21 +573,21 @@ const NARROW = '(max-width: 791.98px)'
 // The width below which the rail is a drawer (styles/phone.css).
 const PHONE = '(max-width: 599.98px)'
 const isNarrow = () => typeof matchMedia === 'function' && matchMedia(NARROW).matches
-/** `crossed`: the window was made narrower or wider past the line, on this page. */
-function useNarrow(crossed: () => void) {
+/** Whether the window is under `line`. `crossed`: it was made narrower or wider past the line, on this page. */
+function useNarrow(crossed?: () => void, line = NARROW) {
   // The first render is the server's, which has no window: the panel's look below 792 is the CSS
   // rule's (styles/details.css), and this only brings the open state (aria-expanded, inert) in line.
   const [narrow, setNarrow] = useState(false)
   useEffect(() => {
     if (typeof matchMedia !== 'function') return
-    const m = matchMedia(NARROW)
+    const m = matchMedia(line)
     setNarrow(m.matches)
     const on = () => {
       setNarrow(m.matches)
-      crossed()
+      crossed?.()
     }
     m.addEventListener('change', on)
     return () => m.removeEventListener('change', on)
-  }, [crossed])
+  }, [crossed, line])
   return narrow
 }

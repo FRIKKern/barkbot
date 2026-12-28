@@ -3,12 +3,17 @@
 // reload. Control: the switch back on puts the tile back in its place. Before, the group did not
 // exist and every bot had a tile. `show(n)` loads the live page with n bots: the Main Bot first,
 // then "Bot 0", "Bot 1", …
+// A bot hidden in another window (a frame of the same address writes the list; the browser tells this page) goes from this
+// rail too, with no reload, and a bot hidden here then is kept beside it. Before, this page wrote its old list over the other's.
+// The keyboard on the tile that goes is then on the open bot's (components/railEdges.tsx).
+const KEY = 'barkbot.hiddenBots';
 const META = 4;
 const CMD = { key: 'Meta', code: 'MetaLeft', windowsVirtualKeyCode: 91 };
 
 export async function railHide({ check, precondition, ev, wait, until, page, show }) {
   const send = (type, k, modifiers) => page.send('Input.dispatchKeyEvent', { type, modifiers, ...k });
   const chord = async (k) => { await send('rawKeyDown', CMD, META); await send('rawKeyDown', k, META); await send('keyUp', k, META); await send('keyUp', CMD, 0); };
+  const kept = () => ev((k) => JSON.parse(localStorage.getItem(k) ?? '[]'), KEY);
   const tiles = () => ev(() => [...document.querySelectorAll('.rail-list .rail-tile')].map((t) => t.getAttribute('aria-label').split(', ')[0]));
   const current = () => ev(() => document.querySelector('.rail [aria-current="page"]')?.getAttribute('aria-label') ?? null);
   const settings = () => ev(() => !!document.querySelector('[role=dialog][aria-label="BarkBot settings"]'));
@@ -58,6 +63,40 @@ export async function railHide({ check, precondition, ev, wait, until, page, sho
     await closeSettings();
     const back = await tiles();
     check('control: Show in rail on again puts Bot 0\'s tile back in its place, above Bot 1', back.join() === 'Bot 0,Bot 1', { back });
+
+    // Another window hides Bot 0, while the keyboard is on its tile here: Tab stop, then Down. The page counts what the browser
+    // tells it: a reload would lose the count.
+    const stands = () => ev(() => { const a = document.activeElement; return { name: a?.getAttribute('aria-label')?.split(', ')[0] ?? null, ring: !!a?.matches('.rail-tile:focus-visible'), open: !!a?.matches('.rail-tile[aria-current="page"]'), nowhere: a === document.body }; });
+    await ev(() => document.querySelector('.rail .rail-tile[aria-current="page"]')?.focus());
+    for (const type of ['rawKeyDown', 'keyUp']) await send(type, { key: 'ArrowDown', code: 'ArrowDown', windowsVirtualKeyCode: 40 }, 0);
+    await wait(100);
+    const was = await stands();
+    const ids = await ev(() => [...document.querySelectorAll('.rail-list [data-bot]')].map((d) => d.dataset.bot));
+    await ev(([k, list]) => {
+      window.__hiddenHeard = 0;
+      window.addEventListener('storage', (e) => { if (e.key === k) window.__hiddenHeard++; });
+      const other = document.createElement('iframe');
+      other.hidden = true;
+      document.body.append(other);
+      other.contentWindow.localStorage.setItem(k, JSON.stringify(list));
+      window.__hiddenOther = other;
+    }, [KEY, ids.slice(0, 1)]);
+    await until(async () => (await ev(() => window.__hiddenHeard)) > 0, 3000, 'the storage event').catch(() => {});
+    await wait(200);
+    const heard = { ids, times: await ev(() => { window.__hiddenOther?.remove(); return window.__hiddenHeard ?? null; }), kept: await kept() };
+    precondition('the browser told this page once that another window hid Bot 0', ids.length === 2 && heard.times === 1 && heard.kept.join() === ids[0], heard);
+    const told = await tiles();
+    check('Bot 0 hidden in another window goes from the rail here too, at once, and Bot 1 stays', told.join() === 'Bot 1', { told });
+    const after0 = await stands();
+    check('the keyboard, which was on Bot 0, is then on the open bot\'s tile, not lost to the page', was.name === 'Bot 0' && was.ring && after0.open && !after0.nowhere, { was, after0 });
+    await openSettings();
+    const there = await switchOf('Bot 0');
+    await flip('Bot 1');
+    await wait(200);
+    await closeSettings();
+    const both = { there, tiles: await tiles(), kept: await kept(), times: await ev(() => window.__hiddenHeard ?? null) };
+    check('Settings here then shows Bot 0 off, and Bot 1 hidden here is kept beside Bot 0: neither choice is lost',
+      there === 'false' && both.tiles.length === 0 && both.kept.join() === ids.join() && both.times === 1, both);
   } finally {
     await ev(() => localStorage.removeItem('barkbot.hiddenBots')).catch(() => {});
   }

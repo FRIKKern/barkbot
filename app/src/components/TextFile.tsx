@@ -5,13 +5,14 @@
 // A temporary fetch failure also offers Try again in the same dialog.
 // Modal as the picture viewer is (Viewer.tsx): the page behind is inert, Tab wraps, Escape closes,
 // and the focus goes back to the card. Copy works without the clipboard API too (copyText's hidden
-// textarea), reads Copied for 2 s and says so to a screen reader. Command+F (Ctrl+F off a Mac) opens the
+// textarea), reads Copied, or Could not copy, for 2 s and says so to a screen reader. Command+A (Ctrl+A off a Mac) takes
+// the whole text, and a copy of it is the whole file, not only the drawn lines. Command+F (Ctrl+F) opens the
 // reader's own find over the whole text, not only the drawn lines: Enter steps to each match, scrolled
 // into view and marked, with a count; Escape closes the find first, then the reader.
 import {useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactNode} from 'react'
 import {createPortal} from 'react-dom'
-import {copyText} from '../chat/share'
 import {Icon} from './Composer'
+import {useCopy} from './overlays/copied'
 
 const MAX = 1_000_000
 /** A line's height in px: .reader-text's line-height (styles/cards.css). */
@@ -27,13 +28,14 @@ export function TextFile({name, size, href, from, onClose}: {name: string; size:
   const closeButton = useRef<HTMLButtonElement>(null)
   const [read, setRead] = useState<Read>(null)
   const [attempt, setAttempt] = useState(0)
-  const [copied, setCopied] = useState(false)
+  const [said, copy] = useCopy()
   /** 0: no find; each Command+F counts up, so a second one takes the field again. */
   const [find, setFind] = useState(0)
-  const shown = useRef(false)
-  shown.current = !!read && 'text' in read
-  const timer = useRef<ReturnType<typeof setTimeout>>(undefined)
-  useEffect(() => () => clearTimeout(timer.current), [])
+  const finding = useRef(false)
+  finding.current = find > 0
+  const text = read && 'text' in read ? read.text : null
+  const shown = useRef(text)
+  shown.current = text
   const close = useRef(onClose)
   close.current = onClose
   useEffect(() => {
@@ -83,18 +85,41 @@ export function TextFile({name, size, href, from, onClose}: {name: string; size:
     const key = (e: KeyboardEvent) => {
       if (e.isComposing || e.defaultPrevented) return
       if (e.key.toLowerCase() === 'f' && (mac ? e.metaKey : e.ctrlKey) && !e.altKey && !e.shiftKey) {
-        if (!shown.current) return
+        if (shown.current === null) return
         e.preventDefault()
         setFind((n) => n + 1)
         return
       }
+      if (e.key.toLowerCase() === 'a' && (mac ? e.metaKey : e.ctrlKey) && !e.altKey && !e.shiftKey) {
+        const box = root.current?.querySelector('.reader-text')
+        if (!box || document.activeElement?.matches('input')) return // the find field's own words
+        e.preventDefault()
+        // By the box, not by its lines: they come and go as it scrolls.
+        getSelection()?.selectAllChildren(box)
+        return
+      }
       if (e.key !== 'Escape') return
       e.preventDefault()
-      shut()
+      if (!finding.current) return shut()
+      // Find goes first, wherever the focus is; from its own buttons (or from nowhere) the focus goes to the text, as from its field.
+      const el = root.current, on = document.activeElement
+      if (!on || !el?.contains(on) || on.closest('.reader-find')) el?.querySelector<HTMLElement>('.reader-text')?.focus()
+      setFind(0)
+    }
+    // Only the lines near the view are in the page: a copy of all of them would be a part of the file, with nothing to say so.
+    const whole = (e: ClipboardEvent) => {
+      const box = root.current?.querySelector('.reader-text'), chosen = getSelection()
+      if (!box || !shown.current || !chosen?.rangeCount || (e.target instanceof Element && e.target.matches('input, textarea'))) return
+      const range = chosen.getRangeAt(0)
+      if (!range.isPointInRange(box, 0) || !range.isPointInRange(box, box.childNodes.length)) return
+      e.preventDefault()
+      e.clipboardData?.setData('text/plain', shown.current)
     }
     window.addEventListener('keydown', key)
+    window.addEventListener('copy', whole)
     return () => {
       window.removeEventListener('keydown', key)
+      window.removeEventListener('copy', whole)
       behind.current.forEach((c) => c.removeAttribute('inert'))
       behind.current = []
     }
@@ -110,18 +135,6 @@ export function TextFile({name, size, href, from, onClose}: {name: string; size:
       ;(e.shiftKey ? last : first).focus()
     }
   }
-  const text = read && 'text' in read ? read.text : null
-  const copy = async () => {
-    if (text === null) return
-    // The fallback's textarea takes the focus; it comes back to Copy so Tab stays in the reader.
-    const at = document.activeElement
-    const ok = await copyText(text)
-    if (at instanceof HTMLElement && !root.current?.contains(document.activeElement)) at.focus()
-    if (!ok) return
-    setCopied(true)
-    clearTimeout(timer.current)
-    timer.current = setTimeout(() => setCopied(false), 2000)
-  }
   return createPortal(
     <div className="text-reader" role="dialog" aria-modal="true" aria-labelledby="text-reader-name" ref={root} onKeyDown={wrap}>
       <div className="reader-top">
@@ -132,11 +145,11 @@ export function TextFile({name, size, href, from, onClose}: {name: string; size:
         <div className="reader-actions">
           {text !== null && (
             <>
-              <button className="reader-button" onClick={copy}>
-                {copied ? 'Copied' : 'Copy'}
+              <button className="reader-button" onClick={() => void copy(text)}>
+                {said ?? 'Copy'}
               </button>
               <span className="sr-only reader-said" role="status" aria-live="polite">
-                {copied ? 'Copied' : ''}
+                {said ?? ''}
               </span>
             </>
           )}
@@ -186,7 +199,12 @@ function Lines({name, lines, find, onFindClose}: {name: string; lines: string[];
   useEffect(() => {
     if (find) field.current?.select()
   }, [find])
-  const step = (by: number) => setCur((n) => (hits.length ? (Math.min(n, hits.length - 1) + by + hits.length) % hits.length : 0))
+  // Each press counts up: the only match, asked for again, is the same one, and is gone back to all the same.
+  const [presses, setPresses] = useState(0)
+  const step = (by: number) => {
+    setCur((n) => (hits.length ? (Math.min(n, hits.length - 1) + by + hits.length) % hits.length : 0))
+    setPresses((n) => n + 1)
+  }
   const shut = () => {
     onFindClose()
     box.current?.focus()
@@ -207,8 +225,9 @@ function Lines({name, lines, find, onFindClose}: {name: string; lines: string[];
       want.current = true
       el.scrollTop = Math.max(0, hit.line * LINE - el.clientHeight / 2)
       look()
-    } else bring()
-  }, [q, i, hit?.line, hit?.col])
+    }
+    bring() // drawn already, it is brought in now; if not, once it is drawn (below)
+  }, [q, i, hit?.line, hit?.col, presses])
   useLayoutEffect(() => {
     if (want.current) bring()
   })
@@ -248,6 +267,9 @@ function Lines({name, lines, find, onFindClose}: {name: string; lines: string[];
   }, [])
   const first = Math.max(0, at - MORE)
   const last = Math.min(lines.length, at + rows + MORE)
+  // The width counted in "0"s is for lines that are not drawn. A file this short always has them all drawn, wherever it is scrolled, and
+  // they say it themselves: on a machine with no fixed-width letters a "0" is wider than most, and it went a little sideways for nothing.
+  const all = lines.length <= MORE
   return (
     <>
       {find > 0 && (
@@ -289,7 +311,7 @@ function Lines({name, lines, find, onFindClose}: {name: string; lines: string[];
         </div>
       )}
       <div className="reader-text" tabIndex={0} role="region" aria-label={`Text of ${name}`} ref={box} onScroll={look}>
-        <div style={{height: lines.length * LINE, paddingTop: first * LINE, minWidth: `calc(${wide}ch + 76px)`}}>
+        <div style={{height: lines.length * LINE, paddingTop: first * LINE, minWidth: all ? undefined : `calc(${wide}ch + 76px)`}}>
           {lines.slice(first, last).map((line, j) => (
             <div className="reader-line" key={first + j}>
               <span className="reader-num" aria-hidden="true">{first + j + 1}</span>

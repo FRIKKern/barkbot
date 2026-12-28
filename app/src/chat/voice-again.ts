@@ -24,10 +24,12 @@
 // in other words ("still … after 2 tries"), so the line's alert is heard again (WCAG 4.1.3). While it
 // runs Try again is marked busy and a second press does nothing.
 //
-// A saver belongs to one page of a bot (Home, which remounts per bot): once that page is gone
-// (`mount`'s cleanup) its answers set no line and move no focus. What Barkpark is known to hold, per
-// bot, lives in `kept`, one store for the whole page above the remounts: one bot's saves go in order
-// (chat/in-order.ts), so each answer, from whichever saver, tells what it holds now.
+// Each bot has a saver of its own (`voiceSavers`), held above the part of the page that is made anew for
+// each bot (Home), as the picks are: an answer that comes when another bot is open still has its line,
+// said there with the bot's name, and the line stands with its Try again when its own bot is opened
+// again. Before, both went with the bot's page while the pick went on being shown. What Barkpark is
+// known to hold, per bot, lives in `kept`: one bot's saves go in order (chat/in-order.ts), so each
+// answer tells what it holds now.
 //
 // A reload's card is named only for a bot known to hold a record of its own: one of its saves was
 // kept on this page, or the page read all three fields from its own record (loadVoice's `own`). A
@@ -76,9 +78,10 @@ export const cardWords = (v: Voice) => `${v.voice} ${v.speed.toFixed(1)}x, ${v.l
 
 const same = (a: Voice, b: Voice) => a.voice === b.voice && a.speed === b.speed && a.language === b.language
 
-export function voiceWords(note: VoiceNote): string {
+/** `of`: the bot's name, when the line is said in another bot's conversation. */
+export function voiceWords(note: VoiceNote, of?: string): string {
   const again = note.tries > 1
-  const pick = `“${cardWords(note.wanted)}”`
+  const pick = `“${cardWords(note.wanted)}”${of ? ` for ${of}` : ''}`
   if (note.sure) {
     const was = again ? `was still not saved after ${note.tries} tries` : 'was not saved'
     const reload = note.back && !same(note.back, note.wanted) ? `, so a reload will show ${cardWords(note.back)}` : ''
@@ -89,9 +92,11 @@ export function voiceWords(note: VoiceNote): string {
 }
 
 /** When a saved Try again takes its line away, button and all, the focus goes to Prompt (as Send
- *  again's does; to Find while that is open), but only while the button still has it: focus the person moved elsewhere stays. */
-export function focusAfterVoiceSaved(doc: Pick<Document, 'activeElement' | 'querySelector'>): void {
-  if (doc.activeElement?.matches('.chat-error .voice-again')) toBox(doc.querySelector<HTMLElement>('.convo > .composer-wrap .prompt'))
+ *  again's does; to Find while that is open), but only while the button still has it: focus the person moved elsewhere stays.
+ *  `id`: only while it is that bot's button, as another bot's line can stand there. */
+export function focusAfterVoiceSaved(doc: Pick<Document, 'activeElement' | 'querySelector'>, id: string): void {
+  if (!doc.activeElement?.matches('.chat-error .voice-again') || (doc.activeElement as HTMLElement).dataset.bot !== id) return
+  toBox(doc.querySelector<HTMLElement>('.convo > .composer-wrap .prompt'))
 }
 
 /** What Barkpark is known to hold, per bot, for the page's life: a card of the bot's own record;
@@ -102,20 +107,34 @@ export const UNSURE = 'unsure'
 export type Kept = Map<string, Voice | null | typeof UNSURE>
 const PAGE_KEPT: Kept = new Map()
 
+type Save = (id: string, card: Voice) => Promise<unknown>
+type Put = (id: string, card: Voice) => void
+
+/** A saver for each bot, asked for by its id: another bot's pick neither silences one bot's answer nor
+ *  takes its line. `show` hears whose line it is; the rest as voiceSaver's. */
+export function voiceSavers(save: Save, put: Put, show: (id: string, note: VoiceNote | null) => void, kept: Kept = PAGE_KEPT) {
+  const all = new Map<string, ReturnType<typeof voiceSaver>>()
+  return (id: string): ReturnType<typeof voiceSaver> => {
+    const has = all.get(id)
+    if (has) return has
+    const made = voiceSaver(save, put, (note) => show(id, note), kept)
+    all.set(id, made)
+    return made
+  }
+}
+
 /** `save` answers whether a card was kept (it rejects with why when not). `put` shows bot `id`'s card:
- *  only at a pick, never from an answer, so no answer (from this page or one gone) changes the card.
- *  `show` sets the line of the page this saver belongs to (null: none). `kept` is the page-wide store
- *  (a test passes its own). */
-export function voiceSaver(save: (id: string, card: Voice) => Promise<unknown>, put: (id: string, card: Voice) => void, show: (note: VoiceNote | null) => void, kept: Kept = PAGE_KEPT) {
+ *  only at a pick, never from an answer, so no answer changes the card. `show` sets the line (null:
+ *  none). `kept` is the page-wide store (a test passes its own). */
+export function voiceSaver(save: Save, put: Put, show: (note: VoiceNote | null) => void, kept: Kept = PAGE_KEPT) {
   let turn = 0
-  let live = true
   let note: VoiceNote | null = null
   const set = (next: VoiceNote | null) => {
     note = next
-    if (live) show(next)
+    show(next)
   }
   // Answers whether the card was kept. Every answer tells what Barkpark holds (saves go in order);
-  // only the newest pick's, on a page still up, sets or clears the line.
+  // only the newest pick's sets or clears the line.
   const run = async (id: string, wanted: Voice, tries: number): Promise<boolean> => {
     const mine = ++turn
     try {
@@ -151,13 +170,6 @@ export function voiceSaver(save: (id: string, card: Voice) => Promise<unknown>, 
       const {id, wanted, tries} = note
       set({...note, trying: true})
       return run(id, wanted, tries + 1)
-    },
-    /** For the page's effect: the saver speaks while the page is up; the cleanup silences it. */
-    mount(): () => void {
-      live = true
-      return () => {
-        live = false
-      }
     },
   }
 }

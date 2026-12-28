@@ -7,8 +7,9 @@ import { BLUE, keyboard, wrong } from './keyboard-ring.mjs';
 const WIDE = 'a_long_word_'.repeat(14);
 const PLAN = `[The page](https://example.com/) first.\n\n| ${WIDE} | b |\n|---|---|\n| 1 | 2 |\n\n\`\`\`js\nconst x = '${WIDE}'\n\`\`\``;
 
-export async function ringPlan({ check, ev, until, wait, asks, card, page }) {
+export async function ringPlan({ check, ev, until, wait, asks, say, card, page }) {
   const { tab, settled, stop } = keyboard({ ev, page, wait });
+  say('control_completed', { native: { kind: 'control_completed', operation: 'answer_approval' } }); // the last one is over: a second ask waits behind the first
   asks('ask-ring', 'ExitPlanMode', { plan: PLAN });
   await until(async () => /start on this plan/.test((await card()).what ?? '') && await ev(() => !!document.querySelector('.ask .ask-detail pre[tabindex]') && !!document.querySelector('.ask .ask-detail .table-box[tabindex]')), 5000, 'the plan with its wide table and code').catch(() => {});
   await ev(() => document.querySelector('.transcript')?.focus());

@@ -1,6 +1,6 @@
 // Whether a person was writing in the message box as this tab's page went (BarkBot loads itself again when its code changes,
 // vite.config.ts), so they can write on in the page that comes, without a click. Kept for this tab alone and for the bot that was open.
-// Only this: the draft itself is kept elsewhere (draft-kept.ts), and here is a mark of its words, not the words.
+// Only this: the draft itself is kept elsewhere (draft-kept.ts), and here is a mark of its words, not the words. Those are here only till the page is live (`EARLY`).
 import {hashOf} from './sent-notes.ts'
 
 const KEY = 'barkbot.typing'
@@ -41,8 +41,42 @@ export function used() {
   } catch {}
 }
 
+// What is written in the box before the page is live has no other place yet: the words themselves, for this tab alone and by bot, till the box is the
+// live page's. `went`: the page that had them said that it goes, or its address turned to another bot (Back). Without it a tab made from an open one would have them as well.
+const EARLY = 'barkbot.early.'
+/** This bot's box is the live page's, which keeps its words itself (draft-kept.ts). Answers what was written there before and is in no box: the script below
+ *  puts it in one that the server drew only. */
+export function earlyOf(bot: string): string {
+  try {
+    const its = window.sessionStorage.getItem(EARLY + bot)
+    window.sessionStorage.removeItem(EARLY + bot)
+    const {text, went} = JSON.parse(its ?? '{}') as {text?: unknown; went?: true}
+    return went && typeof text === 'string' ? text : ''
+  } catch {
+    return ''
+  }
+}
+
+const BOX = `document.querySelector('.convo > .composer-wrap .prompt')`
+// At each change, not only as the page goes: a browser may say no pagehide of a page that has not loaded, and an iPhone knows no beforeunload. If
+// nothing was said, a reload is this tab still: one made from another does not begin with that.
+const EARLY_SCRIPT = `try{(function(){
+var b=${BOX},k='${EARLY}'+b.dataset.bot,went,w,d;
+function keep(e){try{
+if(e&&e.type!=='input')went=true;
+if(!b.isConnected||b.barkbotTaken)return;
+if(b.innerText.trim())sessionStorage.setItem(k,JSON.stringify({text:b.innerText,went:went}));else sessionStorage.removeItem(k)
+}catch(e){}}
+if(!b.dataset.bot)return;
+b.addEventListener('input',keep);['beforeunload','pagehide','popstate'].forEach(function(x){addEventListener(x,keep)});
+w=JSON.parse(sessionStorage.getItem(k));
+if(w&&typeof w.text==='string'&&(w.went||performance.getEntriesByType('navigation')[0].type==='reload')){d=document.createElement('div');d.innerText=w.text;b.prepend(...d.childNodes)}
+keep()
+})()}catch(e){}`
+
 /** Runs in the document right after the box (__root.tsx), long before the page is live, so what is typed meanwhile is typed in the box.
  *  Never in a window that is not in front, on a touch screen, or from anything that has the focus or a selection. The box is marked: who
  *  leaves it after that is not brought back (`given`). */
-export const TYPING_SCRIPT = `try{var l=JSON.parse(sessionStorage.getItem('${KEY}')),b=document.querySelector('.convo > .composer-wrap .prompt');if(l&&b&&b.dataset.bot===l.bot&&document.hasFocus()&&document.activeElement===document.body&&getSelection().isCollapsed&&!matchMedia('(pointer: coarse)').matches){b.barkbotGiven=true;b.focus()}}catch(e){}`
+export const TYPING_SCRIPT = `${EARLY_SCRIPT}
+try{var l=JSON.parse(sessionStorage.getItem('${KEY}')),b=${BOX};if(l&&b&&b.dataset.bot===l.bot&&document.hasFocus()&&document.activeElement===document.body&&getSelection().isCollapsed&&!matchMedia('(pointer: coarse)').matches){b.barkbotGiven=true;b.focus();getSelection().selectAllChildren(b);getSelection().collapseToEnd()}}catch(e){}`
 export const given = (box: HTMLElement) => 'barkbotGiven' in box

@@ -127,6 +127,52 @@ test('the pick\'s 6 s are over: the waiting one\'s words go back to their bot, t
   assert.deepEqual(h.returned.map(([words]) => words), ['two']);
 });
 
+/** The router, as far as the page hears it: `rests` is a load that has ended and is drawn, with this bot's page still up. */
+const router = () => {
+  const heard = new Set(), it = {subscribe: (what, f) => { if (what === 'onRendered') heard.add(f); return () => heard.delete(f); }};
+  return {given: {useRouter: () => it}, rests: () => { assert.ok(heard.size, 'the page listens'); for (const f of heard) f({type: 'onRendered'}); }};
+};
+const shows = (h) => h.page().part('Shell').picked;
+
+test('Back while a picked bot is loading: the page shows its own bot again, its box is open, and a new pick goes', async (t) => {
+  const r = router(), h = await home(t, {given: r.given});
+  await h.see({ready: true});
+  await h.pick('bea');
+  assert.deepEqual([shows(h), h.shut(), h.picked], ['bea', true, ['bea']], 'on its way to Bea');
+  r.rests();
+  await h.see();
+  assert.deepEqual([shows(h), h.shut()], ['ada', false]);
+  await h.pick('ada');
+  assert.deepEqual(h.picked, ['bea'], 'nothing is on its way to be taken back');
+  await h.pick('bea');
+  assert.deepEqual([shows(h), h.picked], ['bea', ['bea', 'bea']]);
+});
+
+test('a pick that waits for a first message is still held when the page comes to rest', async (t) => {
+  const r = router(), h = await home(t, {session: null, given: r.given});
+  await h.enter('one');
+  await h.pick('bea');
+  r.rests();
+  await h.see();
+  assert.deepEqual([shows(h), h.picked], ['bea', []]);
+  await h.see({ready: true});
+  h.sends[0].ok(null);
+  await h.see();
+  assert.deepEqual(h.picked, ['bea'], 'and goes when the message has gone');
+});
+
+test('Back after a held message was given up on: the page is made anew, once, as it can send no more', async (t) => {
+  let anew = 0;
+  const r = router(), h = await home(t, {session: null, given: r.given, onAnew: () => anew++});
+  await h.enter('one');
+  await h.pick('bea');
+  await h.pass(6000);
+  assert.deepEqual([h.picked, h.returned.map(([words]) => words), anew], [['bea'], ['one'], 0]);
+  r.rests();
+  await h.see();
+  assert.equal(anew, 1);
+});
+
 test('leaving the page asks first while a message waits, and no more once it has gone or its words are back', async (t) => {
   const h = await home(t);
   assert.ok(!h.asks());
@@ -405,6 +451,58 @@ test('a waiting message whose 10 s are over leaves the conversation; one told at
   await h.see({stopped: true});
   assert.match((await h.enter('two')).why, /stopped listening/);
   assert.deepEqual(h.mine(), []);
+});
+
+/** The server's side of a first conversation: every call as it came, and what lets each be answered. */
+const opener = () => {
+  const calls = [];
+  return {calls, startChat: ({data, signal}) => new Promise((ok, no) => calls.push({...data, signal, made: (sessionId, kept = true) => ok({sessionId, startedAt: null, kept}), lost: () => no(new TypeError('Failed to fetch'))}))};
+};
+test('a new bot\'s conversation is asked for and no answer ever comes: after 30 s the call is let go, the next Enter asks again by the same name, and that message goes once', async (t) => {
+  const {calls, startChat} = opener(), opened = [];
+  const h = await home(t, {session: null, startChat, onOpened: (made) => opened.push(made.sessionId)});
+  const one = await h.enter('one');
+  await h.pass(10_000);
+  assert.match(one.why ?? '', /was not sent: its conversation did not open in time/);
+  const two = await h.enter('two');
+  await h.pass(9_000);
+  assert.deepEqual([calls.length, two.why, calls[0].signal.aborted], [1, undefined, false], 'at 19 s it is waited for still, and asked for once');
+  await h.pass(6_000);
+  assert.match(two.why ?? '', /was not sent/);
+  const three = await h.enter('three');
+  assert.equal(calls.length, 1, 'at 25 s: the same');
+  await h.pass(5_000);
+  assert.match(three.why ?? '', /was not sent: its conversation did not open in time/, 'told as the call is let go, not left to wait for nothing');
+  assert.ok(calls[0].signal.aborted);
+  const four = await h.enter('four');
+  assert.equal(calls.length, 2, 'asked anew');
+  assert.ok(calls[0].key && calls[1].key === calls[0].key, 'by the same name');
+  assert.deepEqual([calls[1].botId, calls[1].hostId], ['ada', 'h']);
+  calls[1].made('s-1'); await h.see();
+  calls[0].made('s-late'); await h.see({ready: true});
+  assert.deepEqual([opened, h.sends.map((s) => s.words)], [['s-1'], ['four']], 'an answer that comes after all is not heard, and only the one that waits goes');
+  h.sends[0].ok(null); await h.see();
+  await h.pass(60_000);
+  assert.deepEqual([four.why, h.sends.length, calls.length, h.mine()], [null, 1, 2, ['four']]);
+});
+test('a new bot\'s conversation is made and its answer is lost: the words come back at once, and Enter asks by the same name', async (t) => {
+  const {calls, startChat} = opener();
+  const h = await home(t, {session: null, startChat});
+  const one = await h.enter('one');
+  calls[0].lost(); await h.see();
+  assert.equal(one.why, 'This message was not sent: the connection was lost before its conversation was ready. Send it again.'); // composer-refusal.ts's own line
+  await h.enter('one');
+  assert.ok(calls.length === 2 && calls[0].key && calls[1].key === calls[0].key);
+  calls[1].made('s-1'); await h.see({ready: true});
+  assert.deepEqual(h.sends.map((s) => s.words), ['one']);
+});
+test('control: a new bot\'s conversation answered after 29 s is the one: nothing is asked for twice', async (t) => {
+  const {calls, startChat} = opener(), opened = [];
+  const h = await home(t, {session: null, startChat, onOpened: (made) => opened.push(made.sessionId)});
+  await h.enter('one'); await h.pass(29_000);
+  calls[0].made('s-1'); await h.see({ready: true});
+  await h.enter('two'); await h.pass(60_000);
+  assert.deepEqual([opened, calls.length, !!calls[0].signal?.aborted, h.sends.map((s) => s.words)], [['s-1'], 1, false, ['two']], 'the words given back do not go on their own');
 });
 
 test('what the bot says while a message waits stands above it', async (t) => {

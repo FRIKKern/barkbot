@@ -1,5 +1,6 @@
 // Voice chat reads the bot's replies aloud with the browser's speech synthesis, at the bot's kept
 // speed and in its language, in the picked voice (the Voice chat card). No speechSynthesis: nothing is spoken.
+import {closes, itemCode} from '../components/blocks'
 import {voices} from '../components/overlays/data'
 import {dropClosingHashes, dropQuoteMarks, emphasis, hideEscapes, linkWords, showEscapes, unwrapMarks} from './link-address'
 
@@ -9,21 +10,24 @@ const api = () => (typeof window === 'undefined' || !window.speechSynthesis || t
 // A ``` or ~~~ fence at a line's start (as the transcript and the hover preview read one), up to its
 // closing marks or the reply's end. Before, only ``` was a fence: a ~~~python block was read aloud
 // mark by mark ("~python print(1) ~") where a ```python one says "Python code block". A fence closes
-// only on a line of its own with at least as many of its own mark (up to three spaces before, spaces
-// after), so a "```" or "~~~" inside the code, or a ``` line inside a ```` fence, is part of the code.
+// only on a line of its own with at least as many of its own mark (blocks.ts closes), so a "```" or "~~~"
+// inside the code, or a ``` line inside a ```` fence, is part of the code.
 // A \r\n line end closes it as \n does. A ``` with another backtick after it on its line opens none
 // (CommonMark, as the transcript reads it: blocks.ts FENCE): "```npm test``` runs the tests." is said as
 // words, not "code block.", and the rest of the reply is not taken into it.
-const FENCE = /(?<![^\n])[ \t]{0,3}(`{3,})(?=[^`\n]*(?:\n|$))[ \t]*([\w+#-]*)[\s\S]*?(?:\n[ \t]{0,3}\1`*[ \t]*(?=\r?\n|$)|$)|(?<![^\n])[ \t]{0,3}(~{3,})[ \t]*([\w+#-]*)[\s\S]*?(?:\n[ \t]{0,3}\3~*[ \t]*(?=\r?\n|$)|$)/g
+// Any number of spaces may stand before one, as in the transcript. Before, four or more made it none, so code
+// under a bullet in a bullet, or four in under "1. Install:", was read aloud as words ("sh npm i").
+// One may open on a list item's own line ("- ```sh": blocks.ts itemCode). Before, its closing line was taken for
+// an opening one, so the code was read and all the words after it were left out.
+const FENCE_OPEN = /^[ \t]*(`{3,}(?=[^`\n]*$)|~{3,})[ \t]*([\w+#-]*)/
 
 // A fence inside a quote is a code block too: the transcript reads a quote's lines as a reply of their own
-// (components/blocks.ts QUOTE), so "> ```python" opens one there. Before, FENCE took a fence only at a
+// (components/blocks.ts QUOTE), so "> ```python" opens one there. Before, a fence was taken only at a
 // line's start, so a quoted ```python block was read aloud as its language word and code ("python print(1)")
 // and a quoted ~~~sh one mark by mark ("~sh npm test ~"). Each quoted fence is said as an unquoted one is
 // ("Python code block."); it closes on its own closing line inside the quote, or where the quote ends.
 const QUOTE_MARKS = /^(?:[ \t]*>[ \t]?)+/
 const QUOTE_MARK = /^[ \t]*>[ \t]?/
-const FENCE_OPEN = /^[ \t]{0,3}(`{3,}(?=[^`\n]*$)|~{3,})[ \t]*([\w+#-]*)/
 
 /** `line` without its first `depth` quote marks, or null when it has fewer: it is outside that quote. */
 function unquote(line: string, depth: number): string | null {
@@ -35,36 +39,59 @@ function unquote(line: string, depth: number): string | null {
   return line
 }
 
-/** `markdown` with each fence inside a quote said as "<language> code block.", its quote marks kept. */
-function quotedFences(markdown: string) {
+/** `markdown` with each fence said as "<language> code block." on a line of its own; one inside a quote keeps its quote marks. */
+function sayFences(markdown: string) {
   const lines = markdown.split('\n')
   const out: string[] = []
-  for (let i = 0; i < lines.length; i++) {
-    const line = lines[i]
-    const marks = QUOTE_MARKS.exec(line)?.[0] ?? ''
-    const open = marks ? FENCE_OPEN.exec(line.slice(marks.length).replace(/\r$/, '')) : null
+  for (let i = 0; i < lines.length; ) {
+    const marks = QUOTE_MARKS.exec(lines[i])?.[0] ?? ''
+    const depth = marks.split('>').length - 1
+    // A line as the fence's own quote holds it; none past the reply's end or outside the quote.
+    const at = (j: number) => (j < lines.length ? unquote(lines[j], depth)?.replace(/\r$/, '') : undefined)
+    const item = itemCode(at, i)
+    const open = FENCE_OPEN.exec(item?.open ?? at(i) ?? '')
     if (!open) {
-      out.push(line)
+      out.push(lines[i++])
       continue
     }
-    const fence = open[1]
-    const depth = marks.split('>').length - 1
-    for (; i + 1 < lines.length; i++) {
-      const inner = unquote(lines[i + 1], depth)
-      if (inner === null) break
-      const close = /^[ \t]{0,3}(`{3,}|~{3,})[ \t]*\r?$/.exec(inner)?.[1]
-      if (close && close[0] === fence[0] && close.length >= fence.length) {
-        i++
-        break
-      }
+    const said = `${fenceLanguage(open[2])}code block.`
+    out.push(marks ? `${marks}${said}` : `\n${said}\n`)
+    if (item) {
+      i = item.next
+      continue
     }
-    out.push(`${marks}${fenceLanguage(open[2])}code block.`)
+    let l = at(++i)
+    while (l !== undefined && !closes(open[1], l)) l = at(++i)
+    if (l !== undefined) i++
   }
   return out.join('\n')
 }
 
+// Words in angle brackets inside a `code` span are words, as the transcript shows them: `<button>`, `git checkout <branch>`,
+// `Array<string>`. They are said without the brackets, a type in a type too (four deep). Before, each was dropped as an HTML
+// tag once the ticks were off, so "Use a `<button>` instead of a `<div>`." was said "Use a instead of a .". Any other < in the
+// span is hidden as an escaped one is (link-address.ts hideEscapes: U+E000 plus the mark's code), so `a<b && c>d` keeps its words.
+const ANGLED = /<[/!]?([A-Za-z][^<>&|]*)>/g
+function codeWords(code: string) {
+  let said = code
+  for (let n = 0; n < 4; n++) said = said.replace(ANGLED, ' $1 ')
+  return (said === code ? code : said.trim()).replace(/</g, '\ue03c')
+}
+
 // Emphasis, as the transcript reads it (link-address.ts emphasis).
 const MARKS = emphasis(String.raw`[\s\S]*`)
+
+// A bare address, said as "a link to <site>". It keeps a balanced (...) inside it and may end on one, as the transcript links
+// it (Transcript.tsx MARK): wiki/Foo_(bar) is one address. Before, its closing ) could not end it, so
+// "https://en.wikipedia.org/wiki/Foo_(bar)." was said "a link to en.wikipedia.org)." with a stray ")". A ( or ) with no partner
+// ends it, as there. So does a mark an address seldom holds, the same as there: a long dash, an ellipsis, “ ” „ « », the Arabic
+// comma, semicolon, question mark and full stop, and the Chinese and Japanese marks and brackets. Before, the words behind one went
+// with the address: "https://example.com/docs—read it" lost "read", and a Chinese sentence all its rest. One in <...> is taken whole.
+const ADDRESS = /<https?:\/\/[^\s<>]+>|<?\b(?:https?:\/\/|www\.)(?:[^\s<>`()\u2014\u2026\u201c-\u201e\u00ab\u00bb\u060c\u061b\u061f\u06d4\u3001\u3002\u3008-\u3011\uff01\uff08\uff09\uff0c\uff1a\uff1b\uff1f]|\([^\s<>`()]*\))*(?:[^\s<>`().,;:!?\]'"\u2018\u2019\u2014\u2026\u201c-\u201e\u00ab\u00bb\u060c\u061b\u061f\u06d4\u3001\u3002\u3008-\u3011\uff01\uff08\uff09\uff0c\uff1a\uff1b\uff1f]|\([^\s<>`()]*\))>?/gi
+// Bold or italic words that end in a bare address ("**Open http://localhost:3000**"): the transcript reads the emphasis first. Read
+// after the address, its closing marks went with it and the opening ones were left to be read aloud: "**a link to localhost".
+const STARRED = /(?<![\w*])(\*{1,3})(?=[^\s*])((?:[^*`\n]|`[^`\n]*`)*(?:https?:\/\/|www\.)[^\s<>`*]*)\1(?![\w*])/gi
+const UNDERLINED = /(?<!\w)(_)(?=[^\s_])((?:[^_`\n]|`[^`\n]*`)*(?:https?:\/\/|www\.)[^\s<>`_]*)\1(?!\w)/gi
 
 /** The words a reader hears in a markdown reply: marks dropped, a link as its words, a bare address as "a link to
  *  <site>", code blocks as "code block" (with its language when the fence names a known one: "Python code block"),
@@ -72,16 +99,15 @@ const MARKS = emphasis(String.raw`[\s\S]*`)
  *  an escaped mark (\*) as the mark alone (link-address.ts hideEscapes), a heading without its closing run of #
  *  ("## Setup ##" says "Setup"), a fence inside a quote as the code block it is ("> ```python" says "Python code block"). */
 export function plainWords(markdown: string) {
-  const marked = dropQuoteMarks(hideEscapes(quotedFences(markdown).replace(FENCE, (_, _ticks?: string, ticks?: string, _tildes?: string, tildes?: string) => `\n${fenceLanguage(ticks ?? tildes ?? '')}code block.\n`)))
+  const marked = dropQuoteMarks(hideEscapes(sayFences(markdown)))
     .replace(/^[ \t]*\|?[ \t:-]*-[ \t:-]*\|[ \t:|-]*$/gm, '')
     .replace(/^[ \t]*\|(.*)$/gm, (_, row: string) => tableRow(row))
     .replace(/^([ \t]*(?:[-*+]|\d+[.)])[ \t]+)\[[ xX]\][ \t]+/gm, '$1')
   const unmarked = linkWords(dropClosingHashes(marked))
-    // An address keeps a balanced (...) inside it and may end on one, as the transcript links it (Transcript.tsx
-    // MARK): wiki/Foo_(bar) is one address. Before, its closing ) could not end it, so "https://en.wikipedia.org/wiki/Foo_(bar)."
-    // was said "a link to en.wikipedia.org)." with a stray ")". A ( or ) with no partner ends it, as there.
-    .replace(/<?\b(?:https?:\/\/|www\.)(?:[^\s<>`()]|\([^\s<>`()]*\))*(?:[^\s<>`().,;:!?\]'"]|\([^\s<>`()]*\))>?/gi, (url) => `a link to ${site(url)}`)
-    .replace(/`([^`]*)`/g, '$1')
+    .replace(STARRED, '$2')
+    .replace(UNDERLINED, '$2')
+    .replace(ADDRESS, (url) => `a link to ${site(url)}`)
+    .replace(/`([^`]*)`/g, (_, code: string) => codeWords(code))
     .replace(/^\s*([-*_]\s*){3,}$/gm, '')
     .replace(/^\s{0,3}(#{1,6}\s+|[-*+]\s+|\d+[.)]\s+)/gm, '')
   const words = unwrapMarks(unmarked, MARKS)
@@ -242,6 +268,25 @@ export function voicesReady(s: SpeechSynthesis) {
 // Counts hush() calls: words still waiting for the voices when hushed are never spoken.
 let hushes = 0
 
+// How many listen now, and what waits for them to stop, in order.
+let listening = 0
+let waiting: (() => void)[] = []
+
+/** Voice input listens, till what this answers is called: nothing is read aloud meanwhile, or the microphone would type the
+ *  bot's words as the person's own. What comes then waits, and is read once nobody listens; hushed, it never is. */
+export function listens() {
+  let on = true
+  listening++
+  return () => {
+    if (!on) return
+    on = false
+    if (--listening) return
+    const due = waiting
+    waiting = []
+    for (const go of due) go()
+  }
+}
+
 /** Queues `text` (markdown) to be read aloud, one utterance per sentence, at `rate` (0.5-2);
  *  `lang` a BCP-47 tag, none (Auto-detect) takes the words' script's language (scriptTag), Norwegian for words
  *  clearly Norwegian (norwegian) when this computer has a voice for it, or keeps the browser's;
@@ -262,6 +307,7 @@ export function speak(text: string, rate: number, lang?: string, voice?: string)
   const at = hushes
   const go = () => {
     if (at !== hushes) return
+    if (listening) return void waiting.push(go)
     // Asked here, not before: which voices the computer has is known only now.
     const tag = told || (voicesIn(s, 'nb').length && norwegian(plain) ? 'nb-NO' : undefined)
     const v = voice ? systemVoice(s, voice, tag) : null

@@ -1,5 +1,5 @@
-/* Library's filter row: All, Pictures, Files, Links (Details.tsx KindFilter). No oracle capture holds
-   a filled Library, so the look is our own: small pills drawn as the panel's tabs are. */
+/* Library's filter row: All, Pictures, Files, Links (Details.tsx KindFilter). Ours: 1.11.1 has one
+   button with three lines there, whose press was not seen. Small pills drawn as the panel's tabs are. */
 .library-kinds { display: flex; flex-wrap: wrap; gap: 4px; margin-bottom: -12px; }
 .library-kind { height: 26px; padding: 0 10px; border: 0; border-radius: 9999px; background: none; color: var(--ink-66); font: inherit; font-size: 13px; line-height: 18px; letter-spacing: 0.195px; cursor: pointer; }
 .library-kind:hover:not([aria-checked='true']) { background: var(--wash-04); }
@@ -9,10 +9,6 @@
 @media (forced-colors: active) {
   .library-kind[aria-checked='true'] { outline: 1px solid CanvasText; outline-offset: -1px; }
 }
-/* A Library row's name with a quiet line under it saying when the item came (Details.tsx RowText). Our own
-   look: no oracle capture holds a filled Library. */
-.library-text { display: flex; flex-direction: column; min-width: 0; }
-.library-when { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; line-height: 16px; color: var(--ink-54); }
 .library .library-note, .library .library-getting { color: var(--ink-66); overflow-wrap: anywhere; }
 .lib-download:focus-visible { outline: 2px solid var(--ink-66); outline-offset: 2px; }
 /* Open work's rows carry Library's Show in conversation beside them (Details.tsx, parts.tsx Row `after`). */
@@ -25,3 +21,24 @@
 .close.lib-search { left: 56px; }
 .details-head > .lib-search-field { left: 56px; }
 .close.lib-download { left: 100px; }
+/* From 600 to 791 wide, where the panel has 148 to 279 (base.css --panel, phone.css) and is closed until it is asked for: the search field was
+   left with 6 to 137, less than its own word up to 700. While it is open it has a row of its own under the buttons, 44 more; at rest the
+   head is 60 high as everywhere, so no tab moves by itself. */
+@media (min-width: 600px) and (max-width: 791.98px) {
+  .details-head:has(> .lib-search-field) { height: 104px; }
+  .details-head > .lib-search-field { top: 57px; left: 16px; right: 48px; }
+  .details-head > .lib-search-close { top: 62px; right: 18px; }
+  /* Under that row a long line of what was not downloaded can leave the list no room of its own: it stands whole then, and the panel
+     scrolls, as in a low window (details.css). */
+  .details-head:has(> .lib-search-field) + .details-body:has(.library-note, .library-getting) .tabpanel.library { flex: none; }
+  .details-head:has(> .lib-search-field) + .details-body:has(.library-note, .library-getting) .library-items { overflow: visible; }
+}
+/* Up to 703 four buttons of 36 do not fit beside each other: Download all lay under Close, up to 660 to the pixel. Close keeps its place, and the
+   gear, Search and Download all share what is left of it, 6 apart and 4 or more from Close: 24 each at 148, 36 again from 184. They have
+   that size on the whole Library, also before it has anything in it, so none moves when a file comes or another kind is picked. */
+@media (min-width: 600px) and (max-width: 703.98px) {
+  .details-head:has(> .lib-search, > .lib-search-field) { --small: round(down, min(36px, (var(--panel) - 76px) / 3), 2px); }
+  .details-head > .close:is(.bot-gear, .lib-search, .lib-download) { top: calc(30px - var(--small, 36px) / 2); width: var(--small, 36px); height: var(--small, 36px); }
+  .details-head > .close.lib-search { left: calc(18px + var(--small, 36px)); }
+  .details-head > .close.lib-download { left: calc(24px + 2 * var(--small, 36px)); }
+}

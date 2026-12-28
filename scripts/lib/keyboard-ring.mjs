@@ -6,6 +6,8 @@
 // surfaces ring-surfaces.mjs's, a live conversation and the text reader ring-reader.mjs's, a plan card ring-plan.mjs's.
 // Control: a mouse press draws none.
 // Tab is real (CDP input). The pages are gate scenes.
+import { writeFileSync } from 'node:fs';
+import { join } from 'node:path';
 
 export const BLUE = 'rgb(24, 132, 252)';
 export const LIGHT_BLUE = 'rgb(10, 112, 232)'; // base.css, Light's --focus
@@ -152,7 +154,7 @@ function scenes({ ev, open, base, wait, until, windowFocus, page }) {
 
 export const keyboardRing = (tools) => clean(tools, drive);
 
-async function drive({ check, precondition, ev, click, settled, stop, walk, missed, media, centre, scene, blue, light }) {
+async function drive({ check, precondition, ev, page, click, tab, settled, stop, walk, missed, media, centre, scene, blue, light }) {
   await media(false);
   await scene();
   const there = await Promise.all([VOICE, '.share', '.bot-pill', 'button[aria-label="New Bot"]'].map(centre));
@@ -162,11 +164,26 @@ async function drive({ check, precondition, ev, click, settled, stop, walk, miss
   const offsets = (all) => Object.fromEntries([['rail', '.rail-tile'], ['pill', 'bot-pill'], ['share', 'share'], ['close', 'close'], ['voice', 'round-send'], ['newbot', 'rail-icon']].map(([k, c]) => [k, all.find((s) => ` ${s.cls} `.includes(` ${c.replace('.', '')} `))?.offset ?? null]));
   const dark = await walk(), left = await missed(), at = offsets(dark);
   check('Tab through the window: every control it reaches draws one solid 2 px blue ring, whole, and the panel edge a blue line', dark.length >= 15 && !left.length && !wrong(dark, BLUE).length, { stops: dark.length, missed: left, wrong: wrong(dark, BLUE) });
+  // A field is left out of wrong(): it may have a look of its own. The bot's name has none, and showed nothing at all.
+  const named = dark.find((s) => s.name === 'Bot name');
+  check("the bot's name in the panel draws that ring too, 1 outside it and whole (1.11.1, films/tabs)", !!named && named.ring === `solid 2px ${BLUE}` && named.offset === 1 && !named.cut && named.reads >= 3, named);
   check('the ring sits 1 outside the pill, Share, Close, New Bot and the voice button, and on the edge of a rail tile', ['pill', 'share', 'close', 'voice', 'newbot'].every((k) => at[k] === 1) && at.rail === -2, at);
   await scene();
   await click(...(await centre('.bot-pill')));
   const pressed = await stop();
   check('control: a press with the mouse leaves the name pill focused with no ring', pressed?.cls === 'bot-pill' && pressed.ring.startsWith('none'), pressed);
+
+  // BARKBOT_SHOTS=<folder> also saves name-ring.png there (for a person, no check reads it).
+  if (process.env.BARKBOT_SHOTS) {
+    await scene();
+    await ev(() => document.querySelector('.who-face').focus());
+    await tab(); await settled();
+    writeFileSync(join(process.env.BARKBOT_SHOTS, 'name-ring.png'), Buffer.from((await page.send('Page.captureScreenshot', { format: 'png' })).data, 'base64'));
+  }
+  await scene();
+  await click(...(await centre('.who-name')));
+  const typing = await stop();
+  check("control: a press with the mouse puts the text cursor in the bot's name, with no ring", typing?.name === 'Bot name' && typing.ring.startsWith('none'), typing);
 
   // Light, and forced colours.
   await scene();

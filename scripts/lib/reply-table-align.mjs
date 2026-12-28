@@ -10,7 +10,8 @@ export async function replyTableAlign({ check, precondition, ev, open, base, unt
   await open(`${base}/`);
   const read = () => ev(() => {
     const t = document.querySelector('.bubble[data-role="assistant"] table');
-    const side = (x) => getComputedStyle(x).textAlign;
+    // The side it is drawn on: `start` (transcript.css) is the left for words read from the left, the right for the others.
+    const side = (x) => { const s = getComputedStyle(x); return s.textAlign !== 'start' ? s.textAlign : s.direction === 'rtl' ? 'right' : 'left'; };
     return {
       shown: !!t,
       head: t ? [...t.querySelectorAll('thead th')].map(side) : [],
@@ -21,7 +22,7 @@ export async function replyTableAlign({ check, precondition, ev, open, base, unt
   const r = await read();
   precondition('the live page shows the stored reply\'s table', r.shown && r.head.length === 4 && r.body.length === 2, { r });
   const want = '["left","center","right","left"]';
-  check('a stored reply with | a | b | c | over |:--|:-:|--:| shows cells whose computed text-align is left, center and right, header and body alike',
+  check('a stored reply with | a | b | c | over |:--|:-:|--:| shows cells whose words stand left, center and right, header and body alike',
     JSON.stringify(r.head) === want && r.body.every((row) => JSON.stringify(row) === want), { r });
   stub.rows = [];
 }
