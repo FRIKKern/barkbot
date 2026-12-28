@@ -36,12 +36,9 @@ export function Section({title, action, children}: {title: string; action?: Reac
 // `note`: one line under the row in a polite live region (outside the button, so its name stays
 // its label), as the account menu's rows with no page in BarkBot say so (overlays/Menus.tsx).
 // `after`: a second control beside the row, outside it (Open work's Show in conversation, Details.tsx).
-// `end`: the label's last part, which stands whole while the part before it gives way with dots (an Open work row's
-// number, " issue #36505"). The whole label is then its title, and the link's name, so a screen reader hears it unparted.
 export function Row({
   icon,
   label,
-  end,
   onClick,
   href,
   note,
@@ -49,7 +46,6 @@ export function Row({
 }: {
   icon: ReactNode
   label: string
-  end?: string
   onClick?: () => void
   href?: string
   note?: string
@@ -58,9 +54,8 @@ export function Row({
   const inside = (
     <>
       <span className="row-icon">{icon}</span>
-      <span className="row-label" title={end && label}>
-        <span>{end ? label.slice(0, -end.length) : label}</span>
-        {end && <span className="row-end">{end}</span>}
+      <span className="row-label">
+        <span>{label}</span>
       </span>
       {/* The arrow is for a row that leads somewhere: Create a routine has none on 1.11.1. */}
       {href && (
@@ -75,7 +70,6 @@ export function Row({
       {href ? (
         <a
           className="row"
-          aria-label={end && label}
           href={href}
           target="_blank"
           rel="noopener noreferrer"

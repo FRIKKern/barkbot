@@ -402,7 +402,7 @@ export function Details({scene, name, between, onRename, onClose, covered, onGea
                               <span className="library-thumb" aria-hidden="true">
                                 <Icon d="M7 9a2.5 2.5 0 0 0 3.5 0l2.5-2.5a2.5 2.5 0 0 0-3.5-3.5l-1 1M9 7a2.5 2.5 0 0 0-3.5 0L3 9.5a2.5 2.5 0 0 0 3.5 3.5l1-1" />
                               </span>
-                              <bdi className="library-name" title={it.name}>{it.name}</bdi>
+                              <bdi className="library-name">{it.name}</bdi>
                             </a>
                             <ShowIn name={it.name} bubble={it.bubble.key} />
                           </li>
@@ -419,7 +419,7 @@ export function Details({scene, name, between, onRename, onClose, covered, onGea
                             <span className="library-thumb" aria-hidden="true">
                               {src ? <img src={src} alt="" loading="lazy" /> : <Icon d="M4 2.5h5l3 3v8H4zM9 2.5v3h3" />}
                             </span>
-                            <bdi className="library-name" title={it.name}>{it.name}</bdi>
+                            <bdi className="library-name">{it.name}</bdi>
                           </button>
                           <ShowIn name={it.name} bubble={it.bubble.key} />
                         </li>
@@ -510,7 +510,7 @@ export function Details({scene, name, between, onRename, onClose, covered, onGea
                     return (
                       <Section title="Open work">
                         {shown.map((w) => (
-                          <Row key={w.key} icon={<Icon d={w.kind === 'commit' ? 'M1.5 8h4M10.5 8h4M5.5 8a2.5 2.5 0 1 0 5 0a2.5 2.5 0 1 0-5 0' : 'M4.5 3v10M11.5 9v4M4.5 3a1.5 1.5 0 1 1 0 .01M11.5 9V6a2 2 0 0 0-2-2H7'} />} label={w.label} end={w.label.slice(w.label.indexOf(' '))} href={w.href} after={<ShowIn name={w.label} bubble={w.bubble} />} />
+                          <Row key={w.key} icon={<Icon d={w.kind === 'commit' ? 'M1.5 8h4M10.5 8h4M5.5 8a2.5 2.5 0 1 0 5 0a2.5 2.5 0 1 0-5 0' : 'M4.5 3v10M11.5 9v4M4.5 3a1.5 1.5 0 1 1 0 .01M11.5 9V6a2 2 0 0 0-2-2H7'} />} label={w.label} href={w.href} after={<ShowIn name={w.label} bubble={w.bubble} />} />
                         ))}
                         {work.length > 5 && (
                           <li>
