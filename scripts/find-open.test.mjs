@@ -145,7 +145,6 @@ const NEED_NOT = [
   ['components/Composer.tsx', 'if (idle()) toEnd', 'idle() asks'],
   ['components/Composer.tsx', '      toEnd(el)\n      if (writing.tail)', 'idle() asks, on the line before'],
   ['chat/typing-on.ts', 'const BOX = ', 'TYPING_SCRIPT, as the document comes: no Find is open yet, and only if nothing has the focus'],
-  ['routes/__root.tsx', 'const OPEN_BOT_SCRIPT = ', 'only looks whether the box has words, and gives nothing the focus'],
   ['components/Composer.tsx', 'export const promptHere = ', 'only reads which box stands first'],
   ['components/WaitBox.tsx', 'if (focus.current) el.focus()', 'the box already had the focus at the pick'],
   ['components/Composer.tsx', '  el.focus()\n  if (!caret?.(into))', 'the box had the focus as it left, and nothing else took it'],

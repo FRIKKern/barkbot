@@ -42,9 +42,6 @@ const buildScript = () => `window.__BARKBOT_VERSION__=${JSON.stringify(__BARKBOT
 // again (vite.config.ts loadAgain). A script of its own: it speaks also when the app's code cannot run.
 const CODE_SCRIPT = `import {createHotContext} from '/@vite/client'; createHotContext('/document').send('barkbot:drawn', window.__DRAWN_FROM__)`
 
-// Stay with anything written or pasted before React takes the box. Early text storage cannot keep a picture.
-const OPEN_BOT_SCRIPT = `document.addEventListener('submit',function(e){if(e.target.id==='open-bot'&&document.querySelector('.convo > .composer-wrap .prompt:not(:empty)'))e.preventDefault()},true)`
-
 function Document({children}: {children: ReactNode}) {
   // Follow system keeps following the computer's mode after the first paint; a pick in another tab follows here.
   useEffect(() => {
@@ -69,7 +66,6 @@ function Document({children}: {children: ReactNode}) {
         <HeadContent />
       </head>
       <body>
-        <script dangerouslySetInnerHTML={{__html: OPEN_BOT_SCRIPT}} />
         {children}
         <script dangerouslySetInnerHTML={{__html: TYPING_SCRIPT}} />
         <Scripts />

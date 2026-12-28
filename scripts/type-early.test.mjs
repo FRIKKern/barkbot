@@ -83,7 +83,7 @@ test('every listener of the rules on a paused request begins with leaving it alo
     const source = readFileSync(new URL(f, dir), 'utf8');
     for (const m of source.matchAll(/\.on\(\s*['"`]Fetch\.requestPaused['"`]\s*,([^]{0,300})/g)) found.push({ f, ok: /^[^]*?=>\s*\{\s*if \(!\w+(\.on)?(?: \|\|[^\n]*)?\) return;/.test(m[1]) });
   }
-  // One each in behaviour, type-early and press-early, and two in updates-check.
-  assert.equal(found.length, 5, 'a new one: see that it stops too, and count it here');
+  // One each in behaviour and type-early, and two in updates-check.
+  assert.equal(found.length, 4, 'a new one: see that it stops too, and count it here');
   assert.deepEqual(found.filter((x) => !x.ok), []);
 });

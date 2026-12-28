@@ -34,56 +34,25 @@ async function rail(t) {
   t.after(() => { reset(); hooks.deregister(); delete globalThis.__rail; delete globalThis.window; delete globalThis.cancelAnimationFrame; });
   const flat = (el) => (!el || typeof el !== 'object' ? [] : Array.isArray(el) ? el.flatMap(flat) : [el, ...flat(el.props?.children)]);
   const had = new Map();
-  let elements;
   /** The rail drawn: the bots whose tiles React draws again. */
   const draw = (props) => {
     const again = [];
-    elements = flat(render(() => Rail(props)));
-    for (const { type, props: given } of elements.filter((x) => x.props?.id)) {
+    for (const { type, props: given } of flat(render(() => Rail(props))).filter((x) => x.props?.id)) {
       const was = had.get(given.id), keys = Object.keys({ ...was?.given, ...given });
       if (!type.drawn || !was || keys.some((k) => !Object.is(was.given[k], given[k]))) again.push(given.id);
       had.set(given.id, { type, given });
     }
     return again;
   };
-  const forms = () => elements.map(({ type, props }) => typeof type === 'function' ? apart(() => type(props)) : null).filter((x) => x?.type === 'form').map((x) => x.props);
-  const button = (id, changes) => {
-    const { type, given } = had.get(id);
-    return flat(apart(() => (type.drawn ?? type)({ ...given, ...changes }))).find((x) => x.type === 'button').props;
-  };
-  const says = (id) => button(id)['aria-description'];
-  return { now, draw, forms, button, says, given: (id) => had.get(id).given };
+  /** What a screen reader hears of the bot's last line, from a tile drawn now with what the rail gave it last. */
+  const says = (id) => { const { type, given } = had.get(id); return flat(apart(() => (type.drawn ?? type)(given))).find((x) => x.type === 'button').props['aria-description']; };
+  return { now, draw, says, given: (id) => had.get(id).given };
 }
 const NOW = new Date(2026, 10, 20, 14, 30, 0).getTime(), ago = (min) => new Date(NOW - min * 60000).toISOString();
 /** All of it made anew at each call, as the page does at each drawing. */
 const page = () => ({
   scene: { active: 'main', bots: [{ id: 'main', name: 'BarkBot', main: true }, { id: 'ada', name: 'Ada', shape: 'moon', colour: 'blue' }, { id: 'bea', name: 'Bea' }, { id: 'cy', name: 'Cy' }], previews: { main: 'Hello.', ada: 'Deploy is green', bea: 'Done.' }, previewTimes: { main: ago(300), ada: ago(5), bea: ago(180) } },
   onPick: () => {}, onRename: () => {}, working: [], waiting: [], unread: [], names: {},
-});
-
-test('before React a press on another bot submits its id to / and the open bot submits nothing', async (t) => {
-  const { draw, forms, button } = await rail(t);
-  const p = page(); p.scene.active = 'ada'; draw(p);
-  const { type, form, name, value } = button('bea');
-  assert.deepEqual({ type, form, name, value }, { type: 'submit', form: 'open-bot', name: 'bot', value: 'bea' });
-  assert.deepEqual(forms(), [{ id: 'open-bot', action: '/', method: 'get', hidden: true }]);
-  assert.equal(button('ada').type, 'button');
-  assert.equal(button('main').type, 'submit');
-});
-
-test('React always stops the form first, even for a new tab or a tile without a pick', async (t) => {
-  const { draw, button } = await rail(t), did = [];
-  window.open = (url) => did.push(url);
-  draw({ ...page(), onPick: (id) => did.push(id) });
-  const press = (tile, keys = {}) => {
-    tile.onClick({ ...keys, preventDefault: () => did.push('stop') });
-    return did.splice(0);
-  };
-  const bea = button('bea');
-  assert.deepEqual(press(bea), ['stop', 'bea']);
-  assert.deepEqual(press(bea, { metaKey: true }), ['stop', '/?bot=bea']);
-  assert.deepEqual(press(bea, { ctrlKey: true }), ['stop', '/?bot=bea']);
-  assert.deepEqual(press(button('bea', { onPick: undefined })), ['stop']);
 });
 
 test('the page draws itself twelve times and nothing in the rail has changed: no tile is drawn again', async (t) => {

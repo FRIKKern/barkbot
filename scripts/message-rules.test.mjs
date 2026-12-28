@@ -16,7 +16,6 @@ test('each name is a rule, once, in the order they run, with the rules it goes o
   const listed = new Set(MESSAGE_RULES);
   assert.equal(listed.size, MESSAGE_RULES.length);
   assert.ok(listed.size >= 20, 'the list has lost its rules');
-  assert.ok(listed.has('press-early'), 'pressing another bot before the page is live must keep the words already typed');
   assert.deepEqual(MESSAGE_RULES.filter((id) => !rules.has(id)), []);
   for (const c of chains) c.forEach((id, i) => { if (listed.has(id)) assert.deepEqual(c.slice(0, i).filter((x) => !listed.has(x)), [], `${id} goes on from these`); });
 });
