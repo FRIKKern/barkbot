@@ -4,16 +4,20 @@
 // Escape closes the find and leaves the reader open. Control: a word on line 3 finds 1 of 1 and the
 // text does not scroll. Run inside the stand-in's open conversation (behaviour.mjs, after readerLong).
 import { createHash } from 'node:crypto';
+import { findWaits } from './find-across.mjs';
 
 const special = { 3: 'row 3 acorn', 40000: 'row 40000 needle İx Oak\r', 40001: 'floor!', 48000: 'OÅK\u00a0floor.' };
 const FILE = Buffer.from(Array.from({ length: 50000 }, (_, i) => (special[i + 1] ?? `row ${i + 1}`) + '\n').join(''));
 
 export async function readerFind(given) {
+  const rule = findWaits(given);
   const { stub, session, ev } = given, before = stub.rows;
   const id = createHash('sha256').update(FILE).digest('hex');
   const path = `${session}/${id}`, saved = stub.pictures.get(path);
   try {
-    await inReader(given, id);
+    await inReader(rule, id);
+  } catch (error) {
+    rule.failed(error);
   } finally {
     stub.rows = before;
     if (saved === undefined) stub.pictures.delete(path);
@@ -199,5 +203,7 @@ async function inReader({ check, precondition, ev, open, base, until, stub, page
   check('Escape from the phrase leaves the reader text focused and unmarked', closed.reader && closed.at === 'Text of big.txt'
     && await ev(() => !document.querySelector('.reader-text mark')), closed);
   await press('Escape', 'Escape', 27);
-  await until(() => ev(() => !document.querySelector('.text-reader') && document.activeElement?.matches('.turn-attached .file-card')), 10000, 'the reader closed and its card focused');
+  const backOnCard = () => ev(() => !document.querySelector('.text-reader') && document.activeElement?.matches('.turn-attached .file-card'));
+  await until(backOnCard, 10000, 'the reader closed and its card focused');
+  check('Escape closes the reader and returns focus to its card', await backOnCard(), { at: await at() });
 }

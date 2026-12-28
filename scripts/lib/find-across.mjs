@@ -6,13 +6,40 @@
 // And it goes across: a match far to the right in a long line of code, or in a wide table, is scrolled into
 // sight in its own box. Before, only the conversation moved, up and down: '1 of 1', and the word nowhere.
 export async function findAcross(given) {
-  const before = given.stub.rows;
+  const before = given.stub.rows, rule = findWaits(given);
   try {
-    await formatted(given);
-    for (const marks of [false, true]) await phrases(given, marks);
+    await formatted(rule);
+    for (const marks of [false, true]) await phrases(rule, marks);
+  } catch (error) {
+    if (rule.primary && rule.primary !== error) rule.failed(rule.primary);
+    rule.failed(error);
   } finally {
     given.stub.rows = before;
   }
+}
+
+// A wait belongs to this attempt. Keep its last read even if cleanup polls again.
+// CDP also says "timed out waiting for", so match only the wait we actually made.
+export function findWaits(given) {
+  const expired = new Map();
+  let last;
+  const watch = async (what, run) => {
+    last = null;
+    try { return await run(); } catch (error) {
+      if (error instanceof Error && error.message === `timed out waiting for ${what}`) expired.set(error, last ?? null);
+      throw error;
+    }
+  };
+  return {
+    ...given,
+    ev: async (...args) => (last = await given.ev(...args)),
+    open: (url) => watch(url, () => given.open(url)),
+    until: (fn, ms, what) => watch(what, () => given.until(fn, ms, what)),
+    failed(error) {
+      if (!expired.has(error)) throw error;
+      given.check(error.message, false, { last: expired.get(error) });
+    },
+  };
 }
 
 async function formatted({ check, precondition, ev, open, base, until, stub, key, page }) {
@@ -112,7 +139,8 @@ async function formatted({ check, precondition, ev, open, base, until, stub, key
   await until(() => ev(() => !document.querySelector('.find-bar')), 10000, 'the bar closed');
 }
 
-async function phrases({ check, precondition, ev, open, base, until, stub, key, page }, marks) {
+async function phrases(rule, marks) {
+  const { check, precondition, ev, open, base, until, stub, key, page } = rule;
   const files = ['first.pdf', 'last.pdf'].map((name, i) => ({ id: String(i + 1).repeat(64), name, media_type: 'application/pdf', byte_size: 100 }));
   stub.rows = [
     { seq: 1, role: 'user', source_markdown: 'Choose', attachments: files },
@@ -180,7 +208,7 @@ async function phrases({ check, precondition, ev, open, base, until, stub, key, 
     await key('Escape');
     await until(async () => { const s = await read(); return s.query === undefined && !s.all.length && !s.current.length && s.focus === 'seq-2'; }, 10000, 'marks cleared and the first reply focused');
     check(`${mode}: the marked and restored reply both keep the original letters`, marked && await intact(), await read());
-  } finally {
+  } catch (error) { rule.primary = error; throw error; } finally {
     try {
       await ev(() => document.querySelector('.find-close')?.click());
       await until(() => ev(() => !document.querySelector('.find-bar, .transcript .find-mark')), 10000, 'Find closed and unwrapped');
@@ -194,4 +222,6 @@ async function phrases({ check, precondition, ev, open, base, until, stub, key, 
       });
     }
   }
+  const clear = await ev(() => !document.querySelector('.find-bar, .transcript .find-mark') && !!window.Highlight && !window.__phrase);
+  check(`${mode}: Find closed, marks removed and Highlight restored`, clear, { clear });
 }

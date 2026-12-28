@@ -16,6 +16,8 @@
 // - Rows in layout: after the send, bubbles that checkVisibility({contentVisibilityAuto: true})
 //   finds rendered. The last NEAR (100) rows stay in layout, plus any far row near the view.
 // Long tasks while the send lands are logged for information only and are not gated.
+import { findWaits } from './find-across.mjs';
+
 const ROWS = 2000;
 const DRAWN = 20; // distinct rows drawn by the send: the new row, its neighbour, and the row that becomes far; 2,001 before #932
 // Date formats while the send lands. Each drawing of the page makes a few, however long the conversation is: the rail's date for
@@ -82,7 +84,8 @@ export const WATCH = `(() => {
   window.__REACT_DEVTOOLS_GLOBAL_HOOK__ = hook;
 })();`;
 
-export async function longTranscript({ check, precondition, ev, open, base, until, stub, page, key }) {
+export async function longTranscript(given) {
+  const { check, precondition, ev, open, base, until, stub, page, key, failed } = findWaits(given);
   const { rows, fleet } = stub;
   await page.send('Page.enable'); // without it the watch never runs on the new page (turn-live.mjs)
   const { identifier } = await page.send('Page.addScriptToEvaluateOnNewDocument', { source: WATCH });
@@ -134,11 +137,24 @@ export async function longTranscript({ check, precondition, ev, open, base, unti
     const armed = await ev(() => { window.__arm(); return window.__rowsAt; });
     precondition('the stand-in React hook sees the 2,000 transcript rows before the send', armed >= ROWS, { armed });
     await key('Enter');
-    await until(() => stub.sent.slice(s0).some((m) => m.content === WORDS) && ev((rows, words) => {
-      const log = document.querySelector('.transcript');
-      return log.querySelectorAll('.bubble').length > rows && [...log.querySelectorAll('.bubble-user')].at(-1)?.textContent.includes(words)
-        && log.scrollHeight - log.scrollTop - log.clientHeight < 2;
-    }, ROWS, WORDS), 30000, 'the message to land at the bottom');
+    // The optimistic row can be at the bottom before the 202 and the turn's events are drawn.
+    const settled = async () => {
+      const s = await ev((words) => {
+        const log = document.querySelector('.transcript');
+        return {
+          bubbles: log.querySelectorAll('.bubble').length,
+          last: [...log.querySelectorAll('.bubble-user')].at(-1)?.textContent.includes(words),
+          gap: log.scrollHeight - log.scrollTop - log.clientHeight,
+          sending: !!document.querySelector('.bubble[data-sending]'), working: !!document.querySelector('.working'),
+        };
+      }, WORDS);
+      return stub.sent.slice(s0).some((m) => m.content === WORDS) && s.bubbles > ROWS && s.last && s.gap < 2 && !s.sending && !s.working;
+    };
+    await until(async () => {
+      if (!await settled()) return false;
+      await ev(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve(true)))));
+      return settled();
+    }, 30000, 'the message at the bottom and the turn finished for two frames');
     const landed = await ev((w) => {
       window.__disarm();
       const transcript = document.querySelector('.transcript');
@@ -176,10 +192,13 @@ export async function longTranscript({ check, precondition, ev, open, base, unti
     const shown = await first();
     check('Alt+Home brings the first message into view and focuses it', shown.drawn && shown.focused && shown.inView, shown);
     await findCost({ check, ev, until, key, page });
+  } catch (error) {
+    failed(error);
   } finally {
     stub.rows = rows;
     stub.fleet = fleet;
     await page.send('Page.removeScriptToEvaluateOnNewDocument', { identifier });
+    await ev(() => window.__disarm?.());
   }
 }
 
@@ -224,7 +243,10 @@ async function findCost({ check, ev, until, key, page }) {
       }, query, total, seq, step);
       if (step) await key('Enter');
       else await page.send('Input.insertText', { text: query });
-      await until(() => ev(() => !!window.__findCost.done), 30000, `${query} on row ${seq}`);
+      await until(async () => (await ev(() => ({
+        done: !!window.__findCost.done, query: document.querySelector('.find-field')?.value,
+        count: document.querySelector('.find-count')?.textContent, marks: CSS.highlights.get('find')?.size,
+      }))).done, 30000, `${query} on row ${seq}`);
       return ev(() => window.__findCost.done);
     };
     const cold = await measure('Reply 1', 555, 10);
