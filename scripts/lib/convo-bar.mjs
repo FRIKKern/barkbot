@@ -32,7 +32,7 @@ export async function convoBar({ check, precondition, ev, open, base, until, wai
     ok({
       bar: bar && box(bar), shown: !!bar && bar.getBoundingClientRect().height > 0 && getComputedStyle(bar).visibility === 'visible', unheard: bar?.getAttribute('aria-hidden') === 'true',
       convo: box(q('.convo')), column: box(q('.transcript .column')), panel: q('.app')?.dataset.panel, own: t.offsetWidth - t.clientWidth,
-      top: t.scrollTop, run: t.scrollHeight - t.clientHeight, room: t.clientHeight, bubbles: document.querySelectorAll('.transcript .bubble').length,
+      held: bar?.hasAttribute('data-held'), top: t.scrollTop, run: t.scrollHeight - t.clientHeight, room: t.clientHeight, bubbles: document.querySelectorAll('.transcript .bubble').length,
       // As far right as a message's bubble or a button that can be pressed goes.
       furthest: Math.max(...[...document.querySelectorAll('.transcript .bubble, .convo button')].filter((e) => { const s = getComputedStyle(e); return s.visibility === 'visible' && s.pointerEvents !== 'none'; }).map((e) => e.getBoundingClientRect().right)),
       focus: document.activeElement?.className ?? null, marked: String(getSelection()),
@@ -45,15 +45,16 @@ export async function convoBar({ check, precondition, ev, open, base, until, wai
   const talk = async (n) => {
     stub.rows = rows(n);
     await open(`${base}/`);
-    await until(async () => (await look())?.bubbles >= n, 30000, 'the stored rows').catch(() => {});
+    await until(async () => (await look())?.bubbles >= n, 30000, 'the stored rows');
     await wait(300);
   };
   // In the empty edge at the conversation's left, clear of every message.
   const over = (l) => [l.convo.left + 7, l.convo.top + 300];
   const stands = (l) => near(l.column.left, l.convo.left + 16) && near(l.column.right, l.convo.right - 16) && (l.panel !== 'open' || (near(l.column.left, 104) && near(l.column.right, 706)));
 
-  stub.fleet = null;
+  const saved = { fleet: stub.fleet, rows: stub.rows };
   try {
+    stub.fleet = null;
     await size(1042, 760);
     await talk(40);
     await mouse('mouseMoved', [1, 1]);
@@ -136,6 +137,33 @@ export async function convoBar({ check, precondition, ev, open, base, until, wai
     const foot = await point(over(rest)), below = foot.bar && (await ev((at) => { const e = document.elementFromPoint(...at); return !!e?.closest('.composer-wrap') && !e.closest('.convo-bar'); }, [foot.bar.left + 3, foot.bar.bottom - 4]));
     check('at the end, by the message box, a press reaches what is under the bar', below === true, { below, foot });
 
+    // Make the shortest bar without adding hundreds of rows. Take it anew at each end.
+    const height = await ev(() => document.querySelector('.transcript .column').style.minHeight);
+    const stretch = (h, top) => ev((h, top) => { const t = document.querySelector('.transcript'); t.firstElementChild.style.minHeight = h; t.scrollTop = top ?? t.scrollHeight; }, h, top);
+    const short = async (bottom, held) => {
+      let l;
+      await until(async () => {
+        l = await look();
+        return l?.shown && l.held === held && l.run > 40000 && near(l.bar.bottom - l.bar.top, 24) && near(l.top, bottom ? l.run : 0);
+      }, 10000, `the short bar ${held ? 'held' : 'free'} at the ${bottom ? 'bottom' : 'top'}`);
+      return l;
+    };
+    try {
+      await stretch('50000px', null);
+      for (const up of [true, false]) {
+        const start = await short(up, false);
+        const x = start.bar.left + 3, grab = [x, start.bar.top + 12], to = [x, start.convo.top + (up ? 17 : start.room - 12)];
+        precondition('all 24 pixels can be grabbed in the transcript', start.bar.bottom <= start.convo.top + start.room && await ev(([x, y]) => document.elementFromPoint(x, y) === document.querySelector('.transcript'), grab), start);
+        await mouse('mouseMoved', grab);
+        try {
+          await mouse('mousePressed', grab, { button: 'left', buttons: 1, clickCount: 1 });
+          await mouse('mouseMoved', to, { button: 'left', buttons: 1 });
+          const end = await short(!up, true);
+          check(`the shortest bar drags all the way ${up ? 'up' : 'down'}`, end.run === start.run && near(end.bar.top + 12, to[1]), { start, end });
+        } finally { await mouse('mouseReleased', to, { button: 'left', buttons: 0, clickCount: 1 }); }
+      }
+    } finally { await stretch(height, foot.top); }
+
     // Light, the same bar.
     const theme = await ev(() => document.documentElement.getAttribute('data-theme'));
     try {
@@ -187,6 +215,6 @@ export async function convoBar({ check, precondition, ev, open, base, until, wai
     check('when all the messages fit there is no bar, and they stand where a long conversation\'s do', !fewOn.shown && stands(few) && stands(fewOn) && near(few.column.left, rest.column.left, 0.01) && near(few.column.right, rest.column.right, 0.01), { few, fewOn, long: rest.column });
   } finally {
     await page.send('Emulation.clearDeviceMetricsOverride').catch(() => {});
-    stub.rows = [];
+    Object.assign(stub, saved);
   }
 }

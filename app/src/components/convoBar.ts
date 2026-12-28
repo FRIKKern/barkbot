@@ -1,6 +1,6 @@
 // The conversation's scroll bar (transcript.css .convo-bar), drawn by us beside the scroll box and not by the browser: the real app's goes
 // down to 5 above the window's foot, behind the message box, where ours has no scroll box. So it takes no room from the messages either,
-// in any browser, and the browser's own bar stays hidden as before. It is drawn from the scroll itself, straight on the element: React
+// in any browser. An older Safari with touch keeps its own bar. We draw from the scroll itself, straight on the element: React
 // draws nothing for it.
 
 /** Free above and under the bar in the conversation's column, in px (1.11.1: it ends at 755 of 760). */
@@ -16,9 +16,13 @@ export function barOf(box: Pick<HTMLElement, 'scrollTop' | 'scrollHeight' | 'cli
   const run = box.scrollHeight - box.clientHeight, track = whole - 2 * EDGE
   if (run <= 1 || track <= LEAST) return null
   const long = Math.max(LEAST, Math.round((track * whole) / (whole + run)))
+  // Only the part over the scroll box can be grabbed. Leave at least 24 there even with a tall draft.
+  const way = Math.min(track - long, box.clientHeight - EDGE - LEAST)
+  if (way <= 0) return null
   // Safari's scroll goes past both ends and springs back.
   const part = Math.min(1, Math.max(0, box.scrollTop / run))
-  return {top: EDGE + Math.round((track - long) * part), long, run, way: track - long}
+  const origin = EDGE + way * part // round only for drawing and hit testing: half a pixel can move the text a page
+  return {top: Math.round(origin), origin, long, run, way}
 }
 
 /** Draws `bar` for the conversation `box` in its column until the returned function is called. `taken`: somebody has taken hold of it. */
@@ -37,29 +41,29 @@ export function convoBar(box: HTMLElement, bar: HTMLElement, taken: () => void):
   }
   // The bar itself takes no press: one on it lands in the conversation's empty edge, and is the bar's only there. One on the message box,
   // a message or a button is never looked at.
-  let grip: number | null = null // how far down the bar it is held
+  let grip: {id: number; offset: number} | null = null
   const down = (e: PointerEvent) => {
-    grip = null
-    if (e.target !== box || e.pointerType === 'touch' || e.button !== 0 || e.ctrlKey) return
+    if (grip || e.target !== box || e.pointerType === 'touch' || e.button !== 0 || e.ctrlKey) return
     const at = barOf(box, convo.clientHeight), r = convo.getBoundingClientRect(), y = e.clientY - r.top
     if (!at || r.right - e.clientX > GRAB || y < at.top || y > at.top + at.long) return
-    grip = y - at.top
     box.setPointerCapture(e.pointerId)
+    grip = {id: e.pointerId, offset: y - at.origin}
     bar.toggleAttribute('data-held', true)
     box.scrollTo({top: box.scrollTop, behavior: 'instant'}) // a smooth scroll under way ends here
     taken()
   }
   // Reckoned anew at each move: a row first drawn on the way can make the conversation longer.
   const move = (e: PointerEvent) => {
-    if (grip === null) return
+    if (!grip || grip.id !== e.pointerId) return
     const at = barOf(box, convo.clientHeight)
-    if (at && at.way > 0) box.scrollTop = ((e.clientY - convo.getBoundingClientRect().top - grip - EDGE) / at.way) * at.run
+    if (at) box.scrollTop = ((e.clientY - convo.getBoundingClientRect().top - grip.offset - EDGE) / at.way) * at.run
   }
   // No words are marked by the drag, and what has the focus keeps it.
   const press = (e: MouseEvent) => {
-    if (grip !== null) e.preventDefault()
+    if (grip && e.button === 0) e.preventDefault()
   }
-  const letGo = () => {
+  const letGo = (e?: PointerEvent) => {
+    if (e && e.pointerId !== grip?.id) return
     grip = null
     bar.removeAttribute('data-held')
   }
@@ -70,6 +74,7 @@ export function convoBar(box: HTMLElement, bar: HTMLElement, taken: () => void):
   box.addEventListener('pointerdown', down, on)
   box.addEventListener('pointermove', move, idle)
   box.addEventListener('mousedown', press, on)
+  box.addEventListener('pointercancel', letGo, on)
   box.addEventListener('lostpointercapture', letGo, on)
   // The window's size, the message box growing, a message that comes.
   const size = new ResizeObserver(draw)

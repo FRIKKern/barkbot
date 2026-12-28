@@ -28,12 +28,13 @@ test('it is seen only for a mouse over the conversation, Jump to latest or Quote
   assert.deepEqual(shows, ['.transcript:hover ~ .convo-bar[data-mouse], .convo:has(> :is(.jump-dock, .quote-selection):hover) > .convo-bar[data-mouse], .convo-bar[data-held]']);
 });
 
-test("the messages give up nothing for it: 16 on both sides, and the browser's own bar hidden", () => {
+test('messages keep 16 on each side and older Safari with touch keeps its native bar', () => {
   const rule = body('.transcript');
   assert.equal(says(rule, 'padding'), '76px 16px 52px'); assert.equal(says(rule, 'scrollbar-width'), 'none');
-  // The older name only hides, and only where the browser does not know the newer one (Safari before 18.2).
-  const old = '@supports not (scrollbar-width: none) { .transcript::-webkit-scrollbar { display: none; } }';
-  assert.equal(sheet.split(old).length, 2, 'hidden in an older Safari too');
+  // An iPad can have a mouse as well as a touch screen.
+  const mouse = '(hover: hover) and (pointer: fine) and (not (any-pointer: coarse))';
+  const old = `@supports not (scrollbar-width: none) {\n  @media ${mouse} { .transcript::-webkit-scrollbar { display: none; } }\n}`;
+  assert.equal(sheet.split(old).length, 2, 'older Safari hides its bar only without touch');
   assert.equal(/::-webkit-scrollbar|scrollbar-gutter/.test(sheet.replace(old, '')), false);
 });
 
@@ -43,7 +44,7 @@ test('it is drawn between the conversation and the message box, unheard, and Rea
   assert.match(src, /return convoBar\(el, bar\.current, /);
 });
 
-test('its place: 5 free at both ends, as long as the share of the conversation in the window, and none when all fits', () => {
+test('its length follows the visible share, with at least 24 reachable at both ends and no bar when all fits', () => {
   // The real app at its end, 1042 x 760: 676 to 754 of 760. A conversation of that length gives ours the same.
   const box = { clientHeight: 700, scrollHeight: 700 + 6455, scrollTop: 6455 }, whole = 760;
   assert.deepEqual([bar.barOf(box, whole).top, bar.barOf(box, whole).long], [676, 79]);
@@ -52,9 +53,11 @@ test('its place: 5 free at both ends, as long as the share of the conversation i
   // Past both ends, as Safari goes.
   assert.deepEqual([-80, 6535].map((scrollTop) => bar.barOf({ ...box, scrollTop }, whole).top), [5, 676]);
   assert.deepEqual([700, 701].map((scrollHeight) => bar.barOf({ clientHeight: 700, scrollHeight, scrollTop: 0 }, whole)), [null, null]);
-  // A very long one keeps something to take hold of, and still ends at 5; a window with no room for it has none.
+  // Even at the end, 24 stay over the scroll box, also when a tall draft takes 260 of the window.
   const far = bar.barOf({ clientHeight: 700, scrollHeight: 1e6, scrollTop: 1e6 - 700 }, whole);
-  assert.deepEqual([far.long, far.top + far.long], [24, 755]);
+  assert.deepEqual([far.long, far.top + far.long], [24, 700]);
+  const draft = bar.barOf({ clientHeight: 500, scrollHeight: 500 + 6455, scrollTop: 6455 }, whole);
+  assert.deepEqual([draft.long, draft.top, draft.way], [79, 476, 471]);
   assert.equal(bar.barOf({ clientHeight: 20, scrollHeight: 900, scrollTop: 0 }, 30), null);
 });
 
@@ -125,6 +128,36 @@ test('dragged, it stays under the pointer to both ends, marks no words, and is l
   p.fire(p.box, 'lostpointercapture'); const at = p.box.scrollTop;
   to(100); assert.equal(p.box.scrollTop, at); assert.equal(p.drawn.attributes.has('data-held'), false);
   assert.equal(p.fire(p.box, 'mousedown'), true, 'the next press is the browser\'s');
+});
+
+test('a sideways drag in a long conversation keeps the exact place, then one pixel down moves it one step', (t) => {
+  const p = page(t), { box, fire } = p;
+  try {
+    box.scrollHeight = 200700; box.scrollTop = 50000; p.resized();
+    const at = bar.barOf(box, 760), clientY = at.top + 12;
+    fire(box, 'pointerdown', { clientY });
+    assert.equal(p.said.taken, 1);
+    fire(box, 'pointermove', { clientX: 300, clientY });
+    assert.ok(Math.abs(box.scrollTop - 50000) < 0.001, `sideways to ${box.scrollTop}`);
+    fire(box, 'pointermove', { clientX: 300, clientY: clientY + 1 });
+    assert.ok(Math.abs(box.scrollTop - 50000 - 200000 / at.way) < 0.001);
+  } finally { p.off(); box.scrollHeight = 7155; box.scrollTop = 6455; }
+});
+
+test('only the pointer that took the bar moves or releases it, including on cancellation', (t) => {
+  const p = page(t), { box, fire } = p, pen = { pointerId: 8, pointerType: 'pen', clientY: 690 };
+  try {
+    fire(box, 'pointerdown', { clientY: 688 });
+    fire(box, 'pointerdown', pen); fire(box, 'pointermove', { ...pen, clientY: 300 });
+    assert.deepEqual([box.held, p.said.taken, box.scrollTop], [7, 1, 6455]);
+    fire(box, 'pointerdown', { pointerId: 9, pointerType: 'touch' }); fire(box, 'pointerdown', { button: 2 });
+    fire(box, 'pointercancel', pen); fire(box, 'lostpointercapture', pen);
+    fire(box, 'pointermove', { clientY: 588 });
+    assert.deepEqual([bar.barOf(box, 760).top, p.drawn.attributes.has('data-held')], [576, true]);
+    const stop = box.scrollTop;
+    fire(box, 'pointercancel'); fire(box, 'pointermove', { clientY: 100 });
+    assert.deepEqual([box.scrollTop, p.drawn.attributes.has('data-held'), fire(box, 'mousedown')], [stop, false, true]);
+  } finally { p.off(); box.scrollTop = 6455; }
 });
 
 for (const [what, more, target] of [
