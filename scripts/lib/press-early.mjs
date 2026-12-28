@@ -1,9 +1,18 @@
 // The server's bot buttons, before React hears a click. Hold scripts across the first navigation too:
 // Bea must already be open in the page the server sends. Only the stand-in Barkpark is used.
 import { hands } from './keep-words.mjs';
+import { writeSync } from 'node:fs';
 
 export async function pressEarly(rule) {
-  const { check, precondition, ev, open, base, until, wait, page, leave, click, tileOf, stub, rec, host, ada, bea } = rule;
+  const { check, precondition, base, until, wait, page, leave, click, stub, rec, host, ada, bea } = rule;
+  // The page deadline exits the worker without unwinding this rule. Keep the
+  // call site in Node so reporting the stall needs no answer from the page.
+  let last;
+  const trace = (name, run) => (...args) => {
+    last = new Error('press-early: ' + name);
+    return run(...args);
+  };
+  const ev = trace('evaluate', rule.ev), open = trace('open Ada', rule.open), tileOf = trace('locate tile', rule.tileOf);
   const { write, clear } = hands(rule);
   const sent = stub.sent.length, start = `${base}/?bot=${ada}`;
   const state = () => ev(() => {
@@ -114,6 +123,8 @@ export async function pressEarly(rule) {
   const bots = stub.prefs.get('barkbot.bots'), cy = crypto.randomUUID();
   stub.prefs.set(`barkbot.bot.${cy}`, rec('Cy', host, null));
   stub.prefs.set('barkbot.bots', { ids: [...bots.ids, cy] });
+  const report = () => writeSync(2, `${last.stack}\n${JSON.stringify({ armed, holding, scripts: scripts.length, interceptedBea: !!pending })}\n`);
+  process.once('exit', report);
   try {
     await open(start);
     await early(async () => {
@@ -143,6 +154,7 @@ export async function pressEarly(rule) {
     const late = await state();
     check('a live press wins over the early one: Bea does not land on top of Cy', late.live && on(late, 'Cy', cy) && stub.sent.length === sent, late);
   } finally {
+    process.off('exit', report);
     stub.prefs.set('barkbot.bots', bots);
     stub.prefs.delete(`barkbot.bot.${cy}`);
   }

@@ -9,7 +9,7 @@ import { hands } from './keep-words.mjs';
 export async function keepWordsFocus(rule) {
   const { check, precondition, ev, until, wait, key, page, stub, first, second, windowFocus } = rule;
   const kept = [first, second].map((b) => [b.session, stub.rowsBy.get(b.session)]);
-  const { state, settle, go, pick, write, letGo, onItsWay, clear, forget } = hands(rule);
+  const { state, own, go, pick, write, letGo, clear, forget } = hands(rule);
   const on = () => ev(() => { const a = document.activeElement; return a?.matches('.prompt') ? 'Prompt' : a?.matches('.find-field') ? 'Find' : a?.closest('[role=dialog]') ? 'dialog' : a?.closest('.transcript') ? 'message' : a === document.body ? 'page' : a?.getAttribute('aria-label') ?? a?.tagName ?? null; });
   const press = async (k, code, vk, modifiers = 0) => { for (const type of ['rawKeyDown', 'keyUp']) await page.send('Input.dispatchKeyEvent', { type, key: k, code, windowsVirtualKeyCode: vk, modifiers }); await wait(150); };
   const touch = (enabled) => page.send('Emulation.setTouchEmulationEnabled', { enabled, maxTouchPoints: enabled ? 5 : 1 });
@@ -19,14 +19,27 @@ export async function keepWordsFocus(rule) {
     const h = stub.heldSends.length;
     stub.holdSend = true;
     await write(words); await key('Enter');
-    const away = await onItsWay(h);
-    await pick(second); await pick(first);
-    await settle((s) => /still on its way/.test(s.over ?? ''), 5000);
+    await until(() => stub.heldSends.length > h, 8000, 'the message on its way');
+    const away = stub.heldSends.length > h;
+    // A scripted tile click leaves focus where it was. Start on the page before
+    // either pick, or the waiting box rightly carries Prompt's focus both ways.
+    const sending = await on();
+    precondition('the send is held with Prompt focused', away && sending === 'Prompt', { away, sending });
+    await ev(() => document.activeElement.blur());
+    precondition('the page has focus before either pick', await on() === 'page', {});
+    for (const bot of [second, first]) {
+      const picked = await pick(bot);
+      precondition('the conversation opened for ' + bot.name, own(bot, picked), picked);
+    }
+    await until(async () => /still on its way/.test((await state()).over ?? ''), 5000, 'the pending send on return');
+    const opened = await on(), pending = await state();
+    precondition('the page has focus and the words have not returned', opened === 'page' && pending.prompt === '', { opened, pending });
     await meanwhile?.();
     const before = await on();
     letGo(false);
-    const s = await settle((x) => x.prompt === words, 8000); await wait(300);
-    return { away, before, after: await on(), prompt: s.prompt };
+    await until(async () => (await state()).prompt === words, 8000, 'the failed words back in Prompt');
+    await wait(300);
+    return { away, before, after: await on(), prompt: (await state()).prompt };
   };
   const stays = (r, words, at) => r.away && r.prompt === words && r.before === at && r.after === at;
 
@@ -36,7 +49,7 @@ export async function keepWordsFocus(rule) {
     const mod = (await ev(() => /Mac|iPhone|iPad/.test(navigator.platform))) ? 4 : 2;
 
     const none = await back('nothing done since'), s0 = stub.sent.length;
-    await key('Enter'); await until(() => stub.sent.length > s0, 5000, 'the words').catch(() => {}); await wait(500);
+    await key('Enter'); await until(() => stub.sent.length > s0, 5000, 'the words'); await wait(500);
     const sent = stub.sent.slice(s0).map((m) => m.content), empty = (await state()).prompt === '';
     check('words that come back to the open box with nothing done since the bot was opened: the box has the focus, and Enter sends them once', none.away && none.before === 'page' && none.after === 'Prompt' && JSON.stringify(sent) === '["nothing done since"]' && empty, { none, sent, empty });
 

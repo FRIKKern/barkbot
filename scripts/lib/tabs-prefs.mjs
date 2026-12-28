@@ -12,8 +12,8 @@ const SWITCH = `.overlay [role=switch][aria-label="${SEND}"]`;
 const PROMPT = 'main [role=textbox][aria-label="Prompt"]';
 const box = (s) => { const b = document.querySelector(s); return b ? { text: b.innerText, chars: b.innerText.replace(/\n/g, '').trim().length } : null; };
 
-export async function tabsPrefs({ check, precondition, connect, chromeJson, ev, open, base, click, until, wait, stub, host, session, freshStore }) {
-  const runner = { check, connect, chromeJson, ev, base, until, stub, host, session };
+export async function tabsPrefs({ check, precondition, connect, chromeJson, ev, open, base, click, until, wait, stub, host, session, freshStore, leftDialogs }) {
+  const runner = { check, connect, chromeJson, ev, base, until, stub, host, session, leftDialogs };
   await freshPick(runner, false);
   await freshPick(runner, true);
 
@@ -89,7 +89,7 @@ export async function tabsPrefs({ check, precondition, connect, chromeJson, ev, 
 
 // A different device can change the store but cannot reach this page's channel.
 // Give each case its own storage, document and sessions, including on a retry.
-async function freshPick({ check, connect, chromeJson, ev, base, until, stub, host, session }, recovery) {
+async function freshPick({ check, connect, chromeJson, ev, base, until, stub, host, session, leftDialogs }, recovery) {
   const rule = recovery
     ? 'after a failed settings read on Ada, picking Bea removes the warning and shows the saved switches'
     : 'Enter sends on Ada, then a switch saved elsewhere shows on for Bea and Enter adds a line until Command+Enter';
@@ -178,7 +178,9 @@ async function freshPick({ check, connect, chromeJson, ev, base, until, stub, ho
         stub.sent.slice(offset).some((m) => m.content === text) && s.box === b.id && s.text === '' && s.rows.includes(text));
     };
 
-    await page.send('Page.navigate', { url: base + '/?bot=' + ada.id });
+    // The runner's leave listens on the original tab. This navigation belongs to the isolated one.
+    const leave = leftDialogs(page, { owner: () => 'tabs-prefs', fault: record });
+    await leave(() => page.send('Page.navigate', { url: base + '/?bot=' + ada.id }));
     seen.ada = await loaded(ada, 0);
     seen.before = await settings();
     assert.deepEqual(seen.before, { cmd: 'false', spelling: 'true' });

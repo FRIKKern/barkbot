@@ -86,12 +86,14 @@ export async function copyCode({ check, precondition, ev, open, base, until, stu
 export async function landedReplies(ctx, reply, cut, card) {
   // The stored-rows section announces idle, which holds the working line even
   // during deltas. Let the live events speak for themselves on each fresh page.
-  const fleet = ctx.stub.fleet;
+  const { fleet, rows } = ctx.stub;
   try {
     ctx.stub.fleet = null;
     return await compareReplies(ctx, reply, cut, card);
   } finally {
     ctx.stub.fleet = fleet;
+    ctx.stub.rows = rows;
+    await ctx.ev(() => window.__landed?.(true));
   }
 }
 
@@ -113,17 +115,40 @@ async function compareReplies({ check, precondition, ev, open, base, until, stub
     await ev(() => {
       const first = [];
       let changed = false;
-      const track = () => {
+      // oneMessage parks these native controls when a newer reply lands. Undo only
+      // that pair on a copy. The live vs stored check below still reads the real HTML.
+      const content = (node, older) => {
+        if (!older) return node.innerHTML;
+        const copy = node.cloneNode(true);
+        for (const el of copy.querySelectorAll(':is(a[href], button.code-copy)[data-parked=""][tabindex="-1"]')) {
+          el.removeAttribute('data-parked');
+          el.removeAttribute('tabindex');
+        }
+        return copy.innerHTML;
+      };
+      const track = (records) => {
+        // Even replacing a child by its identical twin, or removing and putting
+        // back the same bubble within one observer callback, is a redraw.
+        for (const { node } of first) for (const r of records) {
+          if (node.contains(r.target) && (r.type !== 'attributes' ||
+            (!['tabindex', 'data-parked'].includes(r.attributeName) && r.oldValue !== r.target.getAttribute(r.attributeName)))) changed = true;
+          if ([...r.removedNodes].some((gone) => gone.contains(node))) changed = true;
+        }
         const nodes = document.querySelectorAll('.bubble[data-role="assistant"] .bubble-text');
         if (nodes.length < first.length) changed = true;
         nodes.forEach((node, i) => {
-          if (!first[i]) first.push({ node, html: node.innerHTML });
-          else if (first[i].node !== node || first[i].html !== node.innerHTML) changed = true;
+          const bubble = node.closest('.bubble');
+          if (!first[i]) first.push({ bubble, node, html: node.innerHTML });
+          else if (first[i].bubble !== bubble || first[i].node !== node || first[i].html !== content(node, i < nodes.length - 1)) changed = true;
         });
       };
       const observer = new MutationObserver(track);
-      observer.observe(document.querySelector('.transcript'), { subtree: true, childList: true, characterData: true, attributes: true });
-      window.__landed = () => ({ count: first.length, changed });
+      observer.observe(document.querySelector('.transcript'), { subtree: true, childList: true, characterData: true, attributes: true, attributeOldValue: true });
+      window.__landed = (stop) => {
+        track(observer.takeRecords()); // also catch a replacement of the transcript itself
+        if (stop) { observer.disconnect(); delete window.__landed; }
+        return { count: first.length, changed };
+      };
     });
     for (const [i, text] of messages.entries()) {
       const runtime = protocol === 'runtime';
@@ -164,7 +189,7 @@ async function compareReplies({ check, precondition, ev, open, base, until, stub
       check('the question and first choice keep their marks and the choice has no link',
         drawn.every((d) => d.text === words) && drawn[1].links === 0, drawn);
     }
-    const state = await ev(() => window.__landed());
+    const state = await ev(() => window.__landed(true));
     check(`${protocol} draws each landed message once and leaves it alone`, state.count === 3 && !state.changed, state);
     live.push(await read());
   }
@@ -172,7 +197,6 @@ async function compareReplies({ check, precondition, ev, open, base, until, stub
   await open(`${base}/`);
   await until(async () => (await read()).length >= 3, 30000, 'the same stored replies');
   const stored = await read();
-  stub.rows = [];
   precondition('three stored replies', stored.length === 3, stored);
   const stopped = await ev(() => {
     const [, a, b] = document.querySelectorAll('.bubble[data-role="assistant"] .bubble-text');

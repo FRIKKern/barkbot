@@ -113,6 +113,8 @@ async function conversation({ check, precondition, ev, open, base, until, stub, 
     return {
       name: range.toString(), open: c.getAttribute('aria-label'), key: c.closest('[data-key]')?.dataset.key,
       width: label.clientWidth, height: c.offsetHeight, left: label.scrollLeft,
+      layout: { viewport: innerWidth, column: c.closest('.column')?.clientWidth, stack: c.parentElement.clientWidth,
+        card: c.clientWidth, label: label.clientWidth, scroll: label.scrollWidth, active: label.hasAttribute('data-find') },
       cut: !!stem.style.maxWidth && stem.scrollWidth > stem.clientWidth && getComputedStyle(stem).textOverflow === 'ellipsis',
       rest: getComputedStyle(label).overflowX === 'hidden' && getComputedStyle(stem).overflowX === 'hidden',
     };
@@ -200,7 +202,17 @@ async function conversation({ check, precondition, ev, open, base, until, stub, 
       await key('Enter');
       await expect('2 of 2', [1, 2], 2, 'ledger.pdf', 2);
       await size(320);
-      await until(async () => (await cards())[2].width < before[2].width, 3000, 'the narrower card');
+      let last;
+      try {
+        await until(async () => {
+          const rows = await cards();
+          last = rows.map((c) => c.layout);
+          return rows[2].width < before[2].width;
+        }, 3000, 'the narrower card');
+      } catch (error) {
+        console.error('find-bar resize', JSON.stringify({ mode, before: before.map((c) => c.layout), last }));
+        throw error;
+      }
       await expect('2 of 2', [1, 2], 2, 'ledger.pdf', 2);
       const stepped = await cards();
       check(`${mode}: only the active name scrolls and the original names stay intact`, intact(stepped)

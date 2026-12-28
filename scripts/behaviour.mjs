@@ -4866,7 +4866,7 @@ else {
   if (want('settings-apply')) await retry(() => settingsApply({ check, precondition, ev, open, base, page, click, wait, until, stub, key, clearPrompt, host, session, freshStore }));
 
   console.log('Behaviour · two tabs: turning Send with Command+Enter on in A makes Enter in B\'s Prompt add a line instead of sending; control: before the flip Enter in B sends (the live page)');
-  if (want('tabs-prefs')) await retry(() => tabsPrefs({ check, precondition, connect, chromeJson, ev, open, base, click, until, wait, stub, host, session, freshStore }));
+  if (want('tabs-prefs')) await retry(() => tabsPrefs({ check, precondition, connect, chromeJson, ev, open, base, click, until, wait, stub, host, session, freshStore, leftDialogs }));
 
   console.log('Behaviour · Settings > General\'s Theme opens Dark, Light and Follow system; Light turns the app light and a reload keeps it before the first paint (the live page)');
   if (want('settings-theme')) await retry(() => settingsTheme({ check, precondition, ev, open, base, page, click, wait, until, key, stub, host }));

@@ -18,7 +18,7 @@ for (const dir of ['components', 'components/overlays', 'chat']) for (const f of
 }
 // Only what the panel reaches is made ready: the rest is stood in for below.
 const NEED = ['Details', 'parts', 'blankName', 'eyes', 'mark', 'BotAlerts', 'Turns', 'libraryCount', 'toFind', 'fileNumbers', 'savePicture', 'useLocalDay', 'overlays/data'].map((f) => `components/${f}`)
-  .concat(['openWork', 'zip', 'library-download', 'links', 'when', 'turns', 'cut', 'mute', 'notify', 'kept-list'].map((f) => `chat/${f}`));
+  .concat(['openWork', 'zip', 'library-download', 'links', 'link-address', 'inline-spans', 'when', 'turns', 'cut', 'mute', 'notify', 'kept-list'].map((f) => `chat/${f}`));
 const ready = new Map();
 for (const f of NEED) for (const end of ['.ts', '.tsx']) if (code.has(`${src}${f}${end}`)) ready.set(`${src}${f}${end}`, await code.get(`${src}${f}${end}`)());
 
