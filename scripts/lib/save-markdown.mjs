@@ -190,7 +190,18 @@ async function initialRead({ check, precondition, ev, open, base, until, stub, p
       await ev(() => document.querySelector('.bot-page-close').click());
       stream.write('event: runtime\ndata: {"kind":"turn_started"}\n\n');
       try {
-        await until(() => ev(() => !!document.querySelector('.transcript .working:not(.leaving)')), 5000, 'a reply in progress');
+        const working = (what) => until(() => ev(() => !!document.querySelector('.transcript .working:not(.leaving)')), 5000, what);
+        try { await working('a reply in progress'); }
+        catch (e) {
+          // Is it the stream this rule picked, or the page? Say the same start on the conversation's other streams.
+          const open = stub.streams.filter((s) => s.sid === stream.sid), others = open.filter((s) => s !== stream);
+          console.log(`  · ${where}: ${open.length} streams open for this conversation, the picked one is number ${open.indexOf(stream) + 1} (0: closed), lastIds ${JSON.stringify(stub.lastIds?.slice(-4))}`);
+          for (const s of others) s.write('event: runtime\ndata: {"kind":"turn_started"}\n\n');
+          const heard = await working('the other streams').then(() => true, () => false);
+          for (const s of others) s.write('event: runtime\ndata: {"kind":"turn_completed"}\n\n');
+          console.log(`  · ${where}: said on the ${others.length} other streams, the reply in progress ${heard ? 'SHOWS: the rule picked the wrong stream' : 'does NOT show: not the stream'}`);
+          throw e;
+        }
         await complete('while the next reply is in progress', false, 1);
       } finally {
         stream.write('event: runtime\ndata: {"kind":"turn_completed"}\n\n');

@@ -2118,7 +2118,7 @@ else {
   stub.prefs.set(`barkbot.bot.${BEA}`, beaRec);
   // Picking Blue in Bea's avatar editor writes one PATCH set colour, and a reload opens it on Blue; opening and closing it writes nothing; a failed save keeps the pick and offers Try again (avatar-save.mjs).
   if (want('avatar-low')) await retry(() => avatarLow({ check, precondition, ev, open, base, until, wait, click, writes: () => stub.writes, id: BEA, name: 'Bea', stub, page }));
-  if (want('avatar-save')) await retry(() => avatarSave({ check, precondition, ev, open, base, until, wait, click, writes: () => stub.writes, id: BEA, name: 'Bea', stub }));
+  if (want('avatar-save')) await retry(() => avatarSave({ check, precondition, ev, open, base, until, wait, click, writes: () => stub.writes, id: BEA, name: 'Bea', stub, page }));
   stub.prefs.set(`barkbot.bot.${BEA}`, beaRec);
   // Reset clears a bot's looks: Bea is plain again and the Main Bot the Labrador, also after a reload; Undo brings the look back; no other bot is written (avatar-reset.mjs).
   if (want('avatar-reset')) await retry(() => avatarReset({ check, precondition, ev, open, base, until, wait, click, stub, made: { id: BEA, name: 'Bea' }, main: { id: ids().find((id) => id !== ADA && id !== BEA), name: 'BarkBot' }, other: ADA }));

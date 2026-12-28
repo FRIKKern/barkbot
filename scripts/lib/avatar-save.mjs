@@ -12,6 +12,7 @@
 // went back to Blue and the line said "The new look was not saved, so the old one is back", with no
 // next step.
 // The five pale colours are then picked in light, each a save: they have the edge they have in Create new Bot (new-bot-layout.mjs), and Red comes back.
+import { whereItStops } from './where-it-stops.mjs';
 import { PALE, allRead, edgesOff, faint, looksSeen } from './new-bot-layout.mjs';
 
 const BLUE = 'rgb(24, 132, 252)';
@@ -26,8 +27,9 @@ export async function avatarSave(o) {
   finally { stub.prefs.set(key, before); stub.prefs.set(otherKey, untouched); }
 }
 
-async function rule({ check, precondition, ev, open, base, until, click, writes, id, name, stub }, other) {
+async function rule({ page, check, precondition, ev: evaluate, open, base, until, click, writes, id, name, stub }, other) {
   const key = `barkbot.bot.${id}`;
+  const watch = whereItStops(page), ev = watch.around(evaluate), at = watch.at;
   const changes = (from) => writes().slice(from).filter((w) => w.method === 'PATCH' && w.body?.op === 'set' && ['shape', 'colour'].includes(w.body?.field));
   const oneRed = (from) => {
     const a = changes(from);
@@ -190,6 +192,8 @@ async function rule({ check, precondition, ev, open, base, until, click, writes,
     return f?.memoizedProps.avatar.notes[id]?.why ?? null;
   }, id);
   const returnWhileOpening = async () => {
+    await watch.start();
+    at('Bea has a stored reply and Ada is open');
     const sid = blue.session_id, reply = stub.rowsBy.get(sid)?.find((r) => r.role === 'assistant')?.source_markdown;
     precondition('Bea has a stored reply and Ada is open', sid && reply && await mounted(other), { sid, reply });
     const state = () => ev((id, reply) => {
@@ -210,14 +214,19 @@ async function rule({ check, precondition, ev, open, base, until, click, writes,
     }, id, reply);
     let both;
     try {
+      at('Bea picked, her stream held');
       await visit(id, sid);
+      at('the held reply and the Red alert');
       await until(async () => { const s = await state(); return s.held && s.red && !s.rows; }, 15000, 'Bea’s held reply and Red alert');
+      at('Opening the conversation… beside Red');
       await until(async () => (both = await state()).opening === 'Opening the conversation…', 15000, 'Opening the conversation… beside Red');
-    } finally { await ev(() => window.__avatarStream?.release()); }
+    } finally { at('the held stream released'); await ev(() => window.__avatarStream?.release()); }
+    at('the reply after the release');
     await until(async () => (await state()).landed, 15000, 'Bea’s held reply');
     const after = await state();
     check('opening and the Red alert fit separately, then only the alert stays and the composer holds its place',
       both.held && both.red && both.notes === 1 && !both.rows && both.apart && !after.notes && after.red && after.top === both.top, { both, after });
+    await watch.stop();
   };
   const closedSave = async (away) => {
     stub.prefs.set(key, blue);
