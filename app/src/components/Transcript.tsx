@@ -448,7 +448,7 @@ function FocusBack({to}: {to: {current: HTMLElement | null}}) {
   return null
 }
 
-export function Transcript({bot, startedAt, bubbles, working, awaited, error, advisory, picture, ask, onAnswer, onChoose, onRetry, onDismiss, onListen, listening = false, relistened = 0, lift = 0, of, place, openingSettled}: {bot: string; startedAt: string | null; bubbles: Bubble[]; working: Working; awaited?: boolean; error: ReactNode; advisory?: MinMacsAdvisory | null; picture?: (id: string) => string | null; ask?: Ask | null; onAnswer?: (decision: 'allow' | 'deny') => void; onChoose?: (answers: Answers) => void; onRetry?: () => void; onDismiss?: () => void; onListen?: () => void; listening?: boolean; relistened?: number; lift?: number; of?: {botId: string; hostId: string}; place?: string; openingSettled?: boolean}) {
+export function Transcript({bot, startedAt, bubbles, working, awaited, error, lookAlert, advisory, picture, ask, onAnswer, onChoose, onRetry, onDismiss, onListen, listening = false, relistened = 0, lift = 0, of, place, openingSettled}: {bot: string; startedAt: string | null; bubbles: Bubble[]; working: Working; awaited?: boolean; error: ReactNode; lookAlert?: ReactNode; advisory?: MinMacsAdvisory | null; picture?: (id: string) => string | null; ask?: Ask | null; onAnswer?: (decision: 'allow' | 'deny') => void; onChoose?: (answers: Answers) => void; onRetry?: () => void; onDismiss?: () => void; onListen?: () => void; listening?: boolean; relistened?: number; lift?: number; of?: {botId: string; hostId: string}; place?: string; openingSettled?: boolean}) {
   const going = of && lift === 0 ? bubbles.filter((b) => b.sending).at(-1)?.key : undefined
   const [slow, setSlow] = useState(false)
   useEffect(() => {
@@ -608,7 +608,7 @@ export function Transcript({bot, startedAt, bubbles, working, awaited, error, ad
       return () => cancelAnimationFrame(frame)
     } else if (end.following) end.pin(el, below)
     keepLine(el)
-  }, [bubbles, working, error, ask, advisory])
+  }, [bubbles, working, error, lookAlert, ask, advisory])
   // The last batch can already be drawn when the stream goes quiet. Check New again without pinning
   // because the reader may have gone up before the browser reports the scroll.
   useLayoutEffect(() => {
@@ -843,7 +843,7 @@ export function Transcript({bot, startedAt, bubbles, working, awaited, error, ad
           </div>
         )}
         {rows}
-        {live && place && openingSettled === false && bubbles.length === 0 && !working && !ask && !error && !advisory && !listening && <Opening key={place} />}
+        {live && place && openingSettled === false && bubbles.length === 0 && !working && !ask && !error && !lookAlert && !advisory && !listening && <Opening key={place} />}
         {/* The row waits for the bot's Working state (held); the status line below does not. */}
         {working && !working.held && (
           <div className={`working${working.leaving ? ' leaving' : ''}`} aria-hidden="true">
@@ -965,6 +965,7 @@ export function Transcript({bot, startedAt, bubbles, working, awaited, error, ad
             )}
           </p>
         )}
+        {lookAlert}
         {/* Said aloud, out of sight; a question is said as the oracle says it (oracle-ask-choice: span 291); a reply only when it
             lands while the conversation is open, not one replayed as it opens (status-line.ts). */}
         <div className="sr-status" role="status" aria-live="polite">

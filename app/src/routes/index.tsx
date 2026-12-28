@@ -1,7 +1,7 @@
 import {createFileRoute, useNavigate, useRouter} from '@tanstack/react-router'
 import {flushSync} from 'react-dom'
 import {useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode} from 'react'
-import {Shell, useUnread} from '../components/Shell'
+import {Shell, useUnread, type Avatar} from '../components/Shell'
 import {Transcript} from '../components/Transcript'
 import {Away, type AwayRead, type Preview} from '../components/Away'
 import {ChatLoadFailure} from '../components/ChatLoadFailure'
@@ -14,7 +14,8 @@ import {computerOnline, createBot, loadChat, renameBot, startChat, type Chat} fr
 import {refusalReason} from '../chat/composer-refusal'
 import {CreateRetry} from '../chat/create-unsure'
 import {answered, heading, hearMade, madeHere, madeLine, madeSeen, pressed, wentOn, withMade} from '../chat/new-bot-made'
-import {saveLook} from '../chat/looks'
+import {saveLook, type LookField} from '../chat/looks'
+import {focusAfterSaved as focusAfterLookSaved, lineFor, lookSaver, lookWords} from '../chat/look-again'
 import {holds as lineHolds, lineWords} from '../chat/describe-again'
 import {shownLine, useDescribe, type HeldLine} from '../chat/useDescribe'
 import {lastMessage, plainLine} from '../chat/previews'
@@ -264,7 +265,39 @@ function LoadedPage({data}: {data: PageData}) {
   useNamesLeave((ids) => renames.current!.unsaved(ids), chat.bots.map((b) => b.id))
   // The one-line descriptions given on this page and why one is not saved, by bot id (chat/useDescribe.ts).
   const described = useDescribe(chat.bots.map((b) => b.id), readAt)
-  const bots = chat.bots.map((b) => ({...b, name: shownLine(renamed[b.id], b.name, readAt) ?? b.name, description: shownLine(described.lines[b.id], b.description, readAt)}))
+  // A pick, including an empty Reset, outlives its editor and Home. Only a read begun after
+  // that field's own save may replace it. The other field follows the list independently.
+  const [looks, setLooks] = useState<Record<string, Partial<Record<LookField, HeldLine>>>>({})
+  const [lookNotes, setLookNotes] = useState<Avatar['notes']>({})
+  const lookSaves = useRef<ReturnType<typeof lookSaver> | null>(null)
+  const pickLook: Avatar['pick'] = (id, step) => {
+    const bot = chat.bots.find((b) => b.id === id)
+    if (!bot) return
+    lookSaves.current ??= lookSaver(
+      (id, field, value) => inOrder(`look:${id}:${field}`, () => saveLook({data: {id, field, value}})),
+      (id, put, savedAt) => {
+        const fields = Object.fromEntries(Object.entries(put).map(([field, line]) => [field, {line, savedAt}]))
+        setLooks((m) => ({...m, [id]: {...m[id], ...fields}}))
+      },
+      (note, id) => {
+        if (note && !note.trying) console.warn(`barkbot: could not save the avatar look (${note.why})`)
+        setLookNotes(({[id]: _, ...rest}) => note ? {...rest, [id]: note} : rest)
+      },
+      (id) => focusAfterLookSaved(document, id, promptHere()),
+    )
+    void lookSaves.current.pick(id, bot, step)
+  }
+  useLayoutEffect(() => {
+    lookSaves.current?.revive()
+    return () => lookSaves.current?.drop()
+  }, [])
+  const bots = chat.bots.map((b) => ({
+    ...b, name: shownLine(renamed[b.id], b.name, readAt) ?? b.name, description: shownLine(described.lines[b.id], b.description, readAt),
+    shape: shownLine(looks[b.id]?.shape, b.shape, readAt), colour: shownLine(looks[b.id]?.colour, b.colour, readAt),
+  }))
+  useLayoutEffect(() => {
+    for (const b of bots) lookSaves.current?.read(b.id, b)
+  }, [chat.bots, looks, readAt])
   const sessions = {...chat.sessions, ...opened}
   const fleetSessions = useMemo(() => Object.fromEntries(chat.bots.filter((b) => sessions[b.id]).map((b) => [b.id, sessions[b.id]])), [chat.bots, chat.sessions, opened])
   const of = (id: string) => fleet(sessions[id] ?? null)
@@ -430,6 +463,7 @@ function LoadedPage({data}: {data: PageData}) {
         renameElsewhere={chat.bots.map((b) => renameNotes[b.id]).find((n) => n && n.id !== botId)}
         onRenameAgain={(id) => void renames.current!(id).again()}
         described={described}
+        avatar={{notes: lookNotes, pick: pickLook, again: (id) => void lookSaves.current!.again(id)}}
         previews={previews}
         previewTimes={previewTimes}
         voice={voices[botId] ?? voice}
@@ -559,14 +593,14 @@ const asStart = ({id, text, pictures, files, line, pieces}: Draft): ComposerDraf
 
 type Started = {sessionId: string; startedAt: string}
 /** `opened`: the conversation this bot's first message opened on this page, which `chat` may not say yet. */
-type HomeProps = {newer: string | null; opened?: string; openBox: {current: {botId: string; box: Box} | null}; onReturn: (out: outbox.Out, held: Held, line: string, away?: boolean) => void; chat: Chat; described: ReturnType<typeof useDescribe>; previews: Record<string, string>; previewTimes: Record<string, string>; state: BotState; working: string[]; waitingBots: string[]; unread: string[]; onOpened: (made: Started & {kept: boolean}) => void; unsaved?: Started; onPick: (id: string) => Promise<void>; kept?: ComposerStart; onKeep: (botId: string, start: ComposerStart | null) => void; draft?: ComposerStart; onDraft: (botId: string, start: ComposerStart | null) => void; prefs: Prefs; onPref: (field: keyof Prefs, on: boolean) => void; prefsNote: ReactNode; voice: Voice; voiceUnread?: string; onVoice: (botId: string, now: Voice, before: Voice | null) => void; voiceNote?: VoiceNote; voiceElsewhere?: VoiceNote; onVoiceAgain: (botId: string) => void; onRenamed: (botId: string, name: string) => Promise<unknown>; renameNote?: RenameNote; renameElsewhere?: RenameNote; onRenameAgain: (botId: string) => void; onAnew: () => void}
+type HomeProps = {newer: string | null; opened?: string; openBox: {current: {botId: string; box: Box} | null}; onReturn: (out: outbox.Out, held: Held, line: string, away?: boolean) => void; chat: Chat; avatar: Avatar; described: ReturnType<typeof useDescribe>; previews: Record<string, string>; previewTimes: Record<string, string>; state: BotState; working: string[]; waitingBots: string[]; unread: string[]; onOpened: (made: Started & {kept: boolean}) => void; unsaved?: Started; onPick: (id: string) => Promise<void>; kept?: ComposerStart; onKeep: (botId: string, start: ComposerStart | null) => void; draft?: ComposerStart; onDraft: (botId: string, start: ComposerStart | null) => void; prefs: Prefs; onPref: (field: keyof Prefs, on: boolean) => void; prefsNote: ReactNode; voice: Voice; voiceUnread?: string; onVoice: (botId: string, now: Voice, before: Voice | null) => void; voiceNote?: VoiceNote; voiceElsewhere?: VoiceNote; onVoiceAgain: (botId: string) => void; onRenamed: (botId: string, name: string) => Promise<unknown>; renameNote?: RenameNote; renameElsewhere?: RenameNote; onRenameAgain: (botId: string) => void; onAnew: () => void}
 
 // The line when a bot's kept voice, speed and language could not be read: the card shows the defaults.
 const VOICE_NOT_READ = 'Your voice settings could not be read, so the defaults are shown'
 // The line when the Settings switches could not be read. One that could not be saved: chat/setting-again.ts.
 const SETTINGS_NOT_READ = 'Your settings could not be read, so the defaults are shown'
 
-function Home({newer, opened, openBox, onReturn, chat, described, previews, previewTimes, state, working, waitingBots, unread, onOpened, unsaved, onPick, kept, onKeep, draft, onDraft, prefs, onPref, prefsNote, voice, voiceUnread, onVoice, voiceNote: ownVoice, voiceElsewhere, onVoiceAgain, onRenamed, renameNote: ownName, renameElsewhere, onRenameAgain, onAnew}: HomeProps) {
+function Home({newer, opened, openBox, onReturn, chat, avatar, described, previews, previewTimes, state, working, waitingBots, unread, onOpened, unsaved, onPick, kept, onKeep, draft, onDraft, prefs, onPref, prefsNote, voice, voiceUnread, onVoice, voiceNote: ownVoice, voiceElsewhere, onVoiceAgain, onRenamed, renameNote: ownName, renameElsewhere, onRenameAgain, onAnew}: HomeProps) {
   const router = useRouter()
   const navigate = useNavigate()
   // Picked another bot (`target`): its page is loading, and this one's rows are not shown under the
@@ -905,6 +939,15 @@ function Home({newer, opened, openBox, onReturn, chat, described, previews, prev
     )
   }
   const lineNote = useMemo(() => lineNoteOf(chat.botId), [described.notes[chat.botId]])
+  // Keep this alert separate from the send controls. While editing, only the editor announces it.
+  const [editingLook, setEditingLook] = useState(false)
+  const lookNote = avatar && lineFor(avatar.notes, chat.botId)
+  const lookAlert = useMemo(() => lookNote && !editingLook && (
+    <p className="chat-error" role="alert">
+      {lookWords(lookNote)}
+      <button type="button" className="chat-retry look-again" data-bot={lookNote.id} aria-disabled={lookNote.trying || undefined} onClick={() => avatar.again(lookNote.id)}>Try again</button>
+    </p>
+  ), [lookNote, editingLook])
 
   // Why nothing is sent for now, if so: a card on the page waits for an answer (as long as it stands there: the bot is silent
   // meanwhile), the bot works, or the last message is on its way (chat/bot-busy.ts). `after`: what to do then.
@@ -1371,7 +1414,7 @@ function Home({newer, opened, openBox, onReturn, chat, described, previews, prev
       onRenameBot={rename}
       onDescribeBot={described.describe}
       lineNote={lineNoteOf}
-      onSaveLook={(id, field, value) => saveLook({data: {id, field, value}})}
+      avatar={{...avatar, editing: setEditingLook}}
       onVoice={pickVoice}
       onCreateBot={create}
       onPickBot={pick}
@@ -1387,13 +1430,14 @@ function Home({newer, opened, openBox, onReturn, chat, described, previews, prev
         leaving ? (
           <div className="transcript" />
         ) : chat.host ? (
-          <Transcript bot={name} startedAt={startedAt} bubbles={drawn} working={line} awaited={convo.awaited} error={(convo.error === MAYBE_NOT_GOT ? `${name} was busy and may not have got ${onItsWay ? 'an earlier message' : 'this one'}. Look in the conversation first.` : refusal && without.current.has(refusal) ? outbox.unasked(refusal) : refusal) ?? (stillOut ? STILL_OUT : null) ?? renameNote ?? lineNote ?? voiceNote ?? prefsNote ?? unsavedNote ?? elsewhereNote ?? chat.notice ?? offline ?? voiceAway ?? updateNote} advisory={convo.advisory ?? madeNote} picture={convo.picture} ask={convo.ask} onAnswer={convo.answer} onChoose={convo.choose} onRetry={convo.ready && convo.retry && !onItsWay ? sendAgain : undefined} onDismiss={convo.dismiss} onListen={convo.error ? convo.listen : undefined} listening={convo.trying} relistened={convo.relistened} of={{botId: chat.botId, hostId: chat.host.id}} place={sessionId ?? undefined} openingSettled={convo.stored === 'known'} />
+          <Transcript bot={name} startedAt={startedAt} bubbles={drawn} working={line} awaited={convo.awaited} lookAlert={lookAlert} error={(convo.error === MAYBE_NOT_GOT ? `${name} was busy and may not have got ${onItsWay ? 'an earlier message' : 'this one'}. Look in the conversation first.` : refusal && without.current.has(refusal) ? outbox.unasked(refusal) : refusal) ?? (stillOut ? STILL_OUT : null) ?? renameNote ?? lineNote ?? voiceNote ?? prefsNote ?? unsavedNote ?? elsewhereNote ?? chat.notice ?? offline ?? voiceAway ?? updateNote} advisory={convo.advisory ?? madeNote} picture={convo.picture} ask={convo.ask} onAnswer={convo.answer} onChoose={convo.choose} onRetry={convo.ready && convo.retry && !onItsWay ? sendAgain : undefined} onDismiss={convo.dismiss} onListen={convo.error ? convo.listen : undefined} listening={convo.trying} relistened={convo.relistened} of={{botId: chat.botId, hostId: chat.host.id}} place={sessionId ?? undefined} openingSettled={convo.stored === 'known'} />
         ) : (
           <div className="transcript">
             <p className="chat-note">
               {name} has no computer yet: none named {chat.wants ?? 'BarkBot Mac'} is enrolled. Enroll one: <code>npm run host:enroll</code>, then <code>npm run host</code>.{' '}
               <button className="link load-empty-check" onClick={() => router.invalidate()}>Check again</button>
             </p>
+            {lookAlert}
           </div>
         )
       }
