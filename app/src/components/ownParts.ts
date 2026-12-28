@@ -18,8 +18,12 @@ export function ownSpans(text: string): Span[] {
   for (const m of text.matchAll(ADDRESS)) {
     const before = text.slice(at, m.index)
     // As in chat/links.ts, take off only a matching closer. An unpaired final _ belongs to the URL.
-    const open = /[*_~]+(?=['"]*$)/.exec(before)?.[0]
-    const close = open && [...open].reverse().join('')
+    // Read the opener backwards once. A space after a long run used to make us try every suffix.
+    let i = before.length
+    while (i && (before[i - 1] === '"' || before[i - 1] === "'")) i--
+    const marks: string[] = []
+    while (i && '*_~'.includes(before[i - 1])) marks.push(before[--i])
+    const close = marks.join('')
     const cut = m[2].replace(SENTENCE, '')
     const body = close && cut.endsWith(close) ? cut.slice(0, -close.length).replace(SENTENCE, '') : cut
     if (!body) continue

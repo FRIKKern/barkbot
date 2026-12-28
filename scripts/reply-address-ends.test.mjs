@@ -73,6 +73,24 @@ test('your own links leave backticks and paired marks in the prose, and keep a l
   own('HTTP://example.com/snake_case Https://example.com/end_.', 'HTTP://example.com/snake_case', 'Https://example.com/end_');
 });
 
+test('a long run of marks before your link takes less than a second and breaks into the same spans as a short one', () => {
+  const check = (before, after = '') => {
+    const text = before + DOCS + after;
+    const start = performance.now();
+    const spans = ownSpans(text);
+    const ms = performance.now() - start;
+    assert.ok(ms < 1000, `${before.length} characters starting with ${before[0]} took ${ms} ms`);
+    const want = [{ kind: 'text', text: before }, { kind: 'link', text: DOCS }];
+    if (after) want.push({ kind: 'text', text: after });
+    assert.deepEqual(spans, want);
+  };
+  for (const n of [2, 50_000]) {
+    for (const mark of ['*', '_', '~']) check(mark.repeat(n) + ' ');
+    const stars = '*'.repeat(n);
+    check(`${stars}_~'"`, `."'~_${stars},`);
+  }
+});
+
 test('control: an address in brackets, in quotes, in bold and one a [words](address) link holds read as before', () => {
   assert.deepEqual(drawn(`(see ${DOCS})`).links, [[DOCS, DOCS]]);
   assert.deepEqual(drawn(`"${DOCS}".`).links, [[DOCS, DOCS]]);
