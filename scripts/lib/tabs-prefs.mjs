@@ -3,6 +3,9 @@
 // Two tabs as tabs-mute.mjs opens them: this page is A, a second tab B from CDP
 // Target.createTarget. Control: before A's flip, plain Enter in B's Prompt sends.
 // And back: B flips a switch in its own Settings, and A's, open all the while, stands as B left it.
+import assert from 'node:assert/strict';
+import { randomUUID } from 'node:crypto';
+
 const SID = '00000000-0000-4000-8000-0000000005e9';
 const SEND = 'Send with ⌘↵';
 const SWITCH = `.overlay [role=switch][aria-label="${SEND}"]`;
@@ -10,6 +13,10 @@ const PROMPT = 'main [role=textbox][aria-label="Prompt"]';
 const box = (s) => { const b = document.querySelector(s); return b ? { text: b.innerText, chars: b.innerText.replace(/\n/g, '').trim().length } : null; };
 
 export async function tabsPrefs({ check, precondition, connect, chromeJson, ev, open, base, click, until, wait, stub, host, session, freshStore }) {
+  const runner = { check, connect, chromeJson, ev, base, until, stub, host, session };
+  await freshPick(runner, false);
+  await freshPick(runner, true);
+
   const clickOn = async (sel) => {
     const at = await ev((s) => { const e = document.querySelector(s); if (!e) return null; e.scrollIntoView({ block: 'nearest' }); const r = e.getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; }, sel);
     if (at) await click(...at);
@@ -78,4 +85,173 @@ export async function tabsPrefs({ check, precondition, connect, chromeJson, ev, 
     b.close(); browser.close();
     await ev(() => document.querySelector('.overlay button[aria-label="Close dialog"]')?.click()).catch(() => {});
   }
+}
+
+// A different device can change the store but cannot reach this page's channel.
+// Give each case its own storage, document and sessions, including on a retry.
+async function freshPick({ check, connect, chromeJson, ev, base, until, stub, host, session }, recovery) {
+  const rule = recovery
+    ? 'after a failed settings read on Ada, picking Bea removes the warning and shows the saved switches'
+    : 'Enter sends on Ada, then a switch saved elsewhere shows on for Bea and Enter adds a line until Command+Enter';
+  const key = 'barkbot.settings', warning = 'Your settings could not be read, so the defaults are shown';
+  const bot = (name) => ({ name, id: randomUUID(), sid: randomUUID(), row: name + ' ' + randomUUID() });
+  const ada = bot('Ada'), bea = bot('Bea'), bots = [ada, bea];
+  const before = { ...stub }, seen = {}, errors = [];
+  let browser, browserContextId, page, front;
+  const record = (e) => errors.push(e.message ?? String(e));
+  try {
+    const url = await ev(() => location.href);
+    front = (await chromeJson('list')).find((t) => t.type === 'page' && t.url === url)?.id;
+    assert.ok(front, 'original tab');
+    browser = await connect(await chromeJson('version'));
+    ({ browserContextId } = await browser.send('Target.createBrowserContext', { disposeOnDetach: true }));
+    const { targetId } = await browser.send('Target.createTarget', { url: 'about:blank', browserContextId });
+    let target;
+    await until(async () => {
+      const tabs = (await chromeJson('list')).filter((t) => t.type === 'page');
+      seen.tabs = tabs.length;
+      target = tabs.find((t) => t.id === targetId);
+      return !!target;
+    }, 20000, 'the isolated tab');
+    page = await connect(target);
+    await page.send('Page.bringToFront');
+
+    Object.assign(stub, {
+      hosts: host(true), fleet: 'idle', sessions: bots.map((b) => session(b.sid)), rowsBy: new Map(),
+      prefs: new Map(), fail: new Map(), failShow: new Map(), idem: new Map(),
+      opened: [], lastIds: [], shown: [], fullReads: [], rowReads: [], readKeys: [], writes: [], sent: [], to: [], keyed: [],
+    });
+    stub.prefs.set('barkbot.bots', { ids: bots.map((b) => b.id) });
+    for (const b of bots) {
+      stub.prefs.set('barkbot.bot.' + b.id, { name: b.name, host_id: stub.hosts[0].id, session_id: b.sid, created_at: '2026-11-15T09:00:00Z' });
+      stub.rowsBy.set(b.sid, [{ seq: 1, role: 'user', source_markdown: b.row }]);
+    }
+    stub.prefs.set(key, { notify: false, sendWithCmdEnter: false, spellCheck: true });
+    if (recovery) stub.fail.set('GET ' + key, 500);
+
+    const observe = () => page.evaluate((prompt, cmd) => {
+      const p = document.querySelector(prompt), log = document.querySelector('.transcript');
+      const error = log?.querySelector('.chat-error');
+      const menu = [...document.querySelectorAll('.overlay [role=menuitem]')].some((x) => x.textContent.trim().startsWith('Settings'));
+      return {
+        document: performance.timeOrigin, bot: new URLSearchParams(location.search).get('bot'), log: log?.dataset.botId,
+        rows: [...document.querySelectorAll('.transcript .bubble-user:not([data-sending]) .bubble-text')].map((x) => x.textContent),
+        box: p?.dataset.bot, text: p?.innerText, focused: p === document.activeElement, spell: p?.getAttribute('spellcheck'),
+        editable: p?.isContentEditable && !!p.getClientRects().length && !p.closest('[inert]'),
+        error: error?.getClientRects().length ? error.innerText : null, menu,
+        cmd: document.querySelector(cmd)?.getAttribute('aria-checked'),
+        spelling: document.querySelector('.overlay [role=switch][aria-label="Check spelling while typing"]')?.getAttribute('aria-checked'),
+      };
+    }, PROMPT, SWITCH);
+    const see = async (what, ready) => {
+      await until(async () => ready(seen.last = await observe()), 25000, what);
+      return seen.last;
+    };
+    const click = (selector) => page.evaluate((s) => document.querySelector(s).click(), selector);
+    const settings = async () => {
+      await click('button[aria-label^="Open account menu"]');
+      await see('the account menu', (s) => s.menu);
+      await page.evaluate(() => [...document.querySelectorAll('.overlay [role=menuitem]')].find((x) => x.textContent.trim().startsWith('Settings')).click());
+      const { cmd, spelling } = await see('both switches', (s) => s.cmd && s.spelling);
+      await click('.overlay button[aria-label="Close dialog"]');
+      await see('Settings to close and release Prompt', (s) => !s.cmd && !s.menu && s.editable);
+      return { cmd, spelling };
+    };
+    const loaded = (b, offset) => see(b.name + ' with a fresh settings GET, her row and an empty Prompt', (s) =>
+      stub.readKeys.slice(offset).includes(key) && stub.opened.includes(b.sid) && s.bot === b.id && s.log === b.id &&
+      s.rows.includes(b.row) && s.box === b.id && s.editable && s.text === '');
+    const type = async (text, want = text) => {
+      await page.send('Input.insertText', { text });
+      await see('the exact text in the focused Prompt', (s) => s.focused && s.text === want);
+    };
+    const enter = async (cmd = false) => {
+      const event = { key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13, modifiers: cmd ? 4 : 0 };
+      try {
+        await page.send('Input.dispatchKeyEvent', { ...event, type: cmd ? 'rawKeyDown' : 'keyDown', text: cmd ? '' : '\r' });
+      } finally {
+        await page.send('Input.dispatchKeyEvent', { ...event, type: 'keyUp' });
+      }
+    };
+    const posts = () => stub.keyed.map(({ to, content }) => [to, content]);
+    const accepted = async (b, text, offset) => {
+      await see(b.name + ' to accept the message and finish sending', (s) =>
+        stub.sent.slice(offset).some((m) => m.content === text) && s.box === b.id && s.text === '' && s.rows.includes(text));
+    };
+
+    await page.send('Page.navigate', { url: base + '/?bot=' + ada.id });
+    seen.ada = await loaded(ada, 0);
+    seen.before = await settings();
+    assert.deepEqual(seen.before, { cmd: 'false', spelling: 'true' });
+    const expected = [];
+    if (recovery) {
+      assert.ok(seen.ada.error?.startsWith(warning), 'the read warning on Ada');
+      stub.fail.delete('GET ' + key);
+    } else {
+      const control = 'control ' + randomUUID();
+      await page.evaluate((s) => document.querySelector(s).focus(), PROMPT);
+      await type(control);
+      assert.deepEqual(posts(), []);
+      await enter();
+      await accepted(ada, control, 0);
+      expected.push([ada.sid, control]);
+      assert.deepEqual(posts(), expected);
+      assert.deepEqual(stub.to, [ada.sid]);
+      assert.equal(stub.sent.length, 1);
+    }
+
+    assert.ok(!stub.opened.includes(bea.sid), 'Bea has not been opened');
+    stub.prefs.set(key, { ...stub.prefs.get(key), sendWithCmdEnter: true, spellCheck: !recovery });
+    const start = stub.readKeys.length;
+    await click('.rail-tile[name=bot][value="' + bea.id + '"]');
+    seen.bea = await loaded(bea, start);
+    assert.equal(seen.bea.document, seen.ada.document, 'the pick did not reload the page');
+    seen.after = await settings();
+    if (recovery) {
+      assert.deepEqual([seen.bea.error, seen.bea.spell, seen.after], [null, 'false', { cmd: 'true', spelling: 'false' }]);
+    } else {
+      const first = 'first ' + randomUUID(), last = 'last ' + randomUUID(), both = first + '\n' + last;
+      await page.evaluate((s) => document.querySelector(s).focus(), PROMPT);
+      await type(first);
+      assert.deepEqual(posts(), expected);
+      const sent = stub.sent.length;
+      await enter();
+      seen.enter = await see('a line break or a post of the first line', (s) =>
+        (s.text?.trim() === first && s.text.includes('\n')) || stub.sent.slice(sent).some((m) => m.content === first));
+      if (stub.sent.length > sent) await accepted(bea, first, sent);
+      assert.deepEqual([seen.after.cmd, posts()], ['true', expected], 'Send with ⌘↵ on and no post from plain Enter');
+      await type(last, both);
+      assert.deepEqual(posts(), expected);
+      const command = stub.sent.length;
+      assert.equal(command, sent);
+      await enter(true);
+      await accepted(bea, both, command);
+      expected.push([bea.sid, both]);
+    }
+    assert.deepEqual(posts(), expected);
+    assert.deepEqual(stub.to, expected.map(([to]) => to));
+    assert.deepEqual(stub.sent.map((m) => m.content), expected.map(([, words]) => words));
+    assert.deepEqual(stub.writes.filter((w) => w.key === key), []);
+  } catch (e) {
+    record(e);
+  } finally {
+    try {
+      page?.close();
+      if (browserContextId) await browser.send('Target.disposeBrowserContext', { browserContextId });
+      if (page) await until(() => {
+        seen.live = stub.streams.filter((s) => bots.some((b) => b.sid === s.sid)).map((s) => s.sid);
+        return !seen.live.length;
+      }, 20000, 'the isolated tab to release its streams');
+    } catch (e) { record(e); }
+    try {
+      if (browser && front) await browser.send('Target.activateTarget', { targetId: front });
+    } catch (e) { record(e); }
+    browser?.close();
+    if (errors.length && stub.prefs !== before.prefs) Object.assign(seen, {
+      opened: stub.opened, reads: stub.readKeys, posts: stub.keyed.map(({ to, content }) => [to, content]),
+      accepted: stub.sent.map((m) => m.content), to: stub.to, settings: stub.prefs.get(key), writes: stub.writes.filter((w) => w.key === key),
+    });
+    Object.assign(stub, before);
+    if (!('lastIds' in before)) delete stub.lastIds;
+  }
+  check(rule, errors.length === 0, { errors, seen });
 }

@@ -23,6 +23,7 @@ import {askToNotify, closeWaiting, heardLive, hearsLive, hearsNoMore, notifyAsk,
 import {isMuted} from '../chat/mute'
 import {askWords, hush, speak, speaking} from '../chat/speak'
 import {DEFAULT_PREFS, loadSettings, saveSetting, type Prefs} from '../chat/settings'
+import {mergeSettings, type Switches} from '../chat/settings-merge'
 import {focusAfterSetting, settingNoted, settingWords, type SettingNotes} from '../chat/setting-again'
 import {SwitchNotes} from '../components/overlays/SettingsParts'
 import {DEFAULT_VOICE, loadVoice, saveVoice, type Voice, type VoiceField} from '../chat/voice'
@@ -135,12 +136,16 @@ function LoadedPage({data}: {data: PageData}) {
   // A bot made while its person was at another one is in the rail at once, and stays there through a line that drops (chat/new-bot-made.ts).
   const made = useSyncExternalStore(hearMade, madeHere, () => null)
   chat.bots = useMemo(() => (made ? withMade(data.bots, made, readAt) : data.bots), [data, made])
-  // The switches as flipped on this page; each flip is saved for the account (a reload reads it back).
+  // Take the account's switches on a fresh pick, before Home draws or acts on them.
   // Flips of one switch are saved in order (chat/in-order.ts), so the last flip is the one kept.
   // A switch whose save fails says so under it in Settings and in one line where a Voice pick's does, with Try again
   // (chat/setting-again.ts); only that switch's newest flip sets or clears it. Switches that could not be read say so there too.
   const {readFailed, ...read} = settings
-  const [prefs, setPrefs] = useState<Prefs>(read)
+  const [switches, setSwitches] = useState<Switches>({prefs: read, readAt, readFailed, savedAt: {}})
+  const next = readAt === switches.readAt ? switches : mergeSettings(switches, {readAt, settings})
+  if (next !== switches) setSwitches(next)
+  const {prefs} = next
+  const prefsUnread = next.readFailed ? `${SETTINGS_NOT_READ}: ${next.readFailed}` : null
   // With Automatic updates on, a tab shown again asks the server which build it runs (chat/version.ts);
   // a newer one is said in the note line with Reload, so a tab left open does not run old code unsaid.
   // A check that fails keeps what the last one said. A pick keeps even a check still in flight.
@@ -158,12 +163,15 @@ function LoadedPage({data}: {data: PageData}) {
     document.addEventListener('visibilitychange', shown)
     return () => { live = false; document.removeEventListener('visibilitychange', shown) }
   }, [prefs.autoUpdates])
-  const [prefsUnread, setPrefsUnread] = useState<string | null>(readFailed ? `${SETTINGS_NOT_READ}: ${readFailed}` : null)
   const [{notes: flipNotes, shown: flipShown}, setFlipNotes] = useState<SettingNotes>({notes: {}, shown: null})
   const flips = useRef<ReturnType<typeof renamers> | null>(null)
   flips.current ??= renamers(
     (field, to, still) => inOrder(`setting:${field}`, async () => still() ? saveSetting({data: {field, on: to === 'on'}}) : undefined).then(
-      () => { if (still()) setPrefsUnread(null) },
+      () => {
+        if (!still()) return
+        const savedAt = performance.now()
+        setSwitches((had) => mergeSettings(had, {field: field as keyof Prefs, savedAt}))
+      },
       (e: Error) => {
         console.warn(`barkbot: could not save a setting (${e.message})`)
         throw e
@@ -196,8 +204,8 @@ function LoadedPage({data}: {data: PageData}) {
     const bc = (shared.current = new BroadcastChannel(PREFS_CHANNEL))
     bc.onmessage = (e: MessageEvent) => {
       const {field, on} = (e.data ?? {}) as {field?: unknown; on?: unknown}
-      if (typeof field !== 'string' || !(field in DEFAULT_PREFS) || typeof on !== 'boolean') return
-      setPrefs((p) => ({...p, [field as keyof Prefs]: on}))
+      if (typeof field !== 'string' || !Object.hasOwn(DEFAULT_PREFS, field) || typeof on !== 'boolean') return
+      setSwitches((had) => mergeSettings(had, {field: field as keyof Prefs, on}))
       flips.current!(field).forget() // that tab tells of its own save, and Try again here would save the older flip over it
     }
     return () => {
@@ -206,7 +214,7 @@ function LoadedPage({data}: {data: PageData}) {
     }
   }, [])
   const setPref = (field: keyof Prefs, on: boolean) => {
-    setPrefs((p) => ({...p, [field]: on}))
+    setSwitches((had) => mergeSettings(had, {field, on}))
     shared.current?.postMessage({field, on})
     void flips.current!(field).rename(field, on ? 'on' : 'off')
   }
