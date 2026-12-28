@@ -56,7 +56,9 @@ async function rule({ check, precondition, ev, open, base, until, click, writes,
           window.EventSource = Source;
           stop.abort();
           delete window.__avatarStream;
-          for (const [s, e] of pending) if (s.readyState !== Source.CLOSED) s.dispatchEvent(e);
+          for (const [s, e] of pending) if (s.readyState !== Source.CLOSED) {
+            s.dispatchEvent(e.type === 'message' ? new MessageEvent('message', { data: e.data, lastEventId: e.lastEventId }) : new Event('open'));
+          }
         } };
         window.EventSource = class extends Source {
           constructor(...args) {
