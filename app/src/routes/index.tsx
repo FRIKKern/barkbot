@@ -82,8 +82,11 @@ export const Route = createFileRoute('/')({
     const router = useRouter()
     // Only after the next pick does the router cache the page we left. Forget a
     // failed read there, before a return can put its substitute in the address.
+    // A conversation may have started since we read a page with no session.
+    // On a cached return storedRows would take its id for a first send and skip the wait for its rows.
     useLayoutEffect(() => {
-      router.clearCache({filter: (m) => m.routeId === '/' && !!m.loaderData && 'requestedUnread' in m.loaderData && !!m.loaderData.requestedUnread})
+      router.clearCache({filter: (m) => m.routeId === '/' && !!m.loaderData &&
+        (('requestedUnread' in m.loaderData && !!m.loaderData.requestedUnread) || ('sessionId' in m.loaderData && m.loaderData.sessionId === null))})
     }, [router, loaded])
     // Capture focus just before the panel leaves, including any move during the request.
     const focusRemoved = useRef(false)
@@ -1430,7 +1433,7 @@ function Home({newer, opened, openBox, onReturn, chat, avatar, described, previe
       workingBots={working}
       waitingBots={waitingBots}
       unreadBots={unread}
-      library={leaving ? undefined : {bubbles: convo.bubbles, stored: convo.stored, picture: convo.picture, tools: convo.tools, working: convo.ask ? 'waiting' : !!line && !line.ended}}
+      library={leaving ? undefined : {bubbles: convo.bubbles, stored: convo.stored, sessionUnsure: sessionId === null && chat.sessionUnsure, picture: convo.picture, tools: convo.tools, working: convo.ask ? 'waiting' : !!line && !line.ended}}
       onSendAbout={sendAbout}
       onAboutLeft={aboutLeft}
       onAboutHolds={holdsAbout}

@@ -405,6 +405,8 @@ export const opened = (url: string | null, name: string) => (url ? `${url}?name=
 // busy, and the mark gone 0.2 to 1 s later. (Until December 2026 ours was held back till the answer, read wrongly from them.)
 // After SLOW_MS with no answer it has the real app's sign (transcript.css .on-its-way), said once to a screen reader.
 const SLOW_MS = 2000
+// The working line is 35 high with 14 above it (transcript.css). The foot has 52.
+const WORKING = 49
 const OnItsWay = () => <span className="on-its-way" aria-hidden="true" />
 
 // Keyed by place and mounted only while the empty conversation is still opening.
@@ -714,14 +716,21 @@ export function Transcript({bot, startedAt, bubbles, working, awaited, error, lo
   const [lines, setLines] = useState<Element | null>(null)
   // Looked for at each drawing: the message box may be another one by now. The same one again draws nothing.
   useLayoutEffect(() => setLines((live && box.current?.closest('.convo')?.querySelector(':scope > .composer-wrap > .composer-lines')) || null))
+  // Only the message and the answer move the conversation in the recorded turns (2026-11-10-say-hi-2,
+  // 2026-11-09-long-answer). The working line uses the foot unless another row follows it.
+  const atFoot = !!working && !working.held && !advisory && !ask && !error && !lookAlert
+  // Keep the allowance for a notice while reading above the end. Taking it back could clamp a small scroll up.
+  const keptFoot = useRef(0)
+  const foot = atEnd ? (atFoot ? WORKING : 0) : keptFoot.current
   useLayoutEffect(() => {
+    keptFoot.current = foot
     const el = box.current
     if (!el || !lines) return
     return linesRoom(el, lines, () => {
       if (end.following) end.pin(el, below)
       keepLine(el) // the end has moved up: the New line may have gone under the header with it
-    })
-  }, [lines])
+    }, foot)
+  }, [lines, foot])
   // The scroll bar (convoBar.ts). Taken hold of, the kept place is let go and a jump ends where it is, as at a wheel; that a button
   // is held (heldDown) says the rest.
   const bar = useRef<HTMLDivElement>(null)
@@ -861,7 +870,7 @@ export function Transcript({bot, startedAt, bubbles, working, awaited, error, lo
         {live && place && openingSettled === false && bubbles.length === 0 && !working && !ask && !error && !advisory && !listening && <Opening key={place} />}
         {/* The row waits for the bot's Working state (held); the status line below does not. */}
         {working && !working.held && (
-          <div className={`working${working.leaving ? ' leaving' : ''}`} aria-hidden="true">
+          <div className={`working${working.leaving ? ' leaving' : ''}`} style={atFoot ? {marginBottom: -WORKING} : undefined} aria-hidden="true">
             <span className="work-mark">
               <span className="work-squash">
                 <WorkFace />

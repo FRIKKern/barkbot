@@ -121,7 +121,7 @@ let keptWidth: number | undefined
 // (useUnread below).
 // `onSendAbout`: sends words about the picture open in the viewer (its id and name); answers why
 // not, as a send does. `onAboutLeft`: what that box held as the viewer closed; `onAboutHolds`: what it holds, each time that changes. Without `onSendAbout` (gate scenes) the viewer's box is drawn only, as captured.
-export function Shell({scene: start, transcript, composer, onSendAbout, onAboutLeft, onAboutHolds, onPickBot, onRenameBot, onDescribeBot, lineNote, avatar, onVoice, onCreateBot, workingBots = [], waitingBots = [], unreadBots = [], picked: pageActive, library, keepWidth}: {scene: Scene; keepWidth?: boolean; library?: {bubbles: Bubble[]; stored?: StoredWord; picture?: (id: string) => string | null; tools?: ToolUse[]; working?: AtWork}; transcript?: ReactNode; composer?: ReactNode; onSendAbout?: (text: string, id: string, name: string, at: {id: string; here: () => boolean}) => Promise<string | null>; onAboutLeft?: (left: ComposerStart | null, id: string, name: string) => void; onAboutHolds?: (words: string, line: string | undefined, id: string, name: string, message: string) => void; onPickBot?: (id: string) => void; picked?: string; onRenameBot?: (id: string, name: string) => void; onDescribeBot?: (id: string, line: string) => void; lineNote?: (id: string) => ReactNode; avatar?: Avatar & {editing: (open: boolean) => void}; onVoice?: (id: string, field: VoiceField, value: string | number, now: Voice) => void; onCreateBot?: CreateBot; workingBots?: string[]; waitingBots?: string[]; unreadBots?: string[]}) {
+export function Shell({scene: start, transcript, composer, onSendAbout, onAboutLeft, onAboutHolds, onPickBot, onRenameBot, onDescribeBot, lineNote, avatar, onVoice, onCreateBot, workingBots = [], waitingBots = [], unreadBots = [], picked: pageActive, library, keepWidth}: {scene: Scene; keepWidth?: boolean; library?: {bubbles: Bubble[]; stored?: StoredWord; sessionUnsure?: boolean; picture?: (id: string) => string | null; tools?: ToolUse[]; working?: AtWork}; transcript?: ReactNode; composer?: ReactNode; onSendAbout?: (text: string, id: string, name: string, at: {id: string; here: () => boolean}) => Promise<string | null>; onAboutLeft?: (left: ComposerStart | null, id: string, name: string) => void; onAboutHolds?: (words: string, line: string | undefined, id: string, name: string, message: string) => void; onPickBot?: (id: string) => void; picked?: string; onRenameBot?: (id: string, name: string) => void; onDescribeBot?: (id: string, line: string) => void; lineNote?: (id: string) => ReactNode; avatar?: Avatar & {editing: (open: boolean) => void}; onVoice?: (id: string, field: VoiceField, value: string | number, now: Voice) => void; onCreateBot?: CreateBot; workingBots?: string[]; waitingBots?: string[]; unreadBots?: string[]}) {
   // A pick remounts this Shell with the scene's panelOpen; the open or closed choice made on this
   // page wins over it until the page is loaded again (keptPanel, set wherever `wanted` changes).
   const [wanted, setWantedState] = useState(() => keptPanel ?? start.panelOpen)
@@ -335,6 +335,8 @@ export function Shell({scene: start, transcript, composer, onSendAbout, onAboutL
   // While a pick loads the live transcript has no Library. Gate scenes have neither and keep their own rows.
   // For both exports use the stream's first quiet boundary, even if some rows are already on screen.
   const stored = between || (transcript != null && !library) ? 'waiting' : library?.stored
+  // A check that could not tell us whether there is a conversation leaves no stream to wait for.
+  const searchStored = !between && library?.sessionUnsure ? 'failed' : stored
   const forExport = (button: HTMLElement | null) => {
     if (stored === 'waiting' || stored === 'failed') {
       if (button) sayUnder(button, stored === 'failed' ? 'Could not load the conversation' : 'Conversation still loading')
@@ -488,7 +490,7 @@ export function Shell({scene: start, transcript, composer, onSendAbout, onAboutL
             </div>
           </header>
           {/* ⌘F: Find in the conversation (FindBar.tsx); not drawn until opened. */}
-          <FindBar />
+          <FindBar stored={searchStored} between={between} />
           {/* Whose conversation this is, for its working line: the page's own bot, also while a pick is held. */}
           <OpenBot.Provider value={scene.bots.find((b) => b.id === (start.active ?? active))}>
           {transcript ??
@@ -507,7 +509,7 @@ export function Shell({scene: start, transcript, composer, onSendAbout, onAboutL
           if (between) return
           setNames((m) => ({...m, [active]: n}))
           onRenameBot?.(active, n)
-        }} onClose={closePanel} covered={paged} gearRef={gearRef} onGear={openBot && (() => setPaged(true))} resize={{width, set: setWidth, drag: setSizing}} bubbles={library?.bubbles} stored={library?.stored} tools={library?.tools} working={library?.working} picture={library?.picture} suggestedHidden={scene.prefs?.suggestedHidden} onHide={scene.onPref && (() => scene.onPref?.('suggestedHidden', true))} />
+        }} onClose={closePanel} covered={paged} gearRef={gearRef} onGear={openBot && (() => setPaged(true))} resize={{width, set: setWidth, drag: setSizing}} bubbles={library?.bubbles} stored={searchStored} tools={library?.tools} working={library?.working} picture={library?.picture} suggestedHidden={scene.prefs?.suggestedHidden} onHide={scene.onPref && (() => scene.onPref?.('suggestedHidden', true))} />
         {paged && openBot && <BotPage key={openBot.id} bot={openBot} onLine={onDescribeBot && ((line) => onDescribeBot(openBot.id, line))} lineNote={lineNote?.(openBot.id)} name={shown} bots={botsButton(pageBots)} said={shareNote?.text} shareRef={pageShare} onShare={(button) => share(button, {none: 'No conversation to share yet', done: 'Conversation copied', failed: 'Could not copy the conversation'})} onClose={closePage} />}
         <Overlay name={scene.overlay} scene={scene} onOpenChange={(name) => { setOpened(name); avatar?.editing(name === 'edit-avatar') }} onCreateBot={onCreateBot} look={{pick: pickLook, note: lookLine}} onChoose={(overlay, value) => {
           if (between) return // The voice still belongs to the bot we are leaving.

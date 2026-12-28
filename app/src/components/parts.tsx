@@ -111,7 +111,8 @@ export function VoicePick({voice, open = false, off = false}: {voice: string; op
         <span>Voice</span>
       </span>
       <button aria-haspopup="dialog" aria-expanded={open} aria-labelledby={`${ids}-label ${ids}-value`} aria-disabled={off || undefined} data-picker={off ? undefined : 'voice-picker'} className="pick-value">
-        <span className="pick-line" id={`${ids}-value`}>
+        {/* The native label belongs to the visible name (1.11.1, film-voicerow). The button already says it. */}
+        <span className="pick-line" id={`${ids}-value`} title={off ? undefined : voice}>
           {off ? '' : voice}
         </span>
         <Icon d={PICK_CHEVRON} />

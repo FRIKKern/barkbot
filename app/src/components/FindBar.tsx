@@ -17,6 +17,7 @@
 import {useEffect, useLayoutEffect, useRef, useState} from 'react'
 import {Icon} from './Composer'
 import {rowOf, topOf} from '../chat/scroll-kept'
+import type {StoredWord} from '../chat/stored-known'
 import {centerInTranscript, inSight, matchShown, watchCentering} from './reveal'
 import {goTo, standOn} from './oneMessage'
 import {takeEscape} from './takeEscape'
@@ -224,16 +225,21 @@ function unwrap(cuts: Cut[]) {
 // The bar's state for the page's life, read when a bar is drawn anew.
 const kept = {open: false, query: ''}
 
-export function FindBar() {
+export function FindBar({stored, between}: {stored?: StoredWord; between?: boolean}) {
   const [open, setOpen] = useState(() => kept.open)
   const [query, setQuery] = useState(() => kept.query)
   useEffect(() => {
     kept.open = open
     kept.query = query
   }, [open, query])
-  const [count, setCount] = useState(0)
+  const searching = open && !between
+  // The stream has no end marker. A gap of more than a second in a replay can look like its end.
+  const known = stored === undefined || stored === 'known'
+  const [checked, setChecked] = useState(false)
+  const [hits, setHits] = useState(0)
   // The words that count is of: the page can be drawn with new words before they are searched for.
   const [counted, setCounted] = useState<string | null>(null)
+  const count = searching && counted === query ? hits : 0
   const [at, setAt] = useState(0)
   // The page changes under the bar (a reply streaming in): each change searches again.
   const [turn, setTurn] = useState(0)
@@ -367,11 +373,11 @@ export function FindBar() {
     const pending = watcher.current?.takeRecords()
     if (pending?.length) changed(pending)
     const hl = highlights()
-    if (!open || !result.current || result.current.query !== query) {
+    if (!searching || !result.current || result.current.query !== query) {
       unwrap(cuts.current)
       cuts.current = []
-      if (!open) areas.current.clear()
-      const found = open ? findRanges(query, areas.current, result.current ? undefined : dirty.current) : []
+      if (!searching) areas.current.clear()
+      const found = searching ? findRanges(query, areas.current, result.current ? undefined : dirty.current) : []
       dirty.current.clear()
       const marks: HTMLElement[][] = []
       if (hl) {
@@ -382,11 +388,13 @@ export function FindBar() {
           hl.reg.set('find', all)
         }
       } else if (found.length) cuts.current = wrap(found, marks)
-      result.current = {query: open ? query : null, found, marks, active: []}
+      result.current = {query: searching ? query : null, found, marks, active: []}
     }
     const {found, marks, active} = result.current
-    setCount(found.length)
-    setCounted(open ? query : null)
+    setHits(found.length)
+    setCounted(searching ? query : null)
+    // The last rows can be drawn together with 'known'. Check pending changes before reporting a miss.
+    setChecked(searching && known)
     const i = found.length ? Math.min(at, found.length - 1) : 0
     if (i !== at) setAt(i)
     if (hl) {
@@ -426,7 +434,7 @@ export function FindBar() {
     // So is one asked for before that look came: the page may be behind still.
     if (!away && (stopped || waited)) cancelJump.current = centerInTranscript(transcript, cur, false, () => matchShown(true))
     return clearName
-  }, [open, query, at, turn])
+  }, [searching, query, at, turn, known])
 
   // Watch the transcript while the bar is open, and the box it sits in: a pick puts a new transcript
   // in the old one's place (the empty one while it leaves, then the new bot's), so the watch moves to
@@ -438,6 +446,7 @@ export function FindBar() {
     const seen = new MutationObserver((records) => {
       // The box's own children change when a pick puts a new transcript in place: always looked at.
       if (!records.some((r) => r.target === box || touchesAreas(r))) return
+      if (log !== document.querySelector('.transcript')) setCounted(null)
       changed(records)
       follow.current()
       setTurn((t) => t + 1)
@@ -473,6 +482,7 @@ export function FindBar() {
   )
 
   if (!open) return null
+  const miss = stored === 'failed' ? 'Not loaded' : known && checked ? 'No matches' : ''
   return (
     <div className="find-bar" role="search" aria-label="Find in conversation" ref={bar}>
       <input
@@ -495,7 +505,7 @@ export function FindBar() {
         }}
       />
       <span className="find-count" aria-live="polite">
-        {query && counted === query ? (count ? `${at + 1} of ${count}` : 'No matches') : ''}
+        {!between && query && counted === query ? (count ? `${at + 1} of ${count}` : miss) : ''}
       </span>
       <button className="find-step" aria-label="Previous match" disabled={!count} onClick={() => step(-1)}>
         <Icon d="M4 10l4-4 4 4" />

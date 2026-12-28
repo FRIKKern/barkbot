@@ -259,7 +259,7 @@ export function Details({scene, name, between, onRename, onClose, covered, onGea
         )}
       {resize && <PanelEdge {...resize} />}
       <header className="details-head">
-        {/* On both tabs: 1.11.1's Library was not recorded, so the gear stays put there and Search stands beside it. */}
+        {/* The 1.11.1 Library picture starts at the tabs. We keep the gear and put Search beside it. */}
         {onGear && (
           <button ref={gearRef} className="close bot-gear" aria-label="Bot settings" onClick={onGear}>
             <Icon d="M8 5.8a2.2 2.2 0 1 1 0 4.4a2.2 2.2 0 1 1 0-4.4M6.19 2.81L6.86 1.12L9.14 1.12L9.81 2.81L11.59 3.84L13.39 3.57L14.53 5.55L13.40 6.97L13.40 9.03L14.53 10.45L13.39 12.43L11.59 12.16L9.81 13.19L9.14 14.88L6.86 14.88L6.19 13.19L4.41 12.16L2.61 12.43L1.47 10.45L2.60 9.03L2.60 6.97L1.47 5.55L2.61 3.57L4.41 3.84z" />
@@ -323,8 +323,11 @@ export function Details({scene, name, between, onRename, onClose, covered, onGea
             </button>
           </>
         )}
+        {/* The native label sits inside the button so a screen reader hears Close just once (1.11.1, film-close). */}
         <button className="close" aria-label="Close" onClick={onClose}>
-          <Icon d="M2.7 2.7l10.6 10.6M13.3 2.7L2.7 13.3" />
+          <span className="close-mark" title="Close" aria-hidden="true">
+            <Icon d="M2.7 2.7l10.6 10.6M13.3 2.7L2.7 13.3" />
+          </span>
         </button>
       </header>
       <div ref={body} className={library ? 'details-body lib' : 'details-body'} data-waits={waits ? '' : undefined}>
@@ -388,40 +391,42 @@ export function Details({scene, name, between, onRename, onClose, covered, onGea
                   </div>
                 )
               return (
-                <ul ref={listRef} className="library-items" onKeyDown={listKey}>
-                  {shown.map((it) => {
-                    // A web link is a link: it opens its page in a new tab, and the list's arrows walk it as a row.
-                    if (it.href)
+                <div className="library-card">
+                  <ul ref={listRef} className="library-items" onKeyDown={listKey}>
+                    {shown.map((it) => {
+                      // A web link is a link: it opens its page in a new tab, and the list's arrows walk it as a row.
+                      if (it.href)
+                        return (
+                          <li key={it.key}>
+                            <a className="library-item" href={it.href} target="_blank" rel="noopener noreferrer" aria-label={openLabel(it)}>
+                              <span className="library-thumb" aria-hidden="true">
+                                <Icon d="M7 9a2.5 2.5 0 0 0 3.5 0l2.5-2.5a2.5 2.5 0 0 0-3.5-3.5l-1 1M9 7a2.5 2.5 0 0 0-3.5 0L3 9.5a2.5 2.5 0 0 0 3.5 3.5l1-1" />
+                              </span>
+                              <bdi className="library-name">{it.name}</bdi>
+                            </a>
+                            <ShowIn name={it.name} bubble={it.bubble.key} />
+                          </li>
+                        )
+                      // A picture opens in the viewer at its place in its message; a file as its card opens it.
+                      const src = it.picture && picture?.(it.id ?? '')
+                      const href = !it.picture && it.id && picture ? opened(picture(it.id), it.sent) : null
+                      const press = it.picture
+                        ? src && view && picture ? (e: MouseEvent<HTMLButtonElement>) => view({ids: it.bubble.images!, names: it.bubble.imageNames ?? [], kinds: it.bubble.imageKinds, at: it.at, picture, from: e.currentTarget}) : undefined
+                        : href ? () => window.open(href, '_blank', 'noopener,noreferrer') : undefined
                       return (
                         <li key={it.key}>
-                          <a className="library-item" href={it.href} target="_blank" rel="noopener noreferrer" aria-label={openLabel(it)}>
+                          <button className="library-item" aria-label={openLabel(it)} disabled={!press} onClick={press}>
                             <span className="library-thumb" aria-hidden="true">
-                              <Icon d="M7 9a2.5 2.5 0 0 0 3.5 0l2.5-2.5a2.5 2.5 0 0 0-3.5-3.5l-1 1M9 7a2.5 2.5 0 0 0-3.5 0L3 9.5a2.5 2.5 0 0 0 3.5 3.5l1-1" />
+                              {src ? <img src={src} alt="" loading="lazy" /> : <Icon d="M4 2.5h5l3 3v8H4zM9 2.5v3h3" />}
                             </span>
                             <bdi className="library-name">{it.name}</bdi>
-                          </a>
+                          </button>
                           <ShowIn name={it.name} bubble={it.bubble.key} />
                         </li>
                       )
-                    // A picture opens in the viewer at its place in its message; a file as its card opens it.
-                    const src = it.picture && picture?.(it.id ?? '')
-                    const href = !it.picture && it.id && picture ? opened(picture(it.id), it.sent) : null
-                    const press = it.picture
-                      ? src && view && picture ? (e: MouseEvent<HTMLButtonElement>) => view({ids: it.bubble.images!, names: it.bubble.imageNames ?? [], kinds: it.bubble.imageKinds, at: it.at, picture, from: e.currentTarget}) : undefined
-                      : href ? () => window.open(href, '_blank', 'noopener,noreferrer') : undefined
-                    return (
-                      <li key={it.key}>
-                        <button className="library-item" aria-label={openLabel(it)} disabled={!press} onClick={press}>
-                          <span className="library-thumb" aria-hidden="true">
-                            {src ? <img src={src} alt="" loading="lazy" /> : <Icon d="M4 2.5h5l3 3v8H4zM9 2.5v3h3" />}
-                          </span>
-                          <bdi className="library-name">{it.name}</bdi>
-                        </button>
-                        <ShowIn name={it.name} bubble={it.bubble.key} />
-                      </li>
-                    )
-                  })}
-                </ul>
+                    })}
+                  </ul>
+                </div>
               )
             })()}
             <div className="library-end" />
