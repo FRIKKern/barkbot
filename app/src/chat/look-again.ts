@@ -25,12 +25,12 @@
 // look over the newer); the other look stays. Try again saves every look the line names, and the
 // line goes only when all of them are kept; a look that fails again stays on it. When one look is
 // missed and the other was saved, the line says which ("The shape of “Red star” …"). The saves of
-// one look go in order (Shell: chat/in-order.ts), so the look a save answered for last is the look
+// one look go in order (LoadedPage, chat/in-order.ts), so the look a save answered for last is the look
 // Barkpark holds. A Try again that fails again says so in other words ("still … after 2 tries"), so
 // the line's alert is heard again (WCAG 4.1.3). While it runs, Try again is marked busy and a second
 // press does nothing, so one press is one save of each missed look.
-// Shell is made anew for each bot (Home key={botId}): `drop` ends a saver whose Shell is gone, so
-// its answers write nothing and move no focus. Its saves still go in order with the new Shell's.
+// LoadedPage keeps the picks and their lines across bot switches. Only leaving it drops the saver.
+import {toBox} from '../components/toFind.ts'
 import {colourName} from '../components/overlays/data.ts'
 import type {LookField} from './looks'
 
@@ -78,7 +78,7 @@ export function lookWords(note: LookNote): string {
   return `${name} ${may}; reload to see what was kept: ${note.why}`
 }
 
-/** The line the open bot's editor shows: only that bot's own, never another bot's. */
+/** The editor and conversation each ask for their own bot. */
 export function lineFor(notes: Record<string, LookNote>, active: string): LookNote | null {
   const note = notes[active]
   return note && note.id === active ? note : null
@@ -93,12 +93,12 @@ export const FOCUS_AFTER_SAVED = [
   '.avatar-editor :is(button, [href], input, select, textarea, [tabindex]):not([tabindex="-1"]):not([disabled]):not(.look-again)',
 ]
 
-/** When a saved Try again takes its line away, button and all, the focus goes into the editor
- *  (FOCUS_AFTER_SAVED), but only while the button still has it: focus the person moved elsewhere
- *  stays. WCAG 2.4.3: not Prompt, as Send again's does, because this line sits in the avatar editor,
- *  which stays open; Prompt would leave the person behind it. */
-export function focusAfterSaved(doc: Pick<Document, 'activeElement' | 'querySelector'>): void {
-  if (!doc.activeElement?.matches('.avatar-failed .look-again')) return
+/** Follow only this bot's retiring button, staying in the editor or the conversation that had it. */
+export function focusAfterSaved(doc: Pick<Document, 'activeElement' | 'querySelector'>, id: string, box: HTMLElement | null): void {
+  const button = doc.activeElement as HTMLElement | null
+  if (button?.dataset.bot !== id) return
+  if (button.matches('.chat-error .look-again')) return toBox(doc.querySelector<HTMLElement>('.load-empty-check') ?? box)
+  if (!button.matches('.avatar-failed .look-again')) return
   for (const sel of FOCUS_AFTER_SAVED) {
     const el = doc.querySelector<HTMLElement>(sel)
     if (el) return void el.focus()
@@ -109,33 +109,34 @@ export function focusAfterSaved(doc: Pick<Document, 'activeElement' | 'querySele
 // step that failed was refused whole before anything was written, and how many saves it has had.
 type Missed = {value: string; why: string; sure: boolean; tries: number}
 
-/** `save` answers whether one look of bot `id` was kept (it rejects when not), `put` shows looks on
- *  bot `id`, `show` bot `id`'s line (null: none), `saved` runs when a Try again took its line away. */
-export function lookSaver(save: (id: string, field: LookField, value: string) => Promise<unknown>, put: (id: string, looks: Look) => void, show: (note: LookNote | null, id: string) => void, saved: () => void = () => {}) {
+/** `put` holds a pick until a read begun after its own save. Only a successful retry retires a focused button. */
+export function lookSaver(save: (id: string, field: LookField, value: string) => Promise<LookChange>, put: (id: string, looks: Look, savedAt: number | null) => void, show: (note: LookNote | null, id: string) => void, saved: (id: string) => void = () => {}) {
   let live = true
   const turns = new Map<string, number>()
+  const fields = ['shape', 'colour'] as const
+  const answered = new Map<string, {turn: number; kept: boolean; unknown: boolean}>()
   // Per bot: the look shown, the look Barkpark answered as kept (from the page's read until a save
   // answers), and the looks a failure left unknown (it may have come after the write).
   const shown = new Map<string, Look>()
   const kept = new Map<string, Look>()
-  const unknown = new Set<string>()
-  // Per bot: its missed looks (shape, colour), the line they make, whether its Try again runs, and
-  // the looks this page has sent a save for.
+  // Per bot: its missed looks, the line they make and whether its Try again runs.
   const missed = new Map<string, Map<LookField, Missed>>()
   const lines = new Map<string, LookNote>()
   const trying = new Set<string>()
-  const sent = new Set<string>()
   const line = (id: string): LookNote | null => {
     const all = [...(missed.get(id) ?? new Map<LookField, Missed>())]
     if (!all.length) return null
     // Sure only when every missed look's step was refused whole and nothing left a look unknown.
-    const sure = all.every(([, m]) => m.sure) && !unknown.has(`${id} shape`) && !unknown.has(`${id} colour`)
+    const sure = !trying.has(id) && all.every(([, m]) => m.sure) && fields.every((field) => {
+      const key = `${id} ${field}`, last = answered.get(key)
+      return last?.turn === turns.get(key) && !last?.unknown
+    })
     const why = [...all].reverse().find(([, m]) => !surelyNotSaved(m.why))?.[1].why ?? all.at(-1)![1].why
     const tries = Math.min(...all.map(([, m]) => m.tries))
     // One look missed while the other was saved by this page: the line says which one it means.
     const field = all[0][0]
     const other: LookField = field === 'shape' ? 'colour' : 'shape'
-    const only = all.length === 1 && sent.has(`${id} ${other}`) ? field : undefined
+    const only = all.length === 1 && turns.has(`${id} ${other}`) ? field : undefined
     return {id, changes: all.map(([f, m]) => ({field: f, value: m.value})), wanted: {...shown.get(id)}, back: sure ? {...kept.get(id)} : null, why, tries, trying: trying.has(id), ...(only ? {only} : {})}
   }
   // Shows bot `id`'s line as its missed looks now make it. Answers whether it had one and now has none.
@@ -152,23 +153,34 @@ export function lookSaver(save: (id: string, field: LookField, value: string) =>
     const marks = changes.map(({field}) => {
       const n = (turns.get(`${id} ${field}`) ?? 0) + 1
       turns.set(`${id} ${field}`, n)
-      sent.add(`${id} ${field}`)
       return n
     })
     const before = changes.map(({field}) => missed.get(id)?.get(field)?.tries ?? 0)
     const looks: Look = Object.fromEntries(changes.map(({field, value}) => [field, value]))
     shown.set(id, {...shown.get(id), ...looks})
-    put(id, looks)
+    put(id, looks, null)
     refresh(id)
-    const answers = await Promise.allSettled(changes.map(({field, value}) => save(id, field, value)))
-    const whys = answers.map((a) => (a.status === 'fulfilled' ? null : a.reason instanceof Error && a.reason.message ? a.reason.message : NO_WHY))
-    whys.forEach((why, i) => {
-      const {field, value} = changes[i]
-      if (why === null) {
-        kept.set(id, {...kept.get(id), [field]: value})
-        unknown.delete(`${id} ${field}`)
-      } else if (!surelyNotSaved(why)) unknown.add(`${id} ${field}`)
-    })
+    // Record each answer before waiting for its sibling. inOrder can give several waiting picks
+    // the same answer. Only what actually landed is a baseline, and only its own turn gets a clock.
+    const whys = await Promise.all(changes.map(async ({field, value}, i) => {
+      const key = `${id} ${field}`, turn = marks[i]
+      let wrote: LookChange | undefined, why: string | null = null
+      try {
+        wrote = await save(id, field, value)
+        if (wrote?.field !== field || typeof wrote.value !== 'string' || (turns.get(key) === turn && wrote.value !== value)) why = NO_WHY
+      } catch (e) { why = e instanceof Error && e.message ? e.message : NO_WHY }
+      const last = answered.get(key)
+      if (!live || (last && last.turn > turn)) return why
+      answered.set(key, {turn, kept: why === null, unknown: why !== null && (!surelyNotSaved(why) || !!last?.unknown)})
+      if (wrote && why === null) {
+        kept.set(id, {...kept.get(id), [field]: wrote.value})
+        if (turns.get(key) === turn) {
+          put(id, {[field]: wrote.value}, performance.now())
+          if (again && missed.get(id)?.delete(field) && refresh(id)) saved(id)
+        }
+      }
+      return why
+    }))
     if (!live) return false
     if (again) trying.delete(id)
     // Sure only when nothing of the step was written: a Reset with one look kept is not.
@@ -179,13 +191,24 @@ export function lookSaver(save: (id: string, field: LookField, value: string) =>
       const {field, value} = changes[i]
       // Only the newest save of a look speaks for it: a look picked since has its own.
       if (turns.get(`${id} ${field}`) !== marks[i]) return
-      if (why === null) own.delete(field)
-      else own.set(field, {value, why, sure, tries: before[i] + 1})
+      if (why !== null) own.set(field, {value, why, sure, tries: before[i] + 1})
     })
-    if (refresh(id) && again) saved()
+    refresh(id)
     return whys.every((why) => why === null)
   }
   return {
+    /** The face in the merged list. Only settled fields can follow a read, including a cleared field. */
+    read(id: string, face: Look): void {
+      const current = shown.get(id)
+      if (!live || !current) return
+      for (const field of fields) {
+        const key = `${id} ${field}`, last = answered.get(key)
+        if (turns.has(key) && (!last?.kept || last.turn !== turns.get(key))) continue
+        if (current[field] === face[field]) continue
+        current[field] = kept.get(id)![field] = face[field]
+        refresh(id)
+      }
+    },
     /** A step of the editor on bot `id`: `page` is that bot's look as the page read it (used until a
      *  save of it answers), `changes` the looks the step sets. Shown and saved; the line forgets a
      *  missed look the step sets anew (its Try again would save the older look over the newer one)
@@ -205,7 +228,7 @@ export function lookSaver(save: (id: string, field: LookField, value: string) =>
       trying.add(id)
       return run(id, [...own].map(([field, m]) => ({field, value: m.value})), true)
     },
-    /** The Shell that shows this saver is gone (or back, under StrictMode's second run). */
+    /** The page is gone (or back under StrictMode's second run). */
     drop(): void {
       live = false
     },
