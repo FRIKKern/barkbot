@@ -301,7 +301,7 @@ export async function lightNarrowTrouble({ check, ev, open, base, until, wait, k
       await comes(async () => (await lost()) === true, 10000); stub.dropAnswer = false; await toEnd();
       await place('no-answer', at, ['main.convo'], lost, [5, 4, 2]);
       await clear();
-      await live();
+      await live([...TALK, { role: 'user', source_markdown: 'Is the string long enough for the whole bed?' }]);
       say('turn_started'); say('turn_failed', { error: 'The model was busy and gave no answer this time' });
       await comes(() => shown('.chat-error .chat-retry')); await toEnd();
       await place('send-again', at, ['main.convo'], async () => ((await words('.chat-error .chat-retry')) === 'Send again' && (await shown('.chat-error .chat-retry'))) || 'no Send again', [5, 4, 2]);

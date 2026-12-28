@@ -58,8 +58,9 @@ export async function hostsUnread({check, ev, open, base, until, stub, page, lea
     await page.send('Emulation.setDeviceMetricsOverride', {width: 390, height: 844, deviceScaleFactor: 0, mobile: false});
     await fail(401);
     const auth = await look();
-    check('a 401 tells the user to sign in to Barkpark again or renew the server token',
-      auth.headingFocus && auth.button === null && /sign in to barkpark again or renew the server token/i.test(auth.line), auth);
+    const steps = auth.line?.includes('Sign in to Barkpark again or renew the server token. Then restart the BarkBot server and reload this page.');
+    check('a 401 explains how to renew access, restart the BarkBot server and reload the page in order',
+      auth.headingFocus && auth.button === null && steps, {headingFocus: auth.headingFocus, noRetry: auth.button === null, steps});
 
     await fail();
     await tabToRetry();
@@ -237,6 +238,8 @@ export async function hostsUnread({check, ev, open, base, until, stub, page, lea
     const text = await ev(() => document.querySelector('.chat-note')?.textContent);
     check('a successful but empty computer list shows the enrollment instructions and hands focus to its action',
       empty.emptyFocus && empty.line === null && /has no computer yet/.test(text), {empty, text});
+
+    await missingSetup().catch(() => check('the setup panel checks ran to their end', false));
   } catch (e) {
     check('the failed-hosts checks ran to their end', false, String(e));
   } finally {
@@ -245,5 +248,57 @@ export async function hostsUnread({check, ev, open, base, until, stub, page, lea
     stub.hosts = hosts;
     await page.send('Emulation.clearDeviceMetricsOverride');
     await open(`${base}/`);
+  }
+
+  // The dev server already has a connection. Mount its real panel with the reason tested
+  // in the fresh process, holding each reply until we have read the status.
+  async function missingSetup() {
+    await open(`${base}/gate/oracle-turn-1040`);
+    await ev(async () => {
+      const src = await (await fetch('/src/gate/behaviour.tsx')).text();
+      const dep = async (name) => { const m = await import(new RegExp(`"([^"]*/${name}\\.js[^"]*)"`).exec(src)[1]); return m.default ?? m; };
+      const {jsxDEV} = await dep('react_jsx-dev-runtime'), {createRoot} = await dep('react-dom_client');
+      const {ChatLoadFailure} = await import('/src/components/ChatLoadFailure.tsx');
+      const mount = document.createElement('div');
+      document.body.replaceChildren(mount);
+      const root = createRoot(mount);
+      window.setupChecks = 0;
+      const onRetry = () => new Promise((resolve) => {
+        window.setupChecks++;
+        window.answerSetup = (reason) => { draw(reason); resolve(); };
+      });
+      const draw = (failure) => root.render(jsxDEV(ChatLoadFailure, {failure, onRetry}));
+      draw('not-set-up');
+    });
+    await until(async () => (await look()).headingFocus, 5000, 'the setup heading');
+    const guidance = 'BarkBot needs a Barkpark connection. Sign in with bp on the computer running the BarkBot server, then check again. If you use .env, check its settings and restart the server first.';
+    const explainsSetup = ({line, button, status}) => line === `Could not load your bots${guidance}${button}${status}`;
+    const setup = await look();
+    check('missing setup explains where to sign in and offers Check again without claiming an outage',
+      explainsSetup(setup) && setup.button === 'Check again' && setup.status === '');
+    if (!setup.button) return;
+    await tabToRetry();
+    await rememberRetry();
+    await ev(() => { window.retryButton.click(); window.retryButton.click(); });
+    await whenBusy();
+    const checking = await look();
+    check('one setup check keeps focus and announces progress in the same polite status',
+      explainsSetup(checking) && checking.buttonFocus && checking.sameButton && !checking.buttonBlurred &&
+      checking.button === 'Checking setup…' && checking.sameStatus && checking.polite &&
+      checking.status === 'Checking setup…' && await ev(() => window.setupChecks === 1));
+    await ev(() => window.answerSetup('not-set-up'));
+    await until(async () => !(await look()).busy, 5000, 'the repeated setup result');
+    const still = await look();
+    check('Check again still explains sign-in when setup is incomplete',
+      explainsSetup(still) && still.sameButton && still.buttonFocus && !still.buttonBlurred && still.button === 'Check again' &&
+      still.sameStatus && still.polite && still.status === 'BarkBot still needs a Barkpark connection.');
+    await press('Enter', 13);
+    await whenBusy();
+    await ev(() => window.answerSetup('unavailable'));
+    await until(async () => !(await look()).busy, 5000, 'the new outage result');
+    const changed = await look();
+    check('a later outage replaces the setup advice and retry result',
+      changed.sameStatus && changed.polite && changed.status === 'Barkpark is still unavailable.' &&
+      changed.line.includes('Barkpark could not be read') && !changed.line.includes(guidance));
   }
 }

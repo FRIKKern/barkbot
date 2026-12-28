@@ -1,5 +1,5 @@
 // Command+F (Ctrl+F off a Mac): a find bar over the open conversation. Typing marks every match in
-// the bubbles and answered cards (case-insensitive), the current one ringed and scrolled into view,
+// the bubbles, file names and answered cards (case-insensitive), the current one ringed and scrolled into view,
 // with '3 of 7' beside the field. Enter and Shift+Enter (or the bar's Down and Up) step, wrapping;
 // so do Command+G and Shift+Command+G (Ctrl off a Mac) while the bar is open, wherever the focus is.
 // Escape or the Close button closes it, clears the marks and puts the focus on the message with the
@@ -16,16 +16,17 @@
 // searches that bot's conversation, the focus left where the pick put it.
 import {useEffect, useLayoutEffect, useRef, useState} from 'react'
 import {Icon} from './Composer'
-import {centerInTranscript, inSight, matchShown} from './reveal'
+import {rowOf, topOf} from '../chat/scroll-kept'
+import {centerInTranscript, inSight, matchShown, watchCentering} from './reveal'
 import {goTo, standOn} from './oneMessage'
 import {takeEscape} from './takeEscape'
 import {FIND_EVENT} from './toFind'
+import {findText, foldText} from './findText'
 
-// Where a match may be: a bubble's text and an answered card, never a button's label or the
-// screen reader's speaker name or a copy status.
-const AREAS = '.transcript .bubble-text, .transcript .qcard'
+// Each file's name stands alone, apart from its size, its actions and the message's words.
+const AREAS = '.transcript .bubble-text, .transcript .qcard, .transcript .file-card .file-label'
 const SKIP = 'button, .sr-only, .code-status'
-const AREA = '.bubble-text, .qcard'
+const AREA = '.bubble-text, .qcard, .file-label'
 
 // A change find could see: inside a bubble's text or a card, or one that adds or takes away one.
 // The working line's words and its seconds counter change every step and every second: not one.
@@ -36,41 +37,63 @@ function touchesAreas(r: MutationRecord): boolean {
   return [...r.addedNodes].some(has) || [...r.removedNodes].some(has)
 }
 
-// A match may cross formatting ('**Oak** floor', a coloured 'const a'): each area's text nodes are
-// read as one string, with a line break wherever a block or a skipped node comes between two of them,
-// so a match never joins two paragraphs. Each match's Range runs from its first node to its last.
-const BLOCK = 'p, li, pre, h1, h2, h3, h4, h5, h6, blockquote, td, th, div'
-function findRanges(query: string): Range[] {
-  const q = query.toLowerCase()
-  if (!q) return []
-  const out: Range[] = []
-  for (const area of document.querySelectorAll(AREAS)) {
-    const parts: {node: Text; from: number; to: number}[] = []
-    let text = ''
-    let block: Element | null | undefined
-    const walk = document.createTreeWalker(area, NodeFilter.SHOW_TEXT)
-    for (let n = walk.nextNode() as Text | null; n; n = walk.nextNode() as Text | null) {
-      if (n.parentElement?.closest(SKIP)) {
-        block = undefined
-        continue
+// Inline formatting leaves a run whole. A real line end (including a table cell's br) is
+// searchable whitespace. Blocks and skipped content end a run, even an empty button.
+const BLOCK = 'p, li, pre, h1, h2, h3, h4, h5, h6, blockquote, td, th, div, section, hr'
+type Part = {node: Text; from: number; to: number}
+type Run = {text: string; index: ReturnType<typeof foldText>; parts: Part[]}
+function readArea(area: Element, old?: Run[]) {
+  const runs: Run[] = []
+  let text = '', parts: Part[] = []
+  const finish = () => {
+    const prior = old?.[runs.length]
+    if (parts.length) runs.push({text, parts, index: prior?.text === text ? prior.index : foldText(text)})
+    text = ''
+    parts = []
+  }
+  const walk = (parent: Element) => {
+    for (const n of parent.childNodes) {
+      if (n instanceof Text && n.length) {
+        parts.push({node: n, from: text.length, to: text.length + n.length})
+        text += n.data
+      } else if (n instanceof Element) {
+        if (n.matches(SKIP)) finish()
+        else if (n.tagName === 'BR') text += '\n'
+        else if (n.matches(BLOCK)) {
+          finish()
+          walk(n)
+          finish()
+        } else walk(n)
       }
-      if (!n.data) continue
-      const b = n.parentElement?.closest(BLOCK)
-      if (parts.length && b !== block) text += '\n'
-      block = b
-      const low = n.data.toLowerCase()
-      parts.push({node: n, from: text.length, to: text.length + low.length})
-      text += low
     }
+  }
+  walk(area)
+  finish()
+  return runs
+}
+
+// Read the page on the first search and after mutations. On a keystroke even the text
+// nodes of a long transcript stay untouched. A replaced area has a new element as its key.
+function findRanges(query: string, areas: Map<Element, Run[]>, dirty?: Set<Element>) {
+  if ((dirty && areas.size) || (query && !areas.size)) {
+    const before = new Map(areas)
+    areas.clear()
+    for (const area of document.querySelectorAll(AREAS)) {
+      const old = before.get(area)
+      areas.set(area, old && !dirty?.has(area) ? old : readArea(area, old))
+    }
+  }
+  const q = foldText(query).text, out: Range[] = []
+  if (!q) return out
+  for (const runs of areas.values()) for (const {parts, index} of runs) {
     let i = 0
-    for (let at = text.indexOf(q); at >= 0; at = text.indexOf(q, at + q.length)) {
-      const end = at + q.length
-      while (parts[i].to <= at) i++
+    for (const {start, end} of findText(index, q)) {
+      while (i < parts.length && parts[i].to <= start) i++
+      if (i === parts.length || parts[i].from >= end) continue // just a br
       let j = i
-      while (parts[j].to < end) j++
+      while (j + 1 < parts.length && parts[j + 1].from < end) j++
       const r = document.createRange()
-      // A letter whose lower case is longer (İ) can push an offset past its node's end.
-      r.setStart(parts[i].node, Math.min(at - parts[i].from, parts[i].node.length))
+      r.setStart(parts[i].node, Math.max(0, start - parts[i].from))
       r.setEnd(parts[j].node, Math.min(end - parts[j].from, parts[j].node.length))
       out.push(r)
     }
@@ -105,10 +128,45 @@ function bringOutOfBoxes(transcript: HTMLElement, match: HTMLElement | Range, no
   }
 }
 
+// Wrapping cuts the original Range. A file hit can span the stem, extension and number:
+// measure from the first marked letter to the last, even if the first piece alone fits.
+function fileRange(line: HTMLElement) {
+  const marks = line.querySelectorAll('.find-current')
+  const r = document.createRange()
+  r.setStartBefore(marks[0])
+  r.setEndAfter(marks[marks.length - 1])
+  return r
+}
+
+// Only the current name, only while cut. Its width can change with the window or panel.
+function revealName(line: HTMLElement, hit: Range) {
+  const stem = line.querySelector<HTMLElement>('.file-base')!
+  const clear = () => {
+    line.scrollLeft = 0
+    line.removeAttribute('data-find')
+  }
+  const reveal = () => {
+    if (!line.isConnected) return
+    // On widening, try the normal layout again. A split stem may still have its old fitted width.
+    if (line.hasAttribute('data-find') && line.scrollWidth <= line.clientWidth) clear()
+    if (!line.hasAttribute('data-find') && stem.scrollWidth <= stem.clientWidth && line.scrollWidth <= line.clientWidth) return
+    line.setAttribute('data-find', '')
+    const r = hit.getBoundingClientRect(), box = line.getBoundingClientRect()
+    line.scrollLeft += stepTo(r.left, r.right, box.left, box.right)
+  }
+  reveal()
+  const watch = typeof ResizeObserver === 'undefined' ? undefined : new ResizeObserver(reveal)
+  watch?.observe(line)
+  return () => {
+    watch?.disconnect()
+    clear()
+  }
+}
+
 // Marks with the CSS Custom Highlight API: nothing is added to the page, so copied text and React's
 // own nodes stay as they are.
 type Registry = {set: (name: string, h: unknown) => void; delete: (name: string) => void}
-const page = globalThis as unknown as {CSS?: {highlights?: Registry}; Highlight?: new (...r: Range[]) => unknown}
+const page = globalThis as unknown as {CSS?: {highlights?: Registry}; Highlight?: new (...r: Range[]) => {add(r: Range): void}}
 const highlights = () => (page.CSS?.highlights && page.Highlight ? {reg: page.CSS.highlights, Mark: page.Highlight} : null)
 
 // Without it, each matched text node is cut into pieces with <mark>s after it, and put back whole
@@ -116,8 +174,8 @@ const highlights = () => (page.CSS?.highlights && page.Highlight ? {reg: page.CS
 // several nodes is a mark in each. Every piece is read before any node is cut: cutting moves the
 // live Ranges.
 type Cut = {node: Text; data: string; left: string; added: Node[]}
-type Piece = {start: number; end: number; current: boolean}
-function wrap(ranges: Range[], current: number): Cut[] {
+type Piece = {start: number; end: number; id: number}
+function wrap(ranges: Range[], marks: HTMLElement[][]): Cut[] {
   const byNode = new Map<Text, Piece[]>()
   ranges.forEach((r, k) => {
     const walk = document.createTreeWalker(r.commonAncestorContainer, NodeFilter.SHOW_TEXT)
@@ -125,7 +183,10 @@ function wrap(ranges: Range[], current: number): Cut[] {
     for (let n: Text | null = r.startContainer as Text; n; n = n === r.endContainer ? null : (walk.nextNode() as Text | null)) {
       const start = n === r.startContainer ? r.startOffset : 0
       const end = n === r.endContainer ? r.endOffset : n.length
-      if (end > start) byNode.set(n, [...(byNode.get(n) ?? []), {start, end, current: k === current}])
+      if (end <= start) continue
+      const pieces = byNode.get(n) ?? []
+      pieces.push({start, end, id: k})
+      byNode.set(n, pieces)
     }
   })
   const cuts: Cut[] = []
@@ -136,7 +197,8 @@ function wrap(ranges: Range[], current: number): Cut[] {
     for (const p of ps) {
       if (p.start > from) added.push(document.createTextNode(data.slice(from, p.start)))
       const m = document.createElement('mark')
-      m.className = p.current ? 'find-mark find-current' : 'find-mark'
+      m.className = 'find-mark'
+      ;(marks[p.id] ??= []).push(m)
       m.textContent = data.slice(p.start, p.end)
       added.push(m)
       from = p.end
@@ -144,7 +206,9 @@ function wrap(ranges: Range[], current: number): Cut[] {
     if (from < data.length) added.push(document.createTextNode(data.slice(from)))
     const left = data.slice(0, ps[0].start)
     node.data = left
-    node.after(...added)
+    const fragment = document.createDocumentFragment()
+    for (const piece of added) fragment.appendChild(piece)
+    node.after(fragment)
     cuts.push({node, data, left, added})
   }
   return cuts
@@ -176,7 +240,17 @@ export function FindBar() {
   const field = useRef<HTMLInputElement>(null)
   const bar = useRef<HTMLDivElement>(null)
   const cuts = useRef<Cut[]>([])
+  const areas = useRef(new Map<Element, Run[]>())
+  const dirty = useRef(new Set<Element>())
+  const result = useRef<{query: string | null; found: Range[]; marks: HTMLElement[][]; active: HTMLElement[]} | null>(null)
   const watcher = useRef<MutationObserver | null>(null)
+  const changed = (records: MutationRecord[]) => {
+    for (const r of records) {
+      const area = (r.target instanceof Element ? r.target : r.target.parentElement)?.closest(AREA)
+      if (area) dirty.current.add(area)
+    }
+    result.current = null
+  }
   // Moves the watch to the transcript now in the page, if it is not the one watched.
   const follow = useRef(() => {})
   // Drawn open on a new page (a pick): the field does not take the focus.
@@ -186,9 +260,12 @@ export function FindBar() {
   const cancelJump = useRef<(() => boolean) | undefined>(undefined)
   // The text (or the mark) of the current match: closing puts the focus on its message.
   const match = useRef<Node | null>(null)
+  const file = useRef<HTMLElement | null>(null)
   // Where the focus was when Command+F opened the bar: it goes back there on close when nothing matches.
   const before = useRef<HTMLElement | null>(null)
   const mac = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.platform)
+
+  const reading = useRef<{cancel: () => void; restore: () => boolean} | null>(null)
 
   const close = () => {
     quiet.current = false
@@ -200,11 +277,38 @@ export function FindBar() {
     before.current = null
     // A match in a card that waits for an answer is in no message.
     if (goTo(match.current)) return
-    if (back?.isConnected) back.focus()
+    const missed = query !== '' && counted === query && count === 0
+    const returned = missed && reading.current?.restore()
+    if (back?.isConnected) back.focus({preventScroll: !!returned})
   }
   // Reopened on the last search: its words selected before any key reaches the field.
   useLayoutEffect(() => {
-    if (open && !quiet.current) field.current?.select()
+    if (!open || quiet.current) return
+    field.current?.select()
+    // Keep one place before even the selected words can move it. A bar carried to another bot has none.
+    const log = bar.current?.parentElement?.querySelector<HTMLElement>('.transcript')
+    if (!log) return
+    const at = Math.abs(log.scrollHeight - log.clientHeight - log.scrollTop) < 2 ? 'end' : topOf(log)
+    if (!at) return
+    const watch = watchCentering(log)
+    const restore = () => {
+      if (!watch.moved() || log !== document.querySelector('.transcript')) return false
+      const top = log.scrollTop
+      if (at === 'end') log.scrollTop = log.scrollHeight
+      else {
+        const row = rowOf(log, at.key)
+        if (!row) return false
+        log.scrollTop = top + row.getBoundingClientRect().top - log.getBoundingClientRect().top - at.offset
+      }
+      if (log.scrollTop === top) return false
+      matchShown(true)
+      return true
+    }
+    reading.current = {cancel: watch.cancel, restore}
+    return () => {
+      watch.cancel()
+      reading.current = null
+    }
   }, [open])
   const step = (by: number) => {
     if (count === 1) {
@@ -230,9 +334,9 @@ export function FindBar() {
       if (e.key.toLowerCase() !== 'f' || !(mac ? e.metaKey : e.ctrlKey) || e.altKey || e.shiftKey || e.isComposing || e.defaultPrevented) return
       // A second Command+F from the bar itself: the browser's own find.
       if (bar.current?.contains(document.activeElement)) return
-      // An open picture viewer or text reader makes the conversation inert: the bar could not take
-      // the focus and would wait behind it, so the browser's own find is left to run.
-      if (document.querySelector('.transcript')?.closest('[inert]')) return
+      // Leave the key to the browser's own find over a viewer or a dialog. Go to bot leaves the
+      // conversation active, but taking focus from its field would strand its Escape key.
+      if (document.querySelector('.transcript')?.closest('[inert]') || document.querySelector('[aria-modal=true]')) return
       e.preventDefault()
       show()
     }
@@ -260,43 +364,68 @@ export function FindBar() {
 
   // Search, mark and bring the current match into view.
   useEffect(() => {
-    unwrap(cuts.current)
-    cuts.current = []
-    const found = open ? findRanges(query) : []
+    const pending = watcher.current?.takeRecords()
+    if (pending?.length) changed(pending)
+    const hl = highlights()
+    if (!open || !result.current || result.current.query !== query) {
+      unwrap(cuts.current)
+      cuts.current = []
+      if (!open) areas.current.clear()
+      const found = open ? findRanges(query, areas.current, result.current ? undefined : dirty.current) : []
+      dirty.current.clear()
+      const marks: HTMLElement[][] = []
+      if (hl) {
+        hl.reg.delete('find')
+        if (found.length) {
+          const all = new hl.Mark()
+          for (const r of found) all.add(r)
+          hl.reg.set('find', all)
+        }
+      } else if (found.length) cuts.current = wrap(found, marks)
+      result.current = {query: open ? query : null, found, marks, active: []}
+    }
+    const {found, marks, active} = result.current
     setCount(found.length)
     setCounted(open ? query : null)
     const i = found.length ? Math.min(at, found.length - 1) : 0
     if (i !== at) setAt(i)
-    const hl = highlights()
     if (hl) {
-      hl.reg.delete('find')
       hl.reg.delete('find-current')
-      if (found.length) {
-        hl.reg.set('find', new hl.Mark(...found))
-        hl.reg.set('find-current', new hl.Mark(found[i]))
-      }
-    } else if (found.length) cuts.current = wrap(found, i)
+      if (found.length) hl.reg.set('find-current', new hl.Mark(found[i]))
+    } else {
+      for (const m of active) m.classList.remove('find-current')
+      result.current.active = marks[i] ?? []
+      for (const m of result.current.active) m.classList.add('find-current')
+    }
     // The bar's own marks are not a change to search again for; a transcript put in place before
     // them was searched just now, and is watched from here on.
     watcher.current?.takeRecords()
     follow.current()
-    const cur = hl ? found[i] : document.querySelector<HTMLElement>('.transcript .find-current')
+    const cur = hl ? found[i] : marks[i]?.[0]
     match.current = cur instanceof Range ? cur.startContainer : (cur ?? null)
+    const line = match.current?.parentElement?.closest('.file-label')
+    const previous = file.current
+    file.current = line instanceof HTMLElement ? line : null
+    let clearName: (() => void) | undefined
+    // Measure all pieces across the name. Center on the first mark so removing it stops the scroll.
+    if (file.current && cur) clearName = revealName(file.current, cur instanceof Range ? cur : fileRange(file.current))
     const which = `${query}\n${i}`
-    if (cur && shown.current === which) return
+    if (cur && shown.current === which && previous === file.current) return clearName
     const waited = cancelJump.current?.() // the match before this one was still to be looked for once more
     cancelJump.current = undefined
     shown.current = cur ? which : ''
     const transcript = document.querySelector<HTMLElement>('.transcript')
-    if (!cur || !transcript) return
+    if (!cur || !transcript) return clearName
     standOn(match.current)
-    bringOutOfBoxes(transcript, cur, match.current)
+    if (!file.current) bringOutOfBoxes(transcript, cur, match.current)
     const away = !inSight(transcript, cur)
     if (away) cancelJump.current = centerInTranscript(transcript, cur)
     const stopped = matchShown(away)
+    if (stopped) reading.current?.cancel()
     // In the middle of Jump to latest the page can be behind the browser: the match is looked for once more when all stands still.
     // So is one asked for before that look came: the page may be behind still.
     if (!away && (stopped || waited)) cancelJump.current = centerInTranscript(transcript, cur, false, () => matchShown(true))
+    return clearName
   }, [open, query, at, turn])
 
   // Watch the transcript while the bar is open, and the box it sits in: a pick puts a new transcript
@@ -309,6 +438,7 @@ export function FindBar() {
     const seen = new MutationObserver((records) => {
       // The box's own children change when a pick puts a new transcript in place: always looked at.
       if (!records.some((r) => r.target === box || touchesAreas(r))) return
+      changed(records)
       follow.current()
       setTurn((t) => t + 1)
     })
@@ -334,6 +464,8 @@ export function FindBar() {
     () => () => {
       cancelJump.current?.()
       unwrap(cuts.current)
+      cuts.current = []
+      result.current = null
       highlights()?.reg.delete('find')
       highlights()?.reg.delete('find-current')
     },

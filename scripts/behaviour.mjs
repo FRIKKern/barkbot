@@ -5,6 +5,7 @@
 //
 //   node scripts/behaviour.mjs          start the app and a headless Chrome, run every rule, stop both
 //   node scripts/behaviour.mjs --url http://localhost:3170   use an app that is already running
+//   --prove-open     run only the two cmd-switch scenes at the draft boundary, once, against the stand-in
 //   --page-ms <ms>   deadline for each browser operation (30000 by default)
 //   --workers <n>    run the rules in n workers side by side on this machine (lib/behaviour-workers.mjs); also
 //                    BEHAVIOUR_WORKERS=<n>. 3 under the gate-fast workflow, else 1; BEHAVIOUR_WORKERS=1 runs them in order
@@ -373,6 +374,7 @@ import { markupKept } from './lib/markup-kept.mjs';
 import { markupDoneFocus } from './lib/markup-done-focus.mjs';
 import { markupNoZoom } from './lib/markup-no-zoom.mjs';
 import { markupFull } from './lib/markup-full.mjs';
+import { markupOtherBot } from './lib/markup-other-bot.mjs';
 import { viewerAnnounce } from './lib/viewer-announce.mjs';
 import { waitingFileOpen } from './lib/waiting-file-open.mjs';
 import { dropAnywhere } from './lib/drop-anywhere.mjs';
@@ -492,8 +494,12 @@ import { workerCount, ruleUnits, planShards, roundShards, loadWeights, runWorker
 import { MESSAGE_RULES } from './lib/message-rules.mjs';
 
 const { has, opt } = gateArgs(process.argv.slice(2), {
-  name: 'node scripts/behaviour.mjs', flags: ['strict'], values: ['only', 'url', 'flaky', 'times', 'red'], numbers: ['page-ms', 'workers', 'rounds'],
+  name: 'node scripts/behaviour.mjs', flags: ['strict', 'prove-open'], values: ['only', 'url', 'flaky', 'times', 'red'], numbers: ['page-ms', 'workers', 'rounds'],
 });
+if (has('prove-open') && process.argv.length !== 3) {
+  console.error('Behaviour: --prove-open runs alone');
+  process.exit(2);
+}
 const pageMs = Number(opt('page-ms') ?? 30000);
 if (pageMs < 1 || pageMs > 2147483647) {
   console.error('Behaviour: --page-ms must be between 1 and 2147483647');
@@ -525,7 +531,7 @@ const only = (() => {
     console.log(`Behaviour: ${n} ${n === 1 ? 'round' : 'rounds'} of the ${MESSAGE_RULES.length} rules for sending and keeping messages, with no second try`);
     process.exit(await runWorkers({ ...how, shards: roundShards({ units: ruleUnits(), ids: MESSAGE_RULES, rounds: n, weights: loadWeights() }), strict: true }));
   }
-  if (workers > 1 && !opt('url')) {
+  if (workers > 1 && !opt('url') && !has('prove-open')) {
     const { shards } = planShards({ units: ruleUnits(), wanted: only, weights: loadWeights(), k: workers });
     if (shards.length > 1) process.exit(await runWorkers({ ...how, shards, strict: has('strict') }));
     console.log(`Behaviour: ${workers} workers asked for, but the rules picked are too few to split; one run, in order`);
@@ -678,6 +684,13 @@ await new Promise((ok) => httpServer((req, res) => {
       if (readAs === 'empty') return json(200, {});
       if (req.method === 'GET') {
         stub.reads++; stub.readKeys.push(key); const answer = () => (failing ? json(failing, { error: { code: 'internal', message: 'the stand-in fails this read' } }) : got());
+        // Fail just the held preference read, after the rule has typed into the mounted page.
+        const paused = stub.pauseRead;
+        if (paused?.key === key && !paused.release) {
+          paused.pass = answer; // cmd-switch can let this same read succeed after a particular key
+          paused.release = () => json(500, { error: { code: 'internal', message: 'the stand-in fails this refresh' } });
+          return;
+        }
         // `readBarrier` {key, n, ms}: the first n reads of `key` wait for each other, then all answer
         // at once, so n loads each read it before any of them writes it. After `ms` with fewer than
         // n, the waiting ones answer (`timedOut`). Later reads of it answer as usual.
@@ -907,7 +920,7 @@ await new Promise((ok) => httpServer((req, res) => {
       // user's turn after it went, chat_controller.ex create_message; a gateway's empty 502). `when`: not before that is done.
       if (stub.afterTake) { const { status, body: b, when } = stub.afterTake; if (!b) tookIt(); stub.sent.push(m); stub.to.push(req.url.split('/')[4]); const say = () => { res.writeHead(status, b ? { 'content-type': 'application/json' } : {}); res.end(b ? JSON.stringify(b) : ''); }; return when ? void when.then(say) : say(); }
       // `failSend`: Barkpark refuses before the turn goes (503 runtime_unavailable): nothing is sent.
-      if (stub.failSend) { stub.failedSends.push(m); return json(503, { error: { code: 'runtime_unavailable', message: 'the stand-in could not take it' } }); }
+      if (stub.failSend) { stub.failedSends.push(m); stub.onMessageAnswer?.(); return json(503, { error: { code: 'runtime_unavailable', message: 'the stand-in could not take it' } }); }
       // Barkpark's shared 422 chat_unsupported for any session (a revoked host, a provider not ready, …).
       if (stub.unsupported) { stub.refused.push({ unsupported: m }); return json(422, { error: { code: 'chat_unsupported', message: "chat is not supported for this session's provider or operation" } }); }
       // A host that does not advertise bot_folders: Barkpark's 422 chat_unsupported for a session with a folder.
@@ -917,7 +930,7 @@ await new Promise((ok) => httpServer((req, res) => {
         return json(422, { error: { code: 'chat_unsupported', message: "chat is not supported for this session's provider or operation" } });
       }
       if (stub.noFiles && (m.attachments ?? []).some((a) => typeof a === 'object')) { stub.refused.push({ message: m }); return json(422, { error: { code: 'host_cannot_receive_attachments', message: "this session's chat host cannot receive attachments of this type — update barkpark-chat-host, or send the text alone" } }); }
-      stub.sent.push(m); stub.to.push(req.url.split('/')[4]); quickTurn(req.url.split('/')[4]); takesTurn(req.url.split('/')[4], m.content); return json(202, { accepted: true });
+      stub.sent.push(m); stub.to.push(req.url.split('/')[4]); quickTurn(req.url.split('/')[4]); takesTurn(req.url.split('/')[4], m.content); stub.onMessageAnswer?.(); return json(202, { accepted: true });
     }
     if (/^\/v1\/chat\/sessions\/[^/]+\/answer$/.test(req.url) && req.method === 'POST') { stub.choices.push(JSON.parse(body)); stub.to.push(req.url.split('/')[4]); const done = () => { res.writeHead(204); res.end(); }; if (stub.holdAnswer) return void stub.heldAnswers.push(done); return done(); }
     // `failApproval`: the answer to an ask gets that status (502 a gateway's, with no Barkpark envelope).
@@ -1020,7 +1033,7 @@ async function retry(run) {
 const mouse = (type, x, y) => page.send('Input.dispatchMouseEvent', { type, x, y, button: 'left', clickCount: 1 });
 const click = async (x, y) => { await mouse('mouseMoved', x, y); await mouse('mousePressed', x, y); await mouse('mouseReleased', x, y); await wait(60); };
 const KEYS = { Escape: [27, ''], Enter: [13, '\r'], Tab: [9, ''], Backspace: [8, ''], End: [35, ''], ArrowLeft: [37, ''], ArrowRight: [39, ''], ArrowDown: [40, ''], ArrowUp: [38, ''], Home: [36, ''] };
-const key = async (k) => { const [vk, text] = KEYS[k]; await page.send('Input.dispatchKeyEvent', { type: 'keyDown', key: k, code: k, windowsVirtualKeyCode: vk, text }); await page.send('Input.dispatchKeyEvent', { type: 'keyUp', key: k, code: k, windowsVirtualKeyCode: vk }); await wait(30); };
+const key = async (k) => { const [vk, text] = KEYS[k]; await page.send('Input.dispatchKeyEvent', { type: 'keyDown', key: k, code: k, windowsVirtualKeyCode: vk, text }); await page.send('Input.dispatchKeyEvent', { type: 'keyUp', key: k, code: k, windowsVirtualKeyCode: vk }); if (!has('prove-open')) await wait(30); };
 const type = async (t) => { await page.send('Input.insertText', { text: t }); await wait(30); };
 // The same, under a name the later text-file block (its own `type`) does not shadow: a rule run above that
 // block that passes `type` reads the block's const before it is set (a ReferenceError).
@@ -1031,7 +1044,11 @@ const windowFocus = async (on) => { await setFocus(on); await wait(300); };
 
 // Loaded is not live: a cold dev server can take seconds more to hydrate (seen 2026-11-14: 3.4 s
 // after load on a first page), and a page read before React owns it fails on what it never ran.
-const hydrated = (what) => until(() => ev(() => { const a = document.querySelector('.app'); return document.readyState === 'complete' && !!a && Object.keys(a).some((k) => k.startsWith('__reactFiber$')); }), 30000, what);
+const hydrated = (what, stamp) => until(() => ev((stamp) => {
+  if (stamp && typeof window[stamp] !== 'string') return false; // still on the page being left
+  const a = document.querySelector('.app');
+  return document.readyState === 'complete' && !!a && Object.keys(a).some((k) => k.startsWith('__reactFiber$'));
+}, stamp), 30000, what);
 // Unsent words (barkbot.draft.<bot id>, with their id in barkbot.draftid.<bot id>, and each tab's own in barkbot.own.<bot id>.<tab>), messages not known to have gone (barkbot.out.<bot id>.<id>), notes of those that went (barkbot.went.<id>) and sent words (barkbot.sent.<bot id>) are kept in the
 // browser, as are waiting pictures and files (IndexedDB barkbot-waiting) and the Library counts seen (barkbot.librarySeen.<bot id>) and each bot's seen time (barkbot.botSeen.<bot id>), and the away card kept in the tab (sessionStorage barkbot.away): each open starts with none, so one check's words or files never wait in a later check's Prompt. reloadPage() keeps them (words-reload.mjs, waiting-reload.mjs).
 // Nor does a scroll carry over. Chrome treats Page.navigate to the address already open as a reload, which
@@ -1044,11 +1061,58 @@ const hydrated = (what) => until(() => ev(() => { const a = document.querySelect
 // It is dropped with History's own replaceState, never window.history.replaceState: @tanstack/history wraps that
 // one and tells the router, which then runs the page's loaders once more on the page being left, so every bot
 // read and write of the load came twice (train #1008: 100 record reads for 50, 16 in flight for 8, two PUTs).
-async function open(url) {
-  await ev(() => { try { for (const k of Object.keys(localStorage)) if (k.startsWith('barkbot.draft.') || k.startsWith('barkbot.draftid.') || k.startsWith('barkbot.own.') || k.startsWith('barkbot.out.') || k.startsWith('barkbot.went.') || k.startsWith('barkbot.waiting.') || k.startsWith('barkbot.sent.') || k.startsWith('barkbot.seen.') || k.startsWith('barkbot.librarySeen.') || k.startsWith('barkbot.botSeen.')) localStorage.removeItem(k); } catch {} try { indexedDB.deleteDatabase('barkbot-waiting'); indexedDB.deleteDatabase('barkbot-tries'); } catch {} try { sessionStorage.removeItem('barkbot.away'); } catch {} try { History.prototype.replaceState.call(history, null, ''); } catch {} }).catch(() => {});
-  await leave(() => page.send('Page.navigate', { url }));
-  await hydrated(url);
-  await wait(500);
+// Clear in the incoming document, before its app can read a draft. A same-origin open
+// needs the outgoing page's pagehide receipt. Never silently accept the reverse order.
+// The first open (also after about:blank) has no previous app document to hear from.
+let opening = 0;
+function clearScene(stamp, origin, needsReceipt) {
+  if (window !== top || location.origin !== origin) return;
+  try {
+    const receipt = sessionStorage.getItem(stamp);
+    if (receipt === 'used') { window[stamp] = 'cleared'; return; }
+    if (needsReceipt && receipt !== 'hidden') throw new Error('new document ran before pagehide');
+    sessionStorage.setItem(stamp, 'used');
+    for (const k of Object.keys(localStorage)) {
+      if (/^barkbot\.(draft|draftid|own|out|went|waiting|sent|seen|librarySeen|botSeen)\./.test(k)) localStorage.removeItem(k);
+    }
+    indexedDB.deleteDatabase('barkbot-waiting');
+    indexedDB.deleteDatabase('barkbot-tries');
+    sessionStorage.removeItem('barkbot.away');
+    window[stamp] = 'cleared';
+  } catch (error) {
+    window[stamp] = error.message;
+  }
+}
+async function open(url, beforeNavigate) {
+  const stamp = '__behaviourOpen' + ++opening, origin = new URL(url).origin;
+  let identifier;
+  try {
+    const needsReceipt = await ev((stamp, origin) => {
+      if (location.origin !== origin) return false;
+      History.prototype.replaceState.call(history, null, '');
+      window[stamp] = () => sessionStorage.setItem(stamp, 'hidden');
+      window.addEventListener('pagehide', window[stamp], { once: true });
+      return true;
+    }, stamp, origin);
+    const source = '(' + clearScene + ')(...' + JSON.stringify([stamp, origin, needsReceipt]) + ')';
+    ({ identifier } = await page.send('Page.addScriptToEvaluateOnNewDocument', { source }));
+    if (beforeNavigate) await beforeNavigate();
+    await leave(() => page.send('Page.navigate', { url }));
+    await hydrated(url, stamp);
+    const result = await ev((stamp) => window[stamp], stamp);
+    if (result !== 'cleared') throw new Error('open failed to clear the scene: ' + result);
+  } finally {
+    try {
+      if (identifier) await page.send('Page.removeScriptToEvaluateOnNewDocument', { identifier });
+    } finally {
+      await ev((stamp, origin) => {
+        if (typeof window[stamp] === 'function') window.removeEventListener('pagehide', window[stamp]);
+        delete window[stamp];
+        if (location.origin === origin) sessionStorage.removeItem(stamp);
+      }, stamp, origin);
+    }
+  }
+  if (!has('prove-open')) await wait(500);
 }
 // `asks`: a message is on its way, so the page asks first, as it should.
 async function reloadPage({ asks = false } = {}) {
@@ -1061,6 +1125,37 @@ async function reloadPage({ asks = false } = {}) {
 let pageOf = null; // the rule whose page this is
 const left = leftDialogs(page, { owner: () => pageOf, fault: (words) => { failed++; reds.add(pageOf ?? wanted); console.log(`  ✗ ${words}`); } });
 const leave = async (go, o) => { await left(go, o); pageOf = wanted; };
+
+// The same two bots and conversations for the full run and the isolated draft check.
+const host = (online) => [{ id: '00000000-0000-4000-8000-000000000001', name: 'BarkBot Mac', online, enrolled: true, revoked: false }];
+const HOST_ID = host(true)[0].id;
+const session = (id, hostId = HOST_ID) => ({ id, execution_target: 'registered_host', execution_host_id: hostId, inserted_at: '2026-11-15T09:00:00Z', status: 'active' });
+const rec = (name, host_id, session_id) => ({ name, host_id, session_id, created_at: '2026-11-15T09:00:00Z' });
+const SA = '00000000-0000-4000-8000-0000000000a1', SB = '00000000-0000-4000-8000-0000000000b1';
+const ADA = 'a1b2c3d4-e5f6-4a7b-8c9d-0e1f2a3b4c5d', BEA = 'b2c3d4e5-f6a7-4b8c-9d0e-1f2a3b4c5d6e';
+function setUpPair() {
+  stub.sessions = [session(SA), session(SB)]; stub.rows = []; freshStore(); stub.fleet = 'idle'; stub.stateBy.clear();
+  stub.prefs.set('barkbot.bots', { ids: [ADA, BEA] });
+  stub.prefs.set(`barkbot.bot.${ADA}`, rec('Ada', HOST_ID, SA));
+  stub.prefs.set(`barkbot.bot.${BEA}`, rec('Bea', HOST_ID, SB));
+  stub.rowsBy.set(SA, [{ seq: 1, role: 'user', source_markdown: 'apples please' }, { seq: 2, role: 'assistant', source_markdown: 'Here are the apples.' }]);
+  stub.rowsBy.set(SB, [{ seq: 1, role: 'user', source_markdown: 'bananas please' }, { seq: 2, role: 'assistant', source_markdown: 'Here are the bananas.' }]);
+}
+if (has('prove-open')) {
+  wanted = 'prove-open';
+  // A failed precondition must unwind the holds before the process exits.
+  const requireState = (what, ok, detail) => { if (!ok) throw new Error(what + ' ' + JSON.stringify(detail)); };
+  const saved = { ...stub };
+  try {
+    Object.assign(stub, { hosts: host(true), prefs: new Map(), rowsBy: new Map(), stateBy: new Map() });
+    setUpPair();
+    const { proveOpen } = await import('./lib/cmd-switch.mjs');
+    await proveOpen({ check, precondition: requireState, ev, open, base, until, page, key, stub, second: ADA, third: BEA });
+  } finally {
+    Object.assign(stub, saved);
+  }
+  process.exit(failed || !ran ? 1 : 0);
+}
 
 // ── Rename: the details panel's Bot name field (traces/2026-11-09-rename.json) ──────────────────
 // Each case opens the page fresh, so it starts from "Oracle" and one failure cannot leak a
@@ -1534,7 +1629,6 @@ else {
   };
   // A bot is kept as its own record (task-735e6ba3d04f2b2c), and a record names its computer: so
   // these rules run with one enrolled computer. The first load makes the Main Bot's record.
-  const host = (online) => [{ id: '00000000-0000-4000-8000-000000000001', name: 'BarkBot Mac', online, enrolled: true, revoked: false }];
   stub.hosts = host(true); freshStore();
   const reads = stub.reads;
   s = await reload('BarkBot');
@@ -1568,9 +1662,7 @@ else {
   // ── The bot store: today's bot moves in, additively; a record is checked, never trusted ─────
   wanted = 'the bot store';
   console.log('Behaviour · the bot store (the live page, against the stand-in Barkpark)');
-  const HOST_ID = host(true)[0].id;
   const S1 = '00000000-0000-4000-8000-0000000000c1', S2 = '00000000-0000-4000-8000-0000000000c2', FOREIGN = '00000000-0000-4000-8000-0000000000ff';
-  const session = (id, hostId = HOST_ID) => ({ id, execution_target: 'registered_host', execution_host_id: hostId, inserted_at: '2026-11-15T09:00:00Z', status: 'active' });
   const ids = () => stub.prefs.get('barkbot.bots')?.ids ?? [];
   const botKeys = () => [...stub.prefs.keys()].filter((k) => k.startsWith('barkbot.bot.'));
   // A page that fails to load (a 500) is a failed rule below, not a crash here.
@@ -1622,7 +1714,6 @@ else {
   else check('two loads at once that both move the Main Bot in: one write is refused (412), and both pages show the Main Bot with no line; its id is listed once', both.taken.every((t) => !t) && both.named.every(Boolean) && both.ids.length === 1 && `barkbot.bot.${both.ids[0]}` === mainKey, both);
   // A record is a claim: one naming a session not on its own computer, or a computer not the caller's, is dropped.
   const main = ids()[0]; const B = '7b0e1f2a-3c4d-4e5f-8a6b-7c8d9e0f1a2b', C = '8c1f2a3b-4d5e-4f6a-9b7c-8d9e0f1a2b3c';
-  const rec = (name, host_id, session_id) => ({ name, host_id, session_id, created_at: '2026-11-15T09:00:00Z' });
   // Barkpark's list holds only the 50 most recently active sessions: 50 newer ones on another
   // computer push S1 and FOREIGN out of it, so each is judged by its own read.
   const OTHER_HOST = '00000000-0000-4000-8000-00000000beef';
@@ -1865,9 +1956,34 @@ else {
   stub.hosts = []; stub.opened = []; await open(`${base}/`); await until(async () => (await live()).header === 'BarkBot', 15000, 'the page with no computer').catch(() => {}); await wait(300);
   const lone = await ev(() => ({ main: [...document.querySelectorAll('.rail-main .rail-tile')].map((t) => t.getAttribute('aria-label')), pinned: [...document.querySelectorAll('.rail-list .rail-tile')].map((t) => t.getAttribute('aria-label')) }));
   check("with no computer enrolled, today's bot sits alone in the main slot: its tile reads 'BarkBot, Main Bot' and Pinned Bots is empty", JSON.stringify(lone.main) === JSON.stringify(['BarkBot, Main Bot']) && lone.pinned.length === 0, lone);
+  const mainPrompt = '.convo > .composer-wrap .prompt[aria-label="Prompt"]';
+  const tryPrompt = async (text) => {
+    const focused = await ev((q) => { const p = document.querySelector(q); p.focus(); return document.activeElement === p; }, mainPrompt);
+    await page.send('Input.insertText', { text }); await wait(300);
+    return ev((q, text, focused) => {
+      const p = document.querySelector(q), box = p.closest('.composer-wrap');
+      const saved = Object.keys(localStorage).some((k) => /^barkbot\.(draft|own)\./.test(k) && localStorage.getItem(k)?.includes(text));
+      return { focused, stillFocused: document.activeElement === p, inert: box.inert, visible: p.checkVisibility({ opacityProperty: true, visibilityProperty: true }),
+        editable: p.isContentEditable, empty: !p.textContent.trim(), typed: p.textContent === text, saved };
+    }, mainPrompt, text, focused);
+  };
+  const enroll = await ev(() => document.querySelector('.load-empty-check')?.closest('.chat-note')?.innerText);
+  const sentBeforeEnroll = stub.sent.length, madeBeforeEnroll = stub.made.length;
+  const closed = await tryPrompt('before enrollment');
+  check('without a computer the enrollment steps show and Prompt cannot take focus, keep a draft or send',
+    /none named BarkBot Mac is enrolled.*npm run host:enroll.*then npm run host.*Check again/s.test(enroll) &&
+    closed.inert && !closed.visible && !closed.focused && !closed.stillFocused && closed.empty && !closed.saved &&
+    stub.sent.length === sentBeforeEnroll && stub.made.length === madeBeforeEnroll, closed);
   tc = await tryCreate('Lonely');
   stub.hosts = host(true);
   check('with no computer enrolled, Create refuses in one plain line (a bot works on a computer) and writes nothing', /no(ne)? .*enrolled|npm run host:enroll/.test(tc.line ?? '') && tc.open && tc.writes.length === 0 && tc.made.length === 0, tc);
+  await ev(() => document.querySelector('.load-empty-check').click());
+  await until(() => ev((id) => document.querySelector('[data-transcript]')?.dataset.hostId === id, HOST_ID), 15000, 'the named computer after Check again');
+  const enrolled = await tryPrompt('after enrollment');
+  check('Check again on the same page restores a visible, editable Prompt for the enrolled computer',
+    !enrolled.inert && enrolled.visible && enrolled.editable && enrolled.focused && enrolled.stillFocused && enrolled.typed &&
+    stub.sent.length === sentBeforeEnroll, enrolled);
+  await ev((q) => { const p = document.querySelector(q); p.replaceChildren(); p.dispatchEvent(new InputEvent('input', { bubbles: true })); }, mainPrompt);
   // Only another computer enrolled: "none is enrolled" would be false, so the line names the one Create needs.
   stub.hosts = [{ id: '00000000-0000-4000-8000-0000000000b2', name: 'Other Mac', online: true, enrolled: true, revoked: false }]; stub.opened = [];
   await open(`${base}/`); await until(async () => (await live()).header === 'BarkBot', 15000, 'the page with only another computer').catch(() => {}); await wait(300);
@@ -1977,14 +2093,7 @@ else {
   wanted = 'picking a bot';
   const pickSection = wanted;
   console.log('Behaviour · picking a bot (the live page, against the stand-in Barkpark)');
-  const SA = '00000000-0000-4000-8000-0000000000a1', SB = '00000000-0000-4000-8000-0000000000b1';
-  const ADA = 'a1b2c3d4-e5f6-4a7b-8c9d-0e1f2a3b4c5d', BEA = 'b2c3d4e5-f6a7-4b8c-9d0e-1f2a3b4c5d6e';
-  stub.sessions = [session(SA), session(SB)]; stub.rows = []; freshStore(); stub.fleet = 'idle'; stub.stateBy.clear();
-  stub.prefs.set('barkbot.bots', { ids: [ADA, BEA] });
-  stub.prefs.set(`barkbot.bot.${ADA}`, rec('Ada', HOST_ID, SA));
-  stub.prefs.set(`barkbot.bot.${BEA}`, rec('Bea', HOST_ID, SB));
-  stub.rowsBy.set(SA, [{ seq: 1, role: 'user', source_markdown: 'apples please' }, { seq: 2, role: 'assistant', source_markdown: 'Here are the apples.' }]);
-  stub.rowsBy.set(SB, [{ seq: 1, role: 'user', source_markdown: 'bananas please' }, { seq: 2, role: 'assistant', source_markdown: 'Here are the bananas.' }]);
+  setUpPair();
   await windowFocus(true);
   const fleets0 = stub.fleetOpens;
   const words = () => ev(() => document.querySelector('.transcript')?.textContent ?? '');
@@ -2155,7 +2264,7 @@ else {
   // Ada a hex in Blue, Bea a cloud in Red: a fresh Create new Bot presses neither pair; the oracle scene keeps its captured pick (new-bot-fresh-looks.mjs).
   if (want('new-bot-fresh-looks')) await retry(() => newBotFreshLooks({ check, precondition, ev, open, base, until, wait, click, key, stub, first: { name: 'Ada', id: ADA }, second: { name: 'Bea', id: BEA } }));
   // ⌘2 opens the second bot (Ada) from Bea's page; ⌘5 and a bare 2 change nothing (cmd-switch.mjs).
-  if (want('cmd-switch')) await retry(() => cmdSwitch({ check, precondition, ev, open, base, until, wait, page, second: ADA, third: BEA }));
+  if (want('cmd-switch')) await retry(() => cmdSwitch({ check, precondition, ev, open, reload: reloadPage, base, until, wait, page, key, stub, second: ADA, third: BEA, adaSession: SA, beaSession: SB }));
   // ⌘K opens Go to bot listing BarkBot, Ada and Bea; typing be leaves Bea, and Enter opens her; a bare k and Escape open nothing (bot-switcher.mjs).
   if (want('bot-switcher')) await retry(() => botSwitcher({ check, precondition, ev, open, base, until, wait, page, mainName: 'BarkBot', first: { name: 'Ada', id: ADA }, second: { name: 'Bea', id: BEA } }));
   // Bea named Zoë Review: ⌘K and zoe lists her alone, review zo too, and Enter opens her; control: zzz lists no bot (switcher-words.mjs).
@@ -2236,7 +2345,7 @@ else {
   // At 1040x420 the Voice dialog ends inside the window and its grid scrolls to Zenith; at 1040x760 the grid is 322 and the foot 4 above its row (voice-short.mjs).
   if (want('voice-short')) await retry(() => voiceShort({ check, precondition, ev, open, base, wait, until, page, click }));
   // A ?bot= naming no listed bot opens Ada, the rail's first, and the address becomes Ada's ?bot=, in place (bot-address.mjs).
-  if (want('bot-address')) await retry(() => botAddress({ check, precondition, ev, open, base, until, wait, live, first: { name: 'Ada', id: ADA }, other: { name: 'Bea', id: BEA } }));
+  if (want('bot-address')) await retry(() => botAddress({ check, precondition, ev, open, base, until, wait, live, stub, page, key, first: { name: 'Ada', id: ADA, session: SA }, other: { name: 'Bea', id: BEA, session: SB } }));
   wanted = pickSection;
   // The fleet stream refused on its first connect (404): EventSource gives up for good on a non-200,
   // so the page opens it again after a delay, and a later flip still marks the tile, with no reload.
@@ -2899,7 +3008,7 @@ else {
   await wait(10500);
   if (want('hosts-unread')) await retry(() => hostsUnread({ check, ev, open, base, until, stub, page, leave }));
   if (want('picture-viewer')) await retry(() => pictureTwice({ check, precondition, ev, open, base, until, key, stub, click, session: SESSION, page }));
-  if (want('picture-viewer')) await retry(() => pictureViewer({ check, precondition, ev, open, base, until, key, stub, click, session: SESSION, page }));
+  if (want('picture-viewer')) await retry(() => pictureViewer({ check, precondition, ev, open, reload: reloadPage, base, until, key, stub, click, session: SESSION, page }));
   if (want('viewer-announce')) await retry(() => viewerAnnounce({ check, precondition, ev, open, base, until, key, stub, click, session: SESSION }));
   if (want('viewer-ends')) await retry(() => viewerEnds({ check, precondition, ev, open, base, until, key, stub, click, session: SESSION, page }));
   if (want('viewer-markup')) await retry(() => viewerMarkup({ check, precondition, ev, open, base, until, key, stub, click, session: SESSION, page }));
@@ -2908,6 +3017,7 @@ else {
   if (want('markup-done-focus')) await retry(() => markupDoneFocus({ check, precondition, ev, open, base, until, stub, click, session: SESSION, page }));
   if (want('markup-no-zoom')) await retry(() => markupNoZoom({ check, precondition, ev, open, base, until, key, stub, click, session: SESSION, page }));
   if (want('markup-full')) await retry(() => markupFull({ check, precondition, ev, open, base, until, stub, click, page }));
+  if (want('markup-other-bot')) await retry(() => markupOtherBot({ check, precondition, ev, open, base, until, stub, click, page, rec, session, tileOf, host: HOST_ID, ada: ADA, bo: BEA, sa: SA, sb: SB }));
   if (want('viewer-broken')) await retry(() => viewerBroken({ check, precondition, ev, open, base, until, wait, key, stub, click, session: SESSION, page }));
   if (want('viewer-copy')) await retry(() => viewerCopy({ check, precondition, ev, open, base, until, key, stub, click, session: SESSION, page }));
   if (want('viewer-phone-name')) await retry(() => viewerPhoneName({ check, precondition, ev, open, base, until, key, stub, click, session: SESSION, page }));
@@ -2967,7 +3077,7 @@ else {
   // The page's clock 20 s before its midnight: the panel's Turns row of 11:58 PM reads Today, then Yesterday with nothing pressed, and so does what a screen reader hears of the Library's (details-day-turn.mjs).
   if (want('details-day-turn')) await retry(() => detailsDayTurn({ check, precondition, ev, open, base, until, page, stub, session: SESSION }));
   if (want('share-copy')) await retry(() => shareCopy({ check, precondition, ev, open, base, until, stub, session: SESSION }));
-  if (want('save-markdown')) await retry(() => saveMarkdown({ check, precondition, ev, open, base, until, stub, page }));
+  if (want('save-markdown')) await retry(() => saveMarkdown({ check, precondition, ev, open, base, until, stub, page, flip }));
   if (want('mobile-code')) await retry(() => mobileCode({ check, precondition, ev, open, base, until }));
   if (want('print-all')) await retry(() => printAll({ check, precondition, ev, open, base, until, wait, stub, page }));
   if (want('share-status')) await retry(() => shareStatus({ check, precondition, ev, open, base, until, stub }));
@@ -3731,7 +3841,7 @@ else {
     stub.sessions = []; freshStore(); stub.sent = []; stub.to = []; stub.made = []; stub.refused = [];
   }
 
-  // ── A name typed while a pick loads is written to no bot ──
+  // ── Neither a name nor a voice is written while a pick loads ──
   if (want('inline:renaming-while-a-pick-loads')) {
   console.log('Behaviour · renaming while a pick loads (the live page, against the stand-in Barkpark)');
     const RIA = '6a7b8c9d-0e1f-4a2b-8c3d-4e5f6a7b8c9d', SAM = '7b8c9d0e-1f2a-4b3c-9d4e-5f6a7b8c9d0e';
@@ -3743,21 +3853,62 @@ else {
       const at = await ev(() => { const r = document.querySelector('.who-name').getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; });
       await click(...at); await ev(() => document.querySelector('.who-name').select()); await key('Backspace'); await page.send('Input.insertText', { text: 'Zed' }); await wait(100); await key('Enter');
     };
+    const riaVoice = `barkbot.voice.${RIA}`, samVoice = `barkbot.voice.${SAM}`, usual = 'barkbot.voice.default';
     const openOn = async (id, want) => {
       stub.hosts = host(true); stub.sessions = []; freshStore(); stub.prefs.set('barkbot.bots', { ids: [RIA, SAM] });
       stub.prefs.set(`barkbot.bot.${RIA}`, rec('Ria', HOST_ID, null)); stub.prefs.set(`barkbot.bot.${SAM}`, rec('Sam', HOST_ID, null));
+      stub.prefs.set(riaVoice, { voice: 'Eve', speed: 1.5, language: 'Norwegian' });
+      stub.prefs.set(samVoice, { voice: 'Luna', speed: 1, language: 'English' });
+      stub.prefs.set(usual, { voice: 'Helix', speed: 1, language: 'Auto-detect' });
       await open(`${base}/?bot=${id}`); await windowFocus(true); await until(async () => (await live()).header === want, 15000, `${want}'s page`).catch(() => {}); await wait(500);
+    };
+    // Find the button by its place even when there is no data-picker. Measure the card before the press.
+    const row = () => ev(() => {
+      const button = document.querySelector('aside.details .pick-value[aria-haspopup=dialog]');
+      return { voice: button?.querySelector('.pick-line')?.textContent, height: button?.closest('ul')?.getBoundingClientRect().height };
+    });
+    const pressVoice = async (move) => {
+      await ev(() => document.querySelector('aside.details .pick-value[aria-haspopup=dialog]')?.click());
+      await nextFrame(); await nextFrame();
+      const shown = await ev(() => {
+        const dialog = document.querySelector('[role=dialog][aria-label=Voice]');
+        return dialog && { speed: dialog.querySelector('.speed-value')?.textContent, language: dialog.querySelector('[role=combobox]')?.textContent.trim() };
+      });
+      if (shown) {
+        if (move) {
+          await ev(() => document.querySelector('input[type=range][aria-label=Speed]')?.focus());
+          await key('ArrowRight');
+        }
+        await key('Escape');
+      }
+      return shown;
     };
     // Ria open, Sam picked with every read held 3 s: the panel already shows Sam's name.
     await openOn(RIA, 'Ria');
+    const before = await row();
     let w0 = stub.writes.length;
     stub.readDelay = 3000; await clickTile('Sam'); await wait(400);
     const mid = { header: (await live()).header, field: await field() };
     await typeZed(); await wait(300);
     const typed = await field();
+    const waiting = await row(), opened = await pressVoice(true);
     await wait(5000); stub.readDelay = 0; await wait(1500);
     const during = { mid, typed, zeds: zeds(w0), ria: nameOf(RIA), sam: nameOf(SAM), header: (await live()).header, field: await field() };
     check("a name typed into the panel while a pick loads is written to no bot: both records keep their names, and after the load the picked bot shows its own (control: the field showed the picked bot's name)", mid.field === 'Sam' && during.zeds.length === 0 && during.ria === 'Ria' && during.sam === 'Sam' && during.header === 'Sam' && during.field === 'Sam', during);
+    const writes = stub.writes.slice(w0).filter((w) => w.key.startsWith('barkbot.voice.'));
+    check("while Sam opens, the Voice card stays in place and a press opens nothing and writes no voice, even to the account default",
+      mid.field === 'Sam' && before.voice === 'Eve' && before.height > 0 && waiting.height === before.height && waiting.voice === '' && !opened && !writes.length,
+      { before, waiting, opened, writes });
+    await until(async () => (await row()).voice === 'Luna', 10000, "Sam's own voice").catch(() => {});
+    const ready = await row(), sam = await pressVoice(true);
+    const kept = (k) => { const v = stub.prefs.get(k); return v?.voice === 'Luna' && v.speed === 1.1 && v.language === 'English'; };
+    await until(() => kept(samVoice) && kept(usual), 5000, "Sam's speed and the default").catch(() => {});
+    await reloadPage();
+    const after = await row(), again = await pressVoice(false);
+    check("once Sam opens, the same press opens Voice and changing Speed keeps Luna and English after a reload",
+      ready.height === before.height && ready.voice === 'Luna' && sam?.speed === '1.0x' && sam.language === 'English' &&
+      kept(samVoice) && kept(usual) && stub.prefs.get(riaVoice)?.speed === 1.5 && after.voice === 'Luna' && again?.speed === '1.1x' && again.language === 'English',
+      { ready, sam, after, again, saved: stub.prefs.get(samVoice), usual: stub.prefs.get(usual) });
     // The same window, the change made by a script rather than typed (as an extension or a tool would:
     // focus, React's value setter and an input event, blur). The field being read-only does not stop
     // that, so the save path itself must write to no bot (review of #77, P2b).
@@ -4468,16 +4619,35 @@ else {
     await pickFile(fastPic);
     await until(async () => (await chipNames()).length === 1, 10000, 'the first chip').catch(() => {});
     const before = await chipNames();
-    // The second is still being read when Enter is pressed: the send waits for it.
-    await pickFile(slowPic); await typeSend('both pictures');
+    // Hold this read until the first thumbnail has opened. Later picks keep their usual delay.
+    await ev(() => {
+      const read = FileReader.prototype.readAsDataURL;
+      FileReader.prototype.readAsDataURL = function (file) {
+        if (!file.name?.startsWith('slow-')) return read.call(this, file);
+        window.__releasePicture = () => read.call(this, file);
+      };
+      window.__restoreRead = () => { FileReader.prototype.readAsDataURL = read; };
+    });
+    try {
+      await pickFile(slowPic); await typeSend('both pictures');
+      await until(() => ev(() => !!window.__releasePicture), 5000, 'the second picture held');
+      await ev(() => document.querySelector('.attach-pic:not([data-read=reading]) .attach-pic-open')?.click());
+      await until(() => ev(() => document.querySelector('#viewer-name')?.textContent.startsWith('fast-')), 5000, 'the first picture open');
+      precondition('Enter waits for the second read', stub.sent.length === s0, { before });
+    } finally {
+      await ev(() => { window.__restoreRead(); window.__releasePicture?.(); });
+    }
     await until(() => stub.sent.length > s0, 8000, 'the message').catch(() => {});
+    const preview = await ev(() => document.querySelector('#viewer-name')?.textContent);
+    await ev(() => document.querySelector('.viewer [aria-label="Back to chat"]')?.click());
     await wait(2500); // a picture left behind would land by now
     const box = { before, after: await chipNames() };
     const ups = stub.uploads.slice(u0);
     const named = stub.sent.slice(s0).map((m) => (m.attachments ?? []).map((a) => (typeof a === 'string' ? a : a.id)));
-    const out = { box, ups: { fast: ups.filter((x) => x === fastId).length, slow: ups.filter((x) => x === slowId).length, all: ups.length }, named, chipsEnd: await chipNames() };
+    const out = { box, preview, captions: stub.sent.slice(s0).map((m) => m.content), ups: { fast: ups.filter((x) => x === fastId).length, slow: ups.filter((x) => x === slowId).length, all: ups.length }, named, chipsEnd: await chipNames() };
+    console.log('  Deferred send', { preview, captions: out.captions, attachments: named });
     rmSync(fastPic, { force: true }); rmSync(slowPic, { force: true });
-    check('a picture added while another is still being read, then Enter: one message carries both, nothing comes back into the box, and each picture is stored once', before.length === 1 && box.after.length === 0 && out.ups.fast === 1 && out.ups.slow === 1 && out.ups.all === 2 && JSON.stringify(named) === JSON.stringify([[fastId, slowId]]) && out.chipsEnd.length === 0, out);
+    check('Enter while reading, then preview the first picture: one message carries both pictures and the caption, each stored once', preview === before[0] && out.captions[0] === 'both pictures' && before.length === 1 && box.after.length === 0 && out.ups.fast === 1 && out.ups.slow === 1 && out.ups.all === 2 && JSON.stringify(named) === JSON.stringify([[fastId, slowId]]) && out.chipsEnd.length === 0, out);
     await clearPrompt();
     // Three wait in the box; two more are picked at once and both read late: the limit is counted
     // when each lands, so the box holds four, and the line says why the fifth was not taken.
@@ -4771,7 +4941,7 @@ else {
   if (want('settings-apply')) await retry(() => settingsApply({ check, precondition, ev, open, base, page, click, wait, until, stub, key, clearPrompt, host, session, freshStore }));
 
   console.log('Behaviour · two tabs: turning Send with Command+Enter on in A makes Enter in B\'s Prompt add a line instead of sending; control: before the flip Enter in B sends (the live page)');
-  if (want('tabs-prefs')) await retry(() => tabsPrefs({ check, precondition, connect, chromeJson, ev, open, base, click, until, wait, stub, host, session, freshStore }));
+  if (want('tabs-prefs')) await retry(() => tabsPrefs({ check, precondition, connect, chromeJson, ev, open, base, click, until, wait, stub, host, session, freshStore, leftDialogs }));
 
   console.log('Behaviour · Settings > General\'s Theme opens Dark, Light and Follow system; Light turns the app light and a reload keeps it before the first paint (the live page)');
   if (want('settings-theme')) await retry(() => settingsTheme({ check, precondition, ev, open, base, page, click, wait, until, key, stub, host }));

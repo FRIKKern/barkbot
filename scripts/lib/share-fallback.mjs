@@ -3,6 +3,8 @@
 // (chat/share.ts copyText) and says Copied.
 // Control: with the copy command answering false, it says Could not copy.
 // Run on the live page against the stand-in Barkpark (behaviour.mjs, right after shareCopy).
+import { waitForStored } from './share-status.mjs';
+
 export async function shareFallback({ check, precondition, ev, open, base, until, stub }) {
   stub.rows = [
     { seq: 1, role: 'user', source_markdown: 'fallback question', inserted_at: '2026-11-30T10:00:00Z' },
@@ -29,6 +31,7 @@ export async function shareFallback({ check, precondition, ev, open, base, until
     await open(`${base}/`);
     await until(async () => /fallback answer/.test(await ev(() => document.body.innerText)), 30000, 'the stored rows').catch(() => {});
     precondition('the stored rows are on the page', /fallback answer/.test(await ev(() => document.body.innerText)), {});
+    await waitForStored(ev, until);
     await noClipboard(answer);
     await press();
     await until(async () => (await look()).tip !== null, 3000, 'the share note').catch(() => {});

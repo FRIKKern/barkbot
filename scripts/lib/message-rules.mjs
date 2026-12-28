@@ -19,10 +19,10 @@ export function touches(source) {
 export const MESSAGE_RULES = Object.freeze([
   // Words not sent yet: kept through a reload, another bot, another page, an answer that comes late.
   'draft-kept', 'rail-draft', 'rail-draft-waiting', 'words-reload', 'waiting-reload', 'viewer-reload',
-  'keep-words', 'keep-words-same', 'keep-words-focus', 'keep-words-back', 'unload-guard', 'prompt-lines', 'paste-long-full', 'bot-page-live', 'type-early',
+  'keep-words', 'keep-words-same', 'keep-words-focus', 'keep-words-back', 'unload-guard', 'prompt-lines', 'paste-long-full', 'bot-page-live', 'type-early', 'bot-address',
   // Sending: once, in order, to the right bot, while a reply is read or on its way, when the connection goes.
-  'send-order', 'shown-at-once', 'send-while-reading', 'reconnect-mid-reply', 'drop-mid-answer', 'busy-keeps-words', 'stream-reopen', 'own-session', 'picture-viewer',
-  'turn-ends', 'send-again', 'send-again-focus',
+  'send-order', 'shown-at-once', 'send-while-reading', 'reconnect-mid-reply', 'drop-mid-answer', 'busy-keeps-words', 'stream-reopen', 'stream-reconnecting', 'own-session', 'picture-viewer',
+  'turn-ends', 'send-again', 'send-again-focus', 'cmd-switch',
   // Not sent by an Enter that was meant for Find, or for Jump to latest.
   'find-enter', 'jump-latest-focus',
   'inline:picking-the-open-bot-again',
@@ -54,6 +54,7 @@ export const OTHER_RULES = Object.freeze({
   'status-replied-open': 'what a screen reader hears of a reply',
   'turns-working': 'the Turns card in Activity',
   'time-rows': 'the time rows',
+  'message-actions': "a message's own buttons and its More menu",
   'long-transcript': 'the speed of a long conversation',
   'one-message': "the messages in Tab's way",
   'light-narrow': 'how the first screens look in light and in narrow windows',
@@ -85,6 +86,7 @@ export const OTHER_RULES = Object.freeze({
   'viewer-ends': 'Home and End in the viewer',
   'viewer-zoom-steps': 'zoom in the viewer',
   'viewer-markup': 'drawing on a picture',
+  'markup-full': 'keeping a drawing when the message box cannot take its copy',
   'waiting-viewer': 'a waiting picture opened in the viewer',
   'waiting-file-open': 'a waiting file opened',
   'remove-focus': 'the focus after a file is taken out',

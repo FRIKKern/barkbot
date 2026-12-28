@@ -20,6 +20,7 @@ export async function railPhone({ check, precondition, ev, wait, until, page, cl
       w: innerWidth, rail: box(rail), railShown: rail ? getComputedStyle(rail).visibility === 'visible' : null,
       log: box(document.querySelector('[role=log][aria-label="Conversation transcript"]')),
       bots: box(bots), expanded: bots?.getAttribute('aria-expanded') ?? null,
+      find: !!document.querySelector('.find-bar'),
       scrim: box(document.querySelector('.rail-scrim')), tile: box(tile),
       header: document.querySelector('.convo-head [role=heading]')?.textContent.trim() ?? null,
       focus: document.activeElement?.matches('.convo-head button.rail-toggle') ? 'Bots'
@@ -33,6 +34,10 @@ export async function railPhone({ check, precondition, ev, wait, until, page, cl
   const settle = async (want, what) => { await until(async () => want(await look()), 3000, what).catch(() => {}); await wait(350); return look(); };
   const centre = (b) => [b.left + b.width / 2, b.top + b.height / 2];
   const openRail = async () => { const l = await look(); if (l.bots) await click(...centre(l.bots)); return settle(out, 'the rail drawer to open'); };
+  const press = async (key, code, windowsVirtualKeyCode, modifiers = 0) => {
+    for (const type of ['rawKeyDown', 'keyUp']) await page.send('Input.dispatchKeyEvent', { type, key, code, windowsVirtualKeyCode, modifiers });
+  };
+  const escape = () => press('Escape', 'Escape', 27);
 
   try {
     await size(390, 800);
@@ -60,8 +65,7 @@ export async function railPhone({ check, precondition, ev, wait, until, page, cl
     check('a press on the backdrop closes the rail', out(again) && shut(backdrop), { again, backdrop });
 
     const third = await openRail();
-    await page.send('Input.dispatchKeyEvent', { type: 'keyDown', key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 });
-    await page.send('Input.dispatchKeyEvent', { type: 'keyUp', key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 });
+    await escape();
     const escaped = await settle(shut, 'Escape to close the rail');
     check('Escape closes the rail', out(third) && shut(escaped), { third, escaped });
     check('Escape puts the focus back on Bots', third.focus === 'tile Bot 0 (open)' && escaped.focus === 'Bots', { third, escaped });
@@ -82,6 +86,24 @@ export async function railPhone({ check, precondition, ev, wait, until, page, cl
     const onTop = await ev(() => { const p = document.querySelector('.convo-head .bot-pill'), r = p?.getBoundingClientRect(); return !!r && p.contains(document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2)); });
     check('the phone turned with the drawer open, and turned back with the focus in the conversation: the drawer stays shut, and nothing lies over what has the focus',
       out(fifth) && turned.w === 844 && turned.railShown && turned.scrim?.width === 0 && went === 'pill' && back.w === 390 && shut(back) && back.focus === 'pill' && onTop, { fifth, turned, went, back, onTop });
+
+    // A tile has its own Escape for its preview. Use the account button to test the drawer itself.
+    await press('f', 'KeyF', 70, (await ev(() => /Mac|iPhone|iPad/.test(navigator.platform))) ? 4 : 2);
+    await until(async () => (await look()).find, 3000, 'Find on the phone').catch(() => {});
+    await openRail();
+    const account = await ev(() => {
+      const button = document.querySelector('aside.rail button[aria-label^="Open account menu"]');
+      button?.focus();
+      return !!button && document.activeElement === button;
+    });
+    const both = await look();
+    precondition('at 390 wide the account button has focus in the drawer over Find', both.w === 390 && out(both) && both.find && account, { both, account });
+    await escape();
+    const one = await settle(shut, 'the drawer to close first');
+    check('one Escape closes just the drawer and puts focus on Bots', shut(one) && one.focus === 'Bots' && one.find, one);
+    await escape();
+    const two = await settle((l) => !l.find, 'the second Escape to close Find');
+    check('a second Escape closes Find', one.find && !two.find && shut(two), two);
 
     await size(1040, 720);
     await show(3);

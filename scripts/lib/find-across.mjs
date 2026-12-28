@@ -5,7 +5,44 @@
 // page against the stand-in.
 // And it goes across: a match far to the right in a long line of code, or in a wide table, is scrolled into
 // sight in its own box. Before, only the conversation moved, up and down: '1 of 1', and the word nowhere.
-export async function findAcross({ check, precondition, ev, open, base, until, stub, key, page }) {
+export async function findAcross(given) {
+  const before = given.stub.rows, rule = findWaits(given);
+  try {
+    await formatted(rule);
+    for (const marks of [false, true]) await phrases(rule, marks);
+  } catch (error) {
+    if (rule.primary && rule.primary !== error) rule.failed(rule.primary);
+    rule.failed(error);
+  } finally {
+    given.stub.rows = before;
+  }
+}
+
+// A wait belongs to this attempt. Keep its last read even if cleanup polls again.
+// CDP also says "timed out waiting for", so match only the wait we actually made.
+export function findWaits(given) {
+  const expired = new Map();
+  let last;
+  const watch = async (what, run) => {
+    last = null;
+    try { return await run(); } catch (error) {
+      if (error instanceof Error && error.message === `timed out waiting for ${what}`) expired.set(error, last ?? null);
+      throw error;
+    }
+  };
+  return {
+    ...given,
+    ev: async (...args) => (last = await given.ev(...args)),
+    open: (url) => watch(url, () => given.open(url)),
+    until: (fn, ms, what) => watch(what, () => given.until(fn, ms, what)),
+    failed(error) {
+      if (!expired.has(error)) throw error;
+      given.check(error.message, false, { last: expired.get(error) });
+    },
+  };
+}
+
+async function formatted({ check, precondition, ev, open, base, until, stub, key, page }) {
   const cell = 'a_very_long_cell_that_will_not_wrap_'.repeat(4);
   stub.rows = [
     { seq: 1, role: 'user', source_markdown: 'What should I lay?' },
@@ -18,7 +55,7 @@ export async function findAcross({ check, precondition, ev, open, base, until, s
     const reply = document.querySelector('.bubble[data-role="assistant"] .bubble-text');
     return !!reply?.querySelector('strong') && !!reply.querySelector('pre code .tok-kw') && !document.querySelector('.find-bar');
   });
-  await until(shaped, 30000, 'the stored reply with its bold word and coloured code').catch(() => {});
+  await until(shaped, 30000, 'the stored reply with its bold word and coloured code');
   precondition('the live page shows the stored reply with **Oak** in bold, a coloured ```ts block, and no find bar', await shaped(), {});
   const boxes = () => ev(() => { const reply = [...document.querySelectorAll('.bubble[data-role="assistant"] .bubble-text')].at(-1); return [reply?.querySelector('pre'), reply?.querySelector('.table-box')].map((b) => b && { over: b.scrollWidth - b.clientWidth, at: b.scrollLeft }); });
   const wide = await boxes();
@@ -28,7 +65,7 @@ export async function findAcross({ check, precondition, ev, open, base, until, s
   await ev(() => document.querySelector('.transcript')?.focus());
   await page.send('Input.dispatchKeyEvent', { type: 'rawKeyDown', key: 'f', code: 'KeyF', windowsVirtualKeyCode: 70, modifiers });
   await page.send('Input.dispatchKeyEvent', { type: 'keyUp', key: 'f', code: 'KeyF', windowsVirtualKeyCode: 70, modifiers });
-  await until(async () => await ev(() => document.activeElement?.classList.contains('find-field') ?? false), 3000, 'the find field').catch(() => {});
+  await until(async () => await ev(() => document.activeElement?.classList.contains('find-field') ?? false), 10000, 'the find field');
 
   // The count, and each marked match's text (the highlight's Ranges; without them, the <mark>s).
   const read = () => ev(() => {
@@ -44,7 +81,7 @@ export async function findAcross({ check, precondition, ev, open, base, until, s
   const search = async (words, mark) => {
     await ev(() => document.querySelector('.find-field')?.select());
     await page.send('Input.insertText', { text: words });
-    await until(async () => holds(await read(), mark), 3000, `1 of 1 for ${words}`).catch(() => {});
+    await until(async () => holds(await read(), mark), 10000, `1 of 1 for ${words}`);
     return read();
   };
 
@@ -70,7 +107,7 @@ export async function findAcross({ check, precondition, ev, open, base, until, s
     return { left: Math.round(m.left - v.left), right: Math.round(v.right - m.right), wide: Math.round(m.width), at: Math.round(box.scrollLeft) };
   }, word);
   const sees = (p) => !!p && p.wide > 5 && p.left >= 0 && p.right >= 0;
-  const comes = (word) => until(async () => sees(await where(word)), 3000, `${word} in sight in its box`).catch(() => {});
+  const comes = (word) => until(async () => sees(await where(word)), 10000, `${word} in sight in its box`);
 
   const hid = await where('heron');
   const heron = await search('heron', 'heron');
@@ -99,6 +136,92 @@ export async function findAcross({ check, precondition, ev, open, base, until, s
   check("finding 'plover', in the last column of a wide table, scrolls the table to it (control: it was out of sight before)", !!out && !sees(out) && holds(plover, 'plover') && sees(last), { out, plover, last });
 
   await key('Escape');
-  await until(async () => !(await ev(() => !!document.querySelector('.find-bar'))), 3000, 'the bar closed').catch(() => {});
-  stub.rows = [];
+  await until(() => ev(() => !document.querySelector('.find-bar')), 10000, 'the bar closed');
+}
+
+async function phrases(rule, marks) {
+  const { check, precondition, ev, open, base, until, stub, key, page } = rule;
+  const files = ['first.pdf', 'last.pdf'].map((name, i) => ({ id: String(i + 1).repeat(64), name, media_type: 'application/pdf', byte_size: 100 }));
+  stub.rows = [
+    { seq: 1, role: 'user', source_markdown: 'Choose', attachments: files },
+    { seq: 2, role: 'assistant', source_markdown: '**Oak**\nfloor\n\n**Cafe**\u0301 and İx\n\n| A | B |\n|---|---|\n| ash<br>beam | post |' },
+    { seq: 3, role: 'assistant', source_markdown: 'Pine' },
+  ];
+  await open(`${base}/`);
+  await until(() => ev(() => document.querySelector('[data-key="seq-3"] .bubble-text p')?.textContent === 'Pine'
+    && [...document.querySelectorAll('.transcript .file-label')].map((e) => e.textContent).join(' ') === 'first.pdf last.pdf'
+    && document.querySelector('.bubble-text td + td')?.textContent === 'post' && !!document.querySelector('.bubble-text td br')), 30000, 'both cards, the table and the last reply');
+  const mode = marks ? 'marks' : 'highlights';
+  const read = () => ev(() => {
+    const reg = window.Highlight && CSS.highlights;
+    const values = (name) => reg ? [...(reg.get(name) ?? [])].map((r) => r.toString())
+      : [...document.querySelectorAll('.transcript .' + (name === 'find' ? 'find-mark' : name))].map((m) => m.textContent);
+    return { query: document.querySelector('.find-field')?.value, count: document.querySelector('.find-count')?.textContent,
+      all: values('find'), current: values('find-current'), focus: document.activeElement?.dataset.key };
+  });
+  const type = async (query) => {
+    await ev(() => document.querySelector('.find-field').select());
+    await page.send('Input.insertText', { text: query });
+    await until(async () => { const s = await read(); return s.query === query && !!s.count; }, 10000, `results for ${query}`);
+  };
+  const oak = marks ? ['Oak', '\nfloor'] : ['Oak\nfloor'], second = ['OÅK\u00a0floor'];
+  const expect = async (count, current, all = current) => {
+    const s = await read();
+    check(`${mode}: ${s.query} shows ${count} with the exact source text`, s.count === count
+      && JSON.stringify([s.current, s.all]) === JSON.stringify([current, all]), s);
+  };
+  try {
+    const ready = await ev((fallback) => {
+      const p = document.querySelector('[data-key="seq-3"] .bubble-text p'), first = document.querySelector('[data-key="seq-2"] .bubble-text');
+      if (!window.Highlight || !CSS.highlights || first.querySelector('strong')?.textContent !== 'Oak'
+        || first.querySelector('p')?.textContent !== 'Oak\nfloor' || !(p.firstChild instanceof Text)) return false;
+      const save = window.__phrase = { highlight: window.Highlight, node: p.firstChild, text: p.firstChild.data, first, original: first.textContent };
+      if (fallback) window.Highlight = undefined;
+      window.dispatchEvent(new Event('barkbot:find'));
+      return !!save.original;
+    }, marks);
+    precondition('the bold word, soft break, editable reply and both mark paths exist', ready, { mode });
+    await until(() => ev(() => document.activeElement?.matches('.find-field')), 10000, 'Find open');
+    await type('x'); await expect('1 of 1', ['x']);
+    await type('cafe'); await expect('1 of 1', marks ? ['Cafe', '\u0301'] : ['Cafe\u0301']);
+    await type('ash beam'); await expect('1 of 1', marks ? ['ash', 'beam'] : ['ashbeam']);
+    for (const q of ['floor cafe', 'beam post', 'first.pdf last.pdf']) { await type(q); await expect('No matches', []); }
+    await type('oak floor'); await expect('1 of 1', oak);
+    await ev((text) => { window.__phrase.node.data = text; }, second[0]);
+    const two = async (n) => {
+      const count = n + ' of 2';
+      await until(async () => {
+        const s = await read();
+        return s.query === 'oak floor' && s.count === count && s.current.join('') === (n === 1 ? oak : second).join('');
+      }, 10000, `after the edit or step: ${count}`);
+      await expect(count, n === 1 ? oak : second, [...oak, ...second]);
+    };
+    await two(1);
+    await key('Enter'); await two(2);
+    await key('Enter'); await two(1);
+    await ev(() => document.querySelector('.find-bar [aria-label="Previous match"]').click()); await two(2);
+    await ev(() => { window.__phrase.node.data = 'Birch'; });
+    await until(async () => (await read()).count === '1 of 1', 10000, 'the second hit gone');
+    await expect('1 of 1', oak);
+    const intact = () => ev(() => window.__phrase.first.textContent === window.__phrase.original);
+    const marked = await intact();
+    await key('Escape');
+    await until(async () => { const s = await read(); return s.query === undefined && !s.all.length && !s.current.length && s.focus === 'seq-2'; }, 10000, 'marks cleared and the first reply focused');
+    check(`${mode}: the marked and restored reply both keep the original letters`, marked && await intact(), await read());
+  } catch (error) { rule.primary = error; throw error; } finally {
+    try {
+      await ev(() => document.querySelector('.find-close')?.click());
+      await until(() => ev(() => !document.querySelector('.find-bar, .transcript .find-mark')), 10000, 'Find closed and unwrapped');
+    } finally {
+      await ev(() => {
+        const saved = window.__phrase;
+        if (!saved) return;
+        window.Highlight = saved.highlight;
+        saved.node.data = saved.text;
+        delete window.__phrase;
+      });
+    }
+  }
+  const clear = await ev(() => !document.querySelector('.find-bar, .transcript .find-mark') && !!window.Highlight && !window.__phrase);
+  check(`${mode}: Find closed, marks removed and Highlight restored`, clear, { clear });
 }

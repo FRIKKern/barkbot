@@ -7,6 +7,7 @@
 // Control: an empty conversation copies nothing and says 'Nothing to share yet'.
 // Run on the live page against the stand-in Barkpark (behaviour.mjs, after the Library).
 import { createHash } from 'node:crypto';
+import { waitForStored } from './share-status.mjs';
 
 export async function shareCopy({ check, precondition, ev, open, base, until, stub, session }) {
   const TXT = Buffer.from('share note\n');
@@ -18,7 +19,10 @@ export async function shareCopy({ check, precondition, ev, open, base, until, st
     window.__copied = [];
     Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText: (t) => { window.__copied.push(t); return Promise.resolve(); } } });
   });
-  const press = () => ev(() => document.querySelector('header.convo-head button.share')?.click());
+  const press = async () => {
+    await waitForStored(ev, until);
+    await ev(() => document.querySelector('header.convo-head button.share').click());
+  };
   const look = () => ev(() => ({
     copied: window.__copied ?? null,
     tip: document.querySelector('.tip[role=tooltip]')?.textContent ?? null,
@@ -27,7 +31,6 @@ export async function shareCopy({ check, precondition, ev, open, base, until, st
   // Control: no stored rows, Share copies nothing.
   stub.rows = [];
   await open(`${base}/`);
-  await until(async () => (await ev(() => !!document.querySelector('header.convo-head button.share'))), 30000, 'the Share button').catch(() => {});
   await stubClipboard();
   await press();
   await until(async () => (await look()).tip !== null, 3000, 'the share note').catch(() => {});

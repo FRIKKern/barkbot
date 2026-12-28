@@ -5,7 +5,23 @@
 // Mark up, a drag, Done: the viewer closes and a fourth chip "full-1 marked.png" waits. Before, Done
 // closed the viewer and let the strokes go, then the composer refused the copy: the drawing was lost.
 // Run on the live page against the stand-in Barkpark (behaviour.mjs, after markupNoZoom).
+import { createHash } from 'node:crypto';
+
 const NAMES = ['full-1.png', 'full-2.png', 'full-3.png', 'full-4.png'];
+
+// A stored picture large enough for a real drag. Its address stays the same on returning to this bot.
+export async function drawingRow(ev, stub, session) {
+  const data = await ev(() => {
+    const c = document.createElement('canvas');
+    c.width = 160; c.height = 100;
+    const g = c.getContext('2d');
+    g.fillStyle = 'white'; g.fillRect(0, 0, c.width, c.height);
+    return c.toDataURL().split(',')[1];
+  });
+  const png = Buffer.from(data, 'base64'), id = createHash('sha256').update(png).digest('hex');
+  stub.pictures.set(`${session}/${id}`, { data, media_type: 'image/png' });
+  return { seq: 1, role: 'user', source_markdown: 'old plan', attachments: [{ id, name: 'plan.png', media_type: 'image/png', byte_size: png.length, url: `/v1/chat/sessions/${session}/attachments/${id}` }] };
+}
 
 /** What the viewer shows once Done has its answer: the line, the viewer gone, or Done to press again. The browser makes the
  *  copy when it has time, on a busy Mac more than 3 s after the press. Until then Done is off and there is no line, which says nothing yet. */
@@ -67,8 +83,8 @@ export async function markupFull({ check, precondition, ev, open, base, until, s
       };
     });
     // Open the first waiting picture, Mark up, drag across it.
-    const markFirst = async () => {
-      const at = await ev(() => { const r = document.querySelector('.convo > .composer-wrap .attach-pic:not([data-read=reading]) .attach-pic-open')?.getBoundingClientRect(); return r ? [r.x + r.width / 2, r.y + r.height / 2] : null; });
+    const markFirst = async (selector = '.convo > .composer-wrap .attach-pic:not([data-read=reading]) .attach-pic-open') => {
+      const at = await ev((q) => { const r = document.querySelector(q)?.getBoundingClientRect(); return r ? [r.x + r.width / 2, r.y + r.height / 2] : null; }, selector);
       if (!at) return null;
       await click(...at);
       await until(async () => (await seen()).loaded, 5000, 'the picture').catch(() => {});
@@ -126,6 +142,71 @@ export async function markupFull({ check, precondition, ev, open, base, until, s
     const taken = await chips();
     check('control: with three waiting, Done closes the viewer and a fourth chip "full-1 marked.png" waits',
       !after.open && taken.join() === [...NAMES.slice(0, 3), 'full-1 marked.png'].join(), { after, taken });
+
+    const sid = stub.streams.at(-1).sid;
+    const park = async (words) => {
+      await ev(() => document.querySelector('.convo .prompt').focus());
+      await page.send('Input.insertText', { text: words });
+      for (const type of ['keyDown', 'keyUp']) await page.send('Input.dispatchKeyEvent', { type, key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13 });
+      await until(() => ev((t) => [...document.querySelectorAll('.bubble-user .bubble-text')].some((b) => b.textContent === t), words), 3000, 'the parked message');
+    };
+    for (const how of ['paste', 'drop']) {
+      const s = stub.sent.length;
+      stub.slow.add(sid);
+      try {
+        await open(`${base}/`);
+        await park(how);
+        await ev(async (how) => {
+          const dt = new DataTransfer(), paste = how === 'paste';
+          const screen = await new Promise((ok) => document.createElement('canvas').toBlob(ok));
+          dt.items.add(paste ? new File([screen], 'screen.png', { type: 'image/png' }) : new File(['note'], 'note.txt', { type: 'text/plain' }));
+          const event = { bubbles: true, cancelable: true };
+          document.querySelector('.convo .prompt').dispatchEvent(paste ? new ClipboardEvent('paste', { ...event, clipboardData: dt }) : new DragEvent('drop', { ...event, dataTransfer: dt }));
+        }, how);
+        const note = () => ev(() => document.querySelector('.convo .composer-refused [role=alert]')?.innerText);
+        await until(note, 2000, 'why the file did not wait').catch(() => {});
+        const line = await note();
+        check(`a ${how} while opening says the file was not added and can be tried again`,
+          /file was not added.*Try again/.test(line) && stub.sent.length === s && !await ev(() => !!document.querySelector('.convo .composer-attachments')), { line });
+      } finally { stub.slow.delete(sid); }
+      await until(() => stub.sent.length > s, 8000, 'the parked message to go');
+      await until(() => ev(() => window.dispatchEvent(new Event('beforeunload', { cancelable: true }))), 5000, 'the send answered');
+      const sent = stub.sent.slice(s);
+      check('the original message goes alone', sent.length === 1 && sent[0].content === how && !sent[0].attachments?.length, { sent });
+    }
+
+    const row = await drawingRow(ev, stub, sid);
+    stub.rows = [row];
+    try {
+      await open(`${base}/`);
+      await until(() => ev(() => !!document.querySelector('.turn-attached .tile-open')), 10000, 'the earlier picture');
+      const s = stub.sent.length;
+      stub.slow.add(sid);
+      stub.streams.filter((r) => r.sid === sid).forEach((r) => r.destroy());
+      await until(() => ev(() => /Reconnecting/.test(document.querySelector('.chat-error')?.textContent)), 8000, 'the stream down');
+      await park('please wait');
+      const ink = await markFirst('.turn-attached .tile-open');
+      precondition('a drawing and a parked send', ink?.done?.disabled === false && stub.sent.length === s, { ink });
+      await click(...ink.done.at);
+      const refused = await afterDone(seen, until);
+      const kept = refused.open && refused.undo?.disabled === false && refused.focus === 'Done' && /not ready.*Try Done again/.test(refused.said) && !await ev(() => !!document.querySelector('.composer-attachments'));
+      check('Done while reconnecting leaves the drawing editable with a reason and no chip', kept, { refused });
+      stub.slow.delete(sid);
+      await until(() => stub.sent.length > s, 10000, 'the original send');
+      if (kept) {
+        await until(() => ev(() => window.dispatchEvent(new Event('beforeunload', { cancelable: true }))), 5000, 'the send answered');
+        await click(...refused.done.at);
+        await until(async () => !(await seen()).open && (await chips()).length === 1, 15000, 'the same drawing accepted once');
+      }
+      const copies = await chips(), sent = stub.sent.slice(s);
+      console.log('  Drawing before reconnect and after one more Done', { refused, copies, sent });
+      check('one more Done after reconnect adds just the marked copy, never a second send',
+        kept && copies.join() === 'plan marked.png' && sent.length === 1 && sent[0].content === 'please wait' && !sent[0].attachments?.length, { copies, sent });
+    } finally {
+      stub.slow.delete(sid);
+      stub.pictures.delete(`${sid}/${row.attachments[0].id}`);
+      stub.rows = [];
+    }
   } finally {
     await back().catch(() => {});
     await clear().catch(() => {});

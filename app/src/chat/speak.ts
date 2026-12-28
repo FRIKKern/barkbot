@@ -49,7 +49,8 @@ function sayFences(markdown: string) {
     // A line as the fence's own quote holds it; none past the reply's end or outside the quote.
     const at = (j: number) => (j < lines.length ? unquote(lines[j], depth)?.replace(/\r$/, '') : undefined)
     const item = itemCode(at, i)
-    const open = FENCE_OPEN.exec(item?.open ?? at(i) ?? '')
+    const opening = item?.open ?? at(i) ?? ''
+    const open = FENCE_OPEN.exec(opening)
     if (!open) {
       out.push(lines[i++])
       continue
@@ -61,7 +62,7 @@ function sayFences(markdown: string) {
       continue
     }
     let l = at(++i)
-    while (l !== undefined && !closes(open[1], l)) l = at(++i)
+    while (l !== undefined && !closes(open[1], l, opening)) l = at(++i)
     if (l !== undefined) i++
   }
   return out.join('\n')

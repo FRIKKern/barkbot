@@ -30,7 +30,7 @@ async function mount(t, name, given = {}) {
       if (from === 'react') return next(REACTS, context);
       if (from === 'react/jsx-runtime') return next(asData('export const jsx = (type, props, key) => ({type, props, key}); export const jsxs = jsx; export const Fragment = "fragment"'), context);
       if (!context.parentURL?.startsWith(file)) return next(from, context);
-      if (/\/(toFind|scroll-end|status-line)$/.test(from)) return next(`${from}.ts`, context);
+      if (/\/(toFind|findText|scroll-end|status-line)$/.test(from)) return next(`${from}.ts`, context);
       return next(asData((asks.get(from) ?? []).map((n) => `export const ${n} = globalThis.__given('${n}')`).join('\n') + `\n// ${file} ${Math.random()}`), context);
     },
     load: (url, context, next) => (url.startsWith(file) ? { format: 'module', shortCircuit: true, source: code } : next(url, context)),
@@ -98,7 +98,8 @@ for (const [state, find, to] of [['with Find open', {}, 'Find'], ['with no Find'
   document.querySelector = (q) => (q.endsWith('.prompt') ? prompt : look(q));
   window.sessionStorage = { getItem: () => '{"bea":"replied"}', setItem() {}, removeItem() {} };
   globalThis.ResizeObserver = class { observe() {} disconnect() {} };
-  const draw = await mount(t, 'Away', { takeEscape: (_, act) => (close.push(act), () => {}) }), props = { bots: [{ id: 'bea', name: 'Bea' }], states: {}, open: 'ada', previews: {}, onOpen() {} };
+  const draw = await mount(t, 'Away', { takeEscape: (_, act) => (close.push(act), () => {}), fleetTurns: () => ({ working: new Map(), ended: new Map() }) });
+  const props = { bots: [{ id: 'bea', name: 'Bea' }], sessions: { bea: 's-bea' }, fleet: () => 'idle', open: 'ada', previews: {}, reads: new Map(), onOpen() {} };
   let v; for (let i = 0; i < 4; i++) v = draw(props);
   const card = (v('away').ref.current = new El({ contains: () => true, getBoundingClientRect: () => ({}) }));
   for (const act of [v('away-dismiss').onClick, close.at(-1)]) {
@@ -144,7 +145,10 @@ const NEED_NOT = [
   ['components/Composer.tsx', 'if (idle()) toEnd', 'idle() asks'],
   ['components/Composer.tsx', '      toEnd(el)\n      if (writing.tail)', 'idle() asks, on the line before'],
   ['chat/typing-on.ts', 'const BOX = ', 'TYPING_SCRIPT, as the document comes: no Find is open yet, and only if nothing has the focus'],
-  ['components/Composer.tsx', "const there = typeof document === 'undefined'", 'only looks at what stands in the server\'s box'],
+  ['components/Composer.tsx', 'export const promptHere = ', 'only reads which box stands first'],
+  ['components/WaitBox.tsx', 'if (focus.current) el.focus()', 'the box already had the focus at the pick'],
+  ['components/Composer.tsx', '  el.focus()\n  if (!caret?.(into))', 'the box had the focus as it left, and nothing else took it'],
+  ['components/Composer.tsx', 'if (!caret?.(into)) toEnd(el)', 'same focus, the caret was in a node that has since gone'],
   ['components/Composer.tsx', 'if (focused && (moved || styled)) toEnd(el)', 'has it already, or the box in whose place it came had it: that asks'],
   ['components/Composer.tsx', "      el.focus()\n      const r = document.createRange()", 'a letter typed: asks toFind on the line before'],
   ['components/Composer.tsx', "      el.focus()\n      window.getSelection()?.collapse(answer, 0)", 'Quote: the person starts an answer in the box'],
@@ -159,7 +163,7 @@ test('no place in the app gives the message box the focus without asking Find fi
     lines.forEach((line, i) => {
       const code = line.replace(/(^|\s)\/\/.*$|^\s*\*.*$/, '');
       const names = /(['"`])(?:(?!\1).)*(\.prompt\b|aria-label="?Prompt|role="?textbox)(?:(?!\1).)*\1/.test(code) && !/closest\('input, textarea/.test(code);
-      const gives = file === 'components/Composer.tsx' && /\.focus\(|\btoEnd\((?!el: )|\bfillPrompt\((?!el: )/.test(code);
+      const gives = ['components/Composer.tsx', 'components/WaitBox.tsx'].includes(file) && /\.focus\(|\btoEnd\((?!el: )|\bfillPrompt\((?!el: )/.test(code);
       if (!names && !gives) return;
       if (/\btoBox\(.*\.prompt/.test(code)) return void asks++;
       const k = NEED_NOT.findIndex(([f, words], n) => f === file && left[n] > 0 && `${line}\n${lines[i + 1] ?? ''}`.includes(words) && (words.includes('\n') || line.includes(words)));
@@ -195,6 +199,33 @@ test('Settings with words in its search field still has every section, for a win
   assert.equal(draw({})('set-nav')['data-searching'], undefined, 'a gate scene has no field');
 });
 
+test('Down in Search settings scrolls just far enough to show the picked match and leaves one in view alone', async (t) => {
+  page(t, { find: false });
+  const draw = await mount(t, 'overlays/Settings'), live = { onPref() {} };
+  const field = (v) => [v('set-search').children].flat().find((x) => x?.type === 'input').props;
+  field(draw(live)).onChange({ target: { value: 'e' } });
+  let v = draw(live);
+  const list = new El({ scrollTop: 0, clientHeight: 60, children: [0, 30, 60].map((offsetTop) => ({ offsetTop, offsetHeight: 30 })) });
+  if (v('set-hits').ref) v('set-hits').ref.current = list;
+  let kept = false;
+  v('set-hits').onMouseDown?.({ preventDefault() { kept = true; } });
+  assert.ok(kept, 'a press between the matches or on their scrollbar leaves the focus in the field');
+  const down = () => { field(v).onKeyDown({ key: 'ArrowDown', nativeEvent: {}, preventDefault() {} }); v = draw(live); };
+  down();
+  assert.equal(list.scrollTop, 0, 'the second row fits');
+  down();
+  assert.equal(list.scrollTop, 30, 'the third row was below the list');
+  list.scrollTop = 0;
+  draw(live);
+  assert.equal(list.scrollTop, 0, 'a redraw leaves a hand-scrolled list alone');
+  field(v).onChange({ target: { value: 't' } });
+  v = draw(live);
+  field(v).onChange({ target: { value: 'te' } });
+  list.scrollTop = 30;
+  draw(live);
+  assert.equal(list.scrollTop, 0, 'new words bring the first match back');
+});
+
 test('Settings made too narrow to draw its search field, and wide again: the field has its focus, its words and its caret back, unless its person went elsewhere', async (t) => {
   const p = page(t, { find: false, behind: true }), draw = await mount(t, 'overlays/Settings'), live = { onPref() {} };
   const input = () => [draw(live)('set-search').children].flat().find((x) => x?.type === 'input').props;
@@ -228,14 +259,21 @@ for (const [what, find, to] of [['with Find open', {}, 'Find'], ['with no Find',
 async function bar(t, texts, given = {}) {
   const { win } = page(t, { find: false }), shows = [];
   const marks = new Map(), log = new El({ getBoundingClientRect: () => ({ top: 0, bottom: 700 }) });
-  const areas = texts.map((data) => ({ nodes: [{ data, length: data.length, parentElement: { closest: (q) => (q.startsWith('button') ? null : 'a block') } }] }));
+  const was = globalThis.Text;
+  globalThis.Text = class { constructor(data) { this.data = data; } get length() { return this.data.length; } };
+  t.after(() => { if (was) globalThis.Text = was; else delete globalThis.Text; });
+  const areas = texts.map((data) => {
+    const node = new Text(data), area = { childNodes: [node], closest: (q) => q.startsWith('button') ? null : area };
+    node.parentElement = area;
+    return area;
+  });
   Object.assign(document, {
     querySelector: (q) => (q === '.transcript' ? log : null), querySelectorAll: () => areas,
-    createTreeWalker: (area) => { let i = 0; return { nextNode: () => area.nodes[i++] ?? null }; },
+    createTreeWalker: (area) => { let i = 0; return { nextNode: () => area.childNodes[i++] ?? null }; },
     createRange: () => new Range(),
   });
   if (given.log) Object.assign(document, { querySelector: (q) => (q === '.transcript' ? given.log : null) });
-  Object.assign(globalThis, { NodeFilter: { SHOW_TEXT: 4 }, Range: class { setStart(n) { this.startContainer = n; } setEnd() {} getBoundingClientRect() { return given.rect?.(this.startContainer) ?? { top: 2000, bottom: 2020 }; } }, CSS: { highlights: marks }, Highlight: class { constructor(...r) { this.size = r.length; } } });
+  Object.assign(globalThis, { NodeFilter: { SHOW_TEXT: 4 }, Range: class { setStart(n) { this.startContainer = n; } setEnd() {} getBoundingClientRect() { return given.rect?.(this.startContainer) ?? { top: 2000, bottom: 2020 }; } }, CSS: { highlights: marks }, Highlight: class extends Set { constructor(...r) { super(r); } } });
   const draw = await mount(t, 'FindBar', { centerInTranscript: (_, r) => (shows.push(r.startContainer.data), () => {}), goTo: () => true, ...given.reveal });
   let v = draw();
   const key = (k) => win.dispatchEvent(Object.assign(new Event('keydown', { cancelable: true }), { key: k, metaKey: true }));
@@ -246,6 +284,20 @@ async function bar(t, texts, given = {}) {
     close: () => { v('find-close').onClick(); settle(); }, says: () => [v('find-field')?.value, v('find-count')?.children],
   };
 }
+test('Command+F leaves a modal alone and opens Find once it closes', async (t) => {
+  const b = await bar(t, []), look = document.querySelector;
+  const press = () => {
+    const key = Object.assign(new Event('keydown', { cancelable: true }), { key: 'f', metaKey: true });
+    window.dispatchEvent(key);
+    b.settle();
+    return [key.defaultPrevented, b.says()[0]];
+  };
+  document.querySelector = (q) => q === '[aria-modal=true]' ? new El() : look(q);
+  assert.deepEqual(press(), [false, undefined], 'the browser keeps the key and no field appears behind the dialog');
+  document.querySelector = look;
+  assert.deepEqual(press(), [true, ''], 'without the dialog the bar takes the key and shows its field');
+});
+
 test('Find opens with no key too, from the button a phone has in the panel, and searches as ever', async (t) => {
   const b = await bar(t, ['an oak', 'no tree']);
   assert.equal(b.says()[0], undefined, 'control: it is shut');

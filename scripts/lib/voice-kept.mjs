@@ -96,8 +96,8 @@ export async function voiceKept({ check, precondition, ev, open, base, until, wa
   const where = async () => ({ header: await ev(() => document.querySelector('.bot-pill [role=heading]')?.textContent ?? null), row: await row(), line: await line(), again: await tryAgain() });
   const go = async (b) => {
     await ev((n) => [...document.querySelectorAll('.rail-main .rail-tile, .rail-list .rail-tile')].find((x) => x.getAttribute('aria-label')?.split(', ')[0] === n)?.click(), b.name);
-    // Its own message box: the header has the name at the press, while the page before still stands there.
-    await until(() => ev((id) => document.querySelector('.convo > .composer-wrap .prompt')?.dataset.bot === id, b.id), 8000, `${b.name}'s page`).catch(() => {});
+    // The header and waiting box already name the pick while the previous page still stands.
+    await until(() => ev((id) => document.querySelector('.convo > .composer-wrap:not(.composer-opening) .prompt')?.dataset.bot === id, b.id), 8000, `${b.name}'s page`).catch(() => {});
   };
   const told = async () => { await until(async () => /“Iris /.test((await line()) ?? ''), 5000, 'the line of the pick').catch(() => {}); return where(); };
   const ownPref = JSON.stringify(stub.prefs.get(keyOf(first)));

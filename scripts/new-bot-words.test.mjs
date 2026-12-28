@@ -276,6 +276,51 @@ for (const when of ['after the answer', 'while it said Creating…']) test(`Bark
   assert.deepEqual([b.made.map((m) => m.name), again.says], [['Pip', 'Bo'], null]);
 });
 
+for (const typed of ['', 'Bo']) for (const reopen of [false, true]) test(`a record may be saved after the name was ${typed ? 'changed to Bo' : 'cleared'}${reopen ? ' and the dialog reopened' : ''}: Create can finish Pip as sent`, async (t) => {
+  const b = await browser(t), its = held();
+  b.disk.setItem(KEY, old({name: ''}));
+  b.answers(its.answer);
+  let d = await b.dialog();
+  const field = () => d.see().find((x) => x.props.id === 'new-bot-name').props;
+  const looks = () => d.see().find((x) => x.type?.name === 'CharacterLooks').props;
+  d.type('Pip'); await d.create();
+  assert.deepEqual([d.button, field().readOnly, looks().disabled], ['Creating…, off', false, false]);
+  d.type(typed);
+  looks().onShape('hex'); looks().onColour('Blue');
+  if (reopen) { d.close(); d = await b.dialog(); }
+  assert.deepEqual([d.name, d.looks, d.button], [typed, 'hex Blue', 'Creating…, off']);
+  its.ok({retry: 'an-id'}); await tick();
+  assert.match(d.says, /may already be saved/);
+  assert.deepEqual([d.name, d.looks, d.button], ['Pip', 'star Red', 'Create']);
+  assert.deepEqual([field().readOnly, looks().disabled], [true, true]);
+  assert.deepEqual((await b.draft()).openDraft(true), JSON.parse(old()));
+  assert.deepEqual(JSON.parse(b.disk.getItem(KEY)), {name: '', shape: 'hex', colour: 'Blue', first: WORDS});
+  b.answers(async () => ({id: 'an-id'}));
+  await d.create();
+  const pip = {name: 'Pip', shape: 'star', colour: 'Red'};
+  assert.deepEqual(b.made, [pip, {...pip, retry: 'an-id'}]);
+});
+
+test('a plain refusal keeps the name typed during Creating…', async (t) => {
+  const b = await browser(t), its = held();
+  b.answers(its.answer);
+  const d = await b.dialog();
+  d.type('Pip'); await d.create(); d.type('Bo');
+  its.no(new Error('no room')); await tick();
+  assert.deepEqual([d.name, d.button, JSON.parse(b.disk.getItem(KEY)).name], ['Bo', 'Create', 'Bo']);
+});
+
+test('an answer asking to finish Pip leaves a Bot template picked since alone', async (t) => {
+  const b = await browser(t), its = held();
+  b.answers(its.answer);
+  const d = await b.dialog();
+  d.type('Pip'); await d.create();
+  await b.template({name: 'Planner', first: WORDS});
+  const next = await b.dialog();
+  its.ok({retry: 'an-id'}); await tick();
+  assert.deepEqual([(await b.draft()).openDraft(true).name, next.name, next.button, next.says], ['Planner', 'Planner', 'Create', null]);
+});
+
 test('closed on a bot that may be saved already: the next Create, in New Bot opened again, finishes that same bot', async (t) => {
   const b = await browser(t);
   b.answers(async () => ({retry: 'an-id'}));

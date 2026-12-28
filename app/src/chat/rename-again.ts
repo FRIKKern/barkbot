@@ -56,9 +56,12 @@ export function focusAfterSaved(doc: Pick<Document, 'activeElement' | 'querySele
   toBox(doc.querySelector<HTMLElement>('.convo > .composer-wrap .prompt'))
 }
 
+// A switch checks still() when its save reaches the front of the queue. Names go at once.
+type Save = (id: string, name: string, still: () => boolean) => Promise<unknown>
+
 /** A renamer for each bot, asked for by its id. They are held above the part of the page that is made anew for each bot, so an
  *  answer that comes when another bot is open still has its line: `show` hears whose it is. `resend`: as renamer's. */
-export function renamers(save: (id: string, name: string) => Promise<unknown>, show: (id: string, note: RenameNote | null) => void, resend = false) {
+export function renamers(save: Save, show: (id: string, note: RenameNote | null) => void, resend = false) {
   const all = new Map<string, ReturnType<typeof renamer>>()
   const of = (id: string): ReturnType<typeof renamer> => {
     const has = all.get(id)
@@ -75,7 +78,7 @@ export function renamers(save: (id: string, name: string) => Promise<unknown>, s
 
 /** `resend`: `save` sends at once, in no order, so the newest name is sent once more when an older one may have landed after it.
  *  Not for saves that go in order (in-order.ts), and one bot to each. */
-export function renamer(save: (id: string, name: string) => Promise<unknown>, show: (note: RenameNote | null) => void, resend = false) {
+export function renamer(save: Save, show: (note: RenameNote | null) => void, resend = false) {
   let turn = 0
   // The newest name sent, how many have no answer yet, and whether an older one may have landed after it.
   let last = {mine: 0, id: '', name: ''}
@@ -95,7 +98,7 @@ export function renamer(save: (id: string, name: string) => Promise<unknown>, sh
     last = {mine, id, name}
     flying++
     try {
-      await save(id, name)
+      await save(id, name, () => mine === turn)
       if (mine === turn) set(null)
       answered(mine < last.mine)
       return true

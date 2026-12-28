@@ -17,16 +17,16 @@ const cardRow = (seq, id, command, status = 'allowed') => ({seq, role: 'approval
 const said1 = (b) => (b.answered ? `[${b.answered.detail ?? b.answered.label}]` : b.role === 'user' ? `> ${b.text}` : b.text);
 
 // ── One case at a time ──
-const page = async (t) => {
+const page = async (t, {crosses = true} = {}) => {
   t.mock.timers.enable({apis: ['setTimeout', 'Date'], now: Date.parse(AT)});
-  const h = await harness(t, {crosses: true, auto: false, send: async () => ({accepted: true}), answer: async () => ({}), choose: async () => ({})});
+  const h = await harness(t, {crosses, auto: false, send: async () => ({accepted: true}), answer: async () => ({}), choose: async () => ({})});
   const rows = [], main = () => h.streams.findLast((s) => s.onopen);
   let heard = 0;
   const feed = (s, r) => s.dispatchEvent(new MessageEvent('message', {data: JSON.stringify(r)}));
   const say = (kind, more = {}) => main().dispatchEvent(new MessageEvent('runtime', {data: JSON.stringify({kind, ...more})}));
   const p = {
     h, say, rows,
-    keep: (role, words) => { rows.push({seq: rows.length + 1, role, source_markdown: words, inserted_at: AT, metadata: {}}); },
+    keep: (role, words, at = AT) => { rows.push({seq: rows.length + 1, role, source_markdown: words, inserted_at: at, metadata: {}}); },
     open: () => { const s = main(); s.readyState = 1; s.onopen(); },
     replay: () => { for (const r of rows.slice(heard)) feed(main(), r); heard = rows.length; h.view(); },
     drop: () => { const s = main(); s.readyState = 0; s.onerror(); h.view(); },
@@ -85,6 +85,71 @@ test('a message sent just as a cut turn ends: the same', async (t) => {
   p.part('All tidy.'); p.keep('assistant', 'Let me look.\n\nAll tidy.'); p.h.fleet('idle'); p.say('turn_completed');
   await p.send('Thanks'); p.pass(3000);
   assert.deepEqual(p.shown(), ['> Tidy my folder', 'Let me look.', 'All tidy.', '> Thanks']);
+});
+
+// turns.ts imports the regular conversation module. Load it without the crossing-send stub used by the other cases.
+const readFile = {native: {params: {item: {type: 'tool_use', id: 'read', name: 'Read', input: {file_path: 'notes.txt'}}}}};
+
+test('Turns: a question from the phone gets its own time and gives no tools to the previous question', async (t) => {
+  const p = await page(t, {crosses: false});
+  const {turns} = await import('../app/src/chat/turns.ts');
+  const activity = () => {
+    const {bubbles, tools, working} = p.h.view();
+    return turns(bubbles, tools, new Date(), !!working && !working.ended).shown.map(({words, took, tools}) => [words, took, tools]);
+  };
+  const at = (minutes) => new Date(Date.parse(AT) + minutes * 60_000).toISOString();
+  const earlier = ['Here', 'replied in 1m 0s', null];
+  p.keep('user', 'Here'); p.keep('assistant', 'Hello.', at(1)); p.open(); p.replay();
+  t.mock.timers.tick(60 * 60_000);
+  p.keep('user', 'From the phone', at(60)); p.begin(); p.say('item_started', readFile);
+  p.pass(500);
+  assert.deepEqual(activity(), [['From the phone', 'Working', null], earlier]);
+  t.mock.timers.tick(59_500);
+  p.part('There.'); p.keep('assistant', 'There.', at(61)); p.h.fleet('idle'); p.say('turn_completed'); p.pass(500);
+  assert.deepEqual(activity(), [['From the phone', 'replied in 1m 0s', null], earlier]);
+  const all = ['> Here', 'Hello.', '> From the phone', 'There.'];
+  assert.deepEqual(p.shown(), all);
+  assert.deepEqual(again(p), all);
+});
+
+test('a phone question cannot be read but the whole reply is heard: one try and no error after 40 s', async (t) => {
+  const p = await page(t); p.open(); p.refuse = Infinity;
+  p.keep('user', 'From the phone'); p.begin(); p.pass(100);
+  p.part('Here.'); p.end('Here.'); p.pass(40_000);
+  assert.deepEqual([p.shown(), p.refused, p.h.view().error], [['Here.'], 1, null]);
+});
+
+test('a phone question lookup leaves the retry for an earlier missing reply alive', async (t) => {
+  const p = await page(t); p.keep('user', 'First'); p.open(); p.replay();
+  p.part('the end.'); p.keep('assistant', 'Beginning and the end.'); p.h.fleet('idle');
+  p.refuse = 2; p.say('turn_completed'); p.pass(400);
+  assert.equal(p.refused, 1, 'the earlier reply was heard only in part and its first read failed');
+  p.keep('user', 'From the phone'); p.begin(); p.pass(100);
+  p.part('Here.'); p.end('Here.'); p.pass(200); // 1.2 s since the first read, only 0.8 s since the second
+  assert.equal(p.refused, 2);
+  assert.deepEqual(p.shown(), ['> First', 'Beginning and the end.', '> From the phone', 'Here.']);
+  assert.equal(p.h.view().error, null);
+});
+
+test('a phone question read after the live reply ends does not hold back “replied” while the fleet still says working', async (t) => {
+  const p = await page(t); p.open(); p.keep('user', 'From the phone'); p.begin();
+  p.part('Here.'); p.keep('assistant', 'Here.'); p.say('turn_completed'); p.pass(500);
+  const v = p.h.view();
+  assert.deepEqual(p.shown(), ['> From the phone', 'Here.']);
+  assert.equal(statusLine('Ada', {...v, live: true, openedAt: 0, turned: true}).words, 'Ada replied');
+  const streams = p.h.streams.length;
+  p.h.fleet('idle'); p.pass(500);
+  assert.equal(p.h.streams.length, streams);
+});
+
+test('Turns: a question sent here keeps its tool and needs no extra stream', async (t) => {
+  const p = await page(t, {crosses: false}); p.open(); p.h.fleet('idle'); p.pass(100);
+  const {turns} = await import('../app/src/chat/turns.ts');
+  const streams = p.h.streams.length;
+  await p.send('Read the notes'); p.begin(); p.say('item_started', readFile); p.pass(500);
+  const {bubbles, tools} = p.h.view();
+  assert.deepEqual(turns(bubbles, tools).shown.map((x) => [x.words, x.tools]), [['Read the notes', 'Read 1 file']]);
+  assert.equal(p.h.streams.length, streams);
 });
 
 for (const cut of [false, true]) test(`asked from another device${cut ? ', and a drop in the answer' : ''}: the question stands above its answer, once its row has come`, async (t) => {
@@ -265,10 +330,45 @@ test('an old ask that was stopped, read again while a new one waits: the new car
   assert.equal(p.h.view().bubbles.find((b) => b.answered)?.seq, 5);
 });
 
+// No press here. Only the stored row will tell what was answered, and it can still
+// be pending when the completion arrives.
+const elsewhere = (p, id, command) => {
+  p.say('approval_requested', {approval_id: id, native: {tool_name: 'Bash', input: {command}}});
+  assert.equal(p.h.view().ask?.id, id);
+  const before = p.shown(), streams = p.h.streams.length;
+  p.say('control_completed', {native: {operation: 'answer_approval'}});
+  assert.deepEqual([p.h.view().ask, p.shown(), p.h.streams.length], [null, before, streams]);
+  p.card(id, command);
+};
+
+test('an Allow in another tab stands between the live words after one quiet read, before any reconnect', async (t) => {
+  const p = await page(t); p.open(); await p.send('Tidy'); p.begin(); p.part('Before');
+  const streams = p.h.streams.length;
+  elsewhere(p, 'c1', 'ls');
+  p.part('After'); p.end('Before\n\nAfter');
+  const live = ['> Tidy', 'Before', '[ls]', 'After'];
+  assert.deepEqual(p.shown(), live);
+  assert.deepEqual(p.h.view().bubbles.map((b) => b.seq), [undefined, undefined, 2, undefined], 'only the card row was taken');
+  assert.deepEqual([p.h.streams.length, p.h.main().readyState, p.h.view().awaited], [streams + 1, 1, false]);
+  assert.deepEqual(again(p), live);
+});
+
+for (const last of [false, true]) test(`two successive remote answers share one read and stay in order ${last ? 'at the end' : 'before another bubble'}`, async (t) => {
+  const p = await page(t); p.open(); await p.send('Tidy'); p.begin(); p.part('Before');
+  const streams = p.h.streams.length;
+  elsewhere(p, 'c1', 'ls'); elsewhere(p, 'c2', 'pwd');
+  if (!last) p.part('After');
+  p.end(last ? 'Before' : 'Before\n\nAfter');
+  const live = ['> Tidy', 'Before', '[ls]', '[pwd]', ...(last ? [] : ['After'])];
+  assert.deepEqual([p.shown(), p.h.streams.length], [live, streams + 1]);
+  assert.deepEqual(again(p), live);
+});
+
 test('two cards of one turn, the first answered elsewhere and the second here: they stand in the order they were asked', async (t) => {
   const p = await page(t); p.open(); await p.send('Tidy'); p.begin();
   p.say('approval_requested', {approval_id: 'c1', native: {tool_name: 'Bash', input: {command: 'ls'}}}); p.h.view(); p.say('control_completed', {native: {operation: 'answer_approval'}}); p.h.view(); p.card('c1', 'ls');
   await p.allow('c2', 'pwd'); p.card('c2', 'pwd'); p.part('Tidied.'); p.end('Tidied.');
+  assert.deepEqual(p.shown(), ['> Tidy', '[ls]', '[pwd]', 'Tidied.']);
   assert.deepEqual(again(p), ['> Tidy', '[ls]', '[pwd]', 'Tidied.']);
 });
 
@@ -351,6 +451,153 @@ test('two asks at once, an answer here that may not have reached the bot, and th
   await p.h.view().answer('allow'); assert.deepEqual(p.stands(), ['c1', 'ls', null]);
   p.taken('c2', 1); p.pass(500); assert.deepEqual([p.stands(), decided()], [['c1', 'ls', null], ['rm']]);
   p.taken('c1'); p.pass(500); assert.deepEqual([p.stands(), decided().sort()], [null, ['ls', 'rm']], 'it had reached the bot after all: its row says so');
+});
+
+test('an ask answered elsewhere stays gone while its row still says pending and the bot is blocked', async (t) => {
+  const p = await page(t); p.keep('user', 'Read this'); p.rows.push(cardRow(2, 'c1', 'ls', 'pending'));
+  p.h.fleet('blocked'); p.open(); p.replay();
+  assert.equal(p.h.view().ask?.id, 'c1');
+  const streams = p.h.streams.length;
+  p.say('control_completed', {native: {operation: 'answer_approval'}});
+  assert.equal(p.h.view().ask, null);
+  p.pass(500);
+  assert.deepEqual([p.h.view().ask, p.shown(), p.h.streams.length], [null, ['> Read this'], streams]);
+});
+
+// A completion names neither the card nor the answer. The row may disagree with the last press here.
+const oneAsk = async (t, choice = false) => {
+  const p = await page(t); p.open(); await p.send('Which stone?'); p.begin();
+  const tool = choice ? 'AskUserQuestion' : 'Bash';
+  const input = choice ? {questions: [{question: 'Stone?', options: ['slate', 'flint']}]} : {command: 'ls'};
+  p.h.fleet('blocked'); p.say('approval_requested', {approval_id: 'c1', native: {tool_name: tool, input}});
+  return Object.assign(p, {
+    press: () => choice ? p.h.view().choose({'Stone?': 'slate'}) : p.h.view().answer('allow'),
+    cards: () => p.h.view().bubbles.filter((b) => b.answered).map((b) => b.answered.decision ?? b.answered.label),
+    taken: (status = 'denied') => {
+      p.rows.push(choice
+        ? {seq: 2, role: 'question', inserted_at: AT, metadata: {request_id: 'c1', tool_name: tool, input, approval_status: 'allowed', answers: {'Stone?': 'flint'}}}
+        : cardRow(2, 'c1', 'ls', status));
+      p.h.fleet('working'); p.say('control_completed', {native: {operation: 'answer_approval'}}); p.h.view(); p.h.view();
+    },
+  });
+};
+
+test('the other tab chose flint: only that row shows above the live reply, once before and after reconnect', async (t) => {
+  const p = await oneAsk(t, true), streams = p.h.streams.length;
+  assert.equal(p.h.view().ask?.id, 'c1');
+  p.taken();
+  assert.deepEqual([p.h.view().ask, p.cards(), p.h.streams.length], [null, [], streams]);
+  p.part('Chosen.'); p.end('Chosen.');
+  const live = ['> Which stone?', '[flint]', 'Chosen.'];
+  assert.deepEqual([p.shown(), p.cards(), p.h.streams.length], [live, ['flint'], streams + 1]);
+  assert.deepEqual(again(p), live);
+  assert.deepEqual(p.cards(), ['flint']);
+});
+
+for (const why of ['pending', 'canceled', 'missing', 'refused', 'unmatched']) test(`a remote choice with a ${why} row stays quiet without retry or another ask`, async (t) => {
+  const p = await oneAsk(t, true), streams = p.h.streams.length;
+  p.taken();
+  if (why === 'missing') p.rows.pop();
+  if (why === 'refused') p.refuse = 1;
+  if (why === 'unmatched') p.rows[1].metadata.answers['Stone?'] = 'sand';
+  if (why === 'pending' || why === 'canceled') p.rows[1].metadata.approval_status = why;
+  p.card('other', 'unrelated'); p.rows.push(cardRow(p.rows.length + 1, 'waiting', 'pwd', 'pending'));
+  p.part('Chosen.'); p.end('Chosen.'); p.pass(60_000);
+  const v = p.h.view();
+  assert.deepEqual([p.shown(), v.ask, v.error, v.awaited, p.h.streams.length, p.refused], [['> Which stone?', 'Chosen.'], null, null, false, streams + 1, why === 'refused' ? 1 : 0]);
+  assert.equal(p.h.streams.at(-1).readyState, 2);
+});
+
+test('a new turn asks for its question before the card read answers: its replay keeps the earlier card in place', async (t) => {
+  const p = await oneAsk(t, true);
+  p.taken(); p.part('Chosen.'); p.keep('assistant', 'Chosen.'); p.say('turn_completed');
+  const lookup = p.h.streams.at(-1);
+  assert.equal(lookup.readyState, 0);
+  p.keep('user', 'Next'); p.begin(); p.pass(100);
+  assert.equal(lookup.readyState, 2);
+  p.part('Done.'); p.end('Done.');
+  assert.deepEqual(p.shown(), ['> Which stone?', '[flint]', 'Chosen.', '> Next', 'Done.']);
+});
+
+test('switching bots closes the card read and leaves its answer behind', async (t) => {
+  const p = await oneAsk(t, true);
+  p.taken(); p.part('Chosen.'); p.say('turn_completed');
+  const lookup = p.h.streams.at(-1);
+  assert.equal(lookup.readyState, 0);
+  p.h.pick('another');
+  assert.equal(lookup.readyState, 2);
+  lookup.dispatchEvent(p.h.row(p.rows[1])); p.pass(500);
+  assert.deepEqual([p.shown(), p.h.view().ask, p.h.view().error], [[], null, null]);
+});
+
+test('a tail still reads the whole reply along with the remote card', async (t) => {
+  const p = await page(t); p.keep('user', 'Tidy'); p.open(); p.replay();
+  elsewhere(p, 'c1', 'ls'); p.part('After'); p.end('Before\n\nAfter');
+  assert.deepEqual([p.shown(), p.h.streams.length], [['> Tidy', '[ls]', 'Before\n\nAfter'], 2]);
+});
+
+for (const own of [false, true]) test(`${own ? 'a local answer' : 'an empty completion'} needs no card read at the end`, async (t) => {
+  const p = await page(t); p.open(); await p.send('Tidy'); p.begin();
+  const streams = p.h.streams.length;
+  if (own) await p.allow('c1', 'ls');
+  else p.say('control_completed', {native: {operation: 'answer_approval'}});
+  p.part('Done.'); p.end('Done.');
+  assert.equal(p.h.streams.length, streams);
+  assert.deepEqual(p.shown(), ['> Tidy', ...(own ? ['[ls]'] : []), 'Done.']);
+});
+
+for (const [method, here, stored] of [['answer', 'allow', 'deny'], ['choose', 'slate', 'flint']]) {
+  test(`an uncertain ${here}: the ask and its line go at once, only ${stored} from the row stands, also after a drop`, async (t) => {
+    const p = await oneAsk(t, method === 'choose');
+    p.h.transport[method] = async () => ({unsure: '502'});
+    await p.press(); assert.match(p.h.view().error, /may have reached/);
+    p.taken();
+    assert.deepEqual([p.h.view().ask, p.h.view().error, p.cards()], [null, null, []]);
+    p.pass(500); assert.deepEqual(p.cards(), [stored]);
+    again(p); assert.deepEqual(p.cards(), [stored]);
+  });
+
+  test(`a plain ${here} stands as soon as the bot confirms it, before any read`, async (t) => {
+    const p = await oneAsk(t, method === 'choose'), streams = p.h.streams.length;
+    await p.press(); p.h.view(); p.say('control_completed', {native: {operation: 'answer_approval'}}); p.h.view();
+    assert.deepEqual([p.cards(), p.h.streams.length], [[here], streams]);
+  });
+}
+
+test('a lost call still counts as a local attempt when the bot confirms an answer', async (t) => {
+  const p = await oneAsk(t);
+  p.h.transport.answer = async () => { throw new TypeError('Failed to fetch'); };
+  await p.press(); assert.match(p.h.view().error, /connection was lost/);
+  p.taken(); p.pass(500);
+  assert.deepEqual([p.h.view().ask, p.h.view().error, p.cards()], [null, null, ['deny']]);
+});
+
+test('an uncertain Allow, then a Deny on its way: only the row can say which reached the bot', async (t) => {
+  const p = await oneAsk(t);
+  p.h.transport.answer = async () => ({unsure: '502'});
+  await p.press();
+  const retry = Promise.withResolvers();
+  p.h.transport.answer = () => retry.promise;
+  const sent = p.h.view().answer('deny'); assert.equal(p.h.view().ask.answering, 'deny');
+  p.taken('allowed'); assert.deepEqual(p.cards(), []);
+  retry.reject(new Error('already answered')); await sent; p.pass(500);
+  assert.deepEqual(p.cards(), ['allow']);
+  assert.match(p.h.view().error, /did not reach the bot: already answered/);
+});
+
+test('an uncertain choice and a refused read: no card until the stream opens again', async (t) => {
+  const p = await oneAsk(t, true);
+  p.h.transport.choose = async () => ({unsure: '502'});
+  await p.press(); p.refuse = 1; p.taken(); p.pass(500);
+  assert.deepEqual([p.refused, p.cards()], [1, []]);
+  again(p); assert.deepEqual(p.cards(), ['flint']);
+});
+
+test('an uncertain choice: the end of a turn alone does not confirm it', async (t) => {
+  const p = await oneAsk(t, true);
+  p.h.transport.choose = async () => ({unsure: '502'});
+  await p.press(); p.stop();
+  assert.deepEqual(p.cards(), []);
 });
 
 test('two asks at once, and the turn ends: neither is left', async (t) => {

@@ -3,7 +3,7 @@
 import {randomUUID} from 'node:crypto'
 import {readFileSync} from 'node:fs'
 import {createServerFn} from '@tanstack/react-start'
-import {BAD_GATEWAY, bp, barkparkRefused, BarkparkError, gone, READ_MS} from '../server/barkpark'
+import {BAD_GATEWAY, bp, barkparkRefused, BarkparkError, BarkparkNotSetUp, gone, READ_MS} from '../server/barkpark'
 import {CREATE_UNSURE} from './create-unsure'
 import {NAME_REFUSED, NOT_KEPT} from './rename-again'
 import {chooseModel, MODEL} from '../server/model'
@@ -22,10 +22,11 @@ export type ChatBot = {id: string; name: string; main?: boolean; shape?: string;
  *  a plain line when a preference could not be read or saved (`notice`), and each bot's conversation
  *  by bot id (`sessions`: only sessions checked as the caller's own, for Working and Unread per tile),
  *  and, with no computer, the name of the one it looks for (`wants`). */
-export type Chat = {bots: ChatBot[]; botId: string; bot: string; host: Host | null; sessionId: string | null; startedAt: string | null; notice: string | null; sessions: Record<string, string>; wants?: string}
-export type ChatLoadFailure = 'unavailable' | 'unauthorized' | 'forbidden' | 'not-found' | 'rejected'
+export type Chat = {bots: ChatBot[]; botId: string; bot: string; host: Host | null; sessionId: string | null; startedAt: string | null; notice: string | null; sessions: Record<string, string>; wants?: string; requestedUnread?: boolean}
+export type ChatLoadFailure = 'not-set-up' | 'unavailable' | 'unauthorized' | 'forbidden' | 'not-found' | 'rejected'
 
 function chatLoadFailure(error: unknown): ChatLoadFailure {
+  if (error instanceof BarkparkNotSetUp) return 'not-set-up'
   if (!(error instanceof BarkparkError)) return 'unavailable'
   const {status} = error
   if (status === 401) return 'unauthorized'
@@ -181,7 +182,8 @@ async function readChat(want: string | null): Promise<Chat> {
   const onHost = sessions.filter((s) => s.execution_host_id === host.id).sort((a, b) => b.inserted_at.localeCompare(a.inserted_at))
   // The list as read, or null when the read failed. Empty: the store was never made (today's state).
   const listed = ids.ok ? (ids.v ?? []) : null
-  const r = listed?.length ? await readBots(listed, hosts, sessions) : {bots: [], unread: 0}
+  const r = listed?.length ? await readBots(listed, hosts, sessions) : {bots: [], unread: 0, unreadIds: new Set<string>()}
+  const requestedUnread = want !== null && (!ids.ok || r.unreadIds.has(want))
   let notice: string | null = !ids.ok || r.unread ? NOT_READ : null
   let rail: {bot: Bot; session: SessionCheck}[] = r.bots
   // Today's conversation: the newest on the computer, if it is surely no other bot's (task-b910d6ee3d466fd1).
@@ -253,7 +255,7 @@ async function readChat(want: string | null): Promise<Chat> {
   const home = hosts.find((h) => h.id === open.bot.host_id) ?? host
   // Each bot's conversation, for the fleet stream's Working and Unread per tile: only a session sessionOf opened.
   const byBot = Object.fromEntries(rail.flatMap((x) => (x.session.is === 'open' ? [[x.bot.id, x.session.session.id]] : [])))
-  return {bots: rail.map(({bot}) => ({id: bot.id, name: bot.name, ...(bot.id === main.id && {main: true}), ...(bot.shape && {shape: bot.shape}), ...(bot.colour && {colour: bot.colour}), ...(bot.description && {description: bot.description})})), botId: open.bot.id, bot: open.bot.name, host: home, sessionId: session?.id ?? null, startedAt: session?.inserted_at ?? null, notice, sessions: byBot}
+  return {bots: rail.map(({bot}) => ({id: bot.id, name: bot.name, ...(bot.id === main.id && {main: true}), ...(bot.shape && {shape: bot.shape}), ...(bot.colour && {colour: bot.colour}), ...(bot.description && {description: bot.description})})), botId: open.bot.id, bot: open.bot.name, host: home, sessionId: session?.id ?? null, startedAt: session?.inserted_at ?? null, notice, sessions: byBot, ...(requestedUnread && {requestedUnread})}
 }
 
 // Each Create try's id: random. In dev only (vite build leaves it out), BARKBOT_TEST_MINT_FILE, set

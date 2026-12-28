@@ -27,7 +27,7 @@
 .ask-question { margin: 0; padding: 0; border: 0; min-width: 0; }
 /* The question: 15/22 at 600, 14 from the top, 16 a side, 4 above the choices. Dimmed once answered. */
 .qcard-head { padding: 14px 16px 4px; }
-.qcard-q { margin: 0; font-size: 15px; font-weight: 600; line-height: 22px; letter-spacing: 0.15px; }
+.qcard-q { margin: 0; font-size: var(--text); font-weight: 600; line-height: calc(var(--text) + 7px); letter-spacing: 0.15px; }
 /* The stand-in face at 600 runs 2.2 narrower over the 25 letters of the captured question (191): +0.09 a letter. */
 .qcard-q span { letter-spacing: 0.24px; }
 .qcard-q.answered span { color: var(--ink-54); }
@@ -65,12 +65,12 @@
 @media (max-width: 719.98px) { .ask-letter.picked { color: rgb(255 255 255); } }
 /* The label: 6 in from the letter's gap, 2 down, 14/20. */
 .ask-choice-text { display: block; flex: 1; min-width: 0; min-height: 22px; padding: 2px 6px 0; }
-.ask-label { display: inline-block; vertical-align: top; font-size: 14px; line-height: 20px; letter-spacing: 0.14px; }
-.qcard-q code, .ask-label code { font-family: ui-monospace, 'SF Mono', Menlo, monospace; font-size: 0.93em; }
+.ask-label { display: inline-block; vertical-align: top; font-size: max(12px, var(--text) - 1px); line-height: calc(var(--text) + 5px); letter-spacing: 0.14px; }
+.qcard-q code, .ask-label code { font-family: ui-monospace, 'SF Mono', Menlo, monospace; font-size: max(12px, 0.93em); }
 /* Not read on the oracle: several rows answered. A long word breaks inside the card; own words keep their lines. */
 .qcard-rows.several { overflow-wrap: anywhere; }
 .ask-label.as-written { white-space: pre-wrap; }
-.ask-note { display: block; font-size: 13px; line-height: 18px; color: var(--ink-66); }
+.ask-note { display: block; font-size: max(12px, var(--text) - 2px); line-height: max(18px, var(--text) + 3px); color: var(--ink-66); }
 .ask-question:disabled .ask-choice { opacity: 0.5; }
 .qcard .ask-buttons { margin: 0; padding: 0 16px 14px; align-items: center; }
 /* The card lets a long word break anywhere, and Send broke too, "Sen / d", beside the line that says a choice is missing. */
@@ -87,7 +87,7 @@
 .turn-attached { flex-wrap: wrap; gap: 6px; }
 
 /* A message's files stack, 6 apart, on its side of the row (oracle-main-1600: 72 tall, 78 apart). */
-.file-stack { flex: 1 1 100%; display: flex; flex-direction: column; align-items: flex-end; gap: 6px; }
+.file-stack { flex: 1 1 100%; min-width: 0; display: flex; flex-direction: column; align-items: flex-end; gap: 6px; }
 .turn-assistant .file-stack { align-items: flex-start; }
 /* A file: half the column, 220 to 354 wide (1.2.3: 220 at a 392 column, 280 at 560, 300 at 600,
    354 from 840), 72 tall on rgb 37, radius 22, a 0.5 ring (oracle-file-sent, section 136). 16 in:
@@ -108,6 +108,10 @@
 .file-name bdi { display: flex; min-width: 0; letter-spacing: 0.14px; }   /* the name keeps the line's tracking whatever its number's fit */
 .file-base { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .file-ext { flex: none; white-space: nowrap; }   /* the name's tracking; ".txt" alone carries a fit of its own (Cards.tsx KIND_FIT) */
+/* Find reveals the whole name inside the same line. Only this box scrolls, even over the join before the number. */
+.file-label[data-find] { display: block; overflow-x: auto; scrollbar-width: none; }
+.file-label[data-find]::-webkit-scrollbar { display: none; }
+.file-label[data-find] bdi, .file-label[data-find] .file-base { display: inline; max-width: none !important; overflow: visible; text-overflow: clip; }
 .file-size { margin: 0; font-size: 13px; line-height: 18px; letter-spacing: 0.195px; color: var(--ink-66); }
 .file-actions { flex: none; width: 36px; height: 40px; }
 /* That slot is empty: what a message can do stands beside the card. Under 720, where nothing is captured, the name has its room as

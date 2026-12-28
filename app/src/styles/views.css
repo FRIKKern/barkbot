@@ -176,4 +176,8 @@
 .switcher-list:empty { padding: 0; }
 .switcher-row { padding: 8px 10px; border-radius: 8px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; cursor: pointer; }
 .switcher-row[aria-selected='true'] { background: var(--wash-08); outline: 2px solid var(--ink-66); outline-offset: -2px; }
+.switcher-pair { display: grid; grid-template-columns: 24px minmax(0, 1fr) auto; align-items: center; gap: 10px; }
+.switcher-words > span { display: block; overflow: hidden; text-overflow: ellipsis; }
+.switcher-clue { font-size: 12px; line-height: 16px; color: var(--ink-66); }
+.switcher-place { font-variant-numeric: tabular-nums; }
 .switcher-none:not(:empty) { padding: 14px 16px; color: var(--ink-64); }

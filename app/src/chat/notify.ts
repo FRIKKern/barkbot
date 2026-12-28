@@ -129,7 +129,7 @@ export function useFront(botId: string) {
   }, [botId])
 }
 
-const otherInFront = async (id: string): Promise<boolean> => {
+export const otherInFront = async (id: string): Promise<boolean> => {
   try {
     return !!(await locks()?.query())?.held?.some((l) => l.name?.startsWith(FRONT) && !l.name.startsWith(own) && l.name.endsWith(` ${id}`))
   } catch {
@@ -191,7 +191,7 @@ export function notifyAsk(id: string, bot: string, ask: {what: string; questions
   show(id, `${bot} is waiting for you`, q ? plainLine(q) : `Asks to ${plainLine(ask.what)}`, onOpen, 'ask')
 }
 
-/** A bot that is not open starts waiting on the person (the fleet stream says blocked): one
+/** The fleet says a bot starts waiting, and its conversation has no question to show yet. One
  *  '<bot> is waiting for you', shown when away as a reply is; a click opens that bot. */
 export function notifyWaiting(id: string, bot: string, onOpen: () => void) {
   show(id, `${bot} is waiting for you`, '', onOpen, 'waiting')

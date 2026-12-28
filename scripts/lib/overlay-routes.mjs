@@ -107,7 +107,7 @@ export async function overlayRoutes({ index = readFileSync(`${OVERLAYS}/index.ts
     let r = null;
     const label = Object.keys(triggers).find((k) => triggers[k] === name);
     if (label) r = { layer: name, steps: [{ press: 'button', name: label, opens: name }] };
-    else if (files.some((f) => f.includes(`data-picker="${name}"`))) r = { layer: name, steps: [{ press: `[data-picker="${name}"]`, name: null, opens: name }] };
+    else if (files.some((f) => new RegExp(`data-picker=(?:"${name}"|\\{[^}\\n]*'${name}'\\})`).test(f))) r = { layer: name, steps: [{ press: `[data-picker="${name}"]`, name: null, opens: name }] };
     if (!r) {
       // turn('<name>') from another layer: that layer's route, then the combobox that opens its list.
       const p = entries.find((x) => x !== e && x.text.includes(`turn('${name}')`));

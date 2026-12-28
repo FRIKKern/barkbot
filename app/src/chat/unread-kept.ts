@@ -2,10 +2,11 @@
 // so a reload cleared them. Now each bot's last seen time is kept in this browser (localStorage
 // barkbot.botSeen.<bot id>): the newest row time (its preview's `at`) the page showed for it while
 // its dot was off, or, for the open bot, now. After a load, the first preview read of a bot that is
-// not open and whose newest row is later than its kept time marks it unread again. A bot with no
+// not open and whose newest row is a reply later than its kept time marks it unread again. A bot with no
 // kept time (never seen in this browser, or no storage) is never marked. Opening it, or the window
 // getting focus, clears the dot, as it does a live one.
 import {useEffect, useRef, useState} from 'react'
+import type {Last} from './previews'
 
 const seenKey = (botId: string) => `barkbot.botSeen.${botId}`
 
@@ -32,28 +33,28 @@ export function markBotSeen(botId: string, at: number) {
 /** Whether a bot whose newest row was written at `at` has a reply not seen since `seen`. */
 export const unseenSince = (seen: number | null, at: number) => seen !== null && Number.isFinite(at) && at > seen
 
-/** The bots marked unread from what this browser kept. `times`: each bot's newest row time (ISO),
- *  as the preview reads give them; `live`: the bots the page marks unread itself. */
-export function useKeptUnread(open: string, times: Record<string, string>, live: string[]) {
+/** Weigh the first timed preview once. Your own row also sets the seen time,
+ *  but only a reply can bring back a dot. Live dots are the page's own. */
+export function useKeptUnread(open: string, rows: Record<string, Pick<Last, 'at' | 'yours'>>, live: string[]) {
   const [kept, setKept] = useState<string[]>([])
   // Bots whose first preview time on this page was already weighed against the kept time.
   const weighed = useRef(new Set<string>())
   const shown = kept.filter((id) => id !== open)
   useEffect(() => {
     const fresh: string[] = []
-    for (const [id, iso] of Object.entries(times)) {
-      if (weighed.current.has(id)) continue
+    for (const [id, {at, yours}] of Object.entries(rows)) {
+      if (!at || weighed.current.has(id)) continue
       weighed.current.add(id)
-      if (id !== open && unseenSince(botSeenAt(id), Date.parse(iso))) fresh.push(id)
+      if (!yours && id !== open && unseenSince(botSeenAt(id), Date.parse(at))) fresh.push(id)
     }
     if (fresh.length) setKept((k) => [...new Set([...k, ...fresh])])
     // A bot with no dot is seen up to its newest row; the open one up to now.
-    for (const [id, iso] of Object.entries(times)) {
-      if (fresh.includes(id) || live.includes(id) || shown.includes(id)) continue
+    for (const [id, {at: iso}] of Object.entries(rows)) {
+      if (!iso || fresh.includes(id) || live.includes(id) || shown.includes(id)) continue
       const at = Date.parse(iso)
       markBotSeen(id, id === open ? Math.max(Date.now(), at) : at)
     }
-  }, [open, JSON.stringify(times), live.join(' '), shown.join(' ')])
+  }, [open, rows, live.join(' '), shown.join(' ')])
   // Opening a bot reads it.
   useEffect(() => {
     if (kept.includes(open)) setKept((k) => k.filter((id) => id !== open))

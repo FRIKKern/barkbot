@@ -7,6 +7,9 @@
 // block alone, 'Allowed: run a command'.
 import type {Bubble} from './useConversation'
 import {blocks, MARK, MD_LINK} from '../components/Transcript'
+import {ownParts} from '../components/ownParts'
+import {codeText, inlineSpans} from './inline-spans'
+import {markdownHref} from './link-address'
 
 type Answered = NonNullable<Bubble['answered']>
 const chose = (a: Answered) => (a.decision ? `${a.decision === 'allow' ? 'Allowed' : 'Denied'}: ${a.question}` : `${a.letter}. ${a.label}`)
@@ -60,19 +63,18 @@ const lines = (s: string, br = false) => (br ? s.split(BR) : [s]).map((x) => esc
 const web = (url: string) => /^https?:\/\//i.test(url)
 const a = (href: string, words: string) => `<a href="${esc(href)}">${esc(words)}</a>`
 function inline(text: string, inLink = false, br = false): string {
-  return text
-    .split(MARK)
+  return inlineSpans(text, MARK)
     .map((part, j) => {
       if (/^\\[!-\/:-@\[-`{-~]$/.test(part)) return esc(part.slice(1))
       const auto = /^<(https?:\/\/[^\s<>]+)>$/i.exec(part)
       if (auto && !inLink) return a(auto[1], auto[1])
-      if (part.startsWith('**') && part.endsWith('**') && part.length > 4) return `<strong>${inline(part.slice(2, -2), inLink, br)}</strong>`
-      if (part.startsWith('`') && part.endsWith('`') && part.length > 2) return `<code>${esc(part.slice(1, -1))}</code>`
+      if (j % 2 && part.startsWith('**')) return `<strong>${inline(part.slice(2, -2), inLink, br)}</strong>`
+      if (j % 2 && part.startsWith('`')) return `<code>${esc(codeText(part))}</code>`
       if (j % 2 && /^~~.+~~$/.test(part)) return `<del>${inline(part.slice(2, -2), inLink, br)}</del>`
       if (j % 2 && /^([*_]).+\1$/.test(part)) return `<em>${inline(part.slice(1, -1), inLink, br)}</em>`
       if (inLink) return lines(part, br)
-      const md = MD_LINK.exec(part)
-      if (md && web(md[2])) return `<a href="${esc(md[2])}">${md[1] ? inline(md[1], true, br) : 'image'}</a>`
+      const md = j % 2 ? MD_LINK.exec(part) : null
+      if (md && web(md[2])) return `<a href="${esc(markdownHref(md[2]))}">${md[1] ? inline(md[1], true, br) : 'image'}</a>`
       if (j % 2 && !md && web(part)) return a(part, part)
       return lines(part, br)
     })
@@ -101,6 +103,11 @@ const block = (b: Block): string =>
               ? `<table><thead><tr>${b.head.map((t, j) => `<th${at(b.align[j])}>${inline(t, false, true)}</th>`).join('')}</tr></thead><tbody>${b.rows.map((r) => `<tr>${r.map((t, j) => `<td${at(b.align[j])}>${inline(t, false, true)}</td>`).join('')}</tr>`).join('')}</tbody></table>`
               : list(b)
 
+// As on screen, only a closed fence makes code in your own message. Keep the original
+// indentation and line breaks in the words around it, without reading them as markdown.
+const ownHtml = (text: string) =>
+  ownParts(text).map((p) => p.kind === 'pre' ? block(p) : `<p style="white-space: pre-wrap">${lines(p.text)}</p>`).join('')
+
 export function shareHtml(bubbles: Bubble[], bot: string): string {
   return bubbles
     .map((b) => {
@@ -112,7 +119,7 @@ export function shareHtml(bubbles: Bubble[], bot: string): string {
       const text = b.text.trim()
       const you = q ? `<p><strong>${esc(head('You', t))}</strong></p><p>${lines(chose(q))}</p>` : ''
       if (!top.length && !text) return you
-      const words = !text ? '' : b.role === 'user' ? `<p>${lines(text)}</p>` : blocks(text).map(block).join('')
+      const words = !text ? '' : b.role === 'user' ? ownHtml(b.text) : blocks(text).map(block).join('')
       return `<p><strong>${esc(head(who, t))}</strong></p>${top.length ? `<p>${lines(top.join('\n'))}</p>` : ''}${words}${you}`
     })
     .join('')

@@ -24,7 +24,7 @@ import type {LookChange} from '../../chat/look-again'
 // last, each showing its panel, as the details panel's and Settings' tabs do.
 const TABS = ['Bot', 'Generate', 'Upload']
 export type PickLook = (step: LookChange[]) => void
-export type LookLine = {text: string; trying: boolean; again: () => void}
+export type LookLine = {id: string; text: string; trying: boolean; again: () => void}
 export function AvatarEditor({shape, colour, onPick, note}: {shape?: string; colour?: string; onPick?: PickLook; note?: LookLine | null}) {
   // 6 under the avatar, as captured; up as far as it needs in a low window, also when a failed save's line makes it taller.
   // It goes with the avatar as the panel scrolls, and stays under the head once the avatar is behind that: closed by a
@@ -115,7 +115,7 @@ export function AvatarEditor({shape, colour, onPick, note}: {shape?: string; col
         {note && (
           <p ref={line} className="avatar-failed" role="alert">
             {note.text}
-            <button type="button" className="chat-retry look-again" aria-disabled={note.trying || undefined} onClick={note.again}>
+            <button type="button" className="chat-retry look-again" data-bot={note.id} aria-disabled={note.trying || undefined} onClick={note.again}>
               Try again
             </button>
           </p>

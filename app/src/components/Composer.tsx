@@ -17,10 +17,11 @@ import {svgPicture} from '../chat/svg-picture'
 import {QUOTE_EVENT, quoted} from './QuoteSelection'
 import {finding, toFind} from './toFind'
 import {addSent, sentList} from '../chat/sent-history'
+import {taken} from '../chat/sent-notes'
 import {dictated} from '../chat/dictation-words'
 import {hush, listens} from '../chat/speak'
 import {addedAgain, asOne, noDoubt, withTabs, hadOf, holds, looks, mayHaveGone, unasked, newId, next, type Draft, type Had, type Held, type Piece} from '../chat/outbox'
-import {earlyOf, given, justOf, leaves, leftIn, used} from '../chat/typing-on'
+import {type caretOf, earlyOf, given, justOf, leaves, leftIn, used} from '../chat/typing-on'
 
 export type {Picture, WaitingFile} from './Attachments'
 const PICTURE_TYPES = ['image/png', 'image/jpeg', 'image/gif', 'image/webp']
@@ -38,8 +39,9 @@ const sendableName = (name: string) => name !== '.' && name !== '..' && !/[\/\\\
 /** The composer menu's "Attach files" asks the composer to open its file chooser. */
 export const ATTACH_EVENT = 'barkbot:attach'
 /** Hands files to the conversation's composer (the viewer's Mark up, Done): they wait as a pick would.
- *  Sent cancelable, a hand-over the box has no room for is turned back (preventDefault), untouched. */
+ *  Cancelled means full. Only the box that queued the files sets taken. */
 export const ATTACH_FILES_EVENT = 'barkbot:attach-files'
+export type AttachFilesEvent = CustomEvent<File[]> & {botId?: string; taken?: boolean}
 
 const FOUR_AT_MOST = 'A message takes four pictures and files at most'
 // The picture viewer's box, given a picture or file by a drop or paste: it sends words alone.
@@ -167,14 +169,27 @@ export type OnSend = (text: string, pictures: Picture[], files: WaitingFile[], a
 // The server draws the box too, so it can be written in before the page is live. To React it is then not the box it drew: it would
 // throw it away, with the letters in it, and draw an empty one. Told that its inside is its own, it leaves the box and them alone.
 const OWN_INSIDE = {__html: ''}
-// Something else on the page can still make React draw all of it anew as it takes it over (the browser knows what the server did not,
-// an extension put something in). Then what stands in the server's box, which goes, is carried to the one that comes. Any later box is
-// marked as taken, on itself, so nothing is carried from one bot's box to another's, nor when a dev server swaps this file. Nor if the address turned
-// to another bot before the page was live (Back): those words wait for their own (typing-on.ts).
-const TAKEN = 'barkbotTaken'
-const serversBox = (bot: string) => {
-  const there = typeof document === 'undefined' ? null : document.querySelector<HTMLElement>('.convo > .composer-wrap .prompt')
-  return there && !(TAKEN in there) && (there.dataset.bot ?? '') === bot ? there : null
+// Only a server box or a waiting box is ever offered. Look during render, take in layout:
+// it can be written in, or given back to its bot, between the two.
+export type Prompt = HTMLElement & {barkbotTaken?: true; barkbotWait?: {focused: boolean; caret: ReturnType<typeof caretOf>; enter: boolean; composing: boolean}}
+export const promptHere = () => typeof document === 'undefined' ? null : document.querySelector<Prompt>('.convo > .composer-wrap .prompt')
+function serversBox(bot: string, there = promptHere()) {
+  return there && !there.barkbotTaken && (there.dataset.bot ?? '') === bot ? there : null
+}
+export function takeBox(el: Prompt) {
+  if (el.barkbotTaken) return false
+  el.barkbotTaken = true
+  return true
+}
+
+// A sheet includes a picture of the copied cells. Keep the words in either box.
+// Finder and Copy Image may supply just the file names or the image address.
+export function filesOnly(files: File[], text: string) {
+  if (!files.length) return false
+  const names = files.map((f) => f.name)
+  const justNames = text.split(/\r\n|\r|\n/).every((l) => !l.trim() || names.some((n) => l.trim() === n || l.trim().endsWith(`/${n}`)))
+  const justAddress = files.every((f) => f.type.startsWith('image/')) && /^https?:\/\/\S+$/.test(text.trim())
+  return justNames || justAddress
 }
 
 /** The quiet line once what held the message is over. */
@@ -225,6 +240,45 @@ function caretLast(el: HTMLElement) {
   return !rest.toString().trim()
 }
 
+/** The box had the focus just before it was replaced or put aside. */
+export function resumeBox(el: HTMLElement, caret: ReturnType<typeof caretOf>, into = el) {
+  if (document.activeElement !== document.body && document.activeElement !== el) return
+  if (el.closest('[inert]')) return
+  el.focus()
+  if (!caret?.(into)) toEnd(el), inLastLine(el)
+  caretInSight(el)
+}
+
+export function useTypeToBox(box: {current: HTMLElement | null}, typing: boolean) {
+  // A letter typed while no field has the focus (the page, the transcript, a button) starts writing
+  // here: the focus comes to Prompt, caret at its end, and the key, left alone, lands in it. Space,
+  // Enter, arrows and Escape keep their own work; ⌘, Control or Option, a field, an open dialog, menu
+  // or list, and an inert box (a modal over it) do nothing. Only the main box does this, including while its bot opens.
+  // With Find open the letter goes to Find's field instead: Enter after it finds, and sends nothing.
+  useLayoutEffect(() => {
+    if (!typing) return
+    const down = (e: KeyboardEvent) => {
+      if (e.metaKey || e.ctrlKey || e.altKey || e.isComposing || e.defaultPrevented) return
+      if ([...e.key].length !== 1 || e.key === ' ') return
+      const el = box.current
+      const at = e.target instanceof Element ? e.target : null
+      if (!el || !el.isConnected || el.closest('[inert]') || document.activeElement === el) return
+      if (at?.closest('input, textarea, select, [contenteditable]:not([contenteditable=false]), [role=textbox], [role=combobox], [role=dialog], [role=menu], [role=listbox]')) return
+      if (document.querySelector('[role=dialog]:not(.preview), [role=menu], [role=listbox]')) return
+      if (toFind()) return
+      el.focus()
+      const r = document.createRange()
+      r.selectNodeContents(el)
+      r.collapse(false)
+      const sel = window.getSelection()
+      sel?.removeAllRanges()
+      sel?.addRange(r)
+    }
+    window.addEventListener('keydown', down)
+    return () => window.removeEventListener('keydown', down)
+  }, [typing])
+}
+
 /** How long an Enter waits for the kept draft of a box that was being written in, should that never come. */
 const DRAFT_MS = 2000
 const bare = (t: string) => t.replace(/\s+/g, '') // words as a box and what it was filled with are compared
@@ -258,7 +312,7 @@ const SEND_FIRST = 'Send it before you load the page again.'
 // `waits`: why it sends nothing now (`disabled`), said when Enter is pressed and gone when that is over.
 // `stays`: asked at Enter: why what is in it stays there for now, if so (chat/bot-busy.ts); '' when nothing holds it and it would not go all the same.
 // `wordsOnly` (the picture viewer's box): it sends words alone, so it takes no picture or file.
-export function Composer({placeholder, onSend, disabled, waits, wordsOnly, unkept, lost, sentToo, start, restored, onRestored, looked, beside, about, onBox, onDraft, onHolds, onLook, stays, sendWithCmd, spellCheck, lang, onVoiceChat, voiceChat, historyKey = ''}: {placeholder: string; onSend?: OnSend; disabled?: boolean; waits?: string; wordsOnly?: boolean; unkept?: boolean; lost?: Lost; sentToo?: (id: string, line: string | null) => string | null; start?: ComposerStart; restored?: ComposerDraft; onRestored?: () => void; looked?: boolean; beside?: (why: string) => string; about?: string; onBox?: (box: Box | null) => void; onDraft?: (draft: ComposerStart | null) => void; stays?: () => string | null; onHolds?: (held: Draft) => void; onLook?: (look: boolean) => void; sendWithCmd?: boolean; spellCheck?: boolean; lang?: string; onVoiceChat?: () => void; voiceChat?: boolean; historyKey?: string}) {
+export function Composer({placeholder, onSend, disabled, aside, waits, wordsOnly, unkept, lost, sentToo, start, restored, onRestored, looked, beside, about, onBox, onDraft, onHolds, onLook, stays, sendWithCmd, spellCheck, lang, onVoiceChat, voiceChat, historyKey = ''}: {placeholder: string; onSend?: OnSend; disabled?: boolean; aside?: boolean; waits?: string; wordsOnly?: boolean; unkept?: boolean; lost?: Lost; sentToo?: (id: string, line: string | null) => string | null; start?: ComposerStart; restored?: ComposerDraft; onRestored?: () => void; looked?: boolean; beside?: (why: string) => string; about?: string; onBox?: (box: Box | null) => void; onDraft?: (draft: ComposerStart | null) => void; stays?: () => string | null; onHolds?: (held: Draft) => void; onLook?: (look: boolean) => void; sendWithCmd?: boolean; spellCheck?: boolean; lang?: string; onVoiceChat?: () => void; voiceChat?: boolean; historyKey?: string}) {
   const box = useRef<HTMLDivElement>(null)
   const chooser = useRef<HTMLInputElement>(null)
   const [draft, setDraft] = useState(!!start?.draft)
@@ -305,7 +359,7 @@ export function Composer({placeholder, onSend, disabled, waits, wordsOnly, unkep
   }
   const [refused, setRefused] = useState<string | null>(start?.line ?? null)
   // The box's words as a send takes them.
-  const [words, setWords] = useState(start?.draft?.trim() ?? '')
+  const [words, drawWords] = useState(start?.draft?.trim() ?? '')
   // Which message the box holds. Any change, by any path (typing, a paste, a picture or file added or taken out, another
   // send's words coming back), makes it another one with an id of its own, also when it is changed back; what is put
   // back whole in an empty box keeps its id (`coming`: the id, and the words and files it is for, which may be drawn later).
@@ -413,10 +467,31 @@ export function Composer({placeholder, onSend, disabled, waits, wordsOnly, unkep
   // and the file landed after in the emptied box.
   const [reads, setReads] = useState(0)
   // A new one each time, so one that has to wait once more is answered too. `over`: the line that `stayed` till then, if one did: of the message before.
-  const [sendAfterReads, setSendAfterReads] = useState<{over: string | null} | null>(null)
+  type WaitingSend = {over: string | null; words: string; reading: boolean}
+  const [sendAfterReads, drawEnter] = useState<WaitingSend | null>(null)
   const stands = useRef(new WeakSet<Arriving>()) // being read as an Undo or a message that came back took the last room: each is kept all the same, as what comes back unsent is
-  const enter = useRef(sendAfterReads) // the Enter that waits, as drawn last
-  enter.current = sendAfterReads
+  const enter = useRef<WaitingSend | null>(null) // a press or an edit can come before the last one is drawn
+  const setSendAfterReads = (next: WaitingSend | null) => drawEnter((enter.current = next))
+  // Even a space or a new line at the end is an edit. The file landing changes the draft id, but not these words.
+  const changed = () => {
+    if (!enter.current || enter.current.words === box.current?.innerText) return false
+    setSendAfterReads(null)
+    setQuiet({line: 'Your message changed, so it was not sent. Send it again.'})
+    return true
+  }
+  const setWords = (text: string, fromSend = false) => {
+    if (!fromSend || enter.current?.reading) changed()
+    drawWords(text)
+  }
+  // The browser can have changed the words before an input event tells us to keep them.
+  const checkWords = () => {
+    const el = box.current
+    if (!el || !changed()) return false
+    const text = read(el)
+    setDraft(!!text)
+    drawWords(text)
+    return true
+  }
   const stayed = useRef<string | null>(null) // the line of a file that did not go with the message sent just now: said till its person writes, adds or sends
   const unsay = () => {
     stayed.current = null
@@ -535,21 +610,37 @@ export function Composer({placeholder, onSend, disabled, waits, wordsOnly, unkep
   // The box was being written in as this tab's page went (typing-on.ts): it is written on in, in the same word.
   const [writing] = useState(() => (wordsOnly || start ? null : leftIn(historyKey)))
   const awaits = useRef(!!writing?.just) // its kept draft is not in it yet: what is typed is the end of that, and is not sent alone
+  const carried = useRef(false)
+  const unfinished = useRef(false)
   useLayoutEffect(() => {
     const el = box.current
-    if (!el) return
-    Object.assign(el, {[TAKEN]: true})
+    if (!el || carried.current) return
+    carried.current = true
+    takeBox(el)
+    const from = was === el ? null : serversBox(historyKey, was)
+    const waiting = from && from.barkbotWait
     const early = wordsOnly ? '' : earlyOf(historyKey)
-    if (early && !was) el.append(paragraph(early)) // its page was left, and the bot was picked in this one
-    else if (start?.draft) return
-    const moved = !!was?.firstChild && was !== el && !el.firstChild
-    if (moved) el.append(...was.childNodes)
+    if (early && (!was || waiting)) el.append(paragraph(early))
+    else if (start?.draft && !waiting) return
+    // Move the actual children, including the space after the last word. When the box already
+    // has a draft the new words go in one paragraph of their own, with the caret inside it.
+    let into: HTMLElement = el
+    const moved = from && takeBox(from) && !!from.firstChild
+    if (moved) {
+      if (el.firstChild) el.append(into = document.createElement('div'))
+      into.append(...from.childNodes)
+    }
+    if (waiting) {
+      unfinished.current = waiting.composing
+      if (waiting.focused) resumeBox(el, moved ? waiting.caret : null, into)
+      if (waiting.enter) sayStays()
+      if (moved) startSent.current = true // never send words carried in, even beside a Create draft
+    }
     if (!el.firstChild) return
-    const text = read(el), styled = [...el.querySelectorAll('*')].some((x) => x.attributes.length || !/^(DIV|BR)$/.test(x.tagName))
-    // The box that went had the focus, and took it with it.
-    const focused = document.activeElement === el || (moved && document.activeElement === document.body && !finding())
+    const text = read(el), styled = !waiting && [...el.querySelectorAll('*')].some((x) => x.attributes.length || !/^(DIV|BR)$/.test(x.tagName))
+    const focused = !waiting && (document.activeElement === el || (moved && document.activeElement === document.body && !finding()))
     const pasted = [...el.querySelectorAll('img')].map((x) => x.src).filter((src) => !text || /^(data|blob):/.test(src))
-    if (!text) awaits.current || el.replaceChildren() // a space may be the one after the draft's last word
+    if (!text) awaits.current || (waiting && el.textContent) || el.replaceChildren() // a space may be the one after the draft's last word
     else if (styled) el.replaceChildren(paragraph(text))
     if (focused && (moved || styled)) toEnd(el), inLastLine(el)
     setDraft(!!text)
@@ -652,16 +743,17 @@ export function Composer({placeholder, onSend, disabled, waits, wordsOnly, unkep
       el.removeEventListener('input', after)
     }
   }, [])
-  // The picture viewer's box never takes Attach files: only the box that can send them does.
-  useEffect(() => {
+  // Done can finish between a render and the passive effects. Retire the listener as the box closes.
+  useLayoutEffect(() => {
     if (disabled || wordsOnly) return
     const open = () => chooser.current?.click()
     const given = (e: Event) => {
-      const files = (e as CustomEvent<unknown>).detail
-      if (!Array.isArray(files) || !files.every((f) => f instanceof File)) return
+      const copy = e as AttachFilesEvent, files = copy.detail
+      if (copy.botId && historyKey && copy.botId !== historyKey) return
+      if (copy.taken || e.defaultPrevented || !Array.isArray(files) || !files.length || !files.every((f) => f instanceof File)) return
       // Mark up's copy into a box already holding four would be refused and lost: the sender keeps it.
       if (e.cancelable && held.current + stillRead.current.length + files.length > MAX_ATTACHMENTS) return e.preventDefault()
-      dropped.current(files)
+      dropped.current(files, copy)
     }
     window.addEventListener(ATTACH_EVENT, open)
     window.addEventListener(ATTACH_FILES_EVENT, given)
@@ -669,7 +761,7 @@ export function Composer({placeholder, onSend, disabled, waits, wordsOnly, unkep
       window.removeEventListener(ATTACH_EVENT, open)
       window.removeEventListener(ATTACH_FILES_EVENT, given)
     }
-  }, [disabled, wordsOnly])
+  }, [disabled, wordsOnly, historyKey])
   // A file dropped anywhere on the conversation (main.convo: transcript, header) waits here as one
   // dropped on the box does, with the same refusals. Elsewhere (rail, details panel, picture viewer)
   // it is ignored: the browser would otherwise open it in the tab and leave the page, losing the
@@ -706,8 +798,8 @@ export function Composer({placeholder, onSend, disabled, waits, wordsOnly, unkep
     window.addEventListener('beforeunload', stay)
     return () => window.removeEventListener('beforeunload', stay)
   }, [wordsOnly])
-  const dropped = useRef<(files: File[]) => void>(() => {})
-  dropped.current = (files) => void add(files)
+  const dropped = useRef<(files: File[], copy?: AttachFilesEvent) => void>(() => {})
+  dropped.current = (files, copy) => void add(files, false, copy)
   useEffect(() => {
     const ignore = (e: DragEvent) => { if (e.dataTransfer?.types.includes('Files')) e.preventDefault() }
     const drop = (e: DragEvent) => {
@@ -729,11 +821,12 @@ export function Composer({placeholder, onSend, disabled, waits, wordsOnly, unkep
   // Pictures, text files and PDFs: what Barkpark stores for a conversation. Anything else is
   // refused here, with the reason, instead of failing after the send.
   // `pasted`: a long paste of words made a file; once it waits, the line says so.
-  const add = async (picked: File[], pasted = false) => {
+  const add = async (picked: File[], pasted = false, copy?: AttachFilesEvent) => {
     // A box that cannot send files (the picture viewer's) takes none from a drop or paste either, as
     // it takes no Attach files: a chip there could never be sent. The event is still stopped, so the
     // line says why nothing was added (cleared by the next keystroke).
     if (wordsOnly && !disabled && picked.length) return setNote(WORDS_ONLY)
+    if (disabled && waits && !wordsOnly && !copy && picked.length) return setNote('The file was not added. Try again when your last message has gone')
     if (disabled || wordsOnly || !onSend) return
     // A send's line stays, and turns (the box changes); a refusal from an earlier pick goes, once
     // no pick is still being read.
@@ -749,6 +842,7 @@ export function Composer({placeholder, onSend, disabled, waits, wordsOnly, unkep
     shows(tiles)
     const pick: Picking = {files: picked, tiles, pasted, at: 0}
     picks.current.add(pick)
+    if (copy) copy.taken = true
     try {
       await take(pick)
     } finally {
@@ -926,34 +1020,7 @@ export function Composer({placeholder, onSend, disabled, waits, wordsOnly, unkep
       window.removeEventListener('keyup', up)
     }
   }, [])
-  // A letter typed while no field has the focus (the page, the transcript, a button) starts writing
-  // here: the focus comes to Prompt, caret at its end, and the key, left alone, lands in it. Space,
-  // Enter, arrows and Escape keep their own work; ⌘, Control or Option, a field, an open dialog, menu
-  // or list, and an inert box (a modal over it) do nothing. Only the main sending box does this.
-  // With Find open the letter goes to Find's field instead: Enter after it finds, and sends nothing.
-  const typing = !!onSend && !disabled && !wordsOnly
-  useEffect(() => {
-    if (!typing) return
-    const down = (e: KeyboardEvent) => {
-      if (e.metaKey || e.ctrlKey || e.altKey || e.isComposing || e.defaultPrevented) return
-      if ([...e.key].length !== 1 || e.key === ' ') return
-      const el = box.current
-      const at = e.target instanceof Element ? e.target : null
-      if (!el || !el.isConnected || el.closest('[inert]') || document.activeElement === el) return
-      if (at?.closest('input, textarea, select, [contenteditable]:not([contenteditable=false]), [role=textbox], [role=combobox], [role=dialog], [role=menu], [role=listbox]')) return
-      if (document.querySelector('[role=dialog]:not(.preview), [role=menu], [role=listbox]')) return
-      if (toFind()) return
-      el.focus()
-      const r = document.createRange()
-      r.selectNodeContents(el)
-      r.collapse(false)
-      const sel = window.getSelection()
-      sel?.removeAllRanges()
-      sel?.addRange(r)
-    }
-    window.addEventListener('keydown', down)
-    return () => window.removeEventListener('keydown', down)
-  }, [typing])
+  useTypeToBox(box, !!onSend && !disabled && !wordsOnly)
   // A Quote press on a reply's words (QuoteSelection.tsx): they go after what is typed as a paragraph
   // of '> ' lines, then an empty paragraph with the caret in it, and the focus comes here to answer.
   // Only the box that sends takes them (never the picture viewer's).
@@ -1151,7 +1218,7 @@ export function Composer({placeholder, onSend, disabled, waits, wordsOnly, unkep
     // Its person is in the box still, and has written nothing there since: what they type next goes after all that came back.
     if (untouched && document.activeElement === el) toEnd(el)
     setDraft(true)
-    setWords(read(el))
+    setWords(read(el), true) // a send that comes back joins one waiting only for a drawing
     holds()
     return true
   }
@@ -1199,15 +1266,24 @@ export function Composer({placeholder, onSend, disabled, waits, wordsOnly, unkep
   }, [])
   // Why Enter sent nothing, while it is so; and then, if all in the box is as it was, that it can go now: nothing goes by itself.
   // An empty line: it would not go yet, and the line waits for that.
-  const [quiet, setQuiet] = useState<{line: string | null; now: () => string | null} | null>(null)
+  const [quiet, setQuiet] = useState<{line: string | null; now?: () => string | null; check?: string; whileEmpty?: boolean} | null>(null)
   const sayQuiet: Says = (now) => setQuiet({line: now(), now})
   const asked = useRef(stays)
   asked.current = stays
   const off = useRef(disabled)
   off.current = disabled
+  // An edit needs no clock. Its line stays until the next press or the last word or attachment goes.
+  useLayoutEffect(() => {
+    if (!quiet || quiet.now) return
+    if (quiet.check) {
+      // A stored row is marked sent just after take returns. Another tab may only have started sending.
+      const line = taken(quiet.check) ? 'That message was already sent.' : 'Another tab started sending that message.'
+      setQuiet({line: ready ? `${line} What you added is still here.` : line, whileEmpty: !ready})
+    } else if (quiet.whileEmpty ? ready : !ready) setQuiet(null)
+  }, [ready, quiet])
   useEffect(() => {
-    if (!quiet) return
-    const t = setInterval(() => setQuiet((q) => { const line = q && q.now(); return !q || line === q.line ? q : line === null ? null : {...q, line} }), 500)
+    if (!quiet?.now) return
+    const t = setInterval(() => setQuiet((q) => { if (!q?.now) return q; const line = q.now(); return line === q.line ? q : line === null ? null : {...q, line} }), 500)
     return () => clearInterval(t)
   }, [quiet])
   // The box as the page may reach it from outside (Box).
@@ -1233,6 +1309,11 @@ export function Composer({placeholder, onSend, disabled, waits, wordsOnly, unkep
       setPictures([])
       setFiles([])
       held.current = 0
+      if (enter.current) {
+        setSendAfterReads(null)
+        holding.current = {} // a read may land and the box go before it is drawn again
+        setQuiet({line: null, check: which})
+      }
       setWords('')
       say(null)
       return true
@@ -1262,8 +1343,10 @@ export function Composer({placeholder, onSend, disabled, waits, wordsOnly, unkep
     sayQuiet(() => all() && (asked.current?.() ?? (all() !== was ? null : off.current || held.current > MAX_ATTACHMENTS ? '' : SEND_NOW)))
   }
   // `waited`: pressed before, while a file was read or not drawn yet, and sent now that it is.
-  const submit = async (waited?: {over: string | null}) => {
+  const submit = async (waited?: WaitingSend) => {
     const el = box.current
+    if (enter.current && (waited || !disabled)) setSendAfterReads(null)
+    if (!waited) setQuiet((q) => q?.now ? q : null)
     if (awaits.current) return // the first half of it is not here yet
     if (el && onSend && !disabled && (read(el) || held.current) && stays?.()) return sayStays()
     stopVoice('abort')
@@ -1273,7 +1356,7 @@ export function Composer({placeholder, onSend, disabled, waits, wordsOnly, unkep
     }
     if (!el || !onSend || disabled) return
     // Read, but not drawn yet, is as being read: what is drawn next has it, or why it was refused.
-    if (reading.current || undrawn.current) return setSendAfterReads({over: stayed.current})
+    if (reading.current || undrawn.current) return setSendAfterReads({over: stayed.current, words: el.innerText, reading: !!reading.current || !!waited?.reading})
     const text = read(el)
     if (!text && !pictures.length && !files.length) return
     if (pictures.length + files.length > MAX_ATTACHMENTS) return // the line already says why
@@ -1315,8 +1398,8 @@ export function Composer({placeholder, onSend, disabled, waits, wordsOnly, unkep
   }
   useEffect(() => () => setHeldUp(null), [waits])
   useEffect(() => {
-    if (!sendAfterReads || reads) return
-    setSendAfterReads(null)
+    if (!sendAfterReads || reads || enter.current !== sendAfterReads) return
+    if (sendAfterReads.reading && checkWords()) return
     void submit(sendAfterReads)
   }, [sendAfterReads, reads])
   // A start that says send: its words go through the same submit as Enter, once (StrictMode runs
@@ -1340,7 +1423,7 @@ export function Composer({placeholder, onSend, disabled, waits, wordsOnly, unkep
   const plainPaste = useRef<number | null>(null)
   const enterHere = useRef(false) // the Enter that is down was pressed in this box
   return (
-    <div className="composer-wrap" ref={wrap}>
+    <div className={aside ? 'composer-wrap composer-aside' : 'composer-wrap'} inert={aside || undefined} ref={wrap}>
       {/* Only a box that takes files says a drop on the conversation will be taken. */}
       {!disabled && !wordsOnly && onSend && <DropZone held={pictures.length + files.length + arriving.length} max={MAX_ATTACHMENTS} />}
       {(shown || removed || onSend) && (
@@ -1414,16 +1497,10 @@ export function Composer({placeholder, onSend, disabled, waits, wordsOnly, unkep
           onPaste={(e) => {
             // A pasted picture or file is attached; pasted words go in as plain words at the caret, never
             // with the copied page's fonts, colours, links or pictures, so the box shows what is sent.
-            // Copied spreadsheet cells carry their words and a picture of the cells: the words go in. A
-            // file copied in Finder carries only its name as words, so it is still attached. A browser's Copy
-            // Image may carry only the picture's web address as words: the picture is attached.
             e.preventDefault()
             const files = [...e.clipboardData.files]
             const text = e.clipboardData.getData('text/plain')
-            const names = files.map((f) => f.name)
-            const justNames = text.split(/\r\n|\r|\n/).every((l) => !l.trim() || names.some((n) => l.trim() === n || l.trim().endsWith(`/${n}`)))
-            const justAddress = files.every((f) => f.type.startsWith('image/')) && /^https?:\/\/\S+$/.test(text.trim())
-            if (files.length && (justNames || justAddress)) { void add(files); return }
+            if (filesOnly(files, text)) { void add(files); return }
             // Words longer than LONG_PASTE wait as a text file, with the usual refusals, unless the paste
             // came from Shift+Command+V just now; a box that takes no files keeps them as words.
             const asWords = plainPaste.current !== null && performance.now() - plainPaste.current < 1000
@@ -1433,6 +1510,7 @@ export function Composer({placeholder, onSend, disabled, waits, wordsOnly, unkep
               if (held.current + stillRead.current.length >= MAX_ATTACHMENTS) {
                 document.execCommand('insertText', false, text)
                 caretInSight(e.currentTarget)
+                checkWords()
                 return setNote(PASTED_WORDS)
               }
               void add([new File([text], PASTED_NAME, {type: 'text/plain'})], true)
@@ -1441,8 +1519,19 @@ export function Composer({placeholder, onSend, disabled, waits, wordsOnly, unkep
             if (!text) return
             document.execCommand('insertText', false, text)
             caretInSight(e.currentTarget)
+            checkWords()
           }}
           onKeyDown={(e) => {
+            // The first Enter may have been meant to finish a word in the old box.
+            // Leave enterHere false so holding that key cannot send on a repeat.
+            const sendKey = e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing && (!sendWithCmd || e.metaKey)
+            if (unfinished.current && (e.key === 'Enter' || /^[^\s\d]$/u.test(e.key))) {
+              unfinished.current = false
+              if (e.key === 'Enter') {
+                if (sendKey) e.preventDefault()
+                return sayStays()
+              }
+            }
             // An Enter held since before the box got the focus is the button's that gave it (Jump to latest, Send again, a
             // question's Send): its repeats send nothing here, and put no line in what is written.
             if (e.key === 'Enter' && !e.repeat) enterHere.current = true
@@ -1462,9 +1551,9 @@ export function Composer({placeholder, onSend, disabled, waits, wordsOnly, unkep
               return
             }
             // Shift+Enter always adds a line; with Send with ⌘↵ on, so does a plain Enter.
-            if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing && (!sendWithCmd || e.metaKey)) {
+            if (sendKey) {
               e.preventDefault()
-              submit()
+              if (!e.repeat) submit()
             }
             // Up in an empty box with nothing waiting brings back the last sent words, caret at the end;
             // Up again goes to the one sent before, Down to a newer one and past the newest to an empty
@@ -1529,7 +1618,7 @@ function Round({label, area, tip, voice, popup, pressed, busy, onClick, children
   }, [hinted])
   return (
     <>
-      <button className={`round round-${area}${voice ? ' voice' : ''}`} aria-label={label} aria-haspopup={popup} aria-pressed={pressed} aria-busy={busy || undefined} onMouseDown={(e) => e.preventDefault()} onClick={onClick} {...(hinted && h.on)}>
+      <button className={`round round-${area}${voice ? ' voice' : ''}`} aria-label={label} aria-haspopup={popup} aria-pressed={pressed} aria-busy={busy || undefined} onMouseDown={(e) => e.preventDefault()} onKeyDown={(e) => { if (area === 'send' && e.key === 'Enter' && e.repeat) e.preventDefault() }} onClick={onClick} {...(hinted && h.on)}>
         {children}
       </button>
       {tip && <Tooltip box={h.box}>{tip}</Tooltip>}

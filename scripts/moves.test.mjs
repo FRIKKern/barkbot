@@ -378,7 +378,7 @@ test('an answered question closes from the open card to the answered one, 178 to
   const open = { closest: () => turn, getBoundingClientRect: () => ({ height: 178 }) };
   all.find((x) => x.props?.className === 'ask qcard').props.ref.current = { querySelector: () => open, closest: () => null };
   assert.equal(calls.length, 0);
-  all.filter((x) => x.props?.className === 'ask-choice')[1].props.onClick();
+  all.filter((x) => x.props?.className === 'ask-choice')[1].props.onClick({ detail: 1 });
   card.draw({ locked: true });
   assert.deepEqual(calls, [[answered, 178, PANEL]]);
   card.draw();

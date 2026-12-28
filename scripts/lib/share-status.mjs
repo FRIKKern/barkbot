@@ -2,6 +2,13 @@
 // screen reader says what happened: 'Copied' with a stored conversation.
 // Control: with no message, the region says 'Nothing to share yet'.
 // Run on the live page against the stand-in Barkpark (behaviour.mjs, right after shareCopy).
+// The settled controls share the app's boundary. The earlier app has no marker, so its controls
+// can still run alongside the early presses in save-markdown without waiting on a missing attribute.
+export const waitForStored = (ev, until) => until(() => ev(() => {
+  const share = document.querySelector('header.convo-head button.share');
+  return !!share && (!share.hasAttribute('data-stored') || share.dataset.stored === 'known');
+}), 15000, 'the conversation to finish loading');
+
 export async function shareStatus({ check, precondition, ev, open, base, until, stub }) {
   const stubClipboard = () => ev(() => {
     window.__copied = [];
@@ -16,7 +23,7 @@ export async function shareStatus({ check, precondition, ev, open, base, until, 
   // Control: no stored rows.
   stub.rows = [];
   await open(`${base}/`);
-  await until(async () => (await ev(() => !!document.querySelector('header.convo-head button.share'))), 30000, 'the Share button').catch(() => {});
+  await waitForStored(ev, until);
   const before = await look();
   precondition('the status region is on the page before Share is pressed, and empty', before.region && !before.said, before);
   await stubClipboard();
@@ -33,6 +40,7 @@ export async function shareStatus({ check, precondition, ev, open, base, until, 
   await open(`${base}/`);
   await until(async () => /status answer/.test(await ev(() => document.body.innerText)), 30000, 'the stored rows').catch(() => {});
   precondition('the stored rows are on the page', /status answer/.test(await ev(() => document.body.innerText)), {});
+  await waitForStored(ev, until);
   await stubClipboard();
   await press();
   await until(async () => (await look()).said === 'Copied', 3000, 'the Copied status').catch(() => {});
