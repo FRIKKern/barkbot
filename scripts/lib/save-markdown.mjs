@@ -7,7 +7,7 @@
 // Run on the live page against the stand-in Barkpark (behaviour.mjs, beside Share).
 import { waitForStored } from './share-status.mjs';
 
-export async function saveMarkdown({ check, precondition, ev, open, base, until, stub, page }) {
+export async function saveMarkdown({ check, precondition, ev, open, base, until, stub, page, flip }) {
   const REPLY = '## Plan\n\n- read the file\n- **then** answer\n\n```js\nconst x = 1\n```';
   const catchDownloads = () => ev(() => {
     window.__saved = [];
@@ -66,12 +66,12 @@ export async function saveMarkdown({ check, precondition, ev, open, base, until,
       && text.includes(`**${done.bot}**, `) && text.includes(REPLY),
     { done, text });
   stub.rows = [];
-  await initialRead({ check, precondition, ev, open, base, until, stub, page, catchDownloads, save });
+  await initialRead({ check, precondition, ev, open, base, until, stub, page, flip, catchDownloads, save });
 }
 
 // The same read guards both Share buttons and Save. Hold the stream through its headers, then
 // deliver a row at a time. Repeat on a desktop after Listen again, and hold a pick in the rail.
-async function initialRead({ check, precondition, ev, open, base, until, stub, page, catchDownloads, save }) {
+async function initialRead({ check, precondition, ev, open, base, until, stub, page, flip, catchDownloads, save }) {
   const first = { seq: 1, role: 'user', source_markdown: 'first stored words', inserted_at: '2026-11-30T10:00:00Z' };
   const last = { seq: 2, role: 'assistant', source_markdown: 'last stored words', inserted_at: '2026-11-30T10:01:00Z' };
   const watch = async () => {
@@ -171,7 +171,7 @@ async function initialRead({ check, precondition, ev, open, base, until, stub, p
     await until(async () => {
       const out = await since();
       return out.files.at(-1) != null && (touch ? out.sheets : out.copies).filter(Boolean).length >= 2;
-    }, 3000, 'both shares and the saved Markdown').catch(() => {});
+    }, 3000, 'both shares and the saved Markdown');
     const out = await since();
     const both = (text) => text?.split(first.source_markdown).length === 2 && text.split(last.source_markdown).length === 2
       && text.indexOf(first.source_markdown) < text.indexOf(last.source_markdown);
@@ -188,12 +188,23 @@ async function initialRead({ check, precondition, ev, open, base, until, stub, p
     await complete(where, touch);
     if (!touch) {
       await ev(() => document.querySelector('.bot-page-close').click());
-      stream.write('event: runtime\ndata: {"kind":"turn_started"}\n\n');
+      // The conversation announces the start. The visible row waits for Working
+      // on the fleet stream. Wait for the first so the second cannot stand in for it.
+      const { sid } = stream, prior = stub.stateBy.get(sid);
+      const announced = () => ev(() => document.querySelector('.transcript .sr-status')?.textContent.endsWith(' is working'));
+      const visible = () => ev(() => !!document.querySelector('.transcript .working:not(.leaving)'));
+      precondition('the same stream is open and no reply is in progress',
+        stub.streams.includes(stream) && (prior ?? stub.fleet) === 'idle' && !(await announced()) && !(await visible()), { where, prior, fleet: stub.fleet });
       try {
-        await until(() => ev(() => !!document.querySelector('.transcript .working:not(.leaving)')), 5000, 'a reply in progress');
+        stream.write('event: runtime\ndata: {"kind":"turn_started"}\n\n');
+        await until(announced, 5000, 'the conversation to announce the new turn');
+        flip(sid, 'working');
+        await until(visible, 5000, 'a reply in progress');
         await complete('while the next reply is in progress', false, 1);
       } finally {
         stream.write('event: runtime\ndata: {"kind":"turn_completed"}\n\n');
+        flip(sid, prior ?? stub.fleet);
+        if (prior === undefined) stub.stateBy.delete(sid);
       }
     }
   };

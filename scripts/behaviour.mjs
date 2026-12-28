@@ -3003,7 +3003,7 @@ else {
   // The page's clock 20 s before its midnight: the panel's Turns row of 11:58 PM reads Today, then Yesterday with nothing pressed, and so does what a screen reader hears of the Library's (details-day-turn.mjs).
   if (want('details-day-turn')) await retry(() => detailsDayTurn({ check, precondition, ev, open, base, until, page, stub, session: SESSION }));
   if (want('share-copy')) await retry(() => shareCopy({ check, precondition, ev, open, base, until, stub, session: SESSION }));
-  if (want('save-markdown')) await retry(() => saveMarkdown({ check, precondition, ev, open, base, until, stub, page }));
+  if (want('save-markdown')) await retry(() => saveMarkdown({ check, precondition, ev, open, base, until, stub, page, flip }));
   if (want('mobile-code')) await retry(() => mobileCode({ check, precondition, ev, open, base, until }));
   if (want('print-all')) await retry(() => printAll({ check, precondition, ev, open, base, until, wait, stub, page }));
   if (want('share-status')) await retry(() => shareStatus({ check, precondition, ev, open, base, until, stub }));
