@@ -135,9 +135,10 @@ export async function pressEarly(rule) {
   });
   page.on('Page.frameNavigated', ({ frame }) => {
     if (race?.second && !frame.parentId && frame.url === `${base}/?bot=${cy}`) race.arrived = true;
+    if (race && !frame.parentId && frame.url === `${base}/?bot=${bea}`) race.beaEnded = 'landed';
   });
   page.on('Network.loadingFailed', ({ requestId, canceled, errorText }) => {
-    if (race && requestId === pending?.networkId) race.beaEnded = canceled || errorText === 'net::ERR_ABORTED' ? 'cancelled' : errorText;
+    if (race && race.beaEnded !== 'landed' && requestId === pending?.networkId) race.beaEnded = canceled || errorText === 'net::ERR_ABORTED' ? 'cancelled' : errorText;
   });
   const overtake = async (live) => {
     const first = await tileOf('Bea'), second = await tileOf('Cy'), tag = crypto.randomUUID();
@@ -212,11 +213,14 @@ export async function pressEarly(rule) {
     await open(start);
     await early(() => overtake(true), true);
     // Even after Fetch lets Bea go, a snapshot of Cy alone cannot rule out a late landing.
-    await until(() => race.beaEnded === 'cancelled', 10000, 'the browser to cancel the intercepted Bea document');
+    await until(() => race.beaEnded, 10000, "an end to Bea's document").catch(() => {});
+    // Say which end was seen before asking the page again; only a cancelled Bea is a pass.
+    const beaEnd = ['landed', 'cancelled'].includes(race.beaEnded) ? race.beaEnded : 'unknown';
+    console.error('press-early Bea:', beaEnd, JSON.stringify(race));
     const late = await state();
-    check('a live press wins over the early one: Bea does not land on top of Cy', late.live && late.mark === 'Ada' && on(late, 'Cy', cy) && stub.sent.length === sent, late);
+    check('a live press wins over the early one: Bea does not land on top of Cy', late.live && late.mark === 'Ada' && on(late, 'Cy', cy) && stub.sent.length === sent && beaEnd === 'cancelled', { beaEnd, late, race });
   } catch (error) {
-    console.error('press-early race', JSON.stringify({ race, interceptedBea: !!pending }));
+    console.error('press-early race', error.message, JSON.stringify({ race, interceptedBea: !!pending }));
     throw error;
   } finally {
     process.off('exit', report);
