@@ -4,7 +4,7 @@ import { hands } from './keep-words.mjs';
 import { writeSync } from 'node:fs';
 
 export async function pressEarly(rule) {
-  const { check, precondition, base, until, wait, page, leave, click, stub, rec, host, ada, bea } = rule;
+  const { check, precondition, base, until, page, leave, click, stub, rec, host, ada, bea } = rule;
   // The page deadline exits the worker without unwinding this rule. Keep the
   // call site in Node so reporting the stall needs no answer from the page.
   let last;
@@ -45,19 +45,21 @@ export async function pressEarly(rule) {
   const ready = () => until(async () => (await state()).live, 30000, 'React to own the current tile');
 
   // As in type-early, the listener stays on this connection. Let other rules handle their own pauses.
-  let armed = false, holding = false, scripts = [], pending;
-  const resume = (requestId) => page.send('Fetch.continueRequest', { requestId }).catch(() => {}); // a later press may have cancelled it
+  let armed = false, holding = false, scripts = [], pending, resumeError;
+  const resume = (requestId) => page.send('Fetch.continueRequest', { requestId }).catch((error) => {
+    if (!/Invalid InterceptionId/i.test(error.message)) resumeError ??= error; // a later press may have cancelled it
+  });
   const release = () => { holding = false; return Promise.all(scripts.splice(0).map(resume)); };
-  page.on('Fetch.requestPaused', ({ requestId, resourceType }) => {
+  page.on('Fetch.requestPaused', ({ requestId, networkId, resourceType, request }) => {
     if (!armed) return;
-    if (resourceType === 'Document') pending = requestId;
+    if (resourceType === 'Document') pending = { requestId, networkId, url: request.url };
     else if (holding) scripts.push(requestId);
     else resume(requestId);
   });
-  const early = async (work, race = false) => {
+  const early = async (work, holdBea = false) => {
     await ev(() => { window.__railPage = 'before reload'; });
     const patterns = [{ urlPattern: '*', resourceType: 'Script' }];
-    if (race) patterns.push({ urlPattern: `*bot=${bea}`, resourceType: 'Document' });
+    if (holdBea) patterns.push({ urlPattern: `*bot=${bea}`, resourceType: 'Document' });
     await page.send('Fetch.enable', { patterns });
     armed = holding = true;
     pending = undefined;
@@ -66,12 +68,14 @@ export async function pressEarly(rule) {
       await until(async () => { const s = await state(); return scripts.length && !s.mark && s.box !== undefined; }, 15000, "Ada's new page with scripts held");
       const s = await state();
       precondition('Ada is open with an empty box before React', on(s, 'Ada', ada) && !s.live && s.box === '', s);
-      await mark('Ada');
+      if (!holdBea) await mark('Ada');
       await work();
     } finally {
       await release();
-      if (pending) await resume(pending);
-      try { await page.send('Fetch.disable'); } finally { armed = false; }
+      if (pending) await resume(pending.requestId);
+      armed = false;
+      await page.send('Fetch.disable');
+      if (resumeError) throw resumeError;
     }
     await ready();
   };
@@ -121,41 +125,105 @@ export async function pressEarly(rule) {
 
   // Bea's document stays on the wire while the next press lands: first before React, then after it.
   const bots = stub.prefs.get('barkbot.bots'), cy = crypto.randomUUID();
-  stub.prefs.set(`barkbot.bot.${cy}`, rec('Cy', host, null));
-  stub.prefs.set('barkbot.bots', { ids: [...bots.ids, cy] });
-  const report = () => writeSync(2, `${last.stack}\n${JSON.stringify({ armed, holding, scripts: scripts.length, interceptedBea: !!pending })}\n`);
+  // A renderer command (including tileOf or ready) can wait for the very navigation
+  // we are holding. Take the coordinates first and let Ada report from the page.
+  let race;
+  page.on('Runtime.consoleAPICalled', ({ args }) => {
+    if (!race || args[0]?.value !== race.tag) return;
+    const what = args[1]?.value;
+    if (what === 'bea' || what === 'ready' || (race.second && (what === 'pressed' || what === 'picked'))) race[what] = true;
+  });
+  page.on('Page.frameNavigated', ({ frame }) => {
+    if (race?.second && !frame.parentId && frame.url === `${base}/?bot=${cy}`) race.arrived = true;
+  });
+  page.on('Network.loadingFailed', ({ requestId, canceled, errorText }) => {
+    if (race && requestId === pending?.networkId) race.beaEnded = canceled || errorText === 'net::ERR_ABORTED' ? 'cancelled' : errorText;
+  });
+  const overtake = async (live) => {
+    const first = await tileOf('Bea'), second = await tileOf('Cy'), tag = crypto.randomUUID();
+    precondition('Bea and Cy are both there on Ada', first && second, await state());
+    await ev((tag, live, ada, bea, cy) => {
+      window.__railPage = 'Ada';
+      let frame;
+      const owns = (id, react) => {
+        const tile = document.querySelector('.rail-tile[aria-current="page"]');
+        return window.__railPage === 'Ada' && tile?.value === id && Object.keys(tile).some((k) => k.startsWith('__reactProps$')) === react;
+      };
+      const whenLive = (id, name, what) => {
+        if (owns(id, true) && location.pathname + location.search === '/?bot=' + id &&
+            document.querySelector('.bot-pill [role=heading]')?.textContent === name) console.debug(tag, what);
+        else frame = requestAnimationFrame(() => whenLive(id, name, what));
+      };
+      const hit = (e) => {
+        if (!e.isTrusted) return;
+        const id = e.target.closest('.rail-tile')?.value;
+        if (id === bea && owns(ada, false)) {
+          console.debug(tag, 'bea');
+          if (live) whenLive(ada, 'Ada', 'ready');
+        }
+        if (id === cy && owns(ada, live)) {
+          console.debug(tag, 'pressed');
+          if (live) whenLive(cy, 'Cy', 'picked');
+        }
+      };
+      document.addEventListener('click', hit, true);
+      window.__railOff = () => {
+        document.removeEventListener('click', hit, true);
+        removeEventListener('pagehide', window.__railOff);
+        if (frame) cancelAnimationFrame(frame);
+        delete window.__railPage;
+        delete window.__railOff;
+      };
+      addEventListener('pagehide', window.__railOff);
+    }, tag, live, ada, bea, cy);
+    precondition('no request for Bea before her press', !pending, {});
+    race = { tag };
+    await click(...first);
+    await until(() => race.bea && pending?.url === `${base}/?bot=${bea}`, 10000, "Bea's document on its way");
+    if (live) {
+      await release();
+      await until(() => race.ready, 30000, "React to own Ada's tile while Bea is loading");
+    }
+    precondition('Bea is still on the wire before Cy', (!live || !!pending.networkId) && !race.beaEnded, race);
+    race.second = true;
+    await click(...second);
+    if (live) {
+      await until(() => race.pressed && race.picked, 10000, 'the live pick of Cy on Ada');
+    } else {
+      await until(async () => {
+        if (!race.pressed || !race.arrived) return false;
+        const s = await state();
+        return !s.live && !s.mark && s.box !== undefined && on(s, 'Cy', cy);
+      }, 15000, "Cy's server page before React");
+    }
+  };
+  const report = () => writeSync(2, `${last.stack}\n${JSON.stringify({ armed, holding, scripts: scripts.length, interceptedBea: !!pending, race })}\n`);
   process.once('exit', report);
   try {
+    stub.prefs.set(`barkbot.bot.${cy}`, rec('Cy', host, null));
+    stub.prefs.set('barkbot.bots', { ids: [...bots.ids, cy] });
+    await page.send('Runtime.enable');
+    await page.send('Network.enable');
     await open(start);
-    await early(async () => {
-      await press('Bea');
-      await until(() => !!pending, 10000, "Bea's document on its way");
-      const s = await state();
-      precondition('Ada still stands, before React, as Cy is pressed', s.mark === 'Ada' && !s.live, s);
-      await press('Cy');
-      await until(async () => { const c = await state(); return !c.mark && c.box !== undefined; }, 15000, "Cy's server page").catch(() => {});
-    }, true);
-    await wait(500);
+    await early(() => overtake(false), true);
     const last = await state();
     check('a second early press wins while Bea is loading, and neither sends', last.live && !last.mark && on(last, 'Cy', cy) && stub.sent.length === sent, last);
 
     await open(start);
-    await early(async () => {
-      await press('Bea');
-      await until(() => !!pending, 10000, "Bea's document on its way again");
-      await release();
-      await ready();
-      await press('Cy');
-      await until(async () => on(await state(), 'Cy', cy), 10000, 'the live pick of Cy').catch(() => {});
-      const s = await state();
-      precondition('React picks Cy on the page that stood, with Bea still on the wire', s.mark === 'Ada' && on(s, 'Cy', cy), s);
-    }, true);
-    await wait(1500);
+    await early(() => overtake(true), true);
+    // Even after Fetch lets Bea go, a snapshot of Cy alone cannot rule out a late landing.
+    await until(() => race.beaEnded === 'cancelled', 10000, 'the browser to cancel the intercepted Bea document');
     const late = await state();
-    check('a live press wins over the early one: Bea does not land on top of Cy', late.live && on(late, 'Cy', cy) && stub.sent.length === sent, late);
+    check('a live press wins over the early one: Bea does not land on top of Cy', late.live && late.mark === 'Ada' && on(late, 'Cy', cy) && stub.sent.length === sent, late);
+  } catch (error) {
+    console.error('press-early race', JSON.stringify({ race, interceptedBea: !!pending }));
+    throw error;
   } finally {
     process.off('exit', report);
     stub.prefs.set('barkbot.bots', bots);
     stub.prefs.delete(`barkbot.bot.${cy}`);
+    race = undefined;
+    try { await ev(() => window.__railOff?.()); }
+    finally { await Promise.all([page.send('Runtime.disable'), page.send('Network.disable')]); }
   }
 }
