@@ -89,19 +89,23 @@ export async function streamReopen({ check, stub, ev, open, base, until, wait, p
   } finally {
     stub.prefs = prefs; stub.holdHeaders = 0;
   }
-  stub.rows = [{ seq: 1, role: 'user', source_markdown: 'are you there', metadata: {} }]; stub.holdHeaders = 1; const h1 = stub.headersHeld;
-  await open(`${base}/`);
-  await until(() => stub.headersHeld > h1, 10000, 'the held connect');
-  stub.rows = [...stub.rows, { seq: 2, role: 'assistant', source_markdown: 'Late but here.', metadata: {} }];
-  // open() already waits half a second after hydration. Keep the original five-second hold check.
-  await wait(500); const early = await opening();
-  await wait(2000); const slow = await opening();
-  check('while the first rows wait for headers, no opening note before two seconds and one visible status around three',
-    stub.headersHeld - h1 === 1 && !early.rows && !early.notes && !slow.rows && slow.notes === 1 && slow.visible, { early, slow });
-  await wait(2500); const held = { reply: await said('Late but here.') };
-  await until(() => said('Late but here.'), 15000, 'the reply after the 504').catch(() => {}); await wait(300);
-  const landed = await opening();
-  check('the opening note goes when the stored reply lands once', !landed.notes && landed.replies === 1, landed);
-  const opened = { ...held, held: stub.headersHeld - h1, after: await said('Late but here.'), line: await line() };
-  check('a stand-in that holds the events headers 10 s gets a 504 and the page opens on the next try: a stored reply lands without a reload and no line shows (control: one connect held, nothing heard while held)', opened.held === 1 && !opened.reply && opened.after && opened.line === null, opened);
+  const { rows, holdHeaders, headersHeld: h1 } = stub;
+  try {
+    stub.rows = [{ seq: 1, role: 'user', source_markdown: 'are you there', metadata: {} }]; stub.holdHeaders = 1;
+    await open(`${base}/`);
+    await until(() => stub.headersHeld > h1, 10000, 'the held connect');
+    stub.rows = [...stub.rows, { seq: 2, role: 'assistant', source_markdown: 'Late but here.', metadata: {} }];
+    // open() waits half a second after hydration. own-side.test.mjs checks the exact two-second boundary.
+    await wait(2500); const slow = await opening();
+    check('while the first rows wait for headers, one opening status is visible around three seconds',
+      stub.headersHeld - h1 === 1 && !slow.rows && slow.notes === 1 && slow.visible, slow);
+    await wait(2500); const held = { reply: await said('Late but here.') };
+    await until(async () => await said('Late but here.') && (await line()) === null, 15000, 'the reply after the 504 with the line gone');
+    const landed = await opening();
+    check('the opening note goes when the stored reply lands once', !landed.notes && landed.replies === 1, landed);
+    const opened = { ...held, held: stub.headersHeld - h1, after: await said('Late but here.'), line: await line() };
+    check('a stand-in that holds the events headers 10 s gets a 504 and the page opens on the next try: a stored reply lands without a reload and no line shows (control: one connect held, nothing heard while held)', opened.held === 1 && !opened.reply && opened.after && opened.line === null, opened);
+  } finally {
+    stub.rows = rows; stub.holdHeaders = holdHeaders;
+  }
 }

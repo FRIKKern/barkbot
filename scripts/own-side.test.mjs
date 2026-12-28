@@ -44,11 +44,33 @@ async function transcript(t) {
   t.after(() => hooks.deregister());
   const mod = await import(`${file}?${Math.random()}`), { render, reset } = await import('react');
   t.after(reset);
-  return { mod, render };
+  return { mod, render, reset };
 }
 /** Everything in it, outermost first: elements, and the words between them. */
 const flat = (el) => (el === null || el === undefined || typeof el === 'boolean' ? [] : typeof el !== 'object' ? [String(el)] : Array.isArray(el) ? el.flatMap(flat) : [el, ...flat(el.props?.children)]);
 const words = (el) => flat(el).filter((x) => typeof x === 'string').join('');
+
+test('an empty conversation still opening has no note at 1,999 ms and one status at 2,000 ms', async (t) => {
+  const { mod, render, reset } = await transcript(t);
+  const place = 'slow-conversation';
+  const drawn = render(() => mod.Transcript({ bot: 'Ada', startedAt: null, bubbles: [], working: null, error: null, of: { botId: 'ada', hostId: 'h' }, place, openingSettled: false }));
+  const opening = flat(drawn).filter((x) => x.key === place && typeof x.type === 'function');
+  assert.equal(opening.length, 1, 'the transcript mounts one opening component for this conversation');
+  reset(); // give that child its own hook slots and start the clock at its mount
+  const note = () => render(() => opening[0].type(opening[0].props));
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  try {
+    assert.equal(note(), null);
+    t.mock.timers.tick(1999);
+    assert.equal(note(), null);
+    t.mock.timers.tick(1);
+    const notes = flat(note()).filter((x) => x.props?.className === 'chat-note');
+    assert.deepEqual(notes.map((x) => [x.props.role, words(x)]), [['status', 'Opening the conversation…']]);
+  } finally {
+    reset();
+    t.mock.timers.reset();
+  }
+});
 
 const did = () => {};
 for (const [what, more, want] of [
