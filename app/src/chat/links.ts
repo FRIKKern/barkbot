@@ -20,7 +20,33 @@ const LINK =
 // Code the bubble shows as code: a ``` or ~~~ fence up to its closing line (or the reply's end when it
 // has none), then a `code span` closed by a run of as many backticks, on one paragraph.
 const FENCE = /^([ \t]*)(`{3,}|~{3,})/
-const SPAN = /(?<!`)(`+)(?!`)(?:[^\n]|\n(?![ \t]*\n))*?(?<!`)\1(?!`)/g
+
+// The `code spans` of a text, in order: each from a whole run of backticks to the end of the next run just as
+// long. A line of only spaces or tabs parts two paragraphs, and no span crosses it. A run with no partner is
+// plain text. A backslash or a \r is a character as any other here.
+const RUN = /`+|\n(?=[ \t]*\n)/g // a run, or the line break before such a line
+function codeSpans(text: string): {start: number; end: number}[] {
+  const runs: {start: number; end: number}[] = [] // end: where its partner ends, 0 with none
+  const last = new Map<number, {start: number; end: number}>() // the latest run of each length
+  let paragraph = 0
+  for (const m of text.matchAll(RUN)) {
+    if (m[0] === '\n') {
+      paragraph = m.index
+      continue
+    }
+    const before = last.get(m[0].length)
+    if (before && before.start >= paragraph) before.end = m.index + m[0].length
+    const run = {start: m.index, end: 0}
+    last.set(m[0].length, run)
+    runs.push(run)
+  }
+  let read = 0 // a run inside a span, or the one that closes it, opens none
+  return runs.filter((run) => {
+    if (!run.end || run.start < read) return false
+    read = run.end
+    return true
+  })
+}
 
 // A quote (a run of > lines) is read as the transcript reads it (components/blocks.ts QUOTE): its
 // lines lose one > and the space after it and are read again, so a fence quoted in a reply is code
@@ -100,7 +126,13 @@ export function linksIn(text: string): WebLink[] {
   const out: WebLink[] = []
   // Exclude addresses in code but keep positions, so a code filename can name its link.
   const source = unfenced(text)
-  const prose = source.replace(SPAN, (span) => span.replace(/[^\n]/g, ' '))
+  let prose = ''
+  let kept = 0
+  for (const {start, end} of codeSpans(source)) {
+    prose += source.slice(kept, start) + source.slice(start, end).replace(/[^\n]/g, ' ')
+    kept = end
+  }
+  prose += source.slice(kept)
   for (const m of prose.replace(/<https?:\/\/[^\s>]+>?/gi, (run) => (run.endsWith('>') ? run : run.replaceAll('<', '>'))).matchAll(LINK)) { // a < with no > before the next space opens no link: read as >, none looks for it again
     const raw = m[2] ? markdownHref(prose.slice(m.index + m[1].length + 3, m.index + m[1].length + 3 + m[2].length)) : m[3] ?? bare(m[5], m[4]) // here and below, words and address as written
     if (isWork(raw)) continue
@@ -111,7 +143,8 @@ export function linksIn(text: string): WebLink[] {
       continue
     }
     const label = m[1] ? source.slice(m.index + 1, m.index + 1 + m[1].length) : ''
-    const words = label.startsWith('`') && label.match(SPAN)?.[0] === label
+    const code = label.startsWith('`') ? codeSpans(label)[0] : undefined
+    const words = code?.start === 0 && code.end === label.length
       ? codeText(label)
       : prose.slice(m.index + 1, m.index + 1 + (m[1] ?? '').length).replace(/\\([\[\]\\])/g, '$1').replace(/[*_`~]/g, '').trim()
     const place = `${hostOf(raw, url).replace(/^www\./i, '')}${readable(url.pathname.replace(/(?<!\/)\/+$/, ''))}`
