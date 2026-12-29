@@ -48,10 +48,15 @@ export async function revealPhone({ check, precondition, ev, open, base, until, 
     await size(width);
     await open(`${base}/`);
     await until(async () => (await ev(() => document.querySelectorAll('[data-transcript] [data-key]').length)) >= 40, 30000, 'the stored rows').catch(() => {});
-    if ((await look()).open !== 'open') await ev(() => document.querySelector('button[aria-label="View conversation details"]')?.click());
-    await until(async () => (await look()).open === 'open', 3000, 'the panel open').catch(() => {});
-    await ev(() => [...document.querySelectorAll('aside.details [role=tab]')].find((t) => t.textContent.trim() === 'Library')?.click());
-    await until(async () => { const l = await look(); return l.show && drawn(l); }, 5000, 'the Library item').catch(() => {});
+    // The first drawing takes every window for a wide one, so a narrow page can read as open and close right after:
+    // what is still missing is pressed again until the panel stands as `drawn` says.
+    await until(async () => {
+      const l = await look();
+      if (l.open !== 'open') await ev(() => { if (document.querySelector('.app')?.getAttribute('data-panel') === 'closed') document.querySelector('button[aria-label="View conversation details"]')?.click(); });
+      else if (l.show && drawn(l)) return true;
+      else await ev(() => [...document.querySelectorAll('aside.details [role=tab]')].find((t) => t.textContent.trim() === 'Library' && t.getAttribute('aria-selected') !== 'true')?.click());
+      return false;
+    }, 8000, 'the Library item').catch(() => {});
     return look();
   };
   const press = async (settled) => {
