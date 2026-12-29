@@ -10,7 +10,7 @@ import {codeText, inlineSpans} from '../chat/inline-spans'
 import {markdownHref} from '../chat/link-address'
 import {AnsweredCard, AskDiff, FileCard, PictureTiles, QuestionCard, scenePictureName} from './Cards'
 import {numberSame} from './fileNumbers'
-import {blocks, type List} from './blocks'
+import {blocks, filled, type List} from './blocks'
 import {OwnText, web} from './OwnText'
 import {CodeBlock} from './CodeBlock'
 import {convoBar} from './convoBar'
@@ -261,15 +261,18 @@ export function Rich({text, heights}: {text: string; heights?: number[]}) {
                 </tr>
               </thead>
               <tbody>
-                {b.rows.map((row, r) => (
-                  <tr key={r}>
-                    {row.map((t, j) => (
-                      <td key={j} dir="auto" style={b.align[j] ? {textAlign: b.align[j]} : undefined}>
-                        <Inline text={t} br />
-                      </td>
-                    ))}
-                  </tr>
-                ))}
+                {b.rows.map((row, r) => {
+                  const {cells, across} = filled(row, b.head.length)
+                  return (
+                    <tr key={r}>
+                      {cells.map((t, j) => (
+                        <td key={j} dir="auto" colSpan={j === row.length ? across : undefined} style={b.align[j] ? {textAlign: b.align[j]} : undefined}>
+                          <Inline text={t} br />
+                        </td>
+                      ))}
+                    </tr>
+                  )
+                })}
               </tbody>
             </table>
           </TableBox>

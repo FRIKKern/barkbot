@@ -44,3 +44,21 @@ test('control: a <br> in a code span, or outside a table, stays words', () => {
   assert.equal(reply('a<br>b'), '<p>a&lt;br&gt;b</p>');
   assert.equal(table('Plain', '<b>x</b>'), cells('Plain', '&lt;b&gt;x&lt;/b&gt;'));
 });
+
+test('control: a row with fewer cells than the header has an empty one under each of the others, and one with more is cut', () => {
+  for (const [row, a, b, c] of [
+    ['| 1 |', '1', '', ''], ['| 1 | 2 |', '1', '2', ''], ['| 1 | 2 | 3 |', '1', '2', '3'], ['| 1 | 2 | 3 | 4 |', '1', '2', '3'], ['| | | 3 |', '', '', '3'], ['||', '', '', ''],
+  ]) {
+    assert.equal(reply(`| A | B | C |\n|---|:---:|---:|\n${row}`), '<table><thead><tr><th>A</th><th align="center">B</th><th align="right">C</th></tr></thead>'
+      + `<tbody><tr><td>${a}</td><td align="center">${b}</td><td align="right">${c}</td></tr></tbody></table>`, row);
+  }
+});
+
+test('a row that lacks more than 32 cells has one trailing cell spanning up to 1,000 columns', () => {
+  const row = (width, line) => /<tbody>(.*)<\/tbody>/.exec(reply(`|${' h |'.repeat(width)}\n|${'---|'.repeat(width)}\n${line}`))[1];
+  assert.equal(row(33, '| x |'), `<tr><td>x</td>${'<td></td>'.repeat(32)}</tr>`, '32: each has its own');
+  assert.equal(row(34, '| x | y |'), `<tr><td>x</td><td>y</td>${'<td></td>'.repeat(32)}</tr>`, 'a wider table: it is what the row lacks that counts');
+  assert.equal(row(34, `|${' x |'.repeat(34)}`), `<tr>${'<td>x</td>'.repeat(34)}</tr>`, 'a row as long as the header');
+  assert.equal(row(34, '| x |'), '<tr><td>x</td><td colspan="33"></td></tr>');
+  assert.equal(row(2000, '| x |'), '<tr><td>x</td><td colspan="1000"></td></tr>', 'a cell goes over 1,000 columns at most');
+});

@@ -138,3 +138,16 @@ test('each cell of a table, its head too, takes the direction of its own words; 
   assert.match(css, /\.bubble-text blockquote \{[^}]*padding-left: 10px; border-left: 2px solid/, 'a quote read from the left as before');
   assert.match(css, /\.bubble-text blockquote\[data-rtl\] \{ padding: 0 10px 0 0; border-left: 0; border-right: 2px solid/);
 });
+/** The one row of a table `width` columns wide, each of them set to the right: its cells' words, columns, direction and side. */
+const row = (mod, width, line) => reply(mod, `|${' h |'.repeat(width)}\n|${'---:|'.repeat(width)}\n${line}`).filter((x) => x.type === 'td')
+  .map(({ props }) => [props.children.props.text, props.colSpan ?? 1, props.dir, props.style?.textAlign]);
+const cell = (text, columns = 1) => [text, columns, 'auto', 'right'];
+test('control: a row with fewer cells than the header has an empty one under each of the others, and one with more is cut', async (t) => {
+  const { mod } = await transcript(t);
+  for (const [line, ...cells] of [['| 1 |', '1', '', ''], ['| 1 | 2 |', '1', '2', ''], ['| 1 | 2 | 3 | 4 |', '1', '2', '3'], ['||', '', '', '']]) assert.deepEqual(row(mod, 3, line), cells.map((text) => cell(text)), line);
+  assert.deepEqual(row(mod, 33, '| 1 |'), [cell('1'), ...Array(32).fill(cell(''))], 'also 32 of them');
+});
+test('a row that lacks more than 32 cells has one trailing cell spanning up to 1,000 columns', async (t) => {
+  const { mod } = await transcript(t);
+  assert.deepEqual(row(mod, 34, '| 1 |'), [cell('1'), cell('', 33)]);
+});
