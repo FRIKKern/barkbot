@@ -218,7 +218,7 @@ test('the transcript keeps this nowhere else', () => {
 
 // Node calls the listeners of one target in the order they were added, capture or not, as Chrome does on the window itself.
 test('Show in conversation is heard by the panel first, though the conversation came to the page first: a phone\'s sheet is gone before the message under it is given the focus', async (t) => {
-  const hooks = registerHooks({ resolve: (name, context, next) => next(name === './oneMessage' ? `data:text/javascript,${encodeURIComponent('export const HEAD = 60, FOOT = 4, footOf = () => 0, standOn = () => {}')}` : name, context) });
+  const hooks = registerHooks({ resolve: (name, context, next) => next(name === './oneMessage' ? `data:text/javascript,${encodeURIComponent('export const HEAD = 60, FOOT = 4, footOf = () => 0, rowsOf = (row) => [row], standOn = () => {}')}` : name, context) });
   const was = globalThis.window;
   globalThis.window = new EventTarget();
   t.after(() => { hooks.deregister(); if (was) globalThis.window = was; else delete globalThis.window; });

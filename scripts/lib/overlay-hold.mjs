@@ -178,4 +178,139 @@ export async function overlayHold({ check, precondition, ev, open, base, click, 
     await mouse(1, 1);
     await page.send('Emulation.clearDeviceMetricsOverride');
   }
+
+  await veryLow({ check, precondition, ev, open, base, key, until, page, click });
+}
+
+// A dialog can fit and still cut the code in two, or put the whole range above the page.
+async function veryLow({ check, precondition, ev, open, base, key, until, page, click }) {
+  const size = async (width, height) => {
+    await page.send('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 0, mobile: false });
+    await until(() => ev((w, h) => innerWidth === w && innerHeight === h, width, height), 5000, `${width} x ${height}`);
+  };
+  const has = (s) => ev((s) => !!document.querySelector(s), s);
+  const see = (s) => until(() => has(s), 5000, s);
+  const enter = async (s, next) => {
+    await see(s);
+    await ev((s) => document.querySelector(s).focus(), s);
+    precondition(`Enter on ${s} before ${next} appears`, await has(`${s}:focus`) && !(await has(next)));
+    await key('Enter');
+    await see(next);
+  };
+  // Sample the top and bottom too. The viewport alone misses an inner box clipping the target.
+  const read = (s) => ev((s) => {
+    const e = document.querySelector(s), r = e.getBoundingClientRect();
+    const x = r.left + r.width / 2, y = r.top + r.height / 2;
+    const whole = e.checkVisibility({ opacityProperty: true, visibilityProperty: true })
+      && r.width > 0 && r.height > 0 && r.left >= 0 && r.right <= innerWidth && r.top >= 0 && r.bottom <= innerHeight
+      && [r.top + 1, y, r.bottom - 1].every((at) => e.contains(document.elementFromPoint(x, at)));
+    return { x, y, w: r.width, h: r.height, whole, text: e.textContent.trim() };
+  }, s);
+  const mobile = '.mobile[role=dialog]', svg = '.mobile-code > svg', account = 'button[aria-label^="Open account menu"]';
+  const scroll = (s) => ev((s) => {
+    const d = document.querySelector(s);
+    return { top: d.scrollTop, left: d.scrollHeight - d.clientHeight - d.scrollTop, scrolls: /auto|scroll/.test(getComputedStyle(d).overflowY) };
+  }, s);
+  const voice = 'button[data-picker="voice-picker"]', speed = '.slider-thumb input[aria-label="Speed"]', language = '.voice-dialog [aria-label="Language"]';
+  const mouse = (type, x, y, buttons) => page.send('Input.dispatchMouseEvent', { type, x, y, button: 'left', buttons });
+  try {
+    await size(1040, 600);
+    await open(`${base}/`);
+    await enter(account, '.account-menu [role=menu]');
+    precondition('the account menu has Get mobile and the dialog is still closed', await ev(() => {
+      const item = [...document.querySelectorAll('.account-menu [role=menuitem]')].find((e) => e.textContent.trim() === 'Get BarkBot for mobile');
+      if (!item || document.querySelector('.mobile')) return false;
+      item.focus();
+      return item === document.activeElement;
+    }));
+    await key('Enter');
+    await see(`${mobile}:focus ${svg} path[d^="M"]`);
+    const box = await read(mobile), full = await read(svg);
+    check('control at 600 high: the live dialog is 320 x 471 and the whole code is 224 square',
+      box.w === 320 && box.h === 471 && full.w === 224 && full.h === 224 && full.whole, { box, full });
+    for (const [w, h] of [[320, 200], [375, 128]]) {
+      await size(w, h);
+      await ev((s) => document.querySelector(s).scrollIntoView({ block: 'center', behavior: 'instant' }), svg);
+      const code = await read(svg), frame = await read('.mobile-code'), before = await scroll(mobile);
+      const drawn = await ev((s) => {
+        const q = document.querySelector(s), ink = q.querySelector('path').getBBox();
+        return ink.width >= 21 && ink.height === ink.width && q.viewBox.baseVal.width === ink.width + 8;
+      }, svg);
+      check(`${w} x ${h}: one scroll position shows the entire live QR code including its quiet zone`,
+        drawn && before.scrolls && before.top > 0 && code.whole && code.w >= 120 && code.w === code.h
+          && code.w === frame.w && code.h === frame.h && code.x === frame.x && code.y === frame.y, { drawn, code, frame, before });
+      if (before.scrolls) {
+        precondition('End starts on the focused dialog with the foot still below it',
+          await has('.mobile:focus') && before.left > 1 && !(await read('.mobile-foot button:last-child')).whole, before);
+        await key('End');
+        await until(async () => (await scroll(mobile)).left <= 1, 5000, 'End to reach the buttons');
+      }
+      const copy = await read('.mobile-foot button:first-child'), done = await read('.mobile-foot button:last-child');
+      check(`${w} x ${h}: Copy link and Done are both wholly in reach at the foot`,
+        copy.text === 'Copy link' && done.text === 'Done' && copy.whole && done.whole, { copy, done });
+    }
+    await size(1040, 600);
+    precondition('Escape starts inside Get mobile', await has('.mobile:focus'));
+    await key('Escape');
+    await until(async () => !(await has(mobile)) && await has(`${account}:focus`), 5000, 'focus back on the account button');
+
+    for (const w of [900, 600]) {
+      await size(w, 600);
+      await open(`${base}/gate/oracle-turn-1040`);
+      if (w === 600) {
+        await enter('.bot-pill[aria-expanded=false]', '.app[data-narrow-open]');
+        await until(() => ev(() => document.querySelector('.details').offsetWidth === document.querySelector('.details-body').offsetWidth), 5000, 'the open panel');
+      }
+      await enter(voice, '.voice-card[aria-checked=true]:focus');
+      const grid = await read('.voice-grid'), dialog = await read('.voice-dialog');
+      check(`control at ${w} x 600: Voice has its 322 grid and 300 x 425.5 window`,
+        grid.h === 322 && dialog.w === 300 && dialog.h === 425.5, { grid, dialog });
+      await size(w, 140);
+      await until(() => ev(() => document.querySelector('.voice-picker')?.getBoundingClientRect().bottom === 132), 5000, 'Voice 8 above the bottom');
+      precondition('Home starts on Helix', await has('.voice-card[aria-checked=true]:focus') && (await read('.voice-card:focus .voice-name')).text === 'Helix');
+      await key('Home');
+      await see('.voice:first-child .voice-card[aria-checked=true]:focus');
+      precondition('Shift+Tab starts on Altair at 1.0x', (await read('.voice-card:focus .voice-name')).text === 'Altair' && await has(`${speed}[aria-valuetext="1.0x"]`));
+      for (const type of ['rawKeyDown', 'keyUp']) await page.send('Input.dispatchKeyEvent', { type, key: 'Tab', code: 'Tab', windowsVirtualKeyCode: 9, modifiers: 8 });
+      await see(`${speed}:focus`);
+      const thumb = await read('.slider-thumb'), track = await read('.slider-track'), top = await scroll('.voice-dialog');
+      const reachable = thumb.whole && thumb.w === 20 && thumb.h === 20 && track.whole && track.w > 40;
+      check(`${w} x 140: Shift+Tab shows the whole Speed thumb and track in a scrolling dialog`,
+        reachable && top.scrolls && top.left > 0, { thumb, track, top });
+      if (reachable) {
+        const end = track.x + track.w / 2 - 2;
+        await mouse('mouseMoved', thumb.x, thumb.y, 0);
+        precondition('the focused thumb starts at 1.0x', await has(`${speed}:focus[aria-valuetext="1.0x"]`) && (await read('.speed-value')).text === '1.0x');
+        await mouse('mousePressed', thumb.x, thumb.y, 1);
+        try {
+          precondition('the press alone has not changed Speed', await has(`${speed}[aria-valuetext="1.0x"]`));
+          await mouse('mouseMoved', end, thumb.y, 1);
+          await see(`${speed}[aria-valuetext="2.0x"]`);
+        } finally { await mouse('mouseReleased', end, thumb.y, 0); }
+        check(`${w} x 140: dragging to the right reads 2.0x`, (await read('.speed-value')).text === '2.0x');
+      }
+      await ev((s) => document.querySelector(s).scrollIntoView({ block: 'end', behavior: 'instant' }), language);
+      const button = await read(language), bottom = await scroll('.voice-dialog');
+      check(`${w} x 140: the Voice dialog scrolls down from Speed to Language`, bottom.top > top.top && button.whole, { top, bottom, button });
+      precondition('Language is in reach with its list closed', button.whole && await has(`${language}[aria-expanded=false]`) && !(await has('.language-picker')), button);
+      await click(button.x, button.y);
+      await see('.language-picker [role=option][aria-selected=true]:focus');
+      const first = await read('.language-picker [role=option]:focus');
+      precondition('End starts on Auto-detect', first.text === 'Auto-detect' && first.whole, first);
+      await key('End');
+      await see('.language-picker [role=option]:last-child:focus');
+      const last = await read('.language-picker [role=option]:focus');
+      check(`${w} x 140: Language shows both ends of its list`, last.text === 'Vietnamese' && last.whole, { first, last });
+      precondition('Escape starts in the open list', await has('.language-picker [role=option]:focus'));
+      await key('Escape');
+      await see(`${language}[aria-expanded=false]:focus`);
+      precondition('Escape starts back on Language with the list gone', !(await has('.language-picker')) && await has(`${language}:focus`));
+      await key('Escape');
+      await until(async () => !(await has('.voice-picker')) && await has(`${voice}:focus`), 5000, 'focus back on Voice');
+    }
+  } finally {
+    await page.send('Emulation.clearDeviceMetricsOverride');
+    await page.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: 1, y: 1 });
+    await open(`${base}/gate/oracle-turn-1040`);
+  }
 }

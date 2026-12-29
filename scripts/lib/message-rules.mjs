@@ -54,6 +54,7 @@ export const OTHER_RULES = Object.freeze({
   'new-line': 'where the New line stands',
   'status-replied-open': 'what a screen reader hears of a reply',
   'turns-working': 'the Turns card in Activity',
+  'quote-key': 'the quote in Prompt, and the row in the Turns card',
   'time-rows': 'the time rows',
   'message-actions': "a message's own buttons and its More menu",
   'long-transcript': 'the speed of a long conversation',

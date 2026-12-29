@@ -21,7 +21,7 @@ import {followEnd, goesUp} from '../chat/scroll-end'
 import {backIn, keep, keptAt, keyOf, rowOf, topIn, topOf, type Kept} from '../chat/scroll-kept'
 import {firstUnseen, heardLive, markSeen, markSeenAt, seenAt, seenSeq} from '../chat/seen'
 import {once, remember, statusLine, type Memory} from '../chat/status-line'
-import {cancelCentering, onMatch, onReveal, showRow} from './reveal'
+import {cancelCentering, onMatch, onReveal, showRow, watchCentering} from './reveal'
 import {toBox} from './toFind'
 import {bringIn, bringInDrawn, markTillLeft, oneMessage, standOnNewest} from './oneMessage'
 import {useLocalDay} from './useLocalDay'
@@ -442,6 +442,9 @@ const scrollsUpItself = (from: Element, box: Element) => {
 // The room between a line's words and its buttons. It stays on the line of the words when the buttons go down, so they begin at its left edge.
 const ROOM = '\u00a0 '
 
+// A message on its way may leave again, and then the answer above it is no new reply.
+const lastLanded = (bubbles: Bubble[]) => bubbles.filter((b) => !b.sending).at(-1)
+
 /** In a card that waits for an answer. One that goes by itself (answered in another tab, or its turn is over) with the focus in it
  *  leaves the focus on the conversation: not on the page, and not in Prompt, where an Enter meant for Allow would send the draft. */
 function FocusBack({to}: {to: {current: HTMLElement | null}}) {
@@ -463,8 +466,7 @@ export function Transcript({bot, startedAt, bubbles, working, awaited, error, pr
     const t = setTimeout(() => setSlow(true), SLOW_MS)
     return () => clearTimeout(t)
   }, [going])
-  // What the dot goes by: a message on its way may leave again, and then the answer above it is no new reply.
-  const newest = bubbles.filter((b) => !b.sending).at(-1)
+  const newest = lastLanded(bubbles)
   const box = useRef<HTMLDivElement>(null)
   const below = Math.max(0, -lift)
   // Whether it follows its end, where that was, and a jump there under way: scroll-end.ts.
@@ -497,10 +499,16 @@ export function Transcript({bot, startedAt, bubbles, working, awaited, error, pr
   // `place`: the conversation (scroll-kept.ts). Left scrolled up, it opens at the same bubble and
   // offset once that bubble has replayed and its neighbors have laid out. Left at its end, it pins as before.
   const restore = useRef<Kept | null>(place ? keptAt(place) : null)
+  const [retryPlace, setRetryPlace] = useState(0)
   const leftAt = useRef(restore.current).current // the same for good: the place may be back before the newest bubble seen then is
   // Restored, the dot waits for the newest bubble seen when it was left, so the replay is not news.
   const seen = useRef<string | undefined>(restore.current?.last)
   const replaying = useRef(!!restore.current?.last)
+  // Going back up keeps this key as the last read. During replay the old key still has to be found.
+  const readEnd = (last: Bubble | undefined) => {
+    setFresh(false)
+    if (!replaying.current && last) seen.current = last.key
+  }
   // The New line (seen.ts): what was seen of this conversation, read once as it opens; the line goes
   // over the first reply stored after that and stays there, until you send (a user bubble of this
   // page's own) or another conversation opens. `placed`: the opening scroll is settled.
@@ -614,7 +622,7 @@ export function Transcript({bot, startedAt, bubbles, working, awaited, error, pr
       return () => cancelAnimationFrame(frame)
     } else if (end.following) end.pin(el, below)
     keepLine(el)
-  }, [bubbles, working, error, prefsUnread, lookAlert, ask, advisory])
+  }, [bubbles, working, error, prefsUnread, lookAlert, ask, advisory, retryPlace])
   // The last batch can already be drawn when the stream goes quiet. Check New again without pinning
   // because the reader may have gone up before the browser reports the scroll.
   useLayoutEffect(() => {
@@ -625,10 +633,13 @@ export function Transcript({bot, startedAt, bubbles, working, awaited, error, pr
     const last = newest
     // The replay has landed once the newest bubble seen when it was left is back, by its number or its words (backIn).
     if (replaying.current) {
-      const back = bubbles.find((b) => keyOf(b) === seen.current) ?? (leftAt && backIn(leftAt, 'last', bubbles)?.at)
+      const known = bubbles.find((b) => keyOf(b) === seen.current)
+      const back = known ? {at: known, more: false} : leftAt && backIn(leftAt, 'last', bubbles)
       if (!back) return
       replaying.current = false
-      seen.current = back.key
+      seen.current = back.at.key
+      // The same row can hold the end of an answer that came while away.
+      if (back.more && !end.following) setFresh(true)
       // A kept row that did not come back with it never will: the place is let go, so scrolls are kept again.
       const at = restore.current
       if (at && !backIn(at, 'key', bubbles)) restore.current = null
@@ -681,7 +692,11 @@ export function Transcript({bot, startedAt, bubbles, working, awaited, error, pr
         showRow(el, row, () => {
           const last = showing.current
           showing.current = null
-          if (last?.atEnd) setAtEnd(end.settle(el, below))
+          if (last?.atEnd) {
+            const here = end.settle(el, below)
+            setAtEnd(here)
+            if (here) readEnd(lastLanded(latest.current))
+          }
         })
       }),
     [],
@@ -689,16 +704,29 @@ export function Transcript({bot, startedAt, bubbles, working, awaited, error, pr
   // Find shows a match: a jump under way stops there, also when the match was in sight already. Scrolled to one, the end is let
   // go of at once, unless the match stands at it: a reply that grows meanwhile takes nobody back. Answers whether a jump was
   // stopped short of the end, where Find looks for the match once more (reveal.ts).
-  useEffect(
+  useLayoutEffect(
     () =>
       onMatch((moved) => {
         const el = box.current
-        if (!el || restore.current) return false
+        if (!el) return false
+        const at = restore.current
+        if (moved && at) {
+          restore.current = null
+          watchCentering(el, () => {
+            if (at.last && !replaying.current && !backIn(at, 'key', latest.current)) return false
+            restore.current = at
+            if (place) keep(place, at)
+            end.follow()
+            setAtEnd(true)
+            setRetryPlace((n) => n + 1)
+            return true
+          })
+        }
         const jumping = end.jumping
         if (jumping) halt(el)
         else if (moved) setAtEnd(end.settle(el, below))
         return jumping && !end.following
-      }),
+      }, !!leftAt),
     [],
   )
   // Pinned also when the words reflow (a font arrives, a panel opens or closes, the window resizes).
@@ -860,7 +888,7 @@ export function Transcript({bot, startedAt, bubbles, working, awaited, error, pr
       }
       if (end.jumping) return
       setAtEnd(atIt)
-      if (atIt) setFresh(false)
+      if (atIt && !showing.current) readEnd(newest)
     }}>
       <div className="column">
         {startedAt && timeOf(startedAt) && (

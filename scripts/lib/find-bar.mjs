@@ -99,10 +99,13 @@ async function conversation({ check, precondition, ev, open, base, until, stub, 
   check('control: with the bar closed, Escape closes the details panel as before', control.panel === 'closed', { control });
   const long = 'The annual figures from each department for the last five years ledger.pdf';
   const pdf = (digit, name) => ({ id: digit.repeat(64), name, media_type: 'application/pdf', byte_size: 4096 });
+  const word = 'goldfinch', detail = 'Along the garden path '.repeat(12) + word;
   stub.rows = [
     { seq: 1, role: 'user', source_markdown: 'Here you go', attachments: [pdf('a', 'report.pdf')] },
     { seq: 2, role: 'assistant', source_markdown: filler },
     { seq: 3, role: 'user', source_markdown: '', attachments: [pdf('b', long), pdf('c', long)] },
+    { seq: 4, role: 'approval', source_markdown: 'Write', metadata: { request_id: 'find-denied', tool_name: 'Write',
+      input: { file_path: '/bot/home/notes.md', content: detail + '\nsecond line' }, approval_status: 'denied' } },
   ];
   const size = (width) => page.send('Emulation.setDeviceMetricsOverride', { width, height: 680, deviceScaleFactor: 0, mobile: false });
   const names = ['report.pdf', `${long}\u00a0(1)`, `${long}\u00a0(2)`];
@@ -149,7 +152,7 @@ async function conversation({ check, precondition, ev, open, base, until, stub, 
   };
   for (const mode of ['highlights', 'marks']) {
     // Keep the marked card clear of the transcript's own scroll to the end.
-    if (mode === 'marks') stub.rows.push({ seq: 4, role: 'assistant', source_markdown: filler });
+    if (mode === 'marks') stub.rows.push({ seq: 5, role: 'assistant', source_markdown: filler });
     await size(390);
     await open(`${base}/`);
     await until(async () => (await cards()).length === 3, 10000, 'the three stored file cards');
@@ -304,6 +307,41 @@ async function conversation({ check, precondition, ev, open, base, until, stub, 
       const urls = await ev(() => { document.querySelectorAll('.transcript .file-card')[2].click(); return window.__fileFind.opened; });
       check(`${mode}: only an explicit press opens copy two, with its unnumbered download name`,
         urls.length === 1 && urls[0].endsWith(`/attachments/${'c'.repeat(64)}?name=${encodeURIComponent(long)}`), urls);
+
+      // Measure the last word itself at rest, then the actual current highlight or mark.
+      const decision = () => ev((detail, word) => {
+        const line = document.querySelector('.transcript .decided-detail');
+        if (!line || line.textContent !== detail || line.previousElementSibling?.textContent !== 'You denied: write notes.md') return null;
+        const box = line.getBoundingClientRect(), css = getComputedStyle(line);
+        const current = window.Highlight && CSS.highlights ? [...(CSS.highlights.get('find-current') ?? [])] : [...document.querySelectorAll('.find-current')];
+        const part = current[0], range = document.createRange();
+        if (!part) {
+          range.selectNodeContents(line);
+          range.setStart(line.firstChild, detail.length - word.length);
+        }
+        const r = (part ?? range).getBoundingClientRect();
+        const hit = current.length === 1 && line.contains(part instanceof Range ? part.startContainer : part) &&
+          (part instanceof Range ? part.toString() : part.textContent) === word;
+        return { hit, left: r.left - box.left, right: r.right - box.right, width: box.width, height: line.closest('.qcard').offsetHeight,
+          measured: box.width > 0 && r.width > 0 && r.height > 0,
+          rest: !current.length && !line.hasAttribute('data-find') && !line.scrollLeft && line.scrollWidth > line.clientWidth &&
+            css.textOverflow === 'ellipsis' && css.overflowX === 'hidden' && range.toString() === word,
+          shown: line.hasAttribute('data-find') && css.textOverflow === 'clip' && line.scrollLeft > 0 };
+      }, detail, word);
+      const cut = await decision();
+      precondition('Find is closed and the last word of the denied Write is beyond the dots',
+        !(await read()).bar && cut?.rest && cut.measured && cut.left > cut.width, cut);
+      await find();
+      await until(async () => (await read()).focused, 3000, 'Find focused for the denied Write');
+      await type(word);
+      const found = await decision(), state = await read();
+      precondition('Find has the one match on the denied card before Escape', state.focused && state.count === '1 of 1' && found?.hit && found.measured, { state, found });
+      await key('Escape');
+      await until(async () => !(await read()).bar && (await decision())?.rest, 3000, 'Find closed and the detail back at its start');
+      const back = await decision();
+      check(`${mode}: Find shows the last word of a denied Write inside its line and Escape restores the dots`,
+        found.shown && found.left >= -1 && found.right <= 1 && found.height === cut.height &&
+        back?.rest && back.measured && back.left > back.width && back.height === cut.height, { cut, found, back });
     } finally {
       await ev(() => {
         const saved = window.__fileFind;

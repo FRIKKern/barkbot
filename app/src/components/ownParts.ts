@@ -43,8 +43,12 @@ export function ownSpans(text: string): Span[] {
 // line closed it, which left that block's code as words and its closing line unpaired.
 const FENCE = /^\s*(`{3,})(?=[^`]*$)/
 const closes = (mark: string, line: string) => {
-  const end = /^\s*(`{3,})\s*$/.exec(line)?.[1]
-  return !!end && end.length >= mark.length
+  const end = /^\s*(`{3,}|~{3,})\s*$/.exec(line)?.[1]
+  return !!end && end.startsWith(mark)
+}
+export function fenceEnd(lines: string[], i: number, tildes = false) {
+  const mark = FENCE.exec(lines[i])?.[1] ?? (tildes ? /^\s*(~{3,})(?=[^~]*$)/.exec(lines[i])?.[1] : undefined)
+  return mark ? lines.findIndex((l, k) => k > i && closes(mark, l)) : -1
 }
 
 // A \r\n (or lone \r) line end is a line end as \n is, as in a reply (blocks.ts). Split on \n alone, a
@@ -59,8 +63,7 @@ export function ownParts(text: string): Part[] {
     words = []
   }
   for (let i = 0; i < lines.length; i++) {
-    const mark = FENCE.exec(lines[i])?.[1]
-    const end = mark ? lines.findIndex((l, k) => k > i && closes(mark, l)) : -1
+    const end = fenceEnd(lines, i)
     if (end < 0) {
       words.push(lines[i])
       continue

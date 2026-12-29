@@ -24,6 +24,16 @@
 .mobile-foot { height: 68px; flex: none; padding: 24px 14px 0; display: flex; gap: 8px; }
 .mobile-pill { width: 142px; height: 30px; border-radius: 9999px; display: grid; place-items: center; background: var(--wash-04); color: var(--ink); box-shadow: color(srgb 0.960784 0.960784 0.960784 / 0.15) 0 0 0 0.5px inset; }
 .mobile-pill.primary { background: var(--ink); color: var(--bg); box-shadow: color(srgb 0.0705882 0.0705882 0.0705882 / 0.15) 0 0 0 0.5px inset; }
+/* Below 32 + 224 + 68 the code no longer fits above the buttons. Scroll all three together.
+   Let a scroll settle on the whole code, even by key. At 128 high the 120 square still gives
+   a version 3 code (29 modules and 4 clear on each side) just over 3 px per module. */
+@media (max-height: 323.98px) {
+  .mobile { max-height: calc(100dvh - 8px); overflow-y: auto; scroll-snap-type: y proximity; }
+  .mobile-body { flex: none; height: auto; overflow: visible; scroll-snap-align: start; }
+  .mobile-code:has(> svg) { --side: clamp(120px, 100dvh - 16px, 224px); width: var(--side); height: var(--side); border-radius: 0; scroll-snap-align: center; }
+  .mobile-code > svg { display: block; width: 100%; height: 100%; }
+  .mobile-foot { scroll-snap-align: end; }
+}
 /* A phone-width window (under 600): --panel (base.css) is 0 or less there, so the opened details panel
    is a sheet over the whole conversation instead, Close at its top right (scripts/lib/panel-phone.mjs).
    600 and up keep the narrow panel's look (details.css). */

@@ -149,6 +149,42 @@ test('a reload shows the stored rows as they are', () => {
   assert.deepEqual(texts(all), ['Tidy the folder', 'Let me look.\n\nDone.']);
 });
 
+test('sending "nowhere" while history loads leaves the older "now here" intact', () => {
+  const live = [user('local', 'nowhere')];
+  const older = withRow(live, row(399, 'user', 'now here'));
+  assert.deepEqual(texts(older), ['now here', 'nowhere']);
+  assert.deepEqual(keys(older), ['seq-399@399', 'local']);
+  const both = withRow(older, row(601, 'user', 'nowhere'));
+  assert.deepEqual(texts(both), ['now here', 'nowhere']);
+  assert.deepEqual(keys(both), ['seq-399@399', 'local@601']);
+});
+
+test('the same picture does not erase differences in line breaks or spaces at the ends', () => {
+  const picture = {images: ['p']};
+  const live = [user('local', '  now\nhere  ', picture)];
+  const first = withRow(live, row(1, 'user', '  now here  ', picture));
+  assert.deepEqual(keys(first), ['seq-1@1', 'local']);
+  const next = withRow(first, row(2, 'user', 'now\nhere', picture));
+  assert.deepEqual(keys(next), ['seq-1@1', 'seq-2@2', 'local']);
+  const all = withRow(next, row(3, 'user', '  now\nhere  ', picture));
+  assert.deepEqual(keys(all), ['seq-1@1', 'seq-2@2', 'local@3']);
+  assert.deepEqual(texts(all), ['  now here  ', 'now\nhere', '  now\nhere  ']);
+});
+
+test('an exact multiline send with a file and picture is claimed once, only with the same attachments', () => {
+  const text = '  one\ntwo  ';
+  const file = {id: 'f', name: 'notes.txt', size: '1KB'};
+  const held = {images: ['p'], files: [file]};
+  const live = [user('local', text, held)];
+  const other = withRow(live, row(1, 'user', text, {...held, files: [{...file, name: 'other.txt'}]}));
+  assert.deepEqual(keys(other), ['seq-1@1', 'local']);
+  const stored = row(2, 'user', text, held);
+  const both = withRow(other, stored);
+  assert.deepEqual(keys(both), ['seq-1@1', 'local@2']);
+  assert.deepEqual(both[1], user('local', text, {...held, seq: 2, at: ROW_AT}));
+  assert.equal(withRow(both, stored), both);
+});
+
 test('unchanged: a row already shown, one bubble, a joined run, the last message alone, no match', () => {
   const live = [user('u', 'hi', {seq: 1}), said('a', 'Hello'), said('b', 'there')];
   assert.equal(withRow(live, row(1, 'user', 'hi')), live, 'a seq the page holds changes nothing');

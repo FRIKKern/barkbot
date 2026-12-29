@@ -1,3 +1,14 @@
+// A stroke through an operator or arrow can reverse its meaning. Keep it even when
+// there is no single character for the result. Letters still lose their accents.
+const stroke = /[\u0334-\u0338\u20d2\u20d3\u20e5\u20e6]/
+function foldUnit(unit: string) {
+  const parts = unit.normalize('NFD')
+  if (stroke.test(parts) && /^[\p{Sm}\u2190-\u21ff]/u.test(parts)) {
+    return parts.replace(/\p{M}/gu, (mark) => stroke.test(mark) ? mark : '').normalize('NFC')
+  }
+  return parts.replace(/\p{M}/gu, '').replace(/[‘’]/g, "'").replace(/[“”]/g, '"')
+}
+
 // Offsets on both sides are UTF-16, as in Range and slice. Only a change of length needs a map.
 type Change = {from: number; to: number; start: number; end: number}
 export function foldText(source: string) {
@@ -7,7 +18,7 @@ export function foldText(source: string) {
   // when the last mark came from a different inline span. Reserve LF for a paragraph boundary.
   const text = source.replace(/\s{2,}|[^\S ]|\S\p{M}+|[^\x00-\x7f]/gu, (unit, start: number) => {
     const value = /\s/.test(unit) ? (/\n[^\S\n]*\n/.test(unit) ? '\n' : ' ')
-      : unit.normalize('NFD').replace(/\p{M}/gu, '').replace(/[‘’]/g, "'").replace(/[“”]/g, '"')
+      : foldUnit(unit)
     if (unit.length !== value.length) {
       const from = start - shorter
       changes.push({from, to: from + value.length, start, end: start + unit.length})
@@ -29,7 +40,14 @@ export function* findText({text, changes}: ReturnType<typeof foldText>, needle: 
     if (c && at >= c.from) return right ? c.end : c.start
     return at + (i ? changes[i - 1].end - changes[i - 1].to : 0) + Number(right)
   }
-  for (let at = text.indexOf(needle); at >= 0; at = text.indexOf(needle, at + needle.length)) {
+  for (let next = 0; ; ) {
+    const at = text.indexOf(needle, next)
+    if (at < 0) return
+    next = at + needle.length
+    if (stroke.test(text.charAt(next))) {
+      next = at + 1 // A partial sign isn't a hit. An overlapping match may still be whole.
+      continue
+    }
     const start = changes.length ? edge(at, false) : at
     const end = changes.length ? edge(at + needle.length - 1, true) : at + needle.length
     if (start < last) continue

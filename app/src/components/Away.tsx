@@ -189,14 +189,16 @@ export function Away({bots, sessions, fleet, open, previews, reads, onOpen}: {bo
   const rows = bots.filter((b) => card[b.id] && b.id !== open)
   const showing = rows.length > 0
   // The polite status speaks once when a bot joins or changes state. A preview alone stays quiet.
+  // Clear the old words on removal so the same list can be announced again.
   const [said, setSaid] = useState('')
   const heard = useRef<string[]>([])
   const entries = rows.map((b) => `${b.id}:${card[b.id]}`)
   const listed = entries.join(' ')
   useEffect(() => {
     const changed = entries.some((entry) => !heard.current.includes(entry))
+    const shrank = entries.length < heard.current.length
     heard.current = entries
-    if (!entries.length) setSaid('')
+    if (!entries.length || (shrank && !changed)) setSaid('')
     else if (changed) setSaid(`While you were away: ${rows.map((b) => `${b.name} ${card[b.id] === 'replied' ? 'replied' : 'is waiting for you'}`).join(', ')}`)
   }, [listed])
   // Escape closes the card first (taken, so the details panel stays as it is), unless a menu,

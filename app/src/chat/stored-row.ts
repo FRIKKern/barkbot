@@ -71,10 +71,10 @@ export function closed(all: Bubble[], turn: number): Bubble[] {
 /** The bubble `key` of the conversation as it stood (`was`), in the same one read anew from its rows (`now`, those read so far). What was
  *  heard or sent here has a key of the page's own, and mostly no number: its row comes only with the next stream. So its words tell. An
  *  answer's row begins with all that was heard of its turn; `over` is what stands above the bubble in it. A card's key is the same in both.
- *  Null while its row is not there. */
-export function foundAgain(was: Bubble[], key: string | undefined, now: Bubble[]): {at: Bubble; over: string[]} | null {
+ *  `more`: the row continues past the words heard live. Null while its row is not there. */
+export function foundAgain(was: Bubble[], key: string | undefined, now: Bubble[]): {at: Bubble; over: string[]; more: boolean} | null {
   const i = was.findIndex((b) => b.key === key), mine = was[i]
-  const found = (at: Bubble | undefined, over: string[] = []) => (at ? {at, over} : null)
+  const found = (at: Bubble | undefined, over: string[] = []) => (at ? {at, over, more: false} : null)
   if (!mine) return null
   if (mine.answered) return found(now.find((b) => b.key === key))
   // What one row holds: the answers that have its number, or were heard in its turn and have none.
@@ -95,7 +95,8 @@ export function foundAgain(was: Bubble[], key: string | undefined, now: Bubble[]
     before.set(of, {b, said: (before.get(of)?.said ?? '') + flat(b.text)})
   }
   const nth = [...before.values()].filter(({b, said}) => like(b, said)).length
-  return found(now.filter((b) => !b.answered && b.role === mine.role && (b.seq ?? -1) > above && like(b, flat(b.text)))[nth], over)
+  const at = now.filter((b) => !b.answered && b.role === mine.role && (b.seq ?? -1) > above && like(b, flat(b.text)))[nth]
+  return at ? {at, over, more: flat(at.text).length > want.length} : null
 }
 
 /** The answer `b` heard live in turn `turn`. */
@@ -196,8 +197,10 @@ export function withRow(all: Bubble[], b: Row, running?: number): Bubble[] {
   const put = (to: Bubble[], at: number, x: Bubble) => [...to.slice(0, at), x, ...to.slice(at)]
   // An answer nothing was heard of: every card stored before it stands above it.
   const whole = (to: Bubble[], at: number, x: Bubble) => raised(put(to, at, x), b.seq, at)
-  const want = flat(b.text)
-  const its = holds(b), same = (x: Bubble) => flat(x.text) === want && holds(x) === its
+  // Only replies can break lines differently in storage. A space in a person's message can separate two words.
+  const words = (text: string) => b.role === 'user' ? text : flat(text)
+  const want = words(b.text)
+  const its = holds(b), same = (x: Bubble) => words(x.text) === want && holds(x) === its
   const heard = heardIn(all)
   if (b.role === 'user' || !want) {
     const i = all.findIndex((x) => x.role === b.role && !x.answered && x.seq === undefined && same(x))

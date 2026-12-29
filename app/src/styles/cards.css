@@ -81,6 +81,8 @@
 .decided-box { padding: 10px 16px; }
 .decided-what { margin: 0; font-size: 14px; line-height: 20px; letter-spacing: 0.14px; color: var(--ink); }
 .decided-detail { margin: 0; font-size: 13px; line-height: 18px; color: var(--ink-54); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.decided-detail[data-find] { overflow-x: auto; scrollbar-width: none; text-overflow: clip; }
+.decided-detail[data-find]::-webkit-scrollbar { display: none; }
 
 /* What a message carries sits in a row of its own above its bubble, 2 above it (oracle-file-sent:
    card 442-514, bubble 518; -pictures-sent: tiles 398-554, bubble 558); the bubble stays round. */

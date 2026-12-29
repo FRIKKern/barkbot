@@ -14,8 +14,9 @@
 const CONTROLS = 'a[href], button, input, select, textarea, [tabindex]'
 const NATIVE = 'a[href], button, input, select, textarea'
 
-/** A message's rows: its own, and the one its words have when it was sent with files or pictures. */
-function rowsOf(row: HTMLElement): HTMLElement[] {
+/** A message's rows: its own, and the one its words have when it was sent with files or pictures. Show in conversation measures
+ *  by them too (reveal.ts). */
+export function rowsOf(row: HTMLElement): HTMLElement[] {
   const words = row.matches('.turn-attached') ? row.nextElementSibling : null
   return words instanceof HTMLElement && messageOf(words) === row ? [row, words] : [row]
 }

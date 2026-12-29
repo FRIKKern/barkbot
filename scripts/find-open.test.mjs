@@ -368,6 +368,42 @@ for (const rows of [[], ['Pine is soft.']]) test(`Find with ${rows.length} unrel
   assert.deepEqual(b.says(), [undefined, undefined]);
 });
 
+test('Find follows the same oak as earlier hits arrive, without another scroll, then steps from it', async (t) => {
+  const b = await bar(t, ['Which tree?', 'Red oak.']);
+  const [question, reply] = document.querySelectorAll('.bubble-text').map((area) => area.childNodes[0]);
+  const original = globalThis.MutationObserver;
+  let notify;
+  const write = (target, data) => { target.data = data; notify([{ target }]); b.settle(); };
+  const current = () => [...CSS.highlights.get('find-current')].map((r) => r.startContainer.data);
+  const ring = () => [...CSS.highlights.get('find-current')].map((r) => [...CSS.highlights.get('find')].indexOf(r) + 1);
+  try {
+    globalThis.MutationObserver = class extends original { constructor(fn) { super(); notify = fn; } };
+    b.open(); b.attach(new El({ querySelector: () => null }));
+    (await import('react')).effectsAgain();
+    b.type('oak'); b.settle();
+    assert.deepEqual([b.says()[1], current(), b.shows], ['1 of 1', ['Red oak.'], ['Red oak.']]);
+    write(question, 'Which oak?');
+    assert.deepEqual([b.says()[1], current(), b.shows], ['2 of 2', ['Red oak.'], ['Red oak.']]);
+    write(reply, 'White oak. Red oak.');
+    assert.deepEqual([b.says()[1], ring()], ['3 of 3', [3]]);
+    write(reply, 'White oak. Red oak. Black oak.');
+    assert.deepEqual([b.says()[1], ring(), b.shows], ['3 of 4', [3], ['Red oak.']]);
+    b.enter();
+    assert.deepEqual([b.says()[1], ring(), b.shows.length], ['4 of 4', [4], 2]);
+    b.enter(true);
+    assert.deepEqual([b.says()[1], ring(), b.shows.length], ['3 of 4', [3], 3]);
+    write(reply, 'Maple.');
+    assert.deepEqual([b.says()[1], current()], ['1 of 1', ['Which oak?']], 'the old match is gone');
+    write(question, 'Which tree?');
+    assert.equal(b.says()[1], 'No matches');
+    assert.equal(CSS.highlights.has('find-current'), false);
+  } finally {
+    globalThis.MutationObserver = original;
+    question.data = 'Which tree?'; reply.data = 'Red oak.';
+    b.close();
+  }
+});
+
 test('the last row drawn together with known is searched before Find announces a miss', async (t) => {
   const b = await bar(t, ['Pine.'], { props: { stored: 'waiting' } });
   const previous = globalThis.MutationObserver, pending = [], text = document.querySelectorAll('.bubble-text')[0].childNodes[0];
@@ -448,6 +484,28 @@ test('Find opened again on its last words says nothing of them until they are fo
   assert.deepEqual(b.says(), ['oak', '']);
   b.settle(); assert.deepEqual(b.says(), ['oak', '1 of 2']);
 });
+test('Find shows the cut part of an answered card only for its current match', async (t) => {
+  const attrs = new Set(), line = new El({
+    isConnected: true, clientWidth: 100, scrollWidth: 300, scrollLeft: 0, querySelector: () => null,
+    hasAttribute: (k) => attrs.has(k), setAttribute: (k) => attrs.add(k), removeAttribute: (k) => attrs.delete(k),
+    getBoundingClientRect: () => ({ left: 0, right: line.clientWidth }),
+  });
+  const hit = () => ({ left: 220 - line.scrollLeft, right: 260 - line.scrollLeft });
+  const b = await bar(t, ['A long detail with oak near the end', 'Another oak'], { rect: hit });
+  const [card] = document.querySelectorAll('.qcard');
+  card.closest = (q) => q.includes('.decided-detail') ? line : null;
+  const rest = () => assert.deepEqual([attrs.has('data-find'), line.scrollLeft], [false, 0]);
+  b.open(); rest(); assert.ok(hit().left > line.clientWidth);
+  b.type('oak'); b.settle();
+  assert.equal(b.says()[1], '1 of 2');
+  assert.ok(attrs.has('data-find') && hit().left >= 0 && hit().right <= line.clientWidth, 'the counted word is inside the detail');
+  b.enter(); assert.equal(b.says()[1], '2 of 2'); rest();
+  b.enter(); assert.equal(b.says()[1], '1 of 2'); assert.ok(line.scrollLeft > 0);
+  b.close(); rest();
+  line.clientWidth = line.scrollWidth;
+  b.open(); b.settle(); assert.equal(b.says()[1], '1 of 2'); rest();
+  b.close();
+});
 test('Enter with one match goes back to it', async (t) => {
   const one = await bar(t, ['Pine is soft.']);
   one.open(); one.type('pine'); one.settle();
@@ -467,7 +525,7 @@ test('… and with two to the other, once', async (t) => {
 // where the browser had it, and the page hears of that some frames later.
 const FIRST = 1100, SECOND = 1500, THIRD = 1550;
 async function jumped(t, { ahead, news = 2, frame = 16, atEnd = false, third = false }) {
-  const hooks = registerHooks({ resolve: (from, context, next) => (context.parentURL?.includes('/reveal.ts') ? next(asData('export const HEAD = 60, FOOT = 4, footOf = (_, view) => view.bottom, standOn = () => {}'), context) : next(from, context)) });
+  const hooks = registerHooks({ resolve: (from, context, next) => (context.parentURL?.includes('/reveal.ts') ? next(asData('export const HEAD = 60, FOOT = 4, footOf = (_, view) => view.bottom, rowsOf = (row) => [row], standOn = () => {}'), context) : next(from, context)) });
   t.after(() => hooks.deregister());
   const reveal = await import(`${new URL('src/components/reveal.ts', app)}?${Math.random()}`);
   let known = 1000, there = 1000, wait = 0, jumping = false, now = performance.now(), queue = [];
@@ -505,7 +563,7 @@ test('… and still in sight where the jump was stopped: nothing moves', async (
   assert.deepEqual([p.inSight(), p.at(), p.made, p.told], [true, 1200, [1000], [false]]);
 });
 test('a match behind the Find bar is not in sight: it is brought out from under it, and the first message can always be', async () => {
-  const hooks = registerHooks({ resolve: (from, context, next) => (context.parentURL?.includes('/reveal.ts') ? next(asData('export const HEAD = 60, FOOT = 4, footOf = (_, view) => view.bottom, standOn = () => {}'), context) : next(from, context)) });
+  const hooks = registerHooks({ resolve: (from, context, next) => (context.parentURL?.includes('/reveal.ts') ? next(asData('export const HEAD = 60, FOOT = 4, footOf = (_, view) => view.bottom, rowsOf = (row) => [row], standOn = () => {}'), context) : next(from, context)) });
   const { inSight } = await import(`${new URL('src/components/reveal.ts', app)}?${Math.random()}`); hooks.deregister();
   const css = (name) => readFileSync(new URL(`src/styles/${name}`, app), 'utf8'), bar = /^\.find-bar \{.*$/m.exec(css('convo.css'))[0], foot = [/top: (\d+)px/, /height: (\d+)px/].reduce((sum, x) => sum + +x.exec(bar)[1], 0);
   assert.equal(foot, 96);

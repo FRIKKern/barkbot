@@ -140,9 +140,11 @@ export function MessageMenu({within, bubbles}: {within: RefObject<HTMLElement | 
     }
   }, [at])
   const close = (back: boolean) => {
+    // Shut by a scroll with the focus in it (a reply landed, or the wheel): the focus goes back to More, not to the page.
+    const lost = window.event?.type === 'scroll' && !!document.activeElement?.closest('.msg-menu')
     setAt(null)
     const b = button.current
-    if (back) return b?.focus({preventScroll: true})
+    if (back || lost) return b?.focus({preventScroll: true})
     const on = window.event?.target
     if (!b || !(on instanceof Node) || !b.contains(on)) return
     shutBy.current = b
