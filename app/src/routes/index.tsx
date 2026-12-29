@@ -232,7 +232,7 @@ function LoadedPage({data}: {data: PageData}) {
   const navigate = useNavigate()
   const fleet = useFleet()
   useFront(chat.botId)
-  // A conversation opened on this page (the first message), by bot id, until a reload reads it back.
+  // The conversation a first message created or found, by bot id, until a reload reads it back.
   const [opened, setOpened] = useState<Record<string, string>>({})
   // Words that came with a new bot's Create, for its box to open with, unsent.
   const [kept, setKept] = useState<Record<string, ComposerStart>>({})
@@ -553,6 +553,9 @@ const openingKey = (botId: string): string => {
   openingKeys.set(botId, key)
   return key
 }
+// When the cached page still shows no conversation, only one this page created can take the first Enter.
+// `opened` also includes conversations found elsewhere, even if their answer came after the person left.
+const createdHere = new Map<string, string>()
 // The line when its conversation was already open but its stream is reconnecting: it exists, it is not listening now.
 const NOT_LISTENING = 'This message was not sent: its conversation is not listening right now, while it reconnects. Send it again.'
 // The line when a send finds no computer enrolled: nothing went, and its words stay.
@@ -615,7 +618,7 @@ const asDraft = (d: ComposerDraft): Draft => ({id: d.id ?? '', text: d.draft?.tr
 const asStart = ({id, text, pictures, files, line, pieces}: Draft): ComposerDraft => ({id, draft: text || undefined, pictures, files, line, pieces})
 
 type Started = {sessionId: string; startedAt: string}
-/** `opened`: the conversation this bot's first message opened on this page, which `chat` may not say yet. */
+/** `opened`: the conversation this bot's first message created or found, which `chat` may not say yet. */
 type HomeProps = {newer: string | null; opened?: string; onPause: () => void; openBox: {current: {botId: string; box: Box} | null}; onReturn: (out: outbox.Out, held: Held, line: string, away?: boolean) => void; chat: Chat; avatar: Avatar; described: ReturnType<typeof useDescribe>; previews: Record<string, string>; previewTimes: Record<string, string>; state: BotState; working: string[]; waitingBots: string[]; unread: string[]; onOpened: (made: Started & {kept: boolean}) => void; unsaved?: Started; onPick: (id: string) => Promise<void>; kept?: ComposerStart; onKeep: (botId: string, start: ComposerStart | null) => void; draft?: ComposerStart; onDraft: (botId: string, start: ComposerStart | null) => void; prefs: Prefs; onPref: (field: keyof Prefs, on: boolean) => void; prefsNote: ReactNode; prefsUnread: string | null; voice: Voice; voiceUnread?: string; onVoice: (botId: string, now: Voice, before: Voice | null) => void; voiceNote?: VoiceNote; voiceElsewhere?: VoiceNote; onVoiceAgain: (botId: string) => void; onRenamed: (botId: string, name: string) => Promise<unknown>; renameNote?: RenameNote; renameElsewhere?: RenameNote; onRenameAgain: (botId: string) => void; onAnew: () => void}
 
 // The line when a bot's kept voice, speed and language could not be read: the card shows the defaults.
@@ -841,13 +844,15 @@ function Home({newer, opened, onPause, openBox, onReturn, chat, avatar, describe
     }
     if (!stays) await navigate({to: '/', search: {bot: id}})
   }
-  // `started`: the conversation this page's own first message opened. Then the record's (the loader
+  // `started`: the conversation a first message created or found. Then the record's (the loader
   // reads it again after a cached page shows), and only when it names none, this bot's unsaved one.
   const [started, setStarted] = useState<Started | null>(null)
-  const sessionId = started?.sessionId ?? chat.sessionId ?? unsaved?.sessionId ?? null
+  // A cached page can refresh while the first message waits. Its new stream must not
+  // take that message before startChat has said whose conversation it is.
+  const [opening, setOpening] = useState(false)
+  const sessionId = opening ? null : started?.sessionId ?? chat.sessionId ?? unsaved?.sessionId ?? null
   const startedAt = started?.startedAt ?? (chat.sessionId ? chat.startedAt : (unsaved?.startedAt ?? chat.startedAt))
   const convo = useConversation(sessionId, live, state)
-  const [opening, setOpening] = useState(false)
   const [waiting, setWaiting] = useState<Parked | null>(null)
   // Your messages from Enter until they are over. One is the same bubble all the way, by its key: it stands here while its files
   // are stored or its stream is waited for, then in the conversation: `resting` while the bot finishes, and among the bubbles
@@ -1089,6 +1094,16 @@ function Home({newer, opened, onPause, openBox, onReturn, chat, avatar, describe
         try {
           const made = await Promise.race([startChat({data: {hostId, botId: chat.botId, key: openingKey(chat.botId)}, signal: call.signal}), over])
           openingKeys.delete(chat.botId)
+          // Give back whatever is waiting now, including a second try after the first timed out.
+          // Clear next before the stream can open. Composer puts the draft beside any newer words.
+          const now = next.current
+          if (!('existing' in made)) createdHere.set(chat.botId, made.sessionId)
+          else if (made.existing && made.sessionId !== createdHere.get(chat.botId)) {
+            if (!now) return onOpened(made)
+            const why = 'This conversation started elsewhere, so your message was not sent.'
+            now.done(why)
+            settle(now, why)
+          }
           setStarted(made)
           onOpened(made)
           if (!made.kept) {

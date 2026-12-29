@@ -429,16 +429,19 @@ export async function cmdSwitch(rule) {
   // whether the conversation was saved. Only then pick Bea and start writing.
   const record = 'barkbot.bot.' + second, saved = stub.prefs.get(record), sessions = stub.sessions;
   for (const [typed, unsaved] of [[false, false], [true, false], [true, true]]) {
-    const at = stub.keyed.length, made = stub.made.length, sent = stub.sent.length;
     const read = { key: record };
+    const patch = 'PATCH ' + record, old = stub.fail.get(patch);
+    const pause = stub.pauseRead, failure = stub.failSend;
     let finish;
     try {
       stub.sessions = [...sessions];
       stub.prefs.set(record, { ...saved, session_id: null });
       await ada();
+      await letters('for Ada');
+      const at = stub.keyed.length, made = stub.made.length, sent = stub.sent.length;
+      read.when = () => stub.made.length > made;
       stub.pauseRead = read;
       stub.failSend = !unsaved;
-      await letters('for Ada');
       finish = watch(unsaved ? 'failed save' : typed ? 'failed send with words' : 'failed send with empty pick');
       await key('Enter');
       await until(() => !!read.pass && stub.made.length > made, 5000, 'the first conversation waiting to save');
@@ -447,7 +450,9 @@ export async function cmdSwitch(rule) {
       const mid = await boxes();
       precondition('the pick is held at Ada before the answer', mid.opening && mid.words === (typed ? 'for Bea' : '') && (await state()).bot === second && stub.keyed.length === at, mid);
       stub.pauseRead = null;
-      if (unsaved) read.release(); else read.pass();
+      // A failed check now returns the draft before sending. Fail the save itself here.
+      if (unsaved) stub.fail.set(patch, 500);
+      read.pass();
       await received(() => stub.keyed.length > at, 5000, 'Ada’s one send');
       if (typed) {
         await here(third);
@@ -463,8 +468,10 @@ export async function cmdSwitch(rule) {
         posts.length === 1 && posts[0].content === 'for Ada' && posts[0].to === stub.made[made] &&
         (unsaved ? stub.sent.length === sent + 1 && !b.words && /not saved to the bot/.test(line) : stub.sent.length === sent && b.words === 'for Ada' && !!b.why), { b, line, posts });
     } finally {
-      if (stub.pauseRead === read) { stub.pauseRead = null; read.pass?.(); }
-      stub.failSend = false;
+      if (stub.pauseRead === read) read.pass?.();
+      stub.pauseRead = pause;
+      if (old === undefined) stub.fail.delete(patch); else stub.fail.set(patch, old);
+      stub.failSend = failure;
       stub.prefs.set(record, saved);
       stub.sessions = sessions;
       await finish?.();
