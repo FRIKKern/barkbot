@@ -15,7 +15,7 @@ export type WebLink = {key: string; name: string; href: string}
 // its own in the address closes the text around it, so (see https://example.com/a) leaves it out. A bare one
 // also ends before a long dash, an ellipsis, “ ” „ « » and the Arabic, Chinese and Japanese marks, as in the transcript.
 const LINK =
-  /(?<!\\)\[((?:[^\[\]\\\r\n]|\\[^\r\n]|\[(?:[^\[\]\\\r\n]|\\[^\r\n])*\](?!\())*)\]\((https?:\/\/(?:[^\s()]|\([^\s()]*\))+)(?: +"[^"\n]*")?\)|<(https?:\/\/[^\s>]+)>|(https?:\/\/(?:[^\s<>()[\]`\u2014\u2026\u201c-\u201e\u00ab\u00bb\u060c\u061b\u061f\u06d4\u3001\u3002\u3008-\u3011\uff01\uff08\uff09\uff0c\uff1a\uff1b\uff1f]|\([^\s<>()[\]`]*\))+)/gi
+  /(?<!\\)\[((?:[^\[\]\\\r\n]|\\[^\r\n]|\[(?:[^\[\]\\\r\n]|\\[^\r\n])*\](?!\())*)\]\((https?:\/\/(?:[^\s()]|\([^\s()]*\))+)(?: +"[^"\n]*")?\)|<(https?:\/\/[^\s>]+)>|(?=http)(?<=([*_~]*['"]*))(https?:\/\/(?:[^\s<>()[\]`\u2014\u2026\u201c-\u201e\u00ab\u00bb\u060c\u061b\u061f\u06d4\u3001\u3002\u3008-\u3011\uff01\uff08\uff09\uff0c\uff1a\uff1b\uff1f]|\([^\s<>()[\]`]*\))+)/gi
 
 // Code the bubble shows as code: a ``` or ~~~ fence up to its closing line (or the reply's end when it
 // has none), then a `code span` closed by a run of as many backticks, on one paragraph.
@@ -50,7 +50,7 @@ function unfenced(text: string, depth = 0): string {
 // the ** of **https://example.com/a**, the _ of _https://example.org/b_, also around quotes
 // (**"https://example.com/a"**). A mark inside the path (snake_case) and a closing one with no
 // opening run before the address stay.
-const SENTENCE = /[.,;:!?'"\u2018\u2019]+$/
+const SENTENCE = /(?<![.,;:!?'"\u2018\u2019])[.,;:!?'"\u2018\u2019]+$/
 function bare(url: string, before: string): string {
   const cut = url.replace(SENTENCE, '')
   const open = /[*_~]+(?=['"]*$)/.exec(before)?.[0]
@@ -101,8 +101,8 @@ export function linksIn(text: string): WebLink[] {
   // Exclude addresses in code but keep positions, so a code filename can name its link.
   const source = unfenced(text)
   const prose = source.replace(SPAN, (span) => span.replace(/[^\n]/g, ' '))
-  for (const m of prose.matchAll(LINK)) {
-    const raw = m[2] ? markdownHref(m[2]) : m[3] ?? bare(m[4], prose.slice(0, m.index))
+  for (const m of prose.replace(/<https?:\/\/[^\s>]+>?/gi, (run) => (run.endsWith('>') ? run : run.replaceAll('<', '>'))).matchAll(LINK)) { // a < with no > before the next space opens no link: read as >, none looks for it again
+    const raw = m[2] ? markdownHref(prose.slice(m.index + m[1].length + 3, m.index + m[1].length + 3 + m[2].length)) : m[3] ?? bare(m[5], m[4]) // here and below, words and address as written
     if (isWork(raw)) continue
     let url: URL
     try {
@@ -113,8 +113,8 @@ export function linksIn(text: string): WebLink[] {
     const label = m[1] ? source.slice(m.index + 1, m.index + 1 + m[1].length) : ''
     const words = label.startsWith('`') && label.match(SPAN)?.[0] === label
       ? codeText(label)
-      : (m[1] ?? '').replace(/\\([\[\]\\])/g, '$1').replace(/[*_`~]/g, '').trim()
-    const place = `${hostOf(raw, url).replace(/^www\./i, '')}${readable(url.pathname.replace(/\/+$/, ''))}`
+      : prose.slice(m.index + 1, m.index + 1 + (m[1] ?? '').length).replace(/\\([\[\]\\])/g, '$1').replace(/[*_`~]/g, '').trim()
+    const place = `${hostOf(raw, url).replace(/^www\./i, '')}${readable(url.pathname.replace(/(?<!\/)\/+$/, ''))}`
     out.push({key: url.href, name: words || place, href: url.href})
   }
   return out

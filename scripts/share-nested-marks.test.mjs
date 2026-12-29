@@ -167,3 +167,82 @@ test('control: blank words add no paragraph, and names and answered cards keep t
   assert.equal(shareHtml([file, card], 'A & B'), you + '<p>[pic.png]<br>[a&amp;b.txt]</p>'
     + '<p><strong>A &amp; B:</strong></p><p>Tea or coffee?</p>' + you + '<p>B. Coffee</p>');
 });
+
+// ── The pieces a line comes apart into ──
+// Words and marks turn about, the marks at the odd places: as the reply takes a line apart (Transcript.tsx Inline) and as Share
+// does (share.ts inline), each by its own expression, read from its source.
+const { MARK } = await import('../components/Transcript');
+const { inlineSpans } = await import('../app/src/chat/inline-spans.ts');
+const inReply = [...tsx.matchAll(/^  const parts = (.*\bMARK\b.*)$/gm)].map((m) => m[1]);
+assert.equal(inReply.length, 1, 'Transcript.tsx Inline takes a line apart in one place');
+const inShare = [...readFileSync(new URL('chat/share.ts', source), 'utf8').matchAll(/^  return (.*\bMARK\b.*)$/gm)].map((m) => m[1]);
+assert.equal(inShare.length, 1, 'share.ts inline takes a line apart in one place');
+const apartBy = (code) => new Function('inlineSpans', 'MARK', `return (text) => ${code}`)(inlineSpans, MARK);
+const READERS = {
+  'the reply': apartBy(inReply[0]),
+  Share: apartBy(inShare[0]),
+};
+
+// A long line, and the most milliseconds one reading of it may take, with room for a slow machine.
+const TIMES = 20_000, LIMIT = 2000;
+for (const [name, piece, mark] of [
+  ['open bold marks with code in italics', '**a _\\`x`_ ', '_\\`x`_'],
+  ['open bold marks with a tick of its own', '**a \\`` ', '\\`'],
+  ['open bold marks with code in struck words', '**a ~~\\`x`~~ ', '~~\\`x`~~'],
+  ['open bold marks with code in the words of a link', '**a [\\`x`](https://e.org) ', '[\\`x`](https://e.org)'],
+  ['open brackets with an address in each', '[a https://e.org/\\', 'https://e.org/\\'],
+]) test(`a long line of ${name} is read at once`, () => {
+  const text = piece.repeat(TIMES);
+  for (const [who, read] of Object.entries(READERS)) {
+    const from = performance.now(), parts = read(text), took = performance.now() - from;
+    assert.equal(parts.length, 2 * TIMES + 1, `${who}: one mark in each piece`);
+    assert.equal(parts.filter((part, j) => j % 2 && part === mark).length, TIMES, `${who}: and it is ${mark}`);
+    assert.ok(parts.join('') === text, `${who}: no character is lost`);
+    assert.ok(took < LIMIT, `${who}: ${text.length} characters took ${Math.round(took)} ms`);
+  }
+});
+
+test('control: ordinary marks, marks inside marks, escaped ones and open ones come apart as before', () => {
+  for (const [text, ...marks] of [
+    ['**bold** and *it* and _so_ and ~~gone~~ and `code`', '**bold**', '*it*', '_so_', '~~gone~~', '`code`'],
+    ['**one\ntwo** and snake_case_name and 2 ** 3 ** 4', '**one\ntwo**'],
+    ['**Do *not* `rm **` it** now', '**Do *not* `rm **` it**'],
+    ['**use `a**b` and `c**d`**', '**use `a**b` and `c**d`**'],
+    ['***both*** and ***Note:** x*', '***both***', '**Note:**'],
+    ['``a`b`` and **see ``c**`` it**', '``a`b``', '**see ``c**`` it**'],
+    ['**a _\\`x`_ **b** `', '_\\`x`_', '**b**'], // the first ** reads the second one as code, and the second is bold all the same
+    ['Use \\*stars\\* and \\[x\\](y) and \\**b**', '\\*', '\\*', '\\[', '\\]', '\\*'],
+    // As a reply comes in.
+    ['**Run `npm te'],
+    ['**Run `npm test` fir', '`npm test`'],
+    ['**b** [the docs](https://e.or', '**b**', 'https://e.or'],
+    // Links, and brackets that open none.
+    ['**b** [the docs](https://e.org/a_(b) "Docs"), <https://e.org/c> and https://e.org/d.', '**b**', '[the docs](https://e.org/a_(b) "Docs")', '<https://e.org/c>', 'https://e.org/d'],
+    ['**b** [a ![b](https://e.org/p.png)', '**b**', '![b](https://e.org/p.png)'],
+    ['**b** [a [b](https://e.org/b) [ ](https://e.org/c)', '**b**', '[b](https://e.org/b)', 'https://e.org/c'],
+    ['[a [b] c](https://e.org/c) and [a \\[ b](https://e.org/d)', '[a [b] c](https://e.org/c)', '[a \\[ b](https://e.org/d)'],
+    ['https://e.org/\\[x y](https://e.org/z)', 'https://e.org/\\', '[x y](https://e.org/z)'],
+    ['[o https://e.org/\\[x y](https://e.org/z)', '[o https://e.org/\\[x y](https://e.org/z)'],
+    ['[o https://e.org/\\[x y] z [w](https://e.org/z)', 'https://e.org/\\', '[w](https://e.org/z)'],
+  ]) for (const [who, read] of Object.entries(READERS)) {
+    const parts = read(text);
+    assert.deepEqual(parts.filter((_, j) => j % 2), marks, `${who}: ${text}`);
+    assert.equal(parts.join(''), text, who);
+  }
+});
+
+test('control: short lines of every mix of marks come apart as MARK alone takes them apart', () => {
+  const pieces = ['**', '**', '**', '*', '_', '~~', '`', '`', '\\', '\\', '[', '[', ']', '](https://e.org)', '!', '<https://e.org>', 'https://e.org/', 'a', 'a', ' ', ' ', '\n', '(', ')'];
+  let seed = 1, read = 0, bold = 0, links = 0;
+  const next = () => pieces[(seed = (seed * 48271) % 2147483647) % pieces.length]; // the same lines each time
+  for (let i = 0; i < 30_000; i++) {
+    const text = Array.from({ length: 2 + (i % 13) }, next).join('');
+    if (text.includes('``')) continue; // MARK alone does not know a wider run of ticks
+    const want = text.split(MARK), marks = want.filter((_, j) => j % 2);
+    for (const [who, apart] of Object.entries(READERS)) assert.deepEqual(apart(text), want, `${who}: ${JSON.stringify(text)}`);
+    read++;
+    if (marks.some((part) => part.startsWith('**'))) bold++;
+    if (marks.some((part) => /^!?\[/.test(part))) links++;
+  }
+  assert.ok(read > 20_000 && bold > 1000 && links > 200, `${read} lines, ${bold} with bold words and ${links} with a link's`);
+});
