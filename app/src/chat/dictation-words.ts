@@ -31,8 +31,9 @@ const MARKS: Record<string, [string, Sits]> = {
 // Own keys only: a dictated word like 'constructor' or '__proto__' must not read a built-in property.
 const markOf = (said: string): [string, Sits] | undefined => (Object.prototype.hasOwnProperty.call(MARKS, said) ? MARKS[said] : undefined)
 
-export function dictated(heard: string, lang: string): string[] {
-  if (!/^en(-|$)/i.test(lang)) return [heard]
+/** Only the separator supplied by the box can go away, never a space the person typed. */
+export function dictated(heard: string, lang: string, gap = ''): string[] {
+  if (!/^en(-|$)/i.test(lang)) return [heard ? gap + heard : '']
   const words = heard.split(/\s+/).filter(Boolean)
   const lines: string[][] = [[]]
   let capital = false
@@ -45,6 +46,8 @@ export function dictated(heard: string, lang: string): string[] {
     const two = i + 1 < words.length ? `${words[i]} ${words[i + 1]}`.toLowerCase() : ''
     const pair = markOf(two)
     const said = pair ?? markOf(words[i].toLowerCase())
+    // Tell open from close before both become a double quote. Literal marks must stand alone (.5 and .env are words).
+    if (i === 0 && (said?.[1] === 'joins' || /^[,.?!:;]$/.test(words[i]))) gap = ''
     if (pair) i++
     const line = lines[lines.length - 1]
     if (!said) {
@@ -70,5 +73,7 @@ export function dictated(heard: string, lang: string): string[] {
     }
   }
   flush(lines[lines.length - 1])
-  return lines.map((l) => l.join(' '))
+  const result = lines.map((l) => l.join(' '))
+  if (result[0]) result[0] = gap + result[0]
+  return result
 }

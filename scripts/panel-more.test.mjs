@@ -152,6 +152,25 @@ test('open, a bot\'s alerts that are on say when the browser has not allowed any
   assert.deepEqual(await seen({ permission: 'default', notify: false }), ['false', false, true]);
 });
 
+test('open, a bot\'s alerts in a browser with no notifications read off, cannot be pressed and say why, in the words Settings has; its own choice is not changed', async () => {
+  const NONE = 'This browser cannot show notifications from BarkBot', BLOCKED = 'Blocked for BarkBot in this browser&#x27;s site settings', OFF = 'Off for every bot in Settings';
+  const seen = async (more, muted) => {
+    const store = storage({ [KEY]: 'open', ...(muted && { [MUTED]: muted }) }), { html } = (await page(store, more)).draw();
+    const button = /<button role="switch"[^>]*>/.exec(html)?.[0] ?? '';
+    return [/aria-checked="(true|false)"/.exec(button)?.[1], / disabled=""/.test(button), [NONE, BLOCKED, OFF].filter((w) => html.includes(w)), store.map.get(MUTED)];
+  };
+  // Controls: with the API there, each answer reads as it did.
+  assert.deepEqual(await seen({ permission: 'granted' }), ['true', false, [], undefined]);
+  assert.deepEqual(await seen({ permission: 'default' }), ['true', false, [], undefined]);
+  assert.deepEqual(await seen({ permission: 'denied' }), ['true', false, [BLOCKED], undefined]);
+  assert.deepEqual(await seen({ permission: 'granted', notify: false }), ['false', true, [OFF], undefined]);
+  // No Notification at all.
+  assert.deepEqual(await seen({}), ['false', true, [NONE], undefined]);
+  assert.deepEqual(await seen({}, '["ada"]'), ['false', true, [NONE], '["ada"]']);
+  assert.deepEqual(await seen({ notify: false }), ['false', true, [NONE], undefined], 'Settings has no switch there to turn on, so the line does not send you to it');
+  assert.ok(readFileSync(new URL('components/overlays/Settings.tsx', src), 'utf8').includes(`'${NONE}'`), 'the words are Settings\' own');
+});
+
 test('a gate scene has no line, and no line stands over nothing; one card of ours is enough for it', async () => {
   const gate = (await page(storage({ [KEY]: 'open' }), { live: false, bubbles: [] })).draw();
   assert.equal(gate.line, null);

@@ -7,7 +7,7 @@ import { submenuPlace } from '../app/src/components/overlays/submenu.ts';
 
 const box = (left, top, width, height) => ({ left, top, width, height, right: left + width, bottom: top + height });
 // As the stylesheet has them: the menu 17 in and 66 up, 228 wide; Support's row 118.5 down in it; the submenu beside it.
-const MENU = [228, 270], SUB = [200, 78];
+const MENU = [228, 270], SUB = [200, 112];
 const page = (width, height, { left = 17, foot = height < 376 ? 8 : 66 } = {}) => {
   const menu = box(left, Math.max(8, height - foot - MENU[1]), ...MENU), row = box(left + 6, menu.top + 118.5, 216, 32), at = box(menu.right + 4, menu.top + 112.5, ...SUB);
   const to = submenuPlace(at, menu, row, width, height);

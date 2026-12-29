@@ -12,6 +12,7 @@ import {putName, rowsFor, saidOf, type Said} from './shortName'
 import {Attachments, type Arriving, type Picture, type Removed, type WaitingFile} from './Attachments'
 import {DropZone} from './DropZone'
 import {fileSize} from '../chat/useConversation'
+import {needStream} from '../chat/stream-room'
 import {shrink} from '../chat/shrink'
 import {svgPicture} from '../chat/svg-picture'
 import {QUOTE_EVENT, quoted} from './QuoteSelection'
@@ -452,6 +453,8 @@ export function Composer({placeholder, onSend, disabled, aside, waits, wordsOnly
   const [note, setNote] = useState<string | null>(null)
   // `waits`, once Enter was pressed and sent nothing for it. Of its own, beside the note: neither is written over the other.
   const [heldUp, setHeldUp] = useState<string | null>(null)
+  const waitLine = disabled && heldUp === waits && (!empty || arriving.length) ? heldUp : null
+  useLayoutEffect(() => { if (heldUp && !waitLine) setHeldUp(null) }, [heldUp, waitLine])
   // Dictation: the recognizer listening now, and why it could not listen (no recognizer, no microphone).
   const recognizer = useRef<Recognizer | null>(null)
   const sends = useRef(0) // how many messages this box has sent: a word heard for one of them comes into no later one
@@ -469,6 +472,8 @@ export function Composer({placeholder, onSend, disabled, aside, waits, wordsOnly
   // A new one each time, so one that has to wait once more is answered too. `over`: the line that `stayed` till then, if one did: of the message before.
   type WaitingSend = {over: string | null; words: string; reading: boolean}
   const [sendAfterReads, drawEnter] = useState<WaitingSend | null>(null)
+  const needsStream = !!(listening || reads || sendAfterReads || look || mayHaveGone(drawn))
+  useLayoutEffect(() => needsStream ? needStream() : undefined, [needsStream])
   const stands = useRef(new WeakSet<Arriving>()) // being read as an Undo or a message that came back took the last room: each is kept all the same, as what comes back unsent is
   const enter = useRef<WaitingSend | null>(null) // a press or an edit can come before the last one is drawn
   const setSendAfterReads = (next: WaitingSend | null) => drawEnter((enter.current = next))
@@ -570,8 +575,12 @@ export function Composer({placeholder, onSend, disabled, aside, waits, wordsOnly
   // box can hold more than four (task-724aa2a5a9b5e5cf). None is dropped: the line says a message takes
   // four at most, still saying what it said before, and Enter sends nothing until some are taken out.
   const tooMany = pictures.length + files.length + arriving.filter((x) => stands.current.has(x)).length > MAX_ATTACHMENTS
+  // Leave the note whole for Undo. Filter by reason so even a file name containing the sentence stays intact.
+  const pickNote = !long.length && note && refusals.current.has('pasted') && note === noteOf(refusals.current)
+    ? noteOf(new Map([...refusals.current].filter(([reason]) => reason !== 'pasted')))
+    : note
   // Four at most (once, if the note does not say it already), then the pick's note, why it can't send now, then the send's line.
-  const others = [tooMany && !note?.includes(FOUR_AT_MOST) ? FOUR_AT_MOST : null, voiceLine, beneath(note), beneath(heldUp), drawn].filter(Boolean).join('. ') || null
+  const others = [tooMany && !pickNote?.includes(FOUR_AT_MOST) ? FOUR_AT_MOST : null, voiceLine, beneath(pickNote), beneath(waitLine), drawn].filter(Boolean).join('. ') || null
   // Last, that the words would go with the page. It asks for them to be sent only if no other line says to look first.
   const shown = unkept && words ? [others && (/[.!?…]$/.test(others) ? others : `${others}.`), CANT_KEEP, !look && SEND_FIRST].filter(Boolean).join(' ') : others
   // Each send's number is its time (outbox.ts). What comes back unsent goes after what came back from an earlier send and
@@ -1096,8 +1105,8 @@ export function Composer({placeholder, onSend, disabled, aside, waits, wordsOnly
         }
       }
       // Spoken marks in English (dictation-words.ts); each line break is one more paragraph after it.
-      const [first, ...more] = dictated(words, r.lang), {spoken, after} = s
-      s.put = first ? s.gap + first : ''
+      const [first, ...more] = dictated(words, r.lang, s.gap), {spoken, after} = s
+      s.put = first
       if (spoken.data !== s.put) {
         // Only in a box being written in: a caret set here takes the focus back from the button its person has gone on to.
         const sel = document.activeElement === el ? window.getSelection() : null, at = sel?.isCollapsed && sel.focusNode === spoken ? sel.focusOffset : null
@@ -1338,8 +1347,9 @@ export function Composer({placeholder, onSend, disabled, aside, waits, wordsOnly
       onBox?.(null)
     }
   }, [])
+  const attachmentCount = () => held.current + stillRead.current.length
   const sayStays = () => {
-    const all = () => (box.current && (read(box.current) || held.current) ? `${held.current} ${read(box.current)}` : null), was = all()
+    const all = () => (box.current && (read(box.current) || attachmentCount()) ? `${attachmentCount()} ${read(box.current)}` : null), was = all()
     sayQuiet(() => all() && (asked.current?.() ?? (all() !== was ? null : off.current || held.current > MAX_ATTACHMENTS ? '' : SEND_NOW)))
   }
   // `waited`: pressed before, while a file was read or not drawn yet, and sent now that it is.
@@ -1348,9 +1358,9 @@ export function Composer({placeholder, onSend, disabled, aside, waits, wordsOnly
     if (enter.current && (waited || !disabled)) setSendAfterReads(null)
     if (!waited) setQuiet((q) => q?.now ? q : null)
     if (awaits.current) return // the first half of it is not here yet
-    if (el && onSend && !disabled && (read(el) || held.current) && stays?.()) return sayStays()
+    if (el && onSend && !disabled && (read(el) || attachmentCount()) && stays?.()) return sayStays()
     stopVoice('abort')
-    if (disabled && waits && el && (read(el) || pictures.length || files.length)) {
+    if (disabled && waits && el && (read(el) || attachmentCount())) {
       wrote() // of the message before, and read: this Enter is the next one's
       setHeldUp(waits)
     }
@@ -1391,12 +1401,19 @@ export function Composer({placeholder, onSend, disabled, aside, waits, wordsOnly
     if (!finding() || el.closest('.composer')?.contains(document.activeElement)) el.focus()
     const why = await onSend(text, sent.pictures, sent.files, at)
     if (why === null || why === undefined || !alive.current) return
+    // Up brought this message back while it was on its way. Replace only the untouched copy.
+    if (place.current !== null && !held.current && el.innerText === text && sentList(historyKey)[place.current] === text) {
+      el.replaceChildren()
+      place.current = null
+      // The words stay the same. Draw again even without a line, taking the returned message's id from putBack.
+      message.current = {id: '', words: '', ids: ''}
+      setAsks((n) => n + 1)
+    }
     // Nothing went (or it may have): the words and what waited with them come back, and the line says
     // why (if it is not said elsewhere). Words typed meanwhile stay, after them, as pictures and files do.
     putBack({id: at.id, text, pictures: sent.pictures, files: sent.files}, n, why, before)
     if (!why && asked.current?.()) sayStays()
   }
-  useEffect(() => () => setHeldUp(null), [waits])
   useEffect(() => {
     if (!sendAfterReads || reads || enter.current !== sendAfterReads) return
     if (sendAfterReads.reading && checkWords()) return
@@ -1563,7 +1580,7 @@ export function Composer({placeholder, onSend, disabled, aside, waits, wordsOnly
               const el = e.currentTarget
               const list = sentList(historyKey)
               const at = place.current ?? -1
-              const walking = at >= 0 && at < list.length && read(el) === list[at]
+              const walking = at >= 0 && at < list.length && el.innerText === list[at]
               const up = e.key === 'ArrowUp'
               if (!walking && (!up || !list.length || el.innerText.trim())) return
               e.preventDefault()

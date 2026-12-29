@@ -118,10 +118,11 @@ function problemUrl(version: string | null, agent: string, width: number, height
 // Support's submenu, to the right of the account menu, or where it is whole when there is no room there (submenu.ts):
 // Report a problem opens a prefilled issue in a
 // new tab and closes the menu; Copy version puts the build on the clipboard (without the clipboard
-// API too) and says Copied, or Could not copy, for 2 s (copied.ts). On open its first row has focus;
+// API too) and says Copied, or Could not copy, for 2 s (copied.ts); Keyboard shortcuts gives way to that
+// list, the way to it with no key, as a browser may keep the key for itself. On open its first row has focus;
 // Left or Escape closes it and gives focus back to Support (the overlay's Escape is left alone:
 // defaultPrevented).
-function SupportMenu({id, onBack, onPick}: {id: string; onBack: () => void; onPick?: () => void}) {
+function SupportMenu({id, onBack, onPick, onKeys}: {id: string; onBack: () => void; onPick?: () => void; onKeys?: () => void}) {
   const box = useBeside<HTMLDivElement>('.account-menu [aria-haspopup=menu]', (row, el) => {
     const root = el.parentElement!.getBoundingClientRect()
     el.style.left = el.style.top = ''
@@ -153,6 +154,11 @@ function SupportMenu({id, onBack, onPick}: {id: string; onBack: () => void; onPi
         label={said ?? 'Copy version'}
         onPick={() => void copy(version ?? 'unknown')}
       />
+      <Item
+        icon={<Icon d="M3 4h10a1 1 0 0 1 1 1v6a1 1 0 0 1-1 1H3a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1zM4.75 6.75v.25M8 6.75v.25M11.25 6.75v.25M5.5 9.5h5" />}
+        label="Keyboard shortcuts"
+        onPick={onKeys ?? onPick}
+      />
     </div>
   )
 }
@@ -163,7 +169,9 @@ function SupportMenu({id, onBack, onPick}: {id: string; onBack: () => void; onPi
 // for mobile open their dialogs (go); Support opens its submenu (a press, Enter or Right). Weekly
 // usage, Upgrade plan, Add account and Log out have no page in BarkBot and say so (useNotYet; Log out
 // only says so; nothing signs out). Focus on another row closes the submenu.
-export function AccountMenu({usage, onPick, onSettings, onMobile}: {usage?: string; onPick?: () => void; onSettings?: () => void; onMobile?: () => void}) {
+// `onShortcuts` is `onKeys` in SupportMenu: scripts/lib/overlay-routes.mjs takes a row with the registry's own name for a row of the
+// account menu itself, and this one is there only once Support is open. That rule goes on opening the list by its key.
+export function AccountMenu({usage, onPick, onSettings, onMobile, onShortcuts}: {usage?: string; onPick?: () => void; onSettings?: () => void; onMobile?: () => void; onShortcuts?: () => void}) {
   const [sub, setSub] = useState(false)
   const {dead, clear} = useNotYet()
   const support = useRef<HTMLDivElement>(null)
@@ -236,7 +244,7 @@ export function AccountMenu({usage, onPick, onSettings, onMobile}: {usage?: stri
           <Item icon={<Icon d="M6.5 13.5h-3v-11h3M10.5 11L13.5 8l-3-3M13.5 8h-7" />} {...dead('Log out')} />
         </div>
       </div>
-      {sub && <SupportMenu id={subId} onBack={back} onPick={onPick} />}
+      {sub && <SupportMenu id={subId} onBack={back} onPick={onPick} onKeys={onShortcuts} />}
     </div>
   )
 }

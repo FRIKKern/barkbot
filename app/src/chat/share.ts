@@ -2,17 +2,18 @@
 // '<who>, <time>:' (the time names its year only when that is not this year; only '<who>:' when the
 // row has no readable time), then each sent picture or file as its name in brackets ('[picture]' for
 // a picture with no name), then its words. An answered question's card gives its question under the
-// bot, then a 'You, <time>:' block with the chosen letter and label, so a paste shows who chose. An
+// bot, then a 'You, <time>:' block with one line per choice, lettered where known. An
 // empty conversation gives '' (Share copies nothing). An Allow or Deny answered is a 'You, <time>:'
 // block alone, 'Allowed: run a command'.
 import type {Bubble} from './useConversation'
 import {blocks, MARK, MD_LINK} from '../components/Transcript'
 import {ownParts} from '../components/ownParts'
+import {answerLines} from './answer-lines'
 import {codeText, inlineSpans} from './inline-spans'
 import {markdownHref} from './link-address'
 
 type Answered = NonNullable<Bubble['answered']>
-const chose = (a: Answered) => (a.decision ? `${a.decision === 'allow' ? 'Allowed' : 'Denied'}: ${a.question}` : `${a.letter}. ${a.label}`)
+const chose = (a: Answered) => (a.decision ? `${a.decision === 'allow' ? 'Allowed' : 'Denied'}: ${a.question}` : answerLines(a))
 const asked = (a: Answered | undefined) => (a && !a.decision ? [a.question] : [])
 
 const head = (who: string, t: string | null) => `${who}${t ? `, ${t}` : ''}:`

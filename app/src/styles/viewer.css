@@ -137,6 +137,7 @@
    the others a 1 text-colour edge, and the buttons a 1 text-colour border. A word of Mark up that is off is in the system's grey. */
 @media (forced-colors: active) {
   .markup-word[aria-disabled='true'] { color: GrayText; }
+  .markup-pen > span { forced-color-adjust: none; } /* the colour is what the pen says */
   .viewer-round, .viewer-button, .viewer-more, .viewer-retry { border: 1px solid CanvasText; }
   .viewer-thumb { border: 1px solid CanvasText; }
   .viewer-thumb.on { outline: 2px solid Highlight; outline-offset: 1px; }

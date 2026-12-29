@@ -511,13 +511,135 @@ test('refused every time: after five more tries the page says so, asks no more, 
   assert.equal(v.error, null);
 });
 
-test('its failure comes after the page has said it may have stopped: the failure\'s own line takes its place, with Send again', async (t) => {
-  const p = await page(t); p.open(); p.begin(); p.part('Let me look.'); p.drop(); p.h.fleet('unknown'); p.pass(1000); p.open();
+for (const here of [false, true]) test(`its failure comes after the page has said it may have stopped: the failure's own line takes its place, ${here ? 'with Send again for the local message' : 'without Send again for a history row'}`, async (t) => {
+  const p = await page(t, {asked: here ? null : 'Tidy'}); p.open();
+  if (here) {
+    await p.h.view().send('Tidy'); p.h.view();
+    p.keep('user', 'Tidy'); p.come();
+  }
+  assert.deepEqual(p.said(p.h.view()), ['> Tidy']);
+  p.begin(); p.part('Let me look.'); p.drop(); p.h.fleet('unknown'); p.pass(1000); p.open();
   assert.equal(p.pass(30_000).error, p.STOPPED_AWAY);
   p.say('error', LIMIT);
   const v = p.pass(1000);
   assert.equal(v.error, 'usage limit');
-  assert.equal(typeof v.retry, 'function');
+  assert.equal(typeof v.retry, here ? 'function' : 'undefined');
+});
+
+test('come back mid-answer: Send again repeats the one question with its picture, never a choice between two', async (t) => {
+  const sent = [], p = await page(t, {asked: null, send: async (id, words, refs) => { sent.push([id, words, refs]); return {accepted: true}; }});
+  p.open(); await p.h.view().send('Tidy', [{id: 'dot', name: 'dot.png', data: ''}]); p.begin();
+  assert.deepEqual(sent, [['session', 'Tidy', ['dot']]]);
+
+  // The other bot is also answering, with two questions after its last reply.
+  p.h.pick('another'); p.open();
+  const other = p.h.streams.at(-1);
+  for (const [i, words] of ['Earlier.', 'Same', 'Same'].entries()) {
+    other.dispatchEvent(p.h.row({seq: i + 1, role: i ? 'user' : 'assistant', source_markdown: words, inserted_at: AT}));
+  }
+  p.part('I started.'); p.say('error', LIMIT);
+  const two = p.h.view();
+  assert.deepEqual([p.said(two), two.error, two.retry], [['Earlier.', '> Same', '> Same'], 'usage limit', undefined]);
+
+  p.h.pick('session');
+  p.keep('user', 'Old'); p.keep('assistant', 'Done.');
+  p.keep('user', 'Tidy', [{id: 'dot', media_type: 'image/png', name: 'dot.png'}]); p.open();
+  p.part('I found it.'); p.keep('assistant', 'I found it.'); p.say('error', LIMIT); p.h.fleet('unknown');
+  const back = p.pass(4000);
+  assert.deepEqual([p.said(back), back.error], [['> Old', 'Done.', '> Tidy', 'I found it.'], 'usage limit']);
+  assert.equal(typeof back.retry, 'function');
+  const n = sent.length;
+  assert.equal(n, 1);
+  await back.retry();
+  assert.deepEqual(sent.slice(n), [['session', 'Tidy', ['dot']]]);
+});
+
+for (const spoke of [false, true]) for (const drawn of [false, true]) test(`a phone question ${drawn ? 'drawn' : 'waiting for a frame'} when our turn fails ${spoke ? 'after a few words' : 'in silence'} leaves the failure in place`, async (t) => {
+  const p = await page(t, {asked: null});
+  p.open(); await p.h.view().send('Mine'); p.begin();
+  if (spoke) p.part('Started.');
+  p.drop(); p.keep('user', 'Mine');
+  if (spoke) p.keep('assistant', 'Started.');
+  p.open();
+  p.keep('user', 'Phone'); p.h.main().dispatchEvent(p.h.row(p.rows.at(-1)));
+  if (drawn) p.h.view();
+  p.say('error', LIMIT);
+  if (!drawn) assert.equal(p.h.view({frames: false}).retry, undefined, 'no button while the phone row waits');
+  p.h.view(); // draw the failure and run the effect that retires old failures
+  const v = p.h.view();
+  assert.deepEqual([p.said(v), v.error, v.retry], [spoke ? ['> Mine', 'Started.', '> Phone'] : ['> Mine', '> Phone'], 'usage limit', undefined]);
+});
+
+test('a new start on reopening while the fleet still says working cannot reuse our turn for a phone failure', async (t) => {
+  const p = await page(t, {asked: null});
+  p.open(); await p.h.view().send('Mine'); p.begin(); p.drop();
+  p.keep('user', 'Mine'); p.open();
+  assert.equal(p.h.view().botState, 'working');
+  p.say('turn_started'); p.say('error', LIMIT);
+  const v = p.h.view();
+  assert.deepEqual([p.said(v), v.error, v.retry], [['> Mine'], 'usage limit', undefined]);
+});
+
+// The question lookup opened by the first start brings its row only after
+// the failure. To the next start this can look like a new, unanswered question.
+for (const second of ['Two', 'One']) for (const drawn of [false, true]) test(`two failed phone turns, ${second === 'One' ? 'same' : 'different'} words, first row ${drawn ? 'drawn' : 'waiting for a frame'} at the second start`, async (t) => {
+  const p = await page(t, {asked: null, send: assert.fail});
+  p.open(); p.keep('user', 'One'); p.begin();
+  assert.equal(p.extra(), 1);
+  const lookup = p.h.streams.at(-1);
+  p.say('turn_failed', {error: 'first failure'});
+  const first = p.h.view();
+  assert.deepEqual([p.said(first), first.error, first.retry], [[], 'first failure', undefined]);
+  lookup.dispatchEvent(p.h.row(p.rows[0]));
+  if (drawn) assert.deepEqual(p.said(p.h.view()), ['> One']);
+  p.say('turn_started'); p.say('error', LIMIT);
+  const next = p.h.view();
+  assert.deepEqual([p.said(next), next.error, next.retry], [['> One'], 'usage limit', undefined]);
+  p.drop(); p.keep('user', second); p.open();
+  const back = p.h.view();
+  assert.deepEqual([p.said(back), back.bubbles.map((b) => b.seq), back.error, back.retry], [['> One', '> ' + second], [1, 2], 'usage limit', undefined]);
+});
+
+test('a drop before the local start: its replayed row cannot supply the next phone turn with a retry', async (t) => {
+  const p = await page(t, {asked: null});
+  p.open(); await p.h.view().send('One');
+  const key = p.h.view().bubbles[0].key;
+  p.drop(); p.keep('user', 'One'); p.open();
+  assert.deepEqual(p.h.view().bubbles.map((b) => [b.key, b.seq]), [[key, 1]]);
+  p.begin(); p.say('error', LIMIT);
+  const failed = p.h.view();
+  assert.deepEqual([p.said(failed), failed.error, failed.retry], [['> One'], 'usage limit', undefined]);
+});
+
+for (const late of [false, true]) test(`Barkpark confirms a previous send ${late ? 'after' : 'before'} a phone turn fails: the replay has no new turn`, async (t) => {
+  const posted = Promise.withResolvers(), answer = Promise.withResolvers();
+  const p = await page(t, {asked: null, send: (_, words) => { posted.resolve(words); return answer.promise; }});
+  p.open();
+  const sent = p.h.view().send('One');
+  try {
+    assert.equal(await posted.promise, 'One');
+    const replay = async () => { answer.resolve({replay: true}); await sent; p.h.view(); };
+    if (!late) await replay();
+    p.begin(); p.say('error', LIMIT);
+    if (late) await replay();
+    const v = p.h.view();
+    assert.deepEqual([p.said(v), v.error, v.retry], [['> One'], 'usage limit', undefined]);
+  } finally { answer.resolve({replay: true}); await sent; }
+});
+
+test('a local failure, its row replayed, and a double press before the next drawing send one copy', async (t) => {
+  const sent = [], p = await page(t, {asked: null, send: async (_, words, refs) => { sent.push([words, refs]); return {accepted: true}; }});
+  p.open(); await p.h.view().send('One', [{id: 'dot', name: 'dot.png', data: ''}]);
+  const key = p.h.view().bubbles[0].key;
+  p.say('turn_started'); p.say('error', LIMIT);
+  assert.equal(typeof p.h.view().retry, 'function', 'start and failure before another drawing');
+  p.drop(); p.keep('user', 'One', [{id: 'dot', media_type: 'image/png', name: 'dot.png'}]); p.open();
+  const v = p.pass(4000);
+  assert.deepEqual([v.error, v.bubbles.map((b) => [b.key, b.seq]), sent], ['usage limit', [[key, 1]], [['One', ['dot']]]]);
+  const n = sent.length;
+  await Promise.all([v.retry(), v.retry()]);
+  assert.deepEqual(sent.slice(n), [['One', ['dot']]]);
+  assert.equal(p.h.view().retry, undefined);
 });
 
 // A part of an answer can be stored while the bot works on (a message that got no turn of its own parts it). `half`: the page reads

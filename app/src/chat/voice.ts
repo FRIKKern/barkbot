@@ -2,7 +2,7 @@
 // pref per bot, read with the page and written whole on a pick (the card as it then reads):
 //
 //   barkbot.voice.<bot id>    {voice: string, speed: number, language: string}   PATCH set, each field
-//   barkbot.voice.default     the same shape: set to the bot's once its own write has landed
+//   barkbot.voice.default     the same shape and a `mark`: set to the bot's once its own write has landed   PUT, all in one write (giveDefault)
 //
 // A bot's field with no valid pick of its own reads the account's default's (so a new bot starts on
 // the last voice, speed and language picked), else the oracle's fresh bot: Helix 1.0x, Auto-detect.
@@ -17,8 +17,9 @@
 // what a reload shows (chat/voice-again.ts names that card only then).
 import {createServerFn} from '@tanstack/react-start'
 import {bp, barkparkRefused} from '../server/barkpark'
-import {pooled, prefs, READ_CAP, READ_POOL, write} from '../server/bots'
+import {keyTaken, pooled, prefs, READ_CAP, READ_POOL, write} from '../server/bots'
 import {languages, voices} from '../components/overlays/data'
+import {inOrder} from './in-order'
 import {keepFields, NOT_A_BOT, NOT_OFFERED, refusedBeforeWrite} from './voice-again'
 
 export type Voice = {voice: string; speed: number; language: string}
@@ -150,6 +151,33 @@ export const homes = voiceHomes((ids) => loadVoices({data: ids}))
 /** saveVoiceFn; once it is kept the Voice window's pictures hear of it. */
 export const saveVoice = (d: {data: {id: string} & Voice}): Promise<void> => saveVoiceFn(d).then(() => homes.saved(d.data.id, d.data.voice))
 
+// The default's writes on this server, from every page and bot: one at a time, and the newest pick is the last one written.
+// Picks are numbered as they come in, and `given` is the newest one the default has gone to.
+let picks = 0
+let given = 0
+let giving = 0
+
+/** Writes the default over the value just read and no other (If-Match; If-None-Match: * while it is unset), so a write given up
+ *  at `signal` that lands late is refused once a newer pick is there. A tag names a value, not a write: `mark` makes each write's
+ *  value its own, else a newer pick of the very card that stood there would leave the late write its tag. Refused (412), it is
+ *  tried once more on the fresh value while it is the newest pick. A Barkpark that gives no tag gets the plain PUT. */
+async function giveDefault(voice: Voice, pick: number, signal: AbortSignal): Promise<void> {
+  const key = prefs(VOICE_DEFAULT_KEY)
+  for (let tries = 1; ; tries++) {
+    let tag = ''
+    // identity: a proxy that packs an answer changes its tag.
+    const now = await bp<{value?: unknown} | null>(key, {signal, headers: {'accept-encoding': 'identity'}, answered: (res) => void (tag = res.headers.get('etag') ?? '')})
+    const headers: Record<string, string> = tag ? {'if-match': tag} : now?.value == null ? {'if-none-match': '*'} : {}
+    try {
+      return void (await bp(key, {method: 'PUT', json: {value: {...voice, mark: crypto.randomUUID()}}, headers, signal}))
+    } catch (e) {
+      if (!keyTaken(e)) throw e
+      if (pick < given) return
+      if (tries > 1) throw e
+    }
+  }
+}
+
 /** A bot's whole voice saved for the account, then as the account's voice default. Throws if a field
  *  is not one the card offers, or the bot's write fails; then the default is not touched. A failed
  *  default write is only warned. The page tells from the words alone whether nothing was written
@@ -164,8 +192,17 @@ export const saveVoiceFn = createServerFn({method: 'POST'})
     return {id: d.id, voice: {voice: d.voice, speed: d.speed, language: d.language} as Voice}
   })
   .handler(async ({data}): Promise<void> => {
+    const pick = ++picks
     // One field after another: the first set may create the pref, and two at once could each make it.
     const keep = (key: string) => (f: VoiceField) => write((signal) => bp(prefs(key), {method: 'PATCH', json: {op: 'set', field: f, item: data.voice[f]}, signal}))
     await keepFields(FIELDS, keep(voiceKey(data.id)), (e) => barkparkRefused(e) && refusedBeforeWrite(e.status))
-    await keepFields(FIELDS, keep(VOICE_DEFAULT_KEY), () => false).catch((e: Error) => console.warn(`barkbot: could not keep the voice default (${e.message})`))
+    // The three in one write, so the default is always one whole pick; not at all when a newer pick has gone there meanwhile.
+    if (pick < given) return
+    given = pick
+    const wait = !giving++
+    const kept = inOrder(VOICE_DEFAULT_KEY, () => write((signal) => giveDefault(data.voice, pick, signal)))
+      .catch((e: Error) => console.warn(`barkbot: could not keep the voice default (${e.message})`))
+      .finally(() => void giving--)
+    // This bot's own voice is kept by now: another pick's default, slow or failing, does not hold its answer.
+    if (wait) await kept
   })

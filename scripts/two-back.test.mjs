@@ -156,6 +156,101 @@ test('control: one message back in an empty box is still that message, and leave
 
 // What stands in the viewer's box is what goes on: nothing that was corrected or taken out there.
 const VIEWER = {about: 'p', wordsOnly: true};
+
+// The answer stays in our hands until we have seen what the person put in the empty box.
+const THURSDAY = 'Check Thursday';
+async function onItsWay(h, meanwhile, why = NOT) {
+  try {
+    await h.ask(THURSDAY);
+    assert.deepEqual(h.sent.map((s) => s.text), [THURSDAY]);
+    assert.equal(h.editor.innerText, '');
+    await meanwhile(h);
+  } finally {
+    if (why === null) h.sent[0]?.went();
+    else h.sent[0]?.no(why);
+  }
+  await h.draw();
+}
+async function recall(h) {
+  await h.key('ArrowUp');
+  assert.equal(h.editor.innerText, THURSDAY);
+  assert.notEqual(h.held.at(-1).id, h.sent[0].id, 'the recalled copy has its own id');
+}
+for (const [what, more, why] of [
+  ['refused', {}, NOT],
+  ['the reason is said elsewhere', {}, ''],
+  ['the answer is lost', {}, LOOK],
+  ['refused in the viewer', VIEWER, NOT],
+  ['refused with a picture and a file', {start: {pictures: [PICTURE], files: [NOTE]}}, NOT],
+]) test(`Up while the message is on its way, ${what}: it comes back once under its own id`, async (t) => {
+  const h = await open(t, more);
+  await onItsWay(h, recall, why);
+  assert.equal(h.editor.innerText, THURSDAY);
+  assert.equal(h.line(), why || null);
+  const held = h.held.at(-1);
+  assert.equal(held.id, h.sent[0].id);
+  assert.deepEqual([held.pictures, held.files], [more.start?.pictures ?? [], more.start?.files ?? []]);
+  await h.key('ArrowDown');
+  assert.equal(h.editor.innerText, THURSDAY, 'the returned draft is out of the history walk');
+});
+test('Up while the message is on its way, then it goes: the recalled words stay once', async (t) => {
+  const h = await open(t);
+  await onItsWay(h, recall, null);
+  assert.deepEqual([h.editor.innerText, h.line()], [THURSDAY, null]);
+});
+for (const [what, change, left] of [
+  ['the same words typed by hand', (h) => h.type(THURSDAY), THURSDAY],
+  ['Up and Up again', async (h) => { await recall(h); await h.key('ArrowUp'); }, 'Check Monday'],
+  ['Up and a file added', async (h) => {
+    await recall(h); await h.restore({files: [NOTE]});
+    assert.deepEqual(h.held.at(-1).files, [NOTE]);
+  }, THURSDAY],
+  ...[' at noon', ' ', '\n'].map((end) => [`Up and ${JSON.stringify(end)} added`, async (h) => {
+    await recall(h); h.editor.children[0].append(end); await h.typed();
+  }, THURSDAY + end]),
+]) test(`while the message is on its way, ${what}: both drafts stay on refusal`, async (t) => {
+  const h = await open(t);
+  addSent('ada', 'Check Monday');
+  await onItsWay(h, async () => {
+    await change(h);
+    assert.equal(h.editor.innerText, left);
+  });
+  assert.deepEqual(h.editor.children.map((p) => p.text), [THURSDAY, left]);
+  assert.notEqual(h.held.at(-1).id, h.sent[0].id);
+});
+
+async function tea(t) {
+  const h = await open(t);
+  addSent('ada', 'One\nTwo');
+  try { await h.ask('Tea'); } finally { h.sent[0]?.went(); }
+  await h.draw();
+  assert.deepEqual(h.sent.map((s) => s.text), ['Tea']);
+  assert.equal(h.editor.innerText, '');
+  await h.key('ArrowUp');
+  assert.equal(h.editor.innerText, 'Tea');
+  return h;
+}
+for (const key of ['ArrowDown', 'ArrowUp']) for (const end of ['\n', ' ']) {
+  test(`recalled Tea with a ${end === '\n' ? 'line' : 'space'} added: ${key} leaves it alone`, async (t) => {
+    const h = await tea(t);
+    h.editor.children[0].append(end);
+    await h.typed();
+    assert.equal(h.editor.innerText, 'Tea' + end);
+    await h.key(key);
+    assert.equal(h.editor.innerText, 'Tea' + end);
+  });
+}
+test('recalled Tea untouched, or a letter added and removed: the arrows still walk the history', async (t) => {
+  const h = await tea(t);
+  await h.key('ArrowUp'); assert.equal(h.editor.innerText, 'One\nTwo');
+  await h.key('ArrowDown'); assert.equal(h.editor.innerText, 'Tea');
+  await h.key('ArrowDown'); assert.equal(h.editor.innerText, '');
+  await h.key('ArrowUp'); assert.equal(h.editor.innerText, 'Tea');
+  await h.type('Teas'); assert.equal(h.editor.innerText, 'Teas');
+  await h.type('Tea'); assert.equal(h.editor.innerText, 'Tea');
+  await h.key('ArrowDown'); assert.equal(h.editor.innerText, '');
+});
+
 const handed = async (h) => { const now = await h.close(); return [now?.held.text, now?.out.id, now?.out.line, await h.reload()]; };
 test('the picture viewer: one not sent is corrected and sent, and is not taken either: closed, the bot has the corrected one, still that message', async (t) => {
   const h = await open(t, VIEWER);

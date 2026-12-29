@@ -7,6 +7,7 @@
 // Run inside the stand-in's open conversation (behaviour.mjs, after quoteSelection), at 1042 x 760, then 390.
 import { createHash } from 'node:crypto';
 import { deflateSync } from 'node:zlib';
+import { waitForStored } from './share-status.mjs';
 
 const ALT = 1, SHIFT = 8;
 const VK = { Tab: 9, ArrowUp: 38, ArrowDown: 40, End: 35 };
@@ -175,13 +176,13 @@ export async function messageActions({ check, precondition, ev, open, base, unti
     check('a second press on more, or a press elsewhere, closes the menu', !twice && !outside, { twice, outside });
 
     // Reply, on both sides and on a picture.
-    const reply = async (over, x, y) => { await clear(); await move(over.x, over.y); await move(x, y); await press(x, y); await till(async () => { const p = await prompt(); return p.text && p.focused; }); return prompt(); };
+    const reply = async (over, x, y) => { await clear(); await move(over.x, over.y); await move(x, y); await press(x, y); await until(async () => { const p = await prompt(); return p.text && p.focused; }, 10000, 'the quote in Prompt'); return prompt(); };
     const a = await reply(rest.bot, rest.bot.r + 18, rest.bot.y);
     const b = await reply(rest.own, rest.own.l - 18, rest.own.y);
     const c = await reply(rest.card, rest.card.r + 18, rest.card.y);
     const quote = REPLY.split('\n').map((l) => (l ? `> ${l}` : '>')).join('\n');
     check('reply puts the whole message in Prompt as a quote, the focus there: the bot\'s, your own and a card\'s question and answer',
-      a.text === quote && a.focused && b.text === `> ${OWN}` && b.focused && c.text === `> ${QUESTION}\n> Cedar`, { a, b, c });
+      a.text === quote && a.focused && b.text === `> ${OWN}` && b.focused && c.text === `> ${QUESTION}\n> B. Cedar`, { a, b, c });
     await clear();
 
     // A picture: a little brighter, its own two on a pill at 6, 13 inside it, the message's own beside the row.
@@ -281,10 +282,12 @@ export async function messageActions({ check, precondition, ev, open, base, unti
     const notYet = await ev(() => window.__notYet);
     check('nothing beside a message has said it is not in BarkBot yet', Array.isArray(notYet) && notYet.length === 0, notYet);
 
-    // A file, and a reply so tall that its middle is out of sight at both ends; its actions are not. They stick (transcript.css):
-    // Chrome counts the offset from inside the transcript's own padding, so -8 there is 68 from its top.
     await page.send('Emulation.setTouchEmulationEnabled', { enabled: false });
     await size(1042);
+    await answerCopies({ check, ev, open, base, until, key, stub, clear, prompt });
+
+    // A file, and a reply so tall that its middle is out of sight at both ends; its actions are not. They stick (transcript.css):
+    // Chrome counts the offset from inside the transcript's own padding, so -8 there is 68 from its top.
     stub.rows = [
       { seq: 1, role: 'user', source_markdown: 'What does this file say?', attachments: [{ id: 'f'.repeat(64), media_type: 'text/plain', byte_size: 25, name: 'note.txt' }] },
       { seq: 2, role: 'assistant', source_markdown: Array.from({ length: 50 }, (_, i) => `Line ${i + 1} of a reply taller than the window.`).join('\n\n') },
@@ -411,7 +414,9 @@ export async function messageActions({ check, precondition, ev, open, base, unti
     runtime({ kind: 'turn_started' });
     runtime({ kind: 'approval_requested', approval_id: askId, native: { tool_name: 'AskUserQuestion',
       input: { questions: [{ question: QUESTION, multiSelect: false, options: ['Maple', 'Cedar'] }] } } });
-    await till(() => ev(() => document.querySelectorAll('.turn-ask .ask-choice').length === 2));
+    await until(() => ev(() => document.querySelectorAll('.turn-ask .ask-choice').length === 2), 10000, 'the live question');
+    check('control: the open question offers choices and no message actions', await ev(() =>
+      document.querySelectorAll('.turn-ask .ask-choice').length === 2 && !document.querySelector('.turn-ask .msg-action, .turn-card:not(.turn-ask)')), {});
     await ev(() => document.querySelector('.turn-ask .ask-choice')?.focus());
     await key('Enter');
     await till(() => stub.choices.length > choiceCount);
@@ -443,5 +448,83 @@ export async function messageActions({ check, precondition, ev, open, base, unti
     await clear().catch(() => {});
     await page.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: 1, y: 1 });
     stub.rows = [];
+  }
+}
+
+// The same question three times. The lists still tell us which rows were chosen.
+// The stored string alone fits both answers, so that card has no letter.
+async function answerCopies({ check, ev, open, base, until, key, stub, clear, prompt }) {
+  const question = 'Which colours?';
+  const colours = { question, multiSelect: true, options: ['Red', 'Blue', 'Red, Blue'] };
+  const extra = [{ ...colours, question: 'Skip?' }, { ...colours, question: 'Other?' }, { ...colours, question: 'Favourite?', multiSelect: false }];
+  const expected = [[question, 'A. Red', 'B. Blue'], [question, 'C. Red, Blue'], [question, 'Red, Blue'], ['Other?', 'Gold & silver'], ['Favourite?', 'B. Blue']];
+  const before = stub.rows;
+  try {
+    stub.rows = [['Blue', 'Red'], ['Red, Blue'], 'Red, Blue'].map((answer, i) => ({
+      seq: i + 1, role: 'question', source_markdown: 'AskUserQuestion', inserted_at: '2026-12-20T08:21:00Z',
+      metadata: { request_id: `colours-${i}`, tool_name: 'AskUserQuestion', approval_status: 'allowed',
+        input: { questions: i === 2 ? [colours, ...extra] : [colours] },
+        answers: { [question]: answer, ...(i === 2 && { 'Other?': 'Gold & silver', 'Favourite?': 'Blue' }) } },
+    }));
+    await open(`${base}/`);
+    await waitForStored(ev, until);
+    await until(() => ev(() => document.querySelectorAll('.turn-card .msg-action[data-act=more]').length === 5), 30000, 'five answered cards');
+    const shown = await ev(() => [...document.querySelectorAll('.turn-card')].map(card => [
+      card.querySelector('.qcard-q').textContent, ...[...card.querySelectorAll('.qcard-row')].map(row =>
+        (row.querySelector('.ask-letter') ? row.querySelector('.ask-letter').textContent + '. ' : '') + row.querySelector('.ask-label').textContent),
+    ]));
+    check('control: the five cards keep their rows, including free words and no card for the skipped question', JSON.stringify(shown) === JSON.stringify(expected), shown);
+    await ev(() => {
+      const writes = [];
+      const prior = Object.getOwnPropertyDescriptor(navigator, 'clipboard');
+      Object.defineProperty(navigator, 'clipboard', { configurable: true, value: {
+        writes, restore: () => prior ? Object.defineProperty(navigator, 'clipboard', prior) : delete navigator.clipboard,
+        writeText: async text => { writes.push(text); },
+        write: async ([item]) => { writes.push([await (await item.getType('text/plain')).text(), await (await item.getType('text/html')).text()]); },
+      } });
+    });
+    try {
+      const writes = () => ev(() => navigator.clipboard.writes);
+      const focus = (i, act) => ev((n, a) => {
+        const button = document.querySelectorAll('.turn-card')[n].querySelector(`[data-act="${a}"]`);
+        button.focus({ preventScroll: true });
+        if (document.activeElement !== button) throw new Error(`Cannot focus ${a} on card ${n + 1}`);
+      }, i, act);
+      // Finish using the menus before quotes start changing the height of Prompt.
+      for (const [i, lines] of expected.entries()) {
+        await focus(i, 'more');
+        await key('Enter');
+        await until(() => ev(() => document.activeElement.matches('.msg-menu [role=menuitem]') && document.activeElement.textContent.trim() === 'Copy'), 10000, 'Copy in More');
+        const start = (await writes()).length;
+        await key('Enter');
+        await until(async () => (await writes()).length > start && await ev(() => !document.querySelector('.msg-menu')), 10000, 'a new card copy');
+        const copy = (await writes()).slice(start);
+        check(`Copy keeps each answer line on card ${i + 1}`, copy.length === 1 && copy[0] === lines.join('\n'), copy);
+      }
+      for (const [i, lines] of expected.entries()) {
+        await clear();
+        await focus(i, 'reply');
+        await key('Enter');
+        await until(async () => { const p = await prompt(); return p.focused && p.text; }, 10000, 'the new card quote');
+        const quote = await prompt();
+        check(`Reply quotes every line on card ${i + 1}`, quote.text === lines.map(line => '> ' + line).join('\n'), quote);
+      }
+      await clear();
+      const start = (await writes()).length;
+      await ev(() => document.querySelector('header.convo-head button.share').click());
+      await until(async () => (await writes()).length > start, 10000, 'Share to write the conversation');
+      const shared = (await writes()).slice(start);
+      const [text, html] = shared[0];
+      const blocks = expected.flatMap(([q, ...rows]) => [q, rows.join('\n')]);
+      check('Share keeps each answer under its question in plain text', shared.length === 1 && Array.isArray(shared[0])
+        && JSON.stringify(text.split('\n\n').map(b => b.split('\n').slice(1).join('\n'))) === JSON.stringify(blocks), shared);
+      check('Share keeps the same rows in HTML, with free words escaped', Array.isArray(shared[0])
+        && JSON.stringify(html.match(/<p>(?!<strong>).*?<\/p>/g)) === JSON.stringify(blocks.map(b => `<p>${b.replaceAll('&', '&amp;').replaceAll('\n', '<br>')}</p>`)), html);
+    } finally {
+      await ev(() => { navigator.clipboard.restore(); });
+      await clear();
+    }
+  } finally {
+    stub.rows = before;
   }
 }

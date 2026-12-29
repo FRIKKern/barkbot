@@ -19,7 +19,7 @@ import {zip} from '../chat/zip'
 import {dropRead, fileCount, gatherLibraryFiles, gettingOf, hearDownloads, lastTold, libraryDownloadMessage, noteOf, noteRead, sayDownload, setGetting} from '../chat/library-download'
 import {linksIn} from '../chat/links'
 import {dayWord} from '../chat/when'
-import {colourFill, matchWords} from './overlays/data'
+import {colourFill, searchRows} from './overlays/data'
 import {OpenViewer} from './Viewer'
 import {onReveal, reveal} from './reveal'
 import {FIND_EVENT} from './toFind'
@@ -376,8 +376,8 @@ export function Details({scene, name, between, onRename, onClose, covered, onGea
             {(() => {
               // Search keeps an item when every word of the query is in its names or a link's address,
               // in any order, case and accents aside, as Connect apps' search does.
-              const holds = matchWords(query)
-              const shown = listed.filter((it) => (kind === 'all' || kindOf(it) === kind) && holds(it.terms ?? [it.name]))
+              const eligible = kind === 'all' ? listed : listed.filter((it) => kindOf(it) === kind)
+              const shown = searchRows(eligible, query, (it) => it.terms ?? [it.name])
               // Even with other items already here, a later row can still satisfy the filter.
               const settled = !between && (stored === undefined || stored === 'known')
               if (shown.length === 0)

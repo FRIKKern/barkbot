@@ -14,9 +14,37 @@ const mergeSettings = existsSync(file) ? (await import(file)).mergeSettings : as
 const defaults = { sendWithCmdEnter: false, spellCheck: true, notify: true, autoUpdates: true, suggestedHidden: false };
 const send = { sendWithCmdEnter: true }, quiet = { notify: false };
 
-async function withPage(t, run, seed = {}) {
+const NOT_SAVED = 'This conversation was not saved to the bot, so a reload may not open it again.';
+/** What `screen` needs, for a test that reads the lines in the conversation. `convo`: the conversation, in the test's hands. */
+const drawn = (sessionId = null) => {
+  const convo = { bubbles: [], ready: true, stored: 'asked', error: null, botState: 'idle', turn: () => ({}) };
+  return {
+    convo, data: { bot: 'Ada', asked: 'ada', sessionId, startedAt: null, host: { id: 'h', online: true }, voice: {} },
+    given: {
+      useConversation: () => convo, useDescribe: () => ({ lines: {}, notes: {} }), plainLine: (x) => x,
+      draftKept: { load: async () => null, placed() {} }, computerOnline: () => new Promise(() => {}),
+      firstUnseen: () => null, seenSeq: () => null, seenAt: () => null, useLocalDay: () => 'today', keptAt: () => null, topOf: () => null,
+    },
+  };
+};
+const said = (x) => (Array.isArray(x) ? x.map(said).join('') : typeof x === 'string' ? x : x?.props ? said(x.props.children) : '');
+/** Each alert with its place among all that may stand there. The same words in the same place: React keeps the element, and it is not spoken again. */
+const alerts = (x, at = '') => (Array.isArray(x) ? x.flatMap((y, i) => alerts(y, `${at}.${y?.key ?? i}`)) : !x?.props ? []
+  : [...(x.props.role === 'alert' ? [{ at, is: `${x.type}.${x.props.className}`, words: said(x) }] : []), ...alerts(x.props.children, `${at}/`)]);
+const opens = (x) => (Array.isArray(x) ? x.some(opens) : !!x?.props && (x.type?.name === 'Opening' || opens(x.props.children)));
+const words = (lines) => lines.map((x) => x.words);
+/** What the page hands Home about the settings: the first line of the two in the conversation, or null. Home's own code says which shape it is:
+ *  the new one takes `prefsUnread` apart, in the old one `prefsNote` is both. A line the page does not hand over fails here; it is not null. */
+const noteOf = ({ type: Home, props: { prefsNote, prefsUnread } }) => {
+  assert.notEqual(prefsNote, undefined, 'the page hands Home prefsNote');
+  if (!/\bprefsUnread\b/.test(String(Home))) return prefsNote; // the old shape
+  assert.notEqual(prefsUnread, undefined, 'the page hands Home prefsUnread');
+  return prefsNote === null ? prefsUnread : prefsNote;
+};
+
+async function withPage(t, run, seed = {}, more = {}) {
   let Page, channel, now = 0, closing = false;
-  let data = { bots: [{ id: 'ada', name: 'Ada' }], botId: 'ada', sessions: {}, settings: { ...defaults, ...seed }, readAt: null };
+  let data = { bots: [{ id: 'ada', name: 'Ada' }], botId: 'ada', sessions: {}, settings: { ...defaults, ...seed }, readAt: null, ...more.data };
   const saves = [], posts = [], permissions = [];
   const p = await pages(t, {
     createFileRoute: () => ({ component }) => { Page = component; return { useLoaderData: () => data }; },
@@ -30,11 +58,13 @@ async function withPage(t, run, seed = {}) {
       saves.push({ data, ...held });
       return held.promise;
     },
+    ...more.given,
   });
   await p.mount('routes/index.tsx');
   const { render, reset } = await import('react');
   const LoadedPage = render(Page).type;
   reset();
+  const Transcript = more.given && (await import(new URL(`../app/src/components/Transcript.tsx?${Math.random()}`, import.meta.url).href)).Transcript;
   const original = globalThis.BroadcastChannel;
   try {
     globalThis.BroadcastChannel = class {
@@ -46,14 +76,26 @@ async function withPage(t, run, seed = {}) {
     t.mock.method(console, 'warn', () => {});
     let home;
     const show = (expected) => {
+      let drawnHome;
       // Even the first props handed to Home must be right. Check the following render as well.
       for (const frame of ['first', 'again']) {
         const tree = render(() => LoadedPage({ data }));
-        home = tree.props.children.find((x) => x?.props?.children?.props?.onPref).props.children.props;
+        drawnHome = tree.props.children.find((x) => x?.props?.children?.props?.onPref).props.children;
+        home = drawnHome.props;
         assert.deepEqual(home.prefs, { ...defaults, ...expected }, frame);
       }
-      return home.prefsNote;
+      return noteOf(drawnHome);
     };
+    // The conversation as it is drawn: LoadedPage, its Home and Home's Transcript as one mounted component, so each keeps its state.
+    const screen = () => {
+      let log;
+      for (let i = 0; i < 3; i++) log = render(() => {
+        const { type: Home, props } = LoadedPage({ data }).props.children.find((x) => x?.props?.children?.props?.onPref).props.children;
+        return Transcript(Home(props).props.children.props.transcript.props);
+      });
+      return { lines: alerts(log), opening: opens(log) };
+    };
+    const opened = (made) => home.onOpened(made);
     const begin = (at, values = {}) => {
       if (at !== null) now = at;
       const answer = { ...data, readAt: at, settings: Object.freeze({ ...defaults, ...values }) };
@@ -71,7 +113,7 @@ async function withPage(t, run, seed = {}) {
     };
     const { readFailed, ...initial } = seed;
     const note = show(initial);
-    await run({ begin, show, note, flip, hear, answer, saves, posts });
+    await run({ begin, show, note, flip, hear, answer, saves, posts, screen, opened });
     await drain();
     assert.deepEqual(permissions, []);
   } finally {
@@ -96,6 +138,101 @@ test('only a good read clears the initial warning, even with identical switches'
     await drain();
     assert.deepEqual([saves, posts], [[], []]);
   }, { readFailed: 'first' }));
+
+test('a saved switch keeps the initial warning, as the others still show the defaults, until a good read', (t) =>
+  withPage(t, async ({ begin, note, flip, answer, show, saves }) => {
+    const plain = { spellCheck: false };
+    assert.match(note, /Your settings could not be read.*first/);
+    await flip('spellCheck', false);
+    assert.equal(show(plain), note, 'control: before the save is answered');
+    assert.deepEqual(saves.map((s) => s.data), [{ field: 'spellCheck', on: false }]);
+    await answer(0, 1);
+    assert.equal(show(plain), note, 'the save is answered, and Send with ⌘↵ is still a default');
+    assert.equal(begin(2, { readFailed: 'again' })(plain), note, 'another read fails');
+    assert.equal(begin(3, { ...send, ...plain })({ ...send, ...plain }), null, 'a good read');
+  }, { readFailed: 'first' }));
+
+test('control: a good read begun before the save clears the initial warning and leaves the saved switch', (t) =>
+  withPage(t, async ({ begin, note, flip, answer, saves }) => {
+    assert.match(note, /Your settings could not be read.*first/);
+    const during = begin(1, send);
+    await flip('spellCheck', false);
+    await answer(0, 2);
+    assert.deepEqual(saves.map((s) => s.data), [{ field: 'spellCheck', on: false }]);
+    assert.equal(during({ ...send, spellCheck: false }), null);
+  }, { readFailed: 'first' }));
+
+test('a failed save stands over the initial warning, which is back once Try again has saved the switch', (t) =>
+  withPage(t, async ({ note, flip, answer, show, saves }) => {
+    assert.match(note, /Your settings could not be read.*first/);
+    await flip('notify', false);
+    await answer(0, 1, 'offline');
+    const [words, button] = show(quiet).props.children;
+    assert.match(words, /Desktop notifications.*offline/, 'control: the failed save is told first');
+    assert.deepEqual(saves.map((s) => s.data), [{ field: 'notify', on: false }], 'one save before the click');
+    button.props.onClick();
+    await drain();
+    assert.deepEqual(saves.map((s) => s.data), Array(2).fill({ field: 'notify', on: false }));
+    await answer(1, 2);
+    assert.equal(show(quiet), note, 'the switch is saved, and the others are still defaults');
+  }, { readFailed: 'first' }));
+
+test('a conversation that was not saved is told beside the settings that were not read, also once a switch is saved', (t) =>
+  withPage(t, async ({ begin, note, opened, screen, flip, answer, saves }) => {
+    const plain = { spellCheck: false };
+    assert.match(note, /Your settings could not be read.*first/);
+    opened({ sessionId: 's-1', startedAt: null, kept: false });
+    assert.ok(words(screen().lines).includes(NOT_SAVED), "the conversation's warning is shown");
+    assert.deepEqual(words(screen().lines), [NOT_SAVED, note]);
+    await flip('spellCheck', false);
+    assert.deepEqual(saves.map((s) => s.data), [{ field: 'spellCheck', on: false }]);
+    await answer(0, 1);
+    assert.deepEqual(words(screen().lines), [NOT_SAVED, note], 'the switch is saved');
+    begin(2, plain)(plain);
+    assert.deepEqual(words(screen().lines), [NOT_SAVED], 'a good read');
+  }, { readFailed: 'first' }, drawn()));
+
+test('a line that comes or goes over the settings warning leaves it as it is, and the other way round; a failed save is told first', (t) => {
+  const page = drawn('s-1');
+  return withPage(t, async ({ begin, note, show, screen, flip, answer, saves }) => {
+    const alone = screen().lines;
+    assert.deepEqual(words(alone), [note], 'control: alone');
+    await flip('notify', false);
+    await answer(0, 1, 'offline');
+    const both = screen().lines;
+    assert.match(both[0].words, /Desktop notifications.*offline/, 'control: the failed save is told first');
+    assert.deepEqual(both.slice(1), alone, 'the warning is still there, the same line in the same place');
+    const button = show(quiet).props.children[1];
+    assert.deepEqual(saves.map((s) => s.data), [{ field: 'notify', on: false }], 'control: one save before the click');
+    button.props.onClick();
+    await drain();
+    assert.equal(saves.length, 2);
+    await answer(1, 2);
+    assert.deepEqual(screen().lines, alone, 'the switch is saved');
+    page.convo.error = 'Failed send';
+    const beside = screen().lines;
+    assert.deepEqual(words(beside), ['Failed send', note]);
+    begin(3, quiet)(quiet);
+    assert.deepEqual(screen().lines, beside.slice(0, 1), 'a good read takes the warning, and the other line stays in its place');
+  }, { readFailed: 'first' }, page);
+});
+
+test('control: the settings warning alone is one line, and stands for the line of a conversation that opens', (t) =>
+  withPage(t, async ({ begin, note, screen }) => {
+    assert.match(note, /Your settings could not be read.*first/);
+    const { lines, opening } = screen();
+    assert.deepEqual(lines.map((x) => [x.is, x.words]), [['p.chat-error', note]]);
+    assert.equal(opening, false);
+    begin(1)({});
+    assert.deepEqual(screen(), { lines: [], opening: true }, 'a good read');
+  }, { readFailed: 'first' }, drawn('s-1')));
+
+test('control: a conversation that was not saved, alone, is one line', (t) =>
+  withPage(t, async ({ note, opened, screen }) => {
+    assert.equal(note, null);
+    opened({ sessionId: 's-1', startedAt: null, kept: false });
+    assert.deepEqual(screen().lines.map((x) => [x.is, x.words]), [['p.chat-error', NOT_SAVED]]);
+  }, {}, drawn()));
 
 test('all five follow the newest good read through late, tied, failed and cached picks', (t) =>
   withPage(t, async ({ begin, posts, saves }) => {

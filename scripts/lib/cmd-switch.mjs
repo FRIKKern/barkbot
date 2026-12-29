@@ -218,6 +218,10 @@ export async function cmdSwitch(rule) {
     await page.send('Input.insertText', { text: "Ada's own" });
     const k0 = stub.keyed.length, s0 = stub.sent.length;
     if (cut) {
+      const prefix = sentence.slice(0, cut).trim();
+      const waitingRows = () => ev(([bot, text]) => Object.keys(localStorage).filter((k) =>
+        k.startsWith('barkbot.out.' + bot + '.') && JSON.parse(localStorage.getItem(k)).text === text), [third, prefix]);
+      let kept;
       await during(async () => {
         const just = await boxes();
         check(how + ' immediately opens an empty Prompt for Bea, with Ada mounted and shut', just.bot === third && just.opening && just.focused && just.placeholder === 'Message Bea' && just.words === '' && just.aside === "Ada's own" && just.inert && just.readOnly, just);
@@ -225,6 +229,7 @@ export async function cmdSwitch(rule) {
         const mid = await boxes(), picked = await state();
         precondition('Bea is named but her conversation has not arrived before the cut', picked.header === 'Bea' && (mid.opening || mid.bot === second), { mid, picked });
         check(how + ' keeps the prefix with Bea', mid.words === sentence.slice(0, cut).trim() && mid.aside === "Ada's own", mid);
+        kept = await waitingRows();
         if (cut === 7) {
           await key('Enter');
           const held = await boxes();
@@ -234,6 +239,8 @@ export async function cmdSwitch(rule) {
       await here(third);
       const ready = await boxes();
       check(how + ' keeps focus and never sends on arrival', ready.focused && ready.words === sentence.slice(0, cut).trim() && (cut !== 7 || ready.line === 'You can send this now.'), ready);
+      const left = await waitingRows();
+      check(how + ' keeps one copy while opening and retires it on handover', kept.length === 1 && left.length === 0 && ready.words === prefix, { kept, left, ready });
     } else await pick();
     await letters(sentence.slice(cut), cut ? 0 : 30);
     await here(third);
@@ -346,6 +353,42 @@ export async function cmdSwitch(rule) {
   await failAndRetry(rule, actions);
   await backAtBea('retry me');
   check('no pick, return, paste or retry sent anything', stub.keyed.length === k0, stub.keyed.slice(k0));
+
+  // Leave the answer held across a real reload. Only the first read is held, so the next document
+  // can load Bea. Her earlier draft is a positive signal that the new box has finished restoring.
+  await open(base + '/?bot=' + third);
+  await here(third);
+  const savedWords = (bot, words) => until(() => ev(([id, text]) => localStorage.getItem('barkbot.draft.' + id) === text, [bot, words]), 8000, words + ' kept');
+  const freshBox = async (bot, asks = false) => {
+    const before = await ev(() => performance.timeOrigin);
+    await reload({ asks });
+    await until(() => ev((from) => performance.timeOrigin !== from && document.querySelector('.prompt')?.barkbotTaken, before), 30000, 'the new document’s live Prompt');
+    await here(bot);
+  };
+  const beforeReload = stub.keyed.length;
+  await focusPrompt();
+  await page.send('Input.insertText', { text: 'earlier for Bea' });
+  await savedWords(third, 'earlier for Bea');
+  await cmd('2'); await here(second);
+  await freshBox(second); // no cached Bea to bypass the held read
+  await focusPrompt();
+  await page.send('Input.insertText', { text: 'only for Ada' });
+  await savedWords(second, 'only for Ada');
+  await during(async () => {
+    await until(async () => (await state()).bot === third, 5000, 'the pending address to name Bea');
+    await page.send('Input.insertText', { text: 'also for Bea' });
+    const mid = await boxes();
+    precondition('Bea still opening at reload, with both boxes in use', mid.opening && mid.bot === third && mid.words === 'also for Bea' && mid.aside === 'only for Ada', mid);
+    await freshBox(third, true);
+  });
+  await until(async () => (await boxes()).words?.includes('earlier for Bea'), 8000, 'the earlier draft drawn in the new document');
+  const recovered = await boxes();
+  await cmd('2'); await here(second);
+  await until(async () => (await boxes()).words === 'only for Ada', 8000, 'Ada’s own draft back');
+  const original = await boxes();
+  check('reload during a pick keeps both of Bea’s drafts once, leaves Ada’s alone and sends nothing',
+    recovered.bot === third && recovered.words === 'earlier for Bea\nalso for Bea' && original.bot === second && original.words === 'only for Ada' && stub.keyed.length === beforeReload,
+    { recovered, original, posts: stub.keyed.slice(beforeReload) });
 
   // A fresh page reads the saved draft. A warm one already has it in start.draft:
   // park a message on Ada's opening stream so even a cached Bea has to wait for the pick.

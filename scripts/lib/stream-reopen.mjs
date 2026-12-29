@@ -4,7 +4,8 @@
 // growing delay (1 s up to 16 s, five tries), then the conversation's line says it stopped listening.
 // stub.refuseStreams: that many connects to a conversation's stream answer 404; stub.streamRefusals counts them.
 // A message parked on the stream during its last wait is answered with the stop line once it gives up.
-// A stopped stream opens once more when the browser comes back online (or the tab is shown).
+// A stopped stream opens once more when the browser comes back online (or the tab is shown). Till that try is answered the line
+// says so and Listen again is marked busy, as when it is pressed; a press then is that try's (stub.slow holds the connect).
 // stub.holdHeaders: that many connects send their headers 10 s late; the route answers 504 at 8 s and the page opens again.
 export async function streamReopen({ check, stub, ev, open, base, until, wait, page, key }) {
   const said = (t) => ev((x) => [...document.querySelectorAll('.bubble')].some((b) => b.textContent.includes(x)), t);
@@ -49,8 +50,29 @@ export async function streamReopen({ check, stub, ev, open, base, until, wait, p
   stub.rows = [...stub.rows, { seq: 3, role: 'assistant', source_markdown: 'Back again.', metadata: {} }];
   await wait(1500);
   const asleep = { reply: await said('Back again.'), refused: stub.streamRefusals - r1 };
-  await ev(() => window.dispatchEvent(new Event('online')));
-  await until(() => said('Back again.'), 10000, 'the reply after the online event').catch(() => {}); await wait(300);
+  const own = stub.opened.at(-1), itself = {};
+  stub.slow.add(own);
+  try {
+    await ev(() => window.dispatchEvent(new Event('online')));
+    // The route gives a held connect up at 8 s: it is let go as soon as the button is busy.
+    itself.inTime = await until(() => ev(() => document.querySelector('.chat-listen')?.getAttribute('aria-disabled') === 'true'), 4000, 'the button busy').then(() => true, () => false);
+    // Read and pressed in one go, so no answer comes between.
+    itself.atPress = await ev(() => {
+      const b = document.querySelector('.chat-listen');
+      b?.focus();
+      const at = { line: document.querySelector('.chat-error')?.textContent ?? null, busy: b?.getAttribute('aria-disabled') ?? null, focused: !!b && document.activeElement === b, said: document.querySelector('.chat-listen-said')?.textContent ?? null };
+      b?.click();
+      return at;
+    });
+    itself.reply = await said('Back again.');
+  } finally {
+    stub.slow.delete(own);
+  }
+  // Each of these waits is asked for in the check: one that runs out is a red. The words are drawn after the focus has moved, so both are waited for before they are read.
+  itself.heard = await until(() => said('Back again.'), 10000, 'the reply after the online event').then(() => true, () => false); await wait(300);
+  itself.landed = await until(() => ev(() => !document.querySelector('.chat-listen') && document.activeElement?.matches('.prompt') && document.querySelector('.chat-listen-said')?.textContent === 'Listening for replies again'), 10000, 'the focus in Prompt and the words drawn').then(() => true, () => false);
+  itself.said = await ev(() => document.querySelector('.chat-listen-said')?.textContent ?? null);
+  check('a stopped stream the browser opens again by itself: while it is not answered the line says it is listening again and Listen again is marked busy; pressed then, the open says so and puts the focus in Prompt (control: at the press the focus was on the button, nothing was said and the reply was not there, and it came after)', itself.inTime && /^Listening for replies again…/.test(itself.atPress.line ?? '') && itself.atPress.busy === 'true' && itself.atPress.focused && itself.atPress.said === '' && !itself.reply && itself.heard && itself.landed && itself.said === 'Listening for replies again', itself);
   const woke = { ...asleep, after: await said('Back again.'), line: await line(), refusedAfter: stub.streamRefusals - r1 };
   check('a stream refused six times stops, then an online event opens it again and a stored reply lands (control: nothing heard before the event, no new refusal, the stop line goes)', !woke.reply && woke.refused === 6 && woke.after && woke.line === null && woke.refusedAfter === 6, woke);
   check('a conversation stream refused six times in a row (the first connect and five retries): the line says it stopped listening and offers Listen again or a reload, and nothing tries again', gone.refused === 6 && /stopped listening for replies\. Listen again, or reload the page/.test(gone.line ?? ''), gone);

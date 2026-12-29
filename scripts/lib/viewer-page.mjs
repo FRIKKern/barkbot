@@ -9,7 +9,7 @@ import {W, close, server, sleep, tab, tick} from './tabs.mjs';
 
 const app = new URL('../../app/', import.meta.url), src = (p) => readFileSync(new URL(`src/${p}`, app), 'utf8');
 const {transformWithOxc} = await import(pathToFileURL(createRequire(new URL('package.json', app)).resolve('vite')).href);
-const PAGES = ['routes/index.tsx', 'components/Viewer.tsx', 'components/Composer.tsx'];
+const PAGES = ['routes/index.tsx', 'components/Viewer.tsx', 'components/Composer.tsx', 'components/WaitBox.tsx'];
 const REAL = /^\.\.\/chat\/(outbox|draft-kept|sent-notes|waiting-kept|sent-history|own-draft|drafts|typing-on|bot-busy|composer-refusal)$/;
 const code = {};
 for (const p of PAGES) code[p] = (await transformWithOxc(src(p).replaceAll('import.meta.env', '({})'), p, {jsx: {runtime: 'automatic'}})).code;
@@ -19,7 +19,7 @@ const drawn = /<Viewer key=\{`\$\{viewing\.ids\.join\(\)\} \$\{viewing\.at\}`\} 
 const GIVES = [...(drawn ?? '').matchAll(/ (on\w+)=\{(on\w+)\}/g)].map(([, to, from]) => [to, from]);
 assert.ok(GIVES.some(([to, from]) => to === 'onLeft' && from === 'onAboutLeft'), 'Shell.tsx draws the viewer as this file has it');
 
-// ── React, as much of it as these three ask for ──
+// ── React, as much of it as these components ask for ──
 let at = null; // the component that is being drawn
 const same = (a, b) => !!a && !!b && a.length === b.length && a.every((x, i) => Object.is(x, b[i]));
 const slot = (make) => { const i = at.i++; return (at.slots[i] ??= make()); };
@@ -172,6 +172,7 @@ export async function person({ses, bot = 'ada', settle = true} = {}) {
   t.pick = (id) => { open = id; t.convo = its(`s-${id}`); t.root.soon(); };
   t.Shell = function Shell(props) {
     const [viewing, setViewing] = React.useState(null);
+    t.pickBot = props.onPickBot;
     t.view = setViewing;
     const shut = () => { setViewing(null); t.root.draw(); };
     return [props.composer, viewing && {type: t.Viewer, key: `${viewing.ids.join()} ${viewing.at}`, props: {viewing, bot: null, onClose: shut, ...Object.fromEntries(GIVES.map(([to, from]) => [to, props[from]]))}}];
@@ -195,6 +196,11 @@ export async function person({ses, bot = 'ada', settle = true} = {}) {
     get pictures() { return [...t.root.all.values()].filter((c) => c.name === 'Composer' && !(c.up?.id ?? '').includes('Viewer')).flatMap((c) => c.slots[3].v); },
     get viewer() { return says(true) ?? null; },
     type: (text) => type(false, text), enter: (wait) => enter(false, wait),
+    up: async () => {
+      const b = box(false);
+      b.props.onKeyDown({key: 'ArrowUp', nativeEvent: {}, preventDefault() {}, currentTarget: b.node});
+      await drawing(t);
+    },
     /** Pictures of a message, open at the first of these or `at`. */
     look: async (ids, at = 0) => { t.view({ids, names: ids.map((x) => NAMES[x] ?? 'image.png'), at, picture: (x) => `/${x}`}); await drawing(t); },
     /** `now`: and nothing else has a moment to run before what comes next. */

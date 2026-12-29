@@ -345,6 +345,64 @@ test('a file read as the message before it has gone and the box is not drawn sin
   await me.enter(); await me.lands(); await me.draw();
   me.is([['first', ['a.txt', 'b.txt']]]);
 });
+const ANSWERING = 'Ada is still answering. Send this after.';
+for (const [kind, [name, type]] of Object.entries(KINDS)) {
+  async function duringRead(t, why = ANSWERING, words = '') {
+    t.mock.timers.enable({apis: ['setInterval']});
+    const me = await box(t, {stays: () => why});
+    if (words) await me.type(words);
+    await me.pick(file(name, type));
+    assert.deepEqual([me.waits.arriving.map((x) => x.name), me.reads.map((x) => x.name)], [[name], [name]]);
+    assert.deepEqual([me.quiet, me.sent.length], [null, 0]);
+    assert.equal(await me.enter(), true); await me.draw();
+    return {me, bot: (line) => { why = line; }, tick: async () => { t.mock.timers.tick(500); await me.draw(); }};
+  }
+  test(`Enter with only ${kind} being read while Ada answers explains why it stays and queues nothing`, async (t) => {
+    const {me} = await duringRead(t);
+    assert.deepEqual([me.quiet, me.busy], [ANSWERING, false]);
+    assert.deepEqual([me.sent.length, me.waits.arriving[0].name], [0, name]);
+  });
+  test(`Ada finishes before ${kind} is read: only a new Enter sends it, once`, async (t) => {
+    const {me, bot} = await duringRead(t);
+    bot(null); await me.lands(); await me.draw(); me.is([], '', [name]);
+    await me.enter(); await me.draw(); me.is([['', [name]]]);
+  });
+  test(`Ada finishes before ${kind} is read: the invitation to send stays as the read ends`, async (t) => {
+    const {me, bot, tick} = await duringRead(t);
+    bot(null); await tick(); assert.equal(me.quiet, 'You can send this now.');
+    await me.lands(); await tick(); me.is([], '', [name]); assert.equal(me.quiet, 'You can send this now.');
+  });
+  test(`Ada is free throughout: Enter waits for ${kind} alone and sends it once`, async (t) => {
+    const {me} = await duringRead(t, null);
+    assert.deepEqual([me.busy, me.sent.length], [true, 0]);
+    await me.lands(); await me.draw(); me.is([['', [name]]]);
+  });
+  test(`Ada starts answering after Enter but before ${kind} is read: it stays`, async (t) => {
+    const {me, bot, tick} = await duringRead(t, null);
+    assert.equal(me.busy, true);
+    bot(ANSWERING); await me.lands(); await me.draw(); me.is([], '', [name]); assert.equal(me.quiet, ANSWERING);
+    bot(null); await tick(); me.is([], '', [name]);
+  });
+  test(`Ada is still answering when ${kind} is read: it stays even after she finishes`, async (t) => {
+    const {me, bot, tick} = await duringRead(t);
+    await me.lands(); await me.draw(); me.is([], '', [name]); assert.equal(me.quiet, ANSWERING);
+    bot(null); await tick(); me.is([], '', [name]);
+  });
+  test(`Enter while Ada answers keeps the words and ${kind} being read`, async (t) => {
+    const {me, bot} = await duringRead(t, ANSWERING, 'see this');
+    assert.deepEqual([me.quiet, me.busy], [ANSWERING, false]);
+    bot(null); await me.lands(); await me.draw(); me.is([], 'see this', [name]);
+  });
+  test(`Enter while Ada answers and ${kind} cannot be read: only the refusal remains`, async (t) => {
+    const {me, tick} = await duringRead(t);
+    await me.lands('no'); await tick(); me.is([], '', [], `${name} could not be read`); assert.equal(me.quiet, null);
+  });
+  test(`Enter while Ada answers and ${kind} is taken out: the empty box has no reminder`, async (t) => {
+    const {me, tick} = await duringRead(t);
+    me.waits.onRemoveArriving(0); await me.soon(); await tick(); me.is([]); assert.equal(me.quiet, null);
+    await me.lands(); await me.draw(); me.is([]); assert.equal(me.quiet, null);
+  });
+}
 test('the bot is busy: nothing goes, the words and the file stay', async (t) => {
   const me = await box(t, {stays: () => 'Ada is working.'});
   await me.type('see this'); await me.pick(file('a.txt')); await me.lands(); await me.enter(); await me.draw();
@@ -664,6 +722,70 @@ test('refused twice for the same reason: named once, and in the place it had', a
   await me.pick(file('b.txt')); await me.pick(a, old('c.txt', 1)); await next(me, 'a.txt', 'no'); await next(me, 'c.txt', 'no'); await me.pick(a); await next(me, 'a.txt', 'no'); assert.equal(me.line, 'a.txt and c.txt could not be read');
 });
 const OFF = {disabled: true, waits: WAITS}, ON = {disabled: false, waits: undefined};
+async function blockedEnter(me, words = '', names = []) {
+  await me.draw(OFF); me.is([], words, names);
+  assert.equal(await me.enter(), true); await me.draw();
+  me.is([], words, names, WAITS);
+}
+for (const words of ['next', '']) test(`Enter while the last message waits with ${words ? 'words' : 'a finished file'} alone`, async (t) => {
+  const me = await box(t), names = words ? [] : ['a.txt'];
+  try {
+    if (words) await me.type(words); else await me.has(file('a.txt'));
+    await blockedEnter(me, words, names);
+    await me.draw(ON); me.is([], words, names);
+    await me.enter(); await me.draw(); me.is([[words, names]]);
+  } finally { await me.leave(); }
+});
+function waitingFile(end, after) {
+  test(`Enter while the last message waits with only a file being read, then ${end}`, async (t) => {
+    const me = await box(t);
+    try {
+      await me.pick(file('a.txt'));
+      assert.deepEqual([shows(me), me.reads.map((r) => r.name)], [['a.txt'], ['a.txt']]);
+      await blockedEnter(me);
+      assert.deepEqual(shows(me), ['a.txt']);
+      await after(me);
+    } finally {
+      await me.leave();
+      while (me.reads.length) await me.lands('no');
+    }
+  });
+}
+for (const first of ['file', 'message']) waitingFile(`the ${first} finishes first`, async (me) => {
+  if (first === 'file') {
+    await me.lands(); await me.draw(); me.is([], '', ['a.txt'], WAITS);
+    await me.draw(ON);
+  } else {
+    await me.draw(ON); me.is([]); assert.deepEqual(shows(me), ['a.txt']);
+    await me.lands(); await me.draw();
+  }
+  me.is([], '', ['a.txt']);
+  await me.enter(); await me.draw(); me.is([['', ['a.txt']]]);
+});
+waitingFile('the read fails', async (me) => {
+  await me.lands('no'); await me.draw(); me.is([], '', [], 'a.txt could not be read');
+  await me.draw(ON); me.is([], '', [], 'a.txt could not be read');
+});
+waitingFile('the file is removed', async (me) => {
+  me.waits.onRemoveArriving(0); await me.soon(); await me.draw(); me.is([]); assert.equal(me.waits, undefined);
+  await me.type('next'); me.is([], 'next');
+  await me.lands(); await me.draw(ON); me.is([], 'next');
+});
+waitingFile('the bot changes', async (me) => {
+  await me.leave(); await me.opens({historyKey: 'bo', looked: true, ...ON});
+  await me.lands(); await me.draw(); me.is([]); assert.equal(me.waits, undefined);
+  await me.leave(); await me.opens({looked: true}); assert.deepEqual(shows(me), ['a.txt']);
+  await me.lands(); await me.draw(); me.is([], '', ['a.txt']);
+});
+waitingFile('the last message comes back with four files', async (me) => {
+  const names = four().map((f) => f.name);
+  assert.equal(me.again(held(...names), 'It was not sent.', 1), true);
+  await me.draw(ON); me.is([], '', names, `${FOUR}. It was not sent.`);
+  await me.lands(); await me.draw();
+  const all = [...names, 'a.txt'], line = `${FOUR}. ${BESIDE}It was not sent.`;
+  me.is([], '', all, line);
+  assert.equal(await me.enter(), true); await me.draw(); me.is([], '', all, line);
+});
 for (const how of ['paste', 'drop']) test(`a ${how} while the first send waits explains the refusal beside the draft warning`, async (t) => {
   let release;
   const me = await box(t, {answer: () => new Promise((ok) => { release = ok; })});

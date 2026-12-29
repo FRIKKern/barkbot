@@ -322,6 +322,7 @@ body > .sr-only { position: fixed; top: 0; left: 0; }
 @media (forced-colors: active) {
   .bubble, .bubble-text pre, .jump-latest, .quote-selection { border: 1px solid CanvasText; }
   .bubble-user { border-color: Highlight; }
+  .jump-dot { forced-color-adjust: none; background: Highlight !important; } /* over the light theme's */
   .work-label { background: none; -webkit-background-clip: border-box; background-clip: border-box; color: CanvasText; }
   .work-time { color: GrayText; }
   .bubble-text :is(.tok-kw, .tok-str, .tok-num, .tok-com) { color: CanvasText; }

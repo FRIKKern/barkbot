@@ -27,7 +27,7 @@ export async function textReader({ check, precondition, ev, open, base, until, s
   await until(async () => (await cards()).length === 3, 30000, 'the three file cards').catch(() => {});
   precondition('the stored row shows the three text files as cards', JSON.stringify(await cards()) === '["Open note.txt","Open odd.txt","Open retry.txt"]', { cards: await cards() });
 
-  await ev(() => { window.__opened = []; window.open = (...a) => { window.__opened.push(a); return null; }; });
+  await ev(() => { window.__readerOpen = window.open; window.__opened = []; window.open = (...a) => { window.__opened.push(a); return null; }; });
   const reader = () => ev(() => {
     const d = document.querySelector('[role="dialog"].text-reader');
     if (!d) return null;
@@ -140,12 +140,62 @@ export async function textReader({ check, precondition, ev, open, base, until, s
       await escape();
     }
   } finally {
-    await ev(() => { delete window.__retryReader; });
+    await ev(() => { window.open = window.__readerOpen; delete window.__readerOpen; delete window.__opened; delete window.__retryReader; });
     await ev((theme) => theme === null ? document.documentElement.removeAttribute('data-theme') : document.documentElement.setAttribute('data-theme', theme), themeBefore);
     await page.send('Emulation.clearDeviceMetricsOverride');
     await page.send('Network.setCacheDisabled', { cacheDisabled: false });
     await page.send('Network.disable');
     stub.rows = [];
     for (const id of [noteId, oddId, retryId]) stub.pictures.delete(`${session}/${id}`);
+  }
+
+  // With no suffix the card opens the reader. Both PDFs must stop there, even one made entirely of ASCII.
+  const pdf = (comment = '') => Buffer.from(`%PDF-1.4\n${comment}1 0 obj << /Type /Catalog >> endobj\ntrailer << /Root 1 0 R >>\n%%EOF\n`, 'latin1');
+  const { rows, pictures } = stub;
+  try {
+    stub.pictures = new Map(pictures);
+    const attachments = [['invoice', pdf('%\xff\n')], ['plain', pdf()], ['notes', NOTE]].map(([name, bytes]) => {
+      const id = sha(bytes), media_type = name === 'notes' ? 'text/plain' : 'application/pdf';
+      stub.pictures.set(`${session}/${id}`, { data: bytes.toString('base64'), media_type });
+      return { ...ref(id, bytes, name), media_type };
+    });
+    stub.rows = [{ seq: 1, role: 'user', source_markdown: 'files without suffixes', attachments }];
+    await open(`${base}/`);
+    await until(async () => (await cards()).length === 3, 30000, 'three cards without suffixes');
+    for (const { name, id } of attachments) {
+      await ev((name) => document.querySelector(`.turn-attached .file-card[aria-label="Open ${name}"]`).click(), name);
+      let state;
+      await until(async () => {
+        state = await reader();
+        return state?.label === name && (state.lines.length || (state.why && state.why !== 'Loading'));
+      }, 15000, `the reader to finish loading ${name}`);
+      if (name === 'notes') {
+        check('notes without a suffix still shows both numbered lines of text',
+          JSON.stringify(state.lines) === '["first line","second line"]' && JSON.stringify(state.nums) === '["1","2"]', { state });
+      } else {
+        check(`${name} is identified as a PDF, with no lines and only Download and Close`,
+          state.why === 'This is a PDF, so it cannot be shown here' && !state.lines.length && !state.nums.length &&
+          JSON.stringify(state.buttons) === '["Download","Close"]', { state });
+        const tabs = await ev(() => {
+          const original = window.open, tabs = [];
+          try {
+            window.open = (...args) => { tabs.push(args); return null; };
+            [...document.querySelectorAll('.text-reader button')].find((b) => b.textContent.trim() === 'Download')?.click();
+            return tabs;
+          } finally {
+            window.open = original;
+          }
+        });
+        check(`Download opens ${name} once at its own attachment route`,
+          tabs.length === 1 && tabs[0][0] === `/api/chat/${session}/attachments/${id}?name=${name}` &&
+          tabs[0][1] === '_blank' && tabs[0][2] === 'noopener,noreferrer', { tabs });
+      }
+      await ev(() => document.querySelector('.text-reader [aria-label="Close"]').click());
+      await until(async () => (await reader()) === null, 5000, `the reader to close ${name}`);
+    }
+  } finally {
+    stub.rows = rows;
+    stub.pictures = pictures;
+    await ev(() => document.querySelector('.text-reader [aria-label="Close"]')?.click());
   }
 }

@@ -8,6 +8,7 @@ import { createRequire, registerHooks } from 'node:module';
 import { test } from 'node:test';
 import { pathToFileURL } from 'node:url';
 import { REACT } from './lib/conversation-hook.mjs';
+import * as overlayData from '../app/src/components/overlays/data.ts';
 
 const app = new URL('../app/', import.meta.url);
 const asData = (js) => 'data:text/javascript,' + encodeURIComponent(js);
@@ -20,6 +21,7 @@ Object.setPrototypeOf(El.prototype, globalThis.HTMLElement.prototype); Object.se
 
 /** One of the page's components, with all it imports stood in for but Find's way back and the transcript's end. */
 async function mount(t, name, given = {}) {
+  if (name === 'overlays/Settings') given = { ...overlayData, ...given };
   globalThis.__given = (n) => (n in given ? given[n] : /^[A-Z][a-z]/.test(n) ? Object.assign(() => null, { Provider: 'provider' }) : nothing);
   const file = new URL(`src/components/${name}.tsx`, app).href;
   const { transformWithOxc } = await import(pathToFileURL(createRequire(new URL('package.json', app)).resolve('vite')).href);
@@ -82,14 +84,18 @@ for (const [what, find, from, to] of [
 });
 
 // ── What had the focus goes: the page gives it to the box, or to Find ──
-const LEFT = { 'Send again': { onRetry() {} }, Dismiss: { onDismiss() {} }, 'Listen again, and it does': {} };
+const LEFT = { 'Send again': { onRetry() {} }, Dismiss: { onDismiss() {} }, 'Listen again, and it does': {}, 'Listen again while the page already tries by itself, and it does': { listening: true } };
 for (const [what, more] of Object.entries(LEFT)) for (const [state, find, to] of [['with Find open', {}, 'Find'], ['with no Find', { find: false }, 'Prompt']]) test(`${what} ${state}: the focus goes to ${to}`, async (t) => {
   const p = page(t, find), draw = await mount(t, 'Transcript'), prompt = new El(), convo = { querySelector: () => prompt };
   const props = { bot: 'Ada', startedAt: null, bubbles: [], working: null, error: 'A line.', of: { botId: 'ada', hostId: 'h' }, relistened: 0, onListen() {}, ...more };
   let v = draw(props);
   if (what.startsWith('Listen')) {
     v('transcript').ref.current = new El({ scrollTop: 0, scrollHeight: 0, clientHeight: 0, dataset: {}, closest: () => convo });
-    v('chat-listen').onClick({ currentTarget: new El() }); document.activeElement = document.body; v = draw({ ...props, relistened: 1 });
+    // The button is in the page and has the focus as it is pressed; when the try opens it goes, and the focus with it.
+    const button = v('chat-listen').ref.current = new El(); button.focus();
+    assert.ok(document.activeElement === button, 'control: the button has the focus before the press');
+    v('chat-listen').onClick({ currentTarget: button }); assert.ok(document.activeElement === button, 'control: the press itself moves nothing');
+    document.activeElement = document.body; v = draw({ ...props, relistened: 1 });
   } else v(what === 'Dismiss' ? 'chat-dismiss' : 'chat-retry').onClick({ currentTarget: new El({ closest: () => convo }) });
   assert.equal(document.activeElement === p.field ? 'Find' : document.activeElement === prompt ? 'Prompt' : 'elsewhere', to);
 });
@@ -197,6 +203,46 @@ test('Settings with words in its search field still has every section, for a win
   v = draw({ onPref() {} });
   assert.deepEqual([tabs(v), v('set-nav')['data-searching'], !!v('set-hits')], [sections, true, true], 'settings.css shows the one or the other');
   assert.equal(draw({})('set-nav')['data-searching'], undefined, 'a gate scene has no field');
+});
+
+test('Search settings puts Version before a bot named Vérsion and the keys follow that order', async (t) => {
+  page(t, { find: false });
+  const draw = await mount(t, 'overlays/Settings', { arrange: (bots) => bots });
+  const live = { onPref() {}, bots: [{ name: 'Vérsion' }] };
+  let v = draw(live);
+  const field = () => [v('set-search').children].flat().find((x) => x?.type === 'input').props;
+  const current = () => v('set-nav').children.flat().find((x) => x?.props?.['aria-current'] === 'page')?.key;
+  const press = (key) => { field().onKeyDown({ key, nativeEvent: {}, preventDefault() {} }); v = draw(live); };
+  const picked = () => {
+    const hit = v('set-hits').children.find((x) => x.props['aria-selected']);
+    assert.ok(hit && hit.props.id === field()['aria-activedescendant']);
+    return hit.props.children.join('');
+  };
+  assert.equal(current(), 'General');
+  field().onChange({ target: { value: 'version' } });
+  v = draw(live);
+  assert.deepEqual(v('set-hits').children.map((x) => x.props.children.join('')), ['Version · Updates', 'Vérsion · General']);
+  assert.equal(picked(), 'Version · Updates');
+  press('ArrowDown');
+  assert.equal(picked(), 'Vérsion · General');
+  press('ArrowUp');
+  assert.equal(picked(), 'Version · Updates');
+  press('Enter');
+  assert.equal(current(), 'Updates');
+  assert.equal(field().value, '');
+});
+
+for (const [value, names, expected] of [
+  ['ΚΟΣ', ['ΚΟΣΜΟΣ'], ['ΚΟΣΜΟΣ · General']],
+  ['zoe team', ['Zoë Team', 'Team Zoe', 'Zoe Team'], ['Zoe Team · General', 'Zoë Team · General']],
+]) test('Search settings matches the phrase ' + value + ' in the rail', async (t) => {
+  page(t, { find: false });
+  const draw = await mount(t, 'overlays/Settings', { arrange: (bots) => bots });
+  const live = { onPref() {}, bots: names.map((name) => ({ name })) };
+  const field = [draw(live)('set-search').children].flat().find((x) => x?.type === 'input').props;
+  field.onChange({ target: { value } });
+  const hits = [draw(live)('set-hits').children].flat().filter((x) => x.props.role === 'option');
+  assert.deepEqual(hits.map((x) => x.props.children.join('')), expected);
 });
 
 test('Down in Search settings scrolls just far enough to show the picked match and leaves one in view alone', async (t) => {

@@ -39,9 +39,9 @@ const byFinger = () => typeof matchMedia === 'function' && matchMedia('(pointer:
 export const OpenViewer = createContext<((v: Viewing) => void) | null>(null)
 
 /** The account's composer settings, as Prompt gets them (Send with ⌘↵, Check spelling while typing,
- *  the bot's dictation language): the live page provides them round Shell, so the viewer's box
+ *  the bot's dictation language and voice chat switch): the live page provides them round Shell, so the viewer's box
  *  follows them too. Outside it the box keeps the Composer's defaults. */
-export const ComposerSettings = createContext<{sendWithCmd?: boolean; spellCheck?: boolean; lang?: string; waits?: string; stays?: () => string | null; lost?: Lost; unkept?: boolean; onBox?: (box: Box | null) => void}>({})
+export const ComposerSettings = createContext<{sendWithCmd?: boolean; spellCheck?: boolean; lang?: string; voiceChat?: boolean; onVoiceChat?: () => void; waits?: string; stays?: () => string | null; lost?: Lost; unkept?: boolean; onBox?: (box: Box | null) => void}>({})
 
 /** A picture's name as the viewer shows it: the name it was sent with, else "image". */
 const nameOf = (v: Viewing, i: number) => v.names[i] || 'image'
@@ -610,7 +610,7 @@ export function Viewer({viewing, botId, bot, onClose, onSend, onLeft, onHolds}: 
                 </button>
               </div>
             )}
-            <Composer placeholder={`Message about “${name}”`} onSend={send} disabled={!send} waits={settings.waits} stays={settings.stays} lost={settings.lost} unkept={settings.unkept} wordsOnly onBox={settings.onBox} about={viewing.ids[at]} beside={besideOthers} onDraft={(d) => onLeft?.(d, viewing.ids[at], name)} onHolds={(d) => onHolds?.(d.text, d.line, viewing.ids[at], name, d.id)} sendWithCmd={settings.sendWithCmd} spellCheck={settings.spellCheck} lang={settings.lang} />
+            <Composer placeholder={`Message about “${name}”`} onSend={send} disabled={!send} waits={settings.waits} stays={settings.stays} lost={settings.lost} unkept={settings.unkept} wordsOnly onBox={settings.onBox} about={viewing.ids[at]} beside={besideOthers} onDraft={(d) => onLeft?.(d, viewing.ids[at], name)} onHolds={(d) => onHolds?.(d.text, d.line, viewing.ids[at], name, d.id)} sendWithCmd={settings.sendWithCmd} spellCheck={settings.spellCheck} lang={settings.lang} voiceChat={settings.voiceChat} onVoiceChat={settings.onVoiceChat} />
           </div>
         </div>
       )}

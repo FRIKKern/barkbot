@@ -27,7 +27,7 @@ export type Draft = Held & {line?: string; pieces?: Piece[]; at?: number}
  *  `after`: it was written later than what stands in the box it comes to. */
 export type Piece = {at?: number; text: string; items: string[]; after?: true}
 /** `state`: going (from Enter to its answer), in the box of `page`, or back: not sent, and waiting for its bot to be opened.
- *  `apart`: that box is the picture viewer's. `since`: the newest stored row at Enter. `at`: when Enter was pressed.
+ *  `apart`: a separate box (viewer or opening bot). `since`: the newest stored row at Enter. `at`: when Enter was pressed or the draft last changed.
  *  `sends`: its tries, in every tab (tries.ts). With Message: what the try on its way goes with, and for a BarkBot from
  *  before that list (tries.ts forOld). `beat`: when its page last said that it is on its way. `doubt`: its words may have gone in
  *  a way its tries do not show (the line over the box it was sent from said so, or its key was used before): said till it is taken.
@@ -252,7 +252,7 @@ const keptHere = new Set<string>() // read from what the browser keeps for all t
 export const wasKept = (id: string) => void keptHere.add(id)
 let last = 0 // messages stand in the order they were sent, also two within one millisecond
 export const next = () => (last = Math.max(Date.now(), last + 1))
-/** `apart`: from the picture viewer, so what it is about is taken from no box. */
+/** `apart`: nothing is taken from the bot's main box. */
 function add(out: Out, held: Held, apart: boolean): Mine {
   const mine: Mine = {sent: true, out, held, words: false, files: !out.items.length, told: here.get(out.id)?.told ?? new Map(), blind: here.get(out.id)?.blind}
   here.set(out.id, mine)
@@ -474,6 +474,35 @@ export function copies(botId: string, was: Pick<Out, 'id' | 'text' | 'items'>, f
   if (how === 'sent') sayPart(botId, was, from, [...rows(botId), ...stored(botId).filter((o) => !o.apart && !taken(o.id))].filter((o) => o.page !== page))
   return same
 }
+
+/** A picked bot can already have a draft, even on this page. Keep the waiting words apart until the box
+ *  hands them on. If the page goes first, `left` and `join` read them beside that draft, in writing order.
+ *  Start in 'box': no Enter, no 'going' notice to other tabs, and no reason to say a send failed. */
+export function openingDraft(botId: string) {
+  let mine: Mine | undefined
+  return (text: string) => {
+    if (mine) {
+      const {out} = mine, row = storedOne(out)
+      // Another tab can have taken it while this page was quiet without locks, or in the back/forward cache.
+      const live = here.get(out.id) === mine
+      const ours = live && (row ? (row.was ?? row.page) === out.page : !mine.words)
+      if (ours && text && (text === out.text || !mayBeTaken(out))) {
+        if (text !== out.text) out.at = next()
+        mine.held.text = out.text = text
+        if (!row || row.text !== text || row.page !== out.page) save(out)
+        return
+      }
+      if (live) letGo(out.id)
+      if (ours) erase(out)
+      if (text === out.text) return // already taken elsewhere: only a new edit starts another draft
+      mine = undefined
+    }
+    if (!text) return
+    const id = newId()
+    mine = add({id, key: id, botId, text, items: [], since: 0, at: next(), page: thisPage(), state: 'box', apart: true, line: ''}, {...EMPTY, id, text}, true)
+  }
+}
+
 /** The picture viewer closed with `left` in its box: words that stand there go to the bot's own box, sent or not. Its messages that were not sent are one for that box: the one
  *  that stands there untouched, or all that stands there now, once, with each picture it was about; else there is none. Its line: what is told of any whose words stand there (a
  *  reason of Barkpark's own stands in the conversation's line, not in that box), doubt first. What stands in

@@ -83,7 +83,9 @@ test('the line under the main bot is as wide as a tile and a whole pixel at 1x, 
 });
 
 test('the face is cut away 2 round the unread dot, down to what the tile lies on', () => {
-  assert.equal(declarations(rail, '.unread')['box-shadow'], '0 0 0 2px var(--bg-rail)');
+  // A contrast theme draws a ring of its own for the same mark (forced-colors.mjs): the plain rules are read without it.
+  const plain = rail.replace(/@media \(forced-colors: active\) \{(?:[^{}]*\{[^{}]*\})*\s*\}/g, '');
+  assert.equal(declarations(plain, '.unread')['box-shadow'], '0 0 0 2px var(--bg-rail)');
   assert.equal(declarations(rail, ".rail-tile[aria-current='page'] > .unread")['box-shadow'], '0 0 0 2px color-mix(in srgb, var(--ink) 8%, var(--bg-rail))');
   assert.equal(declarations(rail, ".rail-tile[aria-current='page']").background, 'var(--wash-08)', "the open tile's own ground is that 8%");
 });

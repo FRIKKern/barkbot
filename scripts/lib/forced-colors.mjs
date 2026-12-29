@@ -8,7 +8,12 @@
 // The composer (composer.css) keeps a border on its round buttons and a waiting file card.
 // The picture viewer (viewer.css) outlines its shown thumb and keeps a border on its buttons.
 // The transcript (transcript.css) keeps an edge on each bubble, yours a Highlight one, and the working line's words a colour.
-// The pages are the oracle scenes /gate/oracle-settings, -new-bot-dialog, -voice-picker, -file-waiting, -picture-viewer and -turn-1040.
+// What is picked by its ground alone (an answer's letter, a tab, a section, a found setting, a text size, a filter: base.css) is
+// filled with the system's own pair, and the keyboard's ring still stands round it. An unread bot has a round dot, a waiting one a
+// square with an edge (rail.css), the dots on Bots and Jump to latest are seen (phone.css, transcript.css), and Mark up's pens
+// keep their colours (viewer.css). Control for each: its look with no forced colours, and its place and size with them.
+// The pages are the oracle scenes /gate/oracle-settings, -new-bot-dialog, -voice-picker, -file-waiting, -picture-viewer, -turn-1040,
+// -edit-avatar and -connect-apps, and the same Shell with a live conversation in it, drawn on the dev server's page by its own React.
 export async function forcedColors({ check, precondition, ev, open, base, until, wait, page }) {
   const forced = (on) => page.send('Emulation.setEmulatedMedia', { media: '', features: [{ name: 'forced-colors', value: on ? 'active' : 'none' }] });
   const switches = () => ev(() => {
@@ -30,6 +35,76 @@ export async function forcedColors({ check, precondition, ev, open, base, until,
   const seen = (c) => !!c && c !== 'transparent' && !/rgba\(.*,\s*0\)$/.test(c);
   const PICKS = { swatch: ".swatch[aria-pressed='true']", shape: ".shape-btn[aria-pressed='true']" };
   const VOICE = ".voice-card[aria-checked='true']";
+
+  // Reads until `ok` holds and gives the last reading back, so a wait that runs out is a red in the check that takes it.
+  const when = async (read, ok, ms = 15000) => { for (const end = Date.now() + ms; ;) { const v = await read(); if (ok(v) || Date.now() > end) return v; await wait(100); } };
+  // Every element of the two selectors: its paint, and its box from its parent's corner. `sys`: the system's own colours.
+  const paint = (on, off) => ev(([on, off]) => {
+    const probe = document.createElement('span'); probe.style.cssText = 'forced-color-adjust: none; color: HighlightText; background-color: Highlight; border: 1px solid Canvas; outline: 1px solid CanvasText'; document.body.append(probe);
+    const p = getComputedStyle(probe), sys = { fill: p.backgroundColor, ink: p.color, ground: p.borderTopColor, text: p.outlineColor };
+    probe.remove();
+    const all = (q) => [...document.querySelectorAll(q)].map((e) => {
+      const cs = getComputedStyle(e), r = e.getBoundingClientRect(), b = e.parentElement.getBoundingClientRect();
+      return { fill: cs.backgroundColor, ink: cs.color, shadow: cs.boxShadow, edge: `${cs.borderTopStyle} ${cs.borderTopWidth} ${cs.borderTopColor}`, corner: parseFloat(cs.borderTopLeftRadius), box: [r.x - b.x, r.y - b.y, r.width, r.height].map((v) => Math.round(v * 10) / 10) };
+    });
+    return { forced: matchMedia('(forced-colors: active)').matches, moving: document.getAnimations().some((a) => a.playState === 'running' && a.effect?.getTiming().iterations !== Infinity), sys, on: all(on), off: all(off) };
+  }, [on, off]);
+  const themed = async (theme, run) => {
+    const was = await ev((t) => { const e = document.documentElement, was = e.getAttribute('data-theme'); e.setAttribute('data-theme', t); return was; }, theme);
+    try { return await run(); } finally { await ev((was) => (was === null ? document.documentElement.removeAttribute('data-theme') : document.documentElement.setAttribute('data-theme', was)), was); }
+  };
+  // One place: `n` elements at `on` and at least one at `off`. First as it is with no forced colours (`plain`), then `good` with them, in both themes.
+  const place = async (name, { on, n = 1, off, plain, good, says }) => {
+    const there = (v) => v.on.length === n && v.off.length > 0 && !v.moving && v.on.concat(v.off).every((e) => e.box[2] > 0 && e.box[3] > 0);
+    await forced(false);
+    const before = await themed('dark', () => when(() => paint(on, off), (v) => there(v) && !v.forced));
+    precondition(`${name}: ${n} there, and another to tell it from, with no forced colours`, there(before) && !before.forced, before);
+    check(`control: with no forced colours ${name} looks as it did`, plain(before), before);
+    await forced(true);
+    const holds = (v) => v.forced && there(v) && v.sys.fill !== v.sys.ground && v.sys.ink !== v.sys.fill && v.sys.text !== v.sys.ground && good(v);
+    const after = {};
+    for (const theme of ['dark', 'light']) after[theme] = await themed(theme, () => when(() => paint(on, off), holds, 3000));
+    check(`forced colours: ${says}, in both themes`, Object.values(after).every(holds), after);
+    const boxes = (v) => JSON.stringify([v.on, v.off].map((l) => l.map((e) => e.box)));
+    check(`control: forced colours neither move ${name} nor change its size`, Object.values(after).every((v) => v.forced && there(v) && boxes(v) === boxes(before)), { before, after });
+  };
+  const picked = (name, on, off, fill, n = 1) => place(name, { on, off, n, says: `${name} is filled with the system's own pair for what is picked, and no other is`,
+    plain: (v) => v.on.every((e) => e.fill === fill) && v.off.every((e) => e.fill !== fill),
+    good: (v) => v.on.every((e) => e.fill === v.sys.fill && e.ink === v.sys.ink) && v.off.every((e) => e.fill !== v.sys.fill) });
+  // The keyboard on a picked control, forced colours on: Shift+Tab off it and Tab back, so the ring is the keyboard's. It is on the
+  // control before the first key and off it before the second: a key that does nothing is a red, not a focus that was there already.
+  const ringed = async (name, on) => {
+    const tab = async (modifiers) => { for (const type of ['rawKeyDown', 'keyUp']) await page.send('Input.dispatchKeyEvent', { type, key: 'Tab', code: 'Tab', windowsVirtualKeyCode: 9, modifiers }); };
+    const look = () => ev((q) => { const e = document.querySelector(q), cs = getComputedStyle(e); return { on: document.activeElement === e, held: document.activeElement === e && e.matches(':focus-visible'), ring: `${cs.outlineStyle} ${cs.outlineWidth} ${cs.outlineColor}`, offset: cs.outlineOffset }; }, on);
+    await ev((q) => document.querySelector(q).focus(), on);
+    const from = await look();
+    precondition(`the focus is on ${name} before Shift+Tab`, from.on, from);
+    await tab(8);
+    const off = await when(look, (v) => !v.on, 5000);
+    precondition(`Shift+Tab has taken the focus off ${name}, before Tab`, !off.on, off);
+    await tab(0);
+    const at = await when(look, (v) => v.held, 5000), { sys, on: [own] } = await paint(on, on);
+    precondition(`Tab has put the keyboard on ${name}`, at.held, at);
+    check(`forced colours: with the keyboard on it ${name} keeps its fill, and the ring stands round it in the text's colour on a rim of the ground`,
+      at.ring === `solid 2px ${sys.text}` && at.offset === '1px' && own.fill === sys.fill && sys.fill !== sys.text && own.shadow === `${sys.ground} 0px 0px 0px 4px`, { at, sys, own });
+  };
+  // The Shell with what only the live page has: a question of several choices, a conversation to scroll, two bots unread (one of them
+  // the open one) and one waiting unless `waiting` says none, and Settings with its search and text sizes. (library-top.mjs draws the same way.)
+  const live = async (overlay, waiting = ['Bea']) => {
+    await open(`${base}/gate/oracle-turn-1040`);
+    await ev(async ([overlay, waiting]) => {
+      const [src, { Shell }, { Transcript }, { oracle }] = [await (await fetch('/src/gate/behaviour.tsx')).text(), await import('/src/components/Shell.tsx'), await import('/src/components/Transcript.tsx'), await import('/src/gate/scenes/oracle.ts')];
+      const dep = async (name) => { const m = await import(new RegExp(`"([^"]*/${name}\\.js[^"]*)"`).exec(src)[1]); return m.default ?? m; };
+      const { jsxDEV } = await dep('react_jsx-dev-runtime'), { createRoot } = await dep('react-dom_client');
+      const bubbles = Array.from({ length: 40 }, (_, i) => ({ key: `m${i}`, role: i % 2 ? 'assistant' : 'user', text: `Line ${i + 1}`, at: '2026-12-22T04:00:00.000Z' }));
+      const ask = { id: 'fruits', what: 'ask you something', detail: null, answering: null, questions: [{ question: 'Which fruits?', header: null, multi: true, options: ['Apple', 'Pear', 'Plum'].map((label) => ({ label, description: null })) }] };
+      const scene = { ...oracle, bots: [...oracle.bots, { id: 'Ada', name: 'Ada' }, { id: 'Bea', name: 'Bea' }], ...(overlay && { overlay, prefs: {}, onPref: () => {} }) };
+      document.body.innerHTML = '<div id="live"></div>';
+      createRoot(document.getElementById('live')).render(jsxDEV(Shell, { scene, unreadBots: ['Oracle', 'Ada'], waitingBots: waiting, transcript: jsxDEV(Transcript, { bot: 'Oracle', startedAt: null, bubbles, working: null, error: null, ask, onChoose: () => {}, of: { botId: 'Oracle', hostId: 'host' } }) }));
+    }, [overlay, waiting]);
+  };
+  const HIDDEN = 'barkbot.hiddenBots';
+  let hidden; // what this browser kept there, once it is read
 
   try {
     // Control: no forced colours, nothing changes.
@@ -190,7 +265,101 @@ export async function forcedColors({ check, precondition, ev, open, base, until,
     check('forced colours: the Labrador\'s eyes are the text colour, and the account\'s person stands out from its disc, in both themes', Object.values(stand).every((s) => s.dog === s.text && s.head !== s.disc), stand);
     check("forced colours: a reply bubble and yours have a visible border of different colours, and a working line's label a non-transparent colour",
       edged(t1.bot) && edged(t1.you) && t1.bot.color !== t1.you.color && seen(t1.label), t1);
+
+    // What is picked. The fills in the last place are those of the dark theme with no forced colours.
+    await page.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: 2, y: 2 }); // on nothing: a tab under the pointer has a wash of its own
+    const TAB = ".tab[aria-selected='true']", SIZE = ".set-sizes .pill[aria-checked='true']";
+    await picked('the open tab in the panel', TAB, ".tab[aria-selected='false']", 'rgba(245, 245, 245, 0.04)');
+    await ringed('the open tab in the panel', TAB);
+    await open(`${base}/gate/oracle-edit-avatar`);
+    await picked('the open tab in the avatar editor', ".avatar-tab[aria-selected='true']", ".avatar-tab[aria-selected='false']", 'rgba(245, 245, 245, 0.04)');
+    await open(`${base}/gate/oracle-connect-apps`);
+    await picked('the picked filter in Connect apps', ".ca-cat[aria-pressed='true']", ".ca-cat:not([aria-pressed='true'])", 'rgb(245, 245, 245)');
+    await live('settings');
+    await picked('the open section in Settings', ".set-tab[aria-current='page']", '.set-tab:not([aria-current])', 'rgba(245, 245, 245, 0.08)');
+    await picked('the picked Text size', SIZE, ".set-sizes .pill[aria-checked='false']", 'rgb(245, 245, 245)');
+    await ringed('the picked Text size', SIZE);
+    const hits = await ev(() => { const f = document.querySelector('.set-search input'), n = document.querySelectorAll('.set-hit').length; return { field: !!f, words: f?.value, n }; });
+    precondition('Search settings is empty and lists nothing', hits.field && hits.words === '' && hits.n === 0, hits);
+    await ev(() => { const f = document.querySelector('.set-search input'); Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(f, 'text'); f.dispatchEvent(new Event('input', { bubbles: true })); });
+    await picked('the lit row in Search settings', ".set-hit[aria-selected='true']", ".set-hit[aria-selected='false']", 'rgba(245, 245, 245, 0.08)');
+
+    // A question of several choices, the first and then the last pressed, each from the state the one before it left.
+    await forced(false);
+    await live();
+    const choices = () => ev(() => [...document.querySelectorAll('.ask .ask-choice')].map((b) => `${b.querySelector('.ask-letter')?.textContent}${b.getAttribute('aria-pressed') === 'true' ? '+' : '-'}`).join(' '));
+    const unpressed = await when(choices, (v) => v === 'A- B- C-');
+    precondition('a question with three choices is up, none picked', unpressed === 'A- B- C-', unpressed);
+    const press = (i) => ev((i) => document.querySelectorAll('.ask .ask-choice')[i].click(), i);
+    await press(0);
+    const first = await when(choices, (v) => v === 'A+ B- C-', 5000);
+    precondition('A alone is picked, before C is pressed', first === 'A+ B- C-', first);
+    await press(2);
+    const pressed = await when(choices, (v) => v === 'A+ B- C+', 5000);
+    precondition('A and C are picked, B is not', pressed === 'A+ B- C+', pressed);
+    await picked("a picked answer's letter", ".ask-choice[aria-pressed='true'] .ask-letter", ".ask-choice[aria-pressed='false'] .ask-letter", 'rgb(17, 109, 210)', 2);
+
+    // Who has replied and who waits: on the tiles, and on the account button for hidden bots.
+    const BLUE = 'rgb(77, 155, 255)', ORANGE = 'rgb(246, 148, 18)';
+    const marks = (name, on, off, n) => place(name, { on, off, n, says: `${name}: each unread mark a round dot on a rim of the ground, the waiting one a square with an edge in the text's colour, both filled`,
+      plain: (v) => v.on.every((e) => e.fill === BLUE && e.corner > 4) && v.off.every((e) => e.fill === ORANGE && e.corner > 4),
+      good: (v) => v.on.every((e) => e.fill === v.sys.fill && e.corner > 4 && e.shadow === `${v.sys.ground} 0px 0px 0px 2px`) && v.off.every((e) => e.fill === v.sys.fill && e.corner === 0 && e.shadow === `${v.sys.text} 0px 0px 0px 2px`) });
+    await marks('the marks in the bot list', '.rail-list .rail-tile > .unread', '.rail-list .rail-tile > .rail-waiting', 2);
+
+    // The dot on Jump to latest, for a reader who has scrolled up. The button round it is there to tell it from.
+    const dot = (name, on, off, fill) => place(name, { on, off, says: `${name} is filled with the system's own colour`, plain: (v) => v.on[0].fill === fill, good: (v) => v.on[0].fill === v.sys.fill && v.off.every((e) => e.fill !== v.sys.fill) });
+    const stands = () => ev(() => { const t = document.querySelector('.transcript'), room = t.scrollHeight - t.clientHeight; return { room, left: room - t.scrollTop, jump: !!document.querySelector('.jump-latest'), dot: !!document.querySelector('.jump-latest > .jump-dot') }; });
+    const atEnd = (v) => v.room > 200 && Math.abs(v.left) < 2 && !v.jump;
+    const down = await when(stands, atEnd, 5000);
+    precondition('the conversation can be scrolled, and stands at its end with no Jump to latest', atEnd(down), down);
+    await ev(() => { const t = document.querySelector('.transcript'); t.scrollTop = 0; t.dispatchEvent(new Event('scroll')); }); // once: what follows only reads
+    const up = await when(stands, (v) => v.dot, 5000);
+    precondition('scrolled up once over a question that waits, Jump to latest has its dot', up.dot && up.left > 200, up);
+    await dot('the dot on Jump to latest', '.jump-dot', '.jump-latest', 'rgb(90, 160, 255)');
+
+    // The dot on Bots says unread. No bot waits here, so that a mark for one can not stand in the dot's place.
+    await live(null, []);
+    const list = () => ev(() => ({ unread: document.querySelectorAll('.rail-list .rail-tile > .unread').length, waits: document.querySelectorAll('.rail-waiting').length, bots: document.querySelector('.convo-head .rail-toggle')?.getBoundingClientRect().width }));
+    const quiet = (v) => v.unread === 2 && v.waits === 0 && v.bots === 0;
+    const wide = await when(list, quiet);
+    precondition('two bots are unread, none waits, and Bots is not drawn before the window is a phone\'s', quiet(wide), wide);
+    await page.send('Emulation.setDeviceMetricsOverride', { width: 390, height: 760, deviceScaleFactor: 0, mobile: false });
+    await dot('the dot on Bots on a phone', '.bots-dot', '.rail-toggle', BLUE);
+    // Another bot waits, and Bots says that in the dot's place: a square as on a tile, its own edge in the text's colour on a rim of the ground.
+    await live(null, ['Bea']);
+    await place('the waiting mark on Bots on a phone', { on: '.convo-head .rail-toggle > .rail-waiting', off: '.convo-head .rail-toggle',
+      says: "the waiting mark on Bots on a phone is a filled square, its edge in the text's colour on a rim of the ground",
+      plain: (v) => v.on[0].fill === ORANGE && v.on[0].corner > 4 && v.on[0].edge === 'solid 2px rgb(245, 245, 245)',
+      good: (v) => v.on[0].fill === v.sys.fill && v.on[0].corner === 0 && v.on[0].edge === `solid 2px ${v.sys.text}` && v.on[0].shadow === `${v.sys.ground} 0px 0px 0px 1.5px` && v.off.every((e) => e.fill !== v.sys.fill) });
+    await page.send('Emulation.clearDeviceMetricsOverride');
+
+    hidden = await ev((k) => localStorage.getItem(k), HIDDEN);
+    precondition('neither Ada nor Bea is hidden yet', !/"(Ada|Bea)"/.test(hidden ?? ''), { hidden });
+    await ev((k) => localStorage.setItem(k, JSON.stringify(['Ada', 'Bea'])), HIDDEN);
+    await live();
+    await marks('the marks on the account button', '.rail-me > .unread', '.rail-me > .rail-waiting', 1);
+
+    // Mark up's pens, each in the colour it draws in.
+    await forced(false);
+    await open(`${base}/gate/oracle-picture-viewer`);
+    const viewed = () => ev(() => { const i = document.querySelector('.viewer .viewer-stage img'); return { loaded: !!i?.complete && i.naturalWidth > 0, button: document.querySelector('.viewer [aria-label="Mark up image"]')?.getAttribute('aria-pressed') ?? null, pens: document.querySelectorAll('.markup-pen').length }; });
+    const unmarked = (v) => v.loaded && v.button === 'false' && v.pens === 0;
+    const shownPicture = await when(viewed, unmarked);
+    precondition("the viewer's picture is loaded, Mark up is not pressed and there are no pens", unmarked(shownPicture), shownPicture);
+    await ev(() => document.querySelector('.viewer [aria-label="Mark up image"]').click());
+    const pens = () => ev(() => ({ forced: matchMedia('(forced-colors: active)').matches, pens: [...document.querySelectorAll('.markup-pen > span')].map((s) => ({ own: s.style.backgroundColor, drawn: getComputedStyle(s).backgroundColor })) }));
+    const inOwn = (v) => v.pens.length === 3 && new Set(v.pens.map((p) => p.own)).size === 3 && v.pens.every((p) => p.own !== '' && p.drawn === p.own);
+    const k0 = await when(pens, (v) => !v.forced && inOwn(v), 5000);
+    check("control: with no forced colours Mark up's three pens are in their own colours", !k0.forced && inOwn(k0), k0);
+    await forced(true);
+    const k1 = await when(pens, (v) => v.forced && inOwn(v), 3000);
+    check("forced colours: Mark up's three pens keep their own colours", k1.forced && inOwn(k1), k1);
   } finally {
-    await page.send('Emulation.setEmulatedMedia', { media: '', features: [] });
+    try {
+      if (hidden !== undefined) await ev(([k, was]) => (was === null ? localStorage.removeItem(k) : localStorage.setItem(k, was)), [HIDDEN, hidden]);
+    } finally {
+      await page.send('Emulation.clearDeviceMetricsOverride');
+      await page.send('Emulation.setEmulatedMedia', { media: '', features: [] });
+    }
   }
 }

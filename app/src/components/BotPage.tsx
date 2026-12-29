@@ -20,6 +20,17 @@ import {MARK} from './mark'
 
 const TABS = ['General', 'Knowledge'] as const
 
+// The panel's key, ⌘\ (Ctrl+\ off a Mac): Shell.tsx acts on it, and the page holds it back. On a Norwegian, Swedish, Danish or
+// German Mac keyboard a \ is Option+Shift+7, so ⌘ with those two is the key too: by the 7's place, as with ⌘ held a browser may
+// give the 7 or another character of that key, or where the character is a \, but for a key that types it by itself (a US
+// keyboard's Backslash). Not with Ctrl: Ctrl and Alt are AltGr on Windows, which types the \.
+// Only a press the browser hands to the page: Safari keeps ⌘⌥⇧7 for its tab overview on a Norwegian keyboard. The button with the
+// bot's name over the conversation (View conversation details, Shell.tsx) shows and hides the panel with no key.
+export const panelKey = (e: globalThis.KeyboardEvent) =>
+  e.altKey || e.shiftKey
+    ? e.altKey && e.shiftKey && e.metaKey && !e.ctrlKey && (e.code === 'Digit7' || (e.key === '\\' && e.code !== 'Backslash'))
+    : e.key === '\\' && (e.metaKey || e.ctrlKey)
+
 // `bots`: on a phone, the button that opens the list of bots (Shell.tsx), which the page keeps in reach.
 // `said`: what Share last said. The conversation's own live region is inert under the page, so it is said here.
 export function BotPage({bot, name, bots, onLine, lineNote, said, shareRef, onShare, onClose}: {bot: SceneBot; name: string; onLine?: (line: string) => void; lineNote?: ReactNode; bots?: ReactNode; said?: string; shareRef: RefObject<HTMLButtonElement | null>; onShare: (button: HTMLElement) => void; onClose: () => void}) {
@@ -34,9 +45,8 @@ export function BotPage({bot, name, bots, onLine, lineNote, said, shareRef, onSh
   // panel) and ⌘⇧. (Quote). Taken first, before the listeners that would act on them out of sight.
   useEffect(() => {
     const hold = (e: globalThis.KeyboardEvent) => {
-      if (!(e.metaKey || e.ctrlKey) || e.altKey) return
-      const under = e.shiftKey ? e.code === 'Period' : e.key === '\\' || e.key.toLowerCase() === 'd'
-      if (!under) return
+      const others = (e.metaKey || e.ctrlKey) && !e.altKey && (e.shiftKey ? e.code === 'Period' : e.key.toLowerCase() === 'd')
+      if (!others && !panelKey(e)) return
       e.preventDefault()
       e.stopImmediatePropagation()
     }

@@ -15,7 +15,8 @@ export function mergeSettings(had: Switches, change: Change): Switches {
     return {...had, prefs: {...had.prefs, [field]: on}, savedAt: {...had.savedAt, [field]: Infinity}}
   }
   if ('savedAt' in change) {
-    return {...had, readFailed: undefined, savedAt: {...had.savedAt, [change.field]: change.savedAt}}
+    // One saved switch says nothing of the others, which may still show defaults: readFailed stays until a good read.
+    return {...had, savedAt: {...had.savedAt, [change.field]: change.savedAt}}
   }
   const {settings, readAt} = change
   if (settings.readFailed !== undefined || readAt === null || (had.readAt !== null && readAt <= had.readAt)) return had
