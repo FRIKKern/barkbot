@@ -40,6 +40,7 @@ export function useCloseCut(on: boolean, name: string) {
     // change comes then, measure once the original text and the two boxes are back.
     let pending: MutationObserver | undefined
     const refit = () => {
+      if (!line.isConnected) return // off the page it has no width: what was measured stays
       if (line.hasAttribute('data-find') || el.childNodes.length > 1) {
         if (!pending) {
           pending = new MutationObserver(refit)
