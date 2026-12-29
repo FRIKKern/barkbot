@@ -29,13 +29,13 @@ test('a night with its date starts from 03:30 to 05:00, summer and winter; one t
 });
 
 test('by hand, any time with room for the wait for a Mac and the whole job before 08:45', () => {
-  for (const [h, m, said] of [[23, 30, 'runs'], [4, 50, 'runs'], [4, 51, 'not due'], [7, 0, 'not due'], [9, 59, 'not due'], [10, 0, 'runs'], [20, 0, 'runs']]) assert.equal(ask({ now: winter(h, m), date: '' }), said, `${h}:${m} UTC`);
+  for (const [h, m, said] of [[23, 30, 'runs'], [4, 0, 'runs'], [4, 1, 'not due'], [7, 0, 'not due'], [9, 59, 'not due'], [10, 0, 'runs'], [20, 0, 'runs']]) assert.equal(ask({ now: winter(h, m), date: '' }), said, `${h}:${m} UTC`);
   assert.equal(ask({ now: winter(7), date: '', again: true }), 'not due', 'again does not open the closed hours');
   assert.equal(WAIT, 45);
 });
 
 test('once it has its Mac, each job asks for its own limit, which is what the workflow gives it', () => {
-  assert.deepEqual([room(winter(5, 35), 130), room(winter(5, 36), 130), room(winter(9, 59), 1), room(winter(10), 130)], [true, false, false, true]);
+  assert.deepEqual([room(winter(4, 45), 180), room(winter(4, 46), 180), room(winter(9, 59), 1), room(winter(10), 180)], [true, false, false, true]);
   assert.match(gate, new RegExp(`\\n    timeout-minutes: \\$\\{\\{ github\\.event_name == 'workflow_dispatch' && ${LIMIT} \\|\\| 80 \\}\\}\\n`));
   assert.match(gate, new RegExp(`if: github\\.event_name == 'workflow_dispatch'\\n        run: node scripts/night-when\\.mjs --room ${LIMIT}\\n`));
   const own = /timeout-minutes: (\d+)/.exec(job('messages'))[1];
@@ -77,7 +77,7 @@ test('the earlier nights are read by their jobs, without this run; an answer tha
 });
 
 test('the full run at night is in one row, and on main in three', () => {
-  assert.match(gate, /--workers \$\{\{ github\.event_name == 'workflow_dispatch' && 1 \|\| 3 \}\}\n        timeout-minutes: \$\{\{ github\.event_name == 'workflow_dispatch' && 90 \|\| 60 \}\}/);
+  assert.match(gate, /--workers \$\{\{ github\.event_name == 'workflow_dispatch' && 1 \|\| 3 \}\}\n        timeout-minutes: \$\{\{ github\.event_name == 'workflow_dispatch' && 150 \|\| 60 \}\}/);
 });
 
 test('night.yml: started from outside only, named by its date, one at a time, the full gate and two times two rounds', () => {

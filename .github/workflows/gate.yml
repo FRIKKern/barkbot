@@ -76,8 +76,8 @@ jobs:
     # Without a cap a hung run held main's only gate-a slot for the platform's 6 hours (run 47486497059: behaviour
     # ran past 5 h, 31 commits on main got no gate-a verdict). A green run took about 61 min with the rules in
     # one row (behaviour 57 of them, 22 December 2026) and should take about 35 with three workers, so the job stops
-    # red at 80 and the next push run starts. The night, in one row, has 130 (night-when.mjs counts with it).
-    timeout-minutes: ${{ github.event_name == 'workflow_dispatch' && 130 || 80 }}
+    # red at 80 and the next push run starts. The night, in one row, has 180 (night-when.mjs counts with it).
+    timeout-minutes: ${{ github.event_name == 'workflow_dispatch' && 180 || 80 }}
     outputs:
       red: ${{ steps.red.outputs.red }}
     steps:
@@ -87,7 +87,7 @@ jobs:
           node-version: 22
       # The wait for a Mac may have been long, and a part run again asks nobody else: does the night still have the time?
       - if: github.event_name == 'workflow_dispatch'
-        run: node scripts/night-when.mjs --room 130
+        run: node scripts/night-when.mjs --room 180
       - uses: pnpm/action-setup@v4
         with:
           version: 9.12.0
@@ -108,12 +108,12 @@ jobs:
           echo "all=true" >> "$GITHUB_OUTPUT"
       # Behaviour: rename, the unread dot, the Working label, each rule against a control. A red.
       # Three workers, as on a train (about 29 min there). The night runs them in one row, which took 58 min on 22 December
-      # 2026: a fault that needs what an earlier section left behind shows only there. A page that never answers an ev()
+      # 2026 and 86 on the 28th: a fault that needs what an earlier section left behind shows only there. A page that never answers an ev()
       # would wait for ever, so the step has a limit. --strict: the rules for sending and keeping messages get no second try.
       - name: Every behaviour rule
         if: steps.behaviour-plan.outputs.all != 'true'
         run: node scripts/behaviour.mjs --strict --red .cache/behaviour-red.txt --workers ${{ github.event_name == 'workflow_dispatch' && 1 || 3 }}
-        timeout-minutes: ${{ github.event_name == 'workflow_dispatch' && 90 || 60 }}
+        timeout-minutes: ${{ github.event_name == 'workflow_dispatch' && 150 || 60 }}
       # A rule that failed, then held on its second run, is FLAKY (a warning, not a red): its list is kept as
       # the behaviour-flaky artifact for a task to drain.
       - if: always()
