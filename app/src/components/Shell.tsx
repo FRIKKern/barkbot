@@ -76,6 +76,9 @@ export type Scene = {
   /** This page's own address (location.origin), which Get mobile draws as a QR code (the live
    *  page; gate scenes give none and keep the plain frame). */
   address?: string
+  /** The mark the bots were read with (server/account.ts), if it is known, and where a new name is noted with the mark of the
+   *  page it was typed on (the live page; chat/rename-again.ts). With none known no name is saved (Details.tsx BotName). */
+  typedAs?: {account?: string; note: (id: string, name: string, account: string | null) => void}
 }
 
 // The scene is where the page starts; what the person does from there (panel, tab, the bot they

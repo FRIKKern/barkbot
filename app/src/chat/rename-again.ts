@@ -31,11 +31,14 @@ export type RenameNote = {id: string; name: string; why: string; tries: number; 
 export const NAME_REFUSED = 'A bot name is 1 to 200 characters'
 /** renameBot's refusal for a bot that is not the caller's own, or not saved yet: its name is not written. */
 export const NOT_KEPT = 'This bot is not saved yet, so its name is not kept'
+/** renameBot's refusal when the mark a name came with (`noteTyped`) is not its server's own, or either is not known. A server just started
+ *  may know its mark a moment later: then Try again saves the name. A page that did not know its own has to be reloaded. */
+export const NOT_SAME = 'BarkBot could not tell whether this page is up to date. If Try again does not help, reload and type the name again.'
 
 const NO_WHY = 'Barkpark gave no reason'
 
 /** True when the failure says for sure that nothing was written: a refusal made before the write. */
-export const surelyNotSaved = (why: string): boolean => why === NAME_REFUSED || why === NOT_KEPT
+export const surelyNotSaved = (why: string): boolean => why === NAME_REFUSED || why === NOT_KEPT || why === NOT_SAME
 
 export function renameWords(note: RenameNote): string {
   const again = note.tries > 1
@@ -55,6 +58,17 @@ export function focusAfterSaved(doc: Pick<Document, 'activeElement' | 'querySele
   if (id !== undefined && (doc.activeElement as HTMLElement).dataset.bot !== id) return
   toBox(doc.querySelector<HTMLElement>('.convo > .composer-wrap .prompt'))
 }
+
+// Every name typed in the Bot name field (Details.tsx BotName) goes with the mark of the page it was typed on (server/account.ts), at
+// first and with every try: renameBot writes it only while its server has the same mark. '' is a page that did not know its mark: never written.
+const typed = new Map<string, string>()
+const both = (id: string, name: string) => `${id} ${name}`
+export function noteTyped(id: string, name: string, account: string | null): void {
+  typed.set(both(id, name), account ?? '')
+}
+export const typedOn = (id: string, name: string): string | undefined => typed.get(both(id, name))
+/** The mark the page's bots were read with, if that load brought one (chat/api.ts loadChat). */
+export const accountOf = (chat: object): string | undefined => ('account' in chat && typeof chat.account === 'string' && chat.account) || undefined
 
 // A switch checks still() when its save reaches the front of the queue. Names go at once.
 type Save = (id: string, name: string, still: () => boolean) => Promise<unknown>

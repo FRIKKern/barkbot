@@ -30,7 +30,7 @@ import {focusAfterSetting, settingNoted, settingWords, type SettingNotes} from '
 import {SwitchNotes} from '../components/overlays/SettingsParts'
 import {DEFAULT_VOICE, loadVoice, saveVoice, type Voice, type VoiceField} from '../chat/voice'
 import {inOrder} from '../chat/in-order'
-import {focusAfterSaved, renamers, renameWords, type RenameNote} from '../chat/rename-again'
+import {accountOf, focusAfterSaved, noteTyped, renamers, renameWords, typedOn, type RenameNote} from '../chat/rename-again'
 import {useNamesLeave} from '../chat/useNamesLeave'
 import {ACCOUNT_META, otherAccount, place} from '../chat/account'
 import {checkForUpdate, updateWords} from '../chat/version'
@@ -268,7 +268,7 @@ function LoadedPage({data}: {data: PageData}) {
   const renames = useRef<ReturnType<typeof renamers> | null>(null)
   renames.current ??= renamers(
     async (id, name) => {
-      await renameBot({data: {id, name}})
+      await renameBot({data: {id, name, account: typedOn(id, name)}})
       const savedAt = performance.now()
       setRenamed((r) => (r[id]?.line === name ? {...r, [id]: {line: name, savedAt}} : r))
     },
@@ -1473,7 +1473,7 @@ function Home({newer, opened, onPause, openBox, onReturn, chat, avatar, describe
   return (
     <ComposerSettings.Provider value={{sendWithCmd: prefs.sendWithCmdEnter, spellCheck: prefs.spellCheck, lang: languageTags[voice.language], voiceChat, onVoiceChat: toggleVoiceChat, waits, stays, lost, unkept: aboutUnkept, onBox: (box) => void (aboutBox.current = box)}}>
     <Shell
-      scene={{bots: chat.bots.map((b) => (b.id === chat.botId ? {...b, name} : b)), active: chat.botId, panelOpen: true, computer, seen: chat.host ? seen : null, computerName: chat.host?.name ?? null, voice, previews: openLine ? {...previews, [chat.botId]: openLine} : previews, previewTimes: openLine && openLast?.at ? {...previewTimes, [chat.botId]: openLast.at} : previewTimes, prefs, onPref, address: typeof location === 'undefined' ? undefined : location.origin}}
+      scene={{bots: chat.bots.map((b) => (b.id === chat.botId ? {...b, name} : b)), active: chat.botId, panelOpen: true, computer, seen: chat.host ? seen : null, computerName: chat.host?.name ?? null, voice, previews: openLine ? {...previews, [chat.botId]: openLine} : previews, previewTimes: openLine && openLast?.at ? {...previewTimes, [chat.botId]: openLast.at} : previewTimes, prefs, onPref, address: typeof location === 'undefined' ? undefined : location.origin, typedAs: {account: accountOf(chat), note: noteTyped}}}
       keepWidth
       onRenameBot={rename}
       onDescribeBot={described.describe}
