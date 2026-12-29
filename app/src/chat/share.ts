@@ -7,7 +7,7 @@
 // block alone, 'Allowed: run a command'.
 import type {Bubble} from './useConversation'
 import {blocks, MARK, MD_LINK} from '../components/Transcript'
-import {closes} from '../components/blocks'
+import {closes, filled} from '../components/blocks'
 import {ownParts} from '../components/ownParts'
 import {answerLines} from './answer-lines'
 import {codeText, inlineSpans} from './inline-spans'
@@ -97,6 +97,11 @@ const list = (l: List): string => {
 }
 // A centred or right column keeps its side in the pasted table.
 const at = (a: string | undefined) => (a ? ` align="${a}"` : '')
+// A row with fewer cells than the header is filled as the transcript fills it (blocks.ts filled).
+const tableRow = (b: Extract<Block, {kind: 'table'}>) => (row: string[]) => {
+  const {cells, across} = filled(row, b.head.length)
+  return `<tr>${cells.map((t, j) => `<td${across && j === row.length ? ` colspan="${across}"` : ''}${at(b.align[j])}>${inline(t, false, true)}</td>`).join('')}</tr>`
+}
 const block = (b: Block): string =>
   b.kind === 'p'
     ? `<p>${inline(b.text)}</p>`
@@ -109,7 +114,7 @@ const block = (b: Block): string =>
           : b.kind === 'pre'
             ? `<pre><code>${esc(b.text)}</code></pre>`
             : b.kind === 'table'
-              ? `<table><thead><tr>${b.head.map((t, j) => `<th${at(b.align[j])}>${inline(t, false, true)}</th>`).join('')}</tr></thead><tbody>${b.rows.map((r) => `<tr>${r.map((t, j) => `<td${at(b.align[j])}>${inline(t, false, true)}</td>`).join('')}</tr>`).join('')}</tbody></table>`
+              ? `<table><thead><tr>${b.head.map((t, j) => `<th${at(b.align[j])}>${inline(t, false, true)}</th>`).join('')}</tr></thead><tbody>${b.rows.map(tableRow(b)).join('')}</tbody></table>`
               : list(b)
 
 // As on screen, only a closed fence makes code in your own message. Keep the original

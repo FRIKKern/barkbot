@@ -23,9 +23,19 @@ export type Align = 'center' | 'right' | undefined
 const align = (cell: string): Align => (/-:$/.test(cell) ? (cell.startsWith(':') ? 'center' : 'right') : undefined)
 const ROW = /^\s*\|.*\|\s*$/
 const RULE = /^\s*\|(\s*:?-+:?\s*\|)+\s*$/
+// `rows` holds the cells a row has, none past the header's last. A row may have fewer than the header: who draws a table
+// (Transcript.tsx Rich, chat/share.ts) asks here for the row as it is drawn.
+const EMPTY = 32
+/** `row` in a table `width` columns wide, with an empty cell under each of the header's others. One that lacks more than EMPTY
+ *  has a single empty cell after its own, `across` them all (a browser lets a cell go over 1,000 columns at most). */
+export const filled = (row: string[], width: number): {cells: string[]; across?: number} => {
+  const lacks = width - row.length
+  return lacks > EMPTY ? {cells: [...row, ''], across: Math.min(lacks, 1000)} : {cells: [...row, ...Array.from({length: lacks}, () => '')]}
+}
 // A "# " to "###### " line is a heading (seven marks stay text). Spaces or tabs follow the marks (CommonMark),
 // as the hover preview and voice chat read them: before, "##\tSetup" drew as a paragraph with its ## in it.
-const HEAD = /^\s*(#{1,6})[ \t]+(.*?)\s*$/
+// The words are taken to the line's end, (?!.), and the spaces after them come off where they are read (blocks, below).
+const HEAD = /^\s*(#{1,6})[ \t]+(?![ \t])(.*)(?!.)\s*$/
 // A heading's closing run of # is not its words (CommonMark): "## Title ##" reads "Title", and "### ###" is
 // an empty heading. It closes only after a space or tab, so "# C#", "# foo#" and an escaped "\###" keep
 // theirs. Before, the run stayed: "## Setup ##" drew, and Share's formatted copy pasted, "Setup ##".
@@ -141,7 +151,7 @@ export function blocks(text: string): Block[] {
     else if (kind !== 'ul' && kind !== 'ol' && kind !== 'gap') open = []
     if (kind === 'h') {
       const m = HEAD.exec(line)!
-      out.push({kind: 'h', level: m[1].length as 1 | 2 | 3 | 4 | 5 | 6, text: m[2].replace(CLOSING, '').trimEnd()})
+      out.push({kind: 'h', level: m[1].length as 1 | 2 | 3 | 4 | 5 | 6, text: m[2].trimEnd().replace(CLOSING, '').trimEnd()})
     } else if (kind === 'hr') {
       out.push({kind: 'hr'})
     } else if (kind === 'quote') {
@@ -151,8 +161,8 @@ export function blocks(text: string): Block[] {
       i--
     } else if (kind === 'pre') {
       const mark = FENCE.exec(line)![1]
-      const end = lines.findIndex((l, j) => j > i && closes(mark, l, line))
-      const stop = end < 0 ? lines.length : end
+      let stop = i + 1
+      while (stop < lines.length && !closes(mark, lines[stop], line)) stop++
       const lang = LANG.exec(line)?.[1]
       // Under an item, its lines lose the fence's indent, so Copy gives "npm i", not "   npm i".
       const lead = new RegExp(`^[ \\t]{0,${fence}}`)
@@ -164,10 +174,7 @@ export function blocks(text: string): Block[] {
       const head = cells(line)
       const rule = cells(lines[i + 1]).map(align)
       const rows: string[][] = []
-      for (i += 2; i < lines.length && ROW.test(lines[i]); i++) {
-        const row = cells(lines[i])
-        rows.push(head.map((_, j) => row[j] ?? ''))
-      }
+      for (i += 2; i < lines.length && ROW.test(lines[i]); i++) rows.push(cells(lines[i]).slice(0, head.length))
       out.push({kind: 'table', head, rows, align: head.map((_, j) => rule[j])})
       i--
     } else if (kind === 'ul' || kind === 'ol') {
