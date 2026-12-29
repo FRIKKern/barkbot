@@ -108,6 +108,7 @@ const going = (botId: string) => filesOf([...outbox.unkept(botId).map((m) => m.o
 /** Whether this other tab's draft has a file of a message on its way from here: that brings the file back itself, so the draft waits till the bot is opened next. One of an open tab that has words is shown without it (`load`). */
 const withGoing = (o: Pick<Own, 'botId' | 'items'>) => { const on = going(o.botId); return o.items.some((i) => on.has(i.id)) }
 const carries = new Map<string, {id: string; text: string}>() // the draft this page wrote last, if nothing stood in it but its messages on their way
+const onlyRow = new Map<string, string>() // the id of this page's row if it holds only messages on their way, even if the shared id did not fit
 /** Whether the kept words are only such a message's: written for it (`carries`), or its own draft still, in a store with no room to say more. */
 function theirWords(botId: string, id: unknown): boolean {
   const its = carries.get(botId), text = typeof id !== 'string' ? undefined : goes(id) ? outbox.find(id)!.held.text : its?.id === id ? its.text : undefined
@@ -223,7 +224,7 @@ function leaveIt(botId: string) {
 }
 /** Keeps what this bot's box holds as this page's own, or that it holds nothing. Answers whether the browser has it.
  *  `back`: the messages that came back to that box and stand in it. */
-function own(botId: string, d: Draft & Pick<Own, 'doubt' | 'with'>, back: Out[] = outbox.inBox(botId)): boolean {
+function own(botId: string, d: Draft & Pick<Own, 'doubt' | 'with'> & {only?: boolean}, back: Out[] = outbox.inBox(botId)): boolean {
   if (alone.get(botId) === d.id && lent.has(botId)) lent.get(botId)!.sole = true
   alone.delete(botId)
   const page = outbox.thisPage(), known = beganFrom(botId, back, d.id), began = known.some((b) => goesOn(b, page)) ? known : [...known, thread(outbox.newId(), page)], from = began.filter((b) => b.id !== d.id), its = taking.get(botId), t = its?.waits ? undefined : its, theirs = lent.get(botId), by = [...(d.with ?? []), ...(theirs?.by ?? [])]
@@ -243,6 +244,8 @@ function own(botId: string, d: Draft & Pick<Own, 'doubt' | 'with'>, back: Out[] 
     const old = t?.rows.filter(outbox.surelyGone) ?? []
     if (!keep(row) && !(old.length && (old.forEach(remove), keep(row) || (old.forEach(keep), false)))) return false
   } else remove({botId, page})
+  if (d.only) onlyRow.set(botId, d.id)
+  else onlyRow.delete(botId)
   if (has(d)) bases.set(botId, began)
   else bases.delete(botId)
   seen.delete(botId)
@@ -627,7 +630,27 @@ export function hold(botId: string, d: Draft, lines: Lines): Promise<boolean> {
   return kept
 }
 /** The same again, once a message on its way is done with. */
-export const again = (botId: string, lines: Lines) => void (read.has(botId) && write(botId, lines))
+export function again(botId: string, lines: Lines) {
+  if (read.has(botId)) return void write(botId, lines)
+  // Still opening, or left before it opened. We cannot write the box yet, and placed may never run.
+  // Let go of just the copies made by whole, each by its own id. The next draft can say the same.
+  if (outbox.unkept(botId).length) return
+  const page = outbox.thisPage(), row = rowOf(botId, page), only = carries.get(botId)
+  if (row && row.id === onlyRow.get(botId)) remove(row)
+  onlyRow.delete(botId)
+  const name = keptId(botId)
+  if (only && name?.id === only.id && name.page === page && readWords(botId) === only.text) {
+    if (under.has(botId)) {
+      if (canYield(botId, now.get(botId) ?? outbox.EMPTY) && putBack(botId)) carries.delete(botId)
+    } else if (keepWords(botId, '')) {
+      shares.set(botId, '')
+      if (!keepId(botId, outbox.EMPTY)) signed.delete(botId)
+    }
+  } else if (name?.id !== only?.id) {
+    carries.delete(botId)
+  }
+  tellOwed()
+}
 /** This message is not this page's to keep any more: another tab has it, or it went. */
 export function letGo(id: string) {
   for (const [botId, d] of now) if (d.id === id) {
