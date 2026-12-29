@@ -227,7 +227,7 @@ test('runtime pulse stays outside bubbles, tools and approvals, and No thanks se
   const hooks = registerHooks({
     resolve(name, context, next) {
       if (Object.hasOwn(stubs, name)) return next('data:text/javascript,' + encodeURIComponent(stubs[name]), context);
-      if (context.parentURL?.includes('/app/src/') && name.startsWith('./')) return next(name + '.ts', context);
+      if (context.parentURL?.includes('/app/src/') && name.startsWith('./') && !name.endsWith('.ts')) return next(name + '.ts', context);
       return next(name, context);
     },
     load(url, context, next) {
@@ -248,7 +248,8 @@ test('runtime pulse stays outside bubbles, tools and approvals, and No thanks se
   globalThis.window = Object.assign(new EventTarget(), {localStorage: f.store});
   globalThis.document = new EventTarget();
   globalThis.EventSource = class extends EventTarget {
-    constructor() { super(); stream = this; }
+    constructor() { super(); stream ??= this; }
+    close() {}
   };
   t.after(() => {
     delete globalThis.window;

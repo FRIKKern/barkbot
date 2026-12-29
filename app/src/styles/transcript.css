@@ -10,9 +10,21 @@
 :root[data-text='small'] { --text: 13px; }
 :root[data-text='large'] { --text: 18px; }
 .transcript { flex: 1; min-height: 0; contain: size; overflow-y: auto; padding: 76px 16px 52px; scrollbar-width: none; }
+/* Older Safari draws its own bar beside ours. Keep it on touch screens, where a finger never brings ours up. */
+@supports not (scrollbar-width: none) {
+  @media (hover: hover) and (pointer: fine) and (not (any-pointer: coarse)) { .transcript::-webkit-scrollbar { display: none; } }
+}
 /* The 52 at the foot hold two rows of the lines over the message box (composer.css). For more, the room they need past that stands
    after the last words (--over: Transcript.tsx), so the end of the conversation is read above them. None with two rows or fewer. */
 @media screen { .transcript::after { content: ''; display: block; height: var(--over, 0); } }
+/* The conversation's scroll bar as 1.11.1 draws it (22 December 2026, 1x): 6 wide, 1 in from the column's edge, 27 on 18, round ends and
+   no track, down to 5 above the window's foot, behind the message box. Ours is an element beside the scroll box (convoBar.ts gives it its
+   place and length, keeping 24 reachable above the message box), so no message moves for it. Seen while a mouse is over the conversation,
+   Jump to latest or Quote, and while it is held. It takes no press: convoBar.ts reads one on it from the empty edge under it. */
+.convo-bar { position: absolute; top: 0; right: 1px; width: 6px; border-radius: 3px; background: var(--wash-04); pointer-events: none; visibility: hidden; }
+.transcript:hover ~ .convo-bar[data-mouse], .convo:has(> :is(.jump-dock, .quote-selection):hover) > .convo-bar[data-mouse], .convo-bar[data-held] { visibility: visible; }
+@media (forced-colors: active) { .convo-bar { background: GrayText; forced-color-adjust: none; } }
+@media print { .convo-bar { display: none; } }
 .column { position: relative; /* holds its words for a screen reader alone: .sr-only */ max-width: var(--column); margin: 0 auto; display: flex; flex-direction: column; }
 /* The day and time line: the oracle's <time> is the whole 28-tall row, 10 above the row under it
    (1.2.3: oracle-file-sent, -pictures-sent, -pictures-waiting; Gate A's "time" case). The oracle's
@@ -241,11 +253,11 @@
 /* The approval card. Not measured on the oracle yet (Q1 unread): plain, in the app's own inks. */
 .ask-leave { --ground: color-mix(in srgb, var(--ink) 4%, var(--bg)); margin-top: 14px; max-width: 560px; padding: 12px 14px; border-radius: 18px; background: rgb(255 255 255 / 0.04); }
 /* A connected app's name is one long word (mcp__garden_planner__list_beds): it breaks, or on a phone it stood out over the card and the page. */
-.ask-leave .ask-what { margin: 0; font-size: 15px; line-height: 22px; overflow-wrap: anywhere; }
+.ask-leave .ask-what { margin: 0; font-size: var(--text); line-height: calc(var(--text) + 7px); overflow-wrap: anywhere; }
 /* 4 in and 4 out again: it cuts what it holds, and a ring on a link, table or code at its edge needs the room. */
-.ask-detail { margin: 4px -4px -4px; padding: 4px; max-height: 228px; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; font: 12px/18px ui-monospace, SFMono-Regular, Menlo, monospace; color: var(--ink-66); }
+.ask-detail { margin: 4px -4px -4px; padding: 4px; max-height: 228px; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; font: max(12px, var(--text) - 3px) / max(18px, var(--text) + 3px) ui-monospace, SFMono-Regular, Menlo, monospace; color: var(--ink-66); }
 /* A plan (ExitPlanMode): the reply's own type and marks (.bubble-text), still scrolling inside the 220. */
-.ask-detail.ask-plan { font: inherit; letter-spacing: 0.15px; font-size: 15px; line-height: 22px; color: var(--ink); }
+.ask-detail.ask-plan { font: inherit; letter-spacing: 0.15px; font-size: var(--text); line-height: calc(var(--text) + 7px); color: var(--ink); }
 /* A change to a file (Cards.tsx AskDiff): lines taken out on a red wash, lines put in on a green one, each with its mark. */
 .ask-diff { white-space: normal; }
 .diff-edit + .diff-edit { margin-top: 8px; }
@@ -310,6 +322,7 @@ body > .sr-only { position: fixed; top: 0; left: 0; }
 @media (forced-colors: active) {
   .bubble, .bubble-text pre, .jump-latest, .quote-selection { border: 1px solid CanvasText; }
   .bubble-user { border-color: Highlight; }
+  .jump-dot { forced-color-adjust: none; background: Highlight !important; } /* over the light theme's */
   .work-label { background: none; -webkit-background-clip: border-box; background-clip: border-box; color: CanvasText; }
   .work-time { color: GrayText; }
   .bubble-text :is(.tok-kw, .tok-str, .tok-num, .tok-com) { color: CanvasText; }

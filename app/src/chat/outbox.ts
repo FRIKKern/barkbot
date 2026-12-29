@@ -10,9 +10,10 @@
 // In doubt, keep. A stored row says nothing of our ids, so it clears a message only when it can be no other's (`sure`).
 import type {Picture, WaitingFile} from '../components/Attachments'
 import type {Message} from './useConversation'
+import {place} from './account'
 import {beforeMark} from './drafts'
 import {newId} from './new-id'
-import {added, anyCame, baseOf, boxHere, cameHere, elsewhere as inOther, exactly, forget, justOf, keep, lessIfFull, letIn, letNote, older, partIn, partsHere, remove, rowOf, rows, saidAll, saidOf, sayIn, sayPart, sentIt, sentOf, settle, stillIn, tellSent, unlet, unsay, type Base, type Own} from './own-draft'
+import {added, anyCame, baseOf, boxHere, cameHere, elsewhere as inOther, exactly, forget, justOf, lessIfFull, lessWent, letIn, letNote, older, partIn, partsHere, remove, rowOf, rows, saidAll, saidOf, sayIn, sayPart, sentIt, sentOf, settle, stillIn, tellSent, unlet, unsay, type Base, type Own} from './own-draft'
 import {bodyOf, hashOf, lighten, noted, notedAt, others, putIn, taken, took, tookAll, unsettled, writtenFrom} from './sent-notes'
 import {sentList} from './sent-history'
 import {comesBack, knows, starts, wasThis} from './this-tab'
@@ -26,7 +27,7 @@ export type Draft = Held & {line?: string; pieces?: Piece[]; at?: number}
  *  `after`: it was written later than what stands in the box it comes to. */
 export type Piece = {at?: number; text: string; items: string[]; after?: true}
 /** `state`: going (from Enter to its answer), in the box of `page`, or back: not sent, and waiting for its bot to be opened.
- *  `apart`: that box is the picture viewer's. `since`: the newest stored row at Enter. `at`: when Enter was pressed.
+ *  `apart`: a separate box (viewer or opening bot). `since`: the newest stored row at Enter. `at`: when Enter was pressed or the draft last changed.
  *  `sends`: its tries, in every tab (tries.ts). With Message: what the try on its way goes with, and for a BarkBot from
  *  before that list (tries.ts forOld). `beat`: when its page last said that it is on its way. `doubt`: its words may have gone in
  *  a way its tries do not show (the line over the box it was sent from said so, or its key was used before): said till it is taken.
@@ -39,7 +40,7 @@ export type Out = Message & {botId: string; text: string; items: Item[]; since: 
 export type Left = {out: Out; held: Held; line: string; whole: boolean; from: string; parts?: Piece[]; gone?: boolean}
 export type Lines = {maybe: string; beside: (line: string) => string}
 
-const PREFIX = 'barkbot.out.'
+const PREFIX = `barkbot${place}.out.`
 const keyOf = (o: Pick<Out, 'botId' | 'id'>) => `${PREFIX}${o.botId}.${o.id}`
 /** `words`, `files`: whether this browser's storage has them, so the draft may let them go. `told`: which of its tries this
  *  page's person has read that they may have gone, and whether it said that again is safe. `blind`: they were told that this
@@ -121,7 +122,13 @@ const GONE = 'gone'
 /** Whether another tab may have taken this row of this page by now, as it was quiet, also if this page has not heard of it: what is written then goes to a row of its own.
  *  Some seconds before another tab takes it (`lately`), as that may read it a moment late. */
 export const mayBeTaken = (o: OfPage) => unlocked && Math.abs(Date.now() - (o.beat ?? o.at)) > OLD_MS - 10_000
-const ownLeft = (left: true | undefined) => { for (const o of rows()) if (o.page === page) keep({...o, left}) } // undefined: the page is shown again as it was
+// With no room for the closing mark, use the space of the heartbeat. Unlike keep, lessWent leaves the original row if both writes fail.
+function ownLeft(left: true | undefined) {
+  for (const o of rows()) if (o.page === page) {
+    lessWent({...o, left})
+    if (left && o.beat !== undefined && !rowOf(o.botId, o.page)?.left) lessWent({...o, left, beat: undefined})
+  }
+}
 // Written on in the viewer's box, or emptied there: its row is gone for good, and is not written again as the page goes.
 const over = new Set<string>()
 export const wroteOn = (o: Out) => { over.add(o.id); erase(o) }
@@ -251,7 +258,7 @@ const keptHere = new Set<string>() // read from what the browser keeps for all t
 export const wasKept = (id: string) => void keptHere.add(id)
 let last = 0 // messages stand in the order they were sent, also two within one millisecond
 export const next = () => (last = Math.max(Date.now(), last + 1))
-/** `apart`: from the picture viewer, so what it is about is taken from no box. */
+/** `apart`: nothing is taken from the bot's main box. */
 function add(out: Out, held: Held, apart: boolean): Mine {
   const mine: Mine = {sent: true, out, held, words: false, files: !out.items.length, told: here.get(out.id)?.told ?? new Map(), blind: here.get(out.id)?.blind}
   here.set(out.id, mine)
@@ -401,7 +408,7 @@ export const box = (o: Out, line: string, apart = false) => put(o, 'box', line, 
 export const back = (o: Out, line: string) => put(o, 'back', line)
 /** Whether the browser has the word that this was taken, by which other tabs let go of it. If not, it is written once more. */
 function tookSaid(id: string): boolean {
-  const said = () => !!window.localStorage.getItem(`barkbot.went.${id}`)?.includes('"ok":1')
+  const said = () => !!window.localStorage.getItem(`barkbot${place}.went.${id}`)?.includes('"ok":1')
   try {
     return said() || (took(id), said())
   } catch {
@@ -424,6 +431,8 @@ export function drop(o: Out) {
     late = true
     return all
   })
+  // A last save can fit after all. Then the sender no longer sees this message in unkept and won't call again.
+  if (its?.out === o && o.state === 'going' && its.words && its.files) displaced.get(o.botId)?.()
   tell()
 }
 /** What a draft in this page's box began from. */
@@ -473,6 +482,35 @@ export function copies(botId: string, was: Pick<Out, 'id' | 'text' | 'items'>, f
   if (how === 'sent') sayPart(botId, was, from, [...rows(botId), ...stored(botId).filter((o) => !o.apart && !taken(o.id))].filter((o) => o.page !== page))
   return same
 }
+
+/** A picked bot can already have a draft, even on this page. Keep the waiting words apart until the box
+ *  hands them on. If the page goes first, `left` and `join` read them beside that draft, in writing order.
+ *  Start in 'box': no Enter, no 'going' notice to other tabs, and no reason to say a send failed. */
+export function openingDraft(botId: string) {
+  let mine: Mine | undefined
+  return (text: string) => {
+    if (mine) {
+      const {out} = mine, row = storedOne(out)
+      // Another tab can have taken it while this page was quiet without locks, or in the back/forward cache.
+      const live = here.get(out.id) === mine
+      const ours = live && (row ? (row.was ?? row.page) === out.page : !mine.words)
+      if (ours && text && (text === out.text || !mayBeTaken(out))) {
+        if (text !== out.text) out.at = next()
+        mine.held.text = out.text = text
+        if (!row || row.text !== text || row.page !== out.page) save(out)
+        return
+      }
+      if (live) letGo(out.id)
+      if (ours) erase(out)
+      if (text === out.text) return // already taken elsewhere: only a new edit starts another draft
+      mine = undefined
+    }
+    if (!text) return
+    const id = newId()
+    mine = add({id, key: id, botId, text, items: [], since: 0, at: next(), page: thisPage(), state: 'box', apart: true, line: ''}, {...EMPTY, id, text}, true)
+  }
+}
+
 /** The picture viewer closed with `left` in its box: words that stand there go to the bot's own box, sent or not. Its messages that were not sent are one for that box: the one
  *  that stands there untouched, or all that stands there now, once, with each picture it was about; else there is none. Its line: what is told of any whose words stand there (a
  *  reason of Barkpark's own stands in the conversation's line, not in that box), doubt first. What stands in
@@ -614,9 +652,18 @@ export function asOne(lines: (string | false | null | undefined)[]): string | un
 export const noDoubt = (line?: string) => line && withTabs(its(line).replace(/(^|[.!?…] )[^.!?…]*may have been sent\./, '$1'), [line])
 /** The line of a draft or message of which another tab had a later version. */
 export const olderLine = (line: string | undefined, how?: 'sent' | 'emptied' | 'gone') => withTabs(line, [line, how === 'sent' ? LATER : how === 'emptied' ? OTHER_TABS : ''])
+// A message or a file needed the only place for another tab's words. This warning belongs to the page, never to the message.
+const displaced = new Map<string, () => void>()
+export function draftAtRisk(botId: string, restore?: () => void) {
+  if (!!restore === displaced.has(botId)) return
+  if (restore) displaced.set(botId, restore)
+  else displaced.delete(botId)
+  tell()
+}
 /** The line over a box as it is drawn, with what other tabs have sent of just this draft since. It is not kept with the draft: what they said of it is
  *  (own-draft.ts), and that is of its id, so it goes as its person writes. */
 export function sentToo(botId: string, id: string, line: string | null): string | null {
+  if (displaced.has(botId)) line = asOne([line, 'A draft from another tab may be lost if you close this tab.'])!
   if (id && cameHere(botId)) line = asOne([line, TOOK_OUT])!
   const how = id ? (sentOf(botId, thisPage(), id) ?? sentOf(botId, id, id) ?? sentSeen(botId, id)) : undefined
   return how ? inOrder(its(line ?? ''), !!line?.includes(OTHER_TABS), how === 'it' ? SENT_TOO : LATER) : id && !line?.includes(LATER) && partHere(botId, id) ? inOrder(its(line ?? ''), !!line?.includes(OTHER_TABS), PART_SENT) : line
@@ -624,7 +671,7 @@ export function sentToo(botId: string, id: string, line: string | null): string 
 /** Whether some of what this page's box holds was sent from another tab since it was written on from there: of what is kept with this id, or else of this page's own as it was kept last.
  *  With no id, as the page asks it to draw the line over the box again: or has a file that came back (`TOOK_OUT`). */
 export function partHere(botId: string, id?: string): boolean {
-  if (!id && cameHere(botId)) return true
+  if (!id && (cameHere(botId) || displaced.has(botId))) return true
   if (!partsHere(botId).length) return false
   const o = (id && (rows(botId).find((x) => x.id === id) ?? storedOne({botId, id}))) || rowOf(botId, thisPage()), its = o ? undefined : boxHere(botId) // no room for a row: as it stands in the box
   return o ? partIn(botId, o) : !!its && partIn(botId, {...its, bases: bases.get(botId)})

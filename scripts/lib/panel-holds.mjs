@@ -2,24 +2,29 @@
 // - the account menu in windows 300 to 375 high: with a row's note open every row, and the note, is still reached;
 // - a bot's name of 200 letters stays inside the panel, which does not scroll sideways;
 // - a scroll bar that is always shown (a macOS setting): the panel's middle, its cards and the Voice window stand where they
-//   stand without one;
+//   stand without one, and the Library's card is as wide as without one;
+// - the card keeps an edge in forced colours and costs a long name no room in a narrow panel;
 // - a wheel closed the Voice window: Enter on its row brings the row into sight and opens it there;
 // - the avatar editor goes with the avatar as the panel scrolls, and stays under the head once the avatar is behind that;
 // - on a phone the panel is a sheet with no line down its left edge.
 // - no hint of the avatar's shows while it is out of sight.
 // Controls: in an ordinary window the menu, the editor (138, as captured) and the panel stand where they stood.
+// BARKBOT_SHOTS=<folder> also saves library.png and library-forced-colours.png for a person to see.
+import { writeFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { drawn, near } from './drawn.mjs';
 
 const VOICE = 'button[data-picker="voice-picker"]', BAR = 11;
 
 export async function panelHolds({ check, precondition, ev, open, base, until, wait, windowFocus, stub, page, click, shot = async () => {} }) {
-  const size = async (width, height) => { await page.send('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: false }); await until(() => ev((w, h) => innerWidth === w && innerHeight === h, width, height), 5000, 'the size').catch(() => {}); await wait(250); };
-  const live = async (h) => { await size(1040, h); await open(`${base}/`); await windowFocus(true); await until(() => ev(() => document.querySelectorAll('.bubble').length >= 32), 30000, 'the messages').catch(() => {}); };
+  const size = async (width, height) => { await page.send('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: false }); await until(() => ev((w, h) => innerWidth === w && innerHeight === h, width, height), 5000, 'the size'); };
+  const live = async (h) => { await size(1040, h); await open(`${base}/`); await windowFocus(true); await until(() => ev(() => document.querySelectorAll('.bubble').length >= 32), 30000, 'the messages'); };
   const press = async (sel, text) => { const at = await ev((s, t) => { const e = [...document.querySelectorAll(s)].find((x) => !t || x.textContent.trim().startsWith(t)); if (!e) return null; e.scrollIntoView({ block: 'nearest' }); const r = e.getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; }, sel, text); if (at) await click(...at); await wait(300); return !!at; };
   const key = async (k, vk, text) => { await page.send('Input.dispatchKeyEvent', { type: text ? 'keyDown' : 'rawKeyDown', key: k, code: k, windowsVirtualKeyCode: vk, ...(text && { text }) }); await page.send('Input.dispatchKeyEvent', { type: 'keyUp', key: k, code: k, windowsVirtualKeyCode: vk }); await wait(300); };
   const wheel = async (dy, times = 1) => { for (let i = 0; i < times; i++) { await page.send('Input.dispatchMouseEvent', { type: 'mouseWheel', x: 1030, y: innerY, deltaX: 0, deltaY: dy }); await wait(80); } await wait(400); };
   let innerY = 300; // the wheel's place: at the panel's right edge, beside the windows that stand over it
   // Thirty-two messages with their times: Activity's Turns make the panel longer than the window, and their links the Library.
+  const previous = stub.rows;
   stub.rows = Array.from({ length: 32 }, (_, i) => ({ seq: i + 1, role: i % 2 ? 'assistant' : 'user', source_markdown: i % 2 ? `Message ${i + 1}: [page ${i + 1}](https://example.com/${i + 1})` : `Message ${i + 1}`, inserted_at: new Date(Date.UTC(2026, 10, 15, 9, i * 3)).toISOString() }));
   try {
     // 1. The account menu with a note open under its first row and under its last.
@@ -67,7 +72,10 @@ export async function panelHolds({ check, precondition, ev, open, base, until, w
       const p = document.querySelector('aside.details').getBoundingClientRect(), at = (q) => { const r = document.querySelector(q)?.getBoundingClientRect(); return r && [Math.round((r.left - p.left) * 10) / 10, Math.round((p.right - r.right) * 10) / 10]; }, b = document.querySelector('.details-body');
       return { bar: b.offsetWidth - b.clientWidth, room: b.scrollHeight - b.clientHeight, across: b.scrollWidth - b.clientWidth, face: at('.who-face'), name: at('.who-name'), tabs: at('.tabs'), card: at('.tabpanel .card'), row: at(s), window: at('.voice-picker') };
     }, VOICE);
-    const bars = async (on, wide = BAR, box = '.details-body') => { await ev((on, w, box) => { document.getElementById('__bar')?.remove(); if (!on) return; const s = document.createElement('style'); s.id = '__bar'; s.textContent = `${box} { border-right: ${w}px solid transparent; }`; document.head.append(s); }, on, wide, box); await wait(300); };
+    const bars = async (on, wide = BAR, box = '.details-body') => {
+      await ev((on, w, box) => { document.getElementById('__bar')?.remove(); if (!on) return; const s = document.createElement('style'); s.id = '__bar'; s.textContent = `${box} { border-right: ${w}px solid transparent; }`; document.head.append(s); }, on, wide, box);
+      await until(() => ev((q, w) => getComputedStyle(document.querySelector(q)).getPropertyValue(q === '.library-items' ? '--own-bar' : '--bar').trim() === `${w}px`, box, on ? wide : 0), 5000, 'the measured scroll bar');
+    };
     await live(600);
     const seen = {};
     try {
@@ -84,12 +92,58 @@ export async function panelHolds({ check, precondition, ev, open, base, until, w
     check('a scroll bar 20 wide: the picture, the name and the tabs share the panel\'s middle, and nothing reaches past the bar', broad.bar === 20 && [broad.face, broad.name, broad.tabs].every((p) => Math.abs(mid(p) - 160) <= 0.5) && broad.across === 0, broad);
 
     // The Library in an ordinary window: there its list scrolls, not the panel, and the bar is the list's.
-    await live(760); await press('aside.details [role=tab]', 'Library');
-    const rows = () => ev(() => { const l = document.querySelector('.library-items'), p = document.querySelector('.details-body').getBoundingClientRect(), at = (q) => { const r = document.querySelector(q).getBoundingClientRect(); return [Math.round((r.left - p.left) * 10) / 10, Math.round((p.right - r.right) * 10) / 10]; }; return { bar: l.offsetWidth - l.clientWidth, room: l.scrollHeight - l.clientHeight, across: l.scrollWidth - l.clientWidth, row: at('.library-item'), show: at('.library-show'), list: at('.library-items') }; });
+    const long = 'Notes on the birds seen along the river in December', last = stub.rows.at(-1).source_markdown;
+    stub.rows.at(-1).source_markdown = `Message 32: [${long}](https://example.com/32)`;
+    await live(760);
+    precondition('the Library is closed before the press', await ev(() => !document.querySelector('.tabpanel.library')));
+    await press('aside.details [role=tab]', 'Library');
+    await until(() => ev((text) => document.querySelector('.library-name')?.textContent === text, long), 15000, 'the long name in the Library');
+    const save = async (file) => { if (process.env.BARKBOT_SHOTS) writeFileSync(join(process.env.BARKBOT_SHOTS, file), Buffer.from((await page.send('Page.captureScreenshot', { format: 'png' })).data, 'base64')); };
+    if (process.env.BARKBOT_SHOTS) {
+      try { await size(1042, 760); await save('library.png'); } finally { await size(1040, 760); }
+    }
+    const rows = () => ev(() => {
+      const l = document.querySelector('.library-items'), p = document.querySelector('.details-body').getBoundingClientRect();
+      const at = (q) => { const r = document.querySelector(q)?.getBoundingClientRect(); return r && [Math.round((r.left - p.left) * 10) / 10, Math.round((p.right - r.right) * 10) / 10]; };
+      return { bar: l.offsetWidth - l.clientWidth, room: l.scrollHeight - l.clientHeight, across: l.scrollWidth - l.clientWidth, row: at('.library-item'), show: at('.library-show'), list: at('.library-items'), card: at('.library-card') };
+    });
     const shelved = {};
-    try { for (const [k, w] of [['none', 0], ['ordinary', BAR]]) { await bars(w > 0, w, '.library-items'); shelved[k] = await rows(); } } finally { await bars(false); }
+    try { for (const [k, w] of [['none', 0], ['ordinary', BAR]]) { await bars(w > 0, w, '.library-items'); shelved[k] = await rows(); } } finally { await bars(false, 0, '.library-items'); }
     precondition('at 760 the Library\'s own list is longer than its room, and has the bar', shelved.none.room > 0 && shelved.none.bar === 0 && shelved.ordinary.bar === BAR, shelved);
-    check('the Library at 760 with a scroll bar always shown: its rows and their buttons stand where they stand without one, the bar beside them inside the panel', ['row', 'show', 'across'].every((k) => JSON.stringify(shelved.none[k]) === JSON.stringify(shelved.ordinary[k])) && shelved.none.show[1] === 16 && shelved.ordinary.list[1] >= 0, shelved);
+    check('the Library at 760 with a scroll bar always shown: its rows and their buttons stand where they stand without one, the bar beside them inside the panel', ['row', 'show', 'across'].every((k) => JSON.stringify(shelved.none[k]) === JSON.stringify(shelved.ordinary[k])) && shelved.none.list[1] === 16 && shelved.none.show[1] === 21 && shelved.ordinary.list[1] >= 0, shelved);
+    check('the Library card stays 16 in on both sides with or without a scroll bar', [shelved.none, shelved.ordinary].every((s) => s.card?.join() === '16,16' && s.row?.[0] === 21 && s.across === 0), shelved);
+
+    const forced = (on) => page.send('Emulation.setEmulatedMedia', { media: '', features: on ? [{ name: 'forced-colors', value: 'active' }] : [] });
+    const line = () => ev(() => {
+      const card = document.querySelector('.library-card'), s = card && getComputedStyle(card);
+      return { forced: matchMedia('(forced-colors: active)').matches, edge: s && s.outlineStyle !== 'none' && parseFloat(s.outlineWidth) >= 1 && s.outlineColor !== s.backgroundColor };
+    });
+    const plain = await line();
+    try {
+      await forced(true);
+      await until(async () => (await line()).forced, 5000, 'forced colours');
+      const high = await line();
+      check('the Library card has a visible outline only in forced colours', !plain.forced && plain.edge === false && high.forced && high.edge === true, { plain, high });
+      await save('library-forced-colours.png');
+    } finally { await forced(false); }
+
+    // Before the card: 32 for the margins, 16 for padding, 16 + 10 for the mark, 28 + 2 for Show.
+    try {
+      for (const [width, panel] of [[640, 148], [720, 208], [791, 279], [792, 280]]) {
+        await size(width, 760);
+        if (width === 640) {
+          await until(() => ev(() => document.querySelector('aside.details').inert), 5000, 'the panel to close at 640');
+          await ev(() => document.querySelector('button[aria-label="View conversation details"]').click());
+        }
+        await until(() => ev((w) => { const p = document.querySelector('aside.details'); return !p.inert && p.getBoundingClientRect().width === w; }, panel), 5000, `the ${panel} px panel`);
+        const room = await ev(() => {
+          const n = document.querySelector('.library-name'), r = n.getBoundingClientRect(), card = n.closest('.library-card')?.getBoundingClientRect();
+          return { name: n.textContent, width: r.width, cut: n.scrollWidth > n.clientWidth, card: card?.width, visible: r.top >= 0 && r.bottom <= innerHeight && document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2) === n };
+        });
+        precondition(`the long name is visible and clipped at ${width}`, room.name === long && room.visible && room.cut, room);
+        check(`at ${panel} px the card keeps the old name width in narrow panels and full padding from 280`, room.card === panel - 32 && room.width === panel - (panel < 280 ? 104 : 114), room);
+      }
+    } finally { stub.rows.at(-1).source_markdown = last; await size(1040, 760); }
 
     // The Library in a low window, its rows and its buttons: an ordinary bar, and one wider than the 16 it stands in.
     await live(400); await press('aside.details [role=tab]', 'Library');
@@ -141,9 +195,9 @@ export async function panelHolds({ check, precondition, ev, open, base, until, w
     await ev(() => document.documentElement.removeAttribute('data-theme'));
     check('390 wide, dark and light: the panel has no line down its left edge', Object.values(left).every((two) => two.every((p) => p.every((x) => near(x, p[3], 0)))), left);
   } finally {
+    stub.rows = previous;
     await ev(() => { document.getElementById('__bar')?.remove(); document.activeElement?.blur?.(); });
     await page.send('Emulation.clearDeviceMetricsOverride');
     await page.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: 520, y: 380 });
-    stub.rows = [];
   }
 }

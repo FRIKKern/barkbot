@@ -6,6 +6,7 @@
 // Settings turns alerts back on. With the browser blocking alerts the line names that instead and
 // the switch still keeps this bot's choice for when the browser allows them. Not asked yet, or its question closed without an
 // answer, no alert comes either: while the switch is on the line says that, in the words of Settings' own row (Settings.tsx NotifyRow).
+// In a browser that cannot show any, the switch reads off and cannot be pressed, and the line says that, whatever Settings' switch is.
 // A choice this browser did not keep (here or from the rail tile's menu) stays on the switch, and a
 // line under it says so, why, and offers Try again (chat/kept-list.ts; WCAG 3.3.1 / 3.3.3 / 4.1.3:
 // the oracle has no such line).
@@ -17,6 +18,7 @@ import {focusBack, keptWords} from '../chat/kept-list'
 
 export const ALERTS_OFF = 'Off for every bot in Settings'
 export const ALERTS_BLOCKED = "Blocked for BarkBot in this browser's site settings"
+export const ALERTS_NONE = 'This browser cannot show notifications from BarkBot'
 export const ALERTS_NOT_YET = 'Not allowed by the browser yet'
 /** The not-saved line's pick, and what a reload shows for the other position. */
 export const alertsPick = (muted: boolean) => `Desktop alerts ${muted ? 'off' : 'on'} for this bot`
@@ -26,8 +28,9 @@ export function BotAlerts({id, notify}: {id: string; notify: boolean}) {
   const [perm] = useNotifyPermission()
   const muted = useMuted()
   const note = useMuteNotes().find((n) => n.item === id) ?? null
-  const on = notify && !muted.includes(id)
-  const why = !notify ? ALERTS_OFF : perm === 'denied' ? ALERTS_BLOCKED : perm === 'default' && on ? ALERTS_NOT_YET : null
+  const none = perm === 'none'
+  const on = notify && !none && !muted.includes(id)
+  const why = none ? ALERTS_NONE : !notify ? ALERTS_OFF : perm === 'denied' ? ALERTS_BLOCKED : perm === 'default' && on ? ALERTS_NOT_YET : null
   const flip = useRef<HTMLButtonElement>(null)
   const live = useRef(false)
   useEffect(() => {
@@ -47,7 +50,7 @@ export function BotAlerts({id, notify}: {id: string; notify: boolean}) {
         <span className="pick-label">
           <span>Desktop alerts for this bot</span>
         </span>
-        <button ref={flip} role="switch" aria-checked={on} aria-label="Desktop alerts for this bot" className="set-switch" disabled={!notify} onClick={() => void setMuted(id, on)}>
+        <button ref={flip} role="switch" aria-checked={on} aria-label="Desktop alerts for this bot" className="set-switch" disabled={!notify || none} onClick={() => void setMuted(id, on)}>
           <span />
         </button>
       </li>

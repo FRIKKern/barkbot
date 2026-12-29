@@ -38,6 +38,7 @@ async function open(t, {session = 's-1'} = {}) {
   let page = await p.mount('routes/index.tsx');
   let box = null, v;
   const props = {
+    newer: null,
     chat: {host: {id: 'h', online: true}, botId: 'ada', sessionId: session, startedAt: null, bots: [{id: 'ada', name: 'Ada'}], bot: 'Ada', sessions: {}},
     openBox: {current: {botId: 'ada', box: {say: none, take: (id) => { if (box?.id !== id) return false; box = null; return true; }}}}, onReturn: none, described: {notes: {}}, previews: {}, previewTimes: {}, state: 'idle', working: [], waitingBots: [], unread: [],
     onOpened: none, onRenamed: none, onVoice: none, onPref: none, onPick: none, onKeep: none, onDraft: none, prefs: {}, voice: {},
@@ -470,16 +471,51 @@ test('one may have gone; two is taken, its run fails, and Send again is refused 
   await away(h); await back(h); assert.equal(told(h), refused.failed);
   await inDoubt(h, 'three'); h.clear(); await looking(h, false); assert.equal(told(h), LEFT);
 });
-for (const press of [false, true]) test(`a first message that may have gone is refused, and then a run from another device fails; ${press ? 'Send again is pressed' : 'the next turn takes that line away'}: the first one's advice does not come back`, async (t) => {
+for (const press of [false, true]) test(`a first message that may have gone is refused, and then a run from another device fails; ${press ? 'Send again is pressed on a later local failure' : 'the next turn takes that line away'}: the first one's advice does not come back`, async (t) => {
   const h = await open(t, {session: null});
   h.fill('one', named('EARLIER')); await h.enter('one'); await h.up(); h.posts[0].ok(refused); await h.see(); await looking(h, true); assert.equal(told(h), LEFT);
   await h.row('user', 'theirs'); await h.turn('working');
   h.say('turn_failed', {message: 'it broke'}); await h.see({state: 'idle'}); await h.pass(4000);
   assert.ok(told(h).includes(FAILED), told(h));
   h.clear(); await looking(h, false);
+  assert.deepEqual([h.mine(), h.transcript().onRetry, h.posts.length], [['theirs'], undefined, 1]);
   if (!press) { await h.turn('working'); assert.equal(told(h), LEFT); return; }
-  await pressed(h); assert.equal(told(h), null, 'on its way: nothing of an earlier one');
+  // The other Send again still clears the earlier refusal itself. A send
+  // from the box would already have cleared it before the press.
+  await h.turn('working');
+  h.say('error', {native: {kind: 'terminal', terminal_state: 'error', error: {message: (await import('../app/src/chat/run-failure.ts')).NO_TURN}}});
+  await h.turn('idle'); await h.pass(4000);
+  assert.equal(told(h), NOT_GOT);
+  h.transcript().onRetry(); await h.see();
+  assert.deepEqual([told(h), h.posts.map((p) => p.words)], [null, ['one', 'theirs']]);
+  h.posts[1].ok({accepted: true}); await h.see(); await h.turn('working');
+  h.say('turn_failed', {error: 'local failure'}); await h.see({state: 'idle'}); await h.pass(4000);
+  assert.equal(told(h), 'local failure');
+  h.transcript().onRetry(); await h.see();
+  assert.equal(told(h), null, 'on its way: nothing of an earlier one');
+  assert.deepEqual(h.posts.map((p) => p.words), ['one', 'theirs', 'theirs']);
   h.posts.at(-1).ok(refused); await h.see(); assert.equal(told(h), refused.failed);
+});
+
+test('after a local failure, phone questions with the same words never inherit its button', async (t) => {
+  const h = await open(t);
+  await runFails(h, 'same');
+  const press = h.transcript().onRetry;
+  await h.row('user', 'same');
+  assert.equal(typeof h.transcript().onRetry, 'function', 'the local bubble kept its button');
+  for (const when of ['during', 'after', 'before']) {
+    if (when === 'before') await h.row('user', 'same');
+    await h.turn('working');
+    if (when === 'during') h.rowNow('user', 'same');
+    h.say('turn_failed', {error: when}); await h.see({state: 'idle'});
+    assert.deepEqual([told(h), h.transcript().onRetry], [when, undefined]);
+    if (when === 'after') await h.row('user', 'same');
+    assert.deepEqual([told(h), h.transcript().onRetry], [when, undefined]);
+  }
+  await h.pass(4000);
+  assert.equal(h.stays(), null, 'the bot is free when the old button is pressed');
+  press(); await h.see();
+  assert.deepEqual([h.mine(), h.posts.length, told(h)], [Array(4).fill('same'), 1, 'before']);
 });
 test('the picture viewer\'s box: its message may have gone and is refused; after a drop the conversation does not ask for it either, and one refused for sure does', async (t) => {
   const h = await open(t), at = (id) => ({id, here: () => true});

@@ -6,11 +6,14 @@ import {picksKey} from '../chat/askPicks'
 import type {Answers, Ask, Bubble, Working} from '../chat/useConversation'
 import {filler} from '../chat/turn'
 import {dayWord} from '../chat/when'
+import {codeText, inlineSpans} from '../chat/inline-spans'
+import {markdownHref} from '../chat/link-address'
 import {AnsweredCard, AskDiff, FileCard, PictureTiles, QuestionCard, scenePictureName} from './Cards'
 import {numberSame} from './fileNumbers'
 import {blocks, type List} from './blocks'
 import {OwnText, web} from './OwnText'
 import {CodeBlock} from './CodeBlock'
+import {convoBar} from './convoBar'
 import {linesRoom} from './linesRoom'
 import {MessageActions, MessageMenu} from './MessageActions'
 import {QuoteSelection} from './QuoteSelection'
@@ -106,9 +109,15 @@ const heightStyle = (h?: number) => (h ? {height: h, overflow: 'hidden' as const
 // An italic or struck mark needs a word edge outside it and no space just inside, so snake_case_name,
 // a_b_c and the lone * in "2 * 3" stay text.
 // A [words](url "title") link may carry a quoted title after its address, shown as the link's tooltip.
+// Strong skips a closed chip, an escape or a whole *em* before looking for its end.
+// A tick with no later tick is literal. Try a complete triple first, but a
+// spare star outside either end of **bold** need not cost it the bold.
+// Keep only the outer capture in MARK: odd split entries are the matched marks.
 // A [words](url) or ![alt](url) part: its words, its address, then its title if any.
-export const MD_LINK = /^!?\[([^\]]*)\]\(((?:[^()\s]|\([^()\s]*\))+)(?: +"([^"\n]*)")?\)$/
-export const MARK = /(\\[!-\/:-@\[-`{-~]|\*\*[^*]+\*\*|(?<![\w*])\*[^*\s](?:[^*\n]*[^*\s])?\*(?![\w*])|(?<!\w)_[^_\s](?:[^_\n]*[^_\s])?_(?!\w)|(?<![\w~])~~[^~\s](?:[^~\n]*[^~\s])?~~(?![\w~])|`[^`]+`|!\[[^\]\n]*\]\((?:[^()\s]|\([^()\s]*\))+(?: +"[^"\n]*")?\)|\[[^\]\n]+\]\((?:[^()\s]|\([^()\s]*\))+(?: +"[^"\n]*")?\)|<https?:\/\/[^\s<>]+>|https?:\/\/(?:[^\s<>()[\]\u2014\u2026\u201c-\u201e\u00ab\u00bb\u060c\u061b\u061f\u06d4\u3001\u3002\u3008-\u3011\uff01\uff08\uff09\uff0c\uff1a\uff1b\uff1f]|\([^\s<>()]*\)|\[(?:[^\s<>[\]]|\[[^\s<>[\]]*\])*\])*(?:[^\s<>()[\].,;:!?'"\u2018\u2019\u2014\u2026\u201c-\u201e\u00ab\u00bb\u060c\u061b\u061f\u06d4\u3001\u3002\u3008-\u3011\uff01\uff08\uff09\uff0c\uff1a\uff1b\uff1f]|\([^\s<>()]*\)|\[(?:[^\s<>[\]]|\[[^\s<>[\]]*\])*\]))/
+// Labels have one bracket level. A ]( there belongs to an inner link, so the outer
+// attempt must fail. Ordinary characters, escapes and brackets have distinct starts.
+export const MD_LINK = /^(?:!\[|\[(?![ \t]*\]))((?:[^\[\]\\\r\n]|\\[^\r\n]|\[(?:[^\[\]\\\r\n]|\\[^\r\n])*\](?!\())*)\]\(((?:[^()\s]|\([^()\s]*\))+)(?: +"([^"\n]*)")?\)$/
+export const MARK = /(\\[!-\/:-@\[-`{-~]|\*\*(?=\S)(?:[^*\\`]|\\(?:[\\*`]|(?![\\*`]))|`[^`]+`|`(?![^`]*`)|(?<!\w)\*(?=[^*\s])[^*\n]+(?<!\s)\*(?:(?![\w*])|(?=\*\*(?!\*))))+(?<!\s)\*\*|(?<![\w*])\*[^*\s](?:[^*\n]*[^*\s])?\*(?![\w*])|(?<!\w)_[^_\s](?:[^_\n]*[^_\s])?_(?!\w)|(?<![\w~])~~[^~\s](?:[^~\n]*[^~\s])?~~(?![\w~])|`[^`]+`|(?:!\[|\[(?![ \t]*\]))(?:[^\[\]\\\r\n]|\\[^\r\n]|\[(?:[^\[\]\\\r\n]|\\[^\r\n])*\](?!\())*\]\((?:[^()\s]|\([^()\s]*\))+(?: +"[^"\n]*")?\)|<https?:\/\/[^\s<>]+>|https?:\/\/(?:[^\s<>()[\]\u2014\u2026\u201c-\u201e\u00ab\u00bb\u060c\u061b\u061f\u06d4\u3001\u3002\u3008-\u3011\uff01\uff08\uff09\uff0c\uff1a\uff1b\uff1f]|\([^\s<>()]*\)|\[(?:[^\s<>[\]]|\[[^\s<>[\]]*\])*\])*(?:[^\s<>()[\].,;:!?'"\u2018\u2019\u2014\u2026\u201c-\u201e\u00ab\u00bb\u060c\u061b\u061f\u06d4\u3001\u3002\u3008-\u3011\uff01\uff08\uff09\uff0c\uff1a\uff1b\uff1f]|\([^\s<>()]*\)|\[(?:[^\s<>[\]]|\[[^\s<>[\]]*\])*\]))/
 // Code and an address shown as itself are read from the left also in an Arabic line, or "./run.sh" would read "run.sh/." there; and with
 // a dir of their own they do not count for the line's dir=auto: "`npm i`" before Arabic words is an Arabic line.
 const link = (href: string, words: ReactNode, key: number, title?: string) => (
@@ -125,19 +134,21 @@ const plain = (part: string, br: boolean, key: number) => (
   <Fragment key={key}>{br ? part.split(BR).flatMap((s, k) => (k ? [<br key={k} />, s] : [s])) : part}</Fragment>
 )
 export function Inline({text, inLink = false, br = false}: {text: string; inLink?: boolean; br?: boolean}) {
+  // Ordinary single-tick commands need neither a run index nor space folding.
+  const parts = text.includes('``') ? inlineSpans(text, MARK) : text.split(MARK)
   return (
     <>
-      {text.split(MARK).map((part, j): ReactNode => {
+      {parts.map((part, j): ReactNode => {
         if (/^\\[!-\/:-@\[-`{-~]$/.test(part)) return <Fragment key={j}>{part.slice(1)}</Fragment>
         const auto = /^<(https?:\/\/[^\s<>]+)>$/i.exec(part)
         if (auto && !inLink) return link(auto[1], auto[1], j)
-        if (part.startsWith('**') && part.endsWith('**') && part.length > 4) return <strong key={j}><Inline text={part.slice(2, -2)} inLink={inLink} br={br} /></strong>
-        if (part.startsWith('`') && part.endsWith('`') && part.length > 2) return <code key={j} dir="ltr">{part.slice(1, -1)}</code>
+        if (j % 2 && part.startsWith('**')) return <strong key={j}><Inline text={part.slice(2, -2)} inLink={inLink} br={br} /></strong>
+        if (j % 2 && part.startsWith('`')) return <code key={j} dir="ltr">{/``|[ \r\n]/.test(part) ? codeText(part) : part.slice(1, -1)}</code>
         if (j % 2 && /^~~.+~~$/.test(part)) return <del key={j}><Inline text={part.slice(2, -2)} inLink={inLink} br={br} /></del>
         if (j % 2 && /^([*_]).+\1$/.test(part)) return <em key={j}><Inline text={part.slice(1, -1)} inLink={inLink} br={br} /></em>
         if (inLink) return plain(part, br, j)
-        const md = MD_LINK.exec(part)
-        if (md && web(md[2])) return link(md[2], md[1] ? <Inline text={md[1]} inLink br={br} /> : 'image', j, md[3])
+        const md = j % 2 ? MD_LINK.exec(part) : null
+        if (md && web(md[2])) return link(markdownHref(md[2]), md[1] ? <Inline text={md[1]} inLink br={br} /> : 'image', j, md[3])
         if (j % 2 && !md && web(part)) return link(part, part, j)
         return plain(part, br, j)
       })}
@@ -148,9 +159,10 @@ export function Inline({text, inLink = false, br = false}: {text: string; inLink
 // The reply's blocks are read in blocks.ts; Share's formatted copy reads them from here too (chat/share.ts).
 export {blocks}
 
-/** How long a turn has been going: '12s', '1m 05s'. */
+/** How long a turn has been going: '12s', '1m 05s', '3h 07m'. */
 export const elapsed = (ms: number) => {
   const s = Math.floor(ms / 1000)
+  if (s >= 3600) return `${Math.floor(s / 3600)}h ${String(Math.floor(s / 60) % 60).padStart(2, '0')}m`
   return s < 60 ? `${s}s` : `${Math.floor(s / 60)}m ${String(s % 60).padStart(2, '0')}s`
 }
 /** The working line's running time, from 10 s on, ticking each second. Its own element, never in the
@@ -277,7 +289,7 @@ const Reply = memo(Rich)
 const joins = (a: Bubble | undefined, b: Bubble) => !!a && !a.answered && a.role === b.role
 const hasAttachments = (b?: Bubble) => !!b && ((b.images?.length ?? 0) > 0 || (b.files?.length ?? 0) > 0)
 
-// One row of the conversation: a bubble (its files' row, time row and New line above it), or an
+// One row of the conversation: a time row when due, then a bubble (with its files) or an
 // answered card. Kept while its props hold: a new message in a 2,000-row conversation draws its own
 // row and updates its neighbor's corner (scripts/lib/long-transcript.mjs).
 // `before`: the nearest earlier bubble with a time; `fresh`: the New line goes above it; `day`: the
@@ -301,16 +313,23 @@ const Row = memo(function Row({b, prev, next, before, fresh, live, bot, picture,
   // oneMessage.ts puts one row at a time in Tab's way. A row is named by its words, so a screen reader says them once.
   const said = `said-${b.key.replace(/\s/g, '_')}`
   const reach = live ? {tabIndex: -1} : undefined
-  if (b.answered)
-    return (
+  const later = laterRow(before, b)
+  const label = later && timeOf(later)
+  const time = later && label && (
+    <div className="time-row time-later">
+      <time dateTime={later}>{label}</time>
+    </div>
+  )
+  if (b.answered) {
+    const card = (
       // An answered question: a card in a row of its own, no bubble (oracle-choice-answered, article 134).
       <div role="article" {...reach} aria-label={live ? answeredWords(b.answered) : undefined} className={`turn turn-card${live ? ' turn-assistant has-actions' : ''}`} data-key={b.key}>
         <AnsweredCard {...b.answered} />
         {actions}
       </div>
     )
-  const later = laterRow(before, b)
-  const time = later && timeOf(later) ? later : null
+    return <>{time}{card}</>
+  }
   // A time row parts the speakers itself: the row under it takes no extra space (oracle-file-sent article 79: 2 above).
   const change = prev && prev.role !== b.role && !time ? ' turn-change' : ''
   const attached = hasAttachments(b)
@@ -321,11 +340,7 @@ const Row = memo(function Row({b, prev, next, before, fresh, live, bot, picture,
           <span>New</span>
         </div>
       )}
-      {time && (
-        <div className="time-row time-later">
-          <time dateTime={time}>{timeOf(time)}</time>
-        </div>
-      )}
+      {time}
       {/* What the message carries, in a row of its own above its bubble (oracle-file-sent 131, -pictures-sent 128). */}
       {attached && (
         <div role="article" {...reach} {...(live && {id: `${said}-files`, 'aria-label': sentWords(b, bot), 'aria-labelledby': b.text.trim() ? `${said}-files ${said}-words` : undefined})} className={`turn turn-${b.role} turn-attached${change}${live ? ' has-actions' : ''}${far ? ' far' : ''}`} data-role={b.role} data-key={b.key}>
@@ -393,7 +408,19 @@ export const opened = (url: string | null, name: string) => (url ? `${url}?name=
 // busy, and the mark gone 0.2 to 1 s later. (Until December 2026 ours was held back till the answer, read wrongly from them.)
 // After SLOW_MS with no answer it has the real app's sign (transcript.css .on-its-way), said once to a screen reader.
 const SLOW_MS = 2000
+// The working line is 35 high with 14 above it (transcript.css). The foot has 52.
+const WORKING = 49
 const OnItsWay = () => <span className="on-its-way" aria-hidden="true" />
+
+// Keyed by place and mounted only while the empty conversation is still opening.
+function Opening() {
+  const [slow, setSlow] = useState(false)
+  useEffect(() => {
+    const timer = setTimeout(() => setSlow(true), 2000)
+    return () => clearTimeout(timer)
+  }, [])
+  return slow ? <p className="chat-note" role="status">Opening the conversation…</p> : null
+}
 
 /** A button held down (words being marked can drag the conversation up): a hand until it is let go, wherever that is. */
 const heldDown = (end: ReturnType<typeof followEnd>) => {
@@ -428,7 +455,7 @@ function FocusBack({to}: {to: {current: HTMLElement | null}}) {
   return null
 }
 
-export function Transcript({bot, startedAt, bubbles, working, awaited, error, advisory, picture, ask, onAnswer, onChoose, onRetry, onDismiss, onListen, listening = false, relistened = 0, lift = 0, of, place}: {bot: string; startedAt: string | null; bubbles: Bubble[]; working: Working; awaited?: boolean; error: ReactNode; advisory?: MinMacsAdvisory | null; picture?: (id: string) => string | null; ask?: Ask | null; onAnswer?: (decision: 'allow' | 'deny') => void; onChoose?: (answers: Answers) => void; onRetry?: () => void; onDismiss?: () => void; onListen?: () => void; listening?: boolean; relistened?: number; lift?: number; of?: {botId: string; hostId: string}; place?: string}) {
+export function Transcript({bot, startedAt, bubbles, working, awaited, error, prefsUnread, lookAlert, advisory, picture, ask, onAnswer, onChoose, onRetry, onDismiss, onListen, listening = false, relistened = 0, lift = 0, of, place, openingSettled}: {bot: string; startedAt: string | null; bubbles: Bubble[]; working: Working; awaited?: boolean; error: ReactNode; prefsUnread?: string | null; lookAlert?: ReactNode; advisory?: MinMacsAdvisory | null; picture?: (id: string) => string | null; ask?: Ask | null; onAnswer?: (decision: 'allow' | 'deny') => void; onChoose?: (answers: Answers) => void; onRetry?: () => void; onDismiss?: () => void; onListen?: () => void; listening?: boolean; relistened?: number; lift?: number; of?: {botId: string; hostId: string}; place?: string; openingSettled?: boolean}) {
   const going = of && lift === 0 ? bubbles.filter((b) => b.sending).at(-1)?.key : undefined
   const [slow, setSlow] = useState(false)
   useEffect(() => {
@@ -465,6 +492,9 @@ export function Transcript({bot, startedAt, bubbles, working, awaited, error, ad
   }, [relistened])
   const [atEnd, setAtEnd] = useState(true)
   const [fresh, setFresh] = useState(false)
+  // Jumping clears news of a reply. An ask still waits if the reader goes back up.
+  const waiting = ask && !ask.answering
+  const dot = waiting || fresh
   // `place`: the conversation (scroll-kept.ts). Left scrolled up, it opens at the same bubble and
   // offset once that bubble has replayed and its neighbors have laid out. Left at its end, it pins as before.
   const restore = useRef<Kept | null>(place ? keptAt(place) : null)
@@ -477,7 +507,7 @@ export function Transcript({bot, startedAt, bubbles, working, awaited, error, ad
   // page's own) or another conversation opens. `placed`: the opening scroll is settled.
   const own = bubbles.filter((b) => b.role === 'user' && b.key.startsWith('local-')).length
   // `turned`: this page saw a turn of this conversation (Working or a question): the status line's reply is then news (status-line.ts).
-  const mark = useRef<Memory & {place?: string; seen: number | null; watched: number | null; own: number; key: string | null; placed: boolean} | null>(null)
+  const mark = useRef<Memory & {place?: string; seen: number | null; watched: number | null; own: number; key: string | null; placed: boolean; openingSettled?: boolean} | null>(null)
   if (!mark.current || mark.current.place !== place) mark.current = {place, seen: live && place ? seenSeq(place) : null, watched: live && place ? seenAt(place) : null, at: Date.now(), own, key: null, placed: false, turned: false}
   const m = mark.current
   remember(m, {ask, working, bubbles})
@@ -506,7 +536,11 @@ export function Transcript({bot, startedAt, bubbles, working, awaited, error, ad
     const line = el.querySelector<HTMLElement>('.new-line')
     if (!line) return
     const room = line.getBoundingClientRect().top - el.getBoundingClientRect().top - (parseFloat(getComputedStyle(el).paddingTop) || 0)
-    if (room >= 0) return
+    if (room >= 0) {
+      // Another batch of stored replies may yet put New above the top. Once they are in, later replies follow the end.
+      if (now.openingSettled) now.placed = true
+      return
+    }
     now.placed = true
     el.scrollTop += room
     end.letGo()
@@ -581,7 +615,13 @@ export function Transcript({bot, startedAt, bubbles, working, awaited, error, ad
       return () => cancelAnimationFrame(frame)
     } else if (end.following) end.pin(el, below)
     keepLine(el)
-  }, [bubbles, working, error, ask, advisory])
+  }, [bubbles, working, error, prefsUnread, lookAlert, ask, advisory])
+  // The last batch can already be drawn when the stream goes quiet. Check New again without pinning
+  // because the reader may have gone up before the browser reports the scroll.
+  useLayoutEffect(() => {
+    m.openingSettled = openingSettled
+    if (openingSettled && box.current) keepLine(box.current)
+  }, [m, openingSettled])
   useEffect(() => {
     const last = newest
     // The replay has landed once the newest bubble seen when it was left is back, by its number or its words (backIn).
@@ -679,14 +719,34 @@ export function Transcript({bot, startedAt, bubbles, working, awaited, error, ad
   const [lines, setLines] = useState<Element | null>(null)
   // Looked for at each drawing: the message box may be another one by now. The same one again draws nothing.
   useLayoutEffect(() => setLines((live && box.current?.closest('.convo')?.querySelector(':scope > .composer-wrap > .composer-lines')) || null))
+  // Only the message and the answer move the conversation in the recorded turns (2026-11-10-say-hi-2,
+  // 2026-11-09-long-answer). The working line uses the foot unless another row follows it.
+  const atFoot = !!working && !working.held && !advisory && !ask && !error && !lookAlert && !prefsUnread
+  // Keep the allowance for a notice while reading above the end. Taking it back could clamp a small scroll up.
+  const keptFoot = useRef(0)
+  const foot = atEnd ? (atFoot ? WORKING : 0) : keptFoot.current
   useLayoutEffect(() => {
+    keptFoot.current = foot
     const el = box.current
     if (!el || !lines) return
     return linesRoom(el, lines, () => {
       if (end.following) end.pin(el, below)
       keepLine(el) // the end has moved up: the New line may have gone under the header with it
+    }, foot)
+  }, [lines, foot])
+  // The scroll bar (convoBar.ts). Taken hold of, the kept place is let go and a jump ends where it is, as at a wheel; that a button
+  // is held (heldDown) says the rest.
+  const bar = useRef<HTMLDivElement>(null)
+  useLayoutEffect(() => {
+    const el = box.current
+    if (!el || !bar.current) return
+    return convoBar(el, bar.current, () => {
+      cancelCentering(el)
+      restore.current = null
+      if (mark.current) mark.current.placed = true
+      if (end.jumping) setAtEnd(end.settle(el, below))
     })
-  }, [lines])
+  }, [])
   // One message at a time is in Tab's way (oneMessage.ts); the live page only, as the messages' actions.
   useLayoutEffect(() => (live && box.current ? oneMessage(box.current) : undefined), [live])
   // Alt+Down and Alt+Up step the focus from message to message ([data-key] rows), Alt+Home and Alt+End
@@ -810,9 +870,10 @@ export function Transcript({bot, startedAt, bubbles, working, awaited, error, ad
           </div>
         )}
         {rows}
+        {live && place && openingSettled === false && bubbles.length === 0 && !working && !ask && !error && !prefsUnread && !advisory && !listening && <Opening key={place} />}
         {/* The row waits for the bot's Working state (held); the status line below does not. */}
         {working && !working.held && (
-          <div className={`working${working.leaving ? ' leaving' : ''}`} aria-hidden="true">
+          <div className={`working${working.leaving ? ' leaving' : ''}`} style={atFoot ? {marginBottom: -WORKING} : undefined} aria-hidden="true">
             <span className="work-mark">
               <span className="work-squash">
                 <WorkFace />
@@ -907,7 +968,8 @@ export function Transcript({bot, startedAt, bubbles, working, awaited, error, ad
               </>
             )}
             {/* The stream gave up: Listen again tries it once more, no reload. Pressed, it stays where it is,
-                focused and marked busy, until the try is answered (the line says which). */}
+                focused and marked busy, until the try is answered (the line says which). Busy with a try the page began
+                by itself, a press starts no other: it asks for that one, so the focus goes where a press takes it. */}
             {onListen && (
               <>
                 {ROOM}
@@ -918,7 +980,6 @@ export function Transcript({bot, startedAt, bubbles, working, awaited, error, ad
                     className="chat-retry chat-listen"
                     aria-disabled={listening || undefined}
                     onClick={() => {
-                      if (listening) return
                       listenHeld.current = document.activeElement === listenButton.current
                       setListenSaid('')
                       onListen()
@@ -931,6 +992,9 @@ export function Transcript({bot, startedAt, bubbles, working, awaited, error, ad
             )}
           </p>
         )}
+        {/* A line of its own, always in this place: one that comes or goes above it does not make a screen reader say it again. */}
+        {prefsUnread && <p className="chat-error" role="alert">{prefsUnread}</p>}
+        {lookAlert}
         {/* Said aloud, out of sight; a question is said as the oracle says it (oracle-ask-choice: span 291); a reply only when it
             lands while the conversation is open, not one replayed as it opens (status-line.ts). */}
         <div className="sr-status" role="status" aria-live="polite">
@@ -946,6 +1010,8 @@ export function Transcript({bot, startedAt, bubbles, working, awaited, error, ad
         )}
       </div>
     </div>
+    {/* Drawn before the message box, so it lies behind it. */}
+    <div className="convo-bar" aria-hidden="true" ref={bar} />
     {/* Words selected in one reply: a Quote button just above them (live page only, as Jump to latest).
         Drawn before the dock, so the dock still sits right before the composer (composer.css). */}
     {live && <QuoteSelection within={box} />}
@@ -954,12 +1020,12 @@ export function Transcript({bot, startedAt, bubbles, working, awaited, error, ad
     {live && !atEnd && (
       <div className="jump-dock">
         {/* The dot is drawn only; a screen reader hears it as the button's description, the name kept. */}
-        <button type="button" className="jump-latest" aria-label="Jump to latest" aria-description={fresh ? 'New reply below' : undefined} title="Jump to latest" data-fresh={fresh ? '' : undefined} onFocus={(e) => (fromBox.current = e.relatedTarget instanceof Element && !!e.relatedTarget.closest('.composer-wrap'))} onClick={jump}>
+        <button type="button" className="jump-latest" aria-label="Jump to latest" aria-description={waiting ? 'Waiting for your answer' : fresh ? 'New reply below' : undefined} title="Jump to latest" data-fresh={dot ? '' : undefined} onFocus={(e) => (fromBox.current = e.relatedTarget instanceof Element && !!e.relatedTarget.closest('.composer-wrap'))} onClick={jump}>
           <svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true">
             {/* 14 tall and 13 wide, a line of 1.45 with square ends (measured, 1.11.1). */}
             <path d="M8 0.83V14.65M2.15 8.8 8 14.65l5.85-5.85" fill="none" stroke="currentColor" strokeWidth="1.45" />
           </svg>
-          {fresh && <span className="jump-dot" aria-hidden="true" />}
+          {dot && <span className="jump-dot" aria-hidden="true" />}
         </button>
       </div>
     )}

@@ -4,6 +4,10 @@
 // Controls: a / or a ? typed in Prompt goes into Prompt and opens nothing; an input method's
 // Command+/ opens nothing. Keys are sent as macOS sends them (panel-toggle-key.mjs): ⌘ held, a key
 // down with no text. The page is the oracle scene (/gate/oracle-turn-1040).
+// On a Norwegian, Swedish, Danish or German keyboard / is Shift+7, so ⌘ with that opens the sheet too, whether the browser gives the
+// / or the 7 with ⌘ held. Those keydowns are made in the page, so each says whether anything took it, and none says that a browser
+// hands the press over: Safari keeps it for its tab overview on a German keyboard. So the sheet has a way in with no key as well,
+// Keyboard shortcuts under Support in the account menu (overlays/Menus.tsx), pressed here with the pointer.
 const META = 4, SHIFT = 8;
 const SLASH = { key: '/', code: 'Slash', windowsVirtualKeyCode: 191 };
 const QUESTION = { key: '?', code: 'Slash', windowsVirtualKeyCode: 191 };
@@ -21,6 +25,7 @@ export async function shortcutSheet({ check, precondition, ev, open, base, until
       inDialog: !!d && d.contains(f),
       onPrompt: f === document.querySelector('.prompt'),
       prompt: document.querySelector('.prompt')?.innerText ?? null,
+      panel: document.querySelector('.app')?.getAttribute('data-panel') ?? null,
     };
   });
   const settle = async (want) => { await until(async () => want(await look()), 3000, 'Keyboard shortcuts').catch(() => {}); await wait(100); return look(); };
@@ -70,4 +75,71 @@ export async function shortcutSheet({ check, precondition, ev, open, base, until
   const closed = await settle((l) => !l.open);
   const back = await ev((s) => document.activeElement === document.querySelector(s), LOG);
   check('Close dialog closes Keyboard shortcuts and gives focus back to the transcript', !closed.open && back, { closed, back });
+
+  // Keyboards where the character needs Shift. `press`: what stood before, and whether anything took the key (the app calls
+  // preventDefault on a key it acts on), known when the event is over. `comes`: false when the wait runs out, a red.
+  const US = { key: '/', code: 'Slash', metaKey: true }, NORDIC = { key: '/', code: 'Digit7', metaKey: true, shiftKey: true };
+  const press = async (k) => ({ before: await look(), taken: await ev((k) => !(document.activeElement ?? document.body).dispatchEvent(new KeyboardEvent('keydown', { bubbles: true, cancelable: true, ...k })), k) });
+  const comes = (want, what) => until(async () => want(await look()), 5000, what).then(() => true, () => false);
+  const opensIt = async (k) => {
+    const p = await press(k), came = await comes((l) => l.open && l.inDialog, 'Keyboard shortcuts');
+    if (came) await key('Escape');
+    const gone = await comes((l) => !l.open && l.onPrompt, 'Prompt again');
+    const { panel } = await look();
+    return { ...p, came, gone, panel, ok: !p.before.open && p.before.onPrompt && p.taken && came && gone && panel !== null && panel === p.before.panel };
+  };
+  const fromPrompt = await focus('.prompt');
+  const us = await opensIt(US);
+  check('control: the US Command+/ opens Keyboard shortcuts from Prompt, and Escape gives Prompt the focus back', fromPrompt && us.ok, { fromPrompt, us });
+  const others = {
+    'US, with Shift': { ...US, shiftKey: true }, 'US, with Shift, read as ?': { ...US, key: '?', shiftKey: true }, 'US, with Option': { ...US, altKey: true },
+    'the number pad, with Shift': { ...US, code: 'NumpadDivide', shiftKey: true }, "the full stop's key, which is Quote": { ...NORDIC, code: 'Period' },
+    'Nordic, / typed with no Command': { ...NORDIC, metaKey: false }, 'Nordic, with Ctrl': { ...NORDIC, ctrlKey: true },
+    'Ctrl, no Command': { ...NORDIC, metaKey: false, ctrlKey: true }, 'an input method': { ...NORDIC, isComposing: true },
+    'read as 7, no Shift (a seventh bot, and there are two)': { ...NORDIC, key: '7', shiftKey: false }, 'read as 7, no Command': { ...NORDIC, key: '7', metaKey: false }, 'read as 7, with Ctrl': { ...NORDIC, key: '7', ctrlKey: true },
+    'the 7 of the number pad': { ...NORDIC, key: '7', code: 'Numpad7' }, 'the 8': { ...NORDIC, key: '8', code: 'Digit8' },
+  };
+  const wrong = [];
+  for (const [name, k] of Object.entries(others)) {
+    const p = await press(k), after = await look();
+    if (p.before.open || !p.before.onPrompt || p.taken || after.open) wrong.push({ name, ...p, after });
+  }
+  check('control: / with Shift on a US keyboard or its number pad, with Option or Ctrl, with no Command or from an input method, and the 7 with one modifier missing or one too many, is taken by nothing and opens nothing', wrong.length === 0, wrong);
+  for (const read of ['/', '7']) {
+    const nordic = await opensIt({ ...NORDIC, key: read });
+    check(`Command with Shift+7, the / of a Norwegian keyboard, handed to the page and read as ${read}, opens Keyboard shortcuts from Prompt and leaves the panel, and Escape gives Prompt the focus back`, nordic.ok, nordic);
+  }
+
+  // With the pointer alone: the account menu, Support, Keyboard shortcuts. `point` is false when there is nothing to press.
+  const ROW = '.overlay[data-overlay="account-menu"] [role=menuitem]';
+  const menus = () => ev((s) => {
+    const rows = [...document.querySelectorAll(s)].map((r) => ({ name: r.textContent.trim(), expanded: r.getAttribute('aria-expanded') }));
+    return { rows: rows.map((r) => r.name), support: rows.find((r) => r.name === 'Support')?.expanded ?? null };
+  }, ROW);
+  const shows = (want, what) => until(async () => want(await menus()), 5000, what).then(() => true, () => false);
+  const point = async (sel, name) => {
+    const at = await ev(([s, n]) => {
+      const e = [...document.querySelectorAll(s)].find((x) => (x.getAttribute('aria-label') ?? x.textContent).trim().startsWith(n));
+      const r = e?.getBoundingClientRect();
+      return r ? [r.x + r.width / 2, r.y + r.height / 2] : null;
+    }, [sel, name]);
+    if (!at) return false;
+    for (const type of ['mouseMoved', 'mousePressed', 'mouseReleased']) await page.send('Input.dispatchMouseEvent', { type, x: at[0], y: at[1], ...(type !== 'mouseMoved' && { button: 'left', clickCount: 1 }) });
+    return true;
+  };
+  try {
+    const onPrompt = await focus('.prompt'), shut = { ...(await look()), ...(await menus()) };
+    const account = (await point('button', 'Open account menu')) && await shows((m) => m.support === 'false', 'the account menu');
+    const support = account && (await point(ROW, 'Support')) && await shows((m) => m.support === 'true' && m.rows.includes('Copy version'), "Support's menu");
+    const at = { ...(await look()), ...(await menus()) };
+    check("control: the pointer opens the account menu and Support's menu in it, and no list of shortcuts", onPrompt && !shut.open && shut.rows.length === 0 && support && !at.open, { onPrompt, shut, account, support, at });
+    const pressed = support && !at.open && await point(ROW, 'Keyboard shortcuts');
+    const came = pressed && await comes((l) => l.open && l.modal === 'true' && l.inDialog, 'Keyboard shortcuts');
+    const closed = came && await point('.shortcuts button', 'Close dialog');
+    const gone = closed && await comes((l) => !l.open && l.onPrompt, 'Prompt again');
+    check('with no key: Keyboard shortcuts under Support in the account menu opens the list with the focus in it, and Close dialog gives Prompt the focus back', gone, { at, pressed, came, closed, gone });
+  } finally {
+    // What a red left open: Escape closes Support's menu, then the account menu.
+    for (let i = 0; i < 3 && await ev(() => !!document.querySelector('.overlay')); i++) await key('Escape');
+  }
 }

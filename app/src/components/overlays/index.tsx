@@ -65,7 +65,7 @@ const voiceWindow = (scene: Scene | undefined, change: (overlay: string, value: 
 
 const overlays: Record<string, Render> = {
   'composer-menu': ({close}) => <ComposerMenu onPick={close} />,
-  'account-menu': ({close, go, scene}) => <AccountMenu usage={scene?.usage} onPick={close} onSettings={() => go('settings')} onMobile={() => go('get-mobile')} />,
+  'account-menu': ({close, go, scene}) => <AccountMenu usage={scene?.usage} onPick={close} onSettings={() => go('settings')} onMobile={() => go('get-mobile')} onShortcuts={() => go('shortcuts')} />,
   // One window, and the same one with its Language list open: the element is kept between the two.
   'voice-picker': ({scene, change, turn, away}) => <VoiceDialog {...voiceWindow(scene, change)} onGone={away} onList={() => turn('language-picker')} />,
   'language-picker': ({scene, change, turn, away}) => <VoiceDialog {...voiceWindow(scene, change)} list onGone={away} onList={() => turn('voice-picker')} />,
@@ -191,6 +191,12 @@ export function Overlay({name, scene, onOpenChange, onCreateBot, onChoose, look}
       if (e.key === ',' && e.metaKey && !e.shiftKey) return 'settings'
       // By the character, not the key's place: on some layouts the Slash place types a minus (zoom).
       if (e.key === '/' && e.metaKey && !e.shiftKey) return 'shortcuts'
+      // Where a / is typed with Shift (over the 7 on a Norwegian or German keyboard) Shift is let through. Not on the keys that type it
+      // by themselves (a US keyboard's, the number pad's), nor on the full stop's, where ⌘⇧ is Quote (QuoteSelection.tsx).
+      if (e.key === '/' && e.metaKey && e.shiftKey && e.code !== 'Slash' && e.code !== 'NumpadDivide' && e.code !== 'Period') return 'shortcuts'
+      // With ⌘ held a browser may give that key's 7 and not its /. Safari has ⌘⇧7 for its tab overview on a German
+      // keyboard: Support in the account menu (Menus.tsx) opens the list with no key.
+      if (e.key === '7' && e.code === 'Digit7' && e.metaKey && e.shiftKey) return 'shortcuts'
       const t = e.target as HTMLElement | null
       const typing = !!t?.closest?.('input, textarea, select, [contenteditable]:not([contenteditable=false])')
       if (e.key === '?' && e.shiftKey && !e.metaKey && !typing) return 'shortcuts'
@@ -253,6 +259,7 @@ export function Overlay({name, scene, onOpenChange, onCreateBot, onChoose, look}
       hidden.forEach((c) => c.removeAttribute('aria-hidden'))
     }
   }, [modal])
+  const typed = useRef<{box: Element; text: string; at: number} | null>(null)
   // Focus on open and on close (see the top of this file).
   useEffect(() => {
     if (held) return
@@ -273,6 +280,7 @@ export function Overlay({name, scene, onOpenChange, onCreateBot, onChoose, look}
       return
     }
     if (!open) {
+      typed.current = null
       const to = back.current
       back.current = null
       if (returnFocus.current && to?.isConnected) to.focus({preventScroll: stay.current})
@@ -282,7 +290,6 @@ export function Overlay({name, scene, onOpenChange, onCreateBot, onChoose, look}
   // Arrows walk the rows of a menu or list (no wrap); Home and End go to the first and last row; a
   // typed letter goes to the next row whose label starts with it; Space picks as Enter does. The
   // focused row carries data-highlighted.
-  const typed = useRef({text: '', at: 0})
   const onKeyDown = (e: KeyboardEvent<HTMLDivElement>) => {
     const box = (e.target as Element).closest('[role=menu], [role=listbox]')
     // In a modal, Tab from its last control goes to its first and Shift+Tab from its first (or the
@@ -321,13 +328,13 @@ export function Overlay({name, scene, onOpenChange, onCreateBot, onChoose, look}
       e.preventDefault()
       items[at].click()
     } else if (e.key.length === 1 && e.key !== ' ' && !e.metaKey && !e.ctrlKey && !e.altKey && !e.nativeEvent.isComposing) {
-      // Typeahead: letters typed within 500 ms make one prefix; the search starts at the focused row
-      // for a run, after it for a first letter (or the same letter again), and wraps.
+      // Letters typed in the same menu or list within 500 ms make one prefix. Search from the
+      // focused row for a run, from the next row for a first or repeated letter, wrapping at the end.
       e.preventDefault()
       const now = Date.now()
       const prev = typed.current
-      const run = now - prev.at < 500 ? prev.text + e.key.toLowerCase() : e.key.toLowerCase()
-      typed.current = {text: run, at: now}
+      const run = prev && prev.box === box && now - prev.at < 500 ? prev.text + e.key.toLowerCase() : e.key.toLowerCase()
+      typed.current = {box, text: run, at: now}
       const same = [...run].every((c) => c === run[0])
       const find = (prefix: string, from: number) => {
         for (let i = 0; i < items.length; i++) {

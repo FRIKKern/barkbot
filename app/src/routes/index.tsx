@@ -1,31 +1,38 @@
 import {createFileRoute, useNavigate, useRouter} from '@tanstack/react-router'
 import {flushSync} from 'react-dom'
 import {useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode} from 'react'
-import {Shell, useUnread} from '../components/Shell'
+import {Shell, useUnread, type Avatar} from '../components/Shell'
 import {Transcript} from '../components/Transcript'
-import {Away} from '../components/Away'
+import {Away, type AwayRead, type Preview} from '../components/Away'
 import {ChatLoadFailure} from '../components/ChatLoadFailure'
 import {ComposerSettings} from '../components/Viewer'
 import {toBox} from '../components/toFind'
-import {type Lost, Composer, placeholderFor, type Box, type ComposerDraft, type ComposerStart, type Picture, type WaitingFile} from '../components/Composer'
+import {WaitBox} from '../components/WaitBox'
+import {caretOf} from '../chat/typing-on'
+import {type Lost, Composer, placeholderFor, promptHere, resumeBox, type Box, type ComposerDraft, type ComposerStart, type Picture, type WaitingFile} from '../components/Composer'
 import {computerOnline, createBot, loadChat, renameBot, startChat, type Chat} from '../chat/api'
 import {refusalReason} from '../chat/composer-refusal'
 import {CreateRetry} from '../chat/create-unsure'
 import {answered, heading, hearMade, madeHere, madeLine, madeSeen, pressed, wentOn, withMade} from '../chat/new-bot-made'
-import {saveLook} from '../chat/looks'
+import {saveLook, type LookField} from '../chat/looks'
+import {focusAfterSaved as focusAfterLookSaved, lineFor, lookSaver, lookWords} from '../chat/look-again'
 import {holds as lineHolds, lineWords} from '../chat/describe-again'
-import {shownLine, useDescribe} from '../chat/useDescribe'
+import {shownLine, useDescribe, type HeldLine} from '../chat/useDescribe'
 import {lastMessage, plainLine} from '../chat/previews'
 import {askToNotify, closeWaiting, heardLive, hearsLive, hearsNoMore, notifyAsk, notifyReply, notifyWaiting, useFront} from '../chat/notify'
 import {isMuted} from '../chat/mute'
-import {askWords, hush, speak, speaking} from '../chat/speak'
+import {RUN_FAILED} from '../chat/run-failure'
+import {askWords, hush, plainWords, speak, speaking} from '../chat/speak'
+import {needStream} from '../chat/stream-room'
 import {DEFAULT_PREFS, loadSettings, saveSetting, type Prefs} from '../chat/settings'
+import {mergeSettings, type Switches} from '../chat/settings-merge'
 import {focusAfterSetting, settingNoted, settingWords, type SettingNotes} from '../chat/setting-again'
 import {SwitchNotes} from '../components/overlays/SettingsParts'
 import {DEFAULT_VOICE, loadVoice, saveVoice, type Voice, type VoiceField} from '../chat/voice'
 import {inOrder} from '../chat/in-order'
 import {focusAfterSaved, renamers, renameWords, type RenameNote} from '../chat/rename-again'
 import {useNamesLeave} from '../chat/useNamesLeave'
+import {ACCOUNT_META, otherAccount, place} from '../chat/account'
 import {checkForUpdate, updateWords} from '../chat/version'
 import {setTabIcon} from '../chat/tab-icon'
 import {watchLeft} from '../chat/left-behind'
@@ -42,7 +49,7 @@ import {languageTags} from '../components/overlays/data'
 import {barkpark, besideOthers, key, MAY_HAVE_GONE, MAYBE_NOT_GOT, useConversation, type BotState, type Bubble, type Outgoing, type Shown, type Transport} from '../chat/useConversation'
 import {useFleet} from '../chat/useFleet'
 import {heldBy} from '../chat/bot-busy'
-import {endedFleetTurns} from '../chat/fleet-state'
+import {fleetTurns} from '../chat/fleet-state'
 
 /** A message with the ids its words were kept under, as they were written in the picture viewer: another tab may have them so. */
 type KeptAs = outbox.Out & {kept?: string[]}
@@ -58,13 +65,34 @@ export const Route = createFileRoute('/')({
   validateSearch: (s: Record<string, unknown>): {bot?: string} => (typeof s.bot === 'string' ? {bot: s.bot} : {}),
   loaderDeps: ({search}) => ({bot: search.bot ?? null}),
   loader: ({deps}) => loadPage(deps.bot),
+  // The account's mark, there before any of the page's code runs.
+  head: ({loaderData}) => ({meta: loaderData && 'account' in loaderData && loaderData.account ? [{name: ACCOUNT_META, content: loaderData.account}] : []}),
   errorComponent: function LoadFailed() {
     const router = useRouter()
     return <ChatLoadFailure failure="unavailable" onRetry={() => router.invalidate({sync: true})} />
   },
   component: function Page() {
-    const data = Route.useLoaderData()
+    const loaded = Route.useLoaderData()
+    // A cached page can already be accepting words when the refresh answers. Do not let
+    // a failed read choose another recipient or run LoadedPage's URL repair for that bot.
+    const committed = useRef<PageData | null>(null)
+    const prior = committed.current
+    const data = !('loadFailure' in loaded) && loaded.requestedUnread && loaded.asked && loaded.botId !== loaded.asked &&
+      prior?.asked === loaded.asked && prior.botId === loaded.asked
+      ? {...prior, notice: loaded.notice}
+      : loaded
+    useLayoutEffect(() => {
+      committed.current = !('loadFailure' in data) && data.asked === data.botId ? data : null
+    }, [data])
     const router = useRouter()
+    // Only after the next pick does the router cache the page we left. Forget a
+    // failed read there, before a return can put its substitute in the address.
+    // A conversation may have started since we read a page with no session.
+    // On a cached return storedRows would take its id for a first send and skip the wait for its rows.
+    useLayoutEffect(() => {
+      router.clearCache({filter: (m) => m.routeId === '/' && !!m.loaderData &&
+        (('requestedUnread' in m.loaderData && !!m.loaderData.requestedUnread) || ('sessionId' in m.loaderData && m.loaderData.sessionId === null))})
+    }, [router, loaded])
     // Capture focus just before the panel leaves, including any move during the request.
     const focusRemoved = useRef(false)
     const failurePanel = useCallback((panel: HTMLElement | null) => {
@@ -103,6 +131,8 @@ async function loadPage(asked: string | null) {
   const settingsRead = loadSettings().catch(() => null)
   const chat = await loadChat({data: asked}).catch(() => ({loadFailure: 'unavailable' as const}))
   if ('loadFailure' in chat) return chat
+  // The account changed: this page is on its way to be loaded anew, and the new one draws.
+  if (typeof window !== 'undefined' && otherAccount(chat.account)) await new Promise(() => {})
   const settings = await settingsRead
   if (!settings) return {loadFailure: 'unavailable' as const}
   const {readFailed: voiceReadFailed, ...voice} = voiceRead && chat.botId === asked ? await voiceRead : await loadVoice({data: chat.botId}).catch(unread)
@@ -116,18 +146,42 @@ function LoadedPage({data}: {data: PageData}) {
   // A bot made while its person was at another one is in the rail at once, and stays there through a line that drops (chat/new-bot-made.ts).
   const made = useSyncExternalStore(hearMade, madeHere, () => null)
   chat.bots = useMemo(() => (made ? withMade(data.bots, made, readAt) : data.bots), [data, made])
-  // The switches as flipped on this page; each flip is saved for the account (a reload reads it back).
+  // Take the account's switches on a fresh pick, before Home draws or acts on them.
   // Flips of one switch are saved in order (chat/in-order.ts), so the last flip is the one kept.
   // A switch whose save fails says so under it in Settings and in one line where a Voice pick's does, with Try again
   // (chat/setting-again.ts); only that switch's newest flip sets or clears it. Switches that could not be read say so there too.
   const {readFailed, ...read} = settings
-  const [prefs, setPrefs] = useState<Prefs>(read)
-  const [prefsUnread, setPrefsUnread] = useState<string | null>(readFailed ? `${SETTINGS_NOT_READ}: ${readFailed}` : null)
+  const [switches, setSwitches] = useState<Switches>({prefs: read, readAt, readFailed, savedAt: {}})
+  const next = readAt === switches.readAt ? switches : mergeSettings(switches, {readAt, settings})
+  if (next !== switches) setSwitches(next)
+  const {prefs} = next
+  const prefsUnread = next.readFailed ? `${SETTINGS_NOT_READ}: ${next.readFailed}` : null
+  // With Automatic updates on, a tab shown again asks the server which build it runs (chat/version.ts);
+  // a newer one is said in the note line with Reload, so a tab left open does not run old code unsaid.
+  // A check that fails keeps what the last one said. A pick keeps even a check still in flight.
+  const [newer, setNewer] = useState<string | null>(null)
+  useEffect(() => {
+    if (!prefs.autoUpdates) {
+      setNewer(null)
+      return
+    }
+    let live = true
+    const shown = () => {
+      if (document.hidden) return
+      void checkForUpdate().then((u) => { if (live && u.state !== 'failed') setNewer(u.state === 'newer' ? updateWords(u) : null) })
+    }
+    document.addEventListener('visibilitychange', shown)
+    return () => { live = false; document.removeEventListener('visibilitychange', shown) }
+  }, [prefs.autoUpdates])
   const [{notes: flipNotes, shown: flipShown}, setFlipNotes] = useState<SettingNotes>({notes: {}, shown: null})
   const flips = useRef<ReturnType<typeof renamers> | null>(null)
   flips.current ??= renamers(
-    (field, to) => inOrder(`setting:${field}`, () => saveSetting({data: {field, on: to === 'on'}})).then(
-      () => setPrefsUnread(null),
+    (field, to, still) => inOrder(`setting:${field}`, async () => still() ? saveSetting({data: {field, on: to === 'on'}}) : undefined).then(
+      () => {
+        if (!still()) return
+        const savedAt = performance.now()
+        setSwitches((had) => mergeSettings(had, {field: field as keyof Prefs, savedAt}))
+      },
       (e: Error) => {
         console.warn(`barkbot: could not save a setting (${e.message})`)
         throw e
@@ -139,6 +193,7 @@ function LoadedPage({data}: {data: PageData}) {
     },
   )
   // One line at a time in the conversation. A Try again keeps its place while it runs, and after (settingNoted).
+  // The switches that could not be read have a line of their own (prefsUnread), as it can stand long and would hide the others.
   const prefsNote = useMemo(() => {
     const note = flipShown ? flipNotes[flipShown] : undefined
     return note ? (
@@ -146,8 +201,8 @@ function LoadedPage({data}: {data: PageData}) {
         {settingWords(note)}
         <button key={note.id} type="button" className="chat-retry setting-again" data-field={note.id} aria-disabled={note.trying || undefined} onClick={() => void flips.current!(note.id).again()}>Try again</button>
       </>
-    ) : prefsUnread
-  }, [flipNotes, flipShown, prefsUnread])
+    ) : null
+  }, [flipNotes, flipShown])
   const switchNotes = useMemo(() => Object.fromEntries(Object.values(flipNotes).map((n) => [n.id, {says: settingWords(n), trying: n.trying, again: () => void flips.current!(n.id).again()}])), [flipNotes])
   // Read by the turn-end preview reads, which may run from an older render's closure.
   const notifyOn = useRef(prefs.notify)
@@ -160,8 +215,8 @@ function LoadedPage({data}: {data: PageData}) {
     const bc = (shared.current = new BroadcastChannel(PREFS_CHANNEL))
     bc.onmessage = (e: MessageEvent) => {
       const {field, on} = (e.data ?? {}) as {field?: unknown; on?: unknown}
-      if (typeof field !== 'string' || !(field in DEFAULT_PREFS) || typeof on !== 'boolean') return
-      setPrefs((p) => ({...p, [field as keyof Prefs]: on}))
+      if (typeof field !== 'string' || !Object.hasOwn(DEFAULT_PREFS, field) || typeof on !== 'boolean') return
+      setSwitches((had) => mergeSettings(had, {field: field as keyof Prefs, on}))
       flips.current!(field).forget() // that tab tells of its own save, and Try again here would save the older flip over it
     }
     return () => {
@@ -170,14 +225,14 @@ function LoadedPage({data}: {data: PageData}) {
     }
   }, [])
   const setPref = (field: keyof Prefs, on: boolean) => {
-    setPrefs((p) => ({...p, [field]: on}))
+    setSwitches((had) => mergeSettings(had, {field, on}))
     shared.current?.postMessage({field, on})
     void flips.current!(field).rename(field, on ? 'on' : 'off')
   }
   const navigate = useNavigate()
   const fleet = useFleet()
   useFront(chat.botId)
-  // A conversation opened on this page (the first message), by bot id, until a reload reads it back.
+  // The conversation a first message created or found, by bot id, until a reload reads it back.
   const [opened, setOpened] = useState<Record<string, string>>({})
   // Words that came with a new bot's Create, for its box to open with, unsent.
   const [kept, setKept] = useState<Record<string, ComposerStart>>({})
@@ -204,15 +259,19 @@ function LoadedPage({data}: {data: PageData}) {
       setVoiceNotes(({[id]: _, ...rest}) => (note ? {...rest, [id]: note} : rest))
     },
   )
-  // Names given on this page, by bot id: the away card and the next bot's page say them at once,
-  // before Barkpark's list is read again (a pick may show its cached read first).
-  const [renamed, setRenamed] = useState<Record<string, string>>({})
+  // Show a name given here until a read begun after its save brings back the bot's name.
+  // A pick can show a cached list first, and another tab can have renamed the bot since.
+  const [renamed, setRenamed] = useState<Record<string, HeldLine>>({})
   // Why a name is not saved, by bot id, kept here as the names are: said also when another bot was opened before the answer
   // came, and still there with its Try again when its own bot is opened again (chat/rename-again.ts).
   const [renameNotes, setRenameNotes] = useState<Record<string, RenameNote>>({})
   const renames = useRef<ReturnType<typeof renamers> | null>(null)
   renames.current ??= renamers(
-    (id, name) => renameBot({data: {id, name}}),
+    async (id, name) => {
+      await renameBot({data: {id, name}})
+      const savedAt = performance.now()
+      setRenamed((r) => (r[id]?.line === name ? {...r, [id]: {line: name, savedAt}} : r))
+    },
     (id, note) => {
       // A Try again that saves takes its line away, button and all: the focus goes to Prompt first,
       // as Send again's does, not to the page (only while the button still has it).
@@ -225,8 +284,41 @@ function LoadedPage({data}: {data: PageData}) {
   useNamesLeave((ids) => renames.current!.unsaved(ids), chat.bots.map((b) => b.id))
   // The one-line descriptions given on this page and why one is not saved, by bot id (chat/useDescribe.ts).
   const described = useDescribe(chat.bots.map((b) => b.id), readAt)
-  const bots = chat.bots.map((b) => ({...b, name: renamed[b.id] ?? b.name, description: shownLine(described.lines[b.id], b.description, readAt)}))
+  // A pick, including an empty Reset, outlives its editor and Home. Only a read begun after
+  // that field's own save may replace it. The other field follows the list independently.
+  const [looks, setLooks] = useState<Record<string, Partial<Record<LookField, HeldLine>>>>({})
+  const [lookNotes, setLookNotes] = useState<Avatar['notes']>({})
+  const lookSaves = useRef<ReturnType<typeof lookSaver> | null>(null)
+  const pickLook: Avatar['pick'] = (id, step) => {
+    const bot = chat.bots.find((b) => b.id === id)
+    if (!bot) return
+    lookSaves.current ??= lookSaver(
+      (id, field, value) => inOrder(`look:${id}:${field}`, () => saveLook({data: {id, field, value}})),
+      (id, put, savedAt) => {
+        const fields = Object.fromEntries(Object.entries(put).map(([field, line]) => [field, {line, savedAt}]))
+        setLooks((m) => ({...m, [id]: {...m[id], ...fields}}))
+      },
+      (note, id) => {
+        if (note && !note.trying) console.warn(`barkbot: could not save the avatar look (${note.why})`)
+        setLookNotes(({[id]: _, ...rest}) => note ? {...rest, [id]: note} : rest)
+      },
+      (id) => focusAfterLookSaved(document, id, promptHere()),
+    )
+    void lookSaves.current.pick(id, bot, step)
+  }
+  useLayoutEffect(() => {
+    lookSaves.current?.revive()
+    return () => lookSaves.current?.drop()
+  }, [])
+  const bots = chat.bots.map((b) => ({
+    ...b, name: shownLine(renamed[b.id], b.name, readAt) ?? b.name, description: shownLine(described.lines[b.id], b.description, readAt),
+    shape: shownLine(looks[b.id]?.shape, b.shape, readAt), colour: shownLine(looks[b.id]?.colour, b.colour, readAt),
+  }))
+  useLayoutEffect(() => {
+    for (const b of bots) lookSaves.current?.read(b.id, b)
+  }, [chat.bots, looks, readAt])
   const sessions = {...chat.sessions, ...opened}
+  const fleetSessions = useMemo(() => Object.fromEntries(chat.bots.filter((b) => sessions[b.id]).map((b) => [b.id, sessions[b.id]])), [chat.bots, chat.sessions, opened])
   const of = (id: string) => fleet(sessions[id] ?? null)
   const working = chat.bots.filter((b) => sessions[b.id] && of(b.id) === 'working').map((b) => b.id)
   const liveUnread = useUnread(working)
@@ -280,35 +372,52 @@ function LoadedPage({data}: {data: PageData}) {
   // notification while BarkBot is away (chat/notify.ts: one per bot); a click opens that bot. New by its row's number:
   // "Done." said again is a new reply. Your own message is none: it is the last one there when the bot ended with no words, or
   // when its answer is not stored yet, so then, and when the read fails, it is read once more 2 s later.
-  const [previews, setPreviews] = useState<Record<string, string>>({})
-  // When each line was written (its row's inserted_at), for the card's "5 min ago".
-  const [previewTimes, setPreviewTimes] = useState<Record<string, string>>({})
-  // A bot whose newest row came after it was last seen in this browser keeps its dot after a
+  const [previewRows, setPreviewRows] = useState<Record<string, Preview>>({})
+  // Keep the line and its identity together, including on the first read.
+  const previews = useMemo(() => Object.fromEntries(Object.entries(previewRows).map(([id, row]) => [id, row.line])), [previewRows])
+  const previewTimes = useMemo(() => {
+    const times: Record<string, string> = {}
+    for (const [id, row] of Object.entries(previewRows)) if (row.at) times[id] = row.at
+    return times
+  }, [previewRows])
+  const awayReads = useRef(new Map<string, AwayRead>())
+  // A bot whose newest reply came after it was last seen in this browser keeps its dot after a
   // reload (chat/unread-kept.ts), beside the dots this page marks itself.
-  const keptUnread = useKeptUnread(botId, previewTimes, liveUnread)
+  const keptUnread = useKeptUnread(botId, previewRows, liveUnread)
   const unread = [...new Set([...liveUnread, ...keptUnread])]
   const previewReads = useRef<Record<string, number>>({})
+  const toldBeforePause = useRef<Record<string, number>>({})
   const lines = useRef<Record<string, string>>({})
-  const readPreview = async (id: string, sessionId: string, tell = false, again = false) => {
+  const currentSessions = useRef(fleetSessions)
+  useLayoutEffect(() => {
+    for (const [id, session] of Object.entries(currentSessions.current)) {
+      if (fleetSessions[id] === session) continue
+      previewReads.current[id] = (previewReads.current[id] ?? 0) + 1
+      delete lines.current[id]
+    }
+    currentSessions.current = fleetSessions
+  }, [fleetSessions])
+  const readPreview = async (id: string, sessionId: string, tell = false, again = false, away?: AwayRead) => {
+    if (currentSessions.current[id] !== sessionId || (!tell && previewReads.current[id])) return
     const n = (previewReads.current[id] = (previewReads.current[id] ?? 0) + 1)
+    if (again && toldBeforePause.current[id] === n - 1) toldBeforePause.current[id] = n
     const onceMore = () => {
-      if (tell && !again) setTimeout(() => void (previewReads.current[id] === n && readPreview(id, sessionId, true, true)), 2000)
+      if (previewReads.current[id] !== n) return
+      if (tell && !again) setTimeout(() => void (previewReads.current[id] === n && readPreview(id, sessionId, true, true, away)), 2000)
+      else away?.receive(null)
     }
     try {
-      const {line, at, seq, yours} = await lastMessage({data: {id: sessionId}})
-      if (previewReads.current[id] !== n || !line) return
+      const row = {...await lastMessage({data: {id: sessionId}}), session: sessionId}
+      const {line, seq, yours} = row
+      if (previewReads.current[id] !== n) return
+      if (!line) return away?.receive(null)
       const before = lines.current[id]
       const now = (lines.current[id] = `${seq} ${line}`)
-      setPreviews((p) => ({...p, [id]: line}))
-      setPreviewTimes((t) => {
-        const next = {...t}
-        if (at) next[id] = at
-        else delete next[id]
-        return next
-      })
+      setPreviewRows((p) => ({...p, [id]: row}))
       if (yours) return onceMore()
+      away?.receive(row)
       const name = chat.bots.find((b) => b.id === id)?.name
-      if (tell && name && now !== before && !heardLive(id) && notifyOn.current && !isMuted(id)) notifyReply(id, name, line, () => void navigate({to: '/', search: {bot: id}}))
+      if (tell && name && now !== before && !heardLive(id) && toldBeforePause.current[id] !== n && notifyOn.current && !isMuted(id)) notifyReply(id, name, line, () => void navigate({to: '/', search: {bot: id}}))
     } catch {
       onceMore()
     }
@@ -326,9 +435,11 @@ function LoadedPage({data}: {data: PageData}) {
   }, [])
   const wasWorking = useRef(new Map<string, string>())
   useEffect(() => {
-    for (const [id, session] of endedFleetTurns(wasWorking.current, sessions, fleet)) void readPreview(id, session, true)
-    wasWorking.current = new Map(working.map((id) => [id, sessions[id]]))
-  }, [fleet, chat.bots, chat.sessions, opened])
+    const turns = fleetTurns(wasWorking.current, fleetSessions, fleet)
+    wasWorking.current = turns.working
+    // Bind this end (including its one retry) to the return that witnessed it.
+    for (const [id, session] of turns.ended) void readPreview(id, session, true, false, awayReads.current.get(id))
+  }, [fleet, fleetSessions])
   // A bot that starts waiting raises one desktop alert while BarkBot is away ('<bot> is waiting
   // for you', chat/notify.ts); a click opens that bot. It alerts again only after it stopped waiting.
   const wasWaiting = useRef(new Map<string, string>())
@@ -357,23 +468,24 @@ function LoadedPage({data}: {data: PageData}) {
   useLayoutEffect(() => {
     if (between) setBetween(false)
   }, [between])
-  // Each bot with a conversation, as the fleet stream says now: the away card (Away.tsx) reads its flips.
-  const states = Object.fromEntries(chat.bots.filter((b) => sessions[b.id]).map((b) => [b.id, fleet(sessions[b.id], 'unknown')]))
   return (
     <>
-      <Away bots={bots} states={states} open={botId} previews={previews} onOpen={(id) => void navigate({to: '/', search: {bot: id}})} />
+      <Away bots={bots} sessions={fleetSessions} fleet={fleet} open={botId} previews={previewRows} reads={awayReads.current} onOpen={(id) => void navigate({to: '/', search: {bot: id}})} />
       {!between && <SwitchNotes.Provider value={switchNotes}><Home
+        newer={newer}
         opened={opened[botId]}
+        onPause={() => { if (heardLive(botId)) toldBeforePause.current[botId] = previewReads.current[botId] }}
         key={botId}
-        chat={{...chat, bots, bot: renamed[botId] ?? chat.bot}}
+        chat={{...chat, bots, bot: shownLine(renamed[botId], chat.bot, readAt) ?? chat.bot}}
         onRenamed={(id, name) => {
-          setRenamed((r) => ({...r, [id]: name}))
+          setRenamed((r) => ({...r, [id]: {line: name, savedAt: null}}))
           return renames.current!(id).rename(id, name)
         }}
         renameNote={renameNotes[botId]}
         renameElsewhere={chat.bots.map((b) => renameNotes[b.id]).find((n) => n && n.id !== botId)}
         onRenameAgain={(id) => void renames.current!(id).again()}
         described={described}
+        avatar={{notes: lookNotes, pick: pickLook, again: (id) => void lookSaves.current!.again(id)}}
         previews={previews}
         previewTimes={previewTimes}
         voice={voices[botId] ?? voice}
@@ -385,6 +497,7 @@ function LoadedPage({data}: {data: PageData}) {
         prefs={prefs}
         onPref={setPref}
         prefsNote={prefsNote}
+        prefsUnread={prefsUnread}
         state={of(botId)}
         working={working}
         waitingBots={waitingBots}
@@ -416,6 +529,13 @@ const PREVIEW_CAP = 50
 
 // How long a pick waits for a first message still opening its conversation (Home's pick).
 const PICK_HOLD_MS = 6000
+const NOT_SAVED = 'This conversation was not saved to the bot, so a reload may not open it again.'
+// A first message may answer from an older render. Read the picked bot's own
+// waiting box now, including the last key, before deciding to take a pick back.
+const writingTo = (id: string) => {
+  const el = promptHere()
+  return el?.dataset.bot === id && !el.barkbotTaken && !!el.innerText.trim()
+}
 // The line over the words of a first message given up on when a held pick went through.
 const NOT_SENT = 'This message was not sent: its conversation did not open in time. Send it again when you are back.'
 // How long a first message waits, with no pick held, for its conversation to open (task-252c44a41576121a).
@@ -433,6 +553,9 @@ const openingKey = (botId: string): string => {
   openingKeys.set(botId, key)
   return key
 }
+// When the cached page still shows no conversation, only one this page created can take the first Enter.
+// `opened` also includes conversations found elsewhere, even if their answer came after the person left.
+const createdHere = new Map<string, string>()
 // The line when its conversation was already open but its stream is reconnecting: it exists, it is not listening now.
 const NOT_LISTENING = 'This message was not sent: its conversation is not listening right now, while it reconnects. Send it again.'
 // The line when a send finds no computer enrolled: nothing went, and its words stay.
@@ -449,7 +572,7 @@ const LINES: outbox.Lines = {maybe: MAYBE_SENT, beside}
 /** The draft the tabs share (drafts.ts) can be just a message that went: left there, a later tab would read it as new words. The other tab may stand at another bot, and not write it. */
 const sharedGoes = (botId: string, x: {id: string; text: string}) => {
   try {
-    if (readWords(botId) === x.text && JSON.parse(window.localStorage.getItem(`barkbot.draftid.${botId}`) ?? '{}').id === x.id) keepWords(botId, '')
+    if (readWords(botId) === x.text && JSON.parse(window.localStorage.getItem(`barkbot${place}.draftid.${botId}`) ?? '{}').id === x.id) keepWords(botId, '')
   } catch {}
 }
 /** Without locks: just this message stands in a box of this page, and another tab, that had it in the picture viewer before, wrote on and sent it all. That tab has no word of
@@ -495,30 +618,46 @@ const asDraft = (d: ComposerDraft): Draft => ({id: d.id ?? '', text: d.draft?.tr
 const asStart = ({id, text, pictures, files, line, pieces}: Draft): ComposerDraft => ({id, draft: text || undefined, pictures, files, line, pieces})
 
 type Started = {sessionId: string; startedAt: string}
-/** `opened`: the conversation this bot's first message opened on this page, which `chat` may not say yet. */
-type HomeProps = {opened?: string; openBox: {current: {botId: string; box: Box} | null}; onReturn: (out: outbox.Out, held: Held, line: string, away?: boolean) => void; chat: Chat; described: ReturnType<typeof useDescribe>; previews: Record<string, string>; previewTimes: Record<string, string>; state: BotState; working: string[]; waitingBots: string[]; unread: string[]; onOpened: (made: Started & {kept: boolean}) => void; unsaved?: Started; onPick: (id: string) => Promise<void>; kept?: ComposerStart; onKeep: (botId: string, start: ComposerStart | null) => void; draft?: ComposerStart; onDraft: (botId: string, start: ComposerStart | null) => void; prefs: Prefs; onPref: (field: keyof Prefs, on: boolean) => void; prefsNote: ReactNode; voice: Voice; voiceUnread?: string; onVoice: (botId: string, now: Voice, before: Voice | null) => void; voiceNote?: VoiceNote; voiceElsewhere?: VoiceNote; onVoiceAgain: (botId: string) => void; onRenamed: (botId: string, name: string) => Promise<unknown>; renameNote?: RenameNote; renameElsewhere?: RenameNote; onRenameAgain: (botId: string) => void; onAnew: () => void}
+/** `opened`: the conversation this bot's first message created or found, which `chat` may not say yet. */
+type HomeProps = {newer: string | null; opened?: string; onPause: () => void; openBox: {current: {botId: string; box: Box} | null}; onReturn: (out: outbox.Out, held: Held, line: string, away?: boolean) => void; chat: Chat; avatar: Avatar; described: ReturnType<typeof useDescribe>; previews: Record<string, string>; previewTimes: Record<string, string>; state: BotState; working: string[]; waitingBots: string[]; unread: string[]; onOpened: (made: Started & {kept: boolean}) => void; unsaved?: Started; onPick: (id: string) => Promise<void>; kept?: ComposerStart; onKeep: (botId: string, start: ComposerStart | null) => void; draft?: ComposerStart; onDraft: (botId: string, start: ComposerStart | null) => void; prefs: Prefs; onPref: (field: keyof Prefs, on: boolean) => void; prefsNote: ReactNode; prefsUnread: string | null; voice: Voice; voiceUnread?: string; onVoice: (botId: string, now: Voice, before: Voice | null) => void; voiceNote?: VoiceNote; voiceElsewhere?: VoiceNote; onVoiceAgain: (botId: string) => void; onRenamed: (botId: string, name: string) => Promise<unknown>; renameNote?: RenameNote; renameElsewhere?: RenameNote; onRenameAgain: (botId: string) => void; onAnew: () => void}
 
 // The line when a bot's kept voice, speed and language could not be read: the card shows the defaults.
 const VOICE_NOT_READ = 'Your voice settings could not be read, so the defaults are shown'
 // The line when the Settings switches could not be read. One that could not be saved: chat/setting-again.ts.
 const SETTINGS_NOT_READ = 'Your settings could not be read, so the defaults are shown'
 
-function Home({opened, openBox, onReturn, chat, described, previews, previewTimes, state, working, waitingBots, unread, onOpened, unsaved, onPick, kept, onKeep, draft, onDraft, prefs, onPref, prefsNote, voice, voiceUnread, onVoice, voiceNote: ownVoice, voiceElsewhere, onVoiceAgain, onRenamed, renameNote: ownName, renameElsewhere, onRenameAgain, onAnew}: HomeProps) {
+function Home({newer, opened, onPause, openBox, onReturn, chat, avatar, described, previews, previewTimes, state, working, waitingBots, unread, onOpened, unsaved, onPick, kept, onKeep, draft, onDraft, prefs, onPref, prefsNote, prefsUnread, voice, voiceUnread, onVoice, voiceNote: ownVoice, voiceElsewhere, onVoiceAgain, onRenamed, renameNote: ownName, renameElsewhere, onRenameAgain, onAnew}: HomeProps) {
   const router = useRouter()
   const navigate = useNavigate()
   // Picked another bot (`target`): its page is loading, and this one's rows are not shown under the
   // new name meanwhile. While a first message is still opening its conversation (`parked`), the pick
   // is held (task-f954370021fb60fb: the pick remounts Home, which dropped the parked message):
   // - the message goes once, to this bot; then the pick goes through
-  // - it is refused or fails: the pick is taken back; this bot's page shows why, with the words
-  // - its conversation is made but cannot be saved to this bot (startChat's kept: false): the pick
-  //   is taken back, so this page shows that line; the message still goes once, to that conversation
+  // - it is refused or fails: this bot gets the words back with the reason. Take the pick back
+  //   only if the person has written nothing for the picked bot. Otherwise keep going to it.
+  // - its conversation is made but cannot be saved: the same rule for the pick. The message
+  //   still goes once to that conversation, and the line stays with this bot on return.
   // - picking this bot again takes the pick back; the last pick wins
   // - after PICK_HOLD_MS the pick goes through, and the words wait in this bot's box with a line:
   //   not sent (the conversation never opened; they are never sent later on their own), or
   //   perhaps sent (the send was on its way and got no answer, or not one that says)
   const [target, setTarget] = useState<string | null>(null)
   const leaving = target !== null
+  const openingName = chat.bots.find((b) => b.id === target)?.name ?? ''
+  // The first pick remembers where to come back to. A second pick changes only who
+  // gets the focus next. The waiting box updates that decision as it leaves.
+  const focus = useRef(false)
+  const resume = useRef<(() => void) | null>(null)
+  useLayoutEffect(() => {
+    if (leaving) return
+    if (focus.current) resume.current?.()
+    resume.current = null
+  }, [leaving])
+  const leftOpening = (id: string, text: string) => {
+    const held = {id: outbox.newId(), text, pictures: [], files: []}
+    const out = outbox.enter(id, held, 0, true)
+    if (out !== 'taken') onReturn(out, held, `You wrote this while ${openingName} was opening, so it was not sent and is ready to edit.`, true)
+  }
   // What the box starts with: words that came with Create, or what it held when this page left the bot. The rest comes once the
   // page is up (the server has no storage): what this browser kept for the bot, and messages that came back unsent.
   const [start] = useState(() => kept ?? draft)
@@ -591,7 +730,7 @@ function Home({opened, openBox, onReturn, chat, described, previews, previewTime
     const id = pendingPick.current
     pendingPick.current = null
     if (!id) return
-    if (why === null) {
+    if (why === null || writingTo(id)) {
       going.current = true
       return void onPick(id)
     }
@@ -602,14 +741,21 @@ function Home({opened, openBox, onReturn, chat, described, previews, previewTime
       if (gaveUp.current) return
       pendingPick.current = null
       unhold()
-      setTarget(null)
+      flushSync(() => setTarget(null))
       if (going.current) {
         going.current = false
         void onPick(id)
       }
       return
     }
-    setTarget(id)
+    const prompt = promptHere()
+    focus.current = !!prompt && document.activeElement === prompt
+    if (prompt && !leaving) {
+      const caret = caretOf(prompt)
+      resume.current = () => resumeBox(prompt, caret)
+    }
+    // Before navigation (even to a cached page) and before the next key.
+    flushSync(() => setTarget(id))
     if (!parked.current.size) {
       going.current = true
       return void onPick(id)
@@ -698,13 +844,15 @@ function Home({opened, openBox, onReturn, chat, described, previews, previewTime
     }
     if (!stays) await navigate({to: '/', search: {bot: id}})
   }
-  // `started`: the conversation this page's own first message opened. Then the record's (the loader
+  // `started`: the conversation a first message created or found. Then the record's (the loader
   // reads it again after a cached page shows), and only when it names none, this bot's unsaved one.
   const [started, setStarted] = useState<Started | null>(null)
-  const sessionId = started?.sessionId ?? chat.sessionId ?? unsaved?.sessionId ?? null
+  // A cached page can refresh while the first message waits. Its new stream must not
+  // take that message before startChat has said whose conversation it is.
+  const [opening, setOpening] = useState(false)
+  const sessionId = opening ? null : started?.sessionId ?? chat.sessionId ?? unsaved?.sessionId ?? null
   const startedAt = started?.startedAt ?? (chat.sessionId ? chat.startedAt : (unsaved?.startedAt ?? chat.startedAt))
   const convo = useConversation(sessionId, live, state)
-  const [opening, setOpening] = useState(false)
   const [waiting, setWaiting] = useState<Parked | null>(null)
   // Your messages from Enter until they are over. One is the same bubble all the way, by its key: it stands here while its files
   // are stored or its stream is waited for, then in the conversation: `resting` while the bot finishes, and among the bubbles
@@ -741,9 +889,8 @@ function Home({opened, openBox, onReturn, chat, described, previews, previewTime
   const maybeGot = useRef(false)
   const refusal = convo.error ?? failedLine
   if ((look || maybeGot.current) && refusal) without.current.add(refusal)
-  // The bot's name as renamed in the details panel: the composer and the transcript follow it at
-  // once, and it is saved to Barkpark, so a reload shows it too (loadChat reads it back).
-  const [name, setName] = useState(chat.bot)
+  // LoadedPage holds both a name just typed and the latest read, also while this bot stays open.
+  const name = chat.bot
   // The browser tab names the open bot, with how many other bots have a reply not yet read (the
   // rail's dots) or are waiting for you (the fleet says blocked), each bot once: '(2) Oracle · BarkBot',
   // so a bot stopped to ask shows from another tab. Its icon carries a dot while a reply is unread
@@ -786,7 +933,7 @@ function Home({opened, openBox, onReturn, chat, described, previews, previewTime
   // One note per answer, so the transcript's pin does not run again on every render.
   const voiceNote = useMemo(() => voiceLine(ownVoice) ?? voiceUnreadNote, [ownVoice, voiceUnreadNote])
   const voiceOf = voiceElsewhere && chat.bots.find((b) => b.id === voiceElsewhere.id)?.name
-  const [unsavedNote, setUnsavedNote] = useState<string | null>(null)
+  const [unsavedNote, setUnsavedNote] = useState<string | null>(unsaved && !chat.sessionId ? NOT_SAVED : null)
   // A name is saved only to the bot it was typed for: `id` is the bot whose name the panel shows.
   // While a pick loads that is the picked bot, not this page's, and nothing is written.
   // Renames can be in flight together: each is numbered, and only the newest one's answer sets or
@@ -794,7 +941,6 @@ function Home({opened, openBox, onReturn, chat, described, previews, previewTime
   // Numbered in chat/rename-again.ts (renamer), one for each bot, above this page (LoadedPage).
   const rename = async (id: string, next: string) => {
     if (id !== chat.botId) return
-    setName(next)
     await onRenamed(id, next)
   }
   const renameLine = (note?: RenameNote) => note && (
@@ -821,6 +967,15 @@ function Home({opened, openBox, onReturn, chat, described, previews, previewTime
     )
   }
   const lineNote = useMemo(() => lineNoteOf(chat.botId), [described.notes[chat.botId]])
+  // Keep this alert separate from the send controls. While editing, only the editor announces it.
+  const [editingLook, setEditingLook] = useState(false)
+  const lookNote = avatar && lineFor(avatar.notes, chat.botId)
+  const lookAlert = useMemo(() => lookNote && !editingLook && (
+    <p className="chat-error" role="alert">
+      {lookWords(lookNote)}
+      <button type="button" className="chat-retry look-again" data-bot={lookNote.id} aria-disabled={lookNote.trying || undefined} onClick={() => avatar.again(lookNote.id)}>Try again</button>
+    </p>
+  ), [lookNote, editingLook])
 
   // Why nothing is sent for now, if so: a card on the page waits for an answer (as long as it stands there: the bot is silent
   // meanwhile), the bot works, or the last message is on its way (chat/bot-busy.ts). `after`: what to do then.
@@ -939,12 +1094,22 @@ function Home({opened, openBox, onReturn, chat, described, previews, previewTime
         try {
           const made = await Promise.race([startChat({data: {hostId, botId: chat.botId, key: openingKey(chat.botId)}, signal: call.signal}), over])
           openingKeys.delete(chat.botId)
+          // Give back whatever is waiting now, including a second try after the first timed out.
+          // Clear next before the stream can open. Composer puts the draft beside any newer words.
+          const now = next.current
+          if (!('existing' in made)) createdHere.set(chat.botId, made.sessionId)
+          else if (made.existing && made.sessionId !== createdHere.get(chat.botId)) {
+            if (!now) return onOpened(made)
+            const why = 'This conversation started elsewhere, so your message was not sent.'
+            now.done(why)
+            settle(now, why)
+          }
           setStarted(made)
           onOpened(made)
           if (!made.kept) {
-            setUnsavedNote('This conversation was not saved to the bot, so a reload may not open it again.')
-            // The line is said here, on this bot's page, so a held pick is taken back (task-97a57c9b49a06691).
-            if (pendingPick.current) {
+            setUnsavedNote(NOT_SAVED)
+            // With words for the next bot, keep the hold until the message settles or the six seconds run out.
+            if (pendingPick.current && !writingTo(pendingPick.current)) {
               pendingPick.current = null
               unhold()
               setTarget(null)
@@ -997,6 +1162,8 @@ function Home({opened, openBox, onReturn, chat, described, previews, previewTime
   // A reply heard live (no seq: not a stored row, not a replay) while the page is hidden shows a
   // desktop notification, once per bubble (chat/notify.ts); a click comes back to this bot.
   const told = useRef(new Set<string>())
+  // Keep just this reply's outstanding preview quiet, even if it lands in the next turn.
+  useLayoutEffect(() => { if (convo.paused) onPause() }, [convo.paused])
   useEffect(() => () => hearsNoMore(chat.botId), [convo.ready])
   useEffect(() => {
     for (const b of convo.bubbles) {
@@ -1013,29 +1180,45 @@ function Home({opened, openBox, onReturn, chat, described, previews, previewTime
   useEffect(() => {
     const a = convo.ask
     if (lastAskId.current !== undefined && lastAskId.current !== a?.id) closeWaiting(chat.botId), toldAsks.current.delete(lastAskId.current) // told again if it comes back
+    if (lastAskId.current !== undefined && !a) clearTimeout(waitingAlert.current) // the question is over, though the fleet may still say blocked
     lastAskId.current = a?.id
     if (!a || (a.stored && (!a.recovered || convo.botState !== 'blocked')) || toldAsks.current.has(a.id)) return
     toldAsks.current.add(a.id)
     if (prefs.notify && !isMuted(chat.botId)) notifyAsk(chat.botId, name, a, () => void navigate({to: '/', search: {bot: chat.botId}}))
   }, [convo.ask, convo.botState])
+  // Give the conversation longer than its longest retry (16 s). A fleet gap leaves the clock running.
+  const lastSure = useRef<BotState>(null)
+  const waitingAlert = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
+  const notifyOn = useRef(prefs.notify)
+  notifyOn.current = prefs.notify
+  useEffect(() => () => clearTimeout(waitingAlert.current), [])
+  useEffect(() => {
+    const now = convo.botState, before = lastSure.current
+    if (!now || now === 'unknown') return
+    lastSure.current = now
+    if (now !== 'blocked') {
+      clearTimeout(waitingAlert.current)
+      return closeWaiting(chat.botId, true)
+    }
+    if (before !== 'working' && before !== 'idle') return
+    waitingAlert.current = setTimeout(() => {
+      const a = card.current
+      if (a && (a.answering || toldAsks.current.has(a.id))) return
+      if (!notifyOn.current || isMuted(chat.botId)) return
+      const open = () => void navigate({to: '/', search: {bot: chat.botId}})
+      if (!a) return notifyWaiting(chat.botId, name, open)
+      toldAsks.current.add(a.id)
+      notifyAsk(chat.botId, name, a, open)
+    }, 20_000)
+  }, [convo.botState])
   // Voice chat (Start voice chat, pressed): each reply heard live from then on is read aloud once,
   // in the bot's kept voice, speed and language (chat/speak.ts); stored rows and replays never are. A
   // second press, another bot (Home is keyed by bot) or a reload turns it off and stops the speaking;
   // Escape or Start voice input stops only the speaking.
   const [voiceChat, setVoiceChat] = useState(false)
-  const heard = useRef<Set<string> | null>(null)
-  useEffect(() => {
-    const first = heard.current === null
-    heard.current ??= new Set()
-    for (const b of convo.bubbles) {
-      if (b.role !== 'assistant' || heard.current.has(b.key)) continue
-      heard.current.add(b.key)
-      if (!first && voiceChat && b.seq === undefined && !b.answered) speak(b.text, voice.speed, languageTags[voice.language], voice.voice)
-    }
-  }, [convo.bubbles])
-  // An ask heard live (a question card or Allow/Deny) is read once too, its question and choices
-  // (askWords); a stored one read on load never is. Answering it, or the ask going, hushes it.
-  const heardAsks = useRef(new Set<string>())
+  const needsStream = !!(voiceChat || !looked || stillOut || waiting || standing.length || look || outbox.mayHaveGone(refusal) || (opened && opened !== sessionId))
+  useLayoutEffect(() => needsStream ? needStream() : undefined, [needsStream])
+  // A failure can take an ask away. Hush the ask before queuing the last words and the reason.
   const spokenAsk = useRef<string | null>(null)
   useEffect(() => {
     const a = convo.ask
@@ -1043,6 +1226,39 @@ function Home({opened, openBox, onReturn, chat, described, previews, previewTime
       spokenAsk.current = null
       hush()
     }
+  }, [convo.ask])
+  const heard = useRef<Set<string> | null>(null)
+  useEffect(() => {
+    const first = heard.current === null
+    heard.current ??= new Set()
+    const seen = heard.current
+    // Several reports in one drawing use the last line shown. Consume the turn
+    // even while off, before any later turn's reply in the same drawing.
+    const pending = new Map<number, string>()
+    for (const f of convo.liveFailures ?? []) if (f.sessionId === sessionId) pending.set(f.turn, f.line)
+    const failuresBefore = (turn: number) => {
+      for (const [of, line] of pending) {
+        if (of >= turn) break
+        pending.delete(of)
+        const key = `failure-${sessionId}-${of}`
+        if (seen.has(key)) continue
+        seen.add(key)
+        if (voiceChat) speak(/[\p{L}\p{N}]/u.test(plainWords(line)) ? line : RUN_FAILED, voice.speed, languageTags[voice.language], voice.voice)
+      }
+    }
+    for (const b of convo.bubbles) {
+      if (b.role !== 'assistant' || heard.current.has(b.key)) continue
+      heard.current.add(b.key)
+      if (b.turn !== undefined) failuresBefore(b.turn)
+      if (!first && voiceChat && b.seq === undefined && !b.answered) speak(b.text, voice.speed, languageTags[voice.language], voice.voice)
+    }
+    failuresBefore(Infinity)
+  }, [convo.bubbles, convo.liveFailures])
+  // An ask heard live (a question card or Allow/Deny) is read once too, its question and choices
+  // (askWords); a stored one read on load never is. Answering it, or the ask going, hushes it.
+  const heardAsks = useRef(new Set<string>())
+  useEffect(() => {
+    const a = convo.ask
     if (!a || a.stored || a.answering || heardAsks.current.has(a.id)) return
     heardAsks.current.add(a.id)
     if (!voiceChat) return
@@ -1070,7 +1286,7 @@ function Home({opened, openBox, onReturn, chat, described, previews, previewTime
   }
   // Its stream gives up for good while the message waits: it can never go, so it is answered at once
   // with the stop line (as a send after the stop is), not after OPEN_MS as if still reconnecting.
-  // A held pick is taken back, as for any other reason it was not sent: this page shows the line.
+  // As for any refusal, the pick is taken back only while its box is empty.
   useEffect(() => {
     if (!convo.stopped || !waiting || next.current !== waiting || gaveUp.current) return
     waiting.done(STOPPED_LISTENING)
@@ -1097,6 +1313,7 @@ function Home({opened, openBox, onReturn, chat, described, previews, previewTime
     const ask = () => {
       const n = ++asked
       void computerOnline({data: {hostId}}).then((h) => {
+        otherAccount(h.account)
         if (!live || n <= applied) return
         applied = n
         setOnline(h.online)
@@ -1115,23 +1332,6 @@ function Home({opened, openBox, onReturn, chat, described, previews, previewTime
     document.addEventListener('visibilitychange', shown)
     return () => { live = false; stop(); document.removeEventListener('visibilitychange', shown) }
   }, [chat.host])
-  // With Automatic updates on, a tab shown again asks the server which build it runs (chat/version.ts);
-  // a newer one is said in the note line with Reload, so a tab left open does not run old code unsaid.
-  // A check that fails keeps what the last one said.
-  const [newer, setNewer] = useState<string | null>(null)
-  useEffect(() => {
-    if (!prefs.autoUpdates) {
-      setNewer(null)
-      return
-    }
-    let live = true
-    const shown = () => {
-      if (document.hidden) return
-      void checkForUpdate().then((u) => { if (live && u.state !== 'failed') setNewer(u.state === 'newer' ? updateWords(u) : null) })
-    }
-    document.addEventListener('visibilitychange', shown)
-    return () => { live = false; document.removeEventListener('visibilitychange', shown) }
-  }, [prefs.autoUpdates])
   // One note per answer, so the transcript's pin does not run again on every render.
   const updateNote = useMemo(() => newer && (
     <>
@@ -1271,14 +1471,14 @@ function Home({opened, openBox, onReturn, chat, described, previews, previewTime
   const waits = waiting ? ONE_AT_A_TIME : undefined
   const unkept = useSyncExternalStore(heed, () => notKept(chat.botId), () => false)
   return (
-    <ComposerSettings.Provider value={{sendWithCmd: prefs.sendWithCmdEnter, spellCheck: prefs.spellCheck, lang: languageTags[voice.language], waits, stays, lost, unkept: aboutUnkept, onBox: (box) => void (aboutBox.current = box)}}>
+    <ComposerSettings.Provider value={{sendWithCmd: prefs.sendWithCmdEnter, spellCheck: prefs.spellCheck, lang: languageTags[voice.language], voiceChat, onVoiceChat: toggleVoiceChat, waits, stays, lost, unkept: aboutUnkept, onBox: (box) => void (aboutBox.current = box)}}>
     <Shell
       scene={{bots: chat.bots.map((b) => (b.id === chat.botId ? {...b, name} : b)), active: chat.botId, panelOpen: true, computer, seen: chat.host ? seen : null, computerName: chat.host?.name ?? null, voice, previews: openLine ? {...previews, [chat.botId]: openLine} : previews, previewTimes: openLine && openLast?.at ? {...previewTimes, [chat.botId]: openLast.at} : previewTimes, prefs, onPref, address: typeof location === 'undefined' ? undefined : location.origin}}
       keepWidth
       onRenameBot={rename}
       onDescribeBot={described.describe}
       lineNote={lineNoteOf}
-      onSaveLook={(id, field, value) => saveLook({data: {id, field, value}})}
+      avatar={{...avatar, editing: setEditingLook}}
       onVoice={pickVoice}
       onCreateBot={create}
       onPickBot={pick}
@@ -1286,7 +1486,7 @@ function Home({opened, openBox, onReturn, chat, described, previews, previewTime
       workingBots={working}
       waitingBots={waitingBots}
       unreadBots={unread}
-      library={leaving ? undefined : {bubbles: convo.bubbles, stored: convo.stored, picture: convo.picture, tools: convo.tools, working: convo.ask ? 'waiting' : !!line && !line.ended}}
+      library={leaving ? undefined : {bubbles: convo.bubbles, stored: convo.stored, sessionUnsure: sessionId === null && chat.sessionUnsure, picture: convo.picture, tools: convo.tools, working: convo.ask ? 'waiting' : !!line && !line.ended}}
       onSendAbout={sendAbout}
       onAboutLeft={aboutLeft}
       onAboutHolds={holdsAbout}
@@ -1294,17 +1494,21 @@ function Home({opened, openBox, onReturn, chat, described, previews, previewTime
         leaving ? (
           <div className="transcript" />
         ) : chat.host ? (
-          <Transcript bot={name} startedAt={startedAt} bubbles={drawn} working={line} awaited={convo.awaited} error={(convo.error === MAYBE_NOT_GOT ? `${name} was busy and may not have got ${onItsWay ? 'an earlier message' : 'this one'}. Look in the conversation first.` : refusal && without.current.has(refusal) ? outbox.unasked(refusal) : refusal) ?? (stillOut ? STILL_OUT : null) ?? renameNote ?? lineNote ?? voiceNote ?? prefsNote ?? unsavedNote ?? elsewhereNote ?? chat.notice ?? offline ?? voiceAway ?? updateNote} advisory={convo.advisory ?? madeNote} picture={convo.picture} ask={convo.ask} onAnswer={convo.answer} onChoose={convo.choose} onRetry={convo.ready && convo.retry && !onItsWay ? sendAgain : undefined} onDismiss={convo.dismiss} onListen={convo.error ? convo.listen : undefined} listening={convo.trying} relistened={convo.relistened} of={{botId: chat.botId, hostId: chat.host.id}} place={sessionId ?? undefined} />
+          <Transcript bot={name} startedAt={startedAt} bubbles={drawn} working={line} awaited={convo.awaited} prefsUnread={prefsUnread} lookAlert={lookAlert} error={(convo.error === MAYBE_NOT_GOT ? `${name} was busy and may not have got ${onItsWay ? 'an earlier message' : 'this one'}. Look in the conversation first.` : refusal && without.current.has(refusal) ? outbox.unasked(refusal) : refusal) ?? (stillOut ? STILL_OUT : null) ?? renameNote ?? lineNote ?? voiceNote ?? prefsNote ?? unsavedNote ?? elsewhereNote ?? chat.notice ?? offline ?? voiceAway ?? updateNote} advisory={convo.advisory ?? madeNote} picture={convo.picture} ask={convo.ask} onAnswer={convo.answer} onChoose={convo.choose} onRetry={convo.ready && convo.retry && !onItsWay ? sendAgain : undefined} onDismiss={convo.dismiss} onListen={convo.error ? convo.listen : undefined} listening={convo.trying} relistened={convo.relistened} of={{botId: chat.botId, hostId: chat.host.id}} place={sessionId ?? undefined} openingSettled={convo.stored === 'known'} />
         ) : (
           <div className="transcript">
             <p className="chat-note">
               {name} has no computer yet: none named {chat.wants ?? 'BarkBot Mac'} is enrolled. Enroll one: <code>npm run host:enroll</code>, then <code>npm run host</code>.{' '}
               <button className="link load-empty-check" onClick={() => router.invalidate()}>Check again</button>
             </p>
+            {lookAlert}
           </div>
         )
       }
-      composer={<Composer stays={stays} lost={lost} unkept={unkept} sentToo={(id, line) => outbox.sentToo(chat.botId, id, line)} placeholder={placeholderFor(name, convo.ask)} onSend={(text, pictures, files, at) => send({id: at.id, text, pictures, files}, at)} disabled={!chat.host || !!waiting || leaving} waits={waits} start={start} restored={stored} onRestored={() => draftKept.drawn(chat.botId)} looked={looked} onBox={(box) => (openBox.current = box && {botId: chat.botId, box})} onDraft={(d) => onDraft(chat.botId, d)} onHolds={holds} onLook={setLook} historyKey={chat.botId} beside={beside} sendWithCmd={prefs.sendWithCmdEnter} spellCheck={prefs.spellCheck} lang={languageTags[voice.language]} onVoiceChat={toggleVoiceChat} voiceChat={voiceChat} />}
+      composer={<>
+        {target && <WaitBox key={target} target={target} name={openingName} focus={focus} sendWithCmd={prefs.sendWithCmdEnter} spellCheck={prefs.spellCheck} onLeft={(text) => leftOpening(target, text)} />}
+        <Composer aside={leaving || !chat.host} stays={stays} lost={lost} unkept={unkept} sentToo={(id, line) => outbox.sentToo(chat.botId, id, line)} placeholder={placeholderFor(name, convo.ask)} onSend={(text, pictures, files, at) => send({id: at.id, text, pictures, files}, at)} disabled={!chat.host || !!waiting || leaving} waits={waits} start={start} restored={stored} onRestored={() => draftKept.drawn(chat.botId)} looked={looked} onBox={(box) => (openBox.current = box && {botId: chat.botId, box})} onDraft={(d) => onDraft(chat.botId, d)} onHolds={holds} onLook={setLook} historyKey={chat.botId} beside={beside} sendWithCmd={prefs.sendWithCmdEnter} spellCheck={prefs.spellCheck} lang={languageTags[voice.language]} onVoiceChat={toggleVoiceChat} voiceChat={voiceChat} />
+      </>}
     />
     </ComposerSettings.Provider>
   )

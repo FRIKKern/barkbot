@@ -111,23 +111,23 @@ export function QuestionCard({id, sessionId, bot, questions, locked, onChoose}: 
   const answers = (p: Record<string, string[]>): Answers => Object.fromEntries(questions.map((q) => [q.question, q.multi ? p[q.question] ?? [] : (p[q.question] ?? [])[0]]))
   const missing = questions.filter((q) => (picked[q.question] ?? []).length === 0).length
   const complete = missing === 0
-  // Answering takes the pressed button away (the answered card replaces a one-question card, Send's
-  // fieldsets disable), so the focus moves to Prompt first instead of falling to the page.
+  // Answering removes or disables the button. From the keyboard, return focus to Prompt
+  // (or Find when open) first. A tap or mouse click leaves the text fields alone.
   const box = useRef<HTMLDivElement>(null)
   const toPrompt = () => toBox(box.current?.closest('.convo')?.querySelector<HTMLElement>(':scope > .composer-wrap .prompt'))
   // The card as it stood when a choice was pressed: the answered one is drawn in its place and closes from that height.
   const open = useRef<{turn: Element | null; height: number} | null>(null)
-  const send = () => {
+  const send = (returnFocus: boolean) => {
     keepPicks(id, null, sessionId)
-    if (onChoose) toPrompt()
+    if (onChoose && returnFocus) toPrompt()
     onChoose?.(answers(picked))
   }
-  const press = (q: Question, label: string) => {
+  const press = (q: Question, label: string, returnFocus: boolean) => {
     if (direct) {
       const card = box.current?.querySelector('.qcard-box')
       if (card) open.current = {turn: card.closest('.turn-ask'), height: card.getBoundingClientRect().height}
       setPicked({[q.question]: [label]})
-      if (onChoose) toPrompt()
+      if (onChoose && returnFocus) toPrompt()
       return onChoose?.({[q.question]: label})
     }
     setPicked((p) => {
@@ -148,12 +148,24 @@ export function QuestionCard({id, sessionId, bot, questions, locked, onChoose}: 
       e.preventDefault()
       return all[to]?.focus()
     }
-    if (e.repeat) return
+    if (q.multi && e.repeat && (e.key === 'Enter' || e.key === ' ')) return e.preventDefault()
     const i = e.key.length === 1 ? LETTERS.indexOf(e.key.toUpperCase()) : -1
     const o = q.options[i]
     if (!o) return
     e.preventDefault()
-    press(q, o.label)
+    if (e.repeat) return
+    // A direct answer moves focus to Prompt or Find. The held letter still belongs to this question.
+    if (direct && onChoose) {
+      const key = e.key
+      const still = (k: globalThis.KeyboardEvent) => {
+        if (!k.repeat) return window.removeEventListener('keydown', still, true)
+        if (k.key !== key) return
+        k.preventDefault()
+        k.stopPropagation()
+      }
+      window.addEventListener('keydown', still, true)
+    }
+    press(q, o.label, true)
   }
   const chosen = direct && locked ? picked[questions[0].question]?.[0] : undefined
   useLayoutEffect(() => {
@@ -174,7 +186,7 @@ export function QuestionCard({id, sessionId, bot, questions, locked, onChoose}: 
               {q.options.map((o, i) => {
                 const on = (picked[q.question] ?? []).includes(o.label)
                 return (
-                  <button type="button" className="ask-choice" key={o.label} aria-pressed={direct ? undefined : on} onClick={() => press(q, o.label)}>
+                  <button type="button" className="ask-choice" key={o.label} aria-keyshortcuts={LETTERS[i]} aria-pressed={direct ? undefined : on} onClick={(e) => press(q, o.label, e.detail === 0)}>
                     <Choice letter={LETTERS[i] ?? '·'} label={o.label} note={o.description} picked={!direct && on} />
                   </button>
                 )
@@ -189,7 +201,7 @@ export function QuestionCard({id, sessionId, bot, questions, locked, onChoose}: 
                 {missing === 1 ? '1 question still needs a choice' : `${missing} questions still need a choice`}
               </p>
             )}
-            <button className="ask-allow" disabled={locked || !complete} onClick={send}>
+            <button className="ask-allow" disabled={locked || !complete} onClick={(e) => send(e.detail === 0)}>
               Send
             </button>
           </div>

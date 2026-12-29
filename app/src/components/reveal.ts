@@ -44,7 +44,32 @@ const LATE_MS = 1500
 const UP = 4
 const scrollKeys = ['ArrowUp', 'ArrowDown', 'PageUp', 'PageDown', 'Home', 'End', ' ']
 
-export const cancelCentering = (box: HTMLElement) => centering.get(box)?.()
+function onNavigation(box: HTMLElement, cancel: () => void, signal: AbortSignal) {
+  for (const type of ['wheel', 'touchstart', 'pointerdown']) box.addEventListener(type, cancel, {capture: true, passive: true, signal})
+  box.addEventListener('keydown', (e) => {
+    if (!scrollKeys.includes(e.key)) return
+    if (e.target instanceof Element && e.target.closest('input, textarea, select, [contenteditable]:not([contenteditable=false]), [role=textbox]')) return
+    cancel()
+  }, {capture: true, signal})
+}
+
+// One opening of Find can span several matches. A scroll event may arrive after the next correction.
+const watching = new WeakMap<HTMLElement, {last: number; moved: boolean; cancel: () => void}>()
+export function watchCentering(box: HTMLElement) {
+  const controller = new AbortController(), {signal} = controller
+  const watch = {last: box.scrollTop, moved: false, cancel: () => controller.abort()}
+  watching.set(box, watch)
+  signal.addEventListener('abort', () => watching.delete(box))
+  onNavigation(box, watch.cancel, signal)
+  box.addEventListener('scroll', () => { if (box.scrollTop !== watch.last) watch.cancel() }, {signal})
+  return {cancel: watch.cancel, moved: () => !signal.aborted && watch.moved && box.scrollTop === watch.last}
+}
+
+// Jump to latest, Show in conversation and a send take over even between two matches.
+export function cancelCentering(box: HTMLElement) {
+  watching.get(box)?.cancel()
+  return centering.get(box)?.()
+}
 
 /** The bar's foot, 96 down (convo.css .find-bar: 60 and 36), and a little air: a match higher up can lie behind it, which until now was
  *  taken for in sight. The first message starts lower than this when the conversation is at its top, so every match can be shown. */
@@ -65,7 +90,7 @@ export function inSight(box: HTMLElement, target: HTMLElement | Range) {
  *  What it returns lets go of it, and answers whether `late` was still to come: a match asked for by then needs a late look of its own.
  *  `over`: called once, as the way there is over, or is let go of. */
 export function centerInTranscript(box: HTMLElement, target: HTMLElement | Range, smooth = false, late?: () => void, over?: () => void) {
-  cancelCentering(box)
+  centering.get(box)?.()
   const node = target instanceof Range ? target.commonAncestorContainer : target
   const topOfTarget = () => {
     const r = target.getBoundingClientRect(), view = box.getBoundingClientRect(), foot = footOf(box, view, true)
@@ -90,6 +115,15 @@ export function centerInTranscript(box: HTMLElement, target: HTMLElement | Range
   let wide = box.clientWidth
   let turned = false // whether it was laid out shorter, or of another width, a frame ago
   let moving = smooth && !waits && Math.abs(top - previous) >= 1
+  const move = (top: number) => {
+    const watch = watching.get(box)
+    if (watch && box.scrollTop !== watch.last) watch.cancel()
+    box.scrollTo({top, behavior: moving ? 'smooth' : 'instant'})
+    if (watch && box.scrollTop !== watch.last) {
+      watch.moved = true
+      watch.last = box.scrollTop
+    }
+  }
   let stable = 0
   let settleFrames = 0
   let frame = 0
@@ -130,7 +164,7 @@ export function centerInTranscript(box: HTMLElement, target: HTMLElement | Range
       if (same >= 3 && now - lastMove >= 150) {
         if (inSight(box, target)) return finish()
         waits = false
-        box.scrollTo({top: topOfTarget(), behavior: 'instant'})
+        move(topOfTarget())
         late?.()
       }
     } else if (moving) {
@@ -142,7 +176,7 @@ export function centerInTranscript(box: HTMLElement, target: HTMLElement | Range
     } else {
       const next = topOfTarget()
       if (Math.abs(next - box.scrollTop) >= 1) {
-        box.scrollTo({top: next, behavior: 'instant'})
+        move(next)
         stable = 0
       } else stable++
       if (++settleFrames >= 12 || stable >= 3) return finish()
@@ -151,18 +185,13 @@ export function centerInTranscript(box: HTMLElement, target: HTMLElement | Range
   }
   const {signal} = listeners
   centering.set(box, cancel)
-  for (const type of ['wheel', 'touchstart', 'pointerdown']) box.addEventListener(type, cancel, {capture: true, passive: true, signal})
-  box.addEventListener('keydown', (e) => {
-    if (!scrollKeys.includes(e.key)) return
-    if (e.target instanceof Element && e.target.closest('input, textarea, select, [contenteditable]:not([contenteditable=false]), [role=textbox]')) return
-    cancel()
-  }, {capture: true, signal})
+  onNavigation(box, cancel, signal)
   box.addEventListener('scrollend', () => {
     if (!moving) return
     moving = false
     stable = 0
   }, {signal})
-  if (!waits) box.scrollTo({top, behavior: moving ? 'smooth' : 'instant'})
+  if (!waits) move(top)
   frame = requestAnimationFrame(settle)
   return cancel
 }

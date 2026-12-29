@@ -11,7 +11,7 @@
 /** Whether a rule can be seen, in its source, to send a message or write in a message box. */
 export function touches(source) {
   const code = source.replace(/^\s*\/\/.*$/gm, '').replace(/ \/\/ .*$/gm, '');
-  const sends = /\bstub\.(sent|heldSends|failSend|holdSend|holdTake|failedSends|dropAnswer|holdDrop|lateWrite|to|keyed|afterTake|uploads|uploadFailures|bodies)\b|\b(typeSend|sendTo)\(/;
+  const sends = /\bstub\.(sent|heldSends|failSend|holdSend|holdTake|failedSends|dropAnswer|holdDrop|lateWrite|to|keyed|afterTake|uploads|uploadFailures|bodies)\b|\b(typeSend|sendTo|askHere)\(/;
   const writes = /insertText|\btype\(|\bpaste|DataTransfer/;
   return sends.test(code) || (writes.test(code) && /\.prompt\b|Prompt/.test(code));
 }
@@ -19,10 +19,10 @@ export function touches(source) {
 export const MESSAGE_RULES = Object.freeze([
   // Words not sent yet: kept through a reload, another bot, another page, an answer that comes late.
   'draft-kept', 'rail-draft', 'rail-draft-waiting', 'words-reload', 'waiting-reload', 'viewer-reload',
-  'keep-words', 'keep-words-same', 'keep-words-focus', 'keep-words-back', 'unload-guard', 'prompt-lines', 'paste-long-full', 'bot-page-live', 'type-early',
+  'keep-words', 'keep-words-same', 'keep-words-focus', 'keep-words-back', 'unload-guard', 'prompt-lines', 'paste-long-full', 'bot-page-live', 'type-early', 'bot-address',
   // Sending: once, in order, to the right bot, while a reply is read or on its way, when the connection goes.
-  'send-order', 'shown-at-once', 'send-while-reading', 'reconnect-mid-reply', 'drop-mid-answer', 'busy-keeps-words', 'stream-reopen', 'own-session', 'picture-viewer',
-  'turn-ends', 'send-again', 'send-again-focus',
+  'send-order', 'shown-at-once', 'send-while-reading', 'reconnect-mid-reply', 'drop-mid-answer', 'busy-keeps-words', 'stream-reopen', 'stream-reconnecting', 'own-session', 'picture-viewer',
+  'turn-ends', 'send-again', 'send-again-focus', 'cmd-switch', 'conversation-tabs',
   // Not sent by an Enter that was meant for Find, or for Jump to latest.
   'find-enter', 'jump-latest-focus',
   'inline:picking-the-open-bot-again',
@@ -54,6 +54,7 @@ export const OTHER_RULES = Object.freeze({
   'status-replied-open': 'what a screen reader hears of a reply',
   'turns-working': 'the Turns card in Activity',
   'time-rows': 'the time rows',
+  'message-actions': "a message's own buttons and its More menu",
   'long-transcript': 'the speed of a long conversation',
   'one-message': "the messages in Tab's way",
   'light-narrow': 'how the first screens look in light and in narrow windows',
@@ -71,20 +72,24 @@ export const OTHER_RULES = Object.freeze({
   'settings-apply': 'the setting for which key sends',
   'tabs-prefs': 'the same setting in two tabs',
   'viewer-box-settings': "the same setting in the viewer's box",
+  'viewer-voice': 'the same voice chat switch under a sent picture',
   'prompt-recall': 'Up brings back a message already sent',
   'prompt-history': 'Up and Down through messages already sent',
   'voice-input': 'words heard by the microphone',
+  'dictate-join': 'the gap before a dictated mark',
   'escape-fields': 'what Escape closes',
   'bot-switcher': 'finding a bot by name',
   'switcher-words': 'finding a bot by name',
   'find-close': 'where the focus goes when Find closes',
   'ask-answer-focus': "where the focus goes when the bot's question or ask is answered",
+  'ask-letters': 'held choice keys leave the draft in Prompt intact',
   interactions: 'how controls look when used',
   'buttons-answer': 'how the buttons look when used',
   // Pictures and files on their way into the box.
   'viewer-ends': 'Home and End in the viewer',
   'viewer-zoom-steps': 'zoom in the viewer',
   'viewer-markup': 'drawing on a picture',
+  'markup-full': 'keeping a drawing when the message box cannot take its copy',
   'waiting-viewer': 'a waiting picture opened in the viewer',
   'waiting-file-open': 'a waiting file opened',
   'remove-focus': 'the focus after a file is taken out',

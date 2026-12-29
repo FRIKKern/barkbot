@@ -9,6 +9,8 @@ const BOX = '[role=dialog][aria-label="Go to bot"]';
 const KEY = 'barkbot.railOrder';
 const ALT = { key: 'Alt', code: 'AltLeft', windowsVirtualKeyCode: 18 };
 const CMD = { key: 'Meta', code: 'MetaLeft', windowsVirtualKeyCode: 91 };
+const CTRL = { key: 'Control', code: 'ControlLeft', windowsVirtualKeyCode: 17 };
+const F = { key: 'f', code: 'KeyF', windowsVirtualKeyCode: 70 };
 const SHIFT = { key: 'Shift', code: 'ShiftLeft', windowsVirtualKeyCode: 16 };
 const UP = { key: 'ArrowUp', code: 'ArrowUp', windowsVirtualKeyCode: 38 };
 const K = { key: 'k', code: 'KeyK', windowsVirtualKeyCode: 75 };
@@ -25,6 +27,7 @@ export async function switcherOrder({ check, precondition, ev, open, base, until
     return {
       tiles: [...document.querySelectorAll(tiles)].map(name),
       box: !!b,
+      find: !!document.querySelector('.find-bar'),
       rows: b ? [...b.querySelectorAll('[role=option]')].map((o) => o.textContent.trim()) : [],
       inBox: !!b && b.contains(document.activeElement),
       focus: document.activeElement?.getAttribute('aria-label') ?? document.activeElement?.tagName ?? null,
@@ -57,6 +60,7 @@ export async function switcherOrder({ check, precondition, ev, open, base, until
     const up = await look();
     precondition(`Option+Up on ${second.name}'s tile gives the rail ${moved}`, up.tiles.join() === moved && !up.box, up);
 
+    await ev(() => { window.__beforeBox = document.activeElement; });
     const after = await openBox();
     check(`after the move ⌘K's rows read ${moved}, the rail tiles' order`, after.rows.join() === moved && after.tiles.join() === moved, after);
 
@@ -65,6 +69,18 @@ export async function switcherOrder({ check, precondition, ev, open, base, until
     await send('rawKeyDown', SHIFT, 8); await press({ ...TAB, modifiers: 8 }); await send('keyUp', SHIFT, 0); await wait(200);
     const back = await look();
     check('Tab and then Shift+Tab keep the focus inside the open Go to bot box', tab.box && tab.inBox && back.box && back.inBox, { tab, back });
+    const mac = await ev(() => /Mac|iPhone|iPad/.test(navigator.platform));
+    const find = () => chord(mac ? CMD : CTRL, mac ? 4 : 2, F);
+    await find();
+    const over = await look();
+    check('the Find key leaves focus in Go to bot and opens no bar behind it', over.inBox && !over.find, over);
+    await press(ESC);
+    const closed = await look();
+    check('one Escape closes Go to bot and returns focus to the same control',
+      !closed.box && !closed.find && await ev(() => document.activeElement === window.__beforeBox), { up, closed });
+    await find();
+    const plain = await look();
+    check('control: the same key opens Find with Go to bot closed', !plain.box && plain.find, plain);
     await press(ESC);
   } finally {
     await ev((k) => localStorage.removeItem(k), KEY).catch(() => {});

@@ -103,16 +103,17 @@ export const PICK_CHEVRON = 'M1.6 4.8L8 11.2l6.4-6.4'
 // The Voice row (1.11.1, decision 0014): the voice's name, "Helix", in a plain button (no aria-label of
 // its own) that opens the Voice window, where the speed, the voices and the language are chosen
 // (overlays/VoiceDialog.tsx). aria-labelledby names it by its row and its value, "Voice Helix".
-export function VoicePick({voice, open = false}: {voice: string; open?: boolean}) {
+export function VoicePick({voice, open = false, off = false}: {voice: string; open?: boolean; off?: boolean}) {
   const ids = useId()
   return (
     <li className="pick">
       <span className="pick-label" id={`${ids}-label`}>
         <span>Voice</span>
       </span>
-      <button aria-haspopup="dialog" aria-expanded={open} aria-labelledby={`${ids}-label ${ids}-value`} data-picker="voice-picker" className="pick-value">
-        <span className="pick-line" id={`${ids}-value`}>
-          {voice}
+      <button aria-haspopup="dialog" aria-expanded={open} aria-labelledby={`${ids}-label ${ids}-value`} aria-disabled={off || undefined} data-picker={off ? undefined : 'voice-picker'} className="pick-value">
+        {/* The native label belongs to the visible name (1.11.1, film-voicerow). The button already says it. */}
+        <span className="pick-line" id={`${ids}-value`} title={off ? undefined : voice}>
+          {off ? '' : voice}
         </span>
         <Icon d={PICK_CHEVRON} />
       </button>

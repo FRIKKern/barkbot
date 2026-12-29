@@ -17,8 +17,8 @@ for (const dir of ['components', 'components/overlays', 'chat']) for (const f of
   code.set(url.href, () => transformWithOxc(readFileSync(url, 'utf8'), f, { jsx: { runtime: 'automatic', development: false } }).then((r) => r.code));
 }
 // Only what the panel reaches is made ready: the rest is stood in for below.
-const NEED = ['Details', 'parts', 'blankName', 'eyes', 'mark', 'BotAlerts', 'Turns', 'libraryCount', 'toFind', 'fileNumbers', 'useLocalDay', 'overlays/data'].map((f) => `components/${f}`)
-  .concat(['openWork', 'zip', 'library-download', 'links', 'when', 'turns', 'cut', 'mute', 'notify', 'kept-list'].map((f) => `chat/${f}`));
+const NEED = ['Details', 'parts', 'blankName', 'eyes', 'mark', 'BotAlerts', 'Turns', 'libraryCount', 'toFind', 'fileNumbers', 'savePicture', 'useLocalDay', 'overlays/data'].map((f) => `components/${f}`)
+  .concat(['openWork', 'zip', 'library-download', 'links', 'link-address', 'inline-spans', 'when', 'turns', 'cut', 'mute', 'notify', 'kept-list'].map((f) => `chat/${f}`));
 const ready = new Map();
 for (const f of NEED) for (const end of ['.ts', '.tsx']) if (code.has(`${src}${f}${end}`)) ready.set(`${src}${f}${end}`, await code.get(`${src}${f}${end}`)());
 
@@ -57,7 +57,7 @@ const TALK = [
 ];
 let loads = 0;
 /** The page, loaded over `store`. `live`: its scene saves prefs, as only the live page's does. */
-async function page(store, { live = true, notify = true, bubbles = TALK, permission } = {}) {
+async function page(store, { live = true, notify = true, bubbles = TALK, permission, between = false } = {}) {
   const none = () => {};
   globalThis.window = { localStorage: store, addEventListener: none, removeEventListener: none, matchMedia: () => ({ matches: false, addEventListener: none, removeEventListener: none }) };
   globalThis.document = { addEventListener: none, removeEventListener: none, visibilityState: 'visible' };
@@ -67,7 +67,7 @@ async function page(store, { live = true, notify = true, bubbles = TALK, permiss
   const draw = () => {
     globalThis.panelTest = { effects: [], line: null };
     const scene = { active, bots: [{ id: 'ada', name: 'Ada' }, { id: 'bea', name: 'Bea' }], panelOpen: true, computer: 'Asleep', voice: { voice: 'Ara' }, prefs: { notify }, ...(live && { onPref: none }) };
-    const html = renderToStaticMarkup(createElement(Details, { scene, name: 'Ada', bubbles }));
+    const html = renderToStaticMarkup(createElement(Details, { scene, name: 'Ada', bubbles, between }));
     const { line, effects } = globalThis.panelTest;
     return { html, line, effects, open: line?.['aria-expanded'], titles: [...html.matchAll(/<div class="section-title"><span>([^<]+)/g)].map((m) => m[1]),
       words: line && [...(/<button class="row more-row".*?<\/button>/.exec(html)[0]).matchAll(/>([^<]+)</g)].map((m) => m[1]) };
@@ -84,6 +84,25 @@ test('the first time only the real app\'s three cards stand there, and under the
   assert.equal(seen.open, false);
   assert.deepEqual(seen.words, ['More']);
   assert.ok(seen.html.indexOf('more-row') > seen.html.indexOf('Voice chat'));
+});
+
+test('while a pick loads the Voice row keeps its place without offering the previous bot’s voice', async () => {
+  const row = async (between) => {
+    const { html, titles } = (await page(storage(), { between })).draw();
+    assert.deepEqual(titles, REAL);
+    const button = html.match(/<button[^>]*class="pick-value"[^>]*>.*?<\/button>/)?.[0];
+    assert.ok(button);
+    assert.match(button, /aria-haspopup="dialog"/);
+    return button;
+  };
+  const waiting = await row(true);
+  assert.doesNotMatch(waiting, /data-picker|Ara/);
+  assert.match(waiting, /aria-disabled="true"/);
+  assert.match(waiting, /<span class="pick-line"[^>]*><\/span>/);
+  const ready = await row(false);
+  assert.match(ready, /data-picker="voice-picker"/);
+  assert.match(ready, />Ara</);
+  assert.doesNotMatch(ready, /aria-disabled/);
 });
 
 test('a press opens the three cards under the line, and one more folds them', async () => {
@@ -131,6 +150,25 @@ test('open, a bot\'s alerts that are on say when the browser has not allowed any
   assert.deepEqual(await seen({ permission: 'granted' }), ['true', false, false]);
   assert.deepEqual(await seen({ permission: 'default' }, '["ada"]'), ['false', false, false]);
   assert.deepEqual(await seen({ permission: 'default', notify: false }), ['false', false, true]);
+});
+
+test('open, a bot\'s alerts in a browser with no notifications read off, cannot be pressed and say why, in the words Settings has; its own choice is not changed', async () => {
+  const NONE = 'This browser cannot show notifications from BarkBot', BLOCKED = 'Blocked for BarkBot in this browser&#x27;s site settings', OFF = 'Off for every bot in Settings';
+  const seen = async (more, muted) => {
+    const store = storage({ [KEY]: 'open', ...(muted && { [MUTED]: muted }) }), { html } = (await page(store, more)).draw();
+    const button = /<button role="switch"[^>]*>/.exec(html)?.[0] ?? '';
+    return [/aria-checked="(true|false)"/.exec(button)?.[1], / disabled=""/.test(button), [NONE, BLOCKED, OFF].filter((w) => html.includes(w)), store.map.get(MUTED)];
+  };
+  // Controls: with the API there, each answer reads as it did.
+  assert.deepEqual(await seen({ permission: 'granted' }), ['true', false, [], undefined]);
+  assert.deepEqual(await seen({ permission: 'default' }), ['true', false, [], undefined]);
+  assert.deepEqual(await seen({ permission: 'denied' }), ['true', false, [BLOCKED], undefined]);
+  assert.deepEqual(await seen({ permission: 'granted', notify: false }), ['false', true, [OFF], undefined]);
+  // No Notification at all.
+  assert.deepEqual(await seen({}), ['false', true, [NONE], undefined]);
+  assert.deepEqual(await seen({}, '["ada"]'), ['false', true, [NONE], '["ada"]']);
+  assert.deepEqual(await seen({ notify: false }), ['false', true, [NONE], undefined], 'Settings has no switch there to turn on, so the line does not send you to it');
+  assert.ok(readFileSync(new URL('components/overlays/Settings.tsx', src), 'utf8').includes(`'${NONE}'`), 'the words are Settings\' own');
 });
 
 test('a gate scene has no line, and no line stands over nothing; one card of ours is enough for it', async () => {

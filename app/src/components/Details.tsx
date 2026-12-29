@@ -12,13 +12,14 @@ import type {Bubble} from '../chat/useConversation'
 import type {StoredWord} from '../chat/stored-known'
 import {opened} from './Transcript'
 import {numberSame} from './fileNumbers'
+import {saveName} from './savePicture'
 import {libraryCount, librarySeen, markLibrarySeen} from './libraryCount'
 import {openWork} from '../chat/openWork'
 import {zip} from '../chat/zip'
 import {dropRead, fileCount, gatherLibraryFiles, gettingOf, hearDownloads, lastTold, libraryDownloadMessage, noteOf, noteRead, sayDownload, setGetting} from '../chat/library-download'
 import {linksIn} from '../chat/links'
 import {dayWord} from '../chat/when'
-import {colourFill, matchWords} from './overlays/data'
+import {colourFill, searchRows} from './overlays/data'
 import {OpenViewer} from './Viewer'
 import {onReveal, reveal} from './reveal'
 import {FIND_EVENT} from './toFind'
@@ -128,8 +129,12 @@ export function Details({scene, name, between, onRename, onClose, covered, onGea
   const keepable = picture ? listed.filter((it) => !it.href && it.id && (kind === 'all' || kindOf(it) === kind)) : []
   const downloadAll = async () => {
     if (!picture || gettingOf(active) || keepable.length === 0) return
-    // Names as the Library lists them; gatherLibraryFiles makes them safe and unique inside the ZIP.
-    const named = keepable.map((it) => ({name: it.name, id: it.id!}))
+    // Report misses by their Library labels. The ZIP uses single-download names, numbered only among the files kept.
+    const named = keepable.map((it) => ({
+      name: it.name,
+      id: it.id!,
+      saveAs: it.picture ? saveName(it.sent, it.bubble.imageKinds?.[it.at]) : it.sent,
+    }))
     const report = (text: string, visible = false) => sayDownload(active, text, visible)
     const progress = (done: number) => setGetting(active, {done, of: named.length})
     progress(0)
@@ -254,7 +259,7 @@ export function Details({scene, name, between, onRename, onClose, covered, onGea
         )}
       {resize && <PanelEdge {...resize} />}
       <header className="details-head">
-        {/* On both tabs: 1.11.1's Library was not recorded, so the gear stays put there and Search stands beside it. */}
+        {/* The 1.11.1 Library picture starts at the tabs. We keep the gear and put Search beside it. */}
         {onGear && (
           <button ref={gearRef} className="close bot-gear" aria-label="Bot settings" onClick={onGear}>
             <Icon d="M8 5.8a2.2 2.2 0 1 1 0 4.4a2.2 2.2 0 1 1 0-4.4M6.19 2.81L6.86 1.12L9.14 1.12L9.81 2.81L11.59 3.84L13.39 3.57L14.53 5.55L13.40 6.97L13.40 9.03L14.53 10.45L13.39 12.43L11.59 12.16L9.81 13.19L9.14 14.88L6.86 14.88L6.19 13.19L4.41 12.16L2.61 12.43L1.47 10.45L2.60 9.03L2.60 6.97L1.47 5.55L2.61 3.57L4.41 3.84z" />
@@ -318,8 +323,11 @@ export function Details({scene, name, between, onRename, onClose, covered, onGea
             </button>
           </>
         )}
+        {/* The native label sits inside the button so a screen reader hears Close just once (1.11.1, film-close). */}
         <button className="close" aria-label="Close" onClick={onClose}>
-          <Icon d="M2.7 2.7l10.6 10.6M13.3 2.7L2.7 13.3" />
+          <span className="close-mark" title="Close" aria-hidden="true">
+            <Icon d="M2.7 2.7l10.6 10.6M13.3 2.7L2.7 13.3" />
+          </span>
         </button>
       </header>
       <div ref={body} className={library ? 'details-body lib' : 'details-body'} data-waits={waits ? '' : undefined}>
@@ -366,55 +374,59 @@ export function Details({scene, name, between, onRename, onClose, covered, onGea
               </p>
             )}
             {(() => {
-              // Search keeps an item when every word of the query is in its name (or a link's address),
+              // Search keeps an item when every word of the query is in its names or a link's address,
               // in any order, case and accents aside, as Connect apps' search does.
-              const holds = matchWords(query)
-              const shown = listed.filter((it) => (kind === 'all' || kindOf(it) === kind) && holds(it.href ? [it.name, it.href] : [it.name]))
+              const eligible = kind === 'all' ? listed : listed.filter((it) => kindOf(it) === kind)
+              const shown = searchRows(eligible, query, (it) => it.terms ?? [it.name])
+              // Even with other items already here, a later row can still satisfy the filter.
+              const settled = !between && (stored === undefined || stored === 'known')
               if (shown.length === 0)
                 return (
                   <div className="library-empty">
                     <div>
                       {/* No item, or none the query fits (Grok: No matches for "<query>" in curly
                           quotes; its look is not captured, so it takes the empty line's). */}
-                      {!waits && <p>{query ? `No matches for \u201c${query}\u201d` : listed.length > 0 ? `No ${kind} yet` : 'Pages, files, and apps this Bot makes show up here'}</p>}
+                      {settled && <p>{query ? `No matches for \u201c${query}\u201d` : listed.length > 0 ? `No ${kind} yet` : 'Pages, files, and apps this Bot makes show up here'}</p>}
                     </div>
                   </div>
                 )
               return (
-                <ul ref={listRef} className="library-items" onKeyDown={listKey}>
-                  {shown.map((it) => {
-                    // A web link is a link: it opens its page in a new tab, and the list's arrows walk it as a row.
-                    if (it.href)
+                <div className="library-card">
+                  <ul ref={listRef} className="library-items" onKeyDown={listKey}>
+                    {shown.map((it) => {
+                      // A web link is a link: it opens its page in a new tab, and the list's arrows walk it as a row.
+                      if (it.href)
+                        return (
+                          <li key={it.key}>
+                            <a className="library-item" href={it.href} target="_blank" rel="noopener noreferrer" aria-label={openLabel(it)}>
+                              <span className="library-thumb" aria-hidden="true">
+                                <Icon d="M7 9a2.5 2.5 0 0 0 3.5 0l2.5-2.5a2.5 2.5 0 0 0-3.5-3.5l-1 1M9 7a2.5 2.5 0 0 0-3.5 0L3 9.5a2.5 2.5 0 0 0 3.5 3.5l1-1" />
+                              </span>
+                              <bdi className="library-name">{it.name}</bdi>
+                            </a>
+                            <ShowIn name={it.name} bubble={it.bubble.key} />
+                          </li>
+                        )
+                      // A picture opens in the viewer at its place in its message; a file as its card opens it.
+                      const src = it.picture && picture?.(it.id ?? '')
+                      const href = !it.picture && it.id && picture ? opened(picture(it.id), it.sent) : null
+                      const press = it.picture
+                        ? src && view && picture ? (e: MouseEvent<HTMLButtonElement>) => view({ids: it.bubble.images!, names: it.bubble.imageNames ?? [], kinds: it.bubble.imageKinds, at: it.at, picture, from: e.currentTarget}) : undefined
+                        : href ? () => window.open(href, '_blank', 'noopener,noreferrer') : undefined
                       return (
                         <li key={it.key}>
-                          <a className="library-item" href={it.href} target="_blank" rel="noopener noreferrer" aria-label={openLabel(it)}>
+                          <button className="library-item" aria-label={openLabel(it)} disabled={!press} onClick={press}>
                             <span className="library-thumb" aria-hidden="true">
-                              <Icon d="M7 9a2.5 2.5 0 0 0 3.5 0l2.5-2.5a2.5 2.5 0 0 0-3.5-3.5l-1 1M9 7a2.5 2.5 0 0 0-3.5 0L3 9.5a2.5 2.5 0 0 0 3.5 3.5l1-1" />
+                              {src ? <img src={src} alt="" loading="lazy" /> : <Icon d="M4 2.5h5l3 3v8H4zM9 2.5v3h3" />}
                             </span>
                             <bdi className="library-name">{it.name}</bdi>
-                          </a>
+                          </button>
                           <ShowIn name={it.name} bubble={it.bubble.key} />
                         </li>
                       )
-                    // A picture opens in the viewer at its place in its message; a file as its card opens it.
-                    const src = it.picture && picture?.(it.id ?? '')
-                    const href = !it.picture && it.id && picture ? opened(picture(it.id), it.sent) : null
-                    const press = it.picture
-                      ? src && view && picture ? (e: MouseEvent<HTMLButtonElement>) => view({ids: it.bubble.images!, names: it.bubble.imageNames ?? [], kinds: it.bubble.imageKinds, at: it.at, picture, from: e.currentTarget}) : undefined
-                      : href ? () => window.open(href, '_blank', 'noopener,noreferrer') : undefined
-                    return (
-                      <li key={it.key}>
-                        <button className="library-item" aria-label={openLabel(it)} disabled={!press} onClick={press}>
-                          <span className="library-thumb" aria-hidden="true">
-                            {src ? <img src={src} alt="" loading="lazy" /> : <Icon d="M4 2.5h5l3 3v8H4zM9 2.5v3h3" />}
-                          </span>
-                          <bdi className="library-name">{it.name}</bdi>
-                        </button>
-                        <ShowIn name={it.name} bubble={it.bubble.key} />
-                      </li>
-                    )
-                  })}
-                </ul>
+                    })}
+                  </ul>
+                </div>
               )
             })()}
             <div className="library-end" />
@@ -479,7 +491,7 @@ export function Details({scene, name, between, onRename, onClose, covered, onGea
             )}
             {scene.voice && (
               <Section title="Voice chat">
-                <VoicePick voice={scene.voice.voice} open={scene.overlay === 'voice-picker' || scene.overlay === 'language-picker'} />
+                <VoicePick voice={scene.voice.voice} off={between} open={scene.overlay === 'voice-picker' || scene.overlay === 'language-picker'} />
               </Section>
             )}
             {/* Our own cards, folded together. A gate scene has none of them, so it has no line. */}
@@ -609,7 +621,7 @@ const openLabel = (it: LibraryItem): string => {
 // message that share a name read numbered, as their cards do (fileNumbers.ts); `sent` is the name
 // as sent, which the file still opens and downloads under. A reply's web links (links.ts) follow its
 // files, by their words or host and path; one linked again keeps its newest place only.
-type LibraryItem = {key: string; name: string; sent: string; id?: string; href?: string; picture: boolean; bubble: Bubble; at: number}
+type LibraryItem = {key: string; name: string; sent: string; id?: string; href?: string; terms?: string[]; picture: boolean; bubble: Bubble; at: number}
 // A reply's links, read once per bubble: a bubble keeps its identity until it changes, so a new
 // message reads its own words only, not every reply's again (2,000 rows; its rule comes back with task-181819113d8ac05f).
 const linked = new WeakMap<Bubble, ReturnType<typeof linksIn>>()
@@ -631,8 +643,20 @@ function libraryItems(bubbles: Bubble[]): LibraryItem[] {
     numberSame(files).forEach((f, i) => all.push({key: `${b.key} f${i}`, name: f.name, sent: files[i].name, id: f.id, picture: false, bubble: b, at: i}))
     if (b.role === 'assistant') linksOf(b).forEach((l, i) => all.push({key: `${b.key} l${i}`, name: l.name, sent: l.name, href: l.href, picture: false, bubble: b, at: i}))
   }
-  const seen = new Set<string>()
-  return all.reverse().filter((it) => !it.href || (!seen.has(it.href) && !!seen.add(it.href)))
+  // Only the newest row is shown. Collect the other names on that fresh row, never on a cached link.
+  const pages = new Map<string, Set<string>>()
+  const rows = all.reverse().filter((it) => {
+    if (!it.href) return true
+    const names = pages.get(it.href)
+    if (names) {
+      names.add(it.name)
+      return false
+    }
+    pages.set(it.href, new Set([it.name]))
+    return true
+  })
+  for (const it of rows) if (it.href) it.terms = [it.href, ...pages.get(it.href)!]
+  return rows
 }
 
 // Library's filters, and the kind of each item.

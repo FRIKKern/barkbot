@@ -3,6 +3,8 @@
    at least 44 high, radius 22, 16 from the bottom; border .1 -> .22 on focus in 150 ms. */
 /* Above a phone's home bar too (viewport-fit=cover in routes/__root.tsx); 0 on a computer. */
 .composer-wrap { padding: 0 16px 16px; padding-bottom: calc(16px + env(safe-area-inset-bottom, 0px)); display: flex; justify-content: center; position: relative; }
+/* Keep the old editor laid out: innerText still needs its line breaks when a message comes back. */
+.composer-wrap.composer-aside { position: absolute; inset: auto 0 0; opacity: 0; pointer-events: none; }
 /* One line is 28 high, as before; more stand 18 apart. */
 .picture-refused { font-size: 13px; line-height: 18px; padding: 5px 0; color: rgb(255 140 120); }
 /* The lines above the box stand in one column, the red one nearest it and "Removed <name>" with its Undo above that
@@ -153,6 +155,10 @@
 /* Hover (oracle-hover-composer-actions, -start-voice-input, -start-voice-chat). */
 .round:hover { background: var(--wash-08); color: var(--ink); }
 .round.voice:hover { background: rgb(219 219 219); color: var(--bg); }
+/* While the + menu is open the box and the + rest even under the pointer (1.11.1, film-plus).
+   The picture viewer opens the same menu. Keep the focus cue when typing. */
+body:has(.composer-menu) .composer:hover:not(:focus-within) { border-color: var(--wash-10); }
+body:has(.composer-menu) .round-act:hover { background: var(--wash-04); color: var(--ink-54); }
 
 /* Forced colours drop fills and inset shadows, leaving the round buttons bare icons and a waiting
    file card without an edge: each keeps a 1 px text-colour border, and a pressed one a Highlight one. */

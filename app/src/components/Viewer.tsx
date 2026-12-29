@@ -9,7 +9,7 @@
 // is also a button after the three, out of sight until the keyboard has it.
 import {createContext, useContext, useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent, type ReactNode} from 'react'
 import {besideOthers} from '../chat/useConversation'
-import {type Box, type Lost, ATTACH_FILES_EVENT, Composer, Icon, type ComposerStart} from './Composer'
+import {type Box, type Lost, ATTACH_FILES_EVENT, type AttachFilesEvent, Composer, Icon, type ComposerStart} from './Composer'
 import {MarkUp} from './MarkUp'
 import {toBox} from './toFind'
 import {downloadIcon, copyIcon} from './menu-icons'
@@ -39,9 +39,9 @@ const byFinger = () => typeof matchMedia === 'function' && matchMedia('(pointer:
 export const OpenViewer = createContext<((v: Viewing) => void) | null>(null)
 
 /** The account's composer settings, as Prompt gets them (Send with ⌘↵, Check spelling while typing,
- *  the bot's dictation language): the live page provides them round Shell, so the viewer's box
+ *  the bot's dictation language and voice chat switch): the live page provides them round Shell, so the viewer's box
  *  follows them too. Outside it the box keeps the Composer's defaults. */
-export const ComposerSettings = createContext<{sendWithCmd?: boolean; spellCheck?: boolean; lang?: string; waits?: string; stays?: () => string | null; lost?: Lost; unkept?: boolean; onBox?: (box: Box | null) => void}>({})
+export const ComposerSettings = createContext<{sendWithCmd?: boolean; spellCheck?: boolean; lang?: string; voiceChat?: boolean; onVoiceChat?: () => void; waits?: string; stays?: () => string | null; lost?: Lost; unkept?: boolean; onBox?: (box: Box | null) => void}>({})
 
 /** A picture's name as the viewer shows it: the name it was sent with, else "image". */
 const nameOf = (v: Viewing, i: number) => v.names[i] || 'image'
@@ -51,7 +51,7 @@ const nameOf = (v: Viewing, i: number) => v.names[i] || 'image'
  *  its place never, and one in Arabic or Hebrew does not turn the place after it round ("4 / 1" for "1 / 4"). */
 const PLAIN = /^[ -~]{1,16}$/
 
-export function Viewer({viewing, bot, onClose, onSend, onLeft, onHolds}: {viewing: Viewing; bot?: ViewerBot | null; onClose: (toBox?: boolean) => void; onSend?: (text: string, id: string, name: string, at: {id: string; here: () => boolean}) => Promise<string | null>; onLeft?: (left: ComposerStart | null, id: string, name: string) => void; onHolds?: (words: string, line: string | undefined, id: string, name: string, message: string) => void}) {
+export function Viewer({viewing, botId, bot, onClose, onSend, onLeft, onHolds}: {viewing: Viewing; botId?: string; bot?: ViewerBot | null; onClose: (toBox?: boolean) => void; onSend?: (text: string, id: string, name: string, at: {id: string; here: () => boolean}) => Promise<string | null>; onLeft?: (left: ComposerStart | null, id: string, name: string) => void; onHolds?: (words: string, line: string | undefined, id: string, name: string, message: string) => void}) {
   const settings = useContext(ComposerSettings)
   const [at, setAt] = useState(viewing.at)
   const root = useRef<HTMLDivElement>(null)
@@ -491,13 +491,18 @@ export function Viewer({viewing, bot, onClose, onSend, onLeft, onHolds}: {viewin
     setZoomAt(null)
     setMarking(img)
   }
-  const marked = (file: File) => {
-    const taken = window.dispatchEvent(new CustomEvent<File[]>(ATTACH_FILES_EVENT, {detail: [file], cancelable: true}))
-    if (!taken) return false
+  const marked = (file: File): 'taken' | 'full' | 'wait' | 'closed' => {
+    const copy: AttachFilesEvent = new CustomEvent(ATTACH_FILES_EVENT, {detail: [file], cancelable: true})
+    copy.botId = botId
+    window.dispatchEvent(copy)
+    // Back to chat during export: the same bot can still take it, without disturbing the new focus.
+    if (!open.current) return copy.taken ? 'taken' : 'closed'
+    if (copy.defaultPrevented) return 'full'
+    if (!copy.taken) return 'wait'
     letGo()
     close.current(true)
     toBox(document.querySelector<HTMLElement>('.convo > .composer-wrap .prompt'))
-    return true
+    return 'taken'
   }
   return (
     <div className="viewer" role="dialog" aria-modal="true" aria-labelledby="viewer-name" ref={root} onKeyDown={wrap} data-bare={!bot || viewing.waiting ? '' : undefined}>
@@ -605,7 +610,7 @@ export function Viewer({viewing, bot, onClose, onSend, onLeft, onHolds}: {viewin
                 </button>
               </div>
             )}
-            <Composer placeholder={`Message about “${name}”`} onSend={send} disabled={!send} waits={settings.waits} stays={settings.stays} lost={settings.lost} unkept={settings.unkept} wordsOnly onBox={settings.onBox} about={viewing.ids[at]} beside={besideOthers} onDraft={(d) => onLeft?.(d, viewing.ids[at], name)} onHolds={(d) => onHolds?.(d.text, d.line, viewing.ids[at], name, d.id)} sendWithCmd={settings.sendWithCmd} spellCheck={settings.spellCheck} lang={settings.lang} />
+            <Composer placeholder={`Message about “${name}”`} onSend={send} disabled={!send} waits={settings.waits} stays={settings.stays} lost={settings.lost} unkept={settings.unkept} wordsOnly onBox={settings.onBox} about={viewing.ids[at]} beside={besideOthers} onDraft={(d) => onLeft?.(d, viewing.ids[at], name)} onHolds={(d) => onHolds?.(d.text, d.line, viewing.ids[at], name, d.id)} sendWithCmd={settings.sendWithCmd} spellCheck={settings.spellCheck} lang={settings.lang} voiceChat={settings.voiceChat} onVoiceChat={settings.onVoiceChat} />
           </div>
         </div>
       )}

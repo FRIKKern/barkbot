@@ -55,7 +55,7 @@ function fakeBrowser({ childProcesses, fs, join, syncBuiltinESMExports, writeSyn
     send(raw) {
       const { id, method, params } = JSON.parse(raw);
       if (method === stall || (stall === 'hydration' && params?.expression?.includes('document.readyState'))) return;
-      this.onmessage({ data: JSON.stringify({ id, result: { result: { value: true } } }) });
+      this.onmessage({ data: JSON.stringify({ id, result: { result: { value: 'cleared' } } }) });
     }
     close() {
       console.log('Browser socket closed');
@@ -169,7 +169,7 @@ for (const [section, rule, runRule, nextAction] of [
     assert.ok(guard, rule);
     const continuation = between(guard, nextAction);
     const needed = 'ev page live until wait key openDialog typeName press open base ADA BEA'
-      + ' freshStore showing alertLine rec session ids botPuts HOST_ID S1 KEY MINT'
+      + ' freshStore showing alertLine rec session ids botPuts HOST_ID S1 SA SB KEY MINT'
       + ' since main click asks say card choices';
     const context = Object.fromEntries(needed.split(' ').map((name) => [name, null]));
     const observed = [];

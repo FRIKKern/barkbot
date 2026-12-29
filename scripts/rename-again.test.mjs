@@ -4,6 +4,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
+import { inOrder } from '../app/src/chat/in-order.ts';
 import { focusAfterSaved, NAME_REFUSED, NOT_KEPT, renameWords, renamer, renamers } from '../app/src/chat/rename-again.ts';
 import { focusAfterSetting, settingNoted, settingWords } from '../app/src/chat/setting-again.ts';
 import { NOT_SAVED_LINE } from './lib/rename-reach.mjs';
@@ -40,6 +41,65 @@ test('a switch that was not saved keeps its line whatever another switch does, a
   assert.deepEqual(notes, {});
 });
 
+// As on the page, with each 'on' held until answered. Before renamer supplied still, every waiting flip went.
+function switches() {
+  const { calls, save } = saves(), writes = [], shown = [];
+  const saveSetting = ({ data: { field, on } }) => {
+    writes.push(on);
+    return on ? save(field, 'on') : Promise.resolve();
+  };
+  const of = renamers(
+    (field, to, still = () => true) => inOrder(`setting:${field}`, async () => still() ? saveSetting({ data: { field, on: to === 'on' } }) : undefined),
+    (_, note) => shown.push(note),
+  );
+  const r = of('notify');
+  return { calls, writes, shown, flip: (to) => r.rename('notify', to), r };
+}
+
+test('another tab chose again while off waited behind on: only on goes, then a fresh flip here still saves', async () => {
+  const { calls, writes, shown, flip, r } = switches();
+  const first = flip('on');
+  await tick();
+  const waiting = flip('off');
+  assert.deepEqual(writes, [true]);
+  r.forget();
+  calls[0].ok();
+  await Promise.all([first, waiting]);
+  assert.deepEqual(writes, [true]);
+  assert.deepEqual(shown, []);
+  await flip('off');
+  assert.deepEqual(writes, [true, false]);
+});
+
+test('two quick flips here write on and then off when no other tab chooses', async () => {
+  const { calls, writes, flip } = switches();
+  const first = flip('on');
+  await tick();
+  const waiting = flip('off');
+  assert.deepEqual(writes, [true]);
+  calls[0].ok();
+  await Promise.all([first, waiting]);
+  assert.deepEqual(writes, [true, false]);
+});
+
+test('a flip waiting for Try again also gives way to another tab', async () => {
+  const { calls, writes, shown, flip, r } = switches();
+  const first = flip('on');
+  await tick();
+  calls[0].no(new Error('fetch failed'));
+  assert.equal(await first, false);
+  const again = r.again();
+  await tick();
+  const waiting = flip('off');
+  r.forget();
+  assert.deepEqual(writes, [true, true]);
+  const lines = shown.length;
+  calls[1].ok();
+  await Promise.all([again, waiting]);
+  assert.deepEqual(writes, [true, true]);
+  assert.equal(shown.length, lines);
+});
+
 test('the switch the conversation tells of stays there while it has a note, whatever another switch does; then the first in the order is told', () => {
   const note = (id, more) => ({ id, name: 'on', why: 'fetch failed', tries: 1, trying: false, ...more });
   let now = { notes: {}, shown: null };
@@ -74,7 +134,7 @@ test("a switch's Try again gives the focus to the switch over its line, or to Pr
 test('the page wires it: each switch has its own saver, its line is drawn under its row and in the conversation, and a flip from another window lets go of it', () => {
   const read = (f) => readFileSync(new URL(`../app/src/${f}`, import.meta.url), 'utf8');
   const page = read('routes/index.tsx');
-  assert.match(page, /flips\.current \?\?= renamers\(\n\s*\(field, to\) => inOrder\(`setting:\$\{field\}`, \(\) => saveSetting\(\{data: \{field, on: to === 'on'\}\}\)\)/);
+  assert.match(page, /flips\.current \?\?= renamers\(\n\s*\(field, to, still\) => inOrder\(`setting:\$\{field\}`, async \(\) => still\(\) \? saveSetting\(\{data: \{field, on: to === 'on'\}\}\) : undefined\)\.then\(/);
   assert.match(page, /void flips\.current!\(field\)\.rename\(field, on \? 'on' : 'off'\)/);
   assert.match(page, /flips\.current!\(field\)\.forget\(\)/);
   assert.match(page, /<SwitchNotes\.Provider value=\{switchNotes\}><Home\n/);
@@ -186,7 +246,7 @@ test('the page wires it: the rename line is renamer\'s, with a Try again button,
   const page = readFileSync(new URL('../app/src/routes/index.tsx', import.meta.url), 'utf8');
   const [above, home] = page.split('\nfunction Home(');
   assert.ok(home, 'the page has its two parts');
-  assert.match(above, /renames\.current \?\?= renamers\(\n\s*\(id, name\) => renameBot\(\{data: \{id, name\}\}\),/);
+  assert.match(above, /renames\.current \?\?= renamers\(\n\s*async \(id, name\) => \{\n\s*await renameBot\(\{data: \{id, name\}\}\)\n\s*const savedAt = performance\.now\(\)/);
   assert.match(above, /if \(!note\) focusAfterSaved\(document, id\)\n\s*setRenameNotes\(/);
   assert.match(above, /return renames\.current!\(id\)\.rename\(id, name\)/);
   assert.match(above, /renameNote=\{renameNotes\[botId\]\}/);

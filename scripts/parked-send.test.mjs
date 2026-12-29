@@ -14,12 +14,12 @@ async function home(t, {session = 's-1', hold = false, startChat = async () => (
   const sends = [], returned = [];
   const convo = {bubbles: [], ready: false, stopped: false, error: null, ask: null, working: null, picture: () => null, turn: () => ({state: 'idle', runs: false, sentAt: 0, heardAt: 0, endedAt: 0, going: false}),
     // As useConversation's: the bubble is the conversation's own while the message is at Barkpark, and goes if it did not take it.
-    send: (words, _out, failed, _m, _save, _go, shown) => new Promise((ok) => {
+    send: (words, _out, failed, message, _save, _go, shown) => new Promise((ok) => {
       const mine = (b) => b.key === shown.key;
       const post = () => { convo.bubbles = [...convo.bubbles, {...shown, role: 'user', text: words, sending: true}]; };
       const over = (why) => { convo.bubbles = why === null ? convo.bubbles.map((b) => (mine(b) ? {...b, sending: undefined} : b)) : convo.bubbles.filter((b) => !mine(b)); ok(why); };
       if (!hold) post();
-      sends.push({words, post, ok: over, fail: (why) => { failed(why); over(''); }});
+      sends.push({words, session: message.session, post, ok: over, fail: (why) => { failed(why); over(''); }});
     })};
   const nothing = async () => null;
   const p = await pages(t, {
@@ -36,7 +36,10 @@ async function home(t, {session = 's-1', hold = false, startChat = async () => (
   });
   const see = async (now = {}) => { Object.assign(convo, now); await p.soon(); v = page.draw(); await p.soon(); return (v = page.draw()); };
   return {
-    sends, returned, picked, see, asks: p.asks,
+    sends, returned, picked, see, asks: p.asks, turn: p.turn, soon: p.soon,
+    // Leave Home and draw it anew on the same page, with the same cached loader answer.
+    leave: async () => { (await import('react')).reset(); await p.soon(); },
+    back: async (opened) => { Object.assign(convo, {ready: false, bubbles: []}); v = page.draw({opened}); return see(); },
     /** Enter in the box: what it answers, once it has. */
     enter: async (text, pictures = [], id = `id-${++n}`) => { const got = {}; void v.part('Composer').onSend(text, pictures, [], {id, here: () => true}).then((why) => (got.why = why)); await see(); return got; },
     /** The person's own messages in the conversation, those on their way with an ellipsis. */
@@ -458,6 +461,155 @@ const opener = () => {
   const calls = [];
   return {calls, startChat: ({data, signal}) => new Promise((ok, no) => calls.push({...data, signal, made: (sessionId, kept = true) => ok({sessionId, startedAt: null, kept}), lost: () => no(new TypeError('Failed to fetch'))}))};
 };
+// Back from Bea, the page remembers Ada's first conversation but the cached loader still says none.
+for (const same of [true, false]) test(`back on Ada before refresh: ${same ? 'one Enter continues the conversation this page opened' : 'a different conversation still needs review'}`, async (t) => {
+  const saved = same ? 's-9' : 's-10', calls = [], opened = [];
+  const h = await home(t, {session: null, onOpened: (m) => opened.push(m.sessionId), startChat: async ({data}) => {
+    calls.push(data);
+    if (calls.length === 1) return {sessionId: 's-9', startedAt: null, kept: true};
+    return {sessionId: saved, startedAt: null, kept: true, existing: true};
+  }});
+  assert.deepEqual([calls, h.sends, h.page().part('Transcript').place], [[], [], undefined]);
+  const first = await h.enter('first');
+  await h.see({ready: true});
+  assert.deepEqual(h.sends.map((s) => [s.session, s.words]), [['s-9', 'first']]);
+  h.sends[0].ok(null);
+  await h.see();
+  assert.deepEqual([first.why, opened, calls.length], [null, ['s-9'], 1]);
+  await h.pick('bea');
+  assert.deepEqual(h.picked, ['bea']);
+  await h.leave();
+  await h.back(opened[0]);
+  assert.deepEqual([calls.length, h.sends.length, h.page().part('Transcript').place], [1, 1, undefined]);
+  const draft = await h.enter('back on Ada');
+  assert.equal(calls.length, 2);
+  assert.ok(calls[1].botId === 'ada' && calls[1].key);
+  assert.equal(h.page().part('Transcript').place, saved);
+  assert.equal(h.sends.length, 1, 'wait for the stream');
+  await h.see({ready: true});
+  if (same) {
+    assert.equal(draft.why, undefined, 'the message is on its way');
+    assert.deepEqual(h.sends.map((s) => [s.session, s.words]), [['s-9', 'first'], ['s-9', 'back on Ada']]);
+    h.sends[1].ok(null);
+    await h.see();
+  }
+  await h.pass(60_000);
+  assert.equal(draft.why, same ? null : 'This conversation started elsewhere, so your message was not sent.');
+  assert.deepEqual([calls.length, h.sends.length, h.mine(), h.asks()], [2, same ? 2 : 1, same ? ['back on Ada'] : [], false]);
+});
+for (const way of ['the hold ends', 'Create', 'Back']) test(`leave Ada before hearing that another page was first (${way}): Enter on return shows the conversation and keeps the words`, async (t) => {
+  const waiting = Promise.withResolvers(), existing = {sessionId: 's-9', startedAt: null, kept: true, existing: true};
+  const calls = [], opened = [], returned = [], visits = [];
+  const h = await home(t, {
+    session: null, startChat: ({data}) => calls.push(data) === 1 ? waiting.promise : Promise.resolve(existing),
+    onOpened: (m) => opened.push(m.sessionId),
+    onReturn: (out, held, line) => { outbox.back(out, line); returned.push({...held, line}); },
+    read: async () => returned[0] ?? null,
+    given: {createBot: async () => ({id: 'pip'}), wentOn: () => false, useNavigate: () => async ({search}) => visits.push(search.bot)},
+  });
+  const outbox = await import(`../app/src/chat/outbox.ts?page=${h.turn}`);
+  try {
+    assert.deepEqual([calls, opened, h.sends, returned], [[], [], [], []]);
+    await h.enter('waiting words', [], 'waiting');
+    assert.ok(h.asks() && calls.length === 1 && calls[0].botId === 'ada');
+    if (way === 'the hold ends') {
+      await h.pick('bea');
+      assert.deepEqual(h.picked, []);
+      await h.pass(6000);
+      assert.deepEqual(h.picked, ['bea']);
+    } else if (way === 'Create') {
+      await h.page().part('Shell').onCreateBot({name: 'Pip'});
+      assert.deepEqual(visits, ['pip']);
+    }
+    await h.leave();
+    assert.deepEqual([opened, h.sends, returned.map((r) => r.text)], [[], [], ['waiting words']]);
+    assert.equal(outbox.find('waiting').out.state, 'back');
+  } finally {
+    waiting.resolve(existing);
+    await h.soon();
+  }
+  assert.deepEqual(opened, ['s-9']);
+  await h.back(opened[0]);
+  const box = h.box().restored;
+  assert.deepEqual([box.id, box.draft, h.shut(), calls.length, h.page().part('Transcript').place, h.sends], ['waiting', 'waiting words', false, 1, undefined, []]);
+  const draft = await h.enter(box.draft, box.pictures, box.id);
+  assert.deepEqual([calls.length, calls[1].botId, h.page().part('Transcript').place, h.sends], [2, 'ada', 's-9', []]);
+  await h.see({ready: true});
+  await h.pass(60_000);
+  assert.deepEqual(h.sends, [], 'no send into a conversation the person has never seen');
+  assert.equal(draft.why, 'This conversation started elsewhere, so your message was not sent.');
+  const {out, held} = outbox.find(box.id);
+  assert.deepEqual([out.state, held.text, out.line, h.shut(), h.mine(), h.asks(), calls.length], ['box', 'waiting words', draft.why, false, [], false, 2]);
+});
+for (const [name, elsewhere] of [
+  ['a conversation started elsewhere keeps the retry in the box', true],
+  ['control: a conversation made here takes the retry once', false],
+]) test(`late answer on the open page: ${name}`, async (t) => {
+  const waiting = Promise.withResolvers(), calls = [], opened = [];
+  const answer = {sessionId: 's-9', startedAt: null, kept: true, ...(elsewhere && {existing: true})};
+  const h = await home(t, {
+    session: null, startChat: ({data}) => calls.push(data.botId) === 1 ? waiting.promise : Promise.resolve(answer),
+    onOpened: (m) => opened.push(m.sessionId),
+  });
+  const outbox = await import(`../app/src/chat/outbox.ts?page=${h.turn}`);
+  try {
+    const first = await h.enter('first words', [], 'late');
+    assert.deepEqual([calls, opened, h.asks()], [['ada'], [], true]);
+    await h.pass(10_000);
+    assert.equal(first.why, 'This message was not sent: its conversation did not open in time. Send it again.');
+    assert.deepEqual([outbox.find('late').out.state, h.asks(), h.mine(), h.sends], ['box', false, [], []]);
+  } finally {
+    waiting.resolve(answer);
+    await h.see();
+  }
+  const {held} = outbox.find('late');
+  assert.deepEqual([opened, calls, held.text, h.shut(), h.sends], [['s-9'], ['ada'], 'first words', false, []]);
+  let retry;
+  try {
+    retry = await h.enter(held.text, held.pictures, held.id);
+    assert.deepEqual([h.page().part('Transcript').place, h.sends], ['s-9', []]);
+    await h.see({ready: true});
+    assert.deepEqual(h.sends.map((s) => [s.session, s.words]), elsewhere ? [] : [['s-9', 'first words']]);
+  } finally {
+    for (const send of h.sends) send.ok(null);
+    await h.see({ready: false});
+  }
+  assert.deepEqual([h.shut(), h.asks()], [false, false]);
+  if (elsewhere) {
+    assert.equal(retry.why, 'This conversation started elsewhere, so your message was not sent.');
+    const {out, held} = outbox.find('late');
+    assert.deepEqual([calls, out.state, held.text, out.line, h.mine()], [['ada', 'ada'], 'box', 'first words', retry.why, []]);
+  } else {
+    assert.deepEqual([calls, retry.why, h.mine()], [['ada'], null, ['first words']]);
+  }
+});
+for (const retry of [false, true]) test(`another page started this conversation: return the ${retry ? 'second try' : 'first message'} even if a refresh finds it first`, async (t) => {
+  const chat = {host: {id: 'h', online: true}, botId: 'ada', bot: 'Ada', bots: [{id: 'ada', name: 'Ada'}], sessionId: null, sessions: {}};
+  const calls = [], opened = [];
+  const h = await home(t, {chat, startChat: () => new Promise((done) => calls.push(done)), onOpened: (m) => opened.push(m.sessionId)});
+  let draft = await h.enter('first words');
+  if (retry) {
+    await h.pass(10_000);
+    assert.match(draft.why, /was not sent/);
+    draft = await h.enter('second try');
+  }
+  assert.equal(calls.length, 1);
+  assert.ok(h.shut() && h.asks());
+  chat.sessionId = 'elsewhere';
+  await h.see();
+  await h.see({ready: h.page().part('Transcript').place === 'elsewhere'});
+  assert.deepEqual(h.sends, [], 'the refreshed stream cannot take the waiting message');
+  calls[0]({sessionId: 'elsewhere', startedAt: null, kept: true, existing: true});
+  await h.see({ready: true});
+  await h.pass(60_000);
+  assert.equal(draft.why, 'This conversation started elsewhere, so your message was not sent.');
+  assert.deepEqual([opened, h.page().part('Transcript').place, h.mine(), h.sends, h.shut(), h.asks()], [['elsewhere'], 'elsewhere', [], [], false, false]);
+  const confirmed = await h.enter('checked');
+  assert.deepEqual(h.sends.map((s) => s.words), ['checked']);
+  h.sends[0].ok(null);
+  await h.see();
+  assert.deepEqual([confirmed.why, calls.length], [null, 1]);
+});
 test('a new bot\'s conversation is asked for and no answer ever comes: after 30 s the call is let go, the next Enter asks again by the same name, and that message goes once', async (t) => {
   const {calls, startChat} = opener(), opened = [];
   const h = await home(t, {session: null, startChat, onOpened: (made) => opened.push(made.sessionId)});

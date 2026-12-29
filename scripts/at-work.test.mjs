@@ -101,10 +101,42 @@ test('control: with the stream open and the bot at rest before, the line waits f
   assert.ok(v.line === v.working && v.line.since === now);
 });
 
+for (const [kind, event, words] of [['item_started', tool, 'Running the tests'], ['text_delta', {native: {delta: 'Hello.'}}, 'Typing…']]) {
+  for (const gap of [0, 300]) test(`a new turn ${gap} ms after one ending on “${words}” starts with its own time and no words`, async (t) => {
+    const p = await page(t); p.reopen(); p.stored(user); p.state('working');
+    const start = p.hear('turn_started').line.since;
+    p.hear(kind, event);
+    const old = p.pass(12_000).line;
+    assert.deepEqual([old.label, old.since], [words, start]);
+    p.hear('turn_completed');
+    if (gap) p.pass(gap);
+    const next = p.hear('turn_started').line;
+    assert.deepEqual([next.label, next.since], ['', start + 12_000 + gap]);
+  });
+}
+
+test('a second start from an older host in the same turn keeps its time and tool', async (t) => {
+  const p = await page(t); p.reopen(); p.stored(user); p.state('working');
+  const start = p.hear('turn_started').line.since;
+  p.hear('item_started', tool); p.pass(12_000);
+  const same = p.hear('turn_started').line;
+  assert.deepEqual([same.label, same.since], ['Running the tests', start]);
+});
+
+test('a turn the page took for over resumes with its original time when the bot confirms an answer', async (t) => {
+  const p = await page(t); p.reopen(); p.stored(user); p.state('working');
+  const start = p.hear('turn_started').line.since;
+  p.hear('item_started', tool); p.pass(12_000);
+  p.hear('approval_requested', {approval_id: 'ap', native: {tool_name: 'Bash', input: {command: 'ls'}}});
+  assert.equal(p.hear('turn_completed').line.ended, true);
+  const resumed = p.hear('control_completed', {native: {operation: 'answer_approval'}}).line;
+  assert.deepEqual([resumed.label, resumed.since, resumed.ended], ['Running the tests', start, false]);
+});
+
 // ── The page: its transcript and its panel ──
 const RUNS = {label: '', leaving: false, first: true, held: false, since: ASKED};
-/** The open bot's page. `of(convo, state, online)` gives what it says of the work. */
-async function home(t) {
+/** Draw the same open bot's page again as its conversation or record changes. */
+async function drawHome(t) {
   t.mock.timers.enable({apis: ['setTimeout', 'setInterval', 'Date'], now: ASKED});
   const nav = Object.getOwnPropertyDescriptor(globalThis, 'navigator');
   Object.defineProperty(globalThis, 'navigator', {configurable: true, value: {}});
@@ -118,15 +150,30 @@ async function home(t) {
     draftKept: {letGo: none, wentWith: none, wentAway: () => [], load: nothing, placed: none, hold: nothing, moving: none, again: none, returned: none},
   });
   const main = await p.mount('routes/index.tsx');
-  return async (now, state, online = true) => {
+  return async (now, state, online = true, bot = 'Ada') => {
     convo = {...rest, ...now};
     const props = {
-      chat: {host: {id: 'h', online}, botId: 'ada', sessionId: 's-1', startedAt: null, bots: [{id: 'ada', name: 'Ada'}], bot: 'Ada', sessions: {}},
+      chat: {host: {id: 'h', online}, botId: 'ada', sessionId: 's-1', startedAt: null, bots: [{id: 'ada', name: bot}], bot, sessions: {}},
       openBox: {current: {botId: 'ada', box: {say: none}}}, onReturn: none, described: {notes: {}}, previews: {}, previewTimes: {}, state, working: [], waitingBots: [], unread: [],
       onOpened: none, onRenamed: none, onVoice: none, onPref: none, onPick: none, onKeep: none, onDraft: none, prefs: {}, voice: {},
     };
     main.draw(props); await p.soon();
-    const v = main.draw(props);
+    return main.draw(props);
+  };
+}
+
+test('the same open page gets a newer bot name: the transcript follows it', async (t) => {
+  const draw = await drawHome(t);
+  const name = async (bot) => (await draw({}, 'idle', true, bot)).part('Transcript').bot;
+  assert.equal(await name('Birch'), 'Birch');
+  assert.equal(await name('Pine'), 'Pine');
+});
+
+/** `of(convo, state, online)` gives what the page says of the work. */
+async function home(t) {
+  const draw = await drawHome(t);
+  return async (...args) => {
+    const v = await draw(...args);
     return {line: v.part('Transcript').working, turns: v.part('Shell').library.working, card: v.part('Shell').scene.computer};
   };
 }

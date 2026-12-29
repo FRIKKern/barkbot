@@ -7,11 +7,24 @@
 // never empty and the words stay on one line: [the docs]() and [read\nmore](page) are no links there, so
 // here too they keep their brackets and address as written, not their words alone.
 //
-// One scan from left to right, never back: words in [...] hold no [, ] or line break, so a reply of 50,000 "[" takes
-// as long as any other 50,000 characters. Pictures go first, so [![a cat](cat.png)](page) reads "a cat".
+// Keep the two most recent open brackets on this line, enough for one level inside a label.
+// Pictures go first, so [![a cat](cat.png)](page) reads "a cat".
 // unwrapMarks, at the end, takes nested emphasis off for both plain words.
 
 const SPACE = /\s/
+
+/** Only after the web check on a Markdown link. A literal slash must start the path
+ *  before any backslash, query or fragment. Only two single escapes in the same
+ *  balanced pair come off: otherwise the browser gets the address as written. */
+export function markdownHref(href: string) {
+  if (!href.includes('\\(')) return href
+  const prefix = /^https?:\/\/[^/?#\\]+\//i.exec(href)?.[0]
+  if (!prefix) return href
+  const suffix = href.search(/[?#]/)
+  const end = suffix < 0 ? href.length : suffix
+  const path = href.slice(prefix.length, end)
+  return prefix + path.replace(/(?<!\\)\\\(([^()]*)(?<!\\)\\\)/g, '($1)') + href.slice(end)
+}
 
 /** The words of each ![words](address) and then each [words](address) in `text`, in place of the whole mark. */
 export function linkWords(text: string) {
@@ -24,19 +37,29 @@ function marks(text: string, pictures: boolean) {
   // An unbalanced address scanned from before here met white space or the end first, with no ): so does any
   // address that starts before here. Kept so no stretch is scanned once per "[a](" in it.
   let noClose = 0
-  for (let i = text.indexOf('['); i !== -1 && i < text.length; i = text.indexOf('[', i)) {
+  let label = -1
+  let outer = -1
+  for (let end = 0; end < text.length; end++) {
+    const c = text[end]
+    if (c === '\\' && (text[end + 1] === '\\' || text[end + 1] === '[' || text[end + 1] === ']')) {
+      end++
+      continue
+    }
+    if (c === '\n' || c === '\r') label = outer = -1
+    if (c === '[') {
+      outer = label
+      label = end
+      continue
+    }
+    if (c !== ']' || label < 0) continue
+    const i = label
+    // A bracket pair without an address is part of the outer words. A link
+    // takes precedence over any outer attempt, including a malformed one.
+    label = text[end + 1] === '(' ? -1 : outer
+    outer = -1
+    if (text[end + 1] !== '(' || text[end + 2] === ')') continue
     const start = pictures ? i - 1 : i
-    if (pictures && text[start] !== '!') {
-      i++
-      continue
-    }
-    let end = i + 1
-    while (end < text.length && text[end] !== ']' && text[end] !== '[' && text[end] !== '\n') end++
-    // No address, [words](), is no link in the transcript either: its brackets stay, as it shows them.
-    if (text[end] !== ']' || (!pictures && end === i + 1) || text[end + 1] !== '(' || text[end + 2] === ')') {
-      i = end
-      continue
-    }
+    if (pictures ? text[start] !== '!' : !text.slice(i + 1, end).trim()) continue
     const open = end + 1
     let after = balanced(text, open)
     if (after === -1 && open + 1 >= noClose) {
@@ -45,12 +68,10 @@ function marks(text: string, pictures: boolean) {
       if (text[j] === ')') after = j + 1
       else noClose = j
     }
-    if (after === -1) {
-      i = end
-      continue
-    }
+    if (after === -1) continue
     out += text.slice(kept, start) + text.slice(i + 1, end)
-    kept = i = after
+    kept = after
+    end = after - 1
   }
   return out + text.slice(kept)
 }

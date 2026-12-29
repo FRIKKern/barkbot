@@ -3,6 +3,7 @@
 // is drawn, and a stand-in reader, so that it says when a file is read. No browser.
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
+import {took} from '../app/src/chat/sent-notes.ts';
 import {pages} from './lib/home-page.mjs';
 
 class Paragraph { constructor(...lines) { this.lines = lines; } append(...x) { this.lines.push(...x); } appendChild(x) { this.lines.push(x); } get text() { return this.lines.map((x) => (typeof x === 'string' ? x : x.data ?? '\n')).join(''); } }
@@ -27,9 +28,9 @@ async function box(t, {start, answer = async () => null, given = {}, ...more} = 
   let ids = 0, outer, v;
   const p = await pages(t, {newId: () => `id-${++ids}`, sentList: () => [], next: () => ++ids, fileSize: (n) => `${n}B`, svgPicture: async () => null, shrink: async (f) => new File(['s'], f.name, {type: f.type}), idsOf: (a, b) => JSON.stringify([...a, ...b].map((y) => y.id ?? y.name)), QUOTE_EVENT: 'barkbot:quote', quoted: (x) => (x ? ['> ' + x] : []), dictated: (x) => [x], ...given});
   document.createElement = () => new Paragraph(); document.hasFocus = () => false; window.matchMedia = () => ({matches: false});
-  const reads = [], real = globalThis.FileReader;
+  const reads = [], real = globalThis.FileReader, element = globalThis.HTMLElement;
   globalThis.FileReader = class { readAsDataURL(f) { reads.push({name: f.name, ok: () => { this.result = `data:${f.type};base64,${f.name}`; this.onload(); }, no: () => { this.error = Error('gone'); this.onerror(); }}); } };
-  t.after(() => { globalThis.FileReader = real; });
+  t.after(() => { globalThis.FileReader = real; globalThis.HTMLElement = element; });
   const sent = [], left = [], held = [], editor = new Editor(), page = await p.mount('components/Composer.tsx');
   if (start?.draft) editor.innerText = start.draft;
   const props = {placeholder: '', historyKey: 'ada', start, beside, onBox: (b) => { outer = b ?? outer; }, onDraft: (d) => left.push(d), onHolds: (h) => held.push(h),
@@ -41,7 +42,9 @@ async function box(t, {start, answer = async () => null, given = {}, ...more} = 
     sent, left, held, editor, reads, soon: p.soon, asks: p.asks,
     look: () => look(),
     draw: async (x) => { for (let i = 0; i < 3; i++) { look(x); x = undefined; await p.soon(); } },
-    type: async (words) => { editor.innerText = words; prompt().onInput({currentTarget: editor, nativeEvent: {}}); await me.draw(); },
+    input: (words, nativeEvent = {}) => { editor.innerText = words; prompt().onInput({currentTarget: editor, nativeEvent}); },
+    type: async (words) => { me.input(words); await me.draw(); },
+    drop: (f) => v.all.find((y) => y.props?.onDrop).props.onDrop({dataTransfer: {files: [f]}, preventDefault() {}}),
     /** Files are picked, and drawn as being read. */
     pick: async (...files) => { v.all.find((y) => y.props?.type === 'file').props.onChange({target: {files, value: ''}}); await p.soon(); await me.draw(); },
     /** The next file under way has been read (or not: `no`). The box is not drawn. */
@@ -49,9 +52,9 @@ async function box(t, {start, answer = async () => null, given = {}, ...more} = 
     /** Picked, read and drawn. */
     has: async (...files) => { for (const f of files) { await me.pick(f); await me.lands(); await me.draw(); } },
     /** Pressed in the box as it was drawn last. */
-    enter: async () => { prompt().onKeyDown({key: 'Enter', preventDefault() {}, nativeEvent: {}, currentTarget: editor}); await p.soon(); },
+    enter: async (more) => { let taken = false; prompt().onKeyDown({key: 'Enter', preventDefault() { taken = true; }, nativeEvent: {}, currentTarget: editor, ...more}); await p.soon(); return taken; },
     press: async () => { v.all.find((y) => y.props?.area === 'send').props.onClick(); await p.soon(); },
-    again: (...x) => outer.put(...x), part: (...x) => outer.part(...x), prompt,
+    again: (...x) => outer.put(...x), take: (id) => outer.take(id), part: (...x) => outer.part(...x), prompt,
     /** The microphone is pressed, and what it hears then. */
     voice: () => { globalThis.HTMLElement ??= Paragraph; document.createTextNode = () => ({data: '', get text() { return this.data; }}); let its; window.SpeechRecognition = class { constructor() { its = this; } start() {} stop() {} abort() {} }; v.all.find((y) => y.props?.area === 'mic').props.onClick(); me.hears = (x) => its.onresult({results: [[{transcript: x}]]}); me.fails = async (error) => { its.onerror({error}); its.onend(); await me.draw(); }; me.ends = async () => { its.onend(); await me.draw(); }; },
     /** The file at `i` is taken out; the last one taken out is put back. */
@@ -66,6 +69,7 @@ async function box(t, {start, answer = async () => null, given = {}, ...more} = 
     /** How many the drop outline counts as in the message. */
     get counted() { return v.all.find((y) => y.type?.part === 'DropZone').props.held; },
     get line() { return v.all.find((y) => y.props?.role === 'alert')?.props.children ?? null; },
+    get quiet() { const lines = v.all.filter((y) => y.props?.className === 'composer-quiet' && y.props.role === 'status'); assert.equal(lines.length, 1); return lines[0].props.children; },
     get mic() { return v.all.find((y) => y.props?.area === 'mic').props; },
     get busy() { return !!v.all.find((y) => y.props?.area === 'send').props.busy; },
     /** What went, once each, and what stands in the box now. */
@@ -138,6 +142,136 @@ test('Enter once it is drawn, as before: it goes at once', async (t) => {
   await me.type('see this'); await me.has(file('a.txt')); await me.enter();
   assert.deepEqual(me.sent.map((m) => m.names), [['a.txt']]);
 });
+
+const CHANGED = 'Your message changed, so it was not sent. Send it again.';
+async function waiting(me, how = 'enter') {
+  assert.ok(me.reads.length && me.waits.arriving.length, 'a file is still being read and shown');
+  await me[how](); await me.draw();
+  assert.deepEqual([me.busy, me.sent.length, me.quiet], [true, 0, null]);
+}
+for (const edit of ['see th', '']) test(`an edit to "${edit}" while Enter waits keeps the words and picture until Send`, async (t) => {
+  const me = await box(t);
+  await me.type('see this'); await me.pick(file('a.png', 'image/png')); await waiting(me);
+  const {id} = me.waits.arriving[0];
+  await me.type(edit);
+  const during = [me.busy, me.quiet, me.waits.arriving[0].id];
+  await me.lands(); await me.draw();
+  me.is([], edit, ['a.png']); assert.deepEqual(during, [false, CHANGED, id]);
+  assert.deepEqual([me.quiet, me.waits.pictures[0].id, me.held.at(-1).text], [CHANGED, id, edit]);
+  await me.type('see the lake'); assert.equal(me.quiet, CHANGED);
+  await me.press(); await me.draw(); me.is([['see the lake', ['a.png']]]); assert.equal(me.quiet, null);
+});
+const SENT = 'That message was already sent. What you added is still here.';
+test('another tab takes just the shared words while Send waits: the picture stays alone for review', async (t) => {
+  const me = await box(t, {start: {id: 'shared', draft: 'see this'}});
+  await me.pick(file('a.png', 'image/png')); await waiting(me, 'press');
+  took('shared'); assert.equal(me.take('shared'), true); await me.draw();
+  assert.deepEqual([me.editor.innerText, me.busy, me.quiet], ['', false, SENT]);
+  await me.lands(); await me.draw(); me.is([], '', ['a.png']); assert.equal(me.quiet, SENT);
+  await me.leave(); assert.deepEqual([kept(me).draft, kept(me).pictures[0].name], [undefined, 'a.png']);
+});
+test('a stored row takes a file-only message while Enter waits: the next file stays unsent', async (t) => {
+  const me = await box(t);
+  await me.has(file('first.txt')); const {id} = me.held.at(-1);
+  await me.pick(file('next.txt')); await waiting(me);
+  assert.equal(me.take(id), true); took(id); await me.draw();
+  const during = [me.busy, me.quiet, me.names, shows(me)];
+  await me.lands(); await me.draw(); me.is([], '', ['next.txt']); assert.equal(me.quiet, SENT);
+  assert.deepEqual(during, [false, SENT, [], ['next.txt']]);
+});
+test('another tab has only started sending and the last read just failed: neither delivery nor a file is promised', async (t) => {
+  const me = await box(t, {start: {id: 'pending', draft: 'see this'}});
+  await me.pick(file('lost.txt')); await waiting(me); await me.lands('no');
+  assert.equal(me.take('pending'), true); await me.draw(); me.is([], '', [], 'lost.txt could not be read');
+  assert.equal(me.quiet, 'Another tab started sending that message.');
+  await me.type('next'); assert.equal(me.quiet, null);
+});
+test('a read lands after take and the box closes before the next drawing: only the new file is kept', async (t) => {
+  const me = await box(t, {start: {id: 'shared', draft: 'see this'}});
+  await me.pick(file('next.txt')); await waiting(me);
+  assert.equal(me.take('shared'), true); await me.lands(); await me.leave();
+  assert.deepEqual([kept(me).draft, kept(me).files[0].name, me.sent.length], [undefined, 'next.txt', 0]);
+});
+for (const when of ['before the press is drawn', 'just before the waiting effect']) test(`an edit and Undo ${when} do not give Enter back`, async (t) => {
+  const edit = () => { me.input('see th'); me.input('see this', {inputType: 'historyUndo'}); };
+  let atEffect = false;
+  const me = await box(t, {onHolds: (h) => { if (atEffect && h.files.length) { atEffect = false; edit(); } }});
+  await me.type('see this'); await me.pick(file('note.txt'));
+  if (when.startsWith('before')) { await me.enter(); edit(); }
+  else { await waiting(me); atEffect = true; }
+  await me.lands(); await me.draw(); assert.equal(atEffect, false, 'the edit ran');
+  me.is([], 'see this', ['note.txt']); assert.equal(me.quiet, CHANGED);
+});
+test('words changed in Prompt without an input event are checked at delivery too', async (t) => {
+  const me = await box(t);
+  await me.type('see this'); await me.pick(file('note.txt')); await waiting(me);
+  await me.lands(); me.editor.innerText = 'see th'; await me.draw();
+  me.is([], 'see th', ['note.txt']); assert.equal(me.quiet, CHANGED);
+  await me.leave(); assert.equal(kept(me).draft, 'see th');
+});
+test('a fresh Send before either read ends sends just the correction, with both files in pick order', async (t) => {
+  const me = await box(t);
+  await me.type('see this'); await me.pick(file('a.txt')); await me.pick(file('b.txt')); await waiting(me);
+  me.input('see these'); await waiting(me, 'press');
+  await next(me, 'b.txt'); assert.deepEqual([me.names, me.busy, me.sent.length], [['b.txt'], true, 0]);
+  await me.lands(); await me.draw(); me.is([['see these', ['a.txt', 'b.txt']]]); assert.equal(me.quiet, null);
+});
+for (const how of ['quote', 'dictation', 'paste', 'IME', 'Shift+Enter', 'plain Enter with ⌘↵']) test(`${how} changes a message while it waits: only a new press can send it`, async (t) => {
+  const cmd = how === 'plain Enter with ⌘↵', me = await box(t, {sendWithCmd: cmd});
+  if (how === 'dictation') await LATER['dictated words'](me, 'see this');
+  else await me.type('see this');
+  assert.equal(me.editor.innerText, 'see this');
+  await me.pick(file('note.txt')); await waiting(me, cmd ? 'press' : 'enter');
+  if (how === 'quote') await LATER['a quote'](me);
+  else if (how === 'dictation') me.hears('see that');
+  else if (how === 'paste') {
+    document.execCommand = (op, _, text) => { assert.equal(op, 'insertText'); me.editor.innerText += text; }; // no input event yet
+    me.prompt().onPaste({clipboardData: {files: [], getData: () => ' too'}, preventDefault() {}, currentTarget: me.editor});
+  } else if (how === 'IME') me.input('see this 文', {isComposing: true});
+  else {
+    assert.equal(await me.enter({shiftKey: !cmd}), false, 'the browser adds the break');
+    me.input('see this\n', {inputType: 'insertLineBreak'});
+  }
+  const words = {quote: 'see this\n> said\n\n', dictation: 'see that', paste: 'see this too', IME: 'see this 文'}[how] ?? 'see this\n';
+  assert.equal(me.editor.innerText, words);
+  assert.equal(await me.enter({repeat: true, metaKey: cmd}), true, 'a held key cannot confirm');
+  await me.draw(); assert.deepEqual([me.busy, me.quiet], [false, CHANGED]);
+  await me.lands(); await me.draw(); me.is([], words, ['note.txt']);
+  await me.enter({metaKey: cmd}); await me.draw(); me.is([[words.trim(), ['note.txt']]]); assert.equal(me.quiet, null);
+});
+test('an unchanged voice result and a disabled Enter are not edits', async (t) => {
+  const me = await box(t);
+  await LATER['dictated words'](me, 'see this'); await me.pick(file('a.txt')); await waiting(me);
+  me.hears('see this'); await me.draw(OFF); await me.enter(); await me.draw(ON);
+  assert.deepEqual([me.busy, me.quiet], [true, null]);
+  await me.lands(); await me.draw(); me.is([['see this', ['a.txt']]]);
+});
+test('an edit keeps the refusal and the warning to look first, without asking to send beside it', async (t) => {
+  const look = 'A later version of this was sent. Look in the conversation before sending it.';
+  const me = await box(t, {sentToo: () => look, unkept: true});
+  await me.type('see this'); await me.pick(file('a.txt')); await waiting(me);
+  await me.type('see th'); await me.lands('no'); await me.draw();
+  me.is([], 'see th', [], `a.txt could not be read. ${look} This browser can't keep what you write.`);
+  assert.equal(me.quiet, 'Your message changed, so it was not sent.');
+  await me.type(''); assert.equal(me.quiet, null);
+});
+test('the last arriving file taken out after erasing the words ends the notice', async (t) => {
+  const me = await box(t);
+  await me.type('see this'); await me.pick(file('a.txt')); await waiting(me);
+  await me.type(''); assert.equal(me.quiet, CHANGED);
+  me.waits.onRemoveArriving(0); await me.soon(); await me.draw(); me.is([]); assert.equal(me.quiet, null);
+  await me.lands(); await me.type('other words'); me.is([], 'other words'); assert.equal(me.quiet, null);
+});
+test('switching away and back keeps the edit and reads the file again without sending', async (t) => {
+  const me = await box(t);
+  await me.type('see this'); await me.pick(file('note.txt')); await waiting(me);
+  await me.type('see th'); await me.leave(); await me.lands();
+  const start = kept(me); assert.equal(start.draft, 'see th');
+  await me.opens({historyKey: 'bo', looked: true}); me.is([]); assert.equal(me.reads.length, 0);
+  await me.leave(); await me.opens({start, looked: true}); assert.deepEqual(shows(me), ['note.txt']);
+  await me.lands(); await me.draw(); me.is([], 'see th', ['note.txt']);
+});
+
 const four = () => ['1.txt', '2.txt', '3.txt', '4.txt'].map((n) => file(n));
 test('a fifth picked while the fourth is read, and Enter: the four go, and the line says why it did not', async (t) => {
   const me = await box(t);
@@ -211,6 +345,64 @@ test('a file read as the message before it has gone and the box is not drawn sin
   await me.enter(); await me.lands(); await me.draw();
   me.is([['first', ['a.txt', 'b.txt']]]);
 });
+const ANSWERING = 'Ada is still answering. Send this after.';
+for (const [kind, [name, type]] of Object.entries(KINDS)) {
+  async function duringRead(t, why = ANSWERING, words = '') {
+    t.mock.timers.enable({apis: ['setInterval']});
+    const me = await box(t, {stays: () => why});
+    if (words) await me.type(words);
+    await me.pick(file(name, type));
+    assert.deepEqual([me.waits.arriving.map((x) => x.name), me.reads.map((x) => x.name)], [[name], [name]]);
+    assert.deepEqual([me.quiet, me.sent.length], [null, 0]);
+    assert.equal(await me.enter(), true); await me.draw();
+    return {me, bot: (line) => { why = line; }, tick: async () => { t.mock.timers.tick(500); await me.draw(); }};
+  }
+  test(`Enter with only ${kind} being read while Ada answers explains why it stays and queues nothing`, async (t) => {
+    const {me} = await duringRead(t);
+    assert.deepEqual([me.quiet, me.busy], [ANSWERING, false]);
+    assert.deepEqual([me.sent.length, me.waits.arriving[0].name], [0, name]);
+  });
+  test(`Ada finishes before ${kind} is read: only a new Enter sends it, once`, async (t) => {
+    const {me, bot} = await duringRead(t);
+    bot(null); await me.lands(); await me.draw(); me.is([], '', [name]);
+    await me.enter(); await me.draw(); me.is([['', [name]]]);
+  });
+  test(`Ada finishes before ${kind} is read: the invitation to send stays as the read ends`, async (t) => {
+    const {me, bot, tick} = await duringRead(t);
+    bot(null); await tick(); assert.equal(me.quiet, 'You can send this now.');
+    await me.lands(); await tick(); me.is([], '', [name]); assert.equal(me.quiet, 'You can send this now.');
+  });
+  test(`Ada is free throughout: Enter waits for ${kind} alone and sends it once`, async (t) => {
+    const {me} = await duringRead(t, null);
+    assert.deepEqual([me.busy, me.sent.length], [true, 0]);
+    await me.lands(); await me.draw(); me.is([['', [name]]]);
+  });
+  test(`Ada starts answering after Enter but before ${kind} is read: it stays`, async (t) => {
+    const {me, bot, tick} = await duringRead(t, null);
+    assert.equal(me.busy, true);
+    bot(ANSWERING); await me.lands(); await me.draw(); me.is([], '', [name]); assert.equal(me.quiet, ANSWERING);
+    bot(null); await tick(); me.is([], '', [name]);
+  });
+  test(`Ada is still answering when ${kind} is read: it stays even after she finishes`, async (t) => {
+    const {me, bot, tick} = await duringRead(t);
+    await me.lands(); await me.draw(); me.is([], '', [name]); assert.equal(me.quiet, ANSWERING);
+    bot(null); await tick(); me.is([], '', [name]);
+  });
+  test(`Enter while Ada answers keeps the words and ${kind} being read`, async (t) => {
+    const {me, bot} = await duringRead(t, ANSWERING, 'see this');
+    assert.deepEqual([me.quiet, me.busy], [ANSWERING, false]);
+    bot(null); await me.lands(); await me.draw(); me.is([], 'see this', [name]);
+  });
+  test(`Enter while Ada answers and ${kind} cannot be read: only the refusal remains`, async (t) => {
+    const {me, tick} = await duringRead(t);
+    await me.lands('no'); await tick(); me.is([], '', [], `${name} could not be read`); assert.equal(me.quiet, null);
+  });
+  test(`Enter while Ada answers and ${kind} is taken out: the empty box has no reminder`, async (t) => {
+    const {me, tick} = await duringRead(t);
+    me.waits.onRemoveArriving(0); await me.soon(); await tick(); me.is([]); assert.equal(me.quiet, null);
+    await me.lands(); await me.draw(); me.is([]); assert.equal(me.quiet, null);
+  });
+}
 test('the bot is busy: nothing goes, the words and the file stay', async (t) => {
   const me = await box(t, {stays: () => 'Ada is working.'});
   await me.type('see this'); await me.pick(file('a.txt')); await me.lands(); await me.enter(); await me.draw();
@@ -530,6 +722,127 @@ test('refused twice for the same reason: named once, and in the place it had', a
   await me.pick(file('b.txt')); await me.pick(a, old('c.txt', 1)); await next(me, 'a.txt', 'no'); await next(me, 'c.txt', 'no'); await me.pick(a); await next(me, 'a.txt', 'no'); assert.equal(me.line, 'a.txt and c.txt could not be read');
 });
 const OFF = {disabled: true, waits: WAITS}, ON = {disabled: false, waits: undefined};
+async function blockedEnter(me, words = '', names = []) {
+  await me.draw(OFF); me.is([], words, names);
+  assert.equal(await me.enter(), true); await me.draw();
+  me.is([], words, names, WAITS);
+}
+for (const words of ['next', '']) test(`Enter while the last message waits with ${words ? 'words' : 'a finished file'} alone`, async (t) => {
+  const me = await box(t), names = words ? [] : ['a.txt'];
+  try {
+    if (words) await me.type(words); else await me.has(file('a.txt'));
+    await blockedEnter(me, words, names);
+    await me.draw(ON); me.is([], words, names);
+    await me.enter(); await me.draw(); me.is([[words, names]]);
+  } finally { await me.leave(); }
+});
+function waitingFile(end, after) {
+  test(`Enter while the last message waits with only a file being read, then ${end}`, async (t) => {
+    const me = await box(t);
+    try {
+      await me.pick(file('a.txt'));
+      assert.deepEqual([shows(me), me.reads.map((r) => r.name)], [['a.txt'], ['a.txt']]);
+      await blockedEnter(me);
+      assert.deepEqual(shows(me), ['a.txt']);
+      await after(me);
+    } finally {
+      await me.leave();
+      while (me.reads.length) await me.lands('no');
+    }
+  });
+}
+for (const first of ['file', 'message']) waitingFile(`the ${first} finishes first`, async (me) => {
+  if (first === 'file') {
+    await me.lands(); await me.draw(); me.is([], '', ['a.txt'], WAITS);
+    await me.draw(ON);
+  } else {
+    await me.draw(ON); me.is([]); assert.deepEqual(shows(me), ['a.txt']);
+    await me.lands(); await me.draw();
+  }
+  me.is([], '', ['a.txt']);
+  await me.enter(); await me.draw(); me.is([['', ['a.txt']]]);
+});
+waitingFile('the read fails', async (me) => {
+  await me.lands('no'); await me.draw(); me.is([], '', [], 'a.txt could not be read');
+  await me.draw(ON); me.is([], '', [], 'a.txt could not be read');
+});
+waitingFile('the file is removed', async (me) => {
+  me.waits.onRemoveArriving(0); await me.soon(); await me.draw(); me.is([]); assert.equal(me.waits, undefined);
+  await me.type('next'); me.is([], 'next');
+  await me.lands(); await me.draw(ON); me.is([], 'next');
+});
+waitingFile('the bot changes', async (me) => {
+  await me.leave(); await me.opens({historyKey: 'bo', looked: true, ...ON});
+  await me.lands(); await me.draw(); me.is([]); assert.equal(me.waits, undefined);
+  await me.leave(); await me.opens({looked: true}); assert.deepEqual(shows(me), ['a.txt']);
+  await me.lands(); await me.draw(); me.is([], '', ['a.txt']);
+});
+waitingFile('the last message comes back with four files', async (me) => {
+  const names = four().map((f) => f.name);
+  assert.equal(me.again(held(...names), 'It was not sent.', 1), true);
+  await me.draw(ON); me.is([], '', names, `${FOUR}. It was not sent.`);
+  await me.lands(); await me.draw();
+  const all = [...names, 'a.txt'], line = `${FOUR}. ${BESIDE}It was not sent.`;
+  me.is([], '', all, line);
+  assert.equal(await me.enter(), true); await me.draw(); me.is([], '', all, line);
+});
+for (const how of ['paste', 'drop']) test(`a ${how} while the first send waits explains the refusal beside the draft warning`, async (t) => {
+  let release;
+  const me = await box(t, {answer: () => new Promise((ok) => { release = ok; })});
+  await me.type('first'); await me.has(file('first.txt')); await me.enter(); await me.draw(OFF);
+  me.again({id: 'old', text: 'later', pictures: [], files: []}, MAY, 1); await me.draw();
+  if (how === 'paste') me.prompt().onPaste({clipboardData: {files: [file('screen.png', 'image/png')], getData: () => ''}, preventDefault() {}});
+  else me.drop(file('later.txt'));
+  await me.draw();
+  assert.match(me.line, /file was not added.*Try again/);
+  assert.ok(me.line.includes(MAY));
+  assert.equal(me.reads.length, 0);
+  release(null); await me.soon(); await me.draw(ON);
+  me.is([['first', ['first.txt']]], 'later', [], /may have been sent/);
+});
+function offerCopy(botId) {
+  const copy = new CustomEvent('barkbot:attach-files', {cancelable: true, detail: [file('marked.png', 'image/png')]});
+  if (botId) copy.botId = botId;
+  window.dispatchEvent(copy);
+  return copy.taken ? 'taken' : copy.defaultPrevented ? 'full' : 'unanswered';
+}
+for (const draft of ['', 'for Bo']) test(`a late copy for Ada leaves Bo's ${draft ? 'draft and file' : 'empty box'} alone`, async (t) => {
+  const me = await box(t);
+  await me.leave(); await me.opens({historyKey: 'bo', looked: true});
+  if (draft) { await me.type(draft); await me.has(file('bo.txt')); }
+  assert.equal(offerCopy('ada'), 'unanswered');
+  await me.draw();
+  assert.deepEqual([me.reads.length, me.waits?.arriving ?? []], [0, []]);
+  me.is([], draft, draft ? ['bo.txt'] : []);
+});
+for (const [historyKey, named] of [['ada', 'ada'], ['ada', undefined], ['', 'ada']]) test(`the copy for ${named ?? 'any bot'} goes once to ${historyKey || 'a scene'}`, async (t) => {
+  const me = await box(t, {historyKey, looked: true});
+  assert.equal(offerCopy(named), 'taken');
+  assert.equal(me.reads.length, 1);
+  await me.lands(); await me.draw(); me.is([], '', ['marked.png']);
+});
+test('only the right bot can say its box is full', async (t) => {
+  const me = await box(t);
+  await me.has(...four());
+  assert.equal(offerCopy('bo'), 'unanswered');
+  assert.equal(offerCopy('ada'), 'full');
+  assert.equal(me.reads.length, 0);
+  me.is([], '', ['1.txt', '2.txt', '3.txt', '4.txt']);
+});
+test('Done checks at delivery and only the box that queued the picture answers', async (t) => {
+  const me = await box(t);
+  await me.has(...four().slice(0, 3)); await me.draw(OFF);
+  assert.equal(offerCopy(), 'unanswered'); assert.equal(me.reads.length, 0);
+  await me.draw(ON);
+  assert.equal(offerCopy(), 'taken');
+  assert.equal(offerCopy(), 'full', 'the fourth is still being read');
+  assert.deepEqual(me.reads.map((r) => r.name), ['marked.png']);
+  await me.lands(); await me.draw();
+  me.is([], '', ['marked.png', '1.txt', '2.txt', '3.txt']);
+  await me.leave(); assert.equal(offerCopy(), 'unanswered');
+  await me.opens({wordsOnly: true}); assert.equal(offerCopy(), 'unanswered');
+  assert.equal(me.reads.length, 0);
+});
 test('Enter says why it can not send now, and a file still being read is refused then: both are said; that is over, and the file is named still', async (t) => {
   const me = await box(t);
   await me.type('see'); await me.pick(file('a.txt')); await me.draw(OFF); await me.enter(); await me.draw(); assert.equal(me.line, WAITS);

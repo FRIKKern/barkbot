@@ -7,6 +7,7 @@
 // its own, so a long conversation opens and scrolls as fast as without them. One MessageMenu a transcript takes
 // their presses, and holds the menu and the short note.
 import {useEffect, useRef, useState, type RefObject} from 'react'
+import {answerLines} from '../chat/answer-lines'
 import {copyText} from '../chat/copy-text'
 import {keyOf} from '../chat/scroll-kept'
 import type {Bubble} from '../chat/useConversation'
@@ -32,8 +33,8 @@ export function MessageActions({of, role, bot, picture}: {of: string; role: Bubb
 function wordsOf(b: Bubble, picture?: number): string {
   if (picture !== undefined) return b.imageNames?.[picture] || `Picture ${picture + 1}`
   if (b.answered) {
-    const {question, label, decision, detail} = b.answered
-    return decision ? [`You ${decision === 'allow' ? 'allowed' : 'denied'}: ${question}`, detail].filter(Boolean).join('\n') : `${question}\n${label}`
+    const {question, decision, detail} = b.answered
+    return decision ? [`You ${decision === 'allow' ? 'allowed' : 'denied'}: ${question}`, detail].filter(Boolean).join('\n') : `${question}\n${answerLines(b.answered)}`
   }
   if (b.text.trim()) return b.text
   return [...(b.files ?? []).map((f) => f.name), ...(b.images ?? []).map((_, i) => wordsOf(b, i))].join('\n')
@@ -152,6 +153,8 @@ export function MessageMenu({within, bubbles}: {within: RefObject<HTMLElement | 
     const t = b && target(b)
     close(true)
     if (!b || !t) return
+    // Live messages and answered cards keep their page keys. Only the stored number gives an ID to copy.
+    if (a === 'id' && t.bubble.seq === undefined) return tell(b, 'No ID available yet')
     if (a === 'save') {
       // The tile's own picture, by the address it shows; saved as the viewer's Download saves it.
       const src = b.closest('.tile')?.querySelector('img')?.getAttribute('src')

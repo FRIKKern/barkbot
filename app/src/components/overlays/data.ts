@@ -242,9 +242,9 @@ export const pluginAvatars: {tile: string; dark?: true; art: [left: number, top:
 // line or category, in any order, case and accents aside: 'mac' lists This Mac's apps, 'cal google'
 // Google Calendar, 'cafe' Café. All with an empty query is the capture.
 export function filterSections(sections: AppSection[], query: string, category: string): AppSection[] {
-  const holds = matchWords(query)
-  const keep = (a: App) => (category === 'All' || a.category === category) && holds([a.name, a.desc ?? '', a.category])
-  return sections.map((s) => ({...s, apps: s.apps.filter(keep)})).filter((s) => s.apps.length > 0)
+  const keep = (a: App) => category === 'All' || a.category === category
+  const terms = (a: App) => [a.name, a.desc ?? '', a.category]
+  return sections.map((s) => ({...s, apps: searchRows(s.apps.filter(keep), query, terms)})).filter((s) => s.apps.length > 0)
 }
 
 // The word match Connect apps and Library's search share: true when every word of the query is part
@@ -261,6 +261,29 @@ export function matchWords(query: string): (texts: string[]) => boolean {
     const folded = texts.map(fold)
     return words.every((w) => folded.some((t) => t.includes(w)))
   }
+}
+
+// A precise match keeps marks, including one on the last letter (श्रीमान before श्रीमान्).
+const precise = (t: string) => t.toLowerCase().normalize('NFC').replace(/ς/g, 'σ')
+function spelled(text: string, word: string) {
+  for (let at = text.indexOf(word); at >= 0; at = text.indexOf(word, at + 1)) {
+    if (!/^\p{M}/u.test(text.slice(at + word.length))) return true
+  }
+  return false
+}
+
+// Settings searches one phrase and supplies its own wider match. Keep both groups in input order.
+export function searchRows<T>(rows: T[], query: string, terms: (row: T) => string[], phrase?: (label: string) => boolean): T[] {
+  if (!query.trim()) return rows
+  const typed = precise(query.trim()), words = phrase ? [typed] : typed.split(/\s+/)
+  const wide = phrase ? (texts: string[]) => texts.some(phrase) : matchWords(query)
+  const first: T[] = [], rest: T[] = []
+  for (const row of rows) {
+    const texts = terms(row), labels = texts.map(precise)
+    if (words.every((w) => labels.some((t) => spelled(t, w)))) first.push(row)
+    else if (wide(texts)) rest.push(row)
+  }
+  return first.concat(rest)
 }
 
 // oracle-settings: the sections of the settings sidebar.

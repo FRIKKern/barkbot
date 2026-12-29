@@ -24,6 +24,31 @@ export async function askGoneAfterDrop({ check, ev, open, base, say, until, wait
   };
   const BASH = { command: 'ls -la' };
   const QUESTION = { questions: [{ question: 'Which fruit?', multiSelect: false, options: ['apple', 'pear'] }] };
+  // This page hears the whole turn. No answer is sent here, and the stream
+  // says only that the bot has one. The chosen fruit exists only in history.
+  stub.rows = [{ seq: 1, role: 'user', source_markdown: 'Pick fruit', metadata: {} }];
+  const opened = stub.opened.length;
+  await open(`${base}/`);
+  await until(() => stub.opened.length > opened && stub.streams.length === 1, 30000, 'the uninterrupted stream');
+  await until(() => ev(() => document.querySelector('.bubble-user .bubble-text')?.textContent === 'Pick fruit'), 8000, 'the fruit request');
+  const original = stub.streams[0], before = stub.opened.length, sent = stub.choices.length;
+  say('turn_started');
+  asks('live-q', 'AskUserQuestion', QUESTION);
+  await until(async () => (await card()).choices === 2, 5000, 'the live fruit question');
+  say('control_completed', { native: { operation: 'answer_approval' } });
+  await until(async () => !(await card()).shown, 5000, 'the unanswered card to leave');
+  const quiet = !(await kept()).length && stub.opened.length === before;
+  stub.rows.push({ seq: 2, role: 'question', source_markdown: 'AskUserQuestion', metadata: { request_id: 'live-q', tool_name: 'AskUserQuestion', input: QUESTION, approval_status: 'allowed', answers: { 'Which fruit?': 'pear' } } });
+  say('text_delta', { native: { delta: 'Fruit chosen.' } });
+  say('turn_completed');
+  await until(async () => (await kept()).length > 0, 5000, 'the stored choice').catch(() => {});
+  await wait(300);
+  const order = await ev(() => [...document.querySelectorAll('.turn-card [aria-label="Your answer"] .ask-label, .bubble-assistant .bubble-text')].map((x) => x.textContent.trim()));
+  const same = stub.streams.includes(original);
+  check('a choice on another device appears once above the live reply without reopening the conversation',
+    quiet && same && stub.opened.length === before + 1 && stub.choices.length === sent && JSON.stringify(order) === '["pear","Fruit chosen."]' && !(await card()).shown,
+    { quiet, same, reads: stub.opened.length - before, sent: stub.choices.length - sent, order });
+
   stub.rows = [{ seq: 1, role: 'user', source_markdown: 'tidy up', metadata: {} }];
   await open(`${base}/`);
   await until(() => stub.streams.length > 0, 30000, 'the fresh page to open its stream').catch(() => {});

@@ -2,6 +2,8 @@
 // <https://...> or [words](url). Named by the link's words, else by host and path. The pull requests,
 // issues and commits Open work lists (openWork.ts) are left out, so a link never shows twice.
 import {isWork} from './openWork'
+import {markdownHref} from './link-address'
+import {codeText} from './inline-spans'
 
 export type WebLink = {key: string; name: string; href: string}
 
@@ -13,11 +15,11 @@ export type WebLink = {key: string; name: string; href: string}
 // its own in the address closes the text around it, so (see https://example.com/a) leaves it out. A bare one
 // also ends before a long dash, an ellipsis, “ ” „ « » and the Arabic, Chinese and Japanese marks, as in the transcript.
 const LINK =
-  /\[([^\]\n]*)\]\((https?:\/\/(?:[^\s()]|\([^\s()]*\))+)(?: +"[^"\n]*")?\)|<(https?:\/\/[^\s>]+)>|(https?:\/\/(?:[^\s<>()[\]`\u2014\u2026\u201c-\u201e\u00ab\u00bb\u060c\u061b\u061f\u06d4\u3001\u3002\u3008-\u3011\uff01\uff08\uff09\uff0c\uff1a\uff1b\uff1f]|\([^\s<>()[\]`]*\))+)/gi
+  /(?<!\\)\[((?:[^\[\]\\\r\n]|\\[^\r\n]|\[(?:[^\[\]\\\r\n]|\\[^\r\n])*\](?!\())*)\]\((https?:\/\/(?:[^\s()]|\([^\s()]*\))+)(?: +"[^"\n]*")?\)|<(https?:\/\/[^\s>]+)>|(https?:\/\/(?:[^\s<>()[\]`\u2014\u2026\u201c-\u201e\u00ab\u00bb\u060c\u061b\u061f\u06d4\u3001\u3002\u3008-\u3011\uff01\uff08\uff09\uff0c\uff1a\uff1b\uff1f]|\([^\s<>()[\]`]*\))+)/gi
 
 // Code the bubble shows as code: a ``` or ~~~ fence up to its closing line (or the reply's end when it
 // has none), then a `code span` closed by a run of as many backticks, on one paragraph.
-const FENCE = /^[ \t]*(`{3,}|~{3,})[^\n]*[\s\S]*?(?:^[ \t]*\1[`~]*[ \t]*$|(?![\s\S]))/gm
+const FENCE = /^([ \t]*)(`{3,}|~{3,})/
 const SPAN = /(?<!`)(`+)(?!`)(?:[^\n]|\n(?![ \t]*\n))*?(?<!`)\1(?!`)/g
 
 // A quote (a run of > lines) is read as the transcript reads it (components/blocks.ts QUOTE): its
@@ -28,7 +30,19 @@ const SPAN = /(?<!`)(`+)(?!`)(?:[^\n]|\n(?![ \t]*\n))*?(?<!`)\1(?!`)/g
 const QUOTED = /^[ \t]*>[^\n]*(?:\n[ \t]*>[^\n]*)*/gm
 const DEEPEST = 32
 function unfenced(text: string, depth = 0): string {
-  const out = text.replace(FENCE, '\n')
+  // After each quote prefix comes off, apply the same boundary as blocks.ts closes.
+  // Walk lines once, keeping even a bare indented mark inside a flush-left example.
+  let open: RegExpExecArray | null = null
+  const out = text.split('\n').map((line) => {
+    const mark = FENCE.exec(line)
+    if (!open) {
+      if (!mark) return line
+      open = mark
+    } else if (mark && (open[1] || /^ {0,3}$/.test(mark[1])) && mark[2].startsWith(open[2]) && !line.slice(mark[0].length).trim()) {
+      open = null
+    }
+    return ''
+  }).join('\n')
   return depth < DEEPEST ? out.replace(QUOTED, (run) => unfenced(run.replace(/^[ \t]*> ?/gm, ''), depth + 1)) : out
 }
 
@@ -84,9 +98,11 @@ function hostOf(raw: string, url: URL): string {
 // Library (Details.tsx) takes them from the bot's replies only and keeps each link's newest place.
 export function linksIn(text: string): WebLink[] {
   const out: WebLink[] = []
-  const prose = unfenced(text).replace(SPAN, ' ')
+  // Exclude addresses in code but keep positions, so a code filename can name its link.
+  const source = unfenced(text)
+  const prose = source.replace(SPAN, (span) => span.replace(/[^\n]/g, ' '))
   for (const m of prose.matchAll(LINK)) {
-    const raw = m[2] ?? m[3] ?? bare(m[4], prose.slice(0, m.index))
+    const raw = m[2] ? markdownHref(m[2]) : m[3] ?? bare(m[4], prose.slice(0, m.index))
     if (isWork(raw)) continue
     let url: URL
     try {
@@ -94,7 +110,10 @@ export function linksIn(text: string): WebLink[] {
     } catch {
       continue
     }
-    const words = (m[1] ?? '').replace(/[*_`~]/g, '').trim()
+    const label = m[1] ? source.slice(m.index + 1, m.index + 1 + m[1].length) : ''
+    const words = label.startsWith('`') && label.match(SPAN)?.[0] === label
+      ? codeText(label)
+      : (m[1] ?? '').replace(/\\([\[\]\\])/g, '$1').replace(/[*_`~]/g, '').trim()
     const place = `${hostOf(raw, url).replace(/^www\./i, '')}${readable(url.pathname.replace(/\/+$/, ''))}`
     out.push({key: url.href, name: words || place, href: url.href})
   }

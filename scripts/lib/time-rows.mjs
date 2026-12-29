@@ -8,6 +8,7 @@ export async function timeRows({ check, precondition, ev, open, base, until, wai
   const rows = () => ev(() => [...document.querySelectorAll('.transcript .column > *')].map((e) =>
     e.classList.contains('time-later') ? `time ${e.querySelector('time')?.getAttribute('datetime')} ${e.textContent.trim()}` : e.querySelector('.bubble') ? `${e.querySelector('.bubble').dataset.role} ${e.querySelector('.bubble-text')?.innerText.trim()}` : null).filter(Boolean));
   const at = (seq, role, text, iso) => ({ seq, role, source_markdown: text, inserted_at: iso });
+  await answeredTimes({ check, precondition, ev, open, base, until, stub, at });
   stub.rows = [
     at(1, 'user', 'first', '2026-11-15T10:00:00Z'), at(2, 'assistant', 'first reply', '2026-11-15T10:00:05Z'),
     // 40 s on: no row (control).
@@ -72,4 +73,53 @@ export async function timeRows({ check, precondition, ev, open, base, until, wai
     new RegExp(`^time \\S+ [A-Z][a-z]{2} \\d+, ${back.getFullYear()} \\d+:\\d\\d [AP]M$`).test(over('last year')) &&
     /^time \S+ (?:[A-Z][a-z]{2} \d+|[A-Z][a-z]+day) \d+:\d\d [AP]M$/.test(over('this year')), { r });
   stub.rows = [];
+}
+
+// Fixed local dates keep the three-minute gap across midnight independent of the test runner's clock.
+async function answeredTimes({ check, precondition, ev, open, base, until, stub, at }) {
+  const start = '2020-01-15T23:58:00';
+  const question = (seq, text, clock, pending = false) => ({
+    ...at(seq, 'question', 'AskUserQuestion', `2020-01-16T${clock}:00`),
+    metadata: {
+      request_id: `time-${seq}`, tool_name: 'AskUserQuestion', approval_status: pending ? 'pending' : 'allowed',
+      input: { questions: [{ question: text, multiSelect: false, options: ['Monday', 'Tuesday'] }] },
+      ...(!pending && { answers: { [text]: 'Monday' } }),
+    },
+  });
+  const { rows, sessions, fleet } = stub;
+  try {
+    stub.fleet = 'blocked';
+    stub.sessions = sessions.map((s) => ({ ...s, inserted_at: start }));
+    stub.rows = [
+      at(1, 'user', 'Pick a day', start), question(2, 'Which day?', '00:01'),
+      at(3, 'assistant', 'Done', '2020-01-16T00:02:00'), question(4, 'Next day?', '00:03'),
+      question(5, 'Last day?', '03:13'), question(6, 'Another day?', '06:23', true),
+    ];
+    await open(`${base}/`);
+    const read = () => ev(() => [...document.querySelectorAll('.transcript .column > :is(.time-row, .turn)')].map((e) => {
+      if (e.matches('.time-row')) return `time ${e.textContent.trim().replace(/\s+/g, ' ')}`;
+      if (e.matches('.turn-card')) return `${e.querySelector('[aria-label="Your answer"]') ? 'answered' : 'waiting'} ${e.querySelector('.qcard-q')?.textContent}`;
+      return e.querySelector('.bubble-text')?.textContent;
+    }));
+    const turns = ['Pick a day', 'answered Which day?', 'Done', 'answered Next day?', 'answered Last day?', 'waiting Another day?'];
+    await until(async () => {
+      const seen = await read();
+      return turns.every((t) => seen.includes(t));
+    }, 30000, 'the messages, three answers and waiting question');
+    const order = await read();
+    precondition('all six stored turns in order', JSON.stringify(order.filter((x) => !x?.startsWith('time '))) === JSON.stringify(turns), { order });
+    const [first, midnight, done, quick, late, waiting] = turns;
+    const between = (a, b) => order.slice(order.indexOf(a) + 1, order.indexOf(b)).join('|');
+    check('one opening time, no extra time above Done, a quick answer or the waiting question',
+      order[0] === 'time Jan 15, 2020 11:58 PM' && order[1] === first && order.at(-1) === waiting &&
+      !between(midnight, done) && !between(done, quick) && !between(late, waiting), { order });
+    check('midnight puts one time row above the answered question, even after just three minutes',
+      between(first, midnight) === 'time Jan 16, 2020 12:01 AM', { order });
+    check('a gap of 3 h 10 min on the same day puts one time row above the later answer',
+      between(quick, late) === 'time Jan 16, 2020 3:13 AM', { order });
+  } finally {
+    stub.rows = rows;
+    stub.sessions = sessions;
+    stub.fleet = fleet;
+  }
 }

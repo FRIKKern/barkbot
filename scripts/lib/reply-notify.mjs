@@ -153,6 +153,30 @@ export async function replyNotify({ check, precondition, ev, open, base, until, 
     !!gap.card && !afterReplay.card && afterReplay.notes?.length === 2, afterReplay);
   q.metadata.approval_status = 'canceled';
   say('turn_completed');
+
+  // This time the conversation cannot come back. Only the fleet sees the bot halt and resume.
+  state('working');
+  await until(working, 5000, 'the bot working after the replay').catch(() => {});
+  const start = { working: await working(), hidden: await ev(() => document.hidden), streams: stub.streams.length, card: await card(), notes: await notes() };
+  precondition('the hidden page has an open conversation and no pending question',
+    start.working && start.hidden && start.streams > 0 && !start.card && start.notes?.length === 2 && start.notes.every((n) => n.closed), start);
+  const refuse = stub.refuseStreams;
+  try {
+    stub.refuseStreams = 99;
+    for (const stream of [...stub.streams]) stream.destroy();
+    state('blocked');
+    const next = async () => (await notes()).slice(start.notes.length);
+    await until(async () => (await next()).length > 0, 30000, 'the fleet waiting alert').catch(() => {});
+    const pending = { streams: stub.streams.length, card: await card(), notes: await next() };
+    state('idle');
+    await until(async () => (await next())[0]?.closed, 3000, 'idle to close the waiting alert').catch(() => {});
+    const ended = await next();
+    check('while the open conversation cannot reconnect, the fleet alone raises one waiting alert and idle closes it',
+      !pending.streams && !pending.card && pending.notes.length === 1 && pending.notes[0].title === `${bot} is waiting for you` &&
+      pending.notes[0].body === '' && !pending.notes[0].closed && ended.length === 1 && ended[0].closed, { pending, ended });
+  } finally {
+    stub.refuseStreams = refuse;
+  }
   await page.send('Page.removeScriptToEvaluateOnNewDocument', { identifier });
   stub.fleet = fleet;
   stub.rows = [];

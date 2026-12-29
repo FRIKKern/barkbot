@@ -193,6 +193,50 @@ test('the room at the conversation\'s end follows a line that goes while the lin
   el.clientHeight = 128; looks.size.f(); assert.deepEqual([style.get('--over'), moved], ['16px', before + 2]);
   off(); assert.deepEqual([style.size, Object.keys(looks)], [0, []], 'nothing is left behind');
   assert.match(read('components/Transcript.tsx'), /linesRoom\(el, lines, \(\) => \{\s+if \(end\.following\) end\.pin\(el, below\)/);
+
+  el.clientHeight = 600; moved = 0; lines.children = [{ scrollHeight: 0 }];
+  const working = linesRoom(el, lines, () => { moved++; }, 49);
+  try {
+    assert.deepEqual([style.size, moved], [0, 0], 'the working line fits alone');
+    lines.children = [removed]; looks.words.f();
+    assert.deepEqual([style.get('--over'), moved], ['31px', 1], '49 for work and 28 + 6 above the box share the 52');
+    el.clientHeight = 128; lines.children = [red, removed]; looks.size.f();
+    assert.deepEqual([style.get('--over'), moved], ['65px', 2], 'the notices stop 60 from the top and work ends above them');
+    lines.children = []; looks.words.f();
+    assert.deepEqual([style.get('--over'), moved], ['0px', 3], 'work alone again');
+  } finally { working(); }
+  assert.deepEqual([style.size, Object.keys(looks)], [0, []]);
+});
+
+test('only a working line with no row below it uses the foot, all the way through its exit', async (t) => {
+  const { pages } = await import('./lib/home-page.mjs');
+  let reserved;
+  const p = await pages(t, { linesRoom: (_el, _lines, _moved, room = 0) => { reserved = room; } });
+  const page = await p.mount('components/Transcript.tsx');
+  const working = { label: 'Looking', since: 1, held: false, first: false, leaving: false };
+  const props = { bot: 'Ada', of: { botId: 'ada', hostId: 'host' }, startedAt: null, bubbles: [], working, ask: null, advisory: null, error: null, lookAlert: null };
+  const row = (more) => page.draw({ ...props, ...more }).all.find((x) => /^working( |$)/.test(x.props?.className));
+  const css = read('styles/transcript.css'), [, high, above] = /^\.working \{ height: (\d+)px; margin-top: (\d+)px;/m.exec(css);
+  const [, foot] = /^\.transcript \{[^}]*padding: 76px 16px (\d+)px;/m.exec(css), need = +high + +above;
+  assert.ok(need > 0 && need <= +foot);
+  assert.equal(row({ working: { ...working, held: true } }), undefined);
+  assert.equal(row().props.style?.marginBottom, -need);
+  assert.equal(row({ working: { ...working, leaving: true } }).props.style?.marginBottom, -need);
+  for (const below of [{ ask: { id: 'q', questions: [{ question: 'Which?' }] } }, { advisory: { line: 'A note' } }, { error: 'Failed' }, { lookAlert: 'Try again' }]) {
+    assert.equal(row(below).props.style?.marginBottom ?? 0, 0, JSON.stringify(below));
+  }
+
+  // Ten pixels up with a notice still there. Giving back 31 now would put the reader at the end again.
+  const lines = {}, el = { scrollTop: 500, clientHeight: 500, scrollHeight: 1000, clientWidth: 390, closest: () => ({ querySelector: () => lines }) };
+  const box = page.draw(props).all.find((x) => x.props?.className === 'transcript').props;
+  box.ref.current = el; page.draw();
+  assert.equal(reserved, need);
+  box.onWheel({ deltaY: -10, deltaX: 0, currentTarget: el, target: el });
+  el.scrollTop -= 10; box.onScroll({ currentTarget: el }); page.draw();
+  page.draw({ working: null });
+  assert.deepEqual([el.scrollTop, reserved], [490, need]);
+  el.scrollTop = 500; box.onScroll({ currentTarget: el }); page.draw();
+  assert.equal(reserved, 0, 'back at the end');
 });
 
 test('a name with room is as it is; a longer one is as long as there is room for, ends in three dots, and is never cut in the middle of an emoji', () => {

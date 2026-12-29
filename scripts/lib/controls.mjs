@@ -3,6 +3,7 @@
 
 const CONTROL_TAGS = new Set(['button', 'input', 'textarea', 'select']);
 const CONTROL_ROLES = new Set(['button', 'tab', 'combobox', 'textbox', 'switch', 'menuitem', 'checkbox']);
+export const CONTROL_SELECTOR = [...CONTROL_TAGS, ...Array.from(CONTROL_ROLES, (role) => `[role=${role}]`)].join(',');
 
 const ancestors = (els, e) => { const out = []; let p = e.parent; while (p !== undefined) { out.push(els[p]); p = els[p].parent; } return out; };
 const inArticle = (els, e) => e.role === 'article' || ancestors(els, e).some((a) => a.role === 'article');

@@ -72,6 +72,31 @@ test('control: plain fences, an unclosed one, one under a list item and struck w
 // block with no end, and all the reply after it was code.
 const code = (text, lang) => ({ kind: 'pre', text, ...(lang ? { lang } : {}) });
 
+test('a bare line in a template is code, even inside a quote', () => {
+  const script = ['P = """', '    ```json', '    {}', '    ```', 'https://example.com/inside', '"""'];
+  const after = 'Done. https://example.com/out';
+  const lines = ['```py', ...script, '```', after];
+  const expected = [code(script.join('\n'), 'py'), { kind: 'p', text: after }];
+  assert.deepEqual(blocks(lines.join('\n')), expected);
+  assert.deepEqual(blocks(blocks(lines.map((s) => '> ' + s).join('\r\n'))[0].text), expected);
+});
+
+test('only a flush-left fence needs its end in the first four columns', () => {
+  for (const mark of ['```', '~~~']) {
+    for (const pad of ['', ' ', '  ', '   ']) {
+      assert.deepEqual(blocks([mark, 'a', pad + mark + mark + '\t', mark, 'b', mark].join('\r\n')), [code('a'), code('b')]);
+    }
+    for (const pad of ['    ', '\t', '  \t']) {
+      const body = ['x', pad + mark, 'still code'].join('\n');
+      assert.deepEqual(blocks(mark + '\n' + body), [code(body)]);
+      assert.deepEqual(blocks('    ' + mark + '\nx\n' + pad + mark + '\nafter'), [code('x'), { kind: 'p', text: 'after' }]);
+    }
+  }
+  const [steps, end] = blocks('1. Install:\n    ```sh\n    npm i\n    ```\nDone.');
+  assert.deepEqual(steps.items[0].lists, [code('npm i', 'sh')]);
+  assert.deepEqual(end, { kind: 'p', text: 'Done.' });
+});
+
 test('"- ```sh" and "1. ```sh" are the item\'s code block, and the words after it are words', () => {
   assert.deepEqual(blocks('- ```sh\n  npm i\n  ```\nThen wait.'), [
     { kind: 'ul', start: 1, items: [{ text: '', lists: [code('npm i', 'sh')] }] },

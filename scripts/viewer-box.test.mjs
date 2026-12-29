@@ -97,6 +97,43 @@ for (const [store, set] of Object.entries(STORES)) {
     });
   }
 }
+test('Up while the message is on its way: refused, it stands once in the box, also after a reload', async () => {
+  reset();
+  const text = 'Check Thursday', answer = Promise.withResolvers();
+  let me;
+  const until = async (ready, what) => {
+    const end = Date.now() + 8000;
+    while (!ready()) {
+      assert.ok(Date.now() < end, `waiting for ${what}`);
+      await me.rest(0);
+    }
+  };
+  try {
+    me = await start(text);
+    assert.equal(server.asked.length, 0);
+    server.next = [() => answer.promise];
+    await me.enter(false);
+    await until(() => server.asked.length > 0, 'the send');
+    assert.deepEqual(server.asked.map((s) => JSON.parse(s.body)[0]), [text]);
+    // The conversation says why it was refused. The outbox keeps that line even when Prompt gets ''.
+    const [row] = me.t.o.messages('ada');
+    const {out} = me.t.o.find(row.id);
+    assert.deepEqual([out.state, out.text, out.key], ['going', text, server.asked[0].key]);
+    assert.deepEqual([me.box.text, me.box.line], ['', null]);
+    await me.up();
+    assert.deepEqual([me.box.text, me.box.line], [text, null]);
+    answer.resolve('refuse');
+    await until(() => out.state === 'box' && REFUSED.test(out.line), 'the refusal on this send');
+    assert.equal(me.box.text, text);
+    me = await me.again();
+    await until(() => !!me.box.text, 'the restored draft');
+    assert.equal(me.box.text, text);
+  } finally {
+    answer.resolve('refuse');
+    me?.gone();
+    reset();
+  }
+});
 test('refused, and there is no room for the longer words: the older ones stay', async () => {
   reset(); let me = await start(); await me.look(['north']); await me.ask(Q); server.next = ['refuse']; await me.send();
   full(60); await me.ask(MORE); W.quota = () => false;

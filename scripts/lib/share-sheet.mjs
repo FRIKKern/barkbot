@@ -5,6 +5,8 @@
 // nothing.
 // Control: without touch, Share copies and says Copied, and the stub is never called.
 // Run on the live page against the stand-in Barkpark (behaviour.mjs, after shareFallback).
+import { waitForStored } from './share-status.mjs';
+
 export async function shareSheet({ check, precondition, ev, open, base, until, stub, page }) {
   stub.rows = [
     { seq: 1, role: 'user', source_markdown: 'sheet question', inserted_at: '2026-11-30T10:00:00Z' },
@@ -36,6 +38,7 @@ export async function shareSheet({ check, precondition, ev, open, base, until, s
     await open(`${base}/`);
     await until(async () => /sheet answer/.test(await ev(() => document.body.innerText)), 30000, 'the stored rows').catch(() => {});
     precondition('the stored rows are on the page', /sheet answer/.test(await ev(() => document.body.innerText)), {});
+    await waitForStored(ev, until);
     await stubs(how);
     await press();
     await until(async () => { const l = await look(); return l.shared?.length > 0 || l.copied?.length > 0 || l.tip !== null; }, 3000, 'the share').catch(() => {});

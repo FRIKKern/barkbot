@@ -113,8 +113,8 @@
   .viewer:not([data-bare]) .composer-lines:has(> :not(:empty)) { min-height: var(--row); padding-inline: 8px 36px; }
 }
 /* The conversation's own composer is not shown while the viewer is open (none in either capture);
-   it keeps its room, so the conversation behind does not move. */
-.app[data-viewing] .convo > .composer-wrap { visibility: hidden; }
+   it keeps its room and its innerText for a returned or deferred send. The viewer makes the conversation inert. */
+.app[data-viewing] .convo > .composer-wrap { opacity: 0; }
 /* Mark up (MarkUp.tsx): a canvas laid over the fitted picture, and a bar under the top row with the
    three pens, Undo and Done, where the zoom pill shows (zoom is off while marking). */
 .markup-canvas { position: absolute; z-index: 1; border-radius: 8px; cursor: crosshair; touch-action: none; }
@@ -137,6 +137,7 @@
    the others a 1 text-colour edge, and the buttons a 1 text-colour border. A word of Mark up that is off is in the system's grey. */
 @media (forced-colors: active) {
   .markup-word[aria-disabled='true'] { color: GrayText; }
+  .markup-pen > span { forced-color-adjust: none; } /* the colour is what the pen says */
   .viewer-round, .viewer-button, .viewer-more, .viewer-retry { border: 1px solid CanvasText; }
   .viewer-thumb { border: 1px solid CanvasText; }
   .viewer-thumb.on { outline: 2px solid Highlight; outline-offset: 1px; }

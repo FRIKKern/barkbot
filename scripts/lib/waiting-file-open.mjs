@@ -1,6 +1,8 @@
 // A press on the name of a file waiting in the composer opens its own bytes in a new tab before it is
 // sent (Attachments.tsx): a text file as text/plain. Nothing is sent and the card stays. Control: the
 // card's remove button still removes it. Before this the card's name did nothing.
+// A PDF opens as application/pdf whatever its name: one called invoice, with no ending, opened as text. Controls: report.pdf opens
+// as a PDF, and a text file called readme, with no ending either, as text.
 // Then names too long for their cards, at 390 in both themes and at 1040: no hole between the cut name and its ending, the card as wide as it
 // was, and the whole name for a screen reader. Control: without our width at least one of them has a hole.
 // BARKBOT_SHOTS=<folder> saves waiting-names-<theme>-<width>.png.
@@ -53,6 +55,55 @@ export async function waitingFileOpen({ check, precondition, ev, open, base, unt
   await until(async () => (await seen()).waiting.length === 0, 3000, 'the card to go').catch(() => {});
   const gone = await seen();
   check('control: Remove note.txt removes the waiting card and nothing is sent', gone.waiting.length === 0 && stub.sent.length === sent0, { gone });
+
+  // Three files on a page of their own: two with no ending in their names, one a PDF and one text, and a PDF with its ending.
+  const PDF = '%PDF-1.4\n1 0 obj << /Type /Catalog >> endobj\ntrailer << /Root 1 0 R >>\n%%EOF\n';
+  const THREE = [['invoice', PDF], ['readme', 'words, and no ending in the name\n'], ['report.pdf', PDF]];
+  await open(`${base}/`);
+  await until(() => ev(() => !!document.querySelector('.convo > .composer-wrap input[type=file]')), 15000, 'the composer');
+  // The two with no ending have no type either, so only their bytes tell them apart.
+  await ev((all) => {
+    const input = document.querySelector('.convo > .composer-wrap input[type=file]'), dt = new DataTransfer();
+    for (const [name, words] of all) dt.items.add(new File([words], name, { type: name.endsWith('.pdf') ? 'application/pdf' : '' }));
+    input.files = dt.files;
+    input.dispatchEvent(new Event('change', { bubbles: true }));
+  }, THREE);
+  await until(async () => (await seen()).waiting.length === THREE.length, 15000, 'the three cards, read');
+  const three = (await seen()).waiting;
+  precondition('invoice, readme and report.pdf wait in the composer, read', JSON.stringify(three) === JSON.stringify(THREE.map(([name]) => name)), { three });
+  try {
+    // Each tab asked for is read in the page as it is asked for, so no slow look from here can come after its address is let go.
+    await ev(() => {
+      window.__tabOpen = window.open;
+      window.open = (url, target) => {
+        const tab = { url: String(url), target, type: null, body: null };
+        window.__tabs.push(tab);
+        fetch(url).then(async (r) => { const body = await r.text(); Object.assign(tab, { type: r.headers.get('content-type'), body }); });
+        return null;
+      };
+    });
+    const opened = {};
+    for (const [name] of THREE) {
+      const pressed = await ev((n) => {
+        window.__tabs = []; // this press's own
+        const b = document.querySelector(`.convo > .composer-wrap button[aria-label="Open ${n}"]`);
+        b?.click();
+        return !!b;
+      }, name);
+      precondition(`${name} has its Open button`, pressed, { name });
+      await until(() => ev(() => window.__tabs.length > 0 && window.__tabs.every((x) => x.body !== null)), 15000, `the tab of ${name}, read`);
+      opened[name] = await ev(() => window.__tabs);
+    }
+    const as = (name, type) => {
+      const [tab, ...more] = opened[name];
+      return more.length === 0 && tab.url.startsWith('blob:') && tab.target === '_blank' && type.test(tab.type ?? '') && tab.body === THREE.find(([n]) => n === name)[1];
+    };
+    check('a waiting PDF called invoice, with no ending in its name, opens as a PDF, its bytes whole', as('invoice', /^application\/pdf$/), opened.invoice);
+    check('control: a waiting text file called readme, with no ending either, opens as plain text', as('readme', /^text\/plain/), opened.readme);
+    check('control: a waiting report.pdf opens as a PDF, as before', as('report.pdf', /^application\/pdf$/), opened['report.pdf']);
+  } finally {
+    await ev(() => { if (window.__tabOpen) window.open = window.__tabOpen; delete window.__tabOpen; delete window.__tabs; }).catch(() => {});
+  }
 
   const LONG = ['where every bed of beans and marigolds goes this year and the next.txt', 'marigolds by the old mill wall and the water butt behind it.md', 'water and shade for the seedlings in week twelve and after.csv'];
   const empty = async () => { for (let i = 0; i < 6 && await ev(() => { const b = document.querySelector('.convo > .composer-wrap .attach-file-remove'); b?.click(); return !!b; }); i++) await wait(150); };

@@ -18,7 +18,7 @@ const {Route: {server: {handlers: replayHandlers}}} = await import(replayRoute);
 const {answerApproval, answerQuestion, createBot, loadChat, sendMessage, startChat, uploadAttachment} = await import('../app/src/chat/api.ts');
 const {refusalReason, uploadFailure} = await import('../app/src/chat/composer-refusal.ts');
 const {CREATE_UNSURE} = await import('../app/src/chat/create-unsure.ts');
-const {applySnapshot, applyState, endedFleetTurns, fleetStatus, readSnapshot, readState, replaySnapshot} = await import('../app/src/chat/fleet-state.ts');
+const {applySnapshot, applyState, endedFleetTurns, fleetStatus, fleetTurns, readSnapshot, readState, replaySnapshot} = await import('../app/src/chat/fleet-state.ts');
 const {NOT_OWN} = await import('../app/src/chat/notOwn.ts');
 const {lastMessage} = await import('../app/src/chat/previews.ts');
 const {filler, previewFiller, replayScript} = await import('../app/src/chat/turn.ts');
@@ -68,7 +68,7 @@ function chatMutationUpstream(t, respond) {
     if (path === `/v1/chat/sessions/${SESSION}` && query.get('since') === NO_MESSAGES) return Response.json(session());
     // Every message first chooses its model (server/model.ts); Barkpark answers with the whole session.
     if (path === `/v1/chat/sessions/${SESSION}` && init.method === 'PATCH') return Response.json({...session(), model_choice: JSON.parse(init.body).model_choice});
-    return respond(path, init);
+    return respond(path, init, query);
   });
 }
 
@@ -844,8 +844,9 @@ test('fleet partial snapshot preserves working and blocked states while ownershi
   const consume = (chunk) => {
     for (const [, kind, data] of chunk.matchAll(/event: (snapshot|state)\ndata: (.*)/g)) {
       states = kind === 'snapshot' ? applySnapshot(states, readSnapshot(data)) : applyState(states, readState(data));
-      previews.push(...endedFleetTurns(working, sessions, status));
-      working = new Map([...claims].filter(([, id]) => status(id) === 'working'));
+      const turns = fleetTurns(working, sessions, status);
+      previews.push(...turns.ended);
+      working = turns.working;
     }
   };
 
@@ -1012,6 +1013,48 @@ test('fleet queue overflow delivers a blocked bot outside the reconnect snapshot
   } finally {
     details.resolve();
     await fleet.disconnect();
+  }
+});
+
+test('fleet turns remember work through explicit unknown only for the same bot and session', () => {
+  const sessions = {bea: SESSION};
+  const reply = [['bea', SESSION]];
+  let states = null, previous = new Map();
+  const observe = (frame, bots = sessions) => {
+    states = typeof frame === 'string' ? applyState(states, fleetRow(SESSION, frame)) : applySnapshot(states, frame);
+    const turns = fleetTurns(previous, bots, (id, absent) => fleetStatus(states, id, absent));
+    previous = turns.working;
+    return [...turns.ended];
+  };
+  const quiet = (frame, bots) => assert.deepEqual(observe(frame, bots), []);
+  quiet('unknown');
+  quiet('idle');
+  quiet('working');
+  quiet('unknown');
+  quiet('unknown');
+  assert.deepEqual(observe('idle'), reply);
+  quiet('idle');
+  quiet('working');
+  quiet('unknown');
+  quiet({sessions: [], phase: 'partial'});
+  assert.deepEqual(observe('idle'), reply);
+  quiet({sessions: [], phase: 'complete'});
+  quiet('working');
+  quiet('unknown');
+  quiet('working');
+  assert.deepEqual(observe('idle'), reply);
+  for (const reset of [
+    () => quiet('blocked'),
+    () => quiet('unknown', {}),
+    () => quiet('unknown', {bea: ELSEWHERE}),
+    () => quiet('unknown', {ada: SESSION}),
+    () => quiet({sessions: []}),
+    () => { quiet({sessions: [], phase: 'partial'}); quiet({sessions: [], phase: 'complete'}); },
+  ]) {
+    quiet('working');
+    quiet('unknown');
+    reset();
+    quiet('idle');
   }
 });
 
@@ -1267,8 +1310,39 @@ test('startChat saves and returns a session only when its creator is this server
   assert.equal(record.session_id, SESSION);
 });
 
+test('the Main Bot names a conversation on another computer: a first message can still go to a new, unsaved conversation', async (t) => {
+  const id = mainBotId(HOST.id), record = {...bot(ELSEWHERE), id}, other = session(ELSEWHERE, 'another-host');
+  const changes = [], checks = [], sent = [];
+  chatMutationUpstream(t, (path, {method, body}, query) => {
+    if (method !== 'GET') changes.push([method, path]);
+    if (path === '/v1/chat/sessions') {
+      if (method === 'GET') return Response.json({sessions: [other]});
+      return Response.json({...session(), created_by: 'api_token:fixture'}, {status: 201});
+    }
+    if (path === `/v1/chat/sessions/${ELSEWHERE}`) {
+      checks.push(query.get('since'));
+      return Response.json(other);
+    }
+    if (path.endsWith('/messages')) {
+      sent.push(JSON.parse(body).content);
+      return Response.json({accepted: true}, {status: 202});
+    }
+    const key = path.split('/').at(-1);
+    return pref(key, key === 'barkbot.account' ? {mark: BOT} : key === 'barkbot.bots' ? {ids: [id]} : key === `barkbot.bot.${id}` ? record : null);
+  });
+  const chat = await loadChat({data: id});
+  assert.deepEqual([chat.botId, chat.bots[0].main, chat.sessionId, chat.sessions, changes], [id, true, null, {}, []]);
+  const before = checks.length;
+  const made = await startChat({data: {botId: chat.botId, hostId: chat.host.id, key: 'main-first'}});
+  assert.deepEqual(checks.slice(before), [NO_MESSAGES, NO_MESSAGES]);
+  assert.deepEqual(made, {sessionId: SESSION, startedAt: recordedAt, kept: false}, 'show the unsaved warning');
+  assert.equal((await sendMessage({data: {id: made.sessionId, content: 'hello'}})).accepted, true);
+  assert.deepEqual(changes, [['POST', '/v1/chat/sessions'], ['POST', `/v1/chat/sessions/${SESSION}/messages`]]);
+  assert.deepEqual(sent, ['hello']);
+});
+
 test('a page asks again for its first conversation by the same name: it gets the one that was made, which the bot\'s record names, and no other', async (t) => {
-  const made = [], OTHER = '00000000-0000-4000-8000-000000000009', ids = [SESSION, ELSEWHERE, ARCHIVED, OTHER];
+  const made = [], OTHER = '00000000-0000-4000-8000-000000000009', ids = [SESSION, ELSEWHERE, OTHER];
   let record = bot(null), writes = 0, down = false;
   chatUpstream(t, (path, {method, body}) => {
     if (path === '/v1/chat/sessions') {
@@ -1277,6 +1351,7 @@ test('a page asks again for its first conversation by the same name: it gets the
       return Response.json({...session(made.at(-1)), created_by: 'api_token:fixture'}, {status: 201});
     }
     if (path.startsWith('/v1/chat/sessions/')) return Response.json({...session(path.split('/').at(-1)), archived_at: null});
+    if (path.endsWith('/barkbot.bots')) return pref('barkbot.bots', {ids: [BOT]});
     if (!path.endsWith(`/barkbot.bot.${BOT}`)) return pref(path.split('/').at(-1), null);
     if (method === 'PATCH') { writes++; record = {...record, session_id: JSON.parse(body).item}; }
     return pref(`barkbot.bot.${BOT}`, record);
@@ -1291,13 +1366,68 @@ test('a page asks again for its first conversation by the same name: it gets the
   assert.deepEqual(await Promise.all([start({key: 'page-a'}), start({key: 'page-a'})]), [first, first]);
   assert.deepEqual(await start({key: 'page-a'}), first);
   assert.deepEqual([made, writes, record.session_id], [[SESSION], 1, SESSION]);
-  // Control: another page, or one that gives no name, has a conversation of its own, and the record keeps the first.
-  assert.deepEqual(await start({key: 'page-b'}), {sessionId: ELSEWHERE, startedAt: recordedAt, kept: false});
-  assert.deepEqual(await start(), {sessionId: ARCHIVED, startedAt: recordedAt, kept: false});
+  // Another page sees the first for review. An explicit new chat still makes a separate one.
+  assert.deepEqual(await start({key: 'page-b'}), {...first, existing: true});
+  assert.deepEqual([made, writes, record.session_id], [[SESSION], 1, SESSION]);
+  assert.deepEqual(await start(), {sessionId: ELSEWHERE, startedAt: recordedAt, kept: false});
   // Nor is one bot's conversation ever given to another, whatever name it asks by.
   assert.deepEqual(await start({key: 'page-a', botId: OTHER}), {sessionId: OTHER, startedAt: recordedAt, kept: false});
   assert.throws(() => start({key: 7}), /not in the shape BarkBot sends/);
-  assert.deepEqual([made.length, writes, record.session_id], [4, 1, SESSION]);
+  assert.deepEqual([made, writes, record.session_id], [[SESSION, ELSEWHERE, OTHER], 1, SESSION]);
+});
+
+test('two first messages at once on one server make one conversation, and only one page can send straight away', async (t) => {
+  const key = `barkbot.bot.${BOT}`, calls = [];
+  let record = bot(null);
+  chatUpstream(t, (path, {method, body}) => {
+    if (path === '/v1/chat/sessions') {
+      const id = calls.includes('create') ? ELSEWHERE : SESSION;
+      calls.push('create');
+      return Response.json({...session(id), created_by: 'api_token:fixture'}, {status: 201});
+    }
+    if (path === `/v1/chat/sessions/${SESSION}`) return Response.json(session());
+    if (path.endsWith('/barkbot.bots')) return pref('barkbot.bots', {ids: [BOT]});
+    assert.ok(path.endsWith('/' + key));
+    calls.push([method, record.session_id]);
+    if (method === 'PATCH') record = bot(JSON.parse(body).item);
+    return pref(key, record);
+  });
+  const first = {sessionId: SESSION, startedAt: recordedAt, kept: true};
+  const answers = await Promise.all(['left', 'right'].map((key) => startChat({data: {botId: BOT, hostId: HOST.id, key}})));
+  assert.deepEqual(calls, [['GET', null], 'create', ['GET', null], ['PATCH', null], ['GET', SESSION]]);
+  assert.deepEqual(answers, [first, {...first, existing: true}]);
+  assert.equal(record.session_id, SESSION);
+});
+
+test('another server saves during creation: show its conversation, and check again if the answer was lost', async (t) => {
+  const key = `barkbot.bot.${BOT}`, made = [], saved = [];
+  let record = bot(null), reads = 0, listed = true;
+  chatUpstream(t, (path, {method, body}) => {
+    if (path === '/v1/chat/sessions') {
+      if (!made.length) record = bot(ELSEWHERE);
+      made.push(made.length ? ARCHIVED : SESSION);
+      return Response.json({...session(made.at(-1)), created_by: 'api_token:fixture'}, {status: 201});
+    }
+    if (path === `/v1/chat/sessions/${ELSEWHERE}`) return Response.json(session(ELSEWHERE));
+    if (path.endsWith('/barkbot.bots')) return pref('barkbot.bots', {ids: listed ? [BOT] : []});
+    assert.ok(path.endsWith('/' + key));
+    if (method === 'GET') reads++;
+    if (method === 'PATCH') { saved.push(JSON.parse(body).item); record = bot(saved.at(-1)); }
+    return pref(key, record);
+  });
+  const start = (key) => startChat({data: {botId: BOT, hostId: HOST.id, key}});
+  const found = {existing: true, sessionId: ELSEWHERE, startedAt: recordedAt, kept: true};
+  assert.deepEqual(await start('racing'), found);
+  assert.deepEqual(await start('racing'), found);
+  assert.deepEqual(await start('stale'), found);
+  assert.deepEqual([made, saved, reads, record.session_id], [[SESSION], [], 4, ELSEWHERE]);
+  listed = false;
+  await assert.rejects(start('stale'), /could not check/);
+  assert.deepEqual([made, saved, reads], [[SESSION], [], 5]);
+  listed = true;
+  record = bot(null);
+  assert.deepEqual(await start('stale'), {sessionId: ARCHIVED, startedAt: recordedAt, kept: true});
+  assert.deepEqual([made, saved], [[SESSION, ARCHIVED], [ARCHIVED]]);
 });
 
 test('a first conversation that was made but not saved in its bot is saved when the page asks again by the same name', async (t) => {
