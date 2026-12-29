@@ -416,13 +416,23 @@ function strings<T>(d: T, ...keys: (keyof T)[]): T {
   return d
 }
 
+// A first message found another conversation. Leave onceFor without remembering it as this
+// page's creation, even if the answer is lost and the page asks again by the same name.
+class AlreadyOpen extends Error {
+  session: OwnSession
+  constructor(session: OwnSession) {
+    super()
+    this.session = session
+  }
+}
+
 /** A new conversation on the bot's computer, kept in the bot's record so a reload opens it again.
  *  Claude starts in plan mode (the host's default). Only a record that is the caller's own, on that
  *  computer, whose session is none or gone, is written; a session Barkpark could not be asked about
  *  is kept. Once Barkpark confirms this server made the conversation, `kept` is true only when the record was
  *  written. It is false when there is no such record (none, not the caller's, another computer),
- *  when the record already names another conversation (another tab saved one), or when a read or the
- *  write failed: the page says so in one line.
+ *  or when the write failed. An explicit new chat (no key) still opens its own even then or when
+ *  the record already names another. A first message instead gets that conversation for review.
  *  `key`: the page's own name for this first conversation. A page whose call was lost asks again with the same one and gets
  *  the conversation of the first call, not another beside it, which a reload would not open. If that one was not saved, the
  *  save is tried again. */
@@ -435,14 +445,27 @@ export const startChat = createServerFn({method: 'POST'})
   .handler(async ({data}) => {
     // A bot made with Create works in its own folder on the computer; the Main Bot in the shared root.
     const hostId = isSessionId(data.hostId) ? data.hostId.toLowerCase() : data.hostId
+    const unchecked = new Error('BarkBot could not check for a conversation, so nothing was sent. Send it again.')
+    const record = () => readBot(data.botId).catch(() => { throw unchecked })
+    const current = async (hosts: Host[], raw: unknown) => {
+      const bot = trusted(data.botId, raw, hosts)
+      const now = bot && bot.host_id === hostId ? await sessionOf(bot) : null
+      if (now?.is === 'unsure') throw unchecked
+      return now?.is === 'foreign' ? null : now // Leave that record alone and warn that the new chat is unsaved.
+    }
     // Only the making is remembered by the page's name for it. The save below is tried again each time.
-    const s = await onceFor(data.key === undefined ? null : JSON.stringify([data.hostId, data.botId, data.key]), async (): Promise<RawSession> => {
+    const make = () => onceFor(data.key === undefined ? null : JSON.stringify([data.hostId, data.botId, data.key]), async (): Promise<RawSession> => {
       const folder = botFolder(data.botId, hostId)
       if (folder !== null && typeof folder === 'object') throw new Error(folder.refused)
       // Bounded as a read is: a conversation that does not open in time is said, not waited on forever.
       try {
-        const hosts = await ownHosts().catch(() => { throw new Error(BAD_GATEWAY) })
+        const [hosts, raw] = await Promise.all([
+          ownHosts().catch(() => { throw new Error(BAD_GATEWAY) }),
+          data.key === undefined ? null : record(),
+        ])
         if (!hosts.some((host) => host.id === hostId)) throw new Error(BAD_GATEWAY)
+        const before = await current(hosts, raw)
+        if (before?.is === 'open') throw new AlreadyOpen(before.session)
         const opened = await bp<RawSession | null>('/v1/chat/sessions', {method: 'POST', json: {provider: 'claude', execution_target: 'registered_host', execution_host_id: hostId, model: MODEL, ...(folder ? {bot_folder: folder} : {})}, signal: AbortSignal.timeout(READ_MS)})
         // Prove and remember the maker before saving or returning the session, even if kept:false.
         if (!opened || opened.execution_host_id !== hostId || typeof opened.inserted_at !== 'string' || !opened.inserted_at || !(await madeHere(opened))) {
@@ -450,30 +473,42 @@ export const startChat = createServerFn({method: 'POST'})
         }
         return opened
       } catch (e) {
+        if (e === unchecked || e instanceof AlreadyOpen) throw e
         if ((e as Error)?.name === 'TimeoutError') throw new Error(`This message was not sent: Barkpark did not open its conversation within ${READ_MS / 1000} s. Send it again.`)
         // Any other failure is said the same way, with Barkpark's own reason (a 502 alone read "Bad Gateway").
         throw new Error(`This message was not sent: Barkpark did not make its conversation (${(e as Error)?.message || String(e)}). Send it again.`)
       }
     })
-    let kept = false
+    const answer = (s: OwnSession, kept: boolean) => ({sessionId: s.id, startedAt: s.inserted_at, kept})
+    const explicit = data.key === undefined ? await make() : null
     try {
-      kept = await oneAtATime(data.botId, async (write) => {
-        const raw = await readBot(data.botId)
-        const bot = raw && trusted(data.botId, raw, await ownHosts())
-        const now = bot && bot.host_id === hostId ? await sessionOf(bot) : null
-        // Asked again by the same name, and the record names it already: kept, with nothing to write.
-        if (bot && bot.session_id === s.id && now?.is === 'open') return true
-        if (bot && now?.is === 'none') {
-          // Its own field only: a rename at the same moment stays.
-          return (await write((signal) => setBotField(data.botId, 'session_id', s.id, signal))) !== null
+      // On one server the next first message checks only after the previous save. Read again
+      // before writing in case another server saved one during creation. The PATCH is unconditional.
+      return await oneAtATime(data.botId, async (write) => {
+        const s = explicit ?? await make()
+        const hosts = await ownHosts().catch(() => { throw unchecked })
+        const now = await current(hosts, await record())
+        if (now?.is === 'open') {
+          if (!explicit && now.session.id !== s.id) throw new AlreadyOpen(now.session)
+          return answer(s, now.session.id === s.id)
         }
-        return false
+        if (!now) return answer(s, false)
+        try {
+          return answer(s, (await write((signal) => setBotField(data.botId, 'session_id', s.id, signal))) !== null)
+        } catch (e) {
+          console.warn(`barkbot: could not save the new conversation in its bot (${(e as Error).message})`)
+          return answer(s, false)
+        }
       })
     } catch (e) {
-      console.warn(`barkbot: could not save the new conversation in its bot (${(e as Error).message})`)
-      kept = false
+      if (explicit) return answer(explicit, false)
+      if (e instanceof AlreadyOpen) {
+        // Only a listed bot, as on reload, can show the saved conversation.
+        if (!(await listIds().catch(() => null))?.slice(0, READ_CAP).includes(data.botId)) throw unchecked
+        return {...answer(e.session, true), existing: true}
+      }
+      throw e
     }
-    return {sessionId: s.id, startedAt: s.inserted_at, kept}
   })
 
 /** What a message names: a picture by its id, a text file or PDF by its id and its name. */

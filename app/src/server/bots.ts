@@ -217,27 +217,22 @@ export async function readBots(ids: string[], hosts: OwnHost[], listed: OwnSessi
 // One change at a time per bot record, for a change that must check the record before it writes
 // and is wrong if the record changed in between. A one-field write itself needs no queue: it is a
 // PATCH set (setBotField), which Barkpark applies under the row lock, so a rename and a new
-// conversation saved at the same moment both stay, from this server or any other. Today only a
-// new chat's save goes through here (api.ts startChat): it saves its conversation only if the
-// record names none yet, and two new chats at once (two tabs) would both see none and the second
-// would save over the first. The queue makes the second read after the first is saved, so it sees
-// it and keeps the record's. That holds for one BarkBot server only: Barkpark has no compare-and-set.
+// conversation saved at the same moment both stay, from this server or any other. For a first
+// message, startChat queues the check, creation and save together. An explicit new chat is made
+// before its turn. A later turn sees an earlier successful save on this server. Two servers can
+// both read an empty record before either writes. Barkpark has no compare-and-set.
 // The next change starts after the last one ended, whether it worked or not. Another bot's changes
 // never wait on it.
 // Every step of a change is bounded, so no change holds its bot for ever:
-//  - its reads: each by READ_MS (8 s, barkpark.ts), and a read that does not answer fails the change
-//    with its own line. A slow read that answers is an answer, so it is not counted below.
-//  - its write: by WRITE_MS (10 s), counted from when the write starts (`write`). Then the write is
-//    called off (`signal`; one not yet sent is never sent), the change fails with SLOW, and the
-//    next change starts. A write has no time bound of its own (barkpark.ts).
+//  - A first message can take seven READ_MS steps of 8 s each (hosts and record together, session,
+//    creation, maker, hosts, record, session). The write gets WRITE_MS (10 s) from its start.
+//    These limits alone would allow 66 s.
 //  - WAIT_MS: a change waits at most 15 s for its turn, else it fails with BUSY and never runs, so
 //    nothing is written after its caller was told it was not.
-//  - HOLD_MS, the backstop (task-2ad4f1be48ff7f4d): a change holds its bot at most 40 s in all,
-//    longer than its reads (startChat's: three, 3 × 8 s) and its write (10 s). Past it the change
-//    fails with HELD and the next change starts, so a change that awaits something with no bound
-//    before its write cannot wedge its bot. The write a change is handed is its own: once the
-//    change has ended (it returned, it failed, or the backstop let its bot go) that write writes
-//    nothing (ENDED), and one still on its way is called off, so no write runs outside the queue.
+//  - HOLD_MS (task-2ad4f1be48ff7f4d) ends the turn with HELD after 40 s. If a conversation was
+//    made but no save is visible, a later turn can create another. Once a turn ends, its write
+//    is refused (ENDED) if called later, or aborted if already in flight. A PATCH that reached
+//    Barkpark can still land.
 export const WRITE_MS = 10_000
 export const WAIT_MS = 15_000
 export const HOLD_MS = 40_000
