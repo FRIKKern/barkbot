@@ -1,7 +1,8 @@
-// As in text.split(MARK), odd entries are complete marks. With single ticks only,
-// MARK already finds the next equal run. For mixed widths, index whole runs once.
+const STEP = /[^*\\`]+|\\(?:[\\*`]|(?![\\*`]))|`[^`]+`|`(?![^`]*`)|(?<!\w)\*(?=[^*\s])[^*\n]+(?<!\s)\*(?:(?![\w*])|(?=\*\*(?!\*)))/y // one step inside MARK's **: each place has one way on
+const WORDS = /!?\[(?:[^\[\]\\\r\n]|\\[^\r\n]|\[(?:[^\[\]\\\r\n]|\\[^\r\n])*\](?!\())*/y // a link's words in MARK, up to where they stop
+// As in text.split(MARK), odd entries are complete marks. Without ``, ** or \[ MARK is enough.
 export function inlineSpans(text: string, mark: RegExp): string[] {
-  if (!text.includes('``')) return text.split(mark)
+  if (!/``|\*\*|\\\[/.test(text)) return text.split(mark)
   const last = new Map<number, number>()
   const next = new Map<number, number>()
   for (const run of text.matchAll(/`+/g)) {
@@ -14,7 +15,7 @@ export function inlineSpans(text: string, mark: RegExp): string[] {
   // Let MARK see the same `...` unit inside **strong** even when the chip uses
   // wider marks or contains literal ticks. Keep every offset and slice the original.
   let closing = 0
-  const input = !text.includes('**') ? text : text.replace(/`+/g, (run, at: number) => {
+  const input = !text.includes('``') || !text.includes('**') ? text : text.replace(/`+/g, (run, at: number) => {
     if (at < closing) return at + run.length === closing ? '.'.repeat(run.length - 1) + '`' : '.'.repeat(run.length)
     const end = next.get(at)
     if (end === undefined) return '.'.repeat(run.length) // literal ticks inside bold
@@ -27,8 +28,10 @@ export function inlineSpans(text: string, mark: RegExp): string[] {
 
   // A run wins only at its own start. A mark starting earlier (an escape, a
   // link, **strong**) keeps its turn. A suffix left by an escape has no entry.
-  const scan = new RegExp('`+|\\*\\*|' + mark.source, 'g')
-  const strong = new RegExp(mark.source, 'y')
+  const scan = new RegExp('`+|\\*\\*(?=\\S)(?!\\*\\*)|!?\\[|' + mark.source, 'g')
+  const link = new RegExp(mark.source, 'y')
+  const dead = new Set<number>() // where a ** that never closed has been: a later ** that comes here never closes either
+  let read = 0 // a link's words were read to here: if no address followed them, no [ before this has one
   const parts: string[] = []
   let kept = 0
   for (let m = scan.exec(text); m; m = scan.exec(text)) {
@@ -37,12 +40,19 @@ export function inlineSpans(text: string, mark: RegExp): string[] {
       if (end === undefined) continue
       scan.lastIndex = end
     } else if (m[0] === '**') {
-      strong.lastIndex = m.index
-      if (!strong.test(input)) {
+      let p = scan.lastIndex
+      for (STEP.lastIndex = p; !dead.has(p) && STEP.test(input); p = STEP.lastIndex) dead.add(p)
+      if (!input.startsWith('**', p) || /\s/.test(input[p - 1])) {
         scan.lastIndex = m.index + 1 // the second star can open ** in ***Note:**
         continue
       }
-      scan.lastIndex = strong.lastIndex
+      scan.lastIndex = p + 2
+    } else if (m[0] === '[' || m[0] === '![') {
+      if (scan.lastIndex <= read) continue
+      link.lastIndex = WORDS.lastIndex = m.index
+      read = m.index + WORDS.exec(text)![0].length
+      if (!link.test(text)) continue
+      scan.lastIndex = link.lastIndex
     }
     parts.push(text.slice(kept, m.index), text.slice(m.index, scan.lastIndex))
     kept = scan.lastIndex

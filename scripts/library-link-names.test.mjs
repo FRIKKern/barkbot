@@ -60,3 +60,65 @@ test('control: an ASCII path, a trailing slash and a link with words are named a
   assert.equal(only('https://example.org').name, 'example.org');
   assert.equal(only('[Blåbær](https://no.wikipedia.org/wiki/Bl%C3%A5b%C3%A6r)').name, 'Blåbær');
 });
+
+// ── Long replies ──
+// The most milliseconds one reading of a long reply may take, with room for a slow machine.
+const LIMIT = 2000;
+const named = (text) => linksIn(text).map((l) => [l.name, l.href]);
+const atOnce = (text, want) => {
+  const from = performance.now(), got = named(text), took = performance.now() - from;
+  assert.deepEqual(got, want);
+  assert.ok(took < LIMIT, `${text.length} characters took ${Math.round(took)} ms`);
+};
+
+test('a long row of < with the beginning of an address after each is read at once, and the link after it is listed', () => {
+  atOnce(`${'<https://('.repeat(30_000)} https://e.org`, [['e.org', 'https://e.org/']]);
+});
+
+test('a long row of addresses with an open < before each is listed at once', () => {
+  atOnce('<https://a'.repeat(20_000), Array(20_000).fill(['a', 'https://a/']));
+});
+
+test('a long run of stars some words before an address is read at once', () => {
+  atOnce(`${'*'.repeat(60_000)}x https://e.org/a`, [['e.org/a', 'https://e.org/a']]);
+});
+
+test('a long run of slashes inside an address is read at once and stays in its name; at its end it does not', () => {
+  const slashes = '/'.repeat(100_000);
+  atOnce(`https://e.org${slashes}`, [['e.org', `https://e.org${slashes}`]]);
+  atOnce(`https://e.org${slashes}x`, [[`e.org${slashes}x`, `https://e.org${slashes}x`]]);
+});
+
+test('a long run of full stops inside an address is read at once and stays in it; at its end it does not', () => {
+  const stops = '.'.repeat(100_000);
+  atOnce(`https://e.org/a${stops}`, [['e.org/a', 'https://e.org/a']]);
+  atOnce(`https://e.org/a${stops}x`, [[`e.org/a${stops}x`, `https://e.org/a${stops}x`]]);
+});
+
+test('control: a link whose words hold a long row of open marks is listed at once', () => {
+  // Its name is the words without their marks and code; two rows of `` close each other over two pieces.
+  for (const [piece, name, times] of [
+    ['**a _\\`x`_ ', `a \\${' '.repeat(4)}`, 20_000],
+    ['**a \\`` ', `a \\${' '.repeat(11)}`, 10_000],
+  ]) {
+    const from = performance.now(), links = linksIn(`[${piece.repeat(20_000)}](https://e.org)`), took = performance.now() - from;
+    assert.deepEqual(links.map((l) => l.href), ['https://e.org/']);
+    assert.ok(links[0].name === name.repeat(times).trimEnd(), `${piece}: named by its words`);
+    assert.ok(took < LIMIT, `${piece}: took ${Math.round(took)} ms`);
+  }
+});
+
+test('control: links in angle brackets, bare ones and those with words are read as before, with a < that opens none beside them', () => {
+  for (const [text, ...want] of [
+    ['See <https://a.org/x. and <https://b.org/y.>', ['a.org/x', 'https://a.org/x'], ['b.org/y.', 'https://b.org/y.']],
+    ['<https://a.org/x<y>', ['a.org/x<y', 'https://a.org/x%3Cy']],
+    ['<https://a.org/<https://b.org>', ['a.org/<https://b.org', 'https://a.org/%3Chttps://b.org']],
+    ['[see <https://a.org now](https://e.org/?u=<https://b.org)', ['see <https://a.org now', 'https://e.org/?u=%3Chttps://b.org']],
+    ['![a <b](https://e.org/p.png)', ['a <b', 'https://e.org/p.png']],
+    ['[docs](https://e.org/a_(b) "Docs") (see https://e.org/c). `https://e.org/d`', ['docs', 'https://e.org/a_(b)'], ['e.org/c', 'https://e.org/c']],
+    ['**"https://a.org/b."**', ['a.org/b', 'https://a.org/b']],
+    ['*_~https://a.org/b~_*', ['a.org/b', 'https://a.org/b']],
+    ['_https://a.org/b_c_', ['a.org/b_c', 'https://a.org/b_c']],
+    ['https://a.org/x// https://a.org//x/ https://a.org/', ['a.org/x', 'https://a.org/x//'], ['a.org//x', 'https://a.org//x/'], ['a.org', 'https://a.org/']],
+  ]) assert.deepEqual(named(text), want, text);
+});

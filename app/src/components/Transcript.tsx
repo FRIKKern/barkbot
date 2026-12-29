@@ -134,8 +134,7 @@ const plain = (part: string, br: boolean, key: number) => (
   <Fragment key={key}>{br ? part.split(BR).flatMap((s, k) => (k ? [<br key={k} />, s] : [s])) : part}</Fragment>
 )
 export function Inline({text, inLink = false, br = false}: {text: string; inLink?: boolean; br?: boolean}) {
-  // Ordinary single-tick commands need neither a run index nor space folding.
-  const parts = text.includes('``') ? inlineSpans(text, MARK) : text.split(MARK)
+  const parts = inlineSpans(text, MARK)
   return (
     <>
       {parts.map((part, j): ReactNode => {
