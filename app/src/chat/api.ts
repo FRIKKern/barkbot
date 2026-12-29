@@ -5,7 +5,7 @@ import {readFileSync} from 'node:fs'
 import {createServerFn} from '@tanstack/react-start'
 import {BAD_GATEWAY, bp, barkparkRefused, BarkparkError, BarkparkNotSetUp, gone, READ_MS} from '../server/barkpark'
 import {CREATE_UNSURE} from './create-unsure'
-import {NAME_REFUSED, NOT_KEPT} from './rename-again'
+import {NAME_REFUSED, NOT_KEPT, NOT_SAME} from './rename-again'
 import {account, askAccount} from '../server/account'
 import {chooseModel, MODEL} from '../server/model'
 import {isSessionId, madeHere, ourRef, ownHosts, requireOwnSessionFn} from '../server/own-session'
@@ -722,14 +722,16 @@ export const answerQuestion = createServerFn({method: 'POST'})
   })
 
 /** Saves the bot's new name, trimmed as Create trims it. Details never sends an empty one (it puts
- *  the old name back); this refuses one anyway, so no path can save a blank bot. */
+ *  the old name back); this refuses one anyway, so no path can save a blank bot. `account`: the mark
+ *  (server/account.ts) of the page the name was typed on, '' if that page did not know it. With one the name is written only while this server has the same. */
 export const renameBot = createServerFn({method: 'POST'})
-  .validator((d: {id: string; name: unknown}) => {
+  .validator((d: {id: string; name: unknown; account?: string}) => {
     strings(d, 'id')
     if (!savableName(d.name)) throw new Error(NAME_REFUSED)
-    return {id: d.id, name: d.name.trim()}
+    return {id: d.id, name: d.name.trim(), account: d.account}
   })
   .handler(async ({data}) => {
+    if (data.account !== undefined) askAccount(false) // a server just started learns it beside the reads below
     // The bot's own key, and only a record that is the caller's own: nothing else is written. The
     // name is set on its own (setBotField, row-locked), so a conversation saved at the same moment
     // stays, and a rename never waits on another change. The check reads first: in the gap before
@@ -740,6 +742,8 @@ export const renameBot = createServerFn({method: 'POST'})
     const raw = await readBot(data.id)
     const bot = raw && trusted(data.id, raw, await ownHosts())
     if (!bot || (await sessionOf(bot)).is === 'foreign') throw new Error(NOT_KEPT)
+    // The mark stays the same while this server runs (server/account.ts), so this holds for the write after it.
+    if (data.account !== undefined && (await account()).account !== data.account) throw new Error(NOT_SAME)
     if (!(await write((signal) => setBotField(data.id, 'name', data.name, signal)))) throw new Error(NOT_KEPT)
     return {name: data.name}
   })

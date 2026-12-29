@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { inOrder } from '../app/src/chat/in-order.ts';
-import { focusAfterSaved, NAME_REFUSED, NOT_KEPT, renameWords, renamer, renamers } from '../app/src/chat/rename-again.ts';
+import { accountOf, focusAfterSaved, NAME_REFUSED, NOT_KEPT, NOT_SAME, noteTyped, renameWords, renamer, renamers, typedOn } from '../app/src/chat/rename-again.ts';
 import { focusAfterSetting, settingNoted, settingWords } from '../app/src/chat/setting-again.ts';
 import { NOT_SAVED_LINE } from './lib/rename-reach.mjs';
 
@@ -246,7 +246,8 @@ test('the page wires it: the rename line is renamer\'s, with a Try again button,
   const page = readFileSync(new URL('../app/src/routes/index.tsx', import.meta.url), 'utf8');
   const [above, home] = page.split('\nfunction Home(');
   assert.ok(home, 'the page has its two parts');
-  assert.match(above, /renames\.current \?\?= renamers\(\n\s*async \(id, name\) => \{\n\s*await renameBot\(\{data: \{id, name\}\}\)\n\s*const savedAt = performance\.now\(\)/);
+  assert.match(above, /renames\.current \?\?= renamers\(\n\s*async \(id, name\) => \{\n\s*await renameBot\(\{data: \{id, name, account: typedOn\(id, name\)\}\}\)\n\s*const savedAt = performance\.now\(\)/);
+  assert.equal(page.match(/renameBot\(/g).length, page.match(/renameBot\(\{data: \{id, name, [^\n]*account: typedOn\(id, name\)/g)?.length, 'every request that names a bot brings the mark noted with the name');
   assert.match(above, /if \(!note\) focusAfterSaved\(document, id\)\n\s*setRenameNotes\(/);
   assert.match(above, /return renames\.current!\(id\)\.rename\(id, name\)/);
   assert.match(above, /renameNote=\{renameNotes\[botId\]\}/);
@@ -296,7 +297,7 @@ test('the focus goes to Prompt only from the button of the bot whose name was sa
 });
 
 // Each wording a failed rename's line can have, with the error behind it.
-const SURE = [NAME_REFUSED, NOT_KEPT];
+const SURE = [NAME_REFUSED, NOT_KEPT, NOT_SAME];
 const UNSURE = [SLOW, 'fetch failed', 'Bad Gateway', "Barkpark's answer for barkbot.bot.x was not its preference", ''];
 const wordings = (tries) => [...SURE, ...UNSURE].map((why) => [why, renameWords({ id: 'uma', name: 'Uma Two', why: why || 'Barkpark gave no reason', tries, trying: false })]);
 
@@ -315,11 +316,12 @@ test('only a refusal made before the write says for sure the name was not saved;
 
 test('the sure refusals are the very words renameBot throws', () => {
   const api = readFileSync(new URL('../app/src/chat/api.ts', import.meta.url), 'utf8');
-  assert.match(api, /import \{NAME_REFUSED, NOT_KEPT\} from '\.\/rename-again'/);
+  assert.match(api, /import \{NAME_REFUSED, NOT_KEPT, NOT_SAME\} from '\.\/rename-again'/);
   const handler = api.slice(api.indexOf('export const renameBot'), api.indexOf('return {name: data.name}'));
   assert.match(handler, /throw new Error\(NAME_REFUSED\)/);
   assert.equal(handler.match(/throw new Error\(NOT_KEPT\)/g)?.length, 2);
-  assert.doesNotMatch(handler, /1 to 200 characters'|is not saved yet, so its name/, 'no copy of the words that could drift');
+  assert.equal(handler.match(/throw new Error\(NOT_SAME\)/g)?.length, 1);
+  assert.doesNotMatch(handler, /1 to 200 characters'|is not saved yet, so its name|this page is up to date/, 'no copy of the words that could drift');
 });
 
 test("rename-reach's not-saved pattern catches every wording, old and new, and nothing else", () => {
@@ -480,6 +482,30 @@ test('only names are sent once more: the settings go in order, and are written n
   const page = readFileSync(new URL('../app/src/routes/index.tsx', import.meta.url), 'utf8');
   assert.match(page, /renames\.current \?\?= renamers\([\s\S]*?\n {4}true, \/\/ [^\n]*\n {2}\)/);
   assert.equal(page.match(/^ {4}true,/gm)?.length, 1);
+});
+
+test('a name goes with the mark of the page it was typed on in every try: at first, by Try again, and sent once more; with no mark known it goes with an empty one', async () => {
+  const p = quick(), told = [], sends = () => p.calls.map((c) => c.name);
+  const uma = renamers((id, name) => { told.push([name, typedOn(id, name)]); return p.save(id, name); }, (id, note) => { if (note) p.notes[id] = note; else delete p.notes[id]; }, true)('uma');
+  noteTyped('uma', 'Umaa', 'mark-a');
+  const first = uma.rename('uma', 'Umaa');
+  p.answer('Umaa', false);
+  await first;
+  const again = uma.again();
+  p.answer('Umaa', true);
+  await again;
+  noteTyped('uma', 'Una', null);
+  const older = uma.rename('uma', 'Una');
+  noteTyped('uma', 'Uma', 'mark-a');
+  const newer = uma.rename('uma', 'Uma');
+  p.answer('Uma', true); p.answer('Una', true);
+  await older; await newer; await tick();
+  assert.deepEqual(told, [['Umaa', 'mark-a'], ['Umaa', 'mark-a'], ['Una', ''], ['Uma', 'mark-a'], ['Uma', 'mark-a']]);
+  assert.equal(sends().length, 5);
+  assert.equal(typedOn('val', 'Uma'), undefined, 'nothing was noted for another bot with that name');
+  noteTyped('uma', 'Uma', null);
+  assert.equal(typedOn('uma', 'Uma'), '', 'an older mark does not stay');
+  assert.deepEqual([accountOf({ account: 'mark-a' }), accountOf({}), accountOf({ account: '' }), accountOf({ account: 7 })], ['mark-a', undefined, undefined, undefined]);
 });
 
 test('a saved Try again moves the focus to Prompt only while the Try again button still has it', () => {

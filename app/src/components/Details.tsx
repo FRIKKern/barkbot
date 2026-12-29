@@ -48,6 +48,9 @@ const NONE: Bubble[] = []
 // page is open over the panel, which is inert meanwhile.
 export function Details({scene, name, between, onRename, onClose, covered, onGear, gearRef, resize, bubbles = NONE, stored, tools, working, picture, suggestedHidden, onHide}: {scene: Scene; resize?: {width: number; set: (w: number) => void; drag: (on: boolean) => void}; name?: string; between?: boolean; onRename?: (name: string) => void; onClose?: () => void; covered?: boolean; onGear?: () => void; gearRef?: RefObject<HTMLButtonElement | null>; bubbles?: Bubble[]; stored?: StoredWord; tools?: ToolUse[]; working?: AtWork; picture?: (id: string) => string | null; suggestedHidden?: boolean; onHide?: () => void}) {
   const active = scene.active ?? ''
+  // The bot this panel is drawn for now: when a pick takes the name field away it is another one already (BotName).
+  const shows = useRef(active)
+  shows.current = active
   const openBot = scene.bots.find((b) => b.id === active)
   const tint = colourFill(openBot?.colour)
   const view = useContext(OpenViewer)
@@ -343,7 +346,7 @@ export function Details({scene, name, between, onRename, onClose, covered, onGea
           <Tooltip box={avatar.box} side="bottom">
             Edit avatar
           </Tooltip>
-          <BotName key={active} name={name ?? ''} readOnly={between} onRename={onRename} />
+          <BotName key={active} id={active} name={name ?? ''} readOnly={between} onRename={onRename} picked={() => shows.current !== active} typedAs={scene.typedAs} />
         </div>
         {/* Always here, and empty but for the one moment a screen reader should hear of (emptied, above). */}
         <span className="sr-only library-told" role="status" aria-live="polite">{emptied && 'Pages, files, and apps this Bot makes show up here'}</span>
@@ -735,14 +738,27 @@ function barWidth(box: HTMLElement, name: string): ResizeObserver {
 // lands (no select-all). Enter saves and leaves the field (focus on body); Escape puts the old
 // name back and leaves it; a click elsewhere saves (focus goes where the click went). An empty
 // name, or one of only invisible characters (blankName), is never saved: the old one comes back.
-function BotName({name, readOnly, onRename}: {name: string; readOnly?: boolean; onRename?: (name: string) => void}) {
+// Command and a digit, or Back, with the cursor still in the field saves as a click elsewhere does. What is typed after Back is
+// saved by Enter or by leaving the field only.
+// Every name goes with the mark of the page it was typed on (`typedAs`, chat/rename-again.ts), and the server saves it only when its
+// own is the same. With no mark known it is not saved: a line says so when the field was left, and it still shows what was typed;
+// Command and a digit, or Back, puts the old name back.
+// `picked`: whether another bot was picked in this same page, which takes this field away at the press.
+function BotName({id, name, readOnly, onRename, picked, typedAs}: {id: string; name: string; readOnly?: boolean; onRename?: (name: string) => void; picked: () => boolean; typedAs?: Scene['typedAs']}) {
   const [draft, setDraft] = useState(name)
   const cancelled = useRef(false)
+  const box = useRef<HTMLInputElement>(null)
+  // The mark of the page on which something was typed that is not saved yet; null: it was not known, or a newer read brought another.
+  // undefined: nothing was typed. The way out never saves what an untouched field showed before over a newer name.
+  const typed = useRef<string | null | undefined>(undefined)
+  // The mark of the page the field came with, for what was put in it with no change heard, as before the page's code ran.
+  const first = useRef(typedAs?.account ?? null)
+  const wentBack = useRef(false)
   // The mouse or a finger put the focus here, not the keyboard: then the field draws no ring (details.css).
   const [pressed, setPressed] = useState(false)
   // Saves what the field holds, not `draft`: the same native change event can update draft
   // after this closure was made, and the field is what the person sees.
-  const save = (field: HTMLInputElement) => {
+  const save = (field: HTMLInputElement, account: string | null) => {
     const next = field.value.trim()
     if (blankName(next)) {
       field.value = name
@@ -754,10 +770,42 @@ function BotName({name, readOnly, onRename}: {name: string; readOnly?: boolean; 
       field.value = next
       setDraft(next)
     }
-    if (next !== name) onRename?.(next)
+    if (next === name) return
+    typedAs?.note(id, next, account)
+    onRename?.(next)
   }
+  // On the way out. With no mark known the old name comes back, so that nothing sends this one later either.
+  const go = (field: HTMLInputElement, account: string | null) => {
+    if (account) return save(field, account)
+    field.value = name
+    setDraft(name)
+  }
+  // As last drawn, so it is this field's own bot that is named, also when another is picked.
+  const goNow = useRef(go)
+  goNow.current = go
+  useLayoutEffect(() => {
+    const field = box.current
+    const keep = () => {
+      const account = typed.current
+      if (!field || account === undefined || wentBack.current) return
+      typed.current = undefined
+      goNow.current(field, account)
+    }
+    // Back saves at the press: the next page is read first, and that read can fail.
+    const back = () => {
+      keep()
+      wentBack.current = true
+    }
+    window.addEventListener('popstate', back, {capture: true})
+    return () => {
+      window.removeEventListener('popstate', back, {capture: true})
+      // A bot picked by key takes the field away with the cursor in it: React says no blur then. A page that goes by itself saves nothing.
+      if (picked()) keep()
+    }
+  }, [])
   return (
     <input
+      ref={box}
       className="who-name"
       data-pressed={pressed ? '' : undefined}
       onPointerDown={() => setPressed(true)}
@@ -765,7 +813,11 @@ function BotName({name, readOnly, onRename}: {name: string; readOnly?: boolean; 
       readOnly={readOnly}
       maxLength={200}
       value={draft}
-      onChange={(e) => setDraft(e.target.value)}
+      onChange={(e) => {
+        const account = typedAs?.account ?? null
+        typed.current = typed.current === undefined || typed.current === account ? account : null
+        setDraft(e.target.value)
+      }}
       onKeyDown={(e) => {
         if (e.nativeEvent.isComposing) return // Enter or Escape here confirms or drops an input method's word
         if (e.key === 'Enter') e.currentTarget.blur()
@@ -785,8 +837,10 @@ function BotName({name, readOnly, onRename}: {name: string; readOnly?: boolean; 
       onBlur={(e) => {
         // Another window in front takes the focus for a while; the field is still the one that has it here.
         if (document.activeElement !== e.currentTarget) setPressed(false)
+        const account = typed.current === undefined ? first.current : typed.current
+        typed.current = undefined
         if (cancelled.current) cancelled.current = false
-        else save(e.currentTarget)
+        else save(e.currentTarget, account)
       }}
     />
   )

@@ -7,6 +7,7 @@ import { registerHooks, stripTypeScriptTypes } from 'node:module';
 import { after, beforeEach, test } from 'node:test';
 import { W, close, reset, sleep, tab, tick } from './lib/tabs.mjs';
 import { clock, pages } from './lib/home-page.mjs';
+import * as renames from '../app/src/chat/rename-again.ts';
 
 const src = new URL('../app/src/', import.meta.url).href, js = (s) => 'data:text/javascript,' + encodeURIComponent(s);
 const START = 'export const createServerFn = () => ({validator: (validate) => ({handler: (handle) => ({data}) => handle({data: validate(data)})})})';
@@ -146,6 +147,30 @@ test('control: after Barkpark has refused the read for good, an open page\'s que
     assert.deepEqual([bark.marks, warned.length], [1, 1], 'no read after the refusal');
     await server.loadChat({ data: null }); await until(() => warned.length === 2, 'the load asked'); assert.equal(bark.marks, 2);
   } finally { console.warn = warn; }
+});
+
+test('a name that comes with a page\'s mark is written only by a server that has the same mark, and one that comes with an empty mark never; a request with no mark in it is written as before', async () => {
+  const one = (await open(await serve('ada-token'))).chat, id = one.botId, stores = [bark.prefs.ada];
+  bark.prefs = {}; // an empty store: its mark is made anew
+  const server = await serve('ada-token'), two = (await open(server)).chat; stores.push(bark.prefs.ada);
+  assert.equal(two.botId, id, 'the Main Bot has the same id'); assert.notEqual(two.account, one.account);
+  const names = () => stores.map((s) => s.get(`barkbot.bot.${id}`).name), [old, now] = names();
+  const NOT_SAME = renames.NOT_SAME, rename = async (at, name, account) => at.renameBot({ data: { id, name, ...(account !== undefined && { account }) } });
+  for (const mark of [one.account, '']) await assert.rejects(rename(server, 'Not Written', mark), { message: NOT_SAME });
+  assert.deepEqual(names(), [old, now], 'nothing was written');
+  // Just started, and its read of the mark fails: in doubt nothing is written, whatever mark the name comes with.
+  bark.onMark = () => refuse(500, 'internal');
+  const fresh = await serve('ada-token');
+  for (const mark of [two.account, '']) await assert.rejects(rename(fresh, 'Not Written', mark), { message: NOT_SAME });
+  assert.deepEqual(names(), [old, now]);
+  // Controls: the same mark, also at a server that has not been asked before once it can read its own, and a request with none in it.
+  assert.deepEqual(await rename(server, 'Typed Here', two.account), { name: 'Typed Here' });
+  assert.deepEqual(names(), [old, 'Typed Here']);
+  bark.onMark = null;
+  let kept; for (let i = 0; i < 500 && !kept; i++) { kept = await rename(fresh, 'Tried Again', two.account).catch((e) => { assert.equal(e.message, NOT_SAME); }); await sleep(2); }
+  assert.deepEqual([kept, names()], [{ name: 'Tried Again' }, [old, 'Tried Again']]);
+  await rename(server, 'With No Mark');
+  assert.deepEqual(names(), [old, 'With No Mark']);
 });
 
 // As before there were marks: with none of these has the account changed.
