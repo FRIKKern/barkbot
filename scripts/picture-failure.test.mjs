@@ -181,3 +181,130 @@ test('the failure line, the caption and the bot\'s words are 4.5:1 and the focus
     }
   }
 });
+
+// Draw Viewer itself with the real picture helpers. Hold the replies to probe and the off-stage
+// Images. The viewer registers its handler on each probe before the test awaits that same promise.
+async function withViewer(run) {
+  const { person } = await import('./lib/viewer-page.mjs');
+  const original = globalThis.__viewerPage, image = Object.getOwnPropertyDescriptor(globalThis, 'Image');
+  const checks = [], downloads = [];
+  const helpers = { cameBack, FAILURE, failedAfter, retryUrl, sayAgain, probe(src) {
+    const reply = Promise.withResolvers();
+    const done = probe(src, () => reply.promise);
+    checks.push({ src, reply, done });
+    return done;
+  } };
+  let me;
+  try {
+    globalThis.__viewerPage = (n, name) => Object.hasOwn(helpers, name) ? helpers[name] : original(n, name);
+    globalThis.Image = class { set src(url) { downloads.push({ url, load: this.onload, fail: this.onerror }); } };
+    me = await person();
+    await me.look(['north', 'south']);
+    const root = me.t.root;
+    const part = (name) => root.out.find((x) => x.props?.className === name)?.props;
+    const stage = () => root.out.find((x) => x.in.includes('Viewer') && x.type === 'img' && x.props.role === 'button')?.props;
+    const clear = (src) => {
+      assert.equal(stage()?.src, src);
+      assert.equal(part('viewer-broken'), undefined);
+      assert.equal(part('viewer-retry'), undefined);
+    };
+    const button = (busy) => {
+      const b = part('viewer-retry');
+      assert.ok(b);
+      assert.equal(b.children, busy ? 'Trying again…' : 'Try again');
+      assert.equal(b['aria-disabled'], busy || undefined);
+      assert.equal(b['aria-busy'], busy || undefined);
+      return b;
+    };
+    const holdCheck = (retry) => {
+      if (retry) button(true); else clear('/north');
+      const before = checks.length;
+      if (retry) retry.fail(); else stage().onError();
+      root.draw();
+      assert.equal(checks.length, before + 1);
+      const check = checks[before];
+      assert.equal(check.src, retry?.url ?? '/north');
+      assert.ok(part('viewer-broken'));
+      if (retry) button(true); else assert.equal(part('viewer-retry'), undefined);
+      return async () => {
+        check.reply.resolve({ status: 502 });
+        assert.equal(await check.done, 'later');
+        root.draw();
+      };
+    };
+    const fail = async (retry) => {
+      const answer = holdCheck(retry);
+      await answer();
+      button(false);
+    };
+    const back = async () => {
+      assert.ok(part('viewer-broken'));
+      assert.equal(part('viewer-thumb on')['aria-label'], 'View media 1 of 2');
+      await me.step(1);
+      clear('/south');
+      await me.step(0);
+      clear('/north');
+    };
+    const press = () => {
+      const before = downloads.length;
+      button(false).onClick();
+      root.draw();
+      assert.equal(downloads.length, before + 1);
+      assert.equal(downloads[before].url, `/north?retry=${before + 1}`);
+      button(true);
+      return downloads[before];
+    };
+    const finish = (current) => {
+      const count = downloads.indexOf(current) + 1;
+      assert.ok(count > 0);
+      assert.equal(downloads.length, count);
+      button(true).onClick();
+      root.draw();
+      assert.equal(downloads.length, count, 'a press while busy starts no second download');
+      button(true);
+      current.load();
+      root.draw();
+      clear(current.url);
+    };
+    await run({ holdCheck, fail, back, press, finish, clear, root });
+  } finally {
+    globalThis.__viewerPage = original;
+    if (image) Object.defineProperty(globalThis, 'Image', image);
+    else delete globalThis.Image;
+    me?.gone(true);
+    for (const check of checks) check.reply.resolve({ status: 502 });
+  }
+}
+
+test('control: the first 502 and a retry’s own 502 each offer Try again, a load clears the failure', () => withViewer(async ({ fail, press, finish }) => {
+  await fail();
+  await fail(press());
+  finish(press());
+}));
+
+test('back on the same picture, a previous visit’s check cannot set a failure', () => withViewer(async ({ holdCheck, back, clear }) => {
+  const old = holdCheck();
+  await back();
+  await old();
+  clear('/north');
+}));
+
+test('a previous visit’s 502 cannot unlock Try again during the new download', () => withViewer(async ({ holdCheck, back, fail, press, finish }) => {
+  const old = holdCheck();
+  await back();
+  await fail();
+  const current = press();
+  await old();
+  finish(current);
+}));
+
+for (const end of ['load', 'failure']) test(`an earlier retry’s ${end} cannot replace the new result`, () => withViewer(async ({ fail, back, press, finish, clear, root }) => {
+  await fail();
+  const old = press();
+  await back();
+  await fail();
+  const current = press();
+  if (end === 'load') { old.load(); root.draw(); }
+  finish(current);
+  if (end === 'failure') { old.fail(); root.draw(); clear(current.url); }
+}));

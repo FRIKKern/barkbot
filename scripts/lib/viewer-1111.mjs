@@ -34,7 +34,7 @@ export async function viewer1111({ check, precondition, ev, open, base, until, w
   const near = (a, b, by = 1) => !!a && a.length === b.length && a.every((v, i) => b[i] === null || Math.abs(v - b[i]) <= by);
   const fresh = async () => {
     await open(`${base}/gate/oracle-picture-viewer`); await windowFocus(true);
-    await until(() => ev(() => { const i = document.querySelector('.viewer .viewer-stage > img'); return !!i?.complete && i.naturalWidth === 256; }), 15000, "the viewer's picture").catch(() => {});
+    await until(() => ev(() => { const i = document.querySelector('.viewer .viewer-stage > img'); return !!i?.complete && i.naturalWidth === 256; }), 15000, "the viewer's picture");
     await wait(200);
   };
   const menu = viewerMenu({ ev, page, until, click });
@@ -107,6 +107,135 @@ export async function viewer1111({ check, precondition, ev, open, base, until, w
     const next = await look();
     check("the menu shut by the window's change, not by a press: the focus is back on the picture, and the next press on it draws it large", gone && focus === 'Zoom in' && next.label === 'Zoom out', { gone, focus, next });
 
+    // Let a layout and its resize notifications finish between input and the hit test.
+    const draft = () => ev(async () => {
+      await document.fonts.ready;
+      await new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)));
+      const d = document.querySelector('.viewer'), p = d.querySelector('.prompt'), img = d.querySelector('.viewer-stage > img');
+      const buttons = [...d.querySelectorAll('.viewer-thumb')], group = d.querySelector('.viewer-compose'), panel = group.getBoundingClientRect();
+      const strip = d.querySelector('.viewer-strip').getBoundingClientRect(), r = img.getBoundingClientRect();
+      const arrow = d.querySelector('.viewer-more'), reply = d.querySelector('.viewer-all'), notice = d.querySelector('.picture-refused');
+      const current = d.querySelector('.viewer-thumb.on img'), field = p.closest('.composer').getBoundingClientRect();
+      const centre = (el) => {
+        if (!el) return null;
+        const b = el.getBoundingClientRect(), x = b.left + b.width / 2, y = b.top + b.height / 2;
+        return b.width && b.height && el.contains(document.elementFromPoint(x, y)) ? { x, y } : null;
+      };
+      return {
+        w: innerWidth, h: innerHeight, words: p.innerText, focused: p === document.activeElement, over: !!p.closest('[data-over]'),
+        caption: d.querySelector('.viewer-caption').textContent, count: buttons.length, name: img.alt,
+        selected: buttons.filter((b) => b.getAttribute('aria-current') === 'true').map((b) => b.getAttribute('aria-label')),
+        first: centre(buttons[0]), second: centre(buttons[1]), gap: panel.top - strip.bottom, picture: centre(img),
+        loaded: img.complete && img.naturalWidth === 256 && img.naturalHeight === 256 && !!current?.complete && current.naturalWidth === 256 && current.currentSrc === img.currentSrc,
+        height: r.height, layout: [r.top, r.height, strip.top, strip.bottom, panel.top, field.top, field.bottom],
+        box: centre(p), send: centre(d.querySelector('button[aria-label="Send message"]')), arrow: centre(arrow), expanded: arrow?.getAttribute('aria-expanded'),
+        inside: field.top >= panel.top && field.bottom <= panel.bottom && group.scrollHeight <= group.clientHeight + 1,
+        reply: reply && { hit: centre(reply), words: reply.textContent.length, added: reply.querySelector('[data-test-reply]')?.textContent.length, height: reply.clientHeight, scroll: reply.scrollHeight },
+        notice: notice && { words: notice.textContent, top: notice.getBoundingClientRect().top, bottom: notice.getBoundingClientRect().bottom },
+      };
+    });
+    const green = (s) => s.loaded && s.name === 'green.png' && s.caption === 'green.png · 2 / 5' && s.count === 5 && s.selected.join() === 'View media 2 of 5';
+    const onRed = (s) => s.loaded && s.name === 'red.png' && s.caption === 'red.png · 1 / 5' && s.count === 5 && s.selected.join() === 'View media 1 of 5';
+    const reachable = (s) => s.picture && s.height >= 48 && Math.abs(s.gap - 14) <= 1 && s.first && s.second && s.inside && s.box && s.send && (s.h < 500 ? !s.arrow : s.arrow);
+    const tap = async (point) => {
+      try { await page.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [point] }); }
+      finally { await page.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] }); }
+    };
+    const typeLines = async (text, words) => {
+      await page.send('Input.insertText', { text });
+      await until(() => ev((want) => {
+        const p = document.querySelector('.viewer .prompt');
+        return p?.innerText === want && !!p.closest('[data-over]') === want.includes('\n') && !!document.querySelector('.viewer button[aria-label="Send message"]');
+      }, words), 5000, 'the exact draft, its row and Send');
+      return draft();
+    };
+    const extra = 'Look at the edge. '.repeat(150);
+    const scrolling = (s) => s.expanded === 'true' && s.reply?.added === extra.length && s.reply.hit && s.reply.height >= 40 && s.reply.scroll > s.reply.height;
+    const longReply = async (at, before, words) => {
+      precondition(`${at} the arrow is closed and reachable with the draft intact`, before.arrow && before.expanded === 'false' && !before.reply && before.words === words, before);
+      await tap(before.arrow);
+      await until(async () => { const s = await draft(); return s.expanded === 'true' && s.reply?.words > 0; }, 5000, `${at} the arrow opens the reply`);
+      // The captured reply is short. Extend its contents without setting a size on the panel or reply.
+      await ev((text) => {
+        const more = document.createElement('p'); more.dataset.testReply = '';
+        more.textContent = text;
+        document.querySelector('.viewer-all').append(more);
+      }, extra);
+      const s = await draft();
+      check(`${at} a long reply scrolls above the arrow, box and Send and leaves both thumbnails reachable`,
+        scrolling(s) && s.words === words && reachable(s), s);
+      return s;
+    };
+    const emulateTouch = (enabled) => page.send('Emulation.setTouchEmulationEnabled', { enabled });
+    try {
+      await emulateTouch(true);
+      for (const [w, h] of [[390, 844], [390, 400], [320, 320], [390, 360], [390, 379], [390, 499], [390, 500], [390, 566], [390, 567]]) {
+        const at = `${w} x ${h}`, text = 'Look\nat\nthis\nedge';
+        await size(w, h); await fresh();
+        await until(async () => green(await draft()), 5000, `${at} the second picture and its thumbnail`);
+        await ev(() => document.querySelector('.viewer .prompt').focus());
+        const empty = await draft();
+        precondition(`${at} starts on green with five pictures and an empty focused box`,
+          empty.w === w && empty.h === h && green(empty) && empty.words === '' && empty.focused && empty.first && empty.second, empty);
+        const one = await typeLines('Look', 'Look');
+        check(`${at} one short line leaves the picture, strip and panel where they were`,
+          one.words === 'Look' && !one.over && reachable(one) && JSON.stringify(one.layout) === JSON.stringify(empty.layout), { empty, one });
+        precondition(`${at} the first line alone is in the focused box on green`, green(one) && one.focused && one.words === 'Look', one);
+        const four = await typeLines(text.slice(4), text);
+        precondition(`${at} all four lines are in the box and only green is selected`, green(four) && four.over && four.words === text, four);
+        check(`${at} four lines leave a visible picture and the strip 14 above the panel, with both centres reachable`,
+          reachable(four), four);
+        if (!four.first) continue; // The hit check failed. Never tap the panel in its place.
+        await tap(four.first);
+        await until(async () => onRed(await draft()), 5000, `${at} a tap shows the first picture`);
+        const red = await draft();
+        check(`${at} a tap on the first thumbnail selects red and keeps the four lines`,
+          onRed(red) && red.words === text && reachable(red), red);
+        await ev(() => {
+          const p = document.querySelector('.viewer .prompt'); p.focus();
+          const sel = getSelection(); sel.selectAllChildren(p); sel.collapseToEnd();
+        });
+        const before = await draft(), words = text + '\nplease';
+        precondition(`${at} red has just the four lines focused before adding a fifth`, onRed(before) && before.focused && before.words === text && before.over, before);
+        const five = await typeLines('\nplease', words);
+        precondition(`${at} five lines on red, without a notice or an open reply`, onRed(five) && five.over && five.words === words && !five.notice && !five.reply, five);
+        check(`${at} five lines leave the box, Send and both thumbnails in reach`, reachable(five), five);
+        const shown = h >= 500 ? await longReply(at, five, words) : five;
+        precondition(`${at} no refusal yet`, onRed(shown) && !shown.notice && shown.words === words, shown);
+        // Gate has no live sender. Supply the same single red line as Composer without sending a file.
+        await ev(() => {
+          const lines = document.createElement('div'); lines.className = 'composer-lines';
+          const row = document.createElement('div'); row.className = 'composer-refused';
+          const note = document.createElement('span'); note.className = 'picture-refused'; note.textContent = 'Try again';
+          row.append(note); lines.append(row); document.querySelector('.viewer .composer-wrap').prepend(lines);
+        });
+        const warned = await draft();
+        check(`${at} a red line fits over the draft and leaves the controls in reach`,
+          onRed(warned) && warned.words === words && warned.notice?.words === 'Try again' && warned.notice.bottom - warned.notice.top >= 18 &&
+          warned.notice.top >= warned.layout[4] && warned.notice.bottom <= warned.layout[5] && reachable(warned) &&
+          (h < 500 || scrolling(warned)), warned);
+      }
+      // Isolate the arrow failure from the extra rows of the draft. Keep the same reply open through the turn.
+      await size(390, 844); await fresh();
+      await until(async () => green(await draft()), 5000, 'a fresh second picture for the open reply');
+      await ev(() => document.querySelector('.viewer .prompt').focus());
+      const blank = await draft();
+      precondition('the reply starts shut with a fresh empty box', green(blank) && blank.focused && !blank.words && !blank.reply && !blank.notice, blank);
+      const single = await typeLines('Look', 'Look');
+      precondition('one line on green before opening the reply', green(single) && !single.over && reachable(single), single);
+      await longReply('390 x 844, one line', single, 'Look');
+      for (const h of [500, 566, 567]) {
+        await size(390, h);
+        await until(async () => (await draft()).h === h, 5000, `the open viewer at ${h}`);
+        const s = await draft();
+        check(`390 x ${h} the open reply leaves the arrow, box and Send reachable with one line`,
+          s.w === 390 && s.h === h && green(s) && s.words === 'Look' && !s.over && scrolling(s) && reachable(s), s);
+      }
+    } finally {
+      try { await emulateTouch(false); }
+      finally { await open(`${base}/gate/oracle-picture-viewer`); }
+    }
+
     for (const [w, h] of [[390, 844], [1042, 420], [390, 400]]) {
       await size(w, h); await fresh();
       const s = await look(), left = w < 600 ? 0 : 88, inside = (q) => !!q && q[0] >= left - 0.1 && q[2] <= w + 0.1 && q[1] >= -0.1 && q[3] <= h + 0.1;
@@ -114,6 +243,6 @@ export async function viewer1111({ check, precondition, ev, open, base, until, w
         [s.name, s.picture, s.caption, s.panel, s.field, ...s.thumbs].every(inside) && s.name[2] <= s.buttons[0].at[0] - 17.9 && s.picture[1] >= 60 && s.picture[3] <= s.caption[1] + 0.1 && s.caption[3] <= s.thumbs[0][1] && s.thumbs[0][3] <= s.panel[1] && s.panel[3] <= h && (h < 500 ? !s.line && s.picture[3] - s.picture[1] >= 100 : !!s.line), s);
     }
   } finally {
-    await page.send('Emulation.clearDeviceMetricsOverride').catch(() => {});
+    await page.send('Emulation.clearDeviceMetricsOverride');
   }
 }

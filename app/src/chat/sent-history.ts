@@ -9,9 +9,10 @@ import {putIn} from './sent-notes.ts'
 const MAX = 50
 const sentKey = (key: string) => `barkbot${place}.sent.${key}`
 const memory = new Map<string, string[]>()
+const pageOnly = (key: string) => !key || key.startsWith('viewer:')
 
 export function sentList(key: string): string[] {
-  if (key && !memory.has(key)) {
+  if (!pageOnly(key) && !memory.has(key)) {
     try {
       const raw = window.localStorage.getItem(sentKey(key))
       const list: unknown = raw === null ? null : JSON.parse(raw)
@@ -27,7 +28,7 @@ export function addSent(key: string, text: string) {
   if (list[list.length - 1] !== text) list.push(text)
   const kept = list.slice(-MAX)
   memory.set(key, kept)
-  if (!key) return
+  if (pageOnly(key)) return
   try {
     putIn(sentKey(key), JSON.stringify(kept))
     // Kept: storage holds the newest again, and is read from there (another tab's sends too).

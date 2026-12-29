@@ -15,7 +15,7 @@ export const MISSING = 'MISSING.txt'
 
 type Failure = 'signIn' | 'denied' | 'missing' | 'temporary' | 'other'
 type File = {id: string; name: string; saveAs?: string}
-type Missed = {name: string; why: Failure}
+type Missed = {name: string; why: Failure; place?: string}
 type Result = {tooLarge: true} | {tooLarge: false; entries: ZipEntry[]; saved: number; missed: Missed[]}
 
 function failure(status: number): Failure {
@@ -74,16 +74,12 @@ const REASON: Record<Failure, string> = {
   temporary: 'Could not be fetched right now. Try Download all again.',
 }
 
-function missingReport(missed: Missed[]): Uint8Array {
-  const lines = missed.map(({name, why}) => `${JSON.stringify(name)}: ${REASON[why]}`)
-  return new TextEncoder().encode(`These files from the Library are not in this ZIP:\n\n${lines.join('\n')}\n`)
-}
-
 export async function gatherLibraryFiles(
   files: File[],
   urlFor: (id: string) => string | null,
   progress: (done: number) => void,
   budget = ZIP_BUDGET,
+  filter?: string,
 ): Promise<Result> {
   const got: (Uint8Array | null)[] = files.map(() => null)
   const why: (Failure | null)[] = files.map(() => null)
@@ -163,43 +159,54 @@ export async function gatherLibraryFiles(
 
   const missed: Missed[] = []
   const kept: ZipEntry[] = []
+  // Count equal Library labels across the whole selection, including copies that made it into the ZIP.
+  const totals = new Map<string, number>()
+  for (const {name} of files) totals.set(name, (totals.get(name) ?? 0) + 1)
+  const seen = new Map<string, number>()
   files.forEach(({name, saveAs}, i) => {
+    const at = (seen.get(name) ?? 0) + 1
+    seen.set(name, at)
     const failed = why[i]
     const bytes = got[i]
-    if (failed) missed.push({name, why: failed})
-    else if (bytes) kept.push({name: saveAs ?? name, bytes})
+    if (failed) {
+      const miss: Missed = {name, why: failed}
+      const total = totals.get(name)!
+      if (total > 1) miss.place = ` (${at} of ${total} in Library order)`
+      missed.push(miss)
+    } else if (bytes) kept.push({name: saveAs ?? name, bytes})
   })
   if (kept.length === 0) return {tooLarge: false, entries: [], saved: 0, missed}
   const names = zipNames(kept.map((entry) => entry.name), missed.length ? [MISSING] : [])
   const entries: ZipEntry[] = kept.map((entry, i) => ({name: names[i], bytes: entry.bytes}))
-  if (missed.length) entries.push({name: MISSING, bytes: missingReport(missed)})
+  const lines = missed.map(({name, why, place = ''}) => `${JSON.stringify(name)}${place}: ${filter ? REASON[why].replace('Download all again.', `Download all again under ${filter}.`) : REASON[why]}`)
+  if (missed.length) entries.push({name: MISSING, bytes: new TextEncoder().encode(`${filter ? `Library filter: ${filter}\n` : ''}These files from the Library are not in this ZIP:\n\n${lines.join('\n')}\n`)})
   return {tooLarge: false, entries, saved: kept.length, missed}
 }
 
 export const fileCount = (n: number) => `${n} ${n === 1 ? 'file' : 'files'}`
 
 // The first names, then how many more: “a.txt”, “b.txt” and 3 more.
-function someNames(names: string[]): string {
-  const shown = names.slice(0, NAMED).map((name) => `“${name}”`).join(', ')
+function someNames(names: Missed[]): string {
+  const shown = names.slice(0, NAMED).map(({name, place = ''}) => `“${name}”${place}`).join(', ')
   return names.length > NAMED ? `${shown} and ${names.length - NAMED} more` : shown
 }
 
 export const TOO_LARGE =
   'Too large to save as one ZIP: Download all builds the ZIP in this tab’s memory, so it stops at 256 MiB of files. Show only Pictures or Files to download fewer at once, or open files one by one.'
 
-export function libraryDownloadMessage(result: Result, total: number): {text: string; visible: boolean} {
+export function libraryDownloadMessage(result: Result, total: number, retry = 'Try Download all again.'): {text: string; visible: boolean} {
   if (result.tooLarge) return {text: TOO_LARGE, visible: true}
   const {saved, missed} = result
   if (saved === total) return {text: `Download started for ${fileCount(saved)}.`, visible: false}
 
-  const named = (kind: Failure) => missed.filter((m) => m.why === kind).map((m) => m.name)
+  const named = (kind: Failure) => missed.filter((m) => m.why === kind)
   const [signIn, denied, missing, other, temporary] = (['signIn', 'denied', 'missing', 'other', 'temporary'] as const).map(named)
   const lines = [saved ? `Download started for ${saved} of ${fileCount(total)}.` : 'No files downloaded.']
   if (signIn.length) lines.push(`Sign in to Barkpark again to download ${someNames(signIn)}.`)
   if (denied.length) lines.push(`You don’t have permission to download ${someNames(denied)}.`)
   if (missing.length) lines.push(`${someNames(missing)} ${missing.length === 1 ? 'is' : 'are'} no longer available.`)
   if (other.length) lines.push(`Barkpark refused ${someNames(other)}.`)
-  if (temporary.length) lines.push(`${someNames(temporary)} could not be fetched right now. Try Download all again.`)
+  if (temporary.length) lines.push(`${someNames(temporary)} could not be fetched right now. ${retry}`)
   if (saved && missed.length) lines.push(`See ${MISSING} in the ZIP for details.`)
   return {text: lines.join(' '), visible: true}
 }

@@ -59,6 +59,60 @@ test('only saved files take ZIP names, while both reports keep the missing file�
   });
 });
 
+// Two messages can have the same Library label, even at the same minute. Only their order matters.
+for (const [broken, kept, position] of [['newer', 'older', 1], ['older', 'newer', 2]]) {
+  test(`both reports identify the ${broken} note.txt when its stream breaks`, async (t) => {
+    const files = ['newer', 'older'].map((id) => ({ id, name: 'note.txt', saveAs: 'note.txt' }));
+    let pulled = 0;
+    const download = async (fail) => {
+      const standIn = t.mock.method(globalThis, 'fetch', async (url) => {
+        if (url === fail) return chunkedResponse({ count: 1, bytes: 3, fail: true, onChunk: (n) => { pulled += n; } });
+        return new Response(url.split('/').at(-1));
+      });
+      try {
+        return await gatherLibraryFiles(files, urlFor, () => {});
+      } finally {
+        standIn.mock.restore();
+      }
+    };
+    const part = await download(urlFor(broken));
+    assert.equal(pulled, 3);
+    const entries = await contents(part);
+    assert.deepEqual(entries.map((e) => e.name), ['note.txt', 'MISSING.txt']);
+    assert.equal(entries[0].bytes.toString(), kept);
+
+    const retry = await download(null);
+    assert.deepEqual((await contents(retry)).map(({ name, bytes }) => [name, bytes.toString()]), [
+      ['note.txt', 'newer'], ['note (2).txt', 'older'],
+    ]);
+    assert.deepEqual(libraryDownloadMessage(retry, files.length), { text: 'Download started for 2 files.', visible: false });
+
+    const place = `(${position} of 2 in Library order)`;
+    assert.deepEqual([libraryDownloadMessage(part, files.length), entries[1].bytes.toString()], [
+      { text: `Download started for 1 of 2 files. “note.txt” ${place} could not be fetched right now. Try Download all again. See MISSING.txt in the ZIP for details.`, visible: true },
+      `These files from the Library are not in this ZIP:\n\n"note.txt" ${place}: Could not be fetched right now. Try Download all again.\n`,
+    ]);
+  });
+}
+
+test('a different label between two copies does not count towards the missing copy’s place', async (t) => {
+  const files = ['note.txt', 'other.txt', 'note.txt'].map((name, i) => ({ id: String(i), name }));
+  const standIn = t.mock.method(globalThis, 'fetch', async (url) =>
+    url === urlFor('0') ? new Response('newer') : new Response(null, { status: 410 }));
+  try {
+    const result = await gatherLibraryFiles(files, urlFor, () => {});
+    const entries = await contents(result);
+    assert.deepEqual(entries.map((e) => e.name), ['note.txt', 'MISSING.txt']);
+    assert.equal(entries[0].bytes.toString(), 'newer');
+    assert.deepEqual([libraryDownloadMessage(result, files.length), entries[1].bytes.toString()], [
+      { text: 'Download started for 1 of 3 files. “other.txt”, “note.txt” (2 of 2 in Library order) are no longer available. See MISSING.txt in the ZIP for details.', visible: true },
+      'These files from the Library are not in this ZIP:\n\n"other.txt": This file is no longer available.\n"note.txt" (2 of 2 in Library order): This file is no longer available.\n',
+    ]);
+  } finally {
+    standIn.mock.restore();
+  }
+});
+
 test('a partial download distinguishes sign-in, permission, missing files and temporary failures', async (t) => {
   t.mock.method(globalThis, 'fetch', async (url) => {
     const id = url.split('/').at(-1);
@@ -84,6 +138,25 @@ test('a partial download distinguishes sign-in, permission, missing files and te
     text: 'Download started for 1 of 7 files. Sign in to Barkpark again to download “401.txt”. You don’t have permission to download “403.txt”. “404.txt” is no longer available. “429.txt”, “503.txt” and 1 more could not be fetched right now. Try Download all again. See MISSING.txt in the ZIP for details.',
     visible: true,
   });
+});
+
+test('MISSING.txt names the original filter even when read away from the Library', async (t) => {
+  t.mock.method(globalThis, 'fetch', async (url) => url.endsWith('/ok') ? new Response('kept') : new Response(null, { status: Number(url.split('/').at(-1)) }));
+  const report = async (filter) => {
+    const result = await gatherLibraryFiles(filesFor('ok', '502', '401', '410'), urlFor, () => {}, undefined, filter);
+    const entries = await contents(result);
+    assert.deepEqual(entries.map((e) => e.name), ['ok.txt', 'MISSING.txt']);
+    assert.equal(entries[0].bytes.toString(), 'kept');
+    return entries[1].bytes.toString();
+  };
+  const header = 'These files from the Library are not in this ZIP:\n\n';
+  const gone = '"410.txt": This file is no longer available.\n';
+  assert.equal(await report(), header
+    + '"502.txt": Could not be fetched right now. Try Download all again.\n'
+    + '"401.txt": Sign in to Barkpark again, then try Download all again.\n' + gone);
+  assert.equal(await report('Files'), 'Library filter: Files\n' + header
+    + '"502.txt": Could not be fetched right now. Try Download all again under Files.\n'
+    + '"401.txt": Sign in to Barkpark again, then try Download all again under Files.\n' + gone);
 });
 
 test('permanent failures alone do not suggest retrying or produce a ZIP to save', async (t) => {

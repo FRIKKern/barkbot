@@ -18,13 +18,14 @@ const PENS = [['Red', '#ff3b30'], ['Yellow', '#ffcc00'], ['Blue', '#0a84ff']] as
 const FULL = 'The message holds four pictures and files already: remove one to add this copy'
 const WAIT = 'The message box is not ready. Your drawing is here. Try Done again in a moment.'
 const NOT_MADE = 'The marked copy could not be made'
+const DONE_FIRST = 'Press Done first to add the marked copy to your message.'
 type Stroke = {colour: string; width: number; points: [number, number][]}
 const kept = new Map<string, {strokes: Stroke[]; undone: Stroke[]}>()
 
 /** The copy's name: the picture's name without its picture extension, then " marked.png". */
 export const markedName = (name: string) => `${name.replace(/\.(png|jpe?g|gif|webp)$/i, '') || 'image'} marked.png`
 
-export function MarkUp({img, src, name, onDone}: {img: HTMLImageElement; src: string; name: string; onDone: (file: File) => 'taken' | 'full' | 'wait' | 'closed'}) {
+export function MarkUp({img, src, name, onDone, beforeOriginal}: {img: HTMLImageElement; src: string; name: string; onDone: (file: File) => 'taken' | 'full' | 'wait' | 'closed'; beforeOriginal?: {current: (() => string) | null}}) {
   const canvas = useRef<HTMLCanvasElement>(null)
   const tools = useRef<HTMLDivElement>(null)
   const strokes = useRef<Stroke[]>(kept.get(src)?.strokes ?? [])
@@ -38,6 +39,11 @@ export function MarkUp({img, src, name, onDone}: {img: HTMLImageElement; src: st
   const [pen, setPen] = useState<string>(PENS[0][1])
   const [busy, setBusy] = useState(false)
   const [said, setSaid] = useState('') // why Done added nothing
+  useLayoutEffect(() => {
+    if (!beforeOriginal || !count) return
+    beforeOriginal.current = () => { setSaid(DONE_FIRST); return DONE_FIRST }
+    return () => { beforeOriginal.current = null }
+  }, [beforeOriginal, count])
   // Where the picture is drawn, in the viewer's media area (the canvas's positioned parent).
   const [box, setBox] = useState({left: 0, top: 0, width: 0, height: 0})
   const w = img.naturalWidth, h = img.naturalHeight
@@ -53,6 +59,7 @@ export function MarkUp({img, src, name, onDone}: {img: HTMLImageElement; src: st
     if (typeof ResizeObserver === 'undefined') return
     const watch = new ResizeObserver(place)
     watch.observe(img)
+    if (img.parentElement) watch.observe(img.parentElement)
     window.addEventListener('resize', place)
     return () => {
       watch.disconnect()
@@ -79,7 +86,8 @@ export function MarkUp({img, src, name, onDone}: {img: HTMLImageElement; src: st
     }
   }
   const at = (e: {clientX: number; clientY: number}): [number, number] => {
-    const r = canvas.current!.getBoundingClientRect()
+    // The stage can move the picture before the canvas catches up, even during a stroke.
+    const r = (img.isConnected ? img : canvas.current!).getBoundingClientRect()
     return [((e.clientX - r.left) * w) / (r.width || 1), ((e.clientY - r.top) * h) / (r.height || 1)]
   }
   const down = (e: ReactPointerEvent<HTMLCanvasElement>) => {
@@ -113,6 +121,7 @@ export function MarkUp({img, src, name, onDone}: {img: HTMLImageElement; src: st
     // Taken away while it is being drawn: the rest of that move draws nothing.
     for (const [id, d] of drawing.current) if (d.stroke === last) drawing.current.delete(id)
     strokes.current = strokes.current.slice(0, -1)
+    if (!strokes.current.length && said === DONE_FIRST) setSaid('')
     undone.current = [...undone.current, last]
     keep()
     setCount(strokes.current.length)
@@ -149,18 +158,26 @@ export function MarkUp({img, src, name, onDone}: {img: HTMLImageElement; src: st
   const done = () => {
     if (busy || !strokes.current.length || !canvas.current) return
     drawing.current.clear() // the copy is of what stands now, and a drawing that stays is the same one
+    // A copy from before Back can clear the entry while this editor still shows the strokes.
+    if (!kept.has(src)) keep()
+    const saved = kept.get(src)
     setBusy(true)
     setSaid('')
     // Drawn, and said through said.ts: the browser can answer at once, and the same line set again in one drawing changes nothing
     // that a screen reader hears.
     const no = (why: string) => {
       if (!canvas.current) return
+      if (!kept.has(src)) keep()
       setSaid(why)
       void say(why)
     }
     const made = (blob: Blob | null) => {
       setBusy(false)
       if (!blob) return no(NOT_MADE)
+      // A replacement means a new edit. If another copy already cleared the entry,
+      // only the editor still waiting for its own Done needs an answer.
+      const now = kept.get(src)
+      if (now ? now !== saved : !canvas.current) return
       const answer = onDone(new File([blob], markedName(name), {type: 'image/png'}))
       if (answer === 'closed') return
       if (answer !== 'taken') return no(answer === 'full' ? FULL : WAIT)

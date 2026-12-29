@@ -65,6 +65,7 @@ import { previewFocus } from './lib/preview-focus.mjs';
 import { panelKept } from './lib/panel-kept.mjs';
 import { panelWidth } from './lib/panel-width.mjs';
 import { panelEdgeEnds } from './lib/panel-edge-ends.mjs';
+import { panelEdgeNarrow } from './lib/panel-edge-narrow.mjs';
 import { draftKept } from './lib/draft-kept.mjs';
 import { askPicksKept } from './lib/ask-picks-kept.mjs';
 import { railDraft } from './lib/rail-draft.mjs';
@@ -347,7 +348,7 @@ import { createShape } from './lib/create-shape.mjs';
 import { createComputer } from './lib/create-computer.mjs';
 import { uploadShape } from './lib/upload-shape.mjs';
 import { hostsUnread } from './lib/hosts-unread.mjs';
-import { pictureViewer, pictureTwice, pictureLongName, pictureNoName, pictureZoom } from './lib/picture-viewer.mjs';
+import { pictureViewer, pictureHistory, pictureTwice, pictureLongName, pictureNoName, pictureZoom } from './lib/picture-viewer.mjs';
 import { viewerChecker } from './lib/viewer-checker.mjs';
 import { viewerBroken } from './lib/viewer-broken.mjs';
 import { viewer1111 } from './lib/viewer-1111.mjs';
@@ -425,6 +426,7 @@ import { openWorkMore } from './lib/open-work-more.mjs';
 import { openWorkCommits } from './lib/open-work-commits.mjs';
 import { openWorkLinks } from './lib/open-work-links.mjs';
 import { openWorkReveal } from './lib/open-work-reveal.mjs';
+import { openWorkNumber } from './lib/open-work-number.mjs';
 import { activityTurns } from './lib/activity-turns.mjs';
 import { activityTurnsMore } from './lib/activity-turns-more.mjs';
 import { turnsWhole } from './lib/turns-whole.mjs';
@@ -2309,6 +2311,8 @@ else {
   if (want('panel-width')) await retry(() => panelWidth({ check, precondition, ev, open, reload: reloadPage, base, until, wait, key, page, bot: { name: 'Ada', id: ADA } }));
   // The focused edge: End makes the panel 560 (aria-valuenow 560), Home 280, and a reload keeps 280; control: Left still steps 16 (panel-edge-ends.mjs).
   if (want('panel-edge-ends')) await retry(() => panelEdgeEnds({ check, precondition, ev, open, reload: reloadPage, base, until, wait, key, page, bot: { name: 'Ada', id: ADA } }));
+  // At 900 a panel kept at 520 is drawn 388: its edge says 388, a drag and the keys go on from there, and the window alone leaves 520 kept; under 792 no edge (panel-edge-narrow.mjs).
+  if (want('panel-edge-narrow')) await retry(() => panelEdgeNarrow({ check, precondition, ev, open, base, until, key, page, bot: { name: 'Ada', id: ADA } }));
   // Words typed for Ada wait in her box while Bea is open; a sent message is not kept (draft-kept.mjs).
   if (want('draft-kept')) await retry(() => draftKept({ check, precondition, ev, open, base, until, wait, page, key, click, stub, first: { name: 'Ada', id: ADA }, second: { name: 'Bea', id: BEA } }));
   // Identical asks in Ada and Bea: each keeps its own picks. Another ask in Ada starts blank (ask-picks-kept.mjs).
@@ -3023,6 +3027,7 @@ else {
   if (want('hosts-unread')) await retry(() => hostsUnread({ check, ev, open, base, until, stub, page, leave }));
   if (want('picture-viewer')) await retry(() => pictureTwice({ check, precondition, ev, open, base, until, key, stub, click, session: SESSION, page }));
   if (want('picture-viewer')) await retry(() => pictureViewer({ check, precondition, ev, open, reload: reloadPage, base, until, key, stub, click, session: SESSION, page }));
+  if (want('picture-viewer')) await retry(() => pictureHistory({ check, precondition, ev, open, base, until, key, stub, click, page, setUpPair, tileOf, ADA, BEA, SA, SB }));
   if (want('viewer-announce')) await retry(() => viewerAnnounce({ check, precondition, ev, open, base, until, key, stub, click, session: SESSION }));
   if (want('viewer-ends')) await retry(() => viewerEnds({ check, precondition, ev, open, base, until, key, stub, click, session: SESSION, page }));
   if (want('viewer-markup')) await retry(() => viewerMarkup({ check, precondition, ev, open, base, until, key, stub, click, session: SESSION, page }));
@@ -3053,7 +3058,7 @@ else {
   if (want('viewer-zoom-said')) await retry(() => viewerZoomSaid({ check, precondition, ev, open, base, until, key, stub, click, session: SESSION, page }));
   if (want('viewer-wheel-zoom')) await retry(() => viewerWheelZoom({ check, precondition, ev, open, base, until, key, stub, click, session: SESSION, page }));
   if (want('waiting-viewer')) await retry(() => waitingViewer({ check, precondition, ev, open, base, until, key, stub, click }));
-  if (want('remove-focus')) await retry(() => removeFocus({ check, precondition, ev, open, base, until, key, stub }));
+  if (want('remove-focus')) await retry(() => removeFocus({ check, precondition, ev, open, base, until, key, stub, page }));
   if (want('remove-undo')) await retry(() => removeUndo({ check, precondition, ev, open, base, until, wait, stub }));
   if (want('waiting-file-open')) await retry(() => waitingFileOpen({ check, precondition, ev, open, base, until, wait, stub, click, page }));
   if (want('drop-anywhere')) await retry(() => dropAnywhere({ check, precondition, ev, open, base, until, stub }));
@@ -3194,6 +3199,8 @@ else {
   if (want('open-work-links')) await retry(() => openWorkLinks({ check, precondition, ev, open, base, until, wait, stub, page }));
   // Show in conversation on an Open work row reveals the reply that linked it last (lib/open-work-reveal.mjs).
   if (want('open-work-reveal')) await retry(() => openWorkReveal({ check, precondition, ev, open, base, until, stub, page }));
+  // A long repository gives way with dots and the number stands whole; the whole name on resting, there and in Library (lib/open-work-number.mjs).
+  if (want('open-work-number')) await retry(() => openWorkNumber({ check, precondition, ev, open, base, until, stub, page, session: SESSION }));
   [notePath, zipPath, binPath].forEach((x) => rmSync(x, { force: true }));
 
   // A stream that drops in the middle of a reply and opens again: the reply lands once and whole (lib/reconnect-mid-reply.mjs).

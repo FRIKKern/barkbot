@@ -100,6 +100,29 @@
 .viewer-compose .composer-wrap { padding: 0; flex-wrap: wrap; }
 /* With its words over the buttons (composer.css) the box keeps its corners here: they follow the panel's, 26 less the 4 between. */
 .viewer-compose .composer[data-over]:not(.waiting) { border-radius: 22px; }
+/* Leave 60 for the bar, 55 for the name, 48 for the picture, 61 for the strip and 22 for the gaps.
+   The open reply scrolls in what is left after the arrow and the box, never over them. */
+.viewer-compose:has(.composer[data-over], .viewer-all, .composer-lines > :not(:empty)) {
+  --room: calc(100dvh - 246px - env(safe-area-inset-bottom, 0px));
+  display: flex; flex-direction: column; max-height: max(54px, var(--room)); overflow-y: auto;
+}
+.viewer-compose > .viewer-words, .viewer-compose > .composer-wrap { flex: none; }
+/* 56 around the draft and up to 10 around the box. Keep a line of the reply above its arrow. */
+.viewer-compose .composer[data-over]:not(.waiting) .prompt {
+  max-height: clamp(var(--text) + 5px, var(--room) - 66px - var(--above, 0px) - var(--reply, 0px), 40vh - 56px);
+}
+@media (min-height: 500px) {
+  .viewer-compose:has(.viewer-words) { --above: var(--row); }
+  .viewer-compose:has(.viewer-all) { --reply: 48px; }
+  /* Even two notices fit in 64. Let them grow once 100 of draft, 66 around it and 48 of reply fit. */
+  .viewer-compose:has(.composer[data-over]):has(.composer-lines > :not(:empty)) { --above: clamp(64px, var(--room) - 214px, 140px); }
+  .viewer-compose:has(.composer[data-over]) .composer-lines:has(> :not(:empty)) { max-height: var(--above); }
+}
+/* Too low for two rows over the buttons. Scroll the words beside them as in a single line. */
+@media (max-height: 359.98px) {
+  .viewer-compose .composer[data-over]:not(.waiting) { grid-template-areas: 'act prompt mic send'; padding-block: calc(8px - var(--edge)); }
+  .viewer-compose .composer[data-over]:not(.waiting) .prompt { margin: 0; max-height: 28px; }
+}
 /* The lines over the box (Composer.tsx: a red one, the quiet one, which is always there and mostly empty) stand in the panel
    here, not over it: while one has something in it, it has the place of the bot's face and words, beside the arrow, which still
    shuts the whole message; and the panel grows upwards for more. The arrow's row lies on the lines' first --row, 36 of them kept for it. */
@@ -109,6 +132,14 @@
 .viewer-compose:has(.composer-lines > :not(:empty)) .viewer-words > :not(.viewer-more) { display: none; }
 .viewer-compose .composer-lines:has(> :not(:empty)) { padding-block: 4px; justify-content: center; }
 .viewer-compose:has(.composer-lines > :not(:empty)) .viewer-all { max-height: min(320px, calc(100dvh - 330px)); }
+@media (max-height: 499.98px) {
+  .viewer-compose:has(.composer-lines > :not(:empty)) .composer[data-over] { grid-template-areas: 'act prompt mic send'; padding-block: calc(8px - var(--edge)); }
+  .viewer-compose:has(.composer-lines > :not(:empty)) .composer[data-over] .prompt { margin: 0; max-height: 28px; }
+  .viewer-compose .composer-lines:has(> :not(:empty)) { max-height: clamp(18px, var(--room) - 54px, 140px); overflow-y: auto; justify-content: safe center; pointer-events: auto; }
+}
+@media (max-height: 359.98px) {
+  .viewer-compose .composer-lines:has(> :not(:empty)), .viewer-compose .picture-refused, .viewer-compose .composer-lines > :not(:empty) { padding-block: 0; min-height: 18px; }
+}
 @media (min-height: 500px) {
   .viewer:not([data-bare]) .composer-lines:has(> :not(:empty)) { min-height: var(--row); padding-inline: 8px 36px; }
 }

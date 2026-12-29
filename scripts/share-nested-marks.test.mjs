@@ -140,6 +140,31 @@ test('control: plain marks, a bare link, a picture with no words and escaping re
   assert.equal(reply('**<script>x</script>**'), '<p><strong>&lt;script&gt;x&lt;/script&gt;</strong></p>');
 });
 
+const indented = '    ~~~sh\necho ok\n    ~~~\n**Stop here.**';
+
+test('a reply starting with an indented fence keeps the warning outside the code', () => {
+  assert.equal(reply(indented), '<pre><code>echo ok</code></pre><p><strong>Stop here.</strong></p>');
+});
+
+test('control: blank lines and indented opening blocks add no extra paragraphs', () => {
+  assert.equal(reply('\n \t\nFirst\n\nLast\n  \n'), '<p>First</p><p>Last</p>');
+  assert.equal(shareHtml([{ key: 'r', role: 'assistant', text: '    ' }], 'Rex'), '');
+  assert.equal(reply('    - one\n      - two'), '<ul><li>one<ul><li>two</li></ul></li></ul>');
+  assert.equal(reply('    | Name |\n    | --- |\n    | Rex |'),
+    '<table><thead><tr><th>Name</th></tr></thead><tbody><tr><td>Rex</td></tr></tbody></table>');
+  assert.equal(reply('    > Wait'), '<blockquote><p>Wait</p></blockquote>');
+});
+
+test('control: a file, name and time precede the reply and plain text keeps its usual trim', () => {
+  const at = '2001-05-20T12:00:00Z';
+  const time = new Date(at).toLocaleString('en-US', { year: 'numeric', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
+  const file = { key: 'r', role: 'assistant', at, files: [{ name: 'a&b.txt' }], text: '   ' };
+  const header = '<p><strong>A &amp; B, ' + time + ':</strong></p><p>[a&amp;b.txt]</p>';
+  assert.equal(shareHtml([file], 'A & B'), header);
+  assert.equal(shareHtml([{ ...file, text: '\nReady\n' }], 'A & B'), header + '<p>Ready</p>');
+  assert.equal(shareText([{ ...file, text: indented }], 'A & B'), 'A & B, ' + time + ':\n[a&b.txt]\n' + indented.trim());
+});
+
 const mine = (text) => [{ key: 'u', role: 'user', text }];
 const you = '<p><strong>You:</strong></p>';
 const prose = (words) => `<p style="white-space: pre-wrap">${words}</p>`;
@@ -245,4 +270,63 @@ test('control: short lines of every mix of marks come apart as MARK alone takes 
     if (marks.some((part) => /^!?\[/.test(part))) links++;
   }
   assert.ok(read > 20_000 && bold > 1000 && links > 200, `${read} lines, ${bold} with bold words and ${links} with a link's`);
+});
+
+const bot = (text) => ({ key: 'r', role: 'assistant', text });
+const fenced = '    ```sh\necho hi\n    ```\n**Done**';
+
+test('Save puts both fences flush left so the bold line and the next message are outside the code', async () => {
+  const saved = shareMarkdown([bot(fenced), ...mine('Next')], 'Rex');
+  assert.equal(saved, '**Rex**\n\n```sh\necho hi\n```\n**Done**\n\n**You**\n\nNext');
+  const { blocks } = await import('../app/src/components/blocks.ts');
+  assert.deepEqual(blocks(saved), [
+    { kind: 'p', text: '**Rex**' }, { kind: 'pre', text: 'echo hi', lang: 'sh' },
+    { kind: 'p', text: '**Done**' }, { kind: 'p', text: '**You**' }, { kind: 'p', text: 'Next' },
+  ]);
+});
+
+test('Save drops blank lines around a tab-indented tilde fence and keeps its CRLF breaks', () => {
+  const body = '\t~~~js\r\nx()\r\n\t~~~\r\n**Done**';
+  assert.equal(shareMarkdown([bot(' \r\n\t\r\n' + body + '  \r\n \r\n')], 'Rex'), '**Rex**\n\n~~~js\r\nx()\r\n~~~\r\n**Done**');
+});
+
+test('Save pairs an indented opener with a flush closer before the next message', () => {
+  const saved = shareMarkdown([bot('    ```sh\necho hi\n```'), ...mine('Next')], 'Rex');
+  assert.equal(saved, '**Rex**\n\n```sh\necho hi\n```\n\n**You**\n\nNext');
+});
+
+test('Save keeps code indentation and shorter or different marks inside the first block', () => {
+  const code = '    ```\n\t~~~~\n  example  ';
+  const saved = shareMarkdown([bot('  ````md\n' + code + '\n    `````\nDone')], 'Rex');
+  assert.equal(saved, '**Rex**\n\n````md\n' + code + '\n`````\nDone');
+});
+
+test('control: four spaces keep a matching fence inside a flush-left example', () => {
+  const body = '```md\n    ```\n    still code\n```\nDone';
+  assert.equal(shareMarkdown([bot('\r\n' + body)], 'Rex'), '**Rex**\n\n' + body);
+});
+
+test('control: plain text and your saved words still lose the outer whitespace even on a fence', () => {
+  const words = '\n' + fenced + ' \n';
+  assert.equal(shareText([bot(words), ...mine(words)], 'Rex'), `Rex:\n${fenced.trim()}\n\nYou:\n${fenced.trim()}`);
+  assert.equal(shareMarkdown(mine(words), 'Rex'), `**You**\n\n${fenced.trim()}`);
+});
+
+test('control: Save keeps prose, inline code, lists and tables clear of four-space code indentation', () => {
+  const save = (text) => shareMarkdown([bot(text)], 'Rex');
+  assert.equal(save('    '), '');
+  assert.equal(save(' \r\n    **Done** \r\n\t'), '**Rex**\n\n**Done**');
+  assert.equal(save('    ```npm test``` runs.'), '**Rex**\n\n```npm test``` runs.');
+  assert.equal(save('    - one\n- two'), '**Rex**\n\n- one\n- two');
+  assert.equal(save('\t| A |\n| --- |\n| B |'), '**Rex**\n\n| A |\n| --- |\n| B |');
+  assert.equal(save(' \n```sh\necho hi\n```\n\n'), '**Rex**\n\n```sh\necho hi\n```');
+});
+
+test('control: Save leaves one gap between the heading, names, question, words and answer', () => {
+  const at = '2001-01-02T12:30:00Z';
+  const time = new Date(at).toLocaleString('en-US', { year: 'numeric', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
+  const card = { ...bot('\n  Ready  \n'), at, images: ['one'], imageNames: ['pic.png'], files: [{ name: 'a.txt' }],
+    answered: { question: 'Tea or coffee?', letter: 'B', label: 'Coffee' } };
+  assert.equal(shareMarkdown([card], 'Rex'),
+    `**Rex**, ${time}\n\n[pic.png]\n\n[a.txt]\n\nTea or coffee?\n\nReady\n\n**You**, ${time}\n\nB. Coffee`);
 });

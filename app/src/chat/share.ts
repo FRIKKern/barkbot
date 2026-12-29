@@ -7,6 +7,7 @@
 // block alone, 'Allowed: run a command'.
 import type {Bubble} from './useConversation'
 import {blocks, MARK, MD_LINK} from '../components/Transcript'
+import {closes} from '../components/blocks'
 import {ownParts} from '../components/ownParts'
 import {answerLines} from './answer-lines'
 import {codeText, inlineSpans} from './inline-spans'
@@ -48,7 +49,14 @@ export const shareText = (bubbles: Bubble[], bot: string): string => plain(bubbl
 // part a paragraph of its own, a reply's markdown kept as the bot wrote it and your words as typed.
 // An empty conversation gives '' (nothing is saved).
 export const shareMarkdown = (bubbles: Bubble[], bot: string): string =>
-  plain(bubbles, bot, (who, t) => `**${who}**${t ? `, ${t}` : ''}`, '\n\n')
+  plain(bubbles.map((b) => {
+    const mark = /^\s*[ \t](`{3,}(?=[^`\r\n]*(?:[\r\n]|$))|~{3,})/.exec(b.text)?.[1]
+    if (b.role === 'user' || !mark) return b
+    const parts = b.text.trim().split(/(\r\n?|\n)/)
+    const end = parts.findIndex((line, i) => i > 0 && closes(mark, line))
+    if (end >= 0) parts[end] = parts[end].trimStart()
+    return {...b, text: parts.join('')}
+  }), bot, (who, t) => `**${who}**${t ? `, ${t}` : ''}`, '\n\n')
 
 // Share's formatted form: the same blocks as shareText, each '<who>, <time>:' line in bold, and each
 // reply's markdown drawn as the transcript draws it (components/Transcript.tsx blocks and MARK):
@@ -120,7 +128,7 @@ export function shareHtml(bubbles: Bubble[], bot: string): string {
       const text = b.text.trim()
       const you = q ? `<p><strong>${esc(head('You', t))}</strong></p><p>${lines(chose(q))}</p>` : ''
       if (!top.length && !text) return you
-      const words = !text ? '' : b.role === 'user' ? ownHtml(b.text) : blocks(text).map(block).join('')
+      const words = !text ? '' : b.role === 'user' ? ownHtml(b.text) : blocks(b.text).map(block).join('')
       return `<p><strong>${esc(head(who, t))}</strong></p>${top.length ? `<p>${lines(top.join('\n'))}</p>` : ''}${words}${you}`
     })
     .join('')

@@ -55,6 +55,21 @@ export function Viewer({viewing, botId, bot, onClose, onSend, onLeft, onHolds}: 
   const settings = useContext(ComposerSettings)
   const [at, setAt] = useState(viewing.at)
   const root = useRef<HTMLDivElement>(null)
+  // Keep the single-line positions from viewer.css. A taller panel takes its own height below the strip.
+  useLayoutEffect(() => {
+    const viewer = root.current
+    const panel = viewer?.querySelector('.viewer-composer')
+    if (!viewer || !panel || typeof ResizeObserver === 'undefined') return
+    const watch = new ResizeObserver(() => {
+      const taller = panel.querySelector('.composer[data-over], .viewer-all, .composer-lines > :not(:empty)')
+      viewer.style.setProperty('--box', taller ? `${panel.getBoundingClientRect().height}px` : '')
+    })
+    watch.observe(panel)
+    return () => {
+      watch.disconnect()
+      viewer.style.removeProperty('--box')
+    }
+  }, [viewing.waiting])
   const close = useRef(onClose)
   close.current = onClose
   const total = viewing.ids.length
@@ -83,6 +98,11 @@ export function Viewer({viewing, botId, bot, onClose, onSend, onLeft, onHolds}: 
   const refocus = useRef(false)
   const srcNow = useRef(src)
   srcNow.current = src
+  // Coming back to a picture gives it the same address. Give each visit and retry a number
+  // of its own, so only its own load or status check can change the failure on the stage.
+  const latest = useRef(0)
+  const [attempt, setAttempt] = useState(0)
+  useLayoutEffect(() => { setAttempt(++latest.current) }, [at, src])
   // The picture's own menu, where it was asked for, and what had the focus then.
   const [menu, setMenu] = useState<{left: number; top: number} | null>(null)
   const menuNow = useRef(false)
@@ -201,23 +221,33 @@ export function Viewer({viewing, botId, bot, onClose, onSend, onLeft, onHolds}: 
   const scaled = scale > 1
   // A zoomed picture pans by drag as well as scroll; a drag is no press, so it does not fit it back.
   const dragged = useRef(false)
+  const endPan = useRef<(() => void) | null>(null)
+  useLayoutEffect(() => () => endPan.current?.(), [at])
   const pan = (e: ReactPointerEvent<HTMLDivElement>) => {
+    if (endPan.current) return
     dragged.current = false
     const stage = stageRef.current
     if (!stage || e.button !== 0 || !(scaled || zoomed)) return
+    const {pointerId} = e
     const from = {x: e.clientX, y: e.clientY, left: stage.scrollLeft, top: stage.scrollTop}
     const move = (m: PointerEvent) => {
+      if (m.pointerId !== pointerId) return
       const dx = m.clientX - from.x, dy = m.clientY - from.y
       if (Math.abs(dx) + Math.abs(dy) > 3) dragged.current = true
       stage.scrollLeft = from.left - dx
       stage.scrollTop = from.top - dy
     }
-    const up = () => {
+    const end = (m?: PointerEvent) => {
+      if (m && m.pointerId !== pointerId) return
       window.removeEventListener('pointermove', move)
-      window.removeEventListener('pointerup', up)
+      window.removeEventListener('pointerup', end)
+      window.removeEventListener('pointercancel', end)
+      endPan.current = null
     }
+    endPan.current = end
     window.addEventListener('pointermove', move)
-    window.addEventListener('pointerup', up)
+    window.addEventListener('pointerup', end)
+    window.addEventListener('pointercancel', end)
   }
   // A press on the menu's outside only closes it: that press does not grow the picture under it too.
   const shutMenu = useRef(false)
@@ -346,32 +376,36 @@ export function Viewer({viewing, botId, bot, onClose, onSend, onLeft, onHolds}: 
   // A failed load: the line says so at once, then why, once the address has been asked again. Each
   // failure is said once through the viewer's own polite status (inside the dialog: aria-modal hides
   // everything outside it). An answer for a picture no longer shown says nothing.
-  const fail = (of: string, address: string) => {
+  const fail = (of: string, address: string, n = attempt) => {
+    if (n !== latest.current) return
     if (!refocus.current) noteStage() // after Try again the focus has a place of its own to go to (below)
     setFailed((f) => failedAfter(f, of, srcNow.current))
     void probe(address).then((w) => {
-      if (srcNow.current !== of) return
+      if (srcNow.current !== of || n !== latest.current) return
       setFailed({src: of, why: w})
       setTrying(false)
       setSaid((was) => sayAgain(was, FAILURE[w].line))
     })
   }
   const tryAgain = () => {
-    if (!src || trying) return
+    if (!src || trying || attempt !== latest.current) return
     const of = src
     const as = retryUrl(of, ++tries.current)
+    const n = ++latest.current
+    setAttempt(n)
     setTrying(true)
     refocus.current = true
     const im = new Image()
     im.onload = () => {
       cameBack(of, as) // its tile in the conversation shows it too, also when another picture is open by now
       if (srcNow.current !== of) return
+      if (n !== latest.current) return
       setRetried((m) => ({...m, [of]: as}))
       setFailed(null)
       setTrying(false)
       setSaid((was) => sayAgain(was, `${name} loaded`))
     }
-    im.onerror = () => fail(of, as)
+    im.onerror = () => fail(of, as, n)
     im.src = as
   }
   // Try again's button goes when the picture loads or the failure turns out lasting: the focus, left
@@ -391,6 +425,13 @@ export function Viewer({viewing, botId, bot, onClose, onSend, onLeft, onHolds}: 
   // Each move is said once, politely, out of sight: "<name>, 3 of 5". Opening says nothing more than
   // the dialog's name does; the caption and the group's label change silently for a screen reader.
   const [said, setSaid] = useState('')
+  // Ask before Composer clears its box or Download takes the original.
+  const beforeOriginal = useRef<(() => string) | null>(null)
+  const needsDone = () => {
+    const line = beforeOriginal.current?.()
+    if (line) setSaid((was) => sayAgain(was, line))
+    return !!line
+  }
   // Leaving a picture lets go of its zoom, so coming back to it shows it fitted.
   useEffect(() => {
     setZoomAt((z) => (z === at ? z : null))
@@ -419,7 +460,7 @@ export function Viewer({viewing, botId, bot, onClose, onSend, onLeft, onHolds}: 
   // Download: the picture by the same route its <img> loads (routes/api/chat.$id.attachments.$aid.ts),
   // saved under its name. The route serves only the four picture types, as themselves, nosniff.
   const download = () => {
-    if (!shown || broken) return
+    if (!shown || broken || needsDone()) return
     savePicture(shown, saveName(name, viewing.kinds?.[at]))
   }
   // Copy image: the same route's bytes onto the clipboard, which takes image/png, so a JPEG, GIF or
@@ -448,7 +489,7 @@ export function Viewer({viewing, botId, bot, onClose, onSend, onLeft, onHolds}: 
     }
     if (!open.current || srcNow.current !== of) return // closed, or another picture shown meanwhile
     flash(word, 2000)
-    setSaid(word)
+    setSaid((was) => sayAgain(was, word))
   }
   const askMenu = (e: ReactMouseEvent<HTMLElement>) => {
     // A long press on a touch screen keeps the browser's own menu, which saves and shares there.
@@ -552,6 +593,7 @@ export function Viewer({viewing, botId, bot, onClose, onSend, onLeft, onHolds}: 
             <img
               src={shown}
               alt={name}
+              inert={!!marking}
               onLoad={(e) => {
                 measure(e.currentTarget)
                 cameBack(src, shown) // one its tile could not load came at once here
@@ -575,7 +617,7 @@ export function Viewer({viewing, botId, bot, onClose, onSend, onLeft, onHolds}: 
             />
           )}
         </div>
-        {marking && <MarkUp key={src} img={marking} src={src ?? ''} name={name} onDone={marked} />}
+        {marking && <MarkUp key={src} img={marking} src={src ?? ''} name={name} onDone={marked} beforeOriginal={beforeOriginal} />}
         {pill && <span className="viewer-zoom">{pill}</span>}
         <span className="viewer-caption">{PLAIN.test(name) ? `${name} · ${at + 1} / ${total}` : <><bdi>{name}</bdi><span>{` · ${at + 1} / ${total}`}</span></>}</span>
         <span className="sr-only viewer-said" role="status" aria-live="polite">{said}</span>
@@ -592,7 +634,15 @@ export function Viewer({viewing, botId, bot, onClose, onSend, onLeft, onHolds}: 
         </div>
       </div>
       {!viewing.waiting && (
-        <div className="viewer-composer">
+        <div className="viewer-composer" onClickCapture={(e) => {
+          if (e.target instanceof Element && e.target.closest('button[aria-label="Send message"]') && needsDone()) e.stopPropagation()
+        }} onKeyDownCapture={(e) => {
+          if (e.key !== 'Enter' || e.shiftKey || e.repeat || e.nativeEvent.isComposing || (settings.sendWithCmd && !e.metaKey)) return
+          if (e.target instanceof HTMLElement && e.target.isContentEditable && e.target.innerText.trim() && needsDone()) {
+            e.preventDefault()
+            e.stopPropagation()
+          }
+        }}>
           <div className="viewer-compose" role="group" aria-label={`Message about “${name}”`}>
             {bot && whole && (
               // Over its line, so the arrow stays under the pointer.
@@ -610,7 +660,7 @@ export function Viewer({viewing, botId, bot, onClose, onSend, onLeft, onHolds}: 
                 </button>
               </div>
             )}
-            <Composer placeholder={`Message about “${name}”`} onSend={send} disabled={!send} waits={settings.waits} stays={settings.stays} lost={settings.lost} unkept={settings.unkept} wordsOnly onBox={settings.onBox} about={viewing.ids[at]} beside={besideOthers} onDraft={(d) => onLeft?.(d, viewing.ids[at], name)} onHolds={(d) => onHolds?.(d.text, d.line, viewing.ids[at], name, d.id)} sendWithCmd={settings.sendWithCmd} spellCheck={settings.spellCheck} lang={settings.lang} voiceChat={settings.voiceChat} onVoiceChat={settings.onVoiceChat} />
+            <Composer placeholder={`Message about “${name}”`} onSend={send} disabled={!send} waits={settings.waits} stays={settings.stays} lost={settings.lost} unkept={settings.unkept} wordsOnly historyKey={botId && `viewer:${botId}`} onBox={settings.onBox} about={viewing.ids[at]} beside={besideOthers} onDraft={(d) => onLeft?.(d, viewing.ids[at], name)} onHolds={(d) => onHolds?.(d.text, d.line, viewing.ids[at], name, d.id)} sendWithCmd={settings.sendWithCmd} spellCheck={settings.spellCheck} lang={settings.lang} voiceChat={settings.voiceChat} onVoiceChat={settings.onVoiceChat} />
           </div>
         </div>
       )}

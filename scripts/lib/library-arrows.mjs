@@ -21,7 +21,16 @@ export async function libraryArrows({ check, precondition, ev, open, base, until
   const look = () => ev(() => {
     const f = document.activeElement;
     const input = document.querySelector('aside.details .details-head input[aria-label="Search"]');
+    const kind = document.querySelector('aside.details .library-kind[aria-checked=true]');
     return {
+      kind: kind?.textContent.trim() ?? null,
+      onKind: !!kind && f === kind,
+      panel: document.querySelector('.app')?.dataset.panel,
+      inert: document.querySelector('aside.details')?.inert,
+      search: !!document.querySelector('aside.details button[aria-label="Search"]'),
+      close: !!document.querySelector('aside.details button[aria-label="Close search"]'),
+      download: !!document.querySelector('aside.details button[aria-label="Download all"]'),
+      button: f?.matches('aside.details button') ? f.getAttribute('aria-label') : null,
       tab: document.querySelector('aside.details [role=tab][aria-selected=true]')?.textContent.trim() ?? null,
       names: [...document.querySelectorAll('aside.details .library-items .library-name')].map((n) => n.textContent),
       field: input ? input.value : null,
@@ -75,6 +84,80 @@ export async function libraryArrows({ check, precondition, ev, open, base, until
   const top2 = await press('ArrowUp');
   check('without a search, Down from the first item walks to plan.txt then notes-one.txt, Up walks back, and Up from the first stays on it (control: the focus started on notes-two.txt, no field open)',
     first.focus === 'notes-two.txt' && first.field === null && walk1.focus === 'plan.txt' && walk2.focus === 'notes-one.txt' && back.focus === 'plan.txt' && top1.focus === 'notes-two.txt' && top2.focus === 'notes-two.txt', { first, walk1, walk2, back, top1, top2 });
+
+  // The field is the control: even before the fix, it took one Escape and the panel took the next.
+  const state = async (what, matches) => {
+    let now;
+    await until(async () => matches(now = await look()), 5000, what);
+    return now;
+  };
+  const library = (s) => s.panel === 'open' && s.inert === false && s.tab === 'Library';
+  const full = (s) => library(s) && s.search && !s.close && s.field === null && s.download && s.names.join() === listed.names.join();
+  const filtered = (s) => library(s) && s.close && !s.download && s.field === 'plan' && s.names.length === 1 && s.names[0] === 'plan.txt';
+  const shut = (s) => s.panel === 'closed' && s.inert === true;
+  const pickKind = (name) => ev((label) => [...document.querySelectorAll('aside.details .library-kind')].find((b) => b.textContent.trim() === label).click(), name);
+  const restore = async () => {
+    await ev(() => document.querySelector('.bot-pill[aria-expanded="false"]')?.click());
+    await state('Library open again', library);
+    await ev(() => document.querySelector('aside.details button[aria-label="Close search"]')?.click());
+    await pickKind('All');
+    await state('the unfiltered Library', (s) => full(s) && s.kind === 'All');
+    await ev(() => document.querySelector('aside.details .library-item').focus());
+    await state('focus back on the first file', (s) => full(s) && s.focus === 'notes-two.txt');
+  };
+
+  // With no search, the same second button leaves Escape to the panel.
+  try {
+    await state('first file focused without a search', (s) => full(s) && s.kind === 'All' && s.focus === 'notes-two.txt');
+    await key('Tab');
+    const before = await state('Show on the first file before Escape', (s) => full(s) && s.button === 'Show notes-two.txt in conversation');
+    await key('Escape');
+    const closed = await state('one Escape to close the panel without a search', shut);
+    check('without a search, Escape on Show in conversation closes the panel', full(before) && shut(closed), { before, closed });
+  } finally {
+    await restore();
+  }
+
+  // From the sole match, Tab reaches Show and Shift+Tab reaches the selected kind.
+  for (const [from, move, next] of [
+    ['field', null], ['plan.txt', 'ArrowDown'], ['Close search', 'Tab'],
+    ['Show plan.txt in conversation', 'ArrowDown', 'Tab'], ['Files', 'ArrowDown', 'Shift+Tab'],
+  ]) {
+    const kind = next ? 'Files' : 'All';
+    try {
+      if (next) {
+        await state('All selected before choosing Files', (s) => full(s) && s.kind === 'All');
+        await pickKind(kind);
+      }
+      await state('all three files and Download all before Search', (s) => full(s) && s.kind === kind);
+      await ev(() => document.querySelector('aside.details button[aria-label="Search"]').click());
+      await state('a fresh, focused search field', (s) => library(s) && s.field === '' && s.focus === 'field');
+      await page.send('Input.insertText', { text: 'plan' });
+      await state('only plan.txt, focus still in the field', (s) => filtered(s) && s.kind === kind && s.focus === 'field');
+      if (move) await key(move);
+      if (next) {
+        await state(`plan.txt focused before ${next}`, (s) => filtered(s) && s.kind === kind && s.focus === 'plan.txt');
+        if (next === 'Tab') await key('Tab');
+        else {
+          const tab = { key: 'Tab', code: 'Tab', windowsVirtualKeyCode: 9, modifiers: 8 };
+          await page.send('Input.dispatchKeyEvent', { ...tab, type: 'keyDown' });
+          await page.send('Input.dispatchKeyEvent', { ...tab, type: 'keyUp' });
+        }
+      }
+      const before = await state(`focus on ${from} before Escape`, (s) => filtered(s) && s.kind === kind
+        && (from === 'Files' ? s.onKind : s.focus === from || s.button === from));
+      await key('Escape');
+      const after = await state(`Escape from ${from}`, (s) => shut(s) || (full(s) && s.button === 'Search'));
+      check(`Escape from ${from} restores the full Library and Download all, with Search focused and ${kind} still selected`,
+        full(after) && after.button === 'Search' && after.kind === kind, { before, after });
+      if (shut(after)) continue; // Already red. A closed panel cannot prove the second Escape.
+      await key('Escape');
+      const closed = await state('the second Escape to close the panel', shut);
+      check(`a second Escape after ${from} closes the panel`, full(after) && shut(closed), { after, closed });
+    } finally {
+      await restore();
+    }
+  }
 
   // The place in a long list. Forty files in one message, the attachments held by the page until they are let go.
   const many = Array.from({ length: 40 }, (_, n) => `leaf-${String(n + 1).padStart(2, '0')}.txt`), hash = (n) => createHash('sha256').update(`library place ${n}`).digest('hex');
@@ -144,4 +227,67 @@ export async function libraryArrows({ check, precondition, ev, open, base, until
 
   stub.rows = [];
   for (const i of ids) stub.pictures.delete(`${session}/${i}`);
+
+  // Bring the second link to the front three times. Stand above it, below it, then on it.
+  // Only the original names contain Map, so the rows must still match by their earlier names.
+  const before = stub.rows, prior = new Set(stub.streams);
+  const north = 'https://example.org/north', atlas = 'https://example.org/atlas', south = 'https://example.org/south';
+  const links = () => ev(() => {
+    const f = document.activeElement;
+    return {
+      focus: f.matches('.lib-search-field') ? 'field' : f.matches('.library-items a.library-item') ? f.href : null,
+      field: document.querySelector('.lib-search-field')?.value,
+      rows: [...document.querySelectorAll('.library-items .library-item')].map((a) => [a.href, a.querySelector('.library-name').textContent]),
+    };
+  });
+  const arrow = async (k, from, to) => {
+    const start = await links();
+    precondition(`${k} starts on ${from} with Map in Search`, start.focus === from && start.field === 'Map', start);
+    await key(k);
+    await until(async () => (await links()).focus === to, 5000, `${k} to reach ${to}`);
+  };
+  try {
+    stub.rows = [{ seq: 1, role: 'assistant', source_markdown: `[Map South](${south}) [Map Atlas](${atlas}) [Map North](${north})` }];
+    await open(`${base}/`);
+    await until(() => ev(() => document.querySelector('aside.details:not([inert]) [role=tab][id$="-library"]')?.getAttribute('aria-selected') === 'false'), 5000, 'Library ready to open');
+    await ev(() => document.querySelector('aside.details [role=tab][id$="-library"]').click());
+    await until(async () => (await look()).names.join() === 'Map North,Map Atlas,Map South', 15000, 'the three map links');
+    const stream = stub.streams.findLast((s) => s.sid === session && !prior.has(s));
+    const button = await mid('aside.details .lib-search-hit'), listed = await look();
+    precondition('the new stream is open and Library shows Search closed', !!stream && !!button && listed.tab === 'Library' && listed.field === null, listed);
+    await click(...button);
+    await until(async () => { const v = await links(); return v.focus === 'field' && v.field === ''; }, 5000, 'empty Search focused');
+    await page.send('Input.insertText', { text: 'Map' });
+    await until(async () => (await look()).field === 'Map', 5000, 'Map in Search');
+
+    const repeat = async (delta, from, to, focus, what) => {
+      const start = await links();
+      precondition(`${what}: focus and order before the reply`, start.focus === focus && start.field === 'Map'
+        && JSON.stringify(start.rows) === JSON.stringify(from), start);
+      const say = (kind, more = {}) => stream.write(`event: runtime\ndata: ${JSON.stringify({ kind, ...more })}\n\n`);
+      say('turn_started');
+      say('text_delta', { native: { delta } });
+      say('turn_completed');
+      await until(async () => (await links()).rows[0]?.[0] === to[0][0], 10000, 'the repeated link first');
+      const result = await links();
+      check(what, result.focus === focus && result.field === 'Map' && JSON.stringify(result.rows) === JSON.stringify(to), result);
+    };
+    const original = [[north, 'Map North'], [atlas, 'Map Atlas'], [south, 'Map South']];
+    const atlasFirst = [[atlas, 'Atlas'], original[0], original[2]];
+    const northFirst = [[north, 'North'], atlasFirst[0], original[2]];
+    const twice = [atlasFirst[0], northFirst[0], original[2]];
+    await arrow('ArrowDown', 'field', north);
+    await repeat(`[Atlas](${atlas})`, original, atlasFirst, north, 'control: the row above Atlas keeps focus as Atlas passes it');
+    await arrow('ArrowDown', north, south);
+    await repeat(`[North](${north})`, atlasFirst, northFirst, south, 'control: the row below North keeps focus as North goes first');
+    await arrow('ArrowUp', south, atlas);
+    await repeat(`[Earlier](${atlas}) [Atlas](${atlas})`, northFirst, twice, atlas, 'a reply linking Atlas twice brings one Atlas to the front with focus still on it');
+    await arrow('ArrowDown', atlas, north);
+    await arrow('ArrowUp', north, atlas);
+    await arrow('ArrowUp', atlas, 'field');
+    const back = await look();
+    check('Down and Up follow the new order and Up from Atlas returns to Search with Map kept', back.focus === 'field' && back.field === 'Map', back);
+  } finally {
+    stub.rows = before;
+  }
 }
