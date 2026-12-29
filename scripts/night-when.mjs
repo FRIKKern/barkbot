@@ -17,7 +17,7 @@ export const VERDICT = 'night verdict';
 /** The full run's job and the step it has reached when the night has really run something (gate.yml). */
 export const FULL = 'full / gate-a', FIRST_STEP = 'The oracle states (Gate A)';
 /** Minutes: gate-a's own limit at night (gate.yml), and the longest wait for a Mac to count with. */
-export const LIMIT = 130, WAIT = 45;
+export const LIMIT = 180, WAIT = 45;
 const at = (h, m) => h * 60 + m;
 
 /** The date and the minutes past midnight in Oslo. */
