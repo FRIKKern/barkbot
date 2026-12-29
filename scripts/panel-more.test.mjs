@@ -17,7 +17,7 @@ for (const dir of ['components', 'components/overlays', 'chat']) for (const f of
   code.set(url.href, () => transformWithOxc(readFileSync(url, 'utf8'), f, { jsx: { runtime: 'automatic', development: false } }).then((r) => r.code));
 }
 // Only what the panel reaches is made ready: the rest is stood in for below.
-const NEED = ['Details', 'parts', 'blankName', 'eyes', 'mark', 'BotAlerts', 'Turns', 'libraryCount', 'toFind', 'fileNumbers', 'savePicture', 'useLocalDay', 'overlays/data'].map((f) => `components/${f}`)
+const NEED = ['Details', 'parts', 'blankName', 'eyes', 'mark', 'BotAlerts', 'Turns', 'libraryCount', 'toFind', 'fileNumbers', 'savePicture', 'useLocalDay', 'ownParts', 'overlays/data'].map((f) => `components/${f}`)
   .concat(['openWork', 'zip', 'library-download', 'links', 'link-address', 'inline-spans', 'when', 'turns', 'cut', 'mute', 'notify', 'kept-list'].map((f) => `chat/${f}`));
 const ready = new Map();
 for (const f of NEED) for (const end of ['.ts', '.tsx']) if (code.has(`${src}${f}${end}`)) ready.set(`${src}${f}${end}`, await code.get(`${src}${f}${end}`)());
@@ -37,7 +37,7 @@ registerHooks({
     if (from === 'react') return { url: REACT, shortCircuit: true };
     if (from === 'react/jsx-runtime') return { url: JSX, shortCircuit: true };
     if (!from.startsWith('.')) return next(at(from), context);
-    const url = ['.ts', '.tsx'].map((end) => new URL(from + end, parent).href).find((u) => ready.has(u));
+    const url = ['', '.ts', '.tsx'].map((end) => new URL(from + end, parent).href).find((u) => ready.has(u));
     return url ? { url: `${url}?${load}`, shortCircuit: true } : { url: FAR, shortCircuit: true };
   },
   load: (url, context, next) => (ready.has(url.split('?')[0]) ? { format: 'module', shortCircuit: true, source: ready.get(url.split('?')[0]) } : next(url, context)),
