@@ -76,6 +76,73 @@ export async function textReader({ check, precondition, ev, open, base, until, s
   const themeBefore = await ev(() => document.documentElement.getAttribute('data-theme'));
   const retryPath = `${session}/${retryId}`;
   try {
+    // The first keydown lands on the card. The repeat and release land on the reader's Close button.
+    await until(async () => (await reader()) === null && await focused() === 'Open odd.txt', 5000, 'Escape back to odd.txt');
+    try {
+      await ev(() => {
+        const events = [], record = (e) => events.push(e);
+        window.__readerHold = { events, record };
+        window.addEventListener('keydown', record, true);
+        window.addEventListener('keyup', record, true);
+        document.querySelector('.turn-attached .file-card[aria-label="Open note.txt"]').focus();
+      });
+      const onCard = () => ev(() => !document.querySelector('.text-reader') && document.activeElement.matches('.turn-attached .file-card[aria-label="Open note.txt"]'));
+      for (const [code, key, windowsVirtualKeyCode, text] of [['Enter', 'Enter', 13, '\r'], ['Space', ' ', 32, ' ']]) {
+        const down = (autoRepeat = false) => page.send('Input.dispatchKeyEvent', { type: 'keyDown', key, code, windowsVirtualKeyCode, text, autoRepeat });
+        const up = () => page.send('Input.dispatchKeyEvent', { type: 'keyUp', key, code, windowsVirtualKeyCode });
+        for (const held of [false, true]) {
+          precondition(`${code} starts on the note.txt card with no reader`, await onCard(), { held });
+          try {
+            await down();
+            await until(async () => {
+              const r = await reader();
+              return r?.label === 'note.txt' && r.closeFocused && r.lines[0] === 'first line';
+            }, 15000, `${code} to open note.txt and focus Close`);
+            if (held) {
+              const ready = await ev(() => {
+                const hold = window.__readerHold;
+                hold.events.length = 0;
+                hold.close = document.querySelector('.text-reader button[aria-label="Close"]');
+                return !!hold.close && hold.close === document.activeElement;
+              });
+              precondition(`${code} repeats on Close`, ready, {});
+              await down(true);
+            }
+          } finally {
+            await up();
+          }
+          if (held) {
+            const seen = await ev(() => {
+              const { close, events } = window.__readerHold;
+              return {
+                same: close.isConnected && document.activeElement === close,
+                prevented: events[0]?.defaultPrevented,
+                keys: events.map((e) => [e.type, e.code, e.repeat, e.target === close]),
+              };
+            });
+            check(`holding ${code} on note.txt keeps the same reader open through release`,
+              seen.same && seen.prevented && JSON.stringify(seen.keys) === JSON.stringify([['keydown', code, true, true], ['keyup', code, false, true]]), seen);
+            if (!seen.same) continue; // Already red. Never send a fresh press to the card in place of Close.
+          }
+          const before = await reader();
+          precondition(`a fresh ${code} starts on Close in note.txt`, before?.label === 'note.txt' && before.closeFocused, { before });
+          try { await down(); } finally { await up(); }
+          await until(onCard, 5000, `a fresh ${code} to close note.txt and focus its card`);
+          check(`a new ${code} after a ${held ? 'hold' : 'tap'} closes the reader and returns focus to note.txt`, await onCard(), { held });
+        }
+      }
+    } finally {
+      await ev(() => {
+        const hold = window.__readerHold;
+        if (hold) {
+          window.removeEventListener('keydown', hold.record, true);
+          window.removeEventListener('keyup', hold.record, true);
+          delete window.__readerHold;
+        }
+        document.querySelector('.text-reader [aria-label="Close"]')?.click();
+        document.querySelector('.turn-attached .file-card[aria-label="Open odd.txt"]').focus();
+      });
+    }
     await page.send('Emulation.setDeviceMetricsOverride', { width: 390, height: 800, deviceScaleFactor: 0, mobile: false });
     // The route keeps a file's bytes a year (immutable), so once retry.txt has loaded, the next round
     // would read it from the browser's cache and never meet the stand-in's failure. setCacheDisabled

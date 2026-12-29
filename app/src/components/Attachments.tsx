@@ -51,7 +51,8 @@ function Waiting({picture: p, reading, onOpen, onRemove}: {picture: Picture; rea
       <button className="attach-pic-open" aria-label="Open image full screen" aria-description={p.name} aria-busy={read === 'reading' || undefined} onMouseDown={(e) => e.preventDefault()} onClick={onOpen}>
         {p.src && <img src={p.src} alt="" onLoad={shown} onError={shown} />}
       </button>
-      <button className="attach-pic-remove" aria-label={`Remove ${p.name}`} onMouseDown={(e) => e.preventDefault()} onClick={onRemove}>
+      <button className="attach-pic-remove" aria-label={`Remove ${p.name}`} onMouseDown={(e) => e.preventDefault()}
+        onKeyDown={(e) => e.key === 'Enter' && e.repeat && e.preventDefault()} onClick={onRemove}>
         <Cross />
       </button>
     </div>
@@ -114,7 +115,9 @@ export function Attachments({pictures, arriving = [], files, place, onRemoveArri
               </span>
             </button>
             <div className="attach-file-actions">
-              <button className="attach-file-remove" aria-label={`Remove ${f.name}`} onMouseDown={(e) => e.preventDefault()} onClick={(e) => (read ? remove(e, () => onRemoveFile(at), {file: f, at}) : remove(e, () => onRemoveArriving?.(at)))}>
+              <button className="attach-file-remove" aria-label={`Remove ${f.name}`} onMouseDown={(e) => e.preventDefault()}
+                onKeyDown={(e) => e.key === 'Enter' && e.repeat && e.preventDefault()}
+                onClick={(e) => (read ? remove(e, () => onRemoveFile(at), {file: f, at}) : remove(e, () => onRemoveArriving?.(at)))}>
                 <span className="attach-file-x">
                   <svg className="icon" viewBox="0 0 16 16" width="16" height="16" aria-hidden="true">
                     <path d="M4 4l8 8M12 4l-8 8" />

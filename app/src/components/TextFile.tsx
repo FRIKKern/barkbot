@@ -21,6 +21,16 @@ const LINE = 20
 /** Lines drawn above and below the view, so a short scroll never shows a gap. */
 const MORE = 100
 
+/** Where an end of the selection stands in the text: its line and column. Null when it is not in a line. */
+const spot = (node: Node | null | undefined, offset: number) => {
+  const row = (node instanceof Element ? node : node?.parentElement)?.closest('.reader-line'), code = row?.lastElementChild
+  if (!node || !row || !code) return null
+  const before = document.createRange()
+  before.setStart(code, 0)
+  before.setEnd(node, offset) // an end before the words takes the start with it: column 0
+  return {line: Number(row.firstElementChild?.textContent) - 1, col: before.toString().length}
+}
+
 type Read = {lines: string[]; text: string} | {why: string; retry?: boolean} | null
 
 /** `href`: the file at our route; Download opens it in a new tab, where the route's headers make it a download. */
@@ -34,9 +44,10 @@ export function TextFile({name, size, href, from, onClose}: {name: string; size:
   const [find, setFind] = useState(0)
   const finding = useRef(false)
   finding.current = find > 0
-  const text = read && 'text' in read ? read.text : null
-  const shown = useRef(text)
-  shown.current = text
+  const file = read && 'text' in read ? read : null
+  const text = file?.text ?? null
+  const shown = useRef(file)
+  shown.current = file
   const close = useRef(onClose)
   close.current = onClose
   useEffect(() => {
@@ -53,7 +64,7 @@ export function TextFile({name, size, href, from, onClose}: {name: string; size:
         if (bytes.length > MAX) return {why: 'This file is over 1 MB, too large to show here'}
         try {
           const text = new TextDecoder('utf-8', {fatal: true}).decode(bytes)
-          const lines = text.split(/\r?\n/)
+          const lines = text.split(/\r\n?|\n/)
           if (lines.length > 1 && lines[lines.length - 1] === '') lines.pop()
           return {lines, text}
         } catch {
@@ -114,11 +125,19 @@ export function TextFile({name, size, href, from, onClose}: {name: string; size:
     // Only the lines near the view are in the page: a copy of all of them would be a part of the file, with nothing to say so.
     const whole = (e: ClipboardEvent) => {
       const box = root.current?.querySelector('.reader-text'), chosen = getSelection()
-      if (!box || !shown.current || !chosen?.rangeCount || (e.target instanceof Element && e.target.matches('input, textarea'))) return
+      if (!box || !shown.current?.text || !chosen?.rangeCount || (e.target instanceof Element && e.target.matches('input, textarea'))) return
       const range = chosen.getRangeAt(0)
-      if (!range.isPointInRange(box, 0) || !range.isPointInRange(box, box.childNodes.length)) return
+      let words = shown.current.text
+      if (!range.isPointInRange(box, 0) || !range.isPointInRange(box, box.childNodes.length)) {
+        // A part, from line to line: the browser's own copy when all of it is drawn in the window, else the file's own lines.
+        const from = spot(range.startContainer, range.startOffset), to = spot(range.endContainer, range.endOffset)
+        const drawn = [...box.querySelectorAll<HTMLElement>('.reader-line')].filter((row) => !row.style.position && range.intersectsNode(row))
+        if (!from || !to || range.collapsed || drawn.length > to.line - from.line) return
+        const part = shown.current.lines.slice(from.line, to.line + 1)
+        words = [...part.slice(0, -1), part[part.length - 1].slice(0, to.col)].join('\n').slice(from.col)
+      }
       e.preventDefault()
-      e.clipboardData?.setData('text/plain', shown.current)
+      e.clipboardData?.setData('text/plain', words)
     }
     window.addEventListener('keydown', key)
     window.addEventListener('copy', whole)
@@ -161,7 +180,8 @@ export function TextFile({name, size, href, from, onClose}: {name: string; size:
           <button className="reader-button" onClick={() => window.open(href, '_blank', 'noopener,noreferrer')}>
             Download
           </button>
-          <button ref={closeButton} className="viewer-round" aria-label="Close" onClick={shut}>
+          <button ref={closeButton} className="viewer-round" aria-label="Close" onClick={shut}
+            onKeyDown={(e) => e.repeat && (e.key === 'Enter' || e.key === ' ') && e.preventDefault()}>
             <Icon d="M4 4l8 8M12 4l-8 8" />
           </button>
         </div>
@@ -195,13 +215,13 @@ function Lines({name, lines, text, find, onFindClose}: {name: string; lines: str
     const starts = lines.map((line) => {
       const from = offset
       offset += line.length
-      offset += text[offset] === '\r' ? 2 : 1
+      offset += text.startsWith('\r\n', offset) ? 2 : 1
       return from
     })
     return {starts, ...foldText(text)}
   }, [open, lines, text])
   // One stop on the first line, one piece on each line the match covers. The break itself
-  // occupies no column, whether the original file uses LF or CRLF.
+  // occupies no column, whether the original file uses LF, CRLF or CR.
   const {hits, pieces} = useMemo(() => {
     const hits: number[] = [], pieces = new Map<number, {id: number; from: number; to: number}[]>()
     if (!index) return {hits, pieces}
@@ -295,6 +315,10 @@ function Lines({name, lines, text, find, onFindClose}: {name: string; lines: str
   }, [])
   const first = Math.max(0, at - MORE)
   const last = Math.min(lines.length, at + rows + MORE)
+  // A line that holds an end of the selection stays in the page, at its own place, wherever the view goes: taken out, the browser
+  // would move that end to the nearest line still drawn, and a Shift-press or a copy would go from there.
+  const chosen = getSelection(), drawn = new Set(lines.slice(first, last).map((_, j) => first + j))
+  for (const end of [spot(chosen?.anchorNode, 0), spot(chosen?.focusNode, 0)]) if (end) drawn.add(end.line)
   // The width counted in "0"s is for lines that are not drawn. A file this short always has them all drawn, wherever it is scrolled, and
   // they say it themselves: on a machine with no fixed-width letters a "0" is wider than most, and it went a little sideways for nothing.
   const all = lines.length <= MORE
@@ -339,11 +363,11 @@ function Lines({name, lines, text, find, onFindClose}: {name: string; lines: str
         </div>
       )}
       <div className="reader-text" tabIndex={0} role="region" aria-label={`Text of ${name}`} ref={box} onScroll={look}>
-        <div style={{height: lines.length * LINE, paddingTop: first * LINE, minWidth: all ? undefined : `calc(${wide}ch + 76px)`}}>
-          {lines.slice(first, last).map((line, j) => (
-            <div className="reader-line" key={first + j}>
-              <span className="reader-num" aria-hidden="true">{first + j + 1}</span>
-              <span className="reader-code">{paint(line, first + j)}</span>
+        <div style={{position: 'relative', height: lines.length * LINE, paddingTop: first * LINE, minWidth: all ? undefined : `calc(${wide}ch + 76px)`}}>
+          {[...drawn].sort((a, b) => a - b).map((n) => (
+            <div className="reader-line" key={n} style={n < first || n >= last ? {position: 'absolute', top: n * LINE} : undefined}>
+              <span className="reader-num" aria-hidden="true">{n + 1}</span>
+              <span className="reader-code">{paint(lines[n], n)}</span>
             </div>
           ))}
         </div>

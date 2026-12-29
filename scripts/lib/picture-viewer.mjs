@@ -6,8 +6,80 @@
 // with five pictures, each named as it was sent.
 import { createHash } from 'node:crypto';
 import { deflateSync } from 'node:zlib';
+import { drawingRow } from './markup-full.mjs';
 
 const NAMES = ['one.png', 'two.png', 'three.png', 'four.png', 'five.png'];
+
+// Both bots have the same picture. Only Ada has been sent words from its viewer.
+export async function pictureHistory({ check, precondition, ev, open, base, until, key, stub, click, page, setUpPair, tileOf, ADA, BEA, SA, SB }) {
+  const saved = { prefs: stub.prefs, sessions: stub.sessions, rows: stub.rows, rowsBy: stub.rowsBy, fleet: stub.fleet, stateBy: stub.stateBy, pictures: stub.pictures, sent: stub.sent, to: stub.to };
+  const words = 'Crop the map for Ada';
+  const closed = () => until(() => ev(() => !document.querySelector('.viewer')), 10000, 'back in the conversation');
+  const box = () => ev(() => document.querySelector('.viewer .prompt:focus')?.innerText ?? null);
+  const show = async (bot, session) => {
+    await until(() => ev((id) => document.querySelector('.convo > .composer-wrap:not(.composer-opening) .prompt')?.dataset.bot === id &&
+      !!document.querySelector('.turn-attached .picture-tiles .tile-open'), bot), 30000, 'the selected bot and its picture');
+    await ev(() => document.querySelector('.turn-attached .picture-tiles .tile-open').click());
+    const src = `/api/chat/${session}/attachments/${stub.rowsBy.get(session)[0].attachments[0].id}`;
+    await until(() => ev((url) => {
+      const img = document.querySelector('.viewer-stage img');
+      return img?.getAttribute('src') === url && img.naturalWidth > 0 && !!document.querySelector('.viewer .prompt:focus');
+    }, src), 10000, 'the selected conversation’s picture and focused box');
+    const before = await box();
+    precondition('the focused picture box starts empty', before === '', { bot, before });
+  };
+  const pick = async (name) => {
+    const at = await tileOf(name);
+    precondition(`${name} is in the rail`, !!at, { at });
+    await click(...at);
+  };
+  try {
+    Object.assign(stub, { prefs: new Map(), rowsBy: new Map(), stateBy: new Map(), pictures: new Map(), sent: [], to: [] });
+    setUpPair();
+    stub.rowsBy.set(SA, [await drawingRow(ev, stub, SA)]);
+    stub.rowsBy.set(SB, [await drawingRow(ev, stub, SB)]);
+    await open(`${base}/?bot=${ADA}`);
+    const origin = await ev(() => performance.timeOrigin);
+    await show(ADA, SA);
+    await page.send('Input.insertText', { text: words });
+    precondition('Ada’s picture box holds the words and nothing has gone yet', await box() === words && !stub.sent.length && !stub.to.length, { sent: stub.sent });
+    await key('Enter');
+    await until(() => stub.sent.length > 0, 15000, 'the viewer send');
+    await closed();
+    const sent = stub.sent[0];
+    precondition('the words went once with Ada’s picture to Ada', stub.sent.length === 1 && stub.to[0] === SA && sent.content === words &&
+      sent.attachments?.length === 1 && sent.attachments[0] === stub.rowsBy.get(SA)[0].attachments[0].id, { sent, to: stub.to });
+
+    const recall = async (bot, session) => {
+      await show(bot, session);
+      precondition('still on the page where Ada was sent the picture', await ev(() => performance.timeOrigin) === origin, { bot });
+      // Read at keyup, after Composer handles keydown. A missed press cannot count as an empty box.
+      await ev(() => {
+        const b = document.querySelector('.viewer .prompt:focus');
+        b.addEventListener('keyup', (e) => { if (e.key === 'ArrowUp') b.__afterUp = b.innerText; }, { once: true });
+      });
+      await key('ArrowUp');
+      const text = await ev(() => document.querySelector('.viewer .prompt:focus')?.__afterUp ?? null);
+      // Walk past the newest so closing does not move a recalled draft to the ordinary box.
+      await key('ArrowDown');
+      precondition('Down leaves the focused box empty', await box() === '', { bot, text });
+      await key('Escape');
+      await closed();
+      return text;
+    };
+    const first = await recall(ADA, SA);
+    check('Up in Ada’s picture box brings back the words just sent', first === words, { first });
+    await pick('Bea');
+    const bea = await recall(BEA, SB);
+    check('Up in Bea’s empty picture box leaves it empty', bea === '', { bea });
+    await pick('Ada');
+    const back = await recall(ADA, SA);
+    check('back at Ada, Up still brings back her words', back === words, { back });
+  } finally {
+    Object.assign(stub, saved);
+    await ev(() => document.querySelector('.viewer [aria-label="Back to chat"]')?.click());
+  }
+}
 
 export async function pictureViewer({ check, precondition, ev, open, reload, base, until, key, stub, click, session, page }) {
   const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==', 'base64');

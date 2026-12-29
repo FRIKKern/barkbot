@@ -57,13 +57,18 @@ export function Details({scene, name, between, onRename, onClose, covered, onGea
   const [tab, setTab] = useState(scene.tab ?? 'activity')
   const library = tab === 'library'
   const avatar = useHover({focus: true, touch: false})
-  // A dot on the Library tab marks pictures and files that came while another tab was on show; the
-  // Library tab on show counts them seen. How many there are only a screen reader hears: 1.11.1 has no number there.
-  const count = libraryCount(bubbles)
-  const fresh = library ? 0 : Math.max(0, count - librarySeen(active))
+  // A closed or covered panel keeps its tab. During a pick the rows can still belong to the previous bot.
+  const libraryShows = library && scene.panelOpen && !covered && !between
+  // A file on its way is in the list and its spoken total. Until accepted it can disappear, so it
+  // counts on neither side of the comparison that gives the tab its dot and its spoken number of new items.
+  const {count, confirmed} = useMemo(() => {
+    const count = libraryCount(bubbles)
+    return {count, confirmed: count - libraryCount(bubbles.filter((b) => b.sending))}
+  }, [bubbles])
+  const fresh = libraryShows ? 0 : Math.max(0, confirmed - librarySeen(active))
   useEffect(() => {
-    if (library) markLibrarySeen(active, count)
-  }, [library, active, count])
+    if (libraryShows) markLibrarySeen(active, confirmed)
+  }, [libraryShows, active, confirmed])
   // Library's search (Grok 1.3.0, measured 2026-11-29: task-5ead377f77510a2d). A press on Search puts
   // a field in its place with the focus in it, and a Close search button; what is typed filters the
   // Library live, and with no match it says so. Close search or Escape closes it and gives the focus
@@ -74,6 +79,7 @@ export function Details({scene, name, between, onRename, onClose, covered, onGea
   // Library's filter row: All, Pictures, Files or Links (KindFilter). Leaving the Library drops it, as
   // it drops the query; the number a screen reader hears of the tab stays the whole Library's.
   const [kind, setKind] = useState<Kind>('all')
+  useLayoutEffect(() => { shownFilter = {bot: active, kind} }, [active, kind])
   // Open work shows its five newest links; a last row opens the rest in place. Kept per bot, so
   // another bot's card starts folded.
   const [allWork, setAllWork] = useState<Record<string, boolean>>({})
@@ -101,11 +107,12 @@ export function Details({scene, name, between, onRename, onClose, covered, onGea
   })
   const getting = useSyncExternalStore(hearHeld, () => gettingOf(active), () => undefined)
   const note = useSyncExternalStore(hearDownloads, () => noteOf(active), () => undefined)
+  const origin = downloadFilters.get(active)
   const told = useSyncExternalStore(hearDownloads, lastTold, lastTold)
   const [toldBefore] = useState(() => lastTold().event)
   useEffect(() => dropRead(active), [])
   // Not while another bot loads: this panel then shows that bot's line for a moment only, and nobody has read it.
-  const noteShows = library && !between && scene.panelOpen && !covered && note !== undefined
+  const noteShows = libraryShows && note !== undefined
   useEffect(() => {
     if (noteShows) noteRead(active)
   }, [noteShows, active])
@@ -132,6 +139,7 @@ export function Details({scene, name, between, onRename, onClose, covered, onGea
   const keepable = picture ? listed.filter((it) => !it.href && it.id && (kind === 'all' || kindOf(it) === kind)) : []
   const downloadAll = async () => {
     if (!picture || gettingOf(active) || keepable.length === 0) return
+    downloadFilters.set(active, KINDS.find(([k]) => k === kind)!)
     // Report misses by their Library labels. The ZIP uses single-download names, numbered only among the files kept.
     const named = keepable.map((it) => ({
       name: it.name,
@@ -139,11 +147,13 @@ export function Details({scene, name, between, onRename, onClose, covered, onGea
       saveAs: it.picture ? saveName(it.sent, it.bubble.imageKinds?.[it.at]) : it.sent,
     }))
     const report = (text: string, visible = false) => sayDownload(active, text, visible)
+    const retry = () => (shownFilter?.bot === active ? shownFilter.kind : 'all') === kind
+      ? 'Try Download all again.' : `Choose ${KINDS.find(([k]) => k === kind)![1]}, then try Download all again.`
     const progress = (done: number) => setGetting(active, {done, of: named.length})
     progress(0)
     report(`Preparing download for ${fileCount(named.length)}.`)
     try {
-      const result = await gatherLibraryFiles(named, picture, progress)
+      const result = await gatherLibraryFiles(named, picture, progress, undefined, kind === 'all' ? undefined : downloadFilters.get(active)?.[1])
       if (!result.tooLarge && result.entries.length) {
         const href = URL.createObjectURL(zip(result.entries))
         const a = document.createElement('a')
@@ -157,10 +167,10 @@ export function Details({scene, name, between, onRename, onClose, covered, onGea
           setTimeout(() => URL.revokeObjectURL(href), 10000)
         }
       }
-      const {text, visible} = libraryDownloadMessage(result, named.length)
+      const {text, visible} = libraryDownloadMessage(result, named.length, retry())
       report(text, visible)
     } catch {
-      report('Could not prepare the ZIP. Try Download all again.', true)
+      report(`Could not prepare the ZIP. ${retry()}`, true)
     } finally {
       setGetting(active, null)
     }
@@ -188,6 +198,15 @@ export function Details({scene, name, between, onRename, onClose, covered, onGea
     back.current = true
     setSearching(false)
     setQuery('')
+  }
+  const searchEscape = (e: KeyboardEvent) => {
+    if (e.key !== 'Escape' || e.nativeEvent.isComposing || e.defaultPrevented) return
+    // Focus returns to Search. Keep a held Escape there, but leave a fresh press to the panel.
+    if (!searching && !(e.repeat && e.currentTarget === searchButton.current)) return
+    if (document.querySelector('[role=dialog]:not(.preview), [role=menu], [role=listbox], [data-rail-open]')) return
+    e.preventDefault()
+    e.stopPropagation()
+    if (searching) closeSearch()
   }
   const pick = (t: 'activity' | 'library') => {
     if (t === tab) return
@@ -289,7 +308,7 @@ export function Details({scene, name, between, onRename, onClose, covered, onGea
         {library && !searching && (
           <div className="close lib-search">
             <Icon d="M7 2.5a4.5 4.5 0 1 1 0 9a4.5 4.5 0 1 1 0-9M10.5 10.5l3 3" />
-            <button ref={searchButton} className="lib-search-hit" aria-label="Search" onClick={() => (hold(), setSearching(true))} />
+            <button ref={searchButton} className="lib-search-hit" aria-label="Search" onKeyDown={searchEscape} onClick={() => (hold(), setSearching(true))} />
           </div>
         )}
         {library && !searching && keepable.length > 0 && (
@@ -315,13 +334,10 @@ export function Details({scene, name, between, onRename, onClose, covered, onGea
                   }
                   return
                 }
-                if (e.key !== 'Escape' || e.nativeEvent.isComposing) return // an input method's Escape drops its word only
-                e.preventDefault()
-                e.stopPropagation()
-                closeSearch()
+                searchEscape(e)
               }}
             />
-            <button className="lib-search-close" aria-label="Close search" onClick={closeSearch}>
+            <button className="lib-search-close" aria-label="Close search" onKeyDown={searchEscape} onClick={closeSearch}>
               <Icon d="M5 5l6 6M11 5l-6 6" />
             </button>
           </>
@@ -363,7 +379,7 @@ export function Details({scene, name, between, onRename, onClose, covered, onGea
           <span className="tabs-fade" />
         </div>
         {library ? (
-          <div role="tabpanel" aria-busy={(waits && stored !== 'failed') || undefined} aria-labelledby={`${ids}-library`} className="tabpanel library">
+          <div role="tabpanel" aria-busy={(waits && stored !== 'failed') || undefined} aria-labelledby={`${ids}-library`} className="tabpanel library" onKeyDown={searchEscape}>
             {/* None while the Library is empty, so a gate scene keeps the captured empty state. */}
             {listed.length > 0 && <KindFilter kind={kind} onPick={setKind} />}
             {getting && (
@@ -373,7 +389,7 @@ export function Details({scene, name, between, onRename, onClose, covered, onGea
             )}
             {note !== undefined && (
               <p className="library-note" aria-hidden="true">
-                {note}
+                {note.replace(/(?:Choose \w+, then )?Try Download all again\.(?=(?: See MISSING\.txt in the ZIP for details\.)?$)/i, origin && origin[0] !== kind ? `Choose ${origin[1]}, then try Download all again.` : 'Try Download all again.')}
               </p>
             )}
             {(() => {
@@ -405,7 +421,7 @@ export function Details({scene, name, between, onRename, onClose, covered, onGea
                               <span className="library-thumb" aria-hidden="true">
                                 <Icon d="M7 9a2.5 2.5 0 0 0 3.5 0l2.5-2.5a2.5 2.5 0 0 0-3.5-3.5l-1 1M9 7a2.5 2.5 0 0 0-3.5 0L3 9.5a2.5 2.5 0 0 0 3.5 3.5l1-1" />
                               </span>
-                              <bdi className="library-name">{it.name}</bdi>
+                              <bdi className="library-name" title={it.name}>{it.name}</bdi>
                             </a>
                             <ShowIn name={it.name} bubble={it.bubble.key} />
                           </li>
@@ -422,7 +438,7 @@ export function Details({scene, name, between, onRename, onClose, covered, onGea
                             <span className="library-thumb" aria-hidden="true">
                               {src ? <img src={src} alt="" loading="lazy" /> : <Icon d="M4 2.5h5l3 3v8H4zM9 2.5v3h3" />}
                             </span>
-                            <bdi className="library-name">{it.name}</bdi>
+                            <bdi className="library-name" title={it.name}>{it.name}</bdi>
                           </button>
                           <ShowIn name={it.name} bubble={it.bubble.key} />
                         </li>
@@ -513,7 +529,7 @@ export function Details({scene, name, between, onRename, onClose, covered, onGea
                     return (
                       <Section title="Open work">
                         {shown.map((w) => (
-                          <Row key={w.key} icon={<Icon d={w.kind === 'commit' ? 'M1.5 8h4M10.5 8h4M5.5 8a2.5 2.5 0 1 0 5 0a2.5 2.5 0 1 0-5 0' : 'M4.5 3v10M11.5 9v4M4.5 3a1.5 1.5 0 1 1 0 .01M11.5 9V6a2 2 0 0 0-2-2H7'} />} label={w.label} href={w.href} after={<ShowIn name={w.label} bubble={w.bubble} />} />
+                          <Row key={w.key} icon={<Icon d={w.kind === 'commit' ? 'M1.5 8h4M10.5 8h4M5.5 8a2.5 2.5 0 1 0 5 0a2.5 2.5 0 1 0-5 0' : 'M4.5 3v10M11.5 9v4M4.5 3a1.5 1.5 0 1 1 0 .01M11.5 9V6a2 2 0 0 0-2-2H7'} />} label={w.label} end={w.label.slice(w.label.indexOf(' '))} href={w.href} after={<ShowIn name={w.label} bubble={w.bubble} />} />
                         ))}
                         {work.length > 5 && (
                           <li>
@@ -644,7 +660,8 @@ function libraryItems(bubbles: Bubble[]): LibraryItem[] {
     })
     const files = b.files ?? []
     numberSame(files).forEach((f, i) => all.push({key: `${b.key} f${i}`, name: f.name, sent: files[i].name, id: f.id, picture: false, bubble: b, at: i}))
-    if (b.role === 'assistant') linksOf(b).forEach((l, i) => all.push({key: `${b.key} l${i}`, name: l.name, sent: l.name, href: l.href, picture: false, bubble: b, at: i}))
+    // Keep the focused row when a newer reply links the same page.
+    if (b.role === 'assistant') linksOf(b).forEach((l, i) => all.push({key: `link:${l.href}`, name: l.name, sent: l.name, href: l.href, picture: false, bubble: b, at: i}))
   }
   // Only the newest row is shown. Collect the other names on that fresh row, never on a cached link.
   const pages = new Map<string, Set<string>>()
@@ -665,6 +682,8 @@ function libraryItems(bubbles: Bubble[]): LibraryItem[] {
 // Library's filters, and the kind of each item.
 const KINDS = [['all', 'All'], ['pictures', 'Pictures'], ['files', 'Files'], ['links', 'Links']] as const
 type Kind = (typeof KINDS)[number][0]
+const downloadFilters = new Map<string, (typeof KINDS)[number]>()
+let shownFilter: {bot: string; kind: Kind} | undefined
 const kindOf = (it: LibraryItem): Kind => (it.href ? 'links' : it.picture ? 'pictures' : 'files')
 
 // Library's filter row (ours: no oracle capture holds a filled Library). One Tab stop, the chosen
@@ -850,10 +869,24 @@ function BotName({id, name, readOnly, onRename, picked, typedAs}: {id: string; n
 export const PANEL_WIDTH = {min: 280, max: 560, start: 320}
 
 // The panel's left edge: a separator that draws nothing until hovered or focused. A drag moves the
-// edge (left is wider), Left and Right step 16, Home gives 280 and End 560 (the separator's ends),
+// edge (left is wider), Left and Right step 16, Home gives 280 and End the most that fits (up to 560),
 // a double-click puts back 320 (Shell clamps 280..560).
+// A narrow window draws the panel narrower than the width kept (base.css --panel): the rail's 88 and the conversation's
+// 424 come first. The edge is moved, held and said by the width drawn; a drag or key that moves nothing keeps the kept one.
+const panelRoom = () => Math.min(PANEL_WIDTH.max, window.innerWidth - 88 - 424)
 function PanelEdge({width, set, drag}: {width: number; set: (w: number) => void; drag: (on: boolean) => void}) {
-  const from = useRef<{x: number; width: number} | null>(null)
+  const [room, setRoom] = useState(PANEL_WIDTH.max)
+  useEffect(() => {
+    const read = () => setRoom(panelRoom())
+    read()
+    window.addEventListener('resize', read)
+    return () => window.removeEventListener('resize', read)
+  }, [])
+  const drawn = Math.min(width, room)
+  // A move or key can arrive before the resize has rendered. Read the limit at the event.
+  const hold = (w: number, limit: number) => Math.min(limit, Math.max(PANEL_WIDTH.min, Math.round(w)))
+  const here = (x: number, limit = panelRoom(), kept = width) => ({x, last: x, width: Math.min(kept, limit), kept, room: limit})
+  const from = useRef<ReturnType<typeof here> | null>(null)
   const end = (e: PointerEvent<HTMLDivElement>) => {
     if (!from.current) return
     from.current = null
@@ -866,28 +899,36 @@ function PanelEdge({width, set, drag}: {width: number; set: (w: number) => void;
       role="separator"
       aria-orientation="vertical"
       aria-label="Resize conversation details"
-      aria-valuenow={width}
+      aria-valuenow={drawn}
       aria-valuemin={PANEL_WIDTH.min}
-      aria-valuemax={PANEL_WIDTH.max}
+      aria-valuemax={room}
       tabIndex={0}
       onPointerDown={(e) => {
         if (e.button !== 0) return
         e.preventDefault()
         e.currentTarget.setPointerCapture(e.pointerId)
-        from.current = {x: e.clientX, width}
+        from.current = here(e.clientX)
         drag(true)
       }}
       onPointerMove={(e) => {
-        if (from.current) set(from.current.width + from.current.x - e.clientX)
+        if (!from.current) return
+        const limit = panelRoom()
+        // Start again at the last pointer position, even if the preceding move has yet to render.
+        if (from.current.room !== limit) from.current = here(from.current.last, limit, from.current.kept)
+        from.current.last = e.clientX
+        const to = hold(from.current.width + from.current.x - e.clientX, limit)
+        if (to !== Math.min(from.current.kept, limit)) set((from.current.kept = to))
       }}
       onPointerUp={end}
       onPointerCancel={end}
       onDoubleClick={() => set(PANEL_WIDTH.start)}
       onKeyDown={(e) => {
-        const to = ({ArrowLeft: width + 16, ArrowRight: width - 16, Home: PANEL_WIDTH.min, End: PANEL_WIDTH.max} as Record<string, number | undefined>)[e.key]
+        const limit = panelRoom(), current = Math.min(width, limit)
+        const to = ({ArrowLeft: current + 16, ArrowRight: current - 16, Home: PANEL_WIDTH.min, End: limit} as Record<string, number | undefined>)[e.key]
         if (to === undefined || e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return
         e.preventDefault()
-        set(to)
+        const next = hold(to, limit)
+        if (next !== current) set(next)
       }}
     />
   )

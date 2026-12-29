@@ -23,6 +23,7 @@ export const MESSAGE_RULES = Object.freeze([
   // Sending: once, in order, to the right bot, while a reply is read or on its way, when the connection goes.
   'send-order', 'shown-at-once', 'send-while-reading', 'reconnect-mid-reply', 'drop-mid-answer', 'busy-keeps-words', 'stream-reopen', 'stream-reconnecting', 'own-session', 'picture-viewer',
   'turn-ends', 'send-again', 'send-again-focus', 'cmd-switch', 'conversation-tabs',
+  'viewer-markup',
   // Not sent by an Enter that was meant for Find, or for Jump to latest.
   'find-enter', 'jump-latest-focus',
   'inline:picking-the-open-bot-again',
@@ -64,6 +65,8 @@ export const OTHER_RULES = Object.freeze({
   'file-numbers': 'the names on file cards',
   'tile-names': 'the names of picture tiles',
   'long-draft': "the message box's height",
+  'viewer-1111': 'where the viewer stands',
+  'library-seen-reload': 'which files count as new in the Library',
   'panel-bottom': 'where the conversation stands',
   'line-hides': 'what the lines over the message box hide',
   'narrow-lines': 'where long lines stand in a narrow window',
@@ -88,7 +91,6 @@ export const OTHER_RULES = Object.freeze({
   // Pictures and files on their way into the box.
   'viewer-ends': 'Home and End in the viewer',
   'viewer-zoom-steps': 'zoom in the viewer',
-  'viewer-markup': 'drawing on a picture',
   'markup-full': 'keeping a drawing when the message box cannot take its copy',
   'waiting-viewer': 'a waiting picture opened in the viewer',
   'waiting-file-open': 'a waiting file opened',
