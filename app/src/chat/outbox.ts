@@ -13,7 +13,7 @@ import type {Message} from './useConversation'
 import {place} from './account'
 import {beforeMark} from './drafts'
 import {newId} from './new-id'
-import {added, anyCame, baseOf, boxHere, cameHere, elsewhere as inOther, exactly, forget, justOf, keep, lessIfFull, letIn, letNote, older, partIn, partsHere, remove, rowOf, rows, saidAll, saidOf, sayIn, sayPart, sentIt, sentOf, settle, stillIn, tellSent, unlet, unsay, type Base, type Own} from './own-draft'
+import {added, anyCame, baseOf, boxHere, cameHere, elsewhere as inOther, exactly, forget, justOf, lessIfFull, lessWent, letIn, letNote, older, partIn, partsHere, remove, rowOf, rows, saidAll, saidOf, sayIn, sayPart, sentIt, sentOf, settle, stillIn, tellSent, unlet, unsay, type Base, type Own} from './own-draft'
 import {bodyOf, hashOf, lighten, noted, notedAt, others, putIn, taken, took, tookAll, unsettled, writtenFrom} from './sent-notes'
 import {sentList} from './sent-history'
 import {comesBack, knows, starts, wasThis} from './this-tab'
@@ -122,7 +122,13 @@ const GONE = 'gone'
 /** Whether another tab may have taken this row of this page by now, as it was quiet, also if this page has not heard of it: what is written then goes to a row of its own.
  *  Some seconds before another tab takes it (`lately`), as that may read it a moment late. */
 export const mayBeTaken = (o: OfPage) => unlocked && Math.abs(Date.now() - (o.beat ?? o.at)) > OLD_MS - 10_000
-const ownLeft = (left: true | undefined) => { for (const o of rows()) if (o.page === page) keep({...o, left}) } // undefined: the page is shown again as it was
+// With no room for the closing mark, use the space of the heartbeat. Unlike keep, lessWent leaves the original row if both writes fail.
+function ownLeft(left: true | undefined) {
+  for (const o of rows()) if (o.page === page) {
+    lessWent({...o, left})
+    if (left && o.beat !== undefined && !rowOf(o.botId, o.page)?.left) lessWent({...o, left, beat: undefined})
+  }
+}
 // Written on in the viewer's box, or emptied there: its row is gone for good, and is not written again as the page goes.
 const over = new Set<string>()
 export const wroteOn = (o: Out) => { over.add(o.id); erase(o) }
@@ -425,6 +431,8 @@ export function drop(o: Out) {
     late = true
     return all
   })
+  // A last save can fit after all. Then the sender no longer sees this message in unkept and won't call again.
+  if (its?.out === o && o.state === 'going' && its.words && its.files) displaced.get(o.botId)?.()
   tell()
 }
 /** What a draft in this page's box began from. */
@@ -644,9 +652,18 @@ export function asOne(lines: (string | false | null | undefined)[]): string | un
 export const noDoubt = (line?: string) => line && withTabs(its(line).replace(/(^|[.!?…] )[^.!?…]*may have been sent\./, '$1'), [line])
 /** The line of a draft or message of which another tab had a later version. */
 export const olderLine = (line: string | undefined, how?: 'sent' | 'emptied' | 'gone') => withTabs(line, [line, how === 'sent' ? LATER : how === 'emptied' ? OTHER_TABS : ''])
+// A message or a file needed the only place for another tab's words. This warning belongs to the page, never to the message.
+const displaced = new Map<string, () => void>()
+export function draftAtRisk(botId: string, restore?: () => void) {
+  if (!!restore === displaced.has(botId)) return
+  if (restore) displaced.set(botId, restore)
+  else displaced.delete(botId)
+  tell()
+}
 /** The line over a box as it is drawn, with what other tabs have sent of just this draft since. It is not kept with the draft: what they said of it is
  *  (own-draft.ts), and that is of its id, so it goes as its person writes. */
 export function sentToo(botId: string, id: string, line: string | null): string | null {
+  if (displaced.has(botId)) line = asOne([line, 'A draft from another tab may be lost if you close this tab.'])!
   if (id && cameHere(botId)) line = asOne([line, TOOK_OUT])!
   const how = id ? (sentOf(botId, thisPage(), id) ?? sentOf(botId, id, id) ?? sentSeen(botId, id)) : undefined
   return how ? inOrder(its(line ?? ''), !!line?.includes(OTHER_TABS), how === 'it' ? SENT_TOO : LATER) : id && !line?.includes(LATER) && partHere(botId, id) ? inOrder(its(line ?? ''), !!line?.includes(OTHER_TABS), PART_SENT) : line
@@ -654,7 +671,7 @@ export function sentToo(botId: string, id: string, line: string | null): string 
 /** Whether some of what this page's box holds was sent from another tab since it was written on from there: of what is kept with this id, or else of this page's own as it was kept last.
  *  With no id, as the page asks it to draw the line over the box again: or has a file that came back (`TOOK_OUT`). */
 export function partHere(botId: string, id?: string): boolean {
-  if (!id && cameHere(botId)) return true
+  if (!id && (cameHere(botId) || displaced.has(botId))) return true
   if (!partsHere(botId).length) return false
   const o = (id && (rows(botId).find((x) => x.id === id) ?? storedOne({botId, id}))) || rowOf(botId, thisPage()), its = o ? undefined : boxHere(botId) // no room for a row: as it stands in the box
   return o ? partIn(botId, o) : !!its && partIn(botId, {...its, bases: bases.get(botId)})
