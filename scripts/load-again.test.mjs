@@ -127,6 +127,8 @@ test('files switched under an open page: loaded again once, never swapped; a sty
     ws.onclose = () => told.push('the line closed');
     return { has, told, close: () => { ws.onclose = null; ws.close(); } };
   };
+  // The server draws the page before it tells an open one, and may take five seconds. Then a quiet moment: it is told once.
+  const hear = async ({ told }) => { for (const from = Date.now(); !told.length && Date.now() - from < 10_000;) await wait(50); await wait(QUIET); };
   await up();
   const heard = {};
   for (const name of ['box', 'chat', 'look', 'looks', 'settings']) {
@@ -135,7 +137,7 @@ test('files switched under an open page: loaded again once, never swapped; a sty
     await wait(500);
     assert.deepEqual(page.told, [], 'files switched with no page open: the next one is not told to load again');
     git(dir, 'checkout', '-q', name);
-    await wait(QUIET);
+    await hear(page);
     if (name === 'settings') await up();
     heard[name] = [...page.told];
     page.close();
@@ -156,7 +158,7 @@ test('files switched under an open page: loaded again once, never swapped; a sty
   assert.equal((await fetch(base)).status, 500, 'the page cannot be drawn now');
   assert.deepEqual(told(), []);
   git(dir, 'checkout', '-q', '-f', '.');
-  await wait(QUIET);
+  await hear(page);
   assert.deepEqual(told(), ['load again']);
   page.close();
 });
