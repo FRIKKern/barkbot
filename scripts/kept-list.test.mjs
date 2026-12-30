@@ -7,8 +7,11 @@
 // starts each write once the one before it has answered.
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
+import { createRequire } from 'node:module';
 import { test } from 'node:test';
+import { pathToFileURL } from 'node:url';
 import { NotKept, focusBack, keptList, keptWords, refusal, storageIO } from '../app/src/chat/kept-list.ts';
+import { REACT } from './lib/conversation-hook.mjs';
 
 const source = (p) => readFileSync(new URL(`../app/src/${p}`, import.meta.url), 'utf8');
 // A component's own lines, from `from` up to (not with) `to`, with the few TypeScript types they
@@ -26,14 +29,17 @@ function lines(p, from, to) {
 }
 // React's hooks as a mounted component sees them: a ref is a box, an effect runs at once and its
 // cleanup on unmount(); a state's setter records what it was set to.
-function hooks() {
+function hooks(noteText = (_, text) => text) {
   const cleanups = [];
   const set = { notes: [] };
   return {
     set,
     useRef: (v) => ({ current: v }),
     useEffect: (f) => { const c = f(); if (c) cleanups.push(c); },
-    useState: (v) => [v, (x) => { set.last = x; if (x?.text) set.notes.push(x.text); }],
+    useState: (v) => [v, (x) => {
+      set.last = x?.storage ? { ...x, text: noteText(x.storage, x.text) } : x;
+      if (set.last?.text) set.notes.push(set.last.text);
+    }],
     unmount: () => cleanups.splice(0).forEach((c) => c()),
   };
 }
@@ -484,10 +490,11 @@ function tileMenuHarness() {
   // useTileMenu's own lines, from its notes' words to its key handlers, run against stand-ins.
   const card = lines('components/BotAlerts.tsx', 'export const ALERTS_OFF', '\n');
   const words = lines('components/TileMenu.tsx', 'export const MUTE_NOT_SAVED', '\ntype Act');
+  const format = new Function(`${words}\nreturn typeof noteText === 'function' ? noteText : undefined;`)();
   const body = lines('components/TileMenu.tsx', '  const [at, setAt] = useState', '  const on = {');
   const make = new Function('d', `const {useState, useRef, useEffect, setTimeout, clearTimeout, setMuted, copyText, location, document, id, muted, notify, tile, onOpen, onAway, onRename} = d;\n${card}\n${words}\n${body}\nreturn {act, MUTE_NOT_SAVED, MUTE_MAY_NOT};`);
   return ({ muted = false, notify = true } = {}) => {
-    const h = hooks();
+    const h = hooks(format);
     const t = clock();
     const answers = [];
     const picks = [];
@@ -578,6 +585,154 @@ test('Turn on desktop alerts keeps the bot choice and explains once when Setting
   await press(true, false, 'saved', line);
   await press(true, false, 'refused', `${MUTE_NOT_SAVED}. ${line}`);
   await press(true, false, 'unsure', `${MUTE_MAY_NOT}. ${line}`);
+});
+
+// Draw the rail, both tiles and the card in the same hook slots throughout. Only the test
+// clock moves time. The menu and the card share one real keptList with writes we answer.
+async function mountedAlerts({ id = 'ada', notify = true, held = [] } = {}) {
+  const { transformWithOxc } = await import(pathToFileURL(createRequire(new URL('../app/package.json', import.meta.url)).resolve('vite')).href);
+  const src = ['BotAlerts', 'TileMenu', 'Rail'].map((name) => source(`components/${name}.tsx`).replace(/^import .*$/gm, '').replace(/^export /gm, '')).join('\n');
+  const { code } = await transformWithOxc(src, 'Alerts.tsx', { jsx: { runtime: 'classic', development: false } });
+  const React = await import('data:text/javascript,' + encodeURIComponent(REACT));
+  const b = browser(held), list = keptList(b.io), t = clock();
+  const deps = {
+    React, ...React, ...t, keptWords, focusBack, window: new EventTarget(), document: {}, cancelAnimationFrame() {},
+    location: { origin: 'http://barkbot.test' }, copyText: async () => true,
+    useMuted: list.read, useMuteNotes: list.notes, setMuted: list.set, muteAgain: list.again, useNotifyPermission: () => ['granted'],
+    useHidden: () => [], useRailOrder: () => [], arrange: (bots) => bots, useHover: () => ({ on: {} }), useHasWords: () => false,
+    useRouter: () => null, Section: 'section', Face: 'face', Preview: 'preview', Tooltip: 'tip', RailEdges: 'edges', Icon: 'icon',
+  };
+  const { Rail, BotAlerts, Menu } = new Function(...Object.keys(deps), `${code}\nreturn { Rail, BotAlerts, Menu };`)(...Object.values(deps));
+  const scene = { active: id, prefs: { notify }, bots: [{ id: 'bea', name: 'Bea', main: true }, { id: 'ada', name: 'Ada' }] };
+  const flat = (x) => Array.isArray(x) ? x.flatMap(flat) : x?.props ? [x, ...flat(x.props.children)] : [];
+  const text = (x) => Array.isArray(x) ? x.map(text).join('') : x?.props ? text(x.props.children) : typeof x === 'string' ? x : '';
+  const draw = () => React.render(() => {
+    const tiles = {};
+    for (const { type: Tile, props } of flat(Rail({ scene })).filter((x) => x.props.id)) {
+      const nodes = flat(Tile(props));
+      const button = nodes.find((x) => x.props['data-pick-bot'] === props.id).props;
+      button.ref.current ??= { getBoundingClientRect: () => ({ right: 10, top: 1 }), focus() {}, closest: () => null };
+      const tip = nodes.find((x) => x.type === 'tip');
+      const live = nodes.find((x) => x.props.role === 'status' && x.props['aria-live'] === 'polite');
+      assert.ok(tip && live, 'both tile outputs are mounted');
+      tiles[props.id] = { button, menu: nodes.find((x) => x.type === Menu), tip, live };
+    }
+    const card = flat(BotAlerts({ id, notify }));
+    return { tiles, alert: card.find((x) => x.props.role === 'alert'), retry: card.find((x) => x.type === 'button' && text(x) === 'Try again') };
+  });
+  const pick = (action) => {
+    draw().tiles[id].button.onContextMenu({ preventDefault() {} });
+    draw().tiles[id].menu.props.onAct(action);
+  };
+  const check = (expected, cardLine) => {
+    const { tiles, alert, retry } = draw();
+    assert.deepEqual(Object.keys(tiles), ['bea', 'ada']);
+    if (cardLine) {
+      assert.match(text(alert), cardLine);
+      assert.ok(retry);
+    } else {
+      assert.equal(alert, undefined);
+      assert.equal(retry, undefined);
+    }
+    for (const [bot, { tip, live }] of Object.entries(tiles)) {
+      const words = bot === id ? expected : '';
+      assert.deepEqual([!!tip.props.box, text(tip), text(live)], [!!words, words, words], bot);
+    }
+    return tiles[id].live.props.children;
+  };
+  return { b, t, pick, check, retry: () => draw().retry.props.onClick({ currentTarget: {} }), unmount: React.reset };
+}
+
+const notSaved = "Not saved in this browser. The bot's Notifications card says why";
+test('a kept Try again at one second clears the mounted tile tip, polite status and card until a second refusal', async () => {
+  const { b, t, pick, check, retry, unmount } = await mountedAlerts();
+  const off = /Desktop alerts off for this bot was not saved/;
+  try {
+    check('');
+    pick('mute');
+    const first = await b.w(0);
+    assert.deepEqual(first.list, ['ada']);
+    first.refuse();
+    await tick();
+    check(notSaved, off);
+    t.to(1000);
+    retry();
+    const again = await b.w(1);
+    assert.deepEqual(again.list, ['ada']);
+    check(notSaved, off);
+    again.keep();
+    await tick();
+    assert.deepEqual(b.held(), ['ada']);
+    check('');
+    pick('mute');
+    const second = await b.w(2);
+    assert.deepEqual(second.list, []);
+    check('');
+    second.refuse();
+    await tick();
+    const on = /Desktop alerts on for this bot was not saved/;
+    check(notSaved, on);
+    t.to(6999);
+    check(notSaved, on);
+    t.to(7000);
+    check('', on);
+  } finally {
+    unmount();
+  }
+});
+
+test('a kept Try again removes only the warning from the main tile and leaves Settings on its original clock', async () => {
+  const { b, t, pick, check, retry, unmount } = await mountedAlerts({ id: 'bea', notify: false, held: ['bea'] });
+  const reminder = 'Off for every bot in Settings';
+  try {
+    check('');
+    pick('mute');
+    (await b.w(0)).refuse();
+    await tick();
+    const before = check(`${notSaved}. ${reminder}`, /Desktop alerts on for this bot was not saved/);
+    t.to(1000);
+    retry();
+    (await b.w(1)).keep();
+    await tick();
+    const after = check(reminder);
+    assert.equal(before.at(-1), reminder);
+    assert.equal(after.length, before.length);
+    assert.equal(after.at(-1), reminder, 'the same live child still holds the reminder');
+    t.to(5999);
+    check(reminder);
+    t.to(6000);
+    check('');
+  } finally {
+    unmount();
+  }
+});
+
+test('a retry that may have written changes the warning, and a kept retry leaves newer copy feedback alone', async () => {
+  const { b, t, pick, check, retry, unmount } = await mountedAlerts();
+  const unsure = /Desktop alerts off for this bot may still not be saved in this browser after 2 tries/;
+  try {
+    check('');
+    pick('mute');
+    (await b.w(0)).refuse();
+    await tick();
+    check(notSaved, /Desktop alerts off for this bot was not saved/);
+    retry();
+    (await b.w(1)).refuse(false);
+    await tick();
+    check('May not have been saved in this browser; reload to see what was kept', unsure);
+    pick('copy');
+    await tick();
+    check('Copied', unsure);
+    t.to(1000);
+    retry();
+    (await b.w(2)).keep();
+    await tick();
+    check('Copied');
+    t.to(1500);
+    check('');
+  } finally {
+    unmount();
+  }
 });
 
 // The Try again wiring of a switch, run as the component writes it: `again` answers kept, and the

@@ -25,6 +25,7 @@ export const MUTE_NOT_SAVED = "Not saved in this browser. The bot's Notification
 export const MUTE_MAY_NOT = 'May not have been saved in this browser; reload to see what was kept'
 /** The tile's note for a mute's answer: sure words only when nothing was written (none when kept). */
 export const muteNote = (k: Kept): string | null => (k === 'refused' ? MUTE_NOT_SAVED : k === 'unsure' ? MUTE_MAY_NOT : null)
+const noteText = (storage: string, text: string) => [storage, text].filter(Boolean).join('. ')
 
 type Act = 'open' | 'away' | 'copy' | 'mute' | 'rename'
 // Rename stays last, so Up from Open still wraps to it.
@@ -37,10 +38,11 @@ const rowsFor = (muted: boolean): [Act, string][] => [
 ]
 
 // Spread `on` onto the tile and draw `menu` beside it; `open` while the menu shows. `muted`: this
-// bot's own choice. `notify`: Settings' switch for every bot.
-export function useTileMenu({id, name, muted = false, notify, tile, onOpen, onAway, onRename}: {id: string; name: string; muted?: boolean; notify: boolean; tile: RefObject<HTMLButtonElement | null>; onOpen: () => void; onAway: () => void; onRename?: () => void}) {
+// bot's own choice. `warning`: what its Notifications card still reports. `notify`: Settings' switch for every bot.
+export function useTileMenu({id, name, muted = false, warning, notify, tile, onOpen, onAway, onRename}: {id: string; name: string; muted?: boolean; warning: string | null; notify: boolean; tile: RefObject<HTMLButtonElement | null>; onOpen: () => void; onAway: () => void; onRename?: () => void}) {
   const [at, setAt] = useState<{left: number; top: number} | null>(null)
-  const [note, setNote] = useState<{box: DOMRect; text: string; settings: boolean} | null>(null)
+  const [note, setNote] = useState<{box: DOMRect; text: string; storage: string} | null>(null)
+  const settings = note?.text === ALERTS_OFF
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined)
   const live = useRef(false)
   useEffect(() => {
@@ -51,7 +53,7 @@ export function useTileMenu({id, name, muted = false, notify, tile, onOpen, onAw
     }
   }, [])
   const show = () => {
-    if (note?.settings) setNote(null)
+    if (settings) setNote(null)
     const r = tile.current?.getBoundingClientRect()
     if (r) setAt({left: r.right + 8, top: r.top})
   }
@@ -59,11 +61,11 @@ export function useTileMenu({id, name, muted = false, notify, tile, onOpen, onAw
     setAt(null)
     if (back) tile.current?.focus()
   }
-  const say = (text: string, ms = 1500, settings = false) => {
+  const say = (text: string, ms = 1500, storage = '') => {
     const box = tile.current?.getBoundingClientRect()
     if (!box) return
     clearTimeout(timer.current)
-    setNote({box, text, settings})
+    setNote({box, text, storage})
     timer.current = setTimeout(() => setNote(null), ms)
   }
   const act = (a: Act) => {
@@ -74,13 +76,13 @@ export function useTileMenu({id, name, muted = false, notify, tile, onOpen, onAw
     else if (a === 'mute')
       // Not kept (or maybe not) in this browser: the choice holds for the page, and the bot's
       // Notifications card carries the line with its cause and Try again (chat/kept-list.ts).
-      // WCAG 3.3.1: said here too, for 6 s, long enough to read (WCAG 2.2.1), and only while the
+      // WCAG 3.3.1: said here too, for up to 6 s, long enough to read (WCAG 2.2.1), and only while the
       // tile is mounted (scripts/kept-list.test.mjs runs this hook's code).
       void setMuted(id, !muted).then((k) => {
         // Turn on changes only this bot. Keep any storage warning first in the same announcement.
-        const settings = muted && !notify
-        const text = [muteNote(k), settings && ALERTS_OFF].filter(Boolean).join('. ')
-        if (text && live.current) say(text, 6000, settings)
+        const reminder = muted && !notify ? ALERTS_OFF : ''
+        const storage = muteNote(k) ?? ''
+        if ((storage || reminder) && live.current) say(reminder, 6000, storage)
       })
     else
       void copyText(new URL(`/?bot=${encodeURIComponent(id)}`, location.origin).href).then((ok) => {
@@ -100,11 +102,17 @@ export function useTileMenu({id, name, muted = false, notify, tile, onOpen, onAw
       show()
     },
   }
+  // Only a menu pick starts a note. Retire its warning when kept so another pick on the
+  // card cannot revive it. Leave the reminder in the same live node on its original clock.
+  const storage = note?.storage && warning ? warning : ''
+  if (note?.storage && !warning) setNote(note.text ? {...note, storage: ''} : null)
+  const text = note ? noteText(storage, note.text) : ''
   const menu = (
     <>
       {at && <Menu at={at} tile={tile} name={name} items={rowsFor(muted)} onAct={act} onClose={close} />}
-      <Tooltip box={note?.box ?? null}>{note?.settings ? <span aria-hidden="true">{note.text}</span> : note?.text}</Tooltip>
+      <Tooltip box={text && note ? note.box : null}>{settings ? <span aria-hidden="true">{text}</span> : text}</Tooltip>
       <span className="sr-only" role="status" aria-live="polite">
+        {storage && <span>{storage}{settings && '. '}</span>}
         {note?.text}
       </span>
     </>
