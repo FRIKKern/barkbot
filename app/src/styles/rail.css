@@ -25,6 +25,11 @@
 @media (forced-colors: active) {
   .eyed, .eyes, .me { forced-color-adjust: none; }
   .mark { --ink: CanvasText; --ink-90: CanvasText; }
+  /* The open tile loses its wash. Underline the face below the dots, 2 px clear of the inset focus ring. */
+  .rail-tile[aria-current='page']::after {
+    content: ''; position: absolute; left: 18px; bottom: 4px; width: 18px; height: 3px;
+    background: CanvasText; forced-color-adjust: none; pointer-events: none;
+  }
 }
 /* The Main Bot's face: BarkBot's own mark (parts.tsx MainFace) on the face's box, no disc behind it. */
 .face-main { flex: none; border-radius: 0; background: none; transform: none; }

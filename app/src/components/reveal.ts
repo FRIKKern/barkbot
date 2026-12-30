@@ -1,9 +1,10 @@
 // Show in conversation (a Library item's second button, Details.tsx): the item's message, by its
 // bubble key, goes to the transcript as a window event; Transcript.tsx finds the row of that key
 // (data-key), lets go of the end, and hands it to showRow. The row is scrolled to the middle of the
-// transcript, takes the focus (so a screen reader reads it) and is outlined for about 1.5 s
-// (data-revealed, styles/details.css). With reduced motion: no smooth scroll and no outline.
-import {FOOT, HEAD, footOf, standOn} from './oneMessage'
+// transcript (a message higher than the room there: its start under the header), takes the focus (so a screen
+// reader reads it) and is outlined for about 1.5 s (data-revealed, styles/details.css). With reduced
+// motion: no smooth scroll and no outline.
+import {FOOT, HEAD, footOf, rowsOf, standOn} from './oneMessage'
 
 const EVENT = 'barkbot:reveal'
 /** Sent just before it, for who is to hear it first. Not `capture`: for an event sent on the window itself Chrome calls the listeners
@@ -24,16 +25,25 @@ export function onReveal(fn: (key: string) => void, first = false): () => void {
 }
 
 const MATCH = 'barkbot:match'
+const CARRIED = 'barkbot:carried-match'
+
+/** Ask before scrolling to a match inherited from another bot, even if the saved row is back already. */
+export const mayShowCarriedMatch = () => window.dispatchEvent(new Event(CARRIED, {cancelable: true}))
 
 /** Find has shown a match (FindBar.tsx). `moved`: the conversation was scrolled to it; else it was in sight already. True when that
  *  stopped a jump on its way: the match may then be out of sight after all (centerInTranscript's `late`). */
 export const matchShown = (moved: boolean): boolean => !window.dispatchEvent(new CustomEvent<boolean>(MATCH, {detail: moved, cancelable: true}))
 
 /** Hear matchShown(), and answer whether a jump was stopped; the returned function stops hearing it. */
-export function onMatch(fn: (moved: boolean) => boolean): () => void {
+export function onMatch(fn: (moved: boolean) => boolean, keptPlace = false): () => void {
   const heard = (e: Event) => void (fn((e as CustomEvent<boolean>).detail) && e.preventDefault())
+  const stay = (e: Event) => e.preventDefault()
+  if (keptPlace) window.addEventListener(CARRIED, stay)
   window.addEventListener(MATCH, heard)
-  return () => window.removeEventListener(MATCH, heard)
+  return () => {
+    window.removeEventListener(CARRIED, stay)
+    window.removeEventListener(MATCH, heard)
+  }
 }
 
 const marks = new WeakMap<HTMLElement, ReturnType<typeof setTimeout>>()
@@ -54,17 +64,24 @@ function onNavigation(box: HTMLElement, cancel: () => void, signal: AbortSignal)
 }
 
 // One opening of Find can span several matches. A scroll event may arrive after the next correction.
-const watching = new WeakMap<HTMLElement, {last: number; moved: boolean; cancel: () => void}>()
-export function watchCentering(box: HTMLElement) {
+const watching = new WeakMap<HTMLElement, {last: number; moved: boolean; cancel: () => void; resume?: () => boolean}>()
+export function watchCentering(box: HTMLElement, resume?: () => boolean) {
+  watching.get(box)?.cancel()
   const controller = new AbortController(), {signal} = controller
-  const watch = {last: box.scrollTop, moved: false, cancel: () => controller.abort()}
+  const watch = {last: box.scrollTop, moved: false, cancel: () => controller.abort(), resume}
   watching.set(box, watch)
   signal.addEventListener('abort', () => watching.delete(box))
   onNavigation(box, watch.cancel, signal)
-  box.addEventListener('scroll', () => { if (box.scrollTop !== watch.last) watch.cancel() }, {signal})
+  if (!resume) box.addEventListener('scroll', () => { if (box.scrollTop !== watch.last) watch.cancel() }, {signal})
   return {cancel: watch.cancel, moved: () => !signal.aborted && watch.moved && box.scrollTop === watch.last}
 }
 
+export function finishFind(box: HTMLElement | null, missed: boolean) {
+  const watch = box && watching.get(box)
+  if (!box || !watch?.resume) return false
+  watch.cancel()
+  return missed && watch.resume()
+}
 // Jump to latest, Show in conversation and a send take over even between two matches.
 export function cancelCentering(box: HTMLElement) {
   watching.get(box)?.cancel()
@@ -92,15 +109,17 @@ export function inSight(box: HTMLElement, target: HTMLElement | Range) {
 export function centerInTranscript(box: HTMLElement, target: HTMLElement | Range, smooth = false, late?: () => void, over?: () => void) {
   centering.get(box)?.()
   const node = target instanceof Range ? target.commonAncestorContainer : target
+  const message = !(target instanceof Range) && target.matches('[data-key]') ? target : null // showRow's; Find's is a Range or a mark
   const topOfTarget = () => {
     const r = target.getBoundingClientRect(), view = box.getBoundingClientRect(), foot = footOf(box, view, true)
+    const head = [...(box.parentElement?.children ?? [])].some((e) => e.matches('.find-bar')) ? UNDER_BAR : HEAD
     let down = (box.clientHeight - r.height) / 2
     // In a low window the middle can lie behind the lines over the message box: then it stands just above them, but never under the
     // header, nor under Find's bar while that is open. Measured with Jump to latest there: it comes and goes with the end, and takes the lines with it.
-    if (foot < view.bottom) {
-      const head = [...(box.parentElement?.children ?? [])].some((e) => e.matches('.find-bar')) ? UNDER_BAR : HEAD
-      down = Math.min(down, Math.max(head, foot - view.top - FOOT - r.height))
-    }
+    if (foot < view.bottom) down = Math.min(down, Math.max(head, foot - view.top - FOOT - r.height))
+    // A message higher than the room between the two shows its start: its middle says neither which one it is nor where it begins.
+    // Sent with pictures or files, its words are a row of their own under them, and count.
+    if (message && rowsOf(message).reduce((high, row) => high + row.getBoundingClientRect().height, 0) > foot - view.top - FOOT - head) down = head
     const top = box.scrollTop + r.top - view.top - down
     return Math.max(0, Math.min(top, box.scrollHeight - box.clientHeight))
   }
@@ -117,7 +136,7 @@ export function centerInTranscript(box: HTMLElement, target: HTMLElement | Range
   let moving = smooth && !waits && Math.abs(top - previous) >= 1
   const move = (top: number) => {
     const watch = watching.get(box)
-    if (watch && box.scrollTop !== watch.last) watch.cancel()
+    if (watch && !watch.resume && box.scrollTop !== watch.last) watch.cancel()
     box.scrollTo({top, behavior: moving ? 'smooth' : 'instant'})
     if (watch && box.scrollTop !== watch.last) {
       watch.moved = true
@@ -196,7 +215,7 @@ export function centerInTranscript(box: HTMLElement, target: HTMLElement | Range
   return cancel
 }
 
-/** Scroll `row` to the middle of `box`, focus it, and mark it briefly. `over`: the scroll is over, or was let go of. */
+/** Scroll `row` to the middle of `box`, or a tall one's start to under the header, focus it, and mark it briefly. `over`: the scroll is over, or was let go of. */
 export function showRow(box: HTMLElement, row: HTMLElement, over?: () => void) {
   const still = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches
   centerInTranscript(box, row, !still, undefined, over)

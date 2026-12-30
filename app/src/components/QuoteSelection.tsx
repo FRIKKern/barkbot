@@ -4,7 +4,7 @@
 // that is gone, empty, outside a reply or across two bubbles shows no button. Neither does one that has been
 // scrolled away: the button would lie over the message box, or over the name and Share. It is back when the
 // words are. The live page only: Transcript.tsx never draws it in a gate scene.
-import {useEffect, useState, type RefObject} from 'react'
+import {useEffect, useLayoutEffect, useRef, useState, type RefObject} from 'react'
 
 export const QUOTE_EVENT = 'barkbot:quote'
 
@@ -20,6 +20,24 @@ const ROOM = 34
 
 export function QuoteSelection({within}: {within: RefObject<HTMLElement | null>}) {
   const [shown, setShown] = useState<{words: string; x: number; y: number} | null>(null)
+  const button = useRef<HTMLButtonElement>(null)
+  // A range includes the part of a long code line outside its scroller. Keep the whole
+  // button in the transcript, even as the details panel changes the room it has.
+  useLayoutEffect(() => {
+    const box = within.current, el = button.current
+    if (!shown || !box || !el) return
+    const place = () => {
+      const view = box.getBoundingClientRect()
+      const half = Math.ceil(el.getBoundingClientRect().width) / 2
+      el.style.left = `${Math.max(view.left + half, Math.min(shown.x, view.right - half))}px`
+    }
+    place()
+    if (typeof ResizeObserver === 'undefined') return
+    const watch = new ResizeObserver(place)
+    watch.observe(box)
+    watch.observe(el)
+    return () => watch.disconnect()
+  }, [shown, within])
   useEffect(() => {
     const box = within.current
     // The words selected inside one reply in this transcript, and the selection's box; else null.
@@ -65,7 +83,8 @@ export function QuoteSelection({within}: {within: RefObject<HTMLElement | null>}
     <button
       type="button"
       className="quote-selection"
-      style={{left: shown.x, top: shown.y}}
+      ref={button}
+      style={{top: shown.y}}
       title="Quote in Prompt (⌘⇧.)"
       // The selection stays while the button is pressed: a press would otherwise clear it first.
       onMouseDown={(e) => e.preventDefault()}

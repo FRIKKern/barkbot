@@ -294,6 +294,7 @@ import { replyListPara } from './lib/reply-list-para.mjs';
 import { replyTasks } from './lib/reply-tasks.mjs';
 import { findBar } from './lib/find-bar.mjs';
 import { findClose } from './lib/find-close.mjs';
+import { findStay } from './lib/find-stay.mjs';
 import { findEnter } from './lib/find-enter.mjs';
 import { findReopen } from './lib/find-reopen.mjs';
 import { findNextKeys } from './lib/find-next-keys.mjs';
@@ -310,6 +311,7 @@ import { quoteSelection } from './lib/quote-selection.mjs';
 import { quoteKey } from './lib/quote-key.mjs';
 import { messageActions } from './lib/message-actions.mjs';
 import { messageCopyFocus } from './lib/message-copy-focus.mjs';
+import { messageMenuFollow } from './lib/message-menu-follow.mjs';
 import { jumpLatest } from './lib/jump-latest.mjs';
 import { jumpLatestNew } from './lib/jump-latest-new.mjs';
 import { longTranscript } from './lib/long-transcript.mjs';
@@ -3141,6 +3143,7 @@ else {
   // Half a message in the box and Find open: Enter sends nothing, after Jump, a press on a message or a word typed there (find-enter.mjs).
   if (want('find-enter')) await retry(() => findEnter({ check, precondition, ev, open, base, until, wait, stub, page, key, click }));
   if (want('find-close')) await retry(() => findClose({ check, precondition, ev, open, base, until, wait, stub, page, click }));
+  if (want('find-stay')) await retry(() => findStay({ check, precondition, ev, open, base, until, stub, page, key, say }));
   // Search oak, Escape, Command+F: oak back, selected, 1 of 2 and its marks; a reload opens empty (find-reopen.mjs).
   if (want('find-reopen')) await retry(() => findReopen({ check, precondition, ev, open, base, until, stub, page, reloadPage }));
   // Command+F, oak, a click into the transcript, Command+G twice: 3 of 3; Shift+Command+G: 2 of 3; no bar, none (find-next-keys.mjs).
@@ -3157,7 +3160,7 @@ else {
   if (want('code-colours')) await retry(() => codeColours({ check, precondition, ev, open, base, until, stub }));
   if (want('touch-copy')) await retry(() => touchCopy({ check, precondition, ev, open, base, until, wait, stub, page }));
   if (want('copy-no-names')) await retry(() => copyNoNames({ check, precondition, ev, open, base, until, stub }));
-  if (want('quote-selection')) await retry(() => quoteSelection({ check, precondition, ev, open, base, until, wait, click, stub }));
+  if (want('quote-selection')) await retry(() => quoteSelection({ check, precondition, ev, open, base, until, wait, click, stub, page }));
   // ⌘⇧. with words selected in a reply quotes them into Prompt; nothing selected, or your own words, leaves it empty (quote-key.mjs).
   if (want('quote-key')) await retry(() => quoteKey({ check, precondition, ev, open, base, until, wait, page, stub }));
   if (want('panel-holds')) await retry(() => panelHolds({ check, precondition, ev, open, base, until, wait, windowFocus, stub, page, click }));
@@ -3165,6 +3168,8 @@ else {
   if (want('page-still')) await retry(() => pageStill({ check, precondition, ev, open, base, until, wait, windowFocus, stub, page }));
   if (want('message-actions')) await retry(() => messageActions({ check, precondition, ev, open, base, until, wait, key, stub, page, windowFocus, session: SESSION }));
   if (want('message-copy-focus')) await retry(() => messageCopyFocus({ check, precondition, ev, open, base, until, wait, key, stub, windowFocus }));
+  // When following a reply shuts a message's menu, focus returns to its More. Typing still goes to Prompt (message-menu-follow.mjs).
+  if (want('message-menu-follow')) await retry(() => messageMenuFollow({ check, precondition, ev, open, base, until, key, stub, page, windowFocus, session: SESSION }));
   if (want('reply-notify')) await retry(() => replyNotify({ check, precondition, ev, open, base, until, wait, stub, say, page }));
   if (want('settings-notify')) await retry(() => settingsNotify({ check, precondition, ev, open, base, until, wait, stub, say, click }));
   // Switching Desktop notifications on asks the browser at once; the row says not allowed yet until it allows (settings-notify-ask.mjs).

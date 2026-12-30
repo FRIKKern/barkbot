@@ -1,3 +1,109 @@
+// Two idle bots with the same face. The third pinned bot has both activity marks. Move the
+// keyboard first, then open the other conversation, then take the focus off the bot tiles.
+async function railSelection({ check, precondition, ev, open, base, until, page }) {
+  const media = (forced, theme) => page.send('Emulation.setEmulatedMedia', { media: '', features: [
+    { name: 'forced-colors', value: forced ? 'active' : 'none' }, { name: 'prefers-color-scheme', value: theme },
+    { name: 'prefers-reduced-motion', value: 'reduce' },
+  ] });
+  const key = async (key, vk) => {
+    const event = { key, code: key, windowsVirtualKeyCode: vk };
+    try { await page.send('Input.dispatchKeyEvent', { ...event, type: 'keyDown', text: key === 'Enter' ? '\r' : '' }); }
+    finally { await page.send('Input.dispatchKeyEvent', { ...event, type: 'keyUp' }); }
+  };
+  const read = () => ev(() => {
+    const probe = document.createElement('span');
+    probe.style.cssText = 'forced-color-adjust: none; color: CanvasText; background: Canvas';
+    document.body.append(probe);
+    try {
+      const box = (e, r) => { const b = e.getBoundingClientRect(); return [b.x - r.x, b.y - r.y, b.width, b.height]; };
+      const tiles = [...document.querySelectorAll('.rail-tile:not(.rail-me)')].map((e) => {
+        const r = e.getBoundingClientRect(), s = getComputedStyle(e), bar = getComputedStyle(e, '::after');
+        return {
+          id: e.closest('[data-bot]')?.dataset.bot ?? 'main', current: e.getAttribute('aria-current'), focus: e === document.activeElement,
+          visible: e.contains(document.elementFromPoint(r.x + 27, r.y + 48)) && s.visibility === 'visible' && s.opacity === '1' && s.position === 'relative',
+          box: [r.x, r.y, r.width, r.height], fill: s.backgroundColor,
+          ring: e.matches(':focus-visible') && s.outlineStyle === 'solid' && s.outlineWidth === '2px' && s.outlineOffset === '-2px'
+            && s.outlineColor !== 'rgba(0, 0, 0, 0)' && s.outlineColor !== getComputedStyle(probe).backgroundColor,
+          dots: [...e.querySelectorAll('.unread, .rail-waiting')].map((d) => [d.className, ...box(d, r)]),
+          bar: bar.content === 'none' ? null : [bar.content, bar.position, bar.left, bar.bottom, bar.width, bar.height,
+            bar.backgroundColor, bar.visibility, bar.opacity, bar.display, bar.forcedColorAdjust],
+        };
+      });
+      return { width: innerWidth, theme: document.documentElement.dataset.theme, forced: matchMedia('(forced-colors: active)').matches,
+        text: getComputedStyle(probe).color, ground: getComputedStyle(probe).backgroundColor, tiles,
+        heading: document.querySelector('.bot-pill [role=heading]')?.textContent,
+        away: document.activeElement.matches(innerWidth === 390 ? '.rail-icon[aria-label="New Bot"]' : '.convo-head .bot-pill') };
+    } finally { probe.remove(); }
+  });
+  const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+  const layout = (v) => v.tiles.map((t) => [t.box, t.dots]);
+  const current = (v, id) => v.heading === id && v.tiles.map((t) => t.id).join() === 'main,Ada,Bea,Cal'
+    && v.tiles.every((t) => t.current === (t.id === id ? 'page' : null));
+  const shown = (v) => v.tiles.length === 4 && v.tiles.every((t) => t.visible && t.box[2] === 54 && t.box[3] === 54);
+  const drawer = async (id) => {
+    await until(() => ev(() => document.querySelector('.app[data-panel=closed] .convo-head .rail-toggle[aria-expanded=false]')?.offsetWidth > 0
+      && getComputedStyle(document.querySelector('aside.rail')).visibility === 'hidden'), 10000, 'closed Bots drawer');
+    const from = await read();
+    precondition('Bots is closed on ' + id, current(from, id) && from.tiles.every((t) => !t.visible), from);
+    await ev(() => document.querySelector('.convo-head .rail-toggle').click());
+    await until(async () => { const v = await read(); return shown(v) && v.tiles.some((t) => t.id === id && t.focus); }, 10000, 'drawer focused on ' + id);
+  };
+  try {
+    for (const width of [900, 390]) for (const theme of ['dark', 'light']) {
+      const where = width + ' ' + theme;
+      await page.send('Emulation.setDeviceMetricsOverride', { width, height: 760, deviceScaleFactor: 0, mobile: false });
+      await media(false, theme);
+      await open(base + '/gate/oracle-turn-1040');
+      // As in library-top.mjs, use the dev page's own React to give Shell live state.
+      await ev(async (theme) => {
+        const src = await (await fetch('/src/gate/behaviour.tsx')).text();
+        const dep = async (name) => { const m = await import(new RegExp('"([^"]*/' + name + '\\.js[^"]*)"').exec(src)[1]); return m.default ?? m; };
+        const [{ Shell }, { oracle }, { jsxDEV }, { createRoot }] = [await import('/src/components/Shell.tsx'), await import('/src/gate/scenes/oracle.ts'), await dep('react_jsx-dev-runtime'), await dep('react-dom_client')];
+        const bots = [oracle.bots[0], ...['Ada', 'Bea', 'Cal'].map((id) => ({ id, name: id }))];
+        document.documentElement.dataset.theme = theme;
+        document.body.innerHTML = '<div id="rail-test"></div>';
+        createRoot(document.getElementById('rail-test')).render(jsxDEV(Shell, { scene: { ...oracle, bots, active: 'Ada' }, unreadBots: ['Cal'], waitingBots: ['Cal'] }));
+      }, theme);
+      await until(async () => current(await read(), 'Ada'), 15000, where + ' Ada open');
+      if (width === 390) await drawer('Ada');
+      const plain = await read(), wash = theme === 'dark' ? 'rgba(245, 245, 245, 0.08)' : 'rgba(17, 17, 17, 0.08)';
+      precondition(where + ' two idle bots and both dots on Cal', shown(plain) && !plain.forced && plain.width === width && plain.theme === theme
+        && same(plain.tiles.map((t) => t.dots), [[], [], [], [['unread', 35, 35, 8, 8], ['rail-waiting', 35, 11, 8, 8]]]), plain);
+      check(where + ' control: only Ada has the captured wash and no tile has an underline',
+        plain.tiles.every((t) => !t.bar && t.fill === (t.id === 'Ada' ? wash : 'rgba(0, 0, 0, 0)')), plain);
+      await media(true, theme);
+      await until(async () => (await read()).forced, 5000, 'forced colours on the rail');
+      const inspect = async (id, focus) => {
+        const v = await read();
+        precondition(where + ' open ' + id + ', focus on ' + focus, v.forced && v.theme === theme && v.width === width && current(v, id)
+          && shown(v) && (focus === 'another control' ? v.away : v.tiles.some((t) => t.id === focus && t.focus)), v);
+        check(where + ' control: the tiles and both dots stay put and the keyboard alone has its ring',
+          same(layout(v), layout(plain)) && v.tiles.every((t) => t.ring === (t.id === focus)), v);
+        const mark = ['""', 'absolute', '18px', '4px', '18px', '3px', v.text, 'visible', '1', 'block', 'none'];
+        check(where + ' forced colours: only ' + id + ' is underlined with focus on ' + focus,
+          v.text !== v.ground && v.tiles.every((t) => t.id === id ? same(t.bar, mark) && t.fill !== v.text : !t.bar), v);
+        return v;
+      };
+      await ev(() => document.querySelector('.rail-main .rail-tile').focus());
+      const start = await read();
+      precondition(where + ' main focused before Down, Ada open', current(start, 'Ada') && start.tiles[0].focus && shown(start), start);
+      await key('ArrowDown', 40);
+      await inspect('Ada', 'Ada');
+      await key('ArrowDown', 40);
+      const before = await inspect('Ada', 'Bea');
+      precondition(where + ' Bea has no underline before Enter', !before.tiles[2].bar, before);
+      await key('Enter', 13);
+      await until(async () => current(await read(), 'Bea'), 10000, where + ' Bea to open');
+      if (width === 390) await drawer('Bea');
+      // Leaving the drawer closes it. There, put the focus on its New Bot button instead.
+      await ev(() => document.querySelector(innerWidth === 390 ? '.rail-icon[aria-label="New Bot"]' : '.convo-head .bot-pill').focus());
+      await inspect('Bea', 'another control');
+    }
+  } finally {
+    await page.send('Emulation.clearDeviceMetricsOverride');
+  }
+}
+
 // In forced-colours mode (Windows contrast themes) backgrounds and shadows are dropped, so a Settings
 // switch's on and off, the picked swatch's ring, the picked shape's wash and the picked voice card's
 // wash all vanish. A @media (forced-colors: active) block (settings.css, overlays.css, voice.css)
@@ -228,6 +334,14 @@ export async function forcedColors({ check, precondition, ev, open, base, until,
     check("forced colours: the viewer's shown thumb has an outline the others lack, and its three buttons a visible border",
       shown(p1.on) && !!p1.other && !shown(p1.other) && p1.rounds.length === 3 && p1.rounds.every(edged), p1);
 
+    try {
+      await railSelection({ check, precondition, ev, open, base, until, page });
+    } finally {
+      // Drop the test Shell, including its theme and focus, and restore the plain transcript scene.
+      await forced(false);
+      await open(`${base}/gate/oracle-turn-1040`);
+    }
+
     // The transcript (oracle-turn-1040; transcript.css): a reply bubble and yours keep edges of two colours,
     // and a working line's label (put in the column here; the live line needs a running turn) a colour of its own.
     const talk = () => ev(() => {
@@ -243,8 +357,6 @@ export async function forcedColors({ check, precondition, ev, open, base, until,
       }
       return { forced: matchMedia('(forced-colors: active)').matches, bot: edge(document.querySelector('.bubble[data-role="assistant"]')), you: edge(document.querySelector('.bubble[data-role="user"]')), label };
     });
-    await forced(false);
-    await open(`${base}/gate/oracle-turn-1040`);
     await until(async () => { const t = await talk(); return !!t.bot && !!t.you; }, 15000, 'a reply bubble and yours').catch(() => {});
     const t0 = await talk();
     precondition('the transcript is up with a reply bubble and yours', !!t0.bot && !!t0.you && !!t0.label && !t0.forced, t0);

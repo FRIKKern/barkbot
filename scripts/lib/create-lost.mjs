@@ -74,7 +74,9 @@ export async function createLost({ check, ev, stub, ids, live, until, wait, key,
   await until(async () => { const s = await at(); return !!s.line || s.bot !== lost; }, 10000, 'the word that Quill was made').catch(() => {}); await wait(500);
   const after = await seen();
   await pick('Quill');
-  await until(async () => (await live()).placeholder === 'Message Quill', 10000, "Quill's page").catch(() => {}); await wait(300);
+  // The box says Message Quill while its page still loads. The page itself comes after, and shuts a New Bot opened before it.
+  const drawn = (id) => ev((id) => !!document.querySelector(`.convo [role=log][data-bot-id="${id}"]`), id);
+  await until(async () => (await live()).placeholder === 'Message Quill' && (await drawn(named('Quill')[0])), 10000, "Quill's page").catch(() => {}); await wait(300);
   const opened = await seen();
   check('New Bot closed while it creates, and another bot picked before the answer: that bot stays open with the focus in its message box, the new one is in the rail once and a line there says it was made; its tile opens it, and the line is gone (control: before the answer it was not made, not in the rail, and nothing was said)',
     before.placeholder === 'Message Lost' && before.bot === lost && before.focus && before.made === 0 && before.inRail === 0 && before.line === null &&

@@ -18,7 +18,7 @@ import {useEffect, useLayoutEffect, useRef, useState} from 'react'
 import {Icon} from './Composer'
 import {rowOf, topOf} from '../chat/scroll-kept'
 import type {StoredWord} from '../chat/stored-known'
-import {centerInTranscript, inSight, matchShown, watchCentering} from './reveal'
+import {centerInTranscript, finishFind, inSight, matchShown, mayShowCarriedMatch, watchCentering} from './reveal'
 import {goTo, standOn} from './oneMessage'
 import {takeEscape} from './takeEscape'
 import {FIND_EVENT} from './toFind'
@@ -43,6 +43,8 @@ function touchesAreas(r: MutationRecord): boolean {
 const BLOCK = 'p, li, pre, h1, h2, h3, h4, h5, h6, blockquote, td, th, div, section, hr'
 type Part = {node: Text; from: number; to: number}
 type Run = {text: string; index: ReturnType<typeof foldText>; parts: Part[]}
+type Spot = {area: Element; runs: Run[]; start: number; end: number}
+const wordsOf = (runs: Run[]) => runs.map((r) => r.text).join('\n')
 function readArea(area: Element, old?: Run[]) {
   const runs: Run[] = []
   let text = '', parts: Part[] = []
@@ -75,7 +77,7 @@ function readArea(area: Element, old?: Run[]) {
 
 // Read the page on the first search and after mutations. On a keystroke even the text
 // nodes of a long transcript stay untouched. A replaced area has a new element as its key.
-function findRanges(query: string, areas: Map<Element, Run[]>, dirty?: Set<Element>) {
+function findRanges(query: string, areas: Map<Element, Run[]>, dirty?: Set<Element>, spots: Spot[] = []) {
   if ((dirty && areas.size) || (query && !areas.size)) {
     const before = new Map(areas)
     areas.clear()
@@ -86,7 +88,9 @@ function findRanges(query: string, areas: Map<Element, Run[]>, dirty?: Set<Eleme
   }
   const q = foldText(query).text, out: Range[] = []
   if (!q) return out
-  for (const runs of areas.values()) for (const {parts, index} of runs) {
+  let offset = 0
+  for (const [area, runs] of areas) for (const [n, {parts, index}] of runs.entries()) {
+    offset = n ? offset + runs[n - 1].text.length + 1 : 0
     let i = 0
     for (const {start, end} of findText(index, q)) {
       while (i < parts.length && parts[i].to <= start) i++
@@ -97,6 +101,7 @@ function findRanges(query: string, areas: Map<Element, Run[]>, dirty?: Set<Eleme
       r.setStart(parts[i].node, Math.max(0, start - parts[i].from))
       r.setEnd(parts[j].node, Math.min(end - parts[j].from, parts[j].node.length))
       out.push(r)
+      spots.push({area, runs, start: offset + start, end: offset + end})
     }
   }
   return out
@@ -139,9 +144,9 @@ function fileRange(line: HTMLElement) {
   return r
 }
 
-// Only the current name, only while cut. Its width can change with the window or panel.
+// Only the current file name or decision detail, only while cut. Its width can change with the window or panel.
 function revealName(line: HTMLElement, hit: Range) {
-  const stem = line.querySelector<HTMLElement>('.file-base')!
+  const stem = line.querySelector<HTMLElement>('.file-base') ?? line
   const clear = () => {
     line.scrollLeft = 0
     line.removeAttribute('data-find')
@@ -247,6 +252,7 @@ export function FindBar({stored, between}: {stored?: StoredWord; between?: boole
   const bar = useRef<HTMLDivElement>(null)
   const cuts = useRef<Cut[]>([])
   const areas = useRef(new Map<Element, Run[]>())
+  const spots = useRef<Spot[]>([])
   const dirty = useRef(new Set<Element>())
   const result = useRef<{query: string | null; found: Range[]; marks: HTMLElement[][]; active: HTMLElement[]} | null>(null)
   const watcher = useRef<MutationObserver | null>(null)
@@ -261,6 +267,8 @@ export function FindBar({stored, between}: {stored?: StoredWord; between?: boole
   const follow = useRef(() => {})
   // Drawn open on a new page (a pick): the field does not take the focus.
   const quiet = useRef(kept.open)
+  // A pick carries the words and marks. Typing or stepping asks to go there on this bot.
+  const carried = useRef(!!kept.query)
   // The match last brought into view: a change in the page (turn) searches again but does not scroll.
   const shown = useRef('')
   const cancelJump = useRef<(() => boolean) | undefined>(undefined)
@@ -281,10 +289,11 @@ export function FindBar({stored, between}: {stored?: StoredWord; between?: boole
     cancelJump.current?.()
     const back = before.current
     before.current = null
+    const resumed = finishFind(document.querySelector<HTMLElement>('.transcript'), counted === query && count === 0)
     // A match in a card that waits for an answer is in no message.
     if (goTo(match.current)) return
     const missed = query !== '' && counted === query && count === 0
-    const returned = missed && reading.current?.restore()
+    const returned = resumed || (missed && reading.current?.restore())
     if (back?.isConnected) back.focus({preventScroll: !!returned})
   }
   // Reopened on the last search: its words selected before any key reaches the field.
@@ -317,6 +326,7 @@ export function FindBar({stored, between}: {stored?: StoredWord; between?: boole
     }
   }, [open])
   const step = (by: number) => {
+    if (count) carried.current = false
     if (count === 1) {
       shown.current = ''
       setTurn((t) => t + 1)
@@ -326,6 +336,7 @@ export function FindBar({stored, between}: {stored?: StoredWord; between?: boole
 
   useEffect(() => {
     const show = () => {
+      if (!bar.current) carried.current = false
       const from = document.activeElement
       before.current = from instanceof HTMLElement && from !== document.body ? from : null
       quiet.current = false
@@ -344,6 +355,8 @@ export function FindBar({stored, between}: {stored?: StoredWord; between?: boole
       // conversation active, but taking focus from its field would strand its Escape key.
       if (document.querySelector('.transcript')?.closest('[inert]') || document.querySelector('[aria-modal=true]')) return
       e.preventDefault()
+      // Neither Find bar should take focus from a menu. Its row needs the next Escape.
+      if (document.querySelector('[role=menu]')) return
       show()
     }
     window.addEventListener('keydown', onKey)
@@ -373,11 +386,20 @@ export function FindBar({stored, between}: {stored?: StoredWord; between?: boole
     const pending = watcher.current?.takeRecords()
     if (pending?.length) changed(pending)
     const hl = highlights()
+    let same = -1
     if (!searching || !result.current || result.current.query !== query) {
       unwrap(cuts.current)
       cuts.current = []
       if (!searching) areas.current.clear()
-      const found = searching ? findRanges(query, areas.current, result.current ? undefined : dirty.current) : []
+      const old = spots.current[at]
+      spots.current = []
+      const found = searching ? findRanges(query, areas.current, result.current ? undefined : dirty.current, spots.current) : []
+      if (old && shown.current === `${query}\n${at}` && areas.current.has(old.area)) {
+        const was = wordsOf(old.runs), now = wordsOf(areas.current.get(old.area)!)
+        const ahead = !now.startsWith(was) && now.endsWith(was.slice(old.start))
+        const start = ahead ? now.length - was.length + old.start : now.startsWith(was.slice(0, old.end)) ? old.start : -1
+        same = spots.current.findIndex((s) => s.area === old.area && s.start === start)
+      }
       dirty.current.clear()
       const marks: HTMLElement[][] = []
       if (hl) {
@@ -395,7 +417,7 @@ export function FindBar({stored, between}: {stored?: StoredWord; between?: boole
     setCounted(searching ? query : null)
     // The last rows can be drawn together with 'known'. Check pending changes before reporting a miss.
     setChecked(searching && known)
-    const i = found.length ? Math.min(at, found.length - 1) : 0
+    const i = same >= 0 ? same : found.length ? Math.min(at, found.length - 1) : 0
     if (i !== at) setAt(i)
     if (hl) {
       hl.reg.delete('find-current')
@@ -411,19 +433,20 @@ export function FindBar({stored, between}: {stored?: StoredWord; between?: boole
     follow.current()
     const cur = hl ? found[i] : marks[i]?.[0]
     match.current = cur instanceof Range ? cur.startContainer : (cur ?? null)
-    const line = match.current?.parentElement?.closest('.file-label')
+    const line = match.current?.parentElement?.closest('.file-label, .decided-detail')
     const previous = file.current
     file.current = line instanceof HTMLElement ? line : null
     let clearName: (() => void) | undefined
     // Measure all pieces across the name. Center on the first mark so removing it stops the scroll.
     if (file.current && cur) clearName = revealName(file.current, cur instanceof Range ? cur : fileRange(file.current))
     const which = `${query}\n${i}`
+    if (same >= 0) shown.current = which
     if (cur && shown.current === which && previous === file.current) return clearName
     const waited = cancelJump.current?.() // the match before this one was still to be looked for once more
     cancelJump.current = undefined
     shown.current = cur ? which : ''
     const transcript = document.querySelector<HTMLElement>('.transcript')
-    if (!cur || !transcript) return clearName
+    if (!cur || !transcript || (carried.current && !mayShowCarriedMatch())) return clearName
     standOn(match.current)
     if (!file.current) bringOutOfBoxes(transcript, cur, match.current)
     const away = !inSight(transcript, cur)
@@ -493,6 +516,7 @@ export function FindBar({stored, between}: {stored?: StoredWord; between?: boole
         placeholder="Find"
         value={query}
         onChange={(e) => {
+          carried.current = false
           setQuery(e.target.value)
           setAt(0)
         }}

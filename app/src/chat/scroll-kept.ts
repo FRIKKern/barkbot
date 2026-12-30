@@ -15,10 +15,10 @@ export const keep = (place: string, at: Kept | null) => (at ? kept.set(place, at
 export const keyOf = (b: {key: string; seq?: number}) => (b.seq !== undefined ? `seq-${b.seq}` : b.key)
 /** Where the bubble at the kept top, or the newest one seen then, stands among the rows read so far; null while it is not there.
  *  `over`: the words that stand above it in its row (stored-row.ts). */
-export function backIn(at: Kept, which: 'key' | 'last', now: Bubble[]): {at: Bubble; over: string[]} | null {
+export function backIn(at: Kept, which: 'key' | 'last', now: Bubble[]): ReturnType<typeof foundAgain> {
   if (at.left) return foundAgain(at.left.bubbles, at.left[which], now)
   const b = now.find((b) => keyOf(b) === at[which])
-  return b ? {at: b, over: []} : null
+  return b ? {at: b, over: [], more: false} : null
 }
 
 /** The first bubble (its row's data-key) whose bottom is below the box's top, and its top's offset from the box's top.
@@ -34,7 +34,13 @@ export function topOf(box: HTMLElement): Omit<Kept, 'last'> | null {
     if (rows[mid].getBoundingClientRect().bottom > top) hi = mid
     else lo = mid + 1
   }
-  if (lo === rows.length) return null
+  if (lo === rows.length) {
+    // Only without a later key: the last message's words can still be in view below its files or pictures.
+    const last = rows[lo - 1]
+    const words = last?.matches('.turn-attached') ? last.nextElementSibling : null
+    if (!words?.matches('.turn:not([data-key], .turn-ask)') || words.getBoundingClientRect().bottom <= top) return null
+    lo--
+  }
   const row = rows[lo]
   return {key: row.dataset.key!, offset: row.getBoundingClientRect().top - top}
 }

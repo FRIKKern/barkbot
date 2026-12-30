@@ -1,6 +1,8 @@
 // In reveal.ts and FindBar.tsx, a jump into an unlaid part of Transcript.tsx must keep its
-// destination in view after the nearby content-visibility:auto rows expand.
+// destination in view after the nearby content-visibility:auto rows expand. The same row made taller than the
+// conversation: the jump shows its start, right under the header.
 const TARGET = 65;
+const HEAD = 60; // the header over the conversation (oneMessage.ts)
 const MATCH = 'a particular destination';
 const ROWS = 220;
 // The wheel case reveals only once the transcript is quiet: the same scroll position and height for
@@ -49,6 +51,30 @@ export async function farTranscriptJump({ check, precondition, ev, open, base, u
     await ev(() => { document.querySelector('.transcript').style.overflowAnchor = 'none'; });
   };
   const reveal = () => ev((target) => window.dispatchEvent(new CustomEvent('barkbot:reveal', { detail: `seq-${target}` })), TARGET);
+  // Reveals the row, and answers whether that jump came to its end: centerInTranscript aborts its scrollend listener then.
+  const revealed = async () => {
+    await ev(() => {
+      const box = document.querySelector('.transcript'), add = box.addEventListener;
+      const jump = window.__longJump = { signal: null, cleanup: () => { delete box.addEventListener; delete window.__longJump; } };
+      box.addEventListener = function (type, listener, options) {
+        if (type === 'scrollend') jump.signal = options?.signal ?? null;
+        return add.call(this, type, listener, options);
+      };
+    });
+    try {
+      await reveal();
+      return await until(() => ev(() => window.__longJump.signal?.aborted === true), 10000, 'the end of the jump').then(() => true, () => false);
+    } finally { await ev(() => window.__longJump?.cleanup()); }
+  };
+  // The row and its first words, from the top of the conversation.
+  const start = () => ev((target) => {
+    const box = document.querySelector('.transcript'), row = box.querySelector(`[data-key="seq-${target}"]`);
+    const from = box.getBoundingClientRect().top, r = row.getBoundingClientRect(), first = row.querySelector('.bubble-text p')?.getBoundingClientRect();
+    return {
+      room: box.clientHeight, height: r.height, top: r.top - from, focused: document.activeElement === row,
+      first: first ? { top: first.top - from, bottom: first.bottom - from } : null,
+    };
+  }, TARGET);
   stub.rows = Array.from({ length: ROWS }, (_, i) => {
     const seq = i + 1;
     const source_markdown = seq === TARGET ? MATCH : seq >= TARGET - 12 && seq < TARGET
@@ -87,6 +113,20 @@ export async function farTranscriptJump({ check, precondition, ev, open, base, u
     const smooth = await read();
     check('a smooth reveal also stays centered after the skipped neighbors lay out',
       smooth.focused && !smooth.skipped && Math.abs(smooth.center) <= 2, smooth);
+
+    // The same row, 50 paragraphs long. fresh() holds that it is out of sight before each jump.
+    const short = stub.rows;
+    const long = Array.from({ length: 50 }, (_, j) => `Paragraph ${j + 1} of the long reply.`).join('\n\n');
+    stub.rows = short.map((row) => (row.seq === TARGET ? { ...row, source_markdown: long } : row));
+    for (const [how, value] of [['with reduced motion', 'reduce'], ['with a smooth scroll', 'no-preference']]) {
+      await motion(value);
+      await fresh();
+      const over = await revealed(), at = await start();
+      precondition('the reply is taller than the conversation', at.height > at.room, at);
+      check(`Show in conversation on a reply taller than the conversation shows its start, right under the header, ${how}`,
+        over && at.focused && Math.abs(at.top - HEAD) <= 2 && !!at.first && at.first.top >= HEAD && at.first.bottom <= at.room, { over, at });
+    }
+    stub.rows = short;
 
     // A frame can finish while DevTools is delivering the wheel. Only retry missed setups.
     let last;

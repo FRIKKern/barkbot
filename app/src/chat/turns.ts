@@ -3,6 +3,7 @@
 // whole turn took (Looking, tools, then the answer minutes later counts to the answer), and the tools
 // the bot used for it while this page was open (the working line's tool calls; a stored row does not keep them).
 import {appOf, type Bubble} from './useConversation'
+import {fenceEnd} from '../components/ownParts.ts'
 import {firstGraphemes} from './cut'
 import {clockOf, dayWord} from './when'
 
@@ -23,6 +24,21 @@ const timeOf = (b: Bubble) => {
   return t
 }
 const said = new WeakMap<Bubble, {day: string; when: string; words: string}>()
+// A quote as Reply and Quote write it (QuoteSelection.tsx quoted, Composer.tsx take): a paragraph of its own, each line "> …" or a
+// bare ">". Never bare first or last: the words are trimmed. Any other ">" is the person's own, and so is one in a code block.
+const QUOTE = /(^|\n[ \t]*\n)(> \S(?:[^\r\n]*\S)?(?:(?:\n>(?: [^\r\n]*\S)?)*\n> [^\r\n]*\S)?)(?=\n[ \t]*\n|$)/g
+// Keep line endings for exact offsets. Inside a closed block the other kind of fence is just code.
+const unquoted = (text: string) => {
+  if (!text.includes('> ')) return text
+  const lines = text.split(/(?<=\n)|(?<=\r)(?!\n)/)
+  const code = new Set<number>()
+  for (let i = 0, at = 0, end = -1; i < lines.length; at += lines[i++].length) {
+    if (i > end) end = fenceEnd(lines, i, true)
+    if (i < end && lines[i].startsWith('>')) code.add(at)
+  }
+  return text.replace(QUOTE, (all, gap, _quote, at) => (code.has(at + gap.length) ? all : gap))
+}
+const oneLine = (text: string) => text.replace(/\s+/g, ' ').trim()
 
 /** 72000 -> "1m 12s"; under a minute "12s"; an hour or more "1h 3m". */
 export const tookWords = (span: number): string => {
@@ -96,7 +112,8 @@ export function turns(bubbles: Bubble[], tools: ToolUse[] = [], now = new Date()
       const d = new Date(t)
       // Cut by graphemes, so an emoji at the edge stays whole: a code point cut split a flag into a
       // lone letter box and dropped a skin tone, as a UTF-16 cut leaves half a pair.
-      const words = firstGraphemes(b.text.replace(/\s+/g, ' ').trim(), 60)
+      // Without what they quoted: it came first, and filled the row. A quote sent alone keeps its words.
+      const words = firstGraphemes(oneLine(unquoted(b.text)) || oneLine(b.text), 60)
       seen = {
         day,
         when: `${dayWord(d, now)} ${clockOf(d)}`,

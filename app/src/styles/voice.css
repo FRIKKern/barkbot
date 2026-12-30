@@ -15,6 +15,12 @@
 /* 6 pt in at the top and sides; at the foot the grid runs to the edge (its own 6 pt is inside it). */
 .voice-dialog { --ground: var(--bg-raised); padding: 6px 6px 0; border-radius: 16px; background: var(--bg-raised); box-shadow: var(--window-edge); font-size: 14px; font-weight: 425; line-height: 20px; letter-spacing: 0.14px; }
 
+/* With less than 187.5 between the two 8 pt gaps, even one card puts Speed off screen.
+   Scroll the dialog inside the picker so the separate Language list can still open over it. */
+@media (max-height: 203.5px) {
+  .voice-dialog { max-height: calc(var(--foot) - 8px); overflow-y: auto; scrollbar-width: none; scroll-padding-block: 12px; }
+}
+
 /* Speed: 40 high (div 265), its row 4 down; label 14 in, the slider 12 after it and 12 before the value,
    which ends 21.5 in from the right. The line under it, edge to edge, is 54 under the window's top. */
 .speed { height: 49px; margin: 0 -6px; padding: 4px 21.5px 8px 14px; border-bottom: 1px solid var(--wash-10); display: flex; align-items: center; gap: 12px; font-size: 13px; line-height: 18px; letter-spacing: 0.195px; }
