@@ -328,6 +328,7 @@ export function Viewer({viewing, botId, bot, onClose, onSend, onLeft, onHolds}: 
   const zoom = (about?: {x: number; y: number}) => {
     const img = stageRef.current?.querySelector('img')
     if (marking || !img?.complete || !img.naturalWidth) return
+    setPill((was) => was?.endsWith('%') ? null : was)
     if (scaled) return void setScale(1)
     if (zoomed) return void setZoomAt(null)
     if (measure(img)) stepTo(() => GROWN, about, true)

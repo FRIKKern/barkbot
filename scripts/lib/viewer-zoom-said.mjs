@@ -29,7 +29,9 @@ export async function viewerZoomSaid({ check, precondition, ev, open, base, unti
       const img = d?.querySelector('.viewer-stage img');
       if (!img || !img.complete || !img.naturalWidth) return null;
       const s = d.querySelector('.viewer-said');
+      const r = img.getBoundingClientRect();
       return {
+        width: r.width, x: r.x + r.width / 2, y: r.y + r.height / 2, pill: d.querySelector('.viewer-zoom')?.textContent ?? null,
         natural: img.naturalWidth, said: s?.textContent ?? null, role: s?.getAttribute('role') ?? null,
         line: d.querySelector('.viewer-caption')?.textContent ?? null, focus: document.activeElement?.getAttribute('aria-label') ?? null,
       };
@@ -50,6 +52,39 @@ export async function viewerZoomSaid({ check, precondition, ev, open, base, unti
     const next = await settle((v) => v.said === 'two.png, 2 of 2', 'the next picture');
     check('control: Right to the next picture still makes the status say its name and place, "two.png, 2 of 2"',
       next?.said === 'two.png, 2 of 2' && next.line === 'two.png · 2 / 2', { next });
+
+    // Start on the second picture, with no percentage left over from the first.
+    await until(async () => {
+      const v = await seen();
+      return v?.natural === 64 && v.width === 64 && v.pill === null && v.said === 'two.png, 2 of 2';
+    }, 10000, 'the fitted second picture without a pill');
+    // Keep real timer ids and cancellation. Even if the second elapses, the callback must wait for release.
+    await ev(() => {
+      const original = window.setTimeout;
+      let release;
+      const held = new Promise(resolve => { release = resolve; });
+      window.setTimeout = Object.assign((fn, ms, ...args) => {
+        if (ms !== 1000) return original(fn, ms, ...args);
+        window.setTimeout.held++;
+        return original(() => held.then(() => fn(...args)), ms);
+      }, { held: 0, restore: () => { window.setTimeout = original; release(); } });
+    });
+    try {
+      await press('+');
+      await until(async () => (await seen())?.width === 80, 10000, 'the second picture enlarged by a quarter');
+      const enlarged = await seen();
+      const held = await ev(() => window.setTimeout.held);
+      check('control: + leaves 125% on the enlarged second picture while the timer is held',
+        held > 0 && enlarged?.width === 80 && enlarged.pill === '125%' && enlarged.said === '125%', { held, enlarged });
+      const { x, y } = enlarged;
+      for (const type of ['mousePressed', 'mouseReleased']) await page.send('Input.dispatchMouseEvent', { type, x, y, button: 'left', clickCount: 1 });
+      await until(async () => (await seen())?.width === 64, 10000, 'the picture fitted by the click');
+      const back = await seen();
+      check('clicking the enlarged picture fits it and removes the old percentage before its timer fires',
+        enlarged.pill === '125%' && back?.natural === 64 && back.width === 64 && back.pill === null, { enlarged, back });
+    } finally {
+      await ev(() => { window.setTimeout.restore(); });
+    }
     await key('Escape');
   } finally {
     stub.rows = [];
