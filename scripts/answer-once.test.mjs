@@ -8,6 +8,7 @@ import {test} from 'node:test';
 import {once, remember, statusLine} from '../app/src/chat/status-line.ts';
 import {NO_TURN} from '../app/src/chat/run-failure.ts';
 import {closed, withCards, withHeard, withRow} from '../app/src/chat/stored-row.ts';
+import {findText, foldText} from '../app/src/components/findText.ts';
 import {AT, harness} from './lib/conversation-hook.mjs';
 
 const text = {native: {params: {item: {type: 'text'}}}};
@@ -140,6 +141,194 @@ test('a phone question read after the live reply ends does not hold back “repl
   const streams = p.h.streams.length;
   p.h.fleet('idle'); p.pass(500);
   assert.equal(p.h.streams.length, streams);
+});
+
+// Seeing the same bubbles after a replay proves little unless the rows really came.
+const checkRows = (stream, expected, read) => {
+  const seen = [];
+  const record = (e) => seen.push(JSON.parse(e.data).seq);
+  stream.addEventListener('message', record);
+  try {
+    read();
+    assert.ok(seen.length);
+    assert.deepEqual(seen, expected);
+  } finally {
+    stream.removeEventListener('message', record);
+  }
+};
+const phoneRows = (p, expected) => {
+  const lookup = p.h.streams.at(-1);
+  assert.equal(lookup.readyState, 0);
+  checkRows(lookup, expected, () => p.pass(20)); // one tick feeds the pending stream and draws its frame
+  assert.equal(lookup.readyState, 1);
+};
+
+for (const phone of [false, true]) test(`phone lookup: a live reply to the ${phone ? 'phone' : 'laptop'} stays above the next phone question`, async (t) => {
+  const p = await page(t); p.open();
+  assert.equal(p.h.view().ready, true);
+  assert.deepEqual(p.shown(), []);
+  if (phone) p.keep('user', 'one');
+  else await p.send('one');
+  assert.deepEqual(p.shown(), phone ? [] : ['> one']);
+  p.begin();
+  if (phone) phoneRows(p, [1]);
+  assert.deepEqual(p.shown(), ['> one']);
+  p.part('First.'); p.end('First.');
+  assert.deepEqual(p.shown(), ['> one', 'First.']);
+  const first = p.h.view().bubbles[1];
+  assert.equal(first.seq, undefined);
+  const streams = p.h.streams.length;
+  p.keep('user', 'phone'); p.begin(); p.part('Second.');
+  assert.equal(p.h.streams.length, streams + 1);
+  assert.deepEqual(p.shown(), ['> one', 'First.', 'Second.']);
+  assert.deepEqual(p.h.replies(p.h.view()), ['First.', 'Second.']);
+  phoneRows(p, [1, 2, 3]);
+  const all = ['> one', 'First.', '> phone', 'Second.'];
+  assert.equal(p.h.view().working.ended, undefined);
+  assert.deepEqual(p.shown(), all);
+  assert.equal(p.h.view().bubbles[1].key, first.key);
+  assert.deepEqual(p.h.replies(p.h.view()), ['First.@2', 'Second.']);
+  p.end('Second.');
+  assert.deepEqual(p.shown(), all);
+  assert.equal(p.h.streams.length, streams + 1);
+  checkRows(p.h.main(), [1, 2, 3, 4], () => assert.deepEqual(again(p), all));
+  assert.deepEqual(p.h.replies(p.h.view()), ['First.@2', 'Second.@4']);
+});
+
+for (const early of [true, false]) test(`phone lookup: a row arriving ${early ? 'before' : 'after'} exit without a result supplies just the missing text`, async (t) => {
+  const p = await page(t); p.open();
+  const main = p.h.main();
+  const chat = (frame) => main.dispatchEvent(new MessageEvent('chat', {data: JSON.stringify(frame)}));
+  assert.deepEqual(p.shown(), []);
+  p.keep('user', 'Ready?'); p.h.fleet('working');
+  chat({type: 'system', subtype: 'init'});
+  chat({type: 'stream_event', event: {type: 'content_block_start', content_block: {type: 'text'}}});
+  chat({type: 'stream_event', event: {type: 'content_block_delta', delta: {type: 'text_delta', text: 'Checking.'}}});
+  chat({type: 'stream_event', event: {type: 'content_block_stop'}});
+  assert.deepEqual(p.shown(), ['Checking.']);
+  p.keep('assistant', 'Checking.\n\nAll set.');
+  if (early) phoneRows(p, [1, 2]);
+  assert.deepEqual(p.shown(), early ? ['> Ready?', 'Checking.'] : ['Checking.']);
+  assert.deepEqual(p.h.replies(p.h.view()), ['Checking.']);
+  assert.equal(p.h.view().working.ended, undefined);
+  main.dispatchEvent(new Event('exit'));
+  assert.equal(p.h.view().working.ended, true);
+  if (!early) phoneRows(p, [1, 2]);
+  assert.deepEqual(p.shown(), ['> Ready?', 'Checking.', 'All set.']);
+  assert.deepEqual(p.h.replies(p.h.view()), ['Checking.@2', 'All set.@2']);
+  assert.equal(p.h.streams.length, 2);
+});
+
+for (const early of [true, false]) test(`phone lookup: the stored reply comes ${early ? 'before' : 'after'} the live end and Find counts it once`, async (t) => {
+  const p = await page(t); p.open();
+  const streams = () => p.h.streams.map((s) => s.readyState);
+  const hits = () => p.h.view().bubbles.flatMap((b) => [...findText(foldText(b.text), foldText('All set').text)]).length;
+  assert.deepEqual(streams(), [1]);
+  assert.deepEqual(p.shown(), []);
+  assert.equal(hits(), 0);
+  p.keep('user', 'Ready?'); p.begin(); p.part('All set.');
+  assert.deepEqual(p.shown(), ['All set.']);
+  assert.equal(hits(), 1);
+  const live = p.h.view().bubbles[0];
+  assert.equal(live.seq, undefined);
+  assert.deepEqual(streams(), [1, 0]);
+  p.keep('assistant', 'All set.');
+  const lookup = () => {
+    phoneRows(p, [1, 2]);
+    assert.deepEqual(streams(), [1, 1]);
+    assert.equal(p.shown()[0], '> Ready?');
+  };
+  if (early) lookup();
+  assert.equal(p.h.view().working.ended, undefined);
+  const during = p.h.replies(p.h.view());
+  p.h.fleet('idle');
+  assert.deepEqual(p.h.replies(p.h.view()), ['All set.']);
+  p.say('turn_completed');
+  assert.equal(p.h.view().working.ended, true);
+  if (!early) {
+    assert.deepEqual(p.shown(), ['All set.']);
+    assert.deepEqual(p.h.replies(p.h.view()), ['All set.']);
+    lookup();
+  }
+  const both = ['> Ready?', 'All set.'];
+  assert.equal(hits(), 1);
+  assert.deepEqual(p.shown(), both);
+  assert.deepEqual(during, ['All set.'], 'the live bubble still had no stored number before the end');
+  assert.deepEqual(p.h.view().bubbles.map((b) => [b.key, b.seq]), [['seq-1', 1], [live.key, 2]]);
+  assert.deepEqual(streams(), [1, 1]);
+  checkRows(p.h.main(), [1, 2], () => assert.deepEqual(again(p), both));
+  assert.equal(hits(), 1);
+});
+
+test('phone lookup: a late row claims its reply while the next turn is still running', async (t) => {
+  const p = await page(t); p.open(); p.keep('user', 'Ready?'); p.begin(); p.part('All set.');
+  p.keep('assistant', 'All set.'); p.h.fleet('idle'); p.say('turn_completed');
+  assert.deepEqual(p.shown(), ['All set.']);
+  assert.equal(p.h.view().working.ended, true);
+  assert.deepEqual(p.h.streams.map((s) => s.readyState), [1, 0]);
+  assert.equal(p.h.view().ready, true);
+  await p.send('Next?'); p.begin(); p.part('Checking.');
+  assert.deepEqual(p.shown(), ['All set.', '> Next?', 'Checking.']);
+  assert.deepEqual(p.h.replies(p.h.view()), ['All set.', 'Checking.']);
+  phoneRows(p, [1, 2, 3]);
+  assert.equal(p.h.line(p.h.view()), '');
+  assert.deepEqual(p.shown(), ['> Ready?', 'All set.', '> Next?', 'Checking.']);
+  assert.deepEqual(p.h.replies(p.h.view()), ['All set.@2', 'Checking.']);
+  assert.equal(p.h.streams.length, 2);
+});
+
+test('phone lookup: earlier stored replies stay in order, even when one says the same as the live reply', async (t) => {
+  const p = await page(t); p.open();
+  p.keep('user', 'First?'); p.keep('assistant', 'One.');
+  p.keep('user', 'Second?'); p.keep('assistant', 'Done.');
+  p.keep('user', 'Third?'); p.begin(); p.part('Done.');
+  assert.deepEqual(p.shown(), ['Done.']);
+  const live = p.h.view().bubbles[0];
+  assert.equal(live.seq, undefined);
+  phoneRows(p, [1, 2, 3, 4, 5]);
+  assert.ok(p.shown().includes('> Third?'));
+  const all = ['> First?', 'One.', '> Second?', 'Done.', '> Third?', 'Done.'];
+  assert.deepEqual(p.shown(), all);
+  assert.deepEqual(p.h.replies(p.h.view()), ['One.@2', 'Done.@4', 'Done.']);
+  assert.equal(p.h.view().bubbles[5].key, live.key);
+  p.end('Done.');
+  assert.deepEqual(p.shown(), all);
+  assert.deepEqual(p.h.view().bubbles.map((b) => b.seq), [1, 2, 3, 4, 5, undefined]);
+  checkRows(p.h.main(), [1, 2, 3, 4, 5, 6], () => assert.deepEqual(again(p), all));
+  assert.deepEqual(p.h.replies(p.h.view()), ['One.@2', 'Done.@4', 'Done.@6']);
+  assert.equal(p.h.view().bubbles[5].key, live.key);
+});
+
+test('phone lookup: a drop recovers the stored tail before any reconnect', async (t) => {
+  const p = await page(t); p.open(); p.keep('user', 'Ready?'); p.begin(); p.part('Checking.');
+  assert.deepEqual(p.shown(), ['Checking.']);
+  p.keep('assistant', 'Checking.\n\nAll set.'); phoneRows(p, [1, 2]);
+  assert.deepEqual(p.shown(), ['> Ready?', 'Checking.']);
+  assert.deepEqual(p.h.replies(p.h.view()), ['Checking.']);
+  assert.equal(p.h.view().ready, true);
+  p.drop();
+  assert.equal(p.h.view().ready, false);
+  assert.deepEqual(p.shown(), ['> Ready?', 'Checking.', 'All set.']);
+  assert.deepEqual(p.h.replies(p.h.view()), ['Checking.@2', 'All set.@2']);
+  assert.equal(p.h.streams.length, 2);
+});
+
+test('phone lookup: changing bots closes both streams and leaves pending replies behind', async (t) => {
+  const p = await page(t); p.open(); p.keep('user', 'Ready?'); p.begin();
+  assert.deepEqual(p.shown(), []);
+  p.keep('assistant', 'Only on the first bot.'); phoneRows(p, [1, 2]);
+  assert.equal(p.shown()[0], '> Ready?');
+  assert.deepEqual(p.shown(), ['> Ready?']);
+  assert.deepEqual(p.h.streams.map((s) => s.readyState), [1, 1]);
+  p.h.pick('other'); p.open();
+  assert.deepEqual(p.h.streams.map((s) => s.readyState), [2, 2, 1]);
+  assert.deepEqual(p.shown(), []);
+  p.begin(); p.part('Second bot.');
+  assert.deepEqual(p.shown(), ['Second bot.']);
+  assert.equal(p.h.view().working.ended, undefined);
+  p.say('turn_completed');
+  assert.equal(p.h.view().working.ended, true);
+  assert.deepEqual(p.shown(), ['Second bot.']);
 });
 
 test('Turns: a question sent here keeps its tool and needs no extra stream', async (t) => {
@@ -412,6 +601,66 @@ test('two asks that wait as the page opens: both can be answered, one after the 
   await p.h.view().answer('allow'); p.taken(one, 1); p.pass(500);
   assert.equal(p.stands()?.[0], one === 'c1' ? 'c2' : 'c1');
   await p.h.view().answer('allow'); p.taken(p.stands()[0]); assert.equal(p.stands(), null);
+});
+
+for (const start of ['live', 'reopened', 'reopened with a repeated confirmation']) test(`two decisions keep their places through reload: ${start}`, async (t) => {
+  const p = await twoAsks(t);
+  p.keep('user', 'Read both'); p.h.fleet('blocked'); p.open();
+  if (start === 'live') {
+    p.asks('c1', 'ls'); p.asks('c2', 'pwd');
+  } else {
+    p.rows.push(cardRow(2, 'c1', 'ls', 'pending'), cardRow(3, 'c2', 'pwd', 'pending'));
+  }
+  p.replay(); p.pass(20); // feed the extra read made when two stored asks wait
+  const cards = () => p.h.view().bubbles.filter((b) => b.answered).map((b) => [b.seq, b.key, b.answered.detail, b.answered.decision]);
+  const ls = [2, 'decided-c1', 'ls', 'deny'], pwd = [3, 'decided-c2', 'pwd', 'allow'];
+  const confirm = () => { p.say('control_completed', {native: {operation: 'answer_approval'}}); p.h.view(); };
+  const give = async ([seq, key, command, decision], before) => {
+    const id = p.rows[seq - 1].metadata.request_id;
+    assert.equal(`decided-${id}`, key);
+    assert.deepEqual([p.stands(), p.h.view().ask?.seq, cards()], [[id, command, null], seq, before]);
+    const post = t.mock.method(p.h.transport, 'answer');
+    try {
+      assert.equal(post.mock.callCount(), 0);
+      await p.h.view().answer(decision);
+      assert.deepEqual(post.mock.calls.map((c) => c.arguments.slice(0, 3)), [['session', id, decision]]);
+    } finally { post.mock.restore(); }
+    assert.deepEqual([p.stands(), cards()], [[id, command, decision], before]);
+    p.rows[seq - 1] = cardRow(seq, id, command, decision === 'allow' ? 'allowed' : 'denied');
+    confirm();
+  };
+  const [first, second] = start === 'live' ? [ls, pwd] : [pwd, ls];
+  await give(first, []);
+  assert.deepEqual(cards(), [first]);
+  const kept = p.h.view().bubbles.find((b) => b.answered);
+  if (start === 'reopened with a repeated confirmation') {
+    const count = p.h.streams.length;
+    confirm();
+    assert.equal(p.h.streams.length, count + 1);
+    const lookup = p.h.streams[count], seen = [];
+    const note = (e) => seen.push(JSON.parse(e.data).metadata.approval_status);
+    lookup.addEventListener('message', note);
+    try { p.pass(20); } finally { lookup.removeEventListener('message', note); }
+    assert.deepEqual(seen, [undefined, 'pending', 'allowed']);
+    assert.deepEqual(cards(), [pwd]);
+  }
+  p.pass(500); // advance the mock clock past the double-press guard
+  await give(second, [first]);
+  assert.equal(p.stands(), null);
+  const live = cards(), shown = p.shown();
+  assert.equal(p.h.view().bubbles.find((b) => b.key === first[1]), kept);
+
+  // Mount from scratch. A reconnect alone could leave both numbered cards in the old order.
+  (await import('react')).reset();
+  assert.deepEqual(p.shown(), []);
+  p.open();
+  const fresh = p.h.streams.findLast((s) => s.onopen);
+  assert.notEqual(fresh, p.h.main());
+  for (const row of p.rows) fresh.dispatchEvent(p.h.row(row));
+  assert.deepEqual(p.shown(), ['> Read both', '[ls]', '[pwd]']);
+  assert.deepEqual(cards(), [ls, pwd]);
+  assert.deepEqual(live, [ls, pwd], 'each decision already stood in its stored place before reload');
+  assert.deepEqual(shown, p.shown());
 });
 
 test('a card answered on the phone in a drop, its row not read again, and the bot asks for another live: that one stands', async (t) => {

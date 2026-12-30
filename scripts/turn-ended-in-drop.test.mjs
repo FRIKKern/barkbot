@@ -340,7 +340,11 @@ for (const [which, delay] of [
       }
     } else {
       h.stored(userRow(1, 'How many?'));
+      assert.equal(h.streams.length, 1);
       turnThenDrop(h);
+      assert.equal(h.streams.length, 2);
+      assert.equal(timers.filter(({ms}) => ms === 10_000).length, 1, 'only the question lookup so far');
+      timers.length = 0; // count the reply timers from here, not the earlier question lookup
       h.fleet('idle');
       h.reopen();
       if (which === 'stored reply') answer(h, 2, 'Three.');
@@ -348,6 +352,7 @@ for (const [which, delay] of [
     const queued = timers.filter(({ms}) => ms === delay);
     assert.equal(queued.length, 1, `one ${which} callback was scheduled`);
     h.pick(null);
+    assert.ok(h.streams.length > 0);
     assert.ok(h.streams.every((s) => s.readyState === EventSource.CLOSED));
     const before = [h.streams.length, timers.length];
     queued[0].run();

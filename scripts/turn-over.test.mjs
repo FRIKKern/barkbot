@@ -812,10 +812,200 @@ test('the first part is read, and the bot is said to be idle twice, with unknown
 for (const known of [false, true]) test(`a first part is read, then a whole turn with its question ${known ? 'on the page' : 'missing'}: told at once with no further read at the end`, async (t) => {
   const p = await half(t); p.pass(1000);
   if (known) { p.keep('user', 'And this?'); p.come(); }
+  assert.deepEqual([p.said(p.h.view()), p.extra()], [['> Tidy', 'The first part.', ...(known ? ['> And this?'] : [])], 0]);
   p.say('turn_started');
-  assert.equal(p.extra(), known ? 0 : 1, 'only a missing question calls for a read at the start');
-  p.part('The rest.'); p.keep('assistant', 'The rest.'); p.say('turn_completed');
-  assert.deepEqual([p.status(p.h.view()), p.extra()], ['Ada replied', known ? 0 : 1]);
+  assert.equal(p.extra(), 1, 'a question from the opening replay can belong to an earlier turn too');
+  assert.notEqual(p.status(p.h.view()), 'Ada replied');
+  p.part('The rest.'); p.keep('assistant', 'The rest.');
+  assert.deepEqual(p.h.replies(p.h.view()), ['The first part.@2', 'The rest.']);
+  p.say('turn_completed');
+  assert.deepEqual([p.status(p.h.view()), p.extra()], ['Ada replied', 1]);
+});
+
+// A failed turn left just its question. The open stream never gets another user row.
+for (const late of [false, true]) for (const same of [false, true]) test(`a phone question after a silent failure: ${same ? 'same words' : 'new words'}, lookup ${late ? 'after' : 'before'} the live reply`, async (t) => {
+  const old = 'What is 2 + 2?', next = same ? old : 'What is 3 + 3?', answer = same ? '4' : '6';
+  const p = await page(t, {asked: old, send: assert.fail});
+  p.open();
+  const start = p.h.view(), main = p.h.main();
+  assert.deepEqual([start.ready, p.said(start), p.extra()], [true, ['> ' + old], 0]);
+  p.keep('user', next);
+  p.begin();
+  const readsAtStart = p.extra();
+  if (same) p.say('turn_started'); // an older host can repeat the start
+  p.keep('assistant', answer); // the recorder may be ahead of the live stream
+  if (!late) assert.deepEqual(p.said(p.pass(20)), ['> ' + old, '> ' + next]);
+  else assert.deepEqual(p.said(p.h.view()), ['> ' + old]);
+  p.say('text_delta', {native: {delta: answer}}); p.say('turn_completed');
+  const live = p.h.view();
+  assert.deepEqual(p.h.replies(live), [answer]);
+  if (late) assert.equal(live.bubbles[0], start.bubbles[0]);
+  const after = p.pass(20); // service any pending reads on the stand-in, without reopening
+  assert.deepEqual(p.said(after), ['> ' + old, '> ' + next, answer]);
+  assert.deepEqual(after.bubbles.map((b) => b.seq), [1, 2, undefined]);
+  assert.equal(after.bubbles[0], start.bubbles[0]);
+  assert.equal(after.bubbles[2].key, live.bubbles.at(-1).key);
+  assert.deepEqual([readsAtStart, p.extra(), main.readyState, after.error], [1, 1, 1, null]);
+  assert.equal(p.h.streams.filter((s) => s.onopen).length, 1);
+});
+
+// Deliver one specific read, even when a second one is already waiting for a card.
+const replay = (p, stream, rows) => {
+  assert.ok(rows.length && stream && !stream.onopen && stream.readyState === 0);
+  stream.readyState = 1;
+  for (const r of rows) stream.dispatchEvent(p.h.row(r));
+};
+const phone = async (t) => {
+  const p = await page(t, {asked: 'One', send: assert.fail, answer: assert.fail});
+  p.open();
+  const start = p.h.view();
+  assert.deepEqual([start.ready, p.said(start), start.error, start.ask, start.tools, p.extra()], [true, ['> One'], null, null, [], 0]);
+  p.keep('user', 'Two'); p.begin();
+  const live = p.h.view();
+  assert.deepEqual([p.said(live), p.h.line(live), live.error, p.extra()], [['> One'], '', null, 1]);
+  const lookup = p.h.streams.at(-1), rows = p.rows.slice();
+  return {...p, question: () => replay(p, lookup, rows)};
+};
+
+for (const late of [false, true]) test(`wordless phone failure survives its question arriving ${late ? 'after' : 'before'} the error`, async (t) => {
+  const p = await phone(t);
+  if (!late) {
+    p.question();
+    assert.deepEqual(p.said(p.h.view()), ['> One', '> Two']);
+  }
+  assert.equal(p.h.view().error, null);
+  p.say('error', LIMIT);
+  const failed = p.h.view();
+  assert.deepEqual([failed.error, p.h.replies(failed), p.extra()], ['usage limit', [], 1]);
+  if (late) {
+    assert.deepEqual(p.said(failed), ['> One']);
+    p.question();
+  }
+  const queued = p.h.view({frames: false});
+  assert.deepEqual(p.said(p.h.view()), ['> One', '> Two']); // run the effect that can retire the line
+  const after = p.h.view();
+  assert.deepEqual([after.error, after.retry, p.extra()], ['usage limit', undefined, 1]);
+  assert.deepEqual([queued.error, queued.retry], ['usage limit', undefined], 'no retry of One while Two waits for a frame');
+});
+
+for (const when of ['before failure', 'late and drawn', 'late and still queued']) test(`the next phone turn reads its own question after a silent failure, row ${when}`, async (t) => {
+  const p = await phone(t);
+  const early = when === 'before failure';
+  if (early) p.question();
+  const initial = early ? ['> One', '> Two'] : ['> One'];
+  assert.deepEqual(p.said(p.h.view()), initial);
+  p.say('error', LIMIT);
+  const failed = p.h.view();
+  assert.deepEqual([p.said(failed), failed.error], [initial, 'usage limit']);
+  if (!early) p.question();
+  const drawn = when !== 'late and still queued';
+  assert.deepEqual(p.said(p.h.view({frames: drawn})), drawn ? ['> One', '> Two'] : ['> One']);
+  p.keep('user', 'Three');
+  assert.equal(p.extra(), 1);
+  p.say('turn_started');
+  assert.equal(p.extra(), 2, 'a fresh lookup for Three');
+  const next = p.h.view();
+  assert.deepEqual([p.said(next), next.error, p.h.replies(next)], [['> One', '> Two'], null, []]);
+  replay(p, p.h.streams.at(-1), p.rows);
+  assert.deepEqual(p.said(p.h.view()), ['> One', '> Two', '> Three']);
+  p.part('Third reply.'); p.say('turn_completed');
+  const end = p.h.view();
+  assert.deepEqual([p.said(end), end.bubbles.map((b) => b.seq), p.extra()], [['> One', '> Two', '> Three', 'Third reply.'], [1, 2, 3, undefined], 2]);
+});
+
+for (const when of ['before the ask', 'after completion', 'during the card read', 'after the card']) test(`a card answered elsewhere with no later words follows its phone question arriving ${when}`, async (t) => {
+  const p = await phone(t);
+  const shown = () => p.h.view().bubbles.map((b) => [b.seq, b.answered?.decision ?? b.text]);
+  const one = [1, 'One'], two = [2, 'Two'], card = [3, 'allow'];
+  if (when === 'before the ask') p.question();
+  assert.deepEqual(shown(), when === 'before the ask' ? [one, two] : [one]);
+  p.h.fleet('blocked'); p.say('approval_requested', ask); p.ask('pending');
+  const waiting = p.h.view();
+  assert.deepEqual([waiting.ask?.id, waiting.ask?.answering, p.extra()], ['ap', null, 1]);
+  p.ask('allowed'); p.say('control_completed', allowed);
+  assert.equal(p.h.view().ask, null);
+  if (when === 'after completion') p.question();
+  p.h.fleet('working');
+  assert.equal(p.extra(), 1);
+  p.say('turn_completed');
+  assert.equal(p.extra(), 2, 'only the usual card read in addition to the question');
+  if (when === 'during the card read') p.question();
+  assert.deepEqual(shown(), when === 'after the card' ? [one] : [one, two]);
+  replay(p, p.h.streams.at(-1), p.rows);
+  if (when === 'after the card') {
+    assert.deepEqual(shown(), [one, card]);
+    p.question();
+  }
+  assert.deepEqual(shown(), [one, two, card]);
+  assert.deepEqual([p.h.view().ask, p.extra()], [null, 2]);
+});
+
+test('tools heard before the phone lookup and before its drawing belong to the new question', async (t) => {
+  const p = await phone(t);
+  const tool = (id) => p.say('item_started', {native: {params: {item: {type: 'tool_use', id, name: 'Read'}}}});
+  const tools = (v) => v.tools.map(({id, turn}) => [id, turn]);
+  tool('first');
+  assert.deepEqual(p.h.view().tools.map((t) => t.id), ['first']);
+  p.question(); tool('second');
+  const v = p.h.view();
+  assert.deepEqual(p.said(v), ['> One', '> Two']);
+  assert.deepEqual(tools(v), [['first', 'seq-2'], ['second', 'seq-2']]);
+  p.part('Done.'); p.say('turn_completed');
+  assert.deepEqual([tools(p.h.view()), p.extra()], [tools(v), 1]);
+});
+
+for (const drawn of [false, true]) test(`control: a local send ${drawn ? 'drawn' : 'before its first render'} needs no lookup after an unanswered row`, async (t) => {
+  const sent = [], p = await page(t, {send: async (_, words) => { sent.push(words); return {accepted: true}; }});
+  p.open();
+  const start = p.h.view();
+  assert.deepEqual([p.said(start), start.ready, sent, p.extra()], [['> Tidy'], true, [], 0]);
+  assert.equal(await start.send('Here'), null);
+  assert.deepEqual(sent, ['Here']);
+  if (drawn) assert.deepEqual(p.said(p.h.view()), ['> Tidy', '> Here']);
+  assert.equal(p.extra(), 0);
+  p.say('turn_started'); p.part('Done.'); p.say('turn_completed');
+  assert.deepEqual([p.said(p.h.view()), p.extra()], [['> Tidy', '> Here', 'Done.'], 0]);
+  assert.deepEqual(sent, ['Here']);
+});
+
+test('control: a turn already running at open fails silently and Send again repeats its one question', async (t) => {
+  const sent = [], p = await page(t, {send: async (_, words) => { sent.push(words); return {accepted: true}; }});
+  p.h.fleet('working'); p.open(); p.say('status', {native: {label: 'Looking'}});
+  assert.deepEqual([p.h.line(p.h.view()), p.extra()], ['Looking', 0]);
+  p.say('error', LIMIT); p.h.fleet('unknown');
+  const failed = p.pass(4000); // advance the mock clock past the post-turn hold
+  assert.deepEqual([p.said(failed), failed.error, typeof failed.retry, sent], [['> Tidy'], 'usage limit', 'function', []]);
+  const reads = p.extra();
+  assert.equal(reads, 1, 'only the normal end-of-turn read');
+  assert.equal(heldBy(failed.turn()), null);
+  await failed.retry();
+  assert.deepEqual(sent, ['Tidy']);
+  assert.deepEqual([p.said(p.h.view()), p.h.view().retry], [['> Tidy', '> Tidy'], undefined]);
+  p.begin(); p.part('All tidy.'); p.say('turn_completed');
+  assert.deepEqual([p.said(p.h.view()), p.extra()], [['> Tidy', '> Tidy', 'All tidy.'], reads]);
+  assert.deepEqual(sent, ['Tidy']);
+});
+
+test('control: a question on a reopened stream costs no extra read', async (t) => {
+  const p = await page(t, {asked: null});
+  p.open(); p.drop();
+  assert.deepEqual([p.h.view().ready, p.said(p.h.view()), p.extra()], [false, [], 0]);
+  p.keep('user', 'Tidy'); p.open();
+  assert.equal(p.h.view().ready, true);
+  assert.deepEqual([p.said(p.h.view()), p.extra()], [['> Tidy'], 0]);
+  p.begin(); p.part('All tidy.'); p.say('turn_completed');
+  assert.deepEqual([p.said(p.h.view()), p.extra()], [['> Tidy', 'All tidy.'], 0]);
+});
+
+test('control: a turn the bot starts with no question still lands once', async (t) => {
+  const p = await page(t, {asked: null});
+  p.open();
+  assert.deepEqual([p.h.view().ready, p.said(p.h.view()), p.extra()], [true, [], 0]);
+  p.begin();
+  assert.deepEqual([p.extra(), p.h.replies(p.h.view())], [1, []]);
+  p.part('A reminder.'); p.say('turn_completed');
+  assert.deepEqual([p.said(p.pass(20)), p.extra()], [['A reminder.'], 1]);
+  assert.equal(p.h.streams.at(-1).readyState, 1, 'the stand-in served the empty history');
 });
 /** How long until the page says that the bot may have stopped. */
 const until = (p) => { let ms = 0; while (ms < 60_000 && p.pass(100).error !== p.STOPPED_AWAY) ms += 100; return ms; };

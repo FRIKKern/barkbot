@@ -13,8 +13,12 @@ export const QUIET_MS = 1000
 
 /** `say` hears each new word; `undrawn` tells whether rows heard are still to be drawn; `now` is a clock in ms. */
 export function storedRows(say: (word: StoredWord) => void, undrawn: () => boolean, id: string | null, now = () => performance.now()) {
-  // A bot with no conversation has nothing to wait for, and its first message's conversation nothing stored before it.
+  // Only a conversation just made for this first message is known to start empty.
   let word: StoredWord = id === null ? 'known' : 'waiting'
+  const first = (next: string | null, existing = false): StoredWord | undefined => {
+    if (next === id) return
+    return next === null || (id === null && !existing) ? 'known' : 'waiting'
+  }
   let open = false
   let last = 0 // when the stream opened, or its last row came
   let quiet = false
@@ -46,11 +50,13 @@ export function storedRows(say: (word: StoredWord) => void, undrawn: () => boole
     timer ??= setTimeout(ring, QUIET_MS)
   }
   return {
+    first,
     /** The conversation that is open now. */
-    of: (next: string | null) => {
-      if (next === id) return
+    of: (next: string | null, existing = false) => {
+      const start = first(next, existing)
+      if (!start) return
       stop()
-      put(next === null || id === null ? 'known' : 'waiting')
+      put(start)
       id = next
     },
     /** A stream that gave up is tried again. */

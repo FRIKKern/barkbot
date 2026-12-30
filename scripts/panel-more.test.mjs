@@ -29,7 +29,7 @@ const JSX = asData(`import J from '${at('react/jsx-runtime')}'; export const Fra
 const seen = (make) => (type, props, key) => { if (type === 'button' && /\\bmore-row\\b/.test(props.className)) globalThis.panelTest.line = props; return make(type, props, key); };
 export const jsx = seen(J.jsx), jsxs = seen(J.jsxs);`);
 const FAR = asData(`import { createContext } from "${REACT}"; export const Icon = () => null, Tooltip = Icon, OpenViewer = createContext(null), useHover = () => ({ box: null, on: {} });
-export const opened = () => null, onReveal = () => () => {}, reveal = () => {}, appOf = (n) => n, oneLine = (x) => x, plainLine = oneLine, plainText = oneLine;`);
+export const opened = () => null, isPdf = () => false, TextFile = Icon, onReveal = () => () => {}, reveal = () => {}, appOf = (n) => n, oneLine = (x) => x, plainLine = oneLine, plainText = oneLine;`);
 registerHooks({
   resolve(from, context, next) {
     const [parent, load] = (context.parentURL ?? '').split('?');

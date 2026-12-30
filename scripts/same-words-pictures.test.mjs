@@ -78,6 +78,27 @@ for (const held of [[CAT], [CAT, DOG], [PDF], [CAT, PDF], []]) test(`no drop, on
   assert.deepEqual(p.keys(), before);
 });
 
+for (const stored of [false, true]) test(`a replay of a second file of the same name ${stored ? 'already has its row' : 'still needs its own card'}`, async (t) => {
+  const answers = [{unsure: 'lost', again: 'safe'}, {accepted: true, replay: true}];
+  const h = await harness(t, {auto: false, send: async () => answers.shift()});
+  h.reopen();
+  const file = (id) => ({id, file: true, name: 'report.txt', data: ''});
+  const ids = () => h.view().bubbles.map((b) => b.files.map((f) => f.id));
+  const second = {id: 'second', key: 'second'};
+  const row = (seq, id) => h.stored({seq, role: 'user', source_markdown: '', inserted_at: AT, attachments: [{id, name: 'report.txt', media_type: 'text/plain'}]});
+  row(1, PDF.id);
+  assert.deepEqual(ids(), [[PDF.id]]);
+  assert.match(await h.view().send('', [file(PDF2.id)], undefined, second), /sending it again is safe/);
+  assert.deepEqual(ids(), [[PDF.id]]);
+  if (stored) {
+    row(2, PDF2.id);
+    assert.deepEqual(ids(), [[PDF.id], [PDF2.id]]);
+  }
+  assert.equal(await h.view().send('', [file(PDF2.id)], undefined, second), null);
+  assert.equal(answers.length, 0);
+  assert.deepEqual(ids(), [[PDF.id], [PDF2.id]]);
+});
+
 test('one file under two names, from two tabs: each message keeps the name it was sent with', async (t) => {
   const p = await page(t); await p.send(W, [PDF], false); p.drop(); p.keep(W, [{...PDF, name: 'copy.pdf'}]); p.keep(W, [PDF]); p.open(); p.replay();
   assert.deepEqual(p.shown(), p.rows());

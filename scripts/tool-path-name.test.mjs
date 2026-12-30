@@ -55,3 +55,66 @@ test('a path ending in a slash names its last part, as the LS ask does', () => {
   assert.equal(askOf('a7', 'NotebookEdit', { notebook_path: 'n/play.ipynb', new_source: 'x' }).what, 'change play.ipynb');
   assert.equal(toolLabel('Read', undefined), 'Reading a file');
 });
+
+const pdf = '2026-12-28-monthly-accounting-statement-final-v1.pdf';
+const read = (name) => toolLabel('Read', { file_path: `/reports/${name}` });
+
+test('an exact fit stays whole and a description still takes precedence and cuts at 60', () => {
+  assert.equal(read(pdf), `Reading ${pdf}`);
+  assert.equal(read(`${'a'.repeat(51)}🇳🇴`), `Reading ${'a'.repeat(51)}🇳🇴`);
+  const description = `Reading ${pdf}.bak`;
+  assert.equal(toolLabel('Read', { file_path: 'other.txt', description }), `Reading ${pdf}`);
+  assert.equal(toolLabel('Bash', { description }), `Reading ${pdf}`);
+});
+
+test('the working line distinguishes the PDF from its backup and two long names differing at the end', () => {
+  const backup = read(`${pdf}.bak`);
+  assert.notEqual(backup, read(pdf));
+  assert.equal(backup, 'Reading 2026-12-28-monthly-account…tatement-final-v1.pdf.bak');
+  assert.equal(read(`${pdf}.bar`), 'Reading 2026-12-28-monthly-account…tatement-final-v1.pdf.bar');
+});
+
+test('the version before .pdf.bak distinguishes two backups', () => {
+  const v1 = read(`${pdf}.bak`);
+  const v2 = read('2026-12-28-monthly-accounting-statement-final-v2.pdf.bak');
+  assert.notEqual(v1, v2);
+  assert.equal(v1, 'Reading 2026-12-28-monthly-account…tatement-final-v1.pdf.bak');
+  assert.equal(v2, 'Reading 2026-12-28-monthly-account…tatement-final-v2.pdf.bak');
+});
+
+test('the version before a longer .markdown extension also stays visible', () => {
+  const v1 = read('2026-12-28-monthly-accounting-statement-final-v1.markdown');
+  const v2 = read('2026-12-28-monthly-accounting-statement-final-v2.markdown');
+  assert.notEqual(v1, v2);
+  assert.equal(v1, 'Reading 2026-12-28-monthly-account…atement-final-v1.markdown');
+  assert.equal(v2, 'Reading 2026-12-28-monthly-account…atement-final-v2.markdown');
+});
+
+function checkCut(left, right) {
+  const start = `${'a'.repeat(25)}${left}`;
+  const end = `${right}${'b'.repeat(20)}.txt`;
+  const label = toolLabel('Edit', { file_path: `${start}12${end}` });
+  assert.equal(label, `Editing ${start}…${end}`);
+  assert.equal([...new Intl.Segmenter(undefined, { granularity: 'grapheme' }).segment(label)].length, 60);
+}
+
+test('both sides of the cut keep whole graphemes even one character over the limit', () => {
+  checkCut('👩🏽‍💻', 'e\u0301');
+  checkCut('e\u0301', '👩🏽‍💻');
+});
+
+test('a long extension that fits stays whole and an oversized one keeps its last letter', () => {
+  const ending = `.${'x'.repeat(49)}`;
+  assert.equal(toolLabel('Write', { file_path: `doc${ending}` }), `Editing d…${ending}`);
+  assert.equal(toolLabel('MultiEdit', { file_path: `doc${ending}z` }), `Editing doc.${'x'.repeat(22)}…${'x'.repeat(24)}z`);
+  const head = `doc.${'a'.repeat(22)}`;
+  const tail = `${'b'.repeat(24)}z`;
+  assert.equal(toolLabel('MultiEdit', { file_path: `${head}123${tail}` }), `Editing ${head}…${tail}`);
+});
+
+test('a right-to-left name without an extension keeps both ends in reading order', () => {
+  const start = 'אב'.repeat(13);
+  const end = 'ש'.repeat(25);
+  assert.equal(toolLabel('NotebookEdit', { notebook_path: `notes/${start}גד${end}` }), `Editing ${start}…${end}`);
+  assert.equal(toolLabel('NotebookEdit', { notebook_path: `notes/${start}גד${end}ת` }), `Editing ${start}…${'ש'.repeat(24)}ת`);
+});

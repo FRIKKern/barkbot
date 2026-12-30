@@ -2,6 +2,8 @@
 // do (fileNumbers.ts; Grok 1.2.3, oracle-main-1600): before this the Library listed two identical
 // "note.txt" rows and the composer two identical cards. Each still opens under the name as sent.
 // Control: one note.txt alone reads note.txt. Run on the live page (behaviour.mjs, after fileNumbers).
+import { downloadAndClose } from './text-reader.mjs';
+
 export async function fileNumbersEverywhere({ check, precondition, ev, open, base, until, stub, session }) {
   // The Library: a stored message with two note.txt, then one with a note.txt alone (newest first).
   const att = (id, name) => ({ id, media_type: 'text/plain', byte_size: 7, url: `/v1/chat/sessions/${session}/attachments/${id}`, name });
@@ -21,11 +23,21 @@ export async function fileNumbersEverywhere({ check, precondition, ev, open, bas
     JSON.stringify(listed) === JSON.stringify([['Open note.txt', 'note.txt'], ['Open note.txt (2)', 'note.txt (2)'], ['Open note.txt (1)', 'note.txt (1)']]), { listed });
 
   // A press on the Library's "note.txt (2)" opens it under the name it was sent with.
-  await ev(() => { window.__opened = []; window.open = (...a) => { window.__opened.push(a); return null; }; });
-  await ev(() => [...document.querySelectorAll('aside.details .library-item')].find((b) => b.getAttribute('aria-label') === 'Open note.txt (2)')?.click());
-  const opened = await ev(() => window.__opened);
-  check('a press on the Library\'s note.txt (2) opens it at our route under the name as sent (name=note.txt)',
-    opened.length === 1 && opened[0][0] === `/api/chat/${session}/attachments/${'f'.repeat(64)}?name=note.txt`, { opened });
+  const reader = () => ev(() => ({ name: document.querySelector('.text-reader .reader-name')?.textContent ?? null, tabs: window.__opened }));
+  try {
+    await ev(() => { window.__ownOpen = window.open; window.__opened = []; window.open = (...a) => { window.__opened.push(a); return null; }; });
+    const before = await reader(), rows = (await library()).filter(([label]) => label === 'Open note.txt (2)').length;
+    precondition('note.txt (2) has one row, with no reader open and no new tab asked for', rows === 1 && before.name === null && before.tabs.length === 0, { rows, before });
+    await ev(() => [...document.querySelectorAll('aside.details .library-item')].find((b) => b.getAttribute('aria-label') === 'Open note.txt (2)').click());
+    const came = await until(async () => (await reader()).name !== null, 5000, 'the reader').then(() => true, () => false);
+    const read = await reader();
+    await downloadAndClose(ev);
+    const { tabs: opened } = await reader();
+    check('a press on the Library\'s note.txt (2) opens the reader of that very row and no tab, and its Download opens it at our route under the name as sent (name=note.txt)',
+      came && read.name === 'note.txt (2)' && read.tabs.length === 0 && opened.length === 1 && opened[0][0] === `/api/chat/${session}/attachments/${'f'.repeat(64)}?name=note.txt`, { came, read, opened });
+  } finally {
+    await ev(() => { if (window.__ownOpen) window.open = window.__ownOpen; delete window.__ownOpen; delete window.__opened; });
+  }
 
   // The composer: one note.txt waiting reads note.txt; a second one numbers both.
   stub.rows = [];

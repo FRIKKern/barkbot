@@ -593,7 +593,7 @@ async function enterWhenFree(ev, key) {
   await key('Enter');
   const said = await quiet();
   if (said) console.log(`  · Enter was held first: ${said}`);
-  if (said?.startsWith('Your last message is on its way')) { await until(async () => [null, 'You can send this now.'].includes(await quiet()), 10000, 'the message before to be over').catch(() => {}); await key('Enter'); }
+  if (said?.startsWith('Your last message is on its way')) { await until(async () => [null, 'You can send this now.'].includes(await quiet()), 10000, 'the message before to be over'); await key('Enter'); }
   return said;
 }
 const kids = [], apart = []; // apart: a rule's own Chrome and its profile
@@ -945,13 +945,12 @@ await new Promise((ok) => httpServer((req, res) => {
       if (stub.afterTake) { const { status, body: b, when } = stub.afterTake; if (!b) tookIt(); stub.sent.push(m); stub.to.push(req.url.split('/')[4]); const say = () => { res.writeHead(status, b ? { 'content-type': 'application/json' } : {}); res.end(b ? JSON.stringify(b) : ''); }; return when ? void when.then(say) : say(); }
       // `failSend`: Barkpark refuses before the turn goes (503 runtime_unavailable): nothing is sent.
       if (stub.failSend) { stub.failedSends.push(m); stub.onMessageAnswer?.(); return json(503, { error: { code: 'runtime_unavailable', message: 'the stand-in could not take it' } }); }
-      // Barkpark's shared 422 chat_unsupported for any session (a revoked host, a provider not ready, …).
-      if (stub.unsupported) { stub.refused.push({ unsupported: m }); return json(422, { error: { code: 'chat_unsupported', message: "chat is not supported for this session's provider or operation" } }); }
-      // A host that does not advertise bot_folders: Barkpark's 422 chat_unsupported for a session with a folder.
-      if (stub.noFolders && stub.sessions.find((x) => x.id === req.url.split('/')[4])?.bot_folder) {
-        if (stub.failRefusedFolderRead) stub.failShow.set(req.url.split('/')[4], 503);
-        stub.refused.push({ folder: m });
-        return json(422, { error: { code: 'chat_unsupported', message: "chat is not supported for this session's provider or operation" } });
+      // The same 422 for any unsupported session and for a folder on a host without bot_folders.
+      if (stub.unsupported || (stub.noFolders && stub.sessions.find((x) => x.id === req.url.split('/')[4])?.bot_folder)) {
+        if (!stub.unsupported && stub.failRefusedFolderRead) stub.failShow.set(req.url.split('/')[4], 503);
+        stub.refused.push(stub.unsupported ? { unsupported: m } : { folder: m });
+        const answer = () => json(422, { error: { code: 'chat_unsupported', message: "chat is not supported for this session's provider or operation" } });
+        return stub.holdUnsupported ? void stub.holdUnsupported.then(answer) : answer();
       }
       if (stub.noFiles && (m.attachments ?? []).some((a) => typeof a === 'object' && !stub.pictures.get(`${req.url.split('/')[4]}/${a.id}`)?.media_type.startsWith('image/'))) { stub.refused.push({ message: m }); return json(422, { error: { code: 'host_cannot_receive_attachments', message: "this session's chat host cannot receive attachments of this type — update barkpark-chat-host, or send the text alone" } }); }
       stub.sent.push(m); stub.to.push(req.url.split('/')[4]); quickTurn(req.url.split('/')[4]); takesTurn(req.url.split('/')[4], m.content); stub.onMessageAnswer?.(); return json(202, { accepted: true });
@@ -1803,18 +1802,37 @@ else {
   const shut = { header: s.header, opened: [...stub.opened] };
   const shut0 = stub.sent.length;
   await ev(() => document.querySelector('.prompt').focus()); await page.send('Input.insertText', { text: 'hello again' }); await key('Enter');
-  await until(() => stub.sent.length > shut0, 10000, 'the message to reach the stand-in').catch(() => {});
+  await until(() => stub.sent.length > shut0, 10000, 'the message to reach the stand-in');
   const newSid = stub.made.at(-1), madeOn = stub.sessions.find((x) => x.id === newSid)?.execution_host_id;
   check('a bot whose conversation was archived keeps its name and opens none; the next message starts a fresh one on its computer and saves its id in the bot', shut.header === 'Renamed Later' && shut.opened.length === 0 && !!newSid && madeOn === HOST_ID && stub.to.at(-1) === newSid && stub.prefs.get(KEY)?.session_id === newSid && stub.prefs.get(KEY)?.name === 'Renamed Later', { shut, newSid, madeOn, to: stub.to.slice(-1), record: stub.prefs.get(KEY) });
   check('the Main Bot\'s new conversation names no bot folder: it works in the computer\'s shared root, as today\'s bot always has', !!newSid && stub.bodies.findLast((x) => x.id === newSid) && !('bot_folder' in stub.bodies.findLast((x) => x.id === newSid).body), { body: stub.bodies.findLast((x) => x.id === newSid) });
   // The same shared code for the Main Bot, whose conversation has no folder: never the folder line.
-  stub.unsupported = true; const un0 = stub.sent.length, unRef0 = stub.refused.length;
-  await ev(() => document.querySelector('.prompt').focus()); await page.send('Input.insertText', { text: 'hello host' }); const heldFirst = await enterWhenFree(ev, key);
-  await until(async () => (await ev(() => document.querySelector('.composer-refused, .chat-error')?.textContent ?? null)) !== null, 10000, "the Main Bot's refused message to answer").catch(() => {}); await wait(300);
-  const un = { heldFirst, box: await ev(() => document.querySelector('.prompt')?.innerText.trim() ?? null), quiet: await ev(() => document.querySelector('.convo > .composer-wrap .composer-quiet')?.textContent ?? null), refusedLine: await ev(() => document.querySelector('.composer-refused')?.textContent ?? null), errorLine: await ev(() => document.querySelector('.chat-error')?.textContent ?? null), sent: stub.sent.slice(un0).length, refused: stub.refused.slice(unRef0).length };
-  stub.unsupported = false;
-  check("the Main Bot refused with Barkpark's shared chat_unsupported: the page says in plain words that it was not sent, never the bot-folder line, and nothing is sent", un.refused === 1 && un.sent === 0 && !/folder|newer chat host/.test(`${un.refusedLine ?? ''} ${un.errorLine ?? ''}`) && /was not sent: the bot's computer cannot run this conversation/.test(un.errorLine ?? ''), un);
-  await ev(() => { const p = document.querySelector('.prompt'); p.replaceChildren(); p.dispatchEvent(new InputEvent('input', { bubbles: true })); });
+  const un0 = stub.sent.length, unRef0 = stub.refused.length, unPost0 = stub.keyed.length, wasUnsupported = stub.unsupported;
+  const mainBox = () => ev(() => {
+    const p = document.querySelector('.prompt');
+    return { bot: p?.dataset.bot, box: p?.innerText.trim(), focused: p === document.activeElement,
+      refusedLine: document.querySelector('.composer-refused')?.textContent ?? null, errorLine: document.querySelector('.chat-error')?.textContent ?? null };
+  });
+  try {
+    stub.unsupported = true;
+    await ev(() => document.querySelector('.prompt').focus()); await page.send('Input.insertText', { text: 'hello host' });
+    const heldFirst = await enterWhenFree(ev, async (k) => {
+      const b = await mainBox();
+      if (b.bot !== main || !b.focused || b.box !== 'hello host' || b.refusedLine !== null || b.errorLine !== null || stub.keyed.length !== unPost0 || stub.refused.length !== unRef0 || stub.sent.length !== un0) throw new Error('Wrong state before Enter on Main');
+      await key(k);
+    });
+    await until(async () => {
+      const b = await mainBox();
+      return stub.refused.length > unRef0 && b.bot === main && b.box === 'hello host' && (b.errorLine !== null || b.refusedLine !== null);
+    }, 10000, "the Main Bot's refused message to answer");
+    const un = { heldFirst, ...await mainBox(), posts: stub.keyed.slice(unPost0), sent: stub.sent.length - un0, refused: stub.refused.length - unRef0 };
+    check("the Main Bot refused with Barkpark's shared chat_unsupported: the page says in plain words that it was not sent, never the bot-folder line, and nothing is sent",
+      un.refused === 1 && un.sent === 0 && un.posts.length === 1 && un.posts[0].to === newSid && un.posts[0].content === 'hello host' && stub.refused[unRef0].unsupported?.content === 'hello host'
+      && !/folder|newer chat host/.test(`${un.refusedLine ?? ''} ${un.errorLine ?? ''}`) && /was not sent: the bot's computer cannot run this conversation/.test(un.errorLine ?? ''), un);
+  } finally {
+    stub.unsupported = wasUnsupported;
+    await ev(() => { const p = document.querySelector('.prompt'); p.replaceChildren(); p.dispatchEvent(new InputEvent('input', { bubbles: true })); });
+  }
   stub.prefs.set(KEY, rec('Renamed Later', HOST_ID, '00000000-0000-4000-8000-0000000000d9'));
   w0 = stub.writes.length; s = await showing('Renamed Later');
   check('a bot whose conversation Barkpark does not know (404) keeps its name, opens none and writes nothing', s.header === 'Renamed Later' && stub.opened.length === 0 && since(w0).length === 0, { header: s.header, opened: stub.opened, writes: since(w0) });
@@ -1902,7 +1920,7 @@ else {
   // The main slot: Create must leave the Main Bot there (task-b04631fa0d533e9a, rev63 on #171).
   const mainSlot = () => ev(() => [...document.querySelectorAll('.rail-main .rail-tile')].map((t) => t.getAttribute('aria-label')));
   const dialog = () => ev(() => !!document.querySelector('.dialog.new-bot'));
-  const openDialog = async () => { const at = await ev(() => { const r = document.querySelector('button[aria-label="New Bot"]').getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; }); await click(...at); await until(dialog, 5000, 'the New Bot dialog').catch(() => {}); };
+  const openDialog = async () => { const at = await ev(() => { const r = document.querySelector('button[aria-label="New Bot"]').getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; }); await click(...at); await until(dialog, 5000, 'the New Bot dialog'); };
   const press = async (label) => { const at = await ev((l) => { const b = [...document.querySelectorAll('.dialog.new-bot button')].find((x) => x.textContent.trim() === l || x.getAttribute('aria-label') === l); const r = b?.getBoundingClientRect(); return r ? [r.x + r.width / 2, r.y + r.height / 2] : null; }, label); if (at) await click(...at); };
   // A kept draft is selected first, so the typed name replaces it.
   const typeName = async (t) => { await ev(() => { const i = document.querySelector('.new-bot-name'); i.focus(); i.select(); }); await page.send('Input.insertText', { text: t }); await wait(30); };
@@ -1959,17 +1977,75 @@ else {
 
   const pipBody = stub.bodies.findLast((x) => x.id === pipSession)?.body;
   check('a made bot\'s first conversation asks for its own folder: bot- and the first 8 hex of its id, one segment Barkpark takes', pipBody?.bot_folder === `bot-${pipId.slice(0, 8)}` && /^[a-z0-9][a-z0-9-]{0,39}$/.test(pipBody.bot_folder) && pipBody.provider === 'claude' && pipBody.execution_target === 'registered_host', { pipBody, pipId });
-  // A computer whose chat host cannot run a bot in its folder: a plain line, the draft kept, never sent without the folder.
-  await openDialog(); await typeName('Fern'); await press('Create');
-  await until(async () => (await live()).header === 'Fern', 10000, 'Fern to open').catch(() => {}); await wait(500);
-  stub.noFolders = true;
-  const fernMade0 = stub.made.length, fernSent0 = stub.sent.length, fernRef0 = stub.refused.length;
-  await ev(() => document.querySelector('.prompt').focus()); await page.send('Input.insertText', { text: 'hello fern' }); await key('Enter');
-  await until(async () => (await ev(() => document.querySelector('.composer-refused')?.textContent ?? null)) !== null || stub.sent.length > fernSent0, 10000, 'Fern\'s first message to answer').catch(() => {}); await wait(500);
-  const fern = { line: await ev(() => document.querySelector('.composer-refused')?.textContent ?? null), words: await ev(() => document.querySelector('.prompt')?.innerText.trim() ?? ''), made: stub.bodies.filter((x) => stub.made.slice(fernMade0).includes(x.id)).map((x) => x.body.bot_folder ?? null), sent: stub.sent.slice(fernSent0), refused: stub.refused.slice(fernRef0).length };
-  stub.noFolders = false;
-  check('a chat host that cannot run a bot in its own folder: one plain line says so, the words stay, nothing is sent, and it is never tried without the folder', /newer chat host/.test(fern.line ?? '') && fern.words === 'hello fern' && fern.sent.length === 0 && fern.refused === 1 && fern.made.length === 1 && /^bot-[0-9a-f]{8}$/.test(fern.made[0] ?? ''), fern);
-  await ev(() => { const p = document.querySelector('.prompt'); p.replaceChildren(); p.dispatchEvent(new InputEvent('input', { bubbles: true })); });
+  // A host without bot folders and a provider that is not ready give the same 422.
+  const folderAdvice = "The bot's computer cannot run this conversation, so nothing was sent — check its setup (bp on PATH, Claude installed and signed in), restart barkpark-chat-host there, and update it only if it lacks bot folders.";
+  const folderRefusal = async (id, draft, kind, whileOpening) => {
+    const record = () => stub.prefs.get(`barkbot.bot.${id}`)?.session_id;
+    const before = record(), folder = `bot-${id.slice(0, 8)}`;
+    const inFolder = (sid) => stub.sessions.some((s) => s.id === sid && s.bot_folder === folder);
+    if (kind === 'unsupported' ? !inFolder(before) : before !== null) throw new Error('Wrong starting conversation for ' + draft);
+    const box = () => ev(() => {
+      const p = document.querySelector('.composer-wrap:not(.composer-opening) .prompt');
+      const opening = document.querySelector('.composer-opening');
+      return { bot: p?.dataset.bot, words: p?.innerText.trim(), focused: p === document.activeElement,
+        opening: opening ? opening.querySelector('.prompt')?.dataset.bot || 'unknown' : null,
+        lines: [...document.querySelectorAll('.composer-refused')].map((el) => el.textContent) };
+    });
+    const saved = { noFolders: stub.noFolders, unsupported: stub.unsupported, slowNew: stub.slowNew, holdUnsupported: stub.holdUnsupported };
+    const m = stub.made.length, s = stub.sent.length, r = stub.refused.length, k = stub.keyed.length;
+    const untouched = () => stub.keyed.length === k && stub.refused.length === r && stub.sent.length === s;
+    let release;
+    try {
+      await until(async () => { const b = await box(); return b.bot === id && !b.opening && b.words === '' && !b.lines.length; }, 10000, 'an empty box before ' + draft);
+      await ev(() => document.querySelector('.prompt').focus());
+      await page.send('Input.insertText', { text: draft });
+      const start = await box();
+      if (start.bot !== id || start.opening || !start.focused || start.words !== draft || start.lines.length || !untouched() || stub.made.length !== m || record() !== before) throw new Error('Wrong state before Enter for ' + draft);
+      stub.noFolders = kind === 'folder'; stub.unsupported = kind === 'unsupported'; stub.slowNew = !!whileOpening;
+      stub.holdUnsupported = new Promise((resolve) => { release = resolve; });
+      await key('Enter');
+      let picked = null;
+      if (whileOpening) {
+        await until(() => stub.made.length === m + 1 && record() === stub.made[m] && stub.slow.has(record()), 10000, 'the new conversation held before its stream opens');
+        const waiting = await box();
+        if (!untouched() || waiting.bot !== id || waiting.words !== '' || waiting.lines.length || waiting.opening) throw new Error('Expected the first message to be waiting before the pick');
+        picked = await whileOpening();
+        if (!untouched()) throw new Error('The message went before the stream was released');
+        stub.slow.delete(stub.made[m]);
+      }
+      // See the draft leave before letting this answer put it back, even on a fast machine.
+      await until(() => stub.refused.length > r, 15000, 'the request for ' + draft);
+      const pending = await box();
+      if (pending.bot !== id || pending.words !== '' || pending.lines.length || pending.opening !== picked) throw new Error('Wrong box before the refusal for ' + draft);
+      release();
+      await until(async () => {
+        const b = await box();
+        return stub.refused.length > r && !b.opening && b.bot === id && b.words === draft && b.lines.length > 0;
+      }, 15000, 'the refusal and returned words for ' + draft);
+      const result = await box(), sid = record(), posts = stub.keyed.slice(k), refused = stub.refused.slice(r);
+      const made = stub.bodies.filter((x) => stub.made.slice(m).includes(x.id)).map((x) => x.body.bot_folder);
+      const same = before ? sid === before && stub.made.length === m : stub.made.length === m + 1 && sid === stub.made[m] && made.length === 1 && made[0] === folder && /^bot-[0-9a-f]{8}$/.test(folder);
+      check(draft + ' stays in the box after one refusal in its own folder, with no other attempt',
+        same && inFolder(sid) && posts.length === 1 && posts[0].to === sid && posts[0].content === draft && stub.sent.length === s
+        && refused.length === 1 && refused[0][kind]?.content === draft && !result.opening && result.bot === id && result.words === draft, { before, sid, made, posts, refused, result });
+      check(draft + ' explains why nothing went and asks to check setup, Claude sign-in and folder support', result.lines.length === 1 && result.lines[0] === folderAdvice, result);
+      return result;
+    } finally {
+      release?.();
+      Object.assign(stub, saved);
+      if (whileOpening) stub.made.slice(m).forEach((sid) => stub.slow.delete(sid));
+      await ev((id) => { const p = document.querySelector('.composer-wrap:not(.composer-opening) .prompt'); if (p?.dataset.bot === id) { p.replaceChildren(); p.dispatchEvent(new InputEvent('input', { bubbles: true })); } }, id);
+    }
+  };
+  if (await dialog() || (await live()).header !== 'Pip') throw new Error('Expected Pip before creating Fern');
+  await openDialog(); await typeName('Fern');
+  if (!await ev(() => document.querySelector('.new-bot-name')?.value === 'Fern')) throw new Error('Expected Fern before Create');
+  await press('Create');
+  await until(async () => (await live()).header === 'Fern' && !await dialog(), 10000, 'Fern to open');
+  const fernId = await ev(() => new URLSearchParams(location.search).get('bot'));
+  if (!fernId || stub.prefs.get(`barkbot.bot.${fernId}`)?.name !== 'Fern') throw new Error('Expected the new Fern record');
+  await folderRefusal(fernId, 'hello fern', 'folder');
+  await folderRefusal(fernId, 'another message for fern', 'unsupported');
 
   // What Create refuses, and a Create that fails half-way: nothing is left behind.
   const failLine = () => ev(() => document.querySelector('.new-bot-failed')?.textContent ?? null);
@@ -2478,7 +2554,7 @@ else {
   stub.deafNew = false; stub.deaf.clear();
   check("… back on that bot, its unsent words wait in the box with one plain line that they were not sent, and they are not sent on their own", dotBack.bot === DOT && dotBack.prompt === 'hello dot' && /not sent/.test(dotBack.line ?? '') && dotBack.sent.length === 0, dotBack);
   await clearPrompt();
-  const newBot = async (n, id) => { stub.prefs.set(`barkbot.bot.${id}`, rec(n, HOST_ID, null)); stub.prefs.set('barkbot.bots', { ids: [...ids(), id] }); await open(`${base}/?bot=${id}`); await until(async () => (await live()).header === n, 15000, `${n}'s page`).catch(() => {}); await wait(500); };
+  const newBot = async (n, id) => { stub.prefs.set(`barkbot.bot.${id}`, rec(n, HOST_ID, null)); stub.prefs.set('barkbot.bots', { ids: [...ids(), id] }); await open(`${base}/?bot=${id}`); await until(async () => (await live()).header === n, 15000, `${n}'s page`); await wait(500); };
   // Pick Bea while Eve's first message is held, then Eve again: the pick is taken back, the last pick wins.
   const EVE = 'e5f6a7b8-c9d0-4e1f-8a2b-3c4d5e6f7081';
   await newBot('Eve', EVE);
@@ -2514,14 +2590,14 @@ else {
   // A held pick when the made bot's computer refuses its folder (Barkpark's 422 chat_unsupported): the same, with the folder line.
   const HAL = 'b8c9d0e1-f2a3-4b4c-8d5e-6f708192a3b4';
   await newBot('Hal', HAL);
-  const halSent0 = stub.sent.length, halRef0 = stub.refused.length;
-  stub.createDelay = 700; stub.noFolders = true;
-  await typeSend('hello hal'); await wait(150); await clickTile('Bea');
-  await until(async () => (await refusedLine()) !== null, 8000, "Hal's line").catch(() => {}); await wait(1500);
-  stub.createDelay = 0; stub.noFolders = false;
-  const hal = { bot: await onBot(), header: (await live()).header, prompt: await promptText(), line: await refusedLine(), sent: stub.sent.slice(halSent0).length, refused: stub.refused.slice(halRef0).length };
-  check("a held pick when the made bot's computer cannot run it in its own folder: the pick is taken back, the page stays, shows the folder line, and keeps the words", hal.bot === HAL && hal.header === 'Hal' && hal.prompt === 'hello hal' && /newer chat host/.test(hal.line ?? '') && hal.sent === 0 && hal.refused === 1, hal);
-  await clearPrompt();
+  const hal = await folderRefusal(HAL, 'hello hal', 'folder', async () => {
+    if (await onBot() !== HAL || (await live()).header !== 'Hal' || !await tileOf('Bea')) throw new Error('Expected Hal with Bea available before the pick');
+    await clickTile('Bea');
+    await until(() => ev((id) => document.querySelector('.composer-opening .prompt')?.dataset.bot === id, BEA), 5000, "Bea's pick to be held");
+    return BEA;
+  });
+  check("a held pick when Hal's message is refused is taken back with the folder advice and the words intact",
+    await onBot() === HAL && (await live()).header === 'Hal' && hal.words === 'hello hal' && hal.lines[0] === folderAdvice, hal);
   // A held pick whose first message is on its way and gets no answer: the 6 s cap holds; back on the bot, the box is empty
   // and a line says it is still on its way; its try fails, and the words are back, with a line that they may have been sent.
   const IAN = 'c9d0e1f2-a3b4-4c5d-8e6f-708192a3b4c5';
@@ -4411,6 +4487,126 @@ else {
     stub.deafNew = false; stub.deaf.clear();
     check("a held pick taken back because the first conversation could not be saved, then Omi picked again: the new pick waits a fresh hold of about 6 s (control: the pick was taken back, with the line)", kept2.back2.bot === NIA && /not saved to the bot/.test(kept2.back2.line ?? '') && kept2.bot === OMI && kept2.ms >= 5500 && kept2.ms < 9000, kept2);
     await clearPrompt(); stub.sessions = []; freshStore();
+
+    // The first visit gives back the words. The next visit reads an empty record.
+    // Hold the opening at the browser so no server write deadline races the three picks.
+    for (const pending of [true, false]) {
+      const draft = pending ? 'hello while opening' : 'hello after saving';
+      const fixture = { hosts: host(true), sessions: [], prefs: new Map(), rows: [], rowsBy: new Map(), fleet: 'idle',
+        made: [], bodies: [], sent: [], to: [], keyed: [], opened: [], writes: [], idem: new Map() };
+      const before = Object.fromEntries(Object.keys(fixture).map((k) => [k, stub[k]]));
+      const here = (id) => ev((id) => new URLSearchParams(location.search).get('bot') === id
+        && document.querySelector('.transcript')?.dataset.botId === id && document.querySelector('.convo .prompt')?.dataset.bot === id, id);
+      const bubbles = () => ev(() => [...document.querySelectorAll('.transcript .bubble-user .bubble-text')].map((x) => x.textContent.trim()));
+      const pick = async (from, to, name = NM[to]) => {
+        if (from === to || !await here(from) || !await ev((id) => !!document.querySelector(`.rail-list [data-bot="${id}"] .rail-tile`), to)) throw new Error('Missing starting page or tile for ' + name);
+        await ev((id) => document.querySelector(`.rail-list [data-bot="${id}"] .rail-tile`).click(), to);
+        await until(async () => await here(to) && (await live()).header === name, 15000, name + ' with its own transcript and box');
+      };
+      const enter = async (text = draft, prior = 0) => {
+        await ev(() => document.querySelector('.convo .prompt').focus());
+        if (!await here(NIA) || await promptText() !== text || (await bubbles()).length || stub.keyed.length !== prior || stub.sent.length !== prior || stub.to.length !== prior
+          || !await ev(() => document.activeElement === document.querySelector('.convo .prompt'))) throw new Error('Nia needs just the unsent draft before Enter');
+        await key('Enter');
+      };
+      try {
+        Object.assign(stub, fixture);
+        stub.prefs.set('barkbot.bots', { ids: [NIA, OMI, PAX] });
+        for (const id of [NIA, OMI, PAX]) stub.prefs.set(`barkbot.bot.${id}`, rec(NM[id], HOST_ID, null));
+        await open(`${base}/?bot=${NIA}`);
+        await until(() => here(NIA), 15000, 'Nia before the first message');
+        if (await promptText() || await refusedLine() || stub.made.length || stub.opened.length) throw new Error('Nia must start empty');
+        await ev(() => document.querySelector('.convo .prompt').focus());
+        await insertText(draft);
+        await ev(([bot, host]) => {
+          const real = { fetch, setTimeout, clearTimeout };
+          const gate = window.__firstVisit = { real, calls: 0, answered: false };
+          const ready = new Promise((resolve) => { gate.release = resolve; });
+          // Advance just the held pick. Clearing the first opening's deadline tells us
+          // its answer ran in Home, even on the old page where no stream then opens.
+          window.setTimeout = (fn, ms, ...args) => {
+            const timer = real.setTimeout.call(window, fn, ms === 6000 ? 0 : ms, ...args);
+            if (ms === 30000 && !gate.calls) gate.timer = timer;
+            return timer;
+          };
+          window.clearTimeout = (timer) => {
+            if (gate.timer !== undefined && timer === gate.timer) gate.answered = true;
+            real.clearTimeout.call(window, timer);
+          };
+          window.fetch = async (url, init) => {
+            if (typeof init?.body === 'string' && init.body.includes(bot) && init.body.includes(host)) {
+              gate.calls++;
+              await ready;
+            }
+            return real.fetch.call(window, url, init);
+          };
+        }, [NIA, HOST_ID]);
+        await enter();
+        await until(async () => await ev(() => window.__firstVisit.calls === 1 && !!window.__firstVisit.timer) && !await promptText() && (await bubbles())[0] === draft, 10000, 'the parked first message');
+        await pick(NIA, OMI);
+        if (await promptText() || (await bubbles()).length) throw new Error('Nia’s words reached Omi');
+        await pick(OMI, PAX);
+        if (await promptText() || (await bubbles()).length) throw new Error('Nia’s words reached Pax');
+        // A new name proves the refresh, beyond any cached page, has already landed.
+        stub.prefs.get(KEYN).name = 'Nia Back';
+        await pick(PAX, NIA, 'Nia Back');
+        await until(async () => await promptText() === draft && /not sent/.test(await refusedLine()), 10000, 'the first words back with their reason');
+        if (stub.prefs.get(KEYN).session_id !== null || stub.made.length || stub.opened.length || await ev(() => window.__firstVisit.answered)) throw new Error('The opening must still be held');
+        check('control: the first message is back on Nia alone before the save and before retry',
+          !stub.keyed.length && !stub.sent.length && !stub.to.length && !(await bubbles()).length && await promptText() === draft, { draft, posts: stub.keyed });
+        if (pending) {
+          await enter();
+          await until(async () => !await promptText() && (await bubbles())[0] === draft, 8000, 'the retry parked before release');
+        }
+        await ev(() => window.__firstVisit.release());
+        await until(() => !!stub.prefs.get(KEYN).session_id && ev(() => window.__firstVisit.answered), 15000, 'the first save and its answer on the page');
+        const saved = stub.prefs.get(KEYN).session_id;
+        if (!pending) {
+          if (stub.made.length !== 1 || stub.made[0] !== saved || !await refusedLine()) throw new Error('Expected one save and the returned words before retry');
+          await enter();
+        }
+        await until(() => stub.sent.length > 0 && ev(() => window.dispatchEvent(new Event('beforeunload', { cancelable: true }))
+          && !!document.querySelector('.transcript .bubble-user:not([data-sending])')), 15000, 'the retry accepted and answered');
+        const warning = /not saved to the bot/.test(await words());
+        // Replay only what the stand-in actually received, in the conversation it went to.
+        stub.rowsBy.set(stub.to[0], [{ seq: 1, role: 'user', source_markdown: stub.sent[0].content }]);
+        await pick(NIA, OMI);
+        if ((await bubbles()).length || await promptText()) throw new Error('Omi must have neither the message nor its draft');
+        const streams = stub.opened.length;
+        stub.prefs.get(KEYN).name = 'Nia Again';
+        await pick(OMI, NIA, 'Nia Again');
+        await until(async () => stub.opened.slice(streams).includes(saved) && (stub.to[0] !== saved || (await bubbles()).includes(draft)), 15000, 'the saved stream and its posted words');
+        const seen = await bubbles(), post = stub.keyed[0];
+        check((pending ? 'control: retry during opening' : 'retry after the late save') + ' uses one conversation and the message is still there on return',
+          stub.made.length === 1 && stub.made[0] === saved && stub.prefs.get(KEYN).session_id === saved && stub.keyed.length === 1 && post.to === saved && post.content === draft
+          && stub.sent.length === 1 && stub.to.length === 1 && stub.to[0] === saved && stub.sent[0].content === draft && !warning && seen.length === 1 && seen[0] === draft && !await promptText(),
+          { saved, made: stub.made, posts: stub.keyed, warning, seen });
+        if (pending) {
+          // A later read can also say there is no longer a conversation.
+          await pick(NIA, OMI);
+          stub.sessions.find((s) => s.id === saved).archived_at = new Date().toISOString();
+          stub.prefs.get(KEYN).name = 'Nia Fresh';
+          await pick(OMI, NIA, 'Nia Fresh');
+          await until(async () => !(await bubbles()).length && !await promptText(), 10000, 'the archived conversation to leave');
+          if (stub.made.length !== 1 || await refusedLine()) throw new Error('Expected a clean box before starting again');
+          await ev(() => document.querySelector('.convo .prompt').focus());
+          await insertText('a new conversation');
+          await enter('a new conversation', 1);
+          await until(() => stub.sent.length > 1 && ev(() => window.dispatchEvent(new Event('beforeunload', { cancelable: true }))), 15000, 'a new message after archiving');
+          const fresh = stub.prefs.get(KEYN).session_id;
+          check('control: after a later read sees the archive, Enter starts and saves a fresh conversation',
+            !!fresh && fresh !== saved && stub.made.length === 2 && stub.made[1] === fresh && stub.keyed.length === 2 && stub.to.length === 2
+            && stub.to[1] === fresh && stub.sent.length === 2 && stub.sent[1].content === 'a new conversation', { saved, fresh, posts: stub.keyed });
+        }
+      } finally {
+        try {
+          await ev(() => {
+            const gate = window.__firstVisit;
+            if (gate) { Object.assign(window, gate.real); gate.release(); delete window.__firstVisit; }
+          });
+        } finally { Object.assign(stub, before); }
+      }
+    }
   }
 
   // ── A first message whose conversation does not open, with no pick (task-252c44a41576121a) ──
@@ -4686,6 +4882,68 @@ else {
     const alone = { tiles0, tiles1, tiles: await tilesShown(), lostLine, replays: stub.replays - r4c, turns: stub.sent.slice(s0).length, chips: await chipCount(), line: await refusedLine() };
     check('a picture-only message whose answer was lost, sent again after another picture-only message and answered as a replay: drawn as its own tile, one turn (the empty words matched the earlier bubble before)', tiles1 === tiles0 + 1 && SAFE.test(lostLine ?? '') && alone.replays === 1 && alone.turns === 2 && alone.tiles === tiles0 + 2 && alone.chips === 0 && alone.line === null, alone);
     await clearPrompt();
+
+    // 4d. No history rows arrive. A replay must keep the new file even if the previous one has its name.
+    const fileBox = (name) => ev((name) => {
+      const box = document.querySelector('.convo > .composer-wrap');
+      const chips = box.querySelectorAll('.composer-attachments [role=listitem]');
+      return box.querySelector('.prompt').textContent === '' && !document.querySelector('.turn-user .on-its-way') &&
+        (name ? chips.length === 1 && chips[0].matches('.attach-file:not([data-read=reading])') &&
+          chips[0].getAttribute('aria-label') === name && !!box.querySelector('[aria-label="Send message"]') : !chips.length);
+    }, name);
+    const sendReport = async (name, text, lose) => {
+      const before = stub.sent.length, replies = stub.replays;
+      precondition('no words, files or history before picking ' + name, await fileBox(null) && !stub.rows.length);
+      await ev(([name, text]) => {
+        const input = document.querySelector('.convo > .composer-wrap input[type=file]');
+        const dt = new DataTransfer();
+        dt.items.add(new File([text], name, { type: 'text/plain' }));
+        input.files = dt.files;
+        input.dispatchEvent(new Event('change', { bubbles: true }));
+      }, [name, text]);
+      await until(() => fileBox(name), 10000, name + ' ready alone');
+      const drop = stub.dropAnswer;
+      try {
+        stub.dropAnswer = lose;
+        await enter();
+        await until(() => stub.sent.length === before + 1, 8000, name + ' accepted');
+        if (lose) await until(async () => SAFE.test(await refusedLine()) && await fileBox(name), 8000, name + ' back for retry');
+      } finally { stub.dropAnswer = drop; }
+      if (lose) {
+        await enter();
+        await until(() => stub.replays === replies + 1, 8000, name + ' replayed');
+      }
+      await until(async () => await fileBox(null) && await refusedLine() === null, 8000, name + ' finished');
+      const m = stub.sent[before], id = createHash('sha256').update(text).digest('hex');
+      return stub.sent.length === before + 1 && stub.replays === replies + Number(lose) && !stub.rows.length &&
+        m.content === '' && m.attachments?.length === 1 && m.attachments[0].name === name && m.attachments[0].id === id;
+    };
+    const cardsFor = (name) => '.turn-user.turn-attached .file-card[aria-label="Open ' + name + '"]';
+    const countCards = (name) => ev((q) => document.querySelectorAll(q).length, cardsFor(name));
+    const single = await sendReport('single.txt', 'one file', true);
+    const singles = await countCards('single.txt');
+    check('one file sent again after a lost answer has one card', single && singles === 1, { single, singles });
+
+    s0 = stub.sent.length; r0 = stub.replays;
+    const first = await sendReport('report.txt', 'first report', false);
+    precondition('the first report has its own card', first && await countCards('report.txt') === 1);
+    const second = await sendReport('report.txt', 'other report', true);
+    const turns = stub.sent.slice(s0), replays = stub.replays - r0, cards = await countCards('report.txt');
+    check('two file-only sends of one name, one replay, empty box and two cards before history',
+      second && turns.length === 2 && replays === 1 && await fileBox(null) && cards === 2, { turns, replays, cards });
+    const read = [];
+    for (let i = 0; i < cards; i++) {
+      await ev(([q, i]) => {
+        const card = document.querySelectorAll(q)[i];
+        if (!card || card.hasAttribute('aria-disabled') || document.querySelector('.text-reader')) throw new Error('Expected an openable report card');
+        card.click();
+      }, [cardsFor('report.txt'), i]);
+      await until(() => ev(() => !!document.querySelector('.text-reader .reader-code')), 8000, 'the report text');
+      read.push(await ev(() => document.querySelector('.text-reader .reader-code').textContent));
+      await key('Escape');
+      await until(() => ev(() => !document.querySelector('.text-reader')), 5000, 'the reader closed');
+    }
+    check('each report.txt opens its own text in order', read.length === 2 && read[0] === 'first report' && read[1] === 'other report', { read });
 
     // 5. The same words in another conversation: never the same key.
     const XA = 'e14c5d6e-7f8a-4b9c-8d0e-1f2a3b4c5d7f', XB = 'f25d6e7f-8a9b-4c0d-9e1f-2a3b4c5d6e80', SA = '00000000-0000-4000-8000-0000000002a2', SB = '00000000-0000-4000-8000-0000000002a3';

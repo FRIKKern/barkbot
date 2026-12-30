@@ -366,6 +366,7 @@ const Row = memo(function Row({b, prev, next, before, fresh, live, bot, picture,
             <div className="bubble-text" id={live && attached ? `${said}-words` : undefined}>
               {b.role === 'assistant' ? <Reply text={b.text} heights={b.heights} /> : <OwnText text={b.text} style={heightStyle(b.heights?.[0])} />}
             </div>
+            {b.interrupted && <p className="chat-note" style={{userSelect: 'none', WebkitUserSelect: 'none'}}>Stopped</p>}
           </div>
           {away ? <OnItsWay /> : b.text.trim() && actions}
         </div>

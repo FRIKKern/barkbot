@@ -280,7 +280,7 @@ async function opening(t, tall = false) {
     get scrollHeight() { return high; }, get clientHeight() { return room; }, clientWidth: 632, dataset: {}, firstElementChild: null,
     getBoundingClientRect: () => ({ top: head, bottom: head + room }), querySelector: (s) => s === '.new-line' ? line : null, closest: () => null,
   };
-  const bubbles = [{ key: 'seq-1', seq: 1, role: 'user', text: 'Hello' }, { key: 'seq-2', seq: 2, role: 'assistant', text: 'Welcome back' }];
+  const bubbles = [{ key: 'seq-1', seq: 1, role: 'user', text: 'Hello' }, { key: 'seq-2', seq: 2, replay: 'opening', role: 'assistant', text: 'Welcome back' }];
   seen.markSeen('ada', bubbles.slice(0, 1));
   let v = page.draw({ bot: 'Ada', of: { botId: 'ada', hostId: 'host' }, place: 'ada', startedAt: null, bubbles, working: null, error: null, openingSettled: false });
   const box = () => v.all.find((x) => x.props?.className === 'transcript').props;
@@ -294,7 +294,7 @@ async function opening(t, tall = false) {
     settle: () => draw({ openingSettled: true }), // the very same bubbles
     grow: () => { high += 400; resize(); word(); },
     shrink: () => { room -= 400; resize(); word(); },
-    replay: () => { high += 400; draw({ bubbles: [...bubbles, { key: 'seq-3', seq: 3, role: 'assistant', text: 'More while away' }] }); },
+    replay: () => { high += 400; draw({ bubbles: [...bubbles, { key: 'seq-3', seq: 3, replay: 'opening', role: 'assistant', text: 'More while away' }] }); },
   };
 }
 

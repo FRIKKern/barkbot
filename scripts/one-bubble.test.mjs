@@ -29,9 +29,9 @@ async function open(t, {session = 's-1'} = {}) {
     createFileRoute: () => () => ({}), useRouter: () => ({}), useNavigate: () => none, placeholderFor: () => '', refusalReason: (e) => e.message,
     draftKept: {letGo: none, wentWith: none, wentAway: () => [], load: nothing, placed: none, hold: nothing, moving: none, again: none, returned: none},
     // As Barkpark: a message it has, sent again under its key, is answered as the first time (`replay`). `lost`: it has it, and nobody hears so.
-    sendMessage: ({data}) => new Promise((ok, no) => {
+    sendMessage: ({data, signal}) => new Promise((ok, no) => {
       const {key} = data, again = () => (had.has(key) ? {replay: true} : (had.add(key), {}));
-      posts.push({key, known: () => had.has(key), words: data.content, attachments: data.attachments, no, ok: (answer) => ok(answer.accepted ? {...answer, ...again()} : answer), lost: () => { again(); no(new Error('gone')); }});
+      posts.push({key, to: data.id, signal, known: () => had.has(key), words: data.content, attachments: data.attachments, no, ok: (answer) => ok(answer.accepted ? {...answer, ...again()} : answer), lost: () => { again(); no(new Error('gone')); }});
     }),
     uploadAttachment: () => new Promise((ok, no) => stores.push({ok: (type = 'image/png') => ok({id: `stored-${++ids}`, media_type: type, byte_size: 3}), no})),
   });
@@ -50,14 +50,36 @@ async function open(t, {session = 's-1'} = {}) {
   };
   v = page.draw(props);
   const main = () => streams.findLast((s) => s.onopen);
+  const freshStream = (before, sessionId) => {
+    assert.notEqual(main(), before);
+    assert.deepEqual([before.readyState, main().readyState, main().url], [2, 0, `/api/chat/${sessionId}/events`]);
+  };
   const h = {
     posts, stores, see, transcript: () => v.part('Transcript'), box: () => box?.text ?? '', line: () => box?.line, stays: () => v.part('Composer').stays(),
     clear: () => { box = null; },
     /** Another bot, and back: the page of this one is made anew. */
-    anew: async () => { (await import('react')).reset(); page = await p.mount('routes/index.tsx'); await see(); return h.up(); },
+    anew: async (botId = 'ada', sessionId = session) => {
+      const before = main();
+      (await import('react')).reset();
+      page = await p.mount('routes/index.tsx');
+      await see({chat: {...props.chat, botId, sessionId, bot: botId === 'ada' ? 'Ada' : botId}});
+      freshStream(before, sessionId);
+      await h.up();
+      assert.deepEqual([main().readyState, h.transcript().of.botId, h.transcript().place], [1, botId, sessionId]);
+      return v;
+    },
+    asks: p.asks, streamState: () => main().readyState,
+    refresh: async (sessionId) => {
+      const before = main();
+      await see({chat: {...props.chat, sessionId}});
+      freshStream(before, sessionId);
+      await h.up();
+      assert.deepEqual([main().readyState, h.transcript().of.botId, h.transcript().place], [1, props.chat.botId, sessionId]);
+    },
     fill: (text, line) => { box = {id: `id-${++ids}`, text, pictures: [], files: [], line}; },
     up: async () => { main().readyState = 1; main().onopen(); return see(); },
     down: async () => { main().readyState = 0; main().onerror(); return see(); },
+    tickWithoutDrawing: tick,
     /** The browser gives this stream up: the page opens another, a few times. */
     shut: async () => { main().readyState = 2; main().onerror(); return see(); },
     pass: async (ms) => { for (let k = 0; k < ms; k += 250) { tick(250); await see(); } },
@@ -400,7 +422,7 @@ const TOLD = [
   [refused.failed, LEFT],
   ...['Barkpark did not open its conversation within 30 s', 'Barkpark did not make its conversation (Bad Gateway)', 'Barkpark did not confirm that Claude Opus answers here (Bad Gateway)'].map((why) => [`This message was not sent: ${why}. Send it again.`, `This time it was not sent: ${why}.`]),
   [named('NOT_OWN'), named('NOT_OWN').replace('Reload to try again.', 'Reload the page.')],
-  [named('CANNOT_RUN_HERE'), named('CANNOT_RUN_HERE').replace(', then send again.', '.')],
+  [named('CANNOT_RUN_HERE'), named('CANNOT_RUN_HERE')],
   [named('CANNOT_TAKE_FILES'), named('CANNOT_TAKE_FILES').replace(', or send the words alone.', '.')],
   ['This message was not sent (Too many requests). Wait a minute, then send it again.', 'This time it was not sent (Too many requests).'],
   ["This message was not sent: the bot's computer cannot run this conversation. Check that its chat host is set up and up to date, then send it again.", "This time it was not sent: the bot's computer cannot run this conversation. Check that its chat host is set up and up to date."],
@@ -460,6 +482,81 @@ const away = async (h) => { await h.down(); await h.pass(2500); assert.match(tol
 const stopped = async (h) => { await h.down(); for (let i = 0; i < 6; i++) { await h.shut(); await h.pass(1000 * 2 ** i + 250); } assert.match(told(h), STOPPED); };
 const back = async (h) => { await h.up(); await h.pass(500); };
 const again = async (h) => { h.transcript().onListen(); await h.see(); assert.match(told(h), /^Listening for replies again/); await back(h); };
+
+async function retryPending(t, visit) {
+  const h = await open(t);
+  try {
+    h.fill('one');
+    assert.deepEqual([h.box(), h.mine(), h.posts.length, h.stays(), told(h)], ['one', [], 0, null, null]);
+    await runFails(h, 'one');
+    await h.row('user', 'one'); // a later phone row must come below the original
+    assert.ok(h.bubble('one').seq && h.posts[0].known());
+    assert.deepEqual([h.box(), h.mine(), h.posts.length, h.stays(), told(h), typeof h.transcript().onRetry], ['', ['one'], 1, null, FAILED, 'function']);
+    await pressed(h);
+    assert.deepEqual([h.posts.map((p) => p.words), h.mine(), told(h), h.transcript().onRetry], [['one', 'one'], ['one', 'one…'], null, undefined]);
+    const retry = h.posts[1];
+    assert.ok(retry.key && retry.key !== h.posts[0].key && !retry.known());
+    await visit(h, async () => {
+      assert.equal(h.posts.length, 2);
+      retry.ok(refused); await h.see();
+      assert.equal(retry.known(), false);
+    });
+    assert.deepEqual([h.box(), h.posts.length, h.stores.length], ['', 2, 0]);
+  } finally {
+    h.posts.forEach((p) => p.ok({failed: 'test over'}));
+    await h.see();
+  }
+}
+const refusedView = (h) => [told(h), h.transcript().onRetry, h.mine()];
+const noAction = [refused.failed, undefined, ['one']];
+test('failed run, Send again refused offline during a drop: the reason stands once through reconnect, without a button', (t) => retryPending(t, async (h, refuse) => {
+  await away(h);
+  await refuse();
+  assert.deepEqual(refusedView(h), noAction);
+  await back(h);
+  assert.deepEqual(refusedView(h), noAction);
+}));
+test('failed run, Send again refused offline in the same drawing as Reconnecting', (t) => retryPending(t, async (h, refuse) => {
+  await h.down();
+  assert.equal(told(h), null);
+  h.tickWithoutDrawing(2000);
+  await refuse();
+  assert.deepEqual(refusedView(h), noAction);
+  await back(h);
+  assert.deepEqual(refusedView(h), noAction);
+  await away(h); await back(h);
+  assert.deepEqual(refusedView(h), noAction);
+}));
+test('failed run, Send again refused offline after another turn starts', (t) => retryPending(t, async (h, refuse) => {
+  await h.turn('working');
+  await refuse();
+  assert.match(h.stays(), /still answering/);
+  assert.deepEqual(refusedView(h), noAction);
+  await h.turn('idle');
+  assert.deepEqual(refusedView(h), noAction);
+}));
+test('failed run, Send again refused offline with a new question waiting for its first drawing', (t) => retryPending(t, async (h, refuse) => {
+  h.rowNow('user', 'phone');
+  await refuse();
+  assert.deepEqual(refusedView(h), [refused.failed, undefined, ['one', 'phone']]);
+}));
+test('failed run, Send again refused offline beside a newer failure: each reason once', (t) => retryPending(t, async (h, refuse) => {
+  await h.turn('working');
+  h.say('turn_failed', {error: 'The newer turn failed.'});
+  await refuse();
+  assert.deepEqual(refusedView(h), [refused.failed + ' The newer turn failed.', undefined, ['one']]);
+  await h.turn('working');
+  assert.deepEqual(refusedView(h), noAction);
+}));
+test('failed run, Send again refused offline with the original question still last: only it keeps the button', (t) => retryPending(t, async (h, refuse) => {
+  await refuse();
+  assert.deepEqual([told(h), typeof h.transcript().onRetry, h.mine()], [refused.failed, 'function', ['one']]);
+  await away(h); await back(h);
+  assert.deepEqual([told(h), typeof h.transcript().onRetry, h.mine()], [refused.failed, 'function', ['one']]);
+  await h.turn('working');
+  assert.deepEqual(refusedView(h), [null, undefined, ['one']]);
+}));
+
 for (const [what, over, heal] of [['is away for a while', away, back], ['stopped, and Listen again', stopped, again]]) {
   for (const when of ['before', 'while', 'after']) test(`refused, and it may have gone; the box is emptied ${when} the connection ${what}: the conversation does not ask for it to be sent then either`, async (t) => {
     const h = await open(t), empty = async () => { h.clear(); await looking(h, false); };
@@ -552,7 +649,7 @@ const maybeGot = async (h) => {
 };
 for (const [what, answer, left] of [
   ['refused', refused, LEFT], ['refused before its key was looked at', {...refused, kept: true}, LEFT],
-  ['this computer cannot run it', {refused: 'chat_unsupported'}, named('CANNOT_RUN_HERE').replace(', then send again.', '.')],
+  ['this computer cannot run it', {refused: 'chat_unsupported'}, named('CANNOT_RUN_HERE')],
 ]) test(`the bot may have got one; Send again, ${what}: the conversation says why, from the first drawing on, and does not ask for it to be sent, also after a drop; the next, refused for sure, is asked for`, async (t) => {
   const h = await open(t), seen = new Set();
   await maybeGot(h); await pressed(h); assert.equal(told(h), null, 'on its way');
@@ -591,6 +688,145 @@ test('the bot may have got one; Send again, and the bot begins to work as it is 
   await h.turn('idle'); await h.pass(4000);
   await h.enter('two'); h.posts.at(-1).ok(refused); await h.see(); assert.equal(told(h), refused.failed);
 });
+
+// A failed turn's retry is still at Barkpark. Only the original row has been stored.
+const onItsWay = 'Your last message is on its way. Send this after.';
+const sentTo = (h) => h.posts.map((p) => [p.to, p.words]);
+const twice = [['s-1', 'one'], ['s-1', 'one']];
+async function withRetryHere(t, visit) {
+  const h = await open(t);
+  try {
+    assert.deepEqual([h.streamState(), h.transcript().of.botId, h.transcript().place, h.box()], [1, 'ada', 's-1', '']);
+    h.fill('one');
+    assert.deepEqual([h.box(), h.mine(), sentTo(h), h.stays(), h.asks(), told(h)], ['one', [], [], null, false, null]);
+    await runFails(h, 'one');
+    assert.ok(h.posts[0].known() && told(h).includes(FAILED));
+    assert.deepEqual([h.box(), h.mine(), sentTo(h), h.stays(), h.asks()], ['', ['one'], [twice[0]], null, false]);
+    assert.equal(typeof h.transcript().onRetry, 'function');
+    h.transcript().onRetry(); await h.see();
+    assert.deepEqual([sentTo(h), h.mine(), h.stays(), h.asks(), told(h)], [twice, ['one', 'one…'], onItsWay, true, null]);
+    const retry = h.posts[1];
+    assert.ok(retry.key && retry.key !== h.posts[0].key && !retry.signal.aborted && !retry.known());
+    await visit(h, retry);
+  } finally {
+    for (const post of h.posts) post.ok({failed: 'test over'});
+    await h.see();
+  }
+}
+
+for (const [state, drop, readyState, line] of [['reconnecting', away, 0, RECONNECTING], ['stopped', stopped, 2, STOPPED]]) {
+  test(`Send again here: the deadline speaks while the stream is ${state}`, (t) => withRetryHere(t, async (h, retry) => {
+    const start = Date.now();
+    await drop(h);
+    await h.pass(80_000 - (Date.now() - start) - 250);
+    assert.match(told(h), line);
+    assert.deepEqual([h.streamState(), retry.signal.aborted, h.asks(), h.mine(), sentTo(h)], [readyState, false, true, ['one', 'one…'], twice]);
+    await h.pass(250);
+    assert.deepEqual([retry.signal.aborted, h.streamState(), h.asks(), h.mine(), sentTo(h)], [true, readyState, false, ['one'], twice]);
+    assert.deepEqual([told(h), h.transcript().onRetry], [named('NO_ANSWER'), undefined]);
+    assert.equal(typeof h.transcript().onListen, state === 'stopped' ? 'function' : 'undefined');
+  }));
+}
+
+for (const when of ['before', 'during']) test(`Send again here: answer lost ${when} reconnection, Enter while down leaves no old warning beside the new message`, (t) => withRetryHere(t, async (h, retry) => {
+  if (when === 'during') await away(h);
+  assert.deepEqual([retry.known(), h.asks(), sentTo(h)], [false, true, twice]);
+  retry.lost(); await h.see();
+  if (when === 'before') {
+    assert.equal(told(h), named('NO_ANSWER'));
+    await away(h);
+  }
+  h.fill('next');
+  // Check the actual send independently of which line won while disconnected.
+  const before = told(h);
+  assert.ok(RECONNECTING.test(before) || before === named('NO_ANSWER'));
+  assert.deepEqual([h.streamState(), retry.known(), h.asks(), h.stays(), h.box(), h.mine(), sentTo(h)], [0, true, false, null, 'next', ['one'], twice]);
+  assert.equal(await h.enter('next'), true);
+  assert.deepEqual([h.box(), h.mine(), sentTo(h), h.asks()], ['', ['one', 'next…'], twice, true]);
+  await h.up();
+  assert.deepEqual([h.streamState(), sentTo(h), h.mine()], [1, [...twice, ['s-1', 'next']], ['one', 'next…']]);
+  assert.equal(told(h), null, 'the old warning must not appear when the new POST goes');
+  assert.equal(h.posts[2].known(), false);
+  h.posts[2].ok({accepted: true}); await h.see();
+  assert.deepEqual([h.posts[2].known(), h.mine(), h.asks(), told(h), sentTo(h)], [true, ['one', 'next'], false, null, [...twice, ['s-1', 'next']]]);
+  if (when === 'during') assert.equal(before, named('NO_ANSWER'));
+}));
+
+test('Send again here: a busy notice cannot hide the lost answer or offer another retry', (t) => withRetryHere(t, async (h, retry) => {
+  h.say('error', {error: (await import('../app/src/chat/run-failure.ts')).NO_TURN}); await h.see();
+  assert.equal(told(h), 'Ada was busy and may not have got an earlier message. Look in the conversation first.');
+  assert.deepEqual([retry.known(), h.asks(), h.mine()], [false, true, ['one', 'one…']]);
+  retry.lost(); await h.see();
+  assert.deepEqual([retry.known(), h.asks(), h.mine(), sentTo(h)], [true, false, ['one'], twice]);
+  assert.deepEqual([told(h), h.transcript().onRetry], [named('NO_ANSWER'), undefined]);
+}));
+
+const withRetry = (t, visit) => withRetryHere(t, async (h, retry) => {
+  await h.anew('bea', 's-2');
+  assert.deepEqual([h.mine(), h.stays(), h.asks(), told(h)], [[], null, true, null]);
+  await h.anew('cy', 's-3');
+  assert.deepEqual([h.mine(), h.stays(), h.asks(), told(h), sentTo(h)], [[], null, true, null, twice]);
+  assert.deepEqual([retry.signal.aborted, retry.known()], [false, false]);
+  await visit(h, retry);
+});
+
+test('Send again, Bea, Cy and back while it waits: Enter keeps the next words until another Enter after the deadline', (t) => withRetry(t, async (h, retry) => {
+  await h.anew();
+  assert.deepEqual([h.mine(), h.box(), told(h)], [[], '', null]);
+  await h.row('user', 'one');
+  h.fill('next');
+  assert.deepEqual([h.box(), h.mine(), h.asks(), retry.signal.aborted, told(h), sentTo(h)], ['next', ['one'], true, false, null, twice]);
+  const reason = h.stays();
+  assert.equal(reason, onItsWay);
+  const went = await h.enter('next');
+  assert.deepEqual([went, h.box(), h.mine(), sentTo(h)], [false, 'next', ['one'], twice]);
+  await h.pass(80_000);
+  assert.equal(retry.signal.aborted, true, 'the held request hit its own deadline');
+  assert.deepEqual([reason, went, h.box(), sentTo(h), h.mine()], [onItsWay, false, 'next', twice, ['one']]);
+  assert.deepEqual([told(h), h.transcript().onRetry, h.asks(), h.stays()], [named('NO_ANSWER'), undefined, false, null]);
+  assert.equal(await h.enter('next'), true);
+  assert.deepEqual([h.box(), sentTo(h), h.mine(), told(h)], ['', [...twice, ['s-1', 'next']], ['one', 'next…'], null]);
+  assert.equal(h.posts[2].known(), false);
+  h.posts[2].ok({accepted: true}); await h.see();
+  assert.deepEqual([h.mine(), h.asks()], [['one', 'next'], false]);
+  assert.deepEqual([h.posts[2].known(), sentTo(h), told(h)], [true, [...twice, ['s-1', 'next']], null]);
+}));
+
+test('Send again waits for Ada alone, including when a new read changes her session in place', (t) => withRetry(t, async (h, retry) => {
+  await h.anew('bea', 's-1');
+  assert.deepEqual([h.stays(), told(h), h.asks()], [null, null, true]);
+  await h.anew('ada', 's-4');
+  assert.deepEqual([h.stays(), told(h), h.asks()], [null, null, true]);
+  retry.lost(); await h.see();
+  assert.deepEqual([told(h), h.asks(), retry.known()], [null, false, true]);
+  await h.refresh('s-1'); assert.equal(told(h), named('NO_ANSWER'));
+  await h.refresh('s-4'); assert.equal(told(h), null);
+  await h.refresh('s-1'); assert.deepEqual([told(h), sentTo(h)], [null, twice]);
+}));
+
+for (const [outcome, settle, expected] of [
+  ['lost answer', (p) => p.lost(), named('NO_ANSWER')],
+  ['no sure answer', (p) => p.ok(unsure), named('NO_ANSWER')],
+  ['accepted', (p) => p.ok({accepted: true}), null],
+  ['refused', (p) => p.ok(refused), null],
+]) test(`Send again settles while visiting Cy (${outcome}): only its own conversation can show a warning, once`, (t) => withRetry(t, async (h, retry) => {
+  settle(retry); await h.see();
+  assert.deepEqual([retry.signal.aborted, retry.known()], [false, outcome === 'lost answer' || outcome === 'accepted']);
+  assert.deepEqual([h.asks(), told(h), h.mine(), h.stays()], [false, null, [], null]);
+  await h.anew('bea', 's-1');
+  assert.deepEqual([h.stays(), told(h)], [null, null], 'another bot even with the same session');
+  await h.anew('ada', 's-4');
+  assert.deepEqual([h.stays(), told(h)], [null, null], 'another conversation of Ada');
+  await h.anew();
+  assert.deepEqual([h.mine(), told(h)], [[], expected]);
+  await h.row('user', 'one');
+  assert.deepEqual([told(h), h.stays(), h.mine(), h.box(), sentTo(h)], [expected, null, ['one'], '', twice]);
+  await h.anew('bea', 's-2'); assert.equal(told(h), null);
+  await h.anew();
+  assert.deepEqual([h.mine(), told(h)], [[], null]);
+  await h.row('user', 'one');
+  assert.deepEqual([told(h), h.stays(), h.mine(), sentTo(h)], [null, null, ['one'], twice]);
+}));
 
 // ── Either Send again, with no answer: its words are in no box, so nothing sends them again under their key ──
 const AGAINS = [['the bot may have got one', maybeGot], ['its run failed', (h) => runFails(h, 'one')]];
