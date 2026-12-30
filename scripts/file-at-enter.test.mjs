@@ -4,6 +4,7 @@
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
 import {took} from '../app/src/chat/sent-notes.ts';
+import {shrink} from '../app/src/chat/shrink.ts';
 import {pages} from './lib/home-page.mjs';
 
 class Paragraph { constructor(...lines) { this.lines = lines; } append(...x) { this.lines.push(...x); } appendChild(x) { this.lines.push(x); } get text() { return this.lines.map((x) => (typeof x === 'string' ? x : x.data ?? '\n')).join(''); } }
@@ -29,7 +30,14 @@ async function box(t, {start, answer = async () => null, given = {}, ...more} = 
   const p = await pages(t, {newId: () => `id-${++ids}`, sentList: () => [], next: () => ++ids, fileSize: (n) => `${n}B`, svgPicture: async () => null, shrink: async (f) => new File(['s'], f.name, {type: f.type}), idsOf: (a, b) => JSON.stringify([...a, ...b].map((y) => y.id ?? y.name)), QUOTE_EVENT: 'barkbot:quote', quoted: (x) => (x ? ['> ' + x] : []), dictated: (x) => [x], ...given});
   document.createElement = () => new Paragraph(); document.hasFocus = () => false; window.matchMedia = () => ({matches: false});
   const reads = [], real = globalThis.FileReader, element = globalThis.HTMLElement;
-  globalThis.FileReader = class { readAsDataURL(f) { reads.push({name: f.name, ok: () => { this.result = `data:${f.type};base64,${f.name}`; this.onload(); }, no: () => { this.error = Error('gone'); this.onerror(); }}); } };
+  globalThis.FileReader = class {
+    readAsDataURL(f) {
+      reads.push({name: f.name, ok: async () => {
+        this.result = `data:${f.type};base64,${Buffer.from(await f.arrayBuffer()).toString('base64')}`;
+        this.onload();
+      }, no: () => { this.error = Error('gone'); this.onerror(); }});
+    }
+  };
   t.after(() => { globalThis.FileReader = real; globalThis.HTMLElement = element; });
   const sent = [], left = [], held = [], editor = new Editor(), page = await p.mount('components/Composer.tsx');
   if (start?.draft) editor.innerText = start.draft;
@@ -44,11 +52,11 @@ async function box(t, {start, answer = async () => null, given = {}, ...more} = 
     draw: async (x) => { for (let i = 0; i < 3; i++) { look(x); x = undefined; await p.soon(); } },
     input: (words, nativeEvent = {}) => { editor.innerText = words; prompt().onInput({currentTarget: editor, nativeEvent}); },
     type: async (words) => { me.input(words); await me.draw(); },
-    drop: (f) => v.all.find((y) => y.props?.onDrop).props.onDrop({dataTransfer: {files: [f]}, preventDefault() {}}),
+    drop: (...files) => v.all.find((y) => y.props?.onDrop).props.onDrop({dataTransfer: {files}, preventDefault() {}}),
     /** Files are picked, and drawn as being read. */
     pick: async (...files) => { v.all.find((y) => y.props?.type === 'file').props.onChange({target: {files, value: ''}}); await p.soon(); await me.draw(); },
     /** The next file under way has been read (or not: `no`). The box is not drawn. */
-    lands: async (how = 'ok') => { reads.shift()[how](); await p.soon(); },
+    lands: async (how = 'ok') => { await reads.shift()[how](); await p.soon(); },
     /** Picked, read and drawn. */
     has: async (...files) => { for (const f of files) { await me.pick(f); await me.lands(); await me.draw(); } },
     /** Pressed in the box as it was drawn last. */
@@ -71,6 +79,8 @@ async function box(t, {start, answer = async () => null, given = {}, ...more} = 
     get line() { return v.all.find((y) => y.props?.role === 'alert')?.props.children ?? null; },
     get quiet() { const lines = v.all.filter((y) => y.props?.className === 'composer-quiet' && y.props.role === 'status'); assert.equal(lines.length, 1); return lines[0].props.children; },
     get mic() { return v.all.find((y) => y.props?.area === 'mic').props; },
+    /** The file input of the box, out of sight: "Attach files" presses it. */
+    get chooser() { return v.all.find((y) => y.props?.type === 'file').props.ref; },
     get busy() { return !!v.all.find((y) => y.props?.area === 'send').props.busy; },
     /** What went, once each, and what stands in the box now. */
     is(went, words = '', names = [], line = null) {
@@ -309,7 +319,7 @@ test('a line that was there to be read goes with the next send, as before', asyn
 test('a long paste that waits as a file, and Enter as it has been read: it goes, and no line says that it waits', async (t) => {
   const me = await box(t), long = 'word '.repeat(1000);
   await me.type('see this'); me.prompt().onPaste({clipboardData: {files: [], getData: (k) => (k === 'text/plain' ? long : ''), types: ['text/plain']}, preventDefault() {}, currentTarget: me.editor}); await me.soon(); await me.draw();
-  me.reads.shift().ok(); for (let i = 0; i < 5; i++) await new Promise((ok) => setTimeout(ok, 5));
+  await me.reads.shift().ok(); for (let i = 0; i < 5; i++) await new Promise((ok) => setTimeout(ok, 5));
   await me.enter(); await me.draw();
   me.is([['see this', ['Pasted text.txt']]]);
 });
@@ -346,6 +356,71 @@ test('a file read as the message before it has gone and the box is not drawn sin
   me.is([['first', ['a.txt', 'b.txt']]]);
 });
 const ANSWERING = 'Ada is still answering. Send this after.';
+const AT_LIMIT = '😀'.repeat(16384);
+const ONE_OVER = 'This message is too long. Remove 1 character from the end.';
+// onSend is the first step towards either uploading a file or posting words. Count it even if the draft comes back.
+test('one byte over with four files stays in the box when Ada finishes, then goes only after an edit and Send', async (t) => {
+  t.mock.timers.enable({apis: ['setInterval']});
+  let why = ANSWERING;
+  const me = await box(t, {stays: () => why}), files = four(), names = files.map((f) => f.name);
+  try {
+    const words = AT_LIMIT + 'x';
+    assert.equal(Buffer.byteLength(words), 65537);
+    await me.has(...files); await me.type(words);
+    me.is([], words, names); assert.deepEqual([me.quiet, me.reads.length], [null, 0]);
+    const kept = structuredClone(me.waits.files);
+    assert.equal(await me.enter(), true); await me.draw();
+    me.is([], words, names); assert.equal(me.quiet, ANSWERING);
+    why = null; t.mock.timers.tick(500); await me.draw();
+    me.is([], words, names); assert.equal(me.quiet, ONE_OVER);
+    assert.deepEqual(me.waits.files, kept);
+    await me.type(AT_LIMIT); me.is([], AT_LIMIT, names); assert.equal(me.quiet, null);
+    await me.press(); await me.draw();
+    me.is([[AT_LIMIT, names]]); assert.deepEqual(me.sent[0].files, kept); assert.equal(me.quiet, null);
+  } finally { await me.leave(); }
+});
+test('Send refuses the live words even before a drawing, leaving four files and counting whole characters at the end', async (t) => {
+  const me = await box(t), files = four(), names = files.map((f) => f.name);
+  try {
+    const fits = 'x'.repeat(65535), words = fits + 'e\u0301👨‍👩‍👧';
+    await me.has(...files); await me.type(fits);
+    const kept = structuredClone(me.waits.files);
+    me.input(words);
+    me.is([], words, names); assert.deepEqual([me.quiet, me.reads.length], [null, 0]);
+    await me.press(); await me.draw();
+    assert.equal(me.sent.length, 0); me.is([], words, names); assert.deepEqual(me.waits.files, kept);
+    assert.equal(me.quiet, 'This message is too long. Remove 2 characters from the end.');
+    await me.type(fits); me.is([], fits, names); assert.equal(me.quiet, null);
+    assert.equal(await me.enter(), true); await me.draw();
+    me.is([[fits, names]]); assert.deepEqual(me.sent[0].files, kept);
+  } finally { await me.leave(); }
+});
+test('a quote takes a sendable message over the limit and the invitation goes at once', async (t) => {
+  t.mock.timers.enable({apis: ['setInterval']});
+  let why = ANSWERING;
+  const me = await box(t, {stays: () => why}), words = 'x'.repeat(65530);
+  try {
+    await me.type(words); me.is([], words); assert.equal(me.quiet, null);
+    assert.equal(await me.enter(), true); await me.draw();
+    me.is([], words); assert.equal(me.quiet, ANSWERING);
+    why = null; t.mock.timers.tick(500); await me.draw();
+    me.is([], words); assert.equal(me.quiet, 'You can send this now.');
+    await LATER['a quote'](me);
+    const quoted = words + '\n> said\n\n';
+    assert.equal(Buffer.byteLength(quoted.trim()), 65537);
+    me.is([], quoted); assert.equal(me.quiet, null);
+    assert.equal(await me.enter(), true); await me.draw();
+    assert.equal(me.sent.length, 0); me.is([], quoted); assert.equal(me.quiet, ONE_OVER);
+  } finally { await me.leave(); }
+});
+for (const words of ['x'.repeat(65535), 'x'.repeat(65536), AT_LIMIT]) test(`control: ${Buffer.byteLength(words)} bytes starting with ${words.slice(0, 2)} after trimming go once`, async (t) => {
+  const me = await box(t), draft = '  ' + words + '\n';
+  try {
+    await me.type(draft); me.is([], draft); assert.equal(me.quiet, null);
+    assert.equal(await me.enter(), true); await me.draw();
+    me.is([[words, []]]); assert.equal(me.quiet, null);
+  } finally { await me.leave(); }
+});
 for (const [kind, [name, type]] of Object.entries(KINDS)) {
   async function duringRead(t, why = ANSWERING, words = '') {
     t.mock.timers.enable({apis: ['setInterval']});
@@ -511,7 +586,7 @@ test('the same with no Enter: the line goes as the file lands, while the other i
 });
 /** Of those being read, the one of this name is read (or not) now. */
 const next = async (me, name, how) => { const i = me.reads.findIndex((r) => r.name === name); me.reads.unshift(...me.reads.splice(i, 1)); await me.lands(how); await me.draw(); };
-const old = (name, at, words = name) => new File([words], name, {type: 'text/plain', lastModified: at});
+const old = (name, at, words = `${name} ${at}`) => new File([words], name, {type: 'text/plain', lastModified: at});
 test('empty, then saved and picked again; a fifth, picked again when there is room; an SVG that can be drawn the next time: no line of them is left', async (t) => {
   const a = await box(t);
   await a.pick(file('b.txt')); await a.pick(file('a.txt', 'text/plain', '')); await a.draw(); assert.equal(a.line, 'a.txt is empty');
@@ -688,6 +763,50 @@ test('could not be read, and picked again when the box is full: it is not read t
   const me = await box(t), a = old('a.txt', 1);
   await me.has(file('1.txt')); await me.pick(file('b.txt')); await me.pick(file('c.txt')); await me.pick(a); await next(me, 'a.txt', 'no'); await next(me, 'b.txt');
   me.again(held('5'), '', 1); await me.draw(); await me.pick(a); assert.equal(me.line, `a.txt could not be read. ${FOUR}`); await next(me, 'c.txt'); assert.equal(me.line, `a.txt could not be read. ${FOUR}`);
+});
+const lineName = 'a\u2028b.txt', paragraphName = 'c\u2029d.txt';
+for (const [which, bad, reason] of [
+  ['line', [lineName], `${lineName} has a name that cannot be sent`],
+  ['paragraph', [paragraphName], `${paragraphName} has a name that cannot be sent`],
+  ['both', [lineName, paragraphName], `${lineName} and ${paragraphName} have names that cannot be sent`],
+  ['control', [], null],
+]) test(`file name separators (${which}): only the valid pick is read and goes with the restored file and words`, async (t) => {
+  const good = `ملف 📄${'a'.repeat(240)}.txt`;
+  assert.equal(Buffer.byteLength(good), 255);
+  const me = await box(t, {restored: {id: 'draft', files: [{id: 'k', name: 'kept.txt', size: '1B', data: 'aw=='}]}});
+  try {
+    await me.type('read these');
+    me.is([], 'read these', ['kept.txt']);
+    assert.deepEqual([me.counted, shows(me), me.reads.length], [1, [], 0]);
+    await me.pick(...bad.map((name) => file(name)), file(good));
+    assert.deepEqual(me.reads.map((r) => r.name), [good]);
+    assert.deepEqual([me.counted, shows(me)], [2, [good]]);
+    const line = reason && `${reason}: no / or \\, no control or invisible format characters, no line or paragraph separators, 255 bytes at most`;
+    me.is([], 'read these', ['kept.txt'], line);
+    await me.lands(); await me.draw();
+    assert.deepEqual([me.counted, shows(me), me.reads.length], [2, [], 0]);
+    me.is([], 'read these', ['kept.txt', good], line);
+    assert.equal(await me.enter(), true);
+    await me.draw(); me.is([['read these', ['kept.txt', good]]]);
+    assert.equal(me.sent[0].files[0].id, 'k');
+  } finally {
+    await me.leave();
+    while (me.reads.length) await me.lands('no');
+  }
+});
+test('file name separators (control): a joiner and a 256-byte name still get one refusal and take no places', async (t) => {
+  const me = await box(t), joined = 'a\u200Db.txt', long = 'ø'.repeat(126) + '.txt';
+  try {
+    assert.equal(Buffer.byteLength(long), 256);
+    me.is([]); assert.deepEqual([me.counted, me.reads.length], [0, 0]);
+    await me.pick(file(joined), file(long));
+    me.is([], '', [], /^.+ have names that cannot be sent: .*invisible format characters.*255 bytes at most$/);
+    assert.ok(me.line.startsWith(`${joined} and ${long} have names`));
+    assert.deepEqual([me.counted, me.reads.length], [0, 0]);
+  } finally {
+    await me.leave();
+    while (me.reads.length) await me.lands('no');
+  }
 });
 test('a name that can not be sent, and picked again when the box is full: the name can not be sent still', async (t) => {
   const me = await box(t), a = old('a\\b.txt', 1);
@@ -1017,6 +1136,27 @@ test('a drawing or a large picture that is never done holds nothing either, once
     await me.leave();
   }
 });
+// The real chat/shrink.ts here; only the browser's drawing is stood in for. (Which files move: scripts/moving-picture.test.mjs.)
+const riff = (kind, ...parts) => { const body = Buffer.concat([Buffer.from(kind, 'latin1'), ...parts]), size = Buffer.alloc(4); size.writeUInt32LE(body.length); return Buffer.concat([Buffer.from('RIFF'), size, body]); };
+const DATA = Buffer.alloc(LARGE + 1, 'x'), SIZE = Buffer.alloc(4); SIZE.writeUInt32LE(DATA.length); // an even length
+for (const [what, name, bytes, line] of [
+  ['a WebP that moves is refused', 'moves.webp', riff(`WEBPVP8X\n\0\0\0\x02${'\0'.repeat(9)}ANMF`, SIZE, DATA), 'moves.webp is over 3 MB'],
+  ['control: a GIF is refused', 'moves.gif', Buffer.concat([Buffer.from('GIF89a'), DATA]), 'moves.gif is over 3 MB'],
+  ['control: a still WebP is made smaller and waits', 'still.webp', riff(`WEBPVP8X\n\0\0\0\x10${'\0'.repeat(9)}VP8 `, SIZE, DATA), 'still.webp was over 3 MB and was made smaller to fit'],
+]) test(`over 3 MB, ${what}, and the line says so`, async (t) => {
+  const was = {createImageBitmap: globalThis.createImageBitmap, OffscreenCanvas: globalThis.OffscreenCanvas}, waits = name === 'still.webp' ? [name] : [];
+  t.after(() => Object.assign(globalThis, was));
+  globalThis.createImageBitmap = async () => ({width: 100, height: 80, close() {}});
+  globalThis.OffscreenCanvas = class { getContext() { return {drawImage() {}}; } async convertToBlob({type}) { return new Blob(['small'], {type}); } };
+  let work;
+  const me = await box(t, {given: {shrink: (f, max) => (work = shrink(f, max))}});
+  assert.deepEqual([me.line, me.names, me.reads.length], [null, [], 0]);
+  await me.pick(new File([bytes], name, {type: `image/${name.split('.')[1]}`}));
+  assert.ok(work, 'the box asked for it to be made smaller'); await work; await me.draw();
+  assert.deepEqual(me.reads.map((r) => r.name), waits, 'read, to be sent');
+  if (waits.length) { await me.lands(); await me.draw(); }
+  me.is([], '', waits, line);
+});
 // A text file or a PDF has its card in the box from the moment it is added, with its name and size, and can be taken out while it is read.
 const cards = (me) => me.waits.arriving.map((x) => [x.name, x.size]);
 test('a file is shown while it is read, with its name and size, and is then the same card', async (t) => {
@@ -1075,6 +1215,46 @@ test('pictures and files together: four places, none for a fifth, which gets one
   assert.deepEqual([shows(me), me.names], [['5.txt'], ['2.png', '4.png', '3.txt']]);
   await me.lands(); await me.draw(); await me.enter(); await me.draw(); me.is([['', ['2.png', '4.png', '3.txt', '5.txt']]]);
 });
+const three = ['1.txt', '2.txt', '3.txt'];
+async function fourthReading(t, extra, check) {
+  const me = await box(t);
+  try {
+    await me.type('see this'); await me.has(...four().slice(0, 3));
+    await me.pick(file('A.txt'), ...extra);
+    me.is([], 'see this', three);
+    assert.deepEqual([shows(me), me.reads.map((r) => r.name), me.quiet], [['A.txt'], ['A.txt'], null]);
+    await waiting(me);
+    await check(me);
+  } finally {
+    await Promise.all(me.reads.splice(0).map((r) => r.ok()));
+    await me.soon();
+  }
+}
+test('the fifth file gets a place after Enter: it waits for a new Enter', (t) => fourthReading(t, [file('B.txt')], async (me) => {
+  me.waits.onRemoveArriving(0); await me.soon(); await me.draw();
+  assert.deepEqual([shows(me), me.reads.map((r) => r.name), me.sent.length], [['B.txt'], ['A.txt', 'B.txt'], 0]);
+  const id = me.waits.arriving[0].id, names = [...three, 'B.txt'], during = [me.busy, me.quiet, me.counted];
+  assert.ok(id);
+  await next(me, 'B.txt');
+  me.is([], 'see this', names);
+  assert.deepEqual(during, [false, CHANGED, 4]);
+  assert.deepEqual([shows(me), me.waits.files[3].id, me.quiet], [[], id, CHANGED]);
+  await me.lands(); await me.draw(); // A finally finishes, after B.
+  me.is([], 'see this', names);
+  await me.enter(); await me.draw();
+  me.is([['see this', names]]); assert.equal(me.quiet, null);
+}));
+test('the fourth stays after Enter: it goes once and the fifth is refused', (t) => fourthReading(t, [file('B.txt')], async (me) => {
+  await me.lands(); await me.draw();
+  me.is([['see this', [...three, 'A.txt']]], '', [], FOUR);
+  assert.deepEqual([me.reads.length, me.quiet], [0, null]);
+}));
+test('the fourth is taken out after Enter with no fifth: the three wait for Enter', (t) => fourthReading(t, [], async (me) => {
+  me.waits.onRemoveArriving(0); await me.soon(); await me.draw();
+  me.is([], 'see this', three); assert.deepEqual([shows(me), me.quiet], [[], null]);
+  await me.lands(); await me.draw(); me.is([], 'see this', three);
+  await me.enter(); await me.draw(); me.is([['see this', three]]);
+}));
 test('a picture or file and one that is refused in one pick, Enter, and the first is taken out: the words stay till the next Enter', async (t) => {
   for (const [first, type] of Object.values(KINDS)) for (const [last, says] of [[file('film.mp4', 'video/mp4'), 'film.mp4 is not a picture, a text file or a PDF'], [new File([], 'empty.txt', {type: 'text/plain'}), 'empty.txt is empty']]) {
     const me = await box(t);
@@ -1227,6 +1407,101 @@ test('two, Enter, one is read and then taken out, and the other can not be read:
 // A file being read as another bot is picked is in no draft. It is read again in its bot's next box, and is never gone without a word.
 const beingRead = (me) => (me.waits?.arriving ?? []).map((x) => x.name);
 const kept = (me) => { const d = me.left.at(-1); return d ? {id: d.id, draft: d.draft, pictures: d.pictures, files: d.files} : undefined; };
+for (const end of ['read', 'removed', 'refused']) test(`two drops with the second finished first, then Bo, Cy and back: the first is ${end}`, async (t) => {
+  const me = await box(t, {looked: true}), a = 'before.txt', b = 'after.txt';
+  const reads = () => me.reads.map((r) => r.name);
+  try {
+    me.is([]); assert.deepEqual([me.prompt()['data-bot'], beingRead(me), reads()], ['ada', [], []]);
+    me.drop(file(a)); await me.draw();
+    me.is([]); assert.deepEqual([beingRead(me), reads()], [[a], [a]]);
+    me.drop(file(b)); await me.draw();
+    assert.deepEqual([beingRead(me), reads()], [[a, b], [a, b]]);
+    const [first, second] = me.waits.arriving;
+    assert.ok(first.id && second.id && first.id !== second.id);
+    await next(me, b);
+    me.is([], '', [b]); assert.deepEqual([beingRead(me), reads(), me.waits.place(first.id)], [[a], [a], 0]);
+    await me.leave();
+    const start = kept(me);
+    assert.deepEqual(start.files.map((x) => [x.name, x.id]), [[b, second.id]]);
+    await me.opens({historyKey: 'bo', looked: true});
+    me.is([]); assert.deepEqual([me.prompt()['data-bot'], beingRead(me), reads()], ['bo', [], [a]]);
+    await me.lands(); await me.draw(); // the old box's read ends at Bo
+    me.is([]); assert.deepEqual([beingRead(me), reads()], [[], []]);
+    await me.leave(); await me.opens({historyKey: 'cy', looked: true});
+    me.is([]); assert.deepEqual([me.prompt()['data-bot'], beingRead(me), reads()], ['cy', [], []]);
+    await me.leave(); await me.opens({start});
+    me.is([], '', [b]); assert.deepEqual([beingRead(me), reads()], [[], []]);
+    await me.draw({looked: true});
+    me.is([], '', [b]); assert.deepEqual([beingRead(me), reads()], [[a], [a]]);
+    const [back] = me.waits.arriving, place = me.waits.place(back.id);
+    if (end === 'removed') {
+      me.waits.onRemoveArriving(0); await me.draw();
+      me.is([], '', [b]); assert.deepEqual([beingRead(me), reads()], [[], [a]]);
+    }
+    await me.lands(end === 'refused' ? 'no' : 'ok'); await me.draw();
+    const ready = me.names, want = end === 'read' ? [a, b] : [b];
+    // Check both files before Enter, then compare the three orders together, including what actually went.
+    assert.deepEqual([me.prompt()['data-bot'], beingRead(me), reads()], ['ada', [], []]);
+    assert.deepEqual([...ready].sort(), [...want].sort());
+    assert.deepEqual([me.editor.innerText, me.line, me.busy, me.sent.length], ['', end === 'refused' ? `${a} could not be read` : null, false, 0]);
+    assert.equal(await me.enter(), true); await me.draw();
+    if (end === 'read') {
+      assert.deepEqual([place, ready, me.sent.map((m) => m.names)], [0, want, [want]], 'place on return, finished cards and one send in drop order');
+      assert.deepEqual([back.id, ...me.sent[0].files.map((x) => x.id)], [first.id, first.id, second.id]);
+    }
+    me.is([['', want]]);
+    await me.leave(); await me.opens({looked: true});
+    me.is([['', want]]); assert.deepEqual([beingRead(me), reads()], [[], []]);
+  } finally {
+    await me.leave();
+    while (me.reads.length) await me.lands('no');
+  }
+});
+test('one drop, Remove and Undo the first file, then Bo and back: Enter sends both in the order shown while reading', async (t) => {
+  const me = await box(t, {looked: true}), a = 'A.txt', b = 'B.txt';
+  const reads = () => me.reads.map((r) => r.name);
+  try {
+    me.is([]); assert.deepEqual([me.prompt()['data-bot'], beingRead(me), reads()], ['ada', [], []]);
+    me.drop(file(a), file(b)); await me.draw();
+    assert.deepEqual([beingRead(me), reads()], [[a, b], [a]], 'one pick reads its first file alone');
+    const [first, second] = me.waits.arriving;
+    me.waits.onRemoveArriving(0); await me.soon(); await me.draw();
+    assert.deepEqual([beingRead(me), reads()], [[b], [a, b]]);
+    await me.undo();
+    assert.deepEqual([beingRead(me), reads()], [[a, b], [a, b, a]]);
+    const [again, other] = me.waits.arriving;
+    assert.ok(first.id && again.id && second.id && new Set([first.id, again.id, second.id]).size === 3);
+    assert.equal(other.id, second.id);
+    await me.lands(); await me.draw(); // the cancelled A finishes, leaving both live reads held
+    me.is([]); assert.deepEqual([beingRead(me), reads()], [[a, b], [b, a]]);
+    await me.leave(); await me.opens({historyKey: 'bo', looked: true});
+    me.is([]); assert.deepEqual([me.prompt()['data-bot'], beingRead(me), reads()], ['bo', [], [b, a]]);
+    await me.leave(); await me.opens({looked: true});
+    me.is([]); assert.equal(me.prompt()['data-bot'], 'ada');
+    assert.deepEqual(reads().slice(2).sort(), [a, b], 'both files are being read again');
+    assert.deepEqual(beingRead(me), [a, b], 'the pending cards on return keep the order before leaving');
+    assert.deepEqual(me.waits.arriving.map((x) => x.id), [again.id, second.id]);
+    assert.equal(await me.enter(), true); await me.draw();
+    assert.deepEqual([me.busy, me.sent.length, beingRead(me)], [true, 0, [a, b]]);
+    await me.lands(); await me.lands(); await me.draw(); // neither read from the old box counts
+    assert.deepEqual([me.busy, me.sent.length, me.names, beingRead(me), reads().sort()], [true, 0, [], [a, b], [a, b]]);
+    await next(me, b);
+    assert.deepEqual([me.busy, me.sent.length, me.names, beingRead(me), reads(), me.waits.place(again.id)], [true, 0, [b], [a], [a], 0]);
+    const ready = me.waits.files[0];
+    assert.ok(ready.id === second.id && ready.data);
+    await me.lands(); await me.draw();
+    me.is([['', [a, b]]]);
+    const [sentA, sentB] = me.sent[0].files;
+    assert.deepEqual([sentA.id, sentB], [again.id, ready]);
+    assert.ok(sentA.data && sentA.data !== sentB.data);
+    assert.deepEqual([beingRead(me), reads()], [[], []]);
+    await me.leave(); await me.opens({looked: true});
+    me.is([['', [a, b]]]); assert.deepEqual([beingRead(me), reads()], [[], []]);
+  } finally {
+    await me.leave();
+    while (me.reads.length) await me.lands('no');
+  }
+});
 test('a file and a picture still being read as another bot is picked: they are read again as the bot is opened, and go once with the words', async (t) => {
   const me = await box(t);
   await me.type('see this'); await me.pick(file('a.txt')); await me.pick(file('a.png', 'image/png')); await me.leave();
@@ -1288,4 +1563,258 @@ test('a file waits for its own bot\'s box while another bot is open: leaving the
   await me.opens({historyKey: 'bo', looked: true}); assert.deepEqual([me.reads.length, me.asks()], [0, true], 'nothing is read at Bo, and it asks');
   await me.leave(); await me.opens({looked: true}); assert.equal(me.asks(), true, 'it is being read again');
   await me.lands(); await me.draw(); assert.deepEqual([me.names, me.asks()], [['a.txt'], false]);
+});
+
+// The last message waits to go: the box is disabled and says why (`waits`), and can be written in.
+/** "Attach files" in the + menu (overlays/Menus.tsx) is picked: how many times that opened the file chooser. */
+const attach = async (me) => {
+  const {chooser} = me, was = chooser.current;
+  let opened = 0;
+  try { chooser.current = {click: () => { opened++; }}; window.dispatchEvent(new Event('barkbot:attach')); await me.draw(); } finally { chooser.current = was; }
+  return opened;
+};
+const lines = (words) => words.split('\n').filter(Boolean);
+/** The box as it stands: its lines, its files and the line over it, with `sent` messages gone and none about to go. Asked right before a press, so
+ *  that nothing that came or went by itself can stand for what the press does. */
+const stands = (me, words, names = [], sent = 0, line = null) => assert.deepEqual([lines(me.editor.innerText), me.names, me.line, me.sent.length, me.busy], [words, names, line, sent, false]);
+const ADD_LATER = 'The file was not added. Try again when your last message has gone';
+const GIVEN = {
+  'a paste': (me) => { me.prompt().onPaste({clipboardData: {files: [file('b.png', 'image/png')], getData: () => ''}, preventDefault() {}}); return me.draw(); },
+  'a drop': (me) => { me.drop(file('b.txt')); return me.draw(); },
+  '"Attach files"': async (me) => assert.equal(await attach(me), 0, 'no file chooser is opened'),
+};
+for (const [what, does] of Object.entries(GIVEN)) test(`${what} while the last message waits says that no file was added, and when to try again; the draft stays`, async (t) => {
+  const me = await box(t);
+  await me.type('next'); await me.has(file('a.txt')); me.is([], 'next', ['a.txt'], null);
+  assert.equal(await attach(me), 1, 'control: with nothing waiting, "Attach files" opens the chooser');
+  await me.draw(OFF); me.is([], 'next', ['a.txt'], null);
+  await does(me);
+  me.is([], 'next', ['a.txt'], ADD_LATER);
+  assert.deepEqual([me.reads.length, me.waits.arriving], [0, []], 'and none is kept for later');
+  await me.draw(ON); me.is([], 'next', ['a.txt'], ADD_LATER);
+  assert.deepEqual([me.reads.length, me.waits.arriving], [0, []], 'nor added once it has gone');
+  assert.equal(await attach(me), 1, 'once it has gone, the chooser opens');
+  me.is([], 'next', ['a.txt'], ADD_LATER); // nothing has gone by itself: what goes now, Enter sends
+  await me.enter(); await me.draw(); me.is([['next', ['a.txt']]]);
+});
+test('a quote while the last message waits comes into the empty box, and nothing more is sent as that one goes', async (t) => {
+  const gone = Promise.withResolvers();
+  try {
+    const me = await box(t, {answer: () => gone.promise});
+    await me.type('first'); me.is([], 'first');
+    await me.enter(); await me.draw(OFF); me.is([['first', []]]);
+    await LATER['a quote'](me, 'hi');
+    assert.deepEqual(lines(me.editor.innerText), ['> hi']); stands(me, ['> hi'], [], 1);
+    gone.resolve(null); await me.soon(); await me.draw(ON);
+    stands(me, ['> hi'], [], 1);
+    // The next Enter does send it, and then only these two have gone.
+    await me.enter(); await me.draw(); assert.deepEqual(me.sent.map((m) => [lines(m.text), m.names]), [[['first'], []], [['> hi'], []]]); stands(me, [], [], 2);
+  } finally { gone.resolve(null); }
+});
+test('a quote while the last message waits goes after the words and the quote that stand there, and all of it goes at the next Enter', async (t) => {
+  const me = await box(t);
+  await me.type('see this'); await me.has(file('a.txt')); me.is([], 'see this', ['a.txt']);
+  await LATER['a quote'](me, 'one');
+  assert.deepEqual(lines(me.editor.innerText), ['see this', '> one'], 'control: with nothing waiting it comes into the box');
+  await me.draw(OFF); stands(me, ['see this', '> one'], ['a.txt']);
+  await LATER['a quote'](me, 'two');
+  stands(me, ['see this', '> one', '> two'], ['a.txt']);
+  await me.draw(ON); assert.equal(me.sent.length, 0, 'not by itself'); stands(me, ['see this', '> one', '> two'], ['a.txt']);
+  await me.enter(); await me.draw(); assert.deepEqual(me.sent.map((m) => [lines(m.text), m.names]), [[['see this', '> one', '> two'], ['a.txt']]]); stands(me, [], [], 1);
+});
+for (const [why, off] of Object.entries({'no reason it says': {disabled: true}, 'another bot being opened too': {...OFF, aside: true}, 'the picture viewer, as it waits': {...OFF, wordsOnly: true}})) test(`a box disabled for ${why} takes no quote and no "Attach files", and says nothing`, async (t) => {
+  const me = await box(t);
+  await me.type('see this'); await me.draw(off); me.is([], 'see this');
+  assert.deepEqual([await attach(me), me.line], [0, null]); me.is([], 'see this');
+  await LATER['a quote'](me, 'one'); me.is([], 'see this');
+  // The same two reach the box once it is not disabled, and then only these have come.
+  await me.draw({...ON, aside: false, wordsOnly: false}); me.is([], 'see this');
+  assert.deepEqual([await attach(me), me.line], [1, null]); me.is([], 'see this');
+  await LATER['a quote'](me, 'two'); assert.deepEqual([lines(me.editor.innerText), me.sent.length], [['see this', '> two'], 0]); stands(me, ['see this', '> two']);
+});
+
+// The same bytes twice in one message, whatever the names: Barkpark has one id for both, and refuses a message that names an id twice.
+const SAME = 'the same bytes', same = (name, type) => file(name, type, SAME);
+for (const finished of ['copy.txt', 'final.txt']) for (const early of [true, false]) test(`identical drops, only ${finished} read before switching bots: Enter ${early ? 'during' : 'after'} the restarted read sends final.txt once`, async (t) => {
+  const me = await box(t, {looked: true}), a = 'final.txt', b = 'copy.txt';
+  const reads = () => me.reads.map((r) => r.name);
+  const cards = (files) => files.map((x) => [x.name, x.id]);
+  try {
+    me.is([]); assert.deepEqual([me.prompt()['data-bot'], beingRead(me), reads()], ['ada', [], []]);
+    me.drop(same(a)); await me.draw();
+    assert.deepEqual([beingRead(me), reads()], [[a], [a]]);
+    me.drop(same(b)); await me.draw();
+    me.is([]); assert.deepEqual([beingRead(me), reads()], [[a, b], [a, b]]);
+    const [first, second] = me.waits.arriving;
+    assert.ok(first.id && second.id && first.id !== second.id);
+    const [ready, pending, slot] = finished === b ? [second, first, 0] : [first, second, 1];
+    await next(me, finished); me.is([], '', [finished]);
+    assert.deepEqual([cards(me.waits.arriving), reads()], [[[pending.name, pending.id]], [pending.name]]);
+    await me.leave();
+    const start = structuredClone(kept(me));
+    assert.deepEqual(cards(start.files), [[finished, ready.id]]);
+    await me.opens({historyKey: 'bo', looked: true});
+    me.is([]); assert.deepEqual([me.prompt()['data-bot'], beingRead(me), reads()], ['bo', [], [pending.name]]);
+    await me.lands(); await me.draw();
+    me.is([]); assert.deepEqual([beingRead(me), reads()], [[], []]);
+    await me.leave(); await me.opens({start});
+    me.is([], '', [finished]); assert.deepEqual([beingRead(me), reads()], [[], []]);
+    await me.draw({looked: true});
+    me.is([], '', [finished]);
+    assert.deepEqual([me.prompt()['data-bot'], cards(me.waits.files), cards(me.waits.arriving), reads(), me.waits.place(pending.id)],
+      ['ada', [[finished, ready.id]], [[pending.name, pending.id]], [pending.name], slot]);
+    if (early) {
+      assert.equal(await me.enter(), true); await me.draw();
+      assert.deepEqual([me.busy, me.sent.length, me.names, beingRead(me), reads()], [true, 0, [finished], [pending.name], [pending.name]]);
+    }
+    await me.lands(); await me.draw();
+    if (!early) {
+      me.is([], '', [a], 'copy.txt is in this message already');
+      assert.deepEqual([cards(me.waits.files), beingRead(me), reads(), me.counted], [[[a, first.id]], [], [], 1]);
+      assert.equal(await me.enter(), true); await me.draw();
+    }
+    assert.deepEqual(me.sent.map((m) => cards(m.files)), [[[a, first.id]]]);
+    me.is([['', [a]]]); assert.deepEqual([beingRead(me), reads(), me.counted], [[], [], 0]);
+  } finally {
+    await me.leave();
+    while (me.reads.length) await me.lands('no');
+  }
+});
+
+for (const [kind, [name, type]] of Object.entries(KINDS)) for (const again of [name, `copy of ${name}`]) test(`${kind} that waits is added once more as "${again}": it is not, the line says why, and the message goes with it once`, async (t) => {
+  const me = await box(t);
+  await me.type('see this'); await me.has(same(name, type)); me.is([], 'see this', [name]);
+  await me.pick(same(again, type)); assert.deepEqual([shows(me), me.reads.length, me.line], [[again], 1, null], 'it is being read');
+  await me.lands(); await me.draw();
+  me.is([], 'see this', [name], `${again} is in this message already`); assert.deepEqual(shows(me), []);
+  await me.enter(); await me.draw(); me.is([['see this', [name]]]);
+});
+test('a picture that waits, and its bytes once more as a file: they are not added', async (t) => {
+  const me = await box(t);
+  await me.has(same('a.png', 'image/png')); me.is([], '', ['a.png']);
+  await me.pick(same('a.txt')); assert.equal(me.reads.length, 1); await me.lands(); await me.draw();
+  me.is([], '', ['a.png'], 'a.txt is in this message already');
+});
+for (const picks of [1, 4]) test(`three alike and another, ${picks === 1 ? 'one pick' : 'four picks'}, and nothing drawn as they are read: the first of the three and the other are added, and the line names both copies`, async (t) => {
+  const me = await box(t), all = [same('a.txt'), same('b.txt'), same('c.txt'), file('d.txt')];
+  if (picks === 1) await me.pick(...all); else for (const f of all) await me.pick(f);
+  me.is([]); assert.deepEqual(shows(me), ['a.txt', 'b.txt', 'c.txt', 'd.txt']);
+  for (let left = 4; left; left--) { assert.equal(me.reads.length, picks === 1 ? 1 : left); await me.lands(); }
+  await me.draw(); me.is([], '', ['a.txt', 'd.txt'], 'b.txt and c.txt are in this message already'); await me.leave();
+});
+test('Enter while the copy is still being read: the message goes, once, with the file once, and no line is left over the empty box', async (t) => {
+  const me = await box(t);
+  await me.type('see this'); await me.has(same('a.txt')); await me.pick(same('b.txt'));
+  me.is([], 'see this', ['a.txt']); assert.deepEqual(shows(me), ['b.txt']); await waiting(me);
+  await me.lands(); await me.draw(); me.is([['see this', ['a.txt']]]);
+});
+test('a copy was refused, and the one that waited is taken out: the line of the copy goes, what else was refused stays, and the copy can be added', async (t) => {
+  const me = await box(t), ZIP = 'a.zip is not a picture, a text file or a PDF';
+  await me.has(same('a.txt')); me.is([], '', ['a.txt']);
+  await me.pick(same('b.txt'), file('a.zip', 'application/zip')); assert.deepEqual(shows(me), ['b.txt']); await me.lands(); await me.draw();
+  me.is([], '', ['a.txt'], `b.txt is in this message already. ${ZIP}`);
+  remove(me, 'a.txt'); await me.draw(); me.is([], '', [], ZIP);
+  await me.has(same('b.txt')); me.is([], '', ['b.txt']);
+});
+test('control: two different files of one name are both added and both go', async (t) => {
+  const me = await box(t);
+  await me.type('two'); await me.has(file('a.txt', 'text/plain', 'one'), file('a.txt', 'text/plain', 'two')); me.is([], 'two', ['a.txt', 'a.txt']);
+  const bytes = ['one', 'two'].map((s) => Buffer.from(s).toString('base64'));
+  assert.deepEqual(me.waits.files.map((f) => f.data), bytes);
+  await me.enter(); await me.draw(); me.is([['two', ['a.txt', 'a.txt']]]);
+  assert.deepEqual(me.sent[0].files.map((f) => f.data), bytes);
+});
+test('control: a file taken out can be added again, and one that went goes again with the next message', async (t) => {
+  const me = await box(t);
+  await me.has(same('a.txt')); me.is([], '', ['a.txt']); remove(me, 'a.txt'); await me.draw(); me.is([]);
+  await me.has(same('a.txt')); me.is([], '', ['a.txt']); await me.enter(); await me.draw(); me.is([['', ['a.txt']]]);
+  await me.has(same('a.txt')); me.is([['', ['a.txt']]], '', ['a.txt']); await me.enter(); await me.draw(); me.is([['', ['a.txt']], ['', ['a.txt']]]);
+});
+test('control: four wait, and one of them is picked again: a message takes four at most, and it is not read', async (t) => {
+  const me = await box(t);
+  await me.has(...four()); me.is([], '', ['1.txt', '2.txt', '3.txt', '4.txt']);
+  await me.pick(file('1.txt')); assert.equal(me.reads.length, 0);
+  me.is([], '', ['1.txt', '2.txt', '3.txt', '4.txt'], FOUR);
+});
+
+// Separate picks can finish in either order. Track the tile as well as the name, through Enter.
+for (const [a, b, type] of TWO) for (const first of [a, b]) test(`${a} then its copy ${b}, ${first} read first: the first pick stays and goes`, async (t) => {
+  const me = await box(t), last = first === a ? b : a;
+  await me.pick(same(a, type)); assert.deepEqual(shows(me), [a]);
+  const {id} = me.waits.arriving[0]; assert.ok(id);
+  await me.pick(same(b, type)); me.is([]);
+  assert.deepEqual([shows(me), me.reads.map((r) => r.name)], [[a, b], [a, b]]);
+  await next(me, first); me.is([], '', [first]);
+  assert.deepEqual([shows(me), me.reads.map((r) => r.name)], [[last], [last]]);
+  await me.lands(); await me.draw(); me.is([], '', [a], `${b} is in this message already`);
+  assert.deepEqual([shows(me), me.reads.length, me.counted], [[], 0, 1]);
+  await me.enter(); await me.draw(); me.is([['', [a]]]);
+  assert.deepEqual([...me.sent[0].pictures, ...me.sent[0].files].map((x) => x.id), [id]);
+});
+test('a file, then the same bytes as a picture read first, no drawing between reads: the draft keeps only the file', async (t) => {
+  const me = await box(t);
+  await me.pick(same('a.txt')); await me.pick(same('b.png', 'image/png'));
+  assert.deepEqual([shows(me), me.reads.map((r) => r.name)], [['a.txt', 'b.png'], ['a.txt', 'b.png']]);
+  me.reads.reverse(); await me.lands(); await me.lands(); await me.leave();
+  const d = kept(me);
+  assert.deepEqual([d.files.map((x) => x.name), d.pictures, me.sent], [['a.txt'], [], []]);
+});
+for (const [a, b, type] of TWO) for (const how of ['take', 'part', 'Remove']) test(`${how} takes ${a} out, its copy lands before the next drawing: ${b} stays`, async (t) => {
+  const me = await box(t);
+  await me.type('mine'); await me.has(same(a, type)); me.is([], 'mine', [a]);
+  const {id, pictures, files} = me.held.at(-1), [item] = [...pictures, ...files];
+  assert.ok(id && item.id); assert.equal(item.name, a);
+  await me.pick(same(b, type)); me.is([], 'mine', [a]);
+  assert.deepEqual([shows(me), me.reads.map((r) => r.name)], [[b], [b]]);
+  if (how === 'take') assert.equal(me.take(id), true);
+  else if (how === 'part') me.part([item.id]);
+  else remove(me, a);
+  await me.lands(); await me.draw();
+  const words = how === 'take' ? '' : 'mine';
+  me.is([], words, [b]); assert.deepEqual([shows(me), me.counted], [[], 1]);
+  await me.enter(); await me.draw(); me.is([[words, [b]]]);
+});
+test('another tab takes only one file: a copy of the one left is still refused before the next drawing', async (t) => {
+  const me = await box(t);
+  await me.has(file('other.txt'), same('a.txt')); await me.pick(same('b.txt'));
+  me.is([], '', ['other.txt', 'a.txt']); assert.deepEqual(shows(me), ['b.txt']);
+  const [other] = me.waits.files; assert.ok(other.id);
+  me.part([other.id]); await me.lands(); await me.draw();
+  me.is([], '', ['a.txt'], 'b.txt is in this message already');
+});
+test('the first pick replaces the second before a drawing: another tab cannot take the changed message by the old id', async (t) => {
+  const me = await box(t);
+  await me.pick(same('a.txt')); await me.pick(same('b.txt'));
+  assert.deepEqual(me.reads.map((r) => r.name), ['a.txt', 'b.txt']);
+  await next(me, 'b.txt'); me.is([], '', ['b.txt']); assert.deepEqual(shows(me), ['a.txt']);
+  const {id} = me.held.at(-1); assert.ok(id);
+  await me.lands(); assert.equal(me.take(id), false);
+  await me.draw(); me.is([], '', ['a.txt'], 'b.txt is in this message already');
+  assert.notEqual(me.held.at(-1).id, id);
+});
+for (const early of [true, false]) test(`${early ? '' : 'control: '}part ${early ? 'before' : 'after'} the restored files are drawn: Enter sends only the file left behind`, async (t) => {
+  const restored = {
+    id: 'kept', pictures: [{id: 'p', name: 'sent.png', data: 'cA==', src: 'data:image/png;base64,cA=='}],
+    files: [{id: 'f', name: 'sent.txt', size: '1B', data: 'Zg=='}, {id: 'k', name: 'mine.txt', size: '1B', data: 'aw=='}],
+  };
+  let me, opened, restores = 0;
+  try {
+    // The mount's onBox effect runs after restore has set the files, before the stand-in draws again.
+    me = await box(t, {restored, onRestored: () => { restores++; }, onBox: (b) => {
+      if (!b) return;
+      assert.equal(restores, 1);
+      assert.equal(opened, undefined);
+      opened = b;
+      if (early) b.part(['p', 'f'], true);
+    }});
+    assert.ok(opened);
+    if (!early) {
+      me.is([], '', ['sent.png', 'sent.txt', 'mine.txt']);
+      opened.part(['p', 'f'], true);
+    }
+    await me.draw(); me.is([], '', ['mine.txt']);
+    assert.equal(await me.enter(), true);
+    await me.draw(); me.is([['', ['mine.txt']]]);
+    assert.deepEqual(me.sent[0].files.map((x) => x.id), ['k']);
+  } finally { await me?.leave(); }
 });

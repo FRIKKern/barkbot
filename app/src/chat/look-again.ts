@@ -143,6 +143,7 @@ export function lookSaver(save: (id: string, field: LookField, value: string) =>
   const refresh = (id: string): boolean => {
     const had = lines.has(id)
     const next = line(id)
+    if (had && next && JSON.stringify(lines.get(id)) === JSON.stringify(next)) return false
     if (next) lines.set(id, next)
     else lines.delete(id)
     if (had || next) show(next, id)
@@ -162,6 +163,7 @@ export function lookSaver(save: (id: string, field: LookField, value: string) =>
     refresh(id)
     // Record each answer before waiting for its sibling. inOrder can give several waiting picks
     // the same answer. Only what actually landed is a baseline, and only its own turn gets a clock.
+    let pending = changes.length
     const whys = await Promise.all(changes.map(async ({field, value}, i) => {
       const key = `${id} ${field}`, turn = marks[i]
       let wrote: LookChange | undefined, why: string | null = null
@@ -169,6 +171,11 @@ export function lookSaver(save: (id: string, field: LookField, value: string) =>
         wrote = await save(id, field, value)
         if (wrote?.field !== field || typeof wrote.value !== 'string' || (turns.get(key) === turn && wrote.value !== value)) why = NO_WHY
       } catch (e) { why = e instanceof Error && e.message ? e.message : NO_WHY }
+      if (--pending && live && !again && why !== null) queueMicrotask(() => {
+        if (!live || !pending || turns.get(key) !== turn) return
+        missed.set(id, (missed.get(id) ?? new Map<LookField, Missed>()).set(field, {value, why, sure: false, tries: 1}))
+        refresh(id)
+      })
       const last = answered.get(key)
       if (!live || (last && last.turn > turn)) return why
       answered.set(key, {turn, kept: why === null, unknown: why !== null && (!surelyNotSaved(why) || !!last?.unknown)})
@@ -191,6 +198,7 @@ export function lookSaver(save: (id: string, field: LookField, value: string) =>
       const {field, value} = changes[i]
       // Only the newest save of a look speaks for it: a look picked since has its own.
       if (turns.get(`${id} ${field}`) !== marks[i]) return
+      if (!again) own.delete(field) // Restore step order even when the second field failed first.
       if (why !== null) own.set(field, {value, why, sure, tries: before[i] + 1})
     })
     refresh(id)

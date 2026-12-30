@@ -36,7 +36,7 @@ export async function lineHides({ check, precondition, ev, open, base, until, wa
   const stroke = async (key, code, modifiers = 0) => { for (const type of ['rawKeyDown', 'keyUp']) await page.send('Input.dispatchKeyEvent', { type, key, code: key, windowsVirtualKeyCode: code, modifiers }); await wait(300); };
   const drop = (names) => ev((all) => {
     const dt = new DataTransfer(), png = Uint8Array.from(atob('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg=='), (c) => c.charCodeAt(0));
-    for (const n of all) dt.items.add(n.endsWith('.png') ? new File([png], n, { type: 'image/png' }) : new File([new Uint8Array([0, 0, 0, 24, 102, 116, 121, 112])], n, { type: 'image/heic' }));
+    for (const n of all) dt.items.add(n.endsWith('.png') ? new File([png, n], n, { type: 'image/png' }) : new File([new Uint8Array([0, 0, 0, 24, 102, 116, 121, 112])], n, { type: 'image/heic' }));
     document.querySelector('.convo > .composer-wrap .composer').dispatchEvent(new DragEvent('drop', { dataTransfer: dt, bubbles: true, cancelable: true }));
   }, names);
   const redLine = async (names) => { await drop(names); await until(() => ev(() => !!document.querySelector('.convo > .composer-wrap .picture-refused')), 5000, 'the red line').catch(() => {}); await wait(400); };

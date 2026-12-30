@@ -1,6 +1,6 @@
 // A run that fails (turn_failed, process_failed, error, protocol_error) shows Send again beside its
 // error line when the question is known: a press sends that message once more, as a new message, naming its
-// pictures by their stored ids and its text files by stored id and name, so nothing is uploaded twice.
+// pictures and files by stored id and name, so nothing is uploaded twice.
 // Before, the line was all, and the person had to retype or re-attach. Control: a turn that completes
 // shows no Send again. The first time, Send again alone on the row under its line begins at the line's left edge, at 390 in both themes
 // (BARKBOT_SHOTS=<folder> saves send-again-alone-390-<theme>.png). Run on the live page against the stand-in Barkpark (behaviour.mjs, beside turnEnds).
@@ -29,7 +29,7 @@ export async function askHere({ stub, ev, page, key, until }, words) {
 
 export async function sendAgain({ check, precondition, ev, say, until, wait, stub, page, key }) {
   const seen = () => ev(() => ({ line: document.querySelector('.chat-error')?.textContent ?? null, button: !!document.querySelector('.chat-error .chat-retry') }));
-  const idle = () => until(() => ev(() => !document.querySelector('.working')), 3000, 'the line to go').catch(() => {});
+  const idle = () => until(() => ev(() => !document.querySelector('.working')), 10000, 'the line to go');
 
   // A 202 without the stand-in's automatic turn. We play each send's own turn below.
   const send = async (press, ms, what) => {
@@ -37,53 +37,59 @@ export async function sendAgain({ check, precondition, ev, say, until, wait, stu
     try {
       stub.afterTake = { status: 202, body: { accepted: true } };
       await press();
-      await until(() => stub.sent.length > n, ms, what).catch(() => {});
+      await until(() => stub.sent.length > n, ms, what);
     } finally { stub.afterTake = previous; }
   };
   const shown = (words) => ev((t) => [...document.querySelectorAll('.bubble-text')].some((b) => b.textContent === t), words);
+  const accepted = (words) => ev((w) => [...document.querySelectorAll('.bubble-user:not([data-sending]) .bubble-text')].filter((b) => b.textContent === w).length, words);
   const history = [...stub.rows];
   let seq = Math.max(0, ...history.map((r) => r.seq));
   const row = (role, source_markdown, attachments) => history.push({ seq: ++seq, role, source_markdown, attachments });
   const replayRows = async (words) => {
     const before = stub.rows, opened = stub.opened.length, sid = stub.to.at(-1);
+    precondition('the live stream can reconnect for this send', !!sid && !stub.slow.has(sid) && stub.streams.some((s) => s.sid === sid) && !/^Reconnecting/.test((await seen()).line), { sid });
     try {
       stub.rows = history;
       stub.slow.add(sid);
       stub.streams.forEach((r) => r.destroy());
       await until(async () => /^Reconnecting/.test((await seen()).line), 6000, 'the line covered during reconnect');
       stub.slow.delete(sid);
-      await until(async () => stub.opened.length > opened && !/^Reconnecting/.test((await seen()).line) && await shown(words), 12000, 'the replayed rows');
+      await until(async () => stub.opened.slice(opened).includes(sid) && !/^Reconnecting/.test((await seen()).line) &&
+        await ev(() => !!document.querySelector('.share[data-stored=known]')) && await shown(words), 15000, 'the replayed rows');
     } finally { stub.slow.delete(sid); stub.rows = before; }
   };
 
   // One round: the first turn fails, the retry completes. Answer what reached the stand-in.
   const round = async (words, chip, attach) => {
     await idle();
-    const up0 = stub.uploads.length;
+    const up0 = stub.uploads.length, keyed0 = stub.keyed.length;
+    precondition('no old attachment or copy of this question before the pick', !await shown(words) && await ev(() => !document.querySelector('.convo > .composer-wrap .composer-attachments') && !document.querySelector('.prompt').innerText.trim()), { words });
     await attach();
     const waits = () => ev((c) => document.querySelectorAll(`.convo > .composer-wrap ${c}`).length, chip);
-    await until(async () => (await waits()) === 1, 5000, `the waiting ${chip}`).catch(() => {});
+    await until(async () => (await waits()) === 1, 10000, `the waiting ${chip}`);
     const waiting = await waits();
     precondition(`one ${chip} waits in the composer before ${words}`, waiting === 1, { waiting });
-    if (waiting !== 1) return null;
     const sent0 = stub.sent.length;
     await ev(() => document.querySelector('.prompt').focus());
     await page.send('Input.insertText', { text: words });
+    precondition('one attachment and the new words are ready for Enter', stub.sent.length === sent0 && await waits() === 1 && await ev((w) => document.activeElement.matches('.prompt') && document.activeElement.innerText.trim() === w, words), { words });
     await send(() => key('Enter'), 15000, 'the message to reach the stand-in');
     const first = stub.sent[sent0] ?? null;
     const firstUploads = stub.uploads.length - up0;
-    await until(() => ev((w) => [...document.querySelectorAll('.bubble[data-role="user"]')].at(-1)?.textContent?.includes(w) ?? false, words), 5000, 'the sent bubble').catch(() => {});
+    await until(async () => await accepted(words) === 1 && await ev((w) => [...document.querySelectorAll('.bubble[data-role="user"] .bubble-text')].at(-1)?.textContent === w, words), 10000, 'the accepted question');
 
     // One turn fails before a word is heard, the other in the middle of its answer.
     const picture = chip.startsWith('.attach-pic'), part = picture ? 'the unfinished answer' : 'halfway through the note';
+    precondition('the accepted question has no failure or partial answer yet', !(await seen()).button && !await shown(part), { words, part });
     say('turn_started');
     if (!picture) say('text_delta', { native: { delta: part } });
     say('turn_failed', { error: 'The model gave up on purpose' });
-    await until(async () => (await seen()).button, 3000, 'Send again').catch(() => {});
+    await until(async () => (await seen()).button, 10000, 'Send again');
     const failed = await seen();
     const ref = first?.attachments?.[0];
-    if (picture) precondition('the picture has a stored id', typeof ref === 'string', { first });
-    const attachments = [picture ? { id: ref, media_type: 'image/png', name: 'dot.png' } : { ...ref, media_type: 'text/plain' }];
+    const held = typeof ref === 'string' ? { id: ref } : ref;
+    if (picture) precondition('the picture has its uploaded id', !!stub.uploads[up0] && held?.id === stub.uploads[up0], { first });
+    const attachments = [{ ...held, media_type: picture ? 'image/png' : 'text/plain' }];
     if (failed.button) {
       const requests = stub.keyed.length;
       precondition('the turn failed with the expected words on screen', await shown(part) === !picture, { picture, part });
@@ -96,38 +102,47 @@ export async function sendAgain({ check, precondition, ev, say, until, wait, stu
     }
     if (failed.button && picture) {
       const alone = {};
+      const previous = await ev(() => document.documentElement.getAttribute('data-theme'));
       try {
         for (const theme of ['light', 'dark']) {
           await page.send('Emulation.setDeviceMetricsOverride', { width: 390, height: 760, deviceScaleFactor: 2, mobile: false });
           await ev((t) => { document.documentElement.dataset.theme = t; }, theme); await wait(350);
-          alone[theme] = await lineActs(ev, '.chat-error .chat-retry'); await wait(300);
-          if (process.env.BARKBOT_SHOTS) { const { data } = await page.send('Page.captureScreenshot', { format: 'png' }); writeFileSync(join(process.env.BARKBOT_SHOTS, `send-again-alone-390-${theme}.png`), Buffer.from(data, 'base64')); }
-          if (alone[theme]) await backTo(ev, alone[theme].was);
+          try {
+            alone[theme] = await lineActs(ev, '.chat-error .chat-retry'); await wait(300);
+            if (process.env.BARKBOT_SHOTS) { const { data } = await page.send('Page.captureScreenshot', { format: 'png' }); writeFileSync(join(process.env.BARKBOT_SHOTS, `send-again-alone-390-${theme}.png`), Buffer.from(data, 'base64')); }
+          } finally { if (alone[theme]) await backTo(ev, alone[theme].was); }
         }
       } finally {
-        await page.send('Emulation.clearDeviceMetricsOverride'); await ev(() => { delete document.documentElement.dataset.theme; }); await wait(350);
+        await page.send('Emulation.clearDeviceMetricsOverride');
+        await ev((was) => { if (was === null) delete document.documentElement.dataset.theme; else document.documentElement.dataset.theme = was; }, previous);
+        await wait(350);
       }
       check('Send again at 390, light and dark: beside its line\'s words with the room before it, and alone on the next row from the line\'s left edge', actsRight(alone.light) && actsRight(alone.dark), alone);
     }
     const up1 = stub.uploads.length, sent1 = stub.sent.length, keyed1 = stub.keyed.length;
+    precondition('only the original post went and its retry is still here', sent1 === sent0 + 1 && keyed1 === keyed0 + 1 &&
+      up1 === up0 + 1 && await accepted(words) === 1 && (await seen()).button && (await seen()).line === failed.line, { first, failed });
     await send(() => ev(() => document.querySelector('.chat-error .chat-retry')?.click()), 10000, 'the message sent again');
-    await wait(600);
+    await until(async () => !(await seen()).button && await accepted(words) === 2, 10000, 'the retry to be accepted');
     const again = stub.sent.slice(sent1);
-    const oldKey = [...stub.keyed.slice(0, keyed1)].reverse().find((k) => k.content === words)?.key;
+    const oldKey = stub.keyed.slice(keyed0, keyed1).find((k) => k.content === words)?.key;
     const newKey = stub.keyed.slice(keyed1).find((k) => k.content === words)?.key;
     const after = await seen();
     // Control: the retry completes and leaves no line or Send again.
     row('user', words, attachments);
+    await idle();
     say('turn_started');
+    await until(() => ev(() => !!document.querySelector('.working:not(.leaving)')), 10000, 'the retry turn to start');
     if (!picture) say('text_delta', { native: { delta: 'The note is clear.' } });
     say('turn_completed');
-    await idle(); await wait(300);
+    await idle();
+    if (!picture) await until(() => shown('The note is clear.'), 10000, 'the finished answer');
     const done = await seen();
     const ok = !!first && first.content === words && Array.isArray(first.attachments) && first.attachments.length === 1 && firstUploads === 1
       && done.line === null && !done.button
       && /gave up on purpose/.test(failed.line ?? '') && failed.button
       && again.length === 1 && again[0].content === words && JSON.stringify(again[0].attachments) === JSON.stringify(first.attachments)
-      && stub.uploads.length === up1 && !!newKey && newKey !== oldKey && !after.button;
+      && stub.sent.length === sent1 + 1 && stub.keyed.length === keyed1 + 1 && stub.uploads.length === up1 && !!oldKey && !!newKey && newKey !== oldKey && !after.button;
     return { ok, first, firstUploads, done, failed, again, uploads: stub.uploads.length - up1, keys: [oldKey, newKey], after };
   };
 
@@ -137,8 +152,8 @@ export async function sendAgain({ check, precondition, ev, say, until, wait, stu
     dt.items.add(new File([Uint8Array.from(atob(b64), (c) => c.charCodeAt(0))], 'dot.png', { type: 'image/png' }));
     document.querySelector('.convo [role=log]').dispatchEvent(new DragEvent('drop', { bubbles: true, cancelable: true, dataTransfer: dt }));
   }, PNG));
-  if (pic) check("after a turn_failed following the message please with a picture, Send again sends please once more naming the same stored picture id under a new key and uploads nothing; control: a turn_completed shows no Send again",
-    pic.ok && typeof pic.first.attachments[0] === 'string', pic);
+  check("after a turn_failed following the message please with a picture, Send again sends please once more with the same id and dot.png under a new key and uploads nothing; control: a turn_completed shows no Send again",
+    pic.ok && pic.first.attachments[0].name === 'dot.png', pic);
 
   // A text file picked on the chooser waits in the composer, then goes with "read it".
   const note = await round('read it', '.attach-file:not([data-read=reading])', () => ev((x) => {
@@ -170,7 +185,7 @@ export async function sendAgain({ check, precondition, ev, say, until, wait, stu
     !early.button && !late.button && late.line === early.line && await shown('I was about to') && stub.keyed.length === requests, { early, late });
   row('user', later);
   await replayRows(later);
-  await until(async () => !(await seen()).line, 3000, 'the newer question to supersede the failure').catch(() => {});
+  await until(async () => !(await seen()).line, 10000, 'the newer question to supersede the failure');
   const newer = await seen();
   check('a question after the failed answer still retires the failure without a request',
     !newer.line && !newer.button && stub.keyed.length === requests, { late, newer });

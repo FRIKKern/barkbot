@@ -6,7 +6,7 @@
 import type {How} from './tries'
 import {useCallback, useEffect, useRef, useState} from 'react'
 import {answerApproval, answerQuestion, sendMessage, uploadAttachment, type AttachmentRef} from './api'
-import {uploadFailure} from './composer-refusal'
+import {sendableName, uploadFailure} from './composer-refusal'
 import {firstGraphemes} from './cut'
 import {minmacsAdvisories, type MinMacsAdvisory} from './minmacsAdvisory'
 import {NOT_OWN} from './notOwn'
@@ -290,6 +290,7 @@ export type Outgoing = {data: string; name: string; file?: boolean; id?: string;
 /** One stored attachment, as Barkpark answers the upload. */
 type Stored = {id: string; media_type: string; byte_size: number}
 const isPicture = (mediaType?: string) => !mediaType || mediaType.startsWith('image/')
+const pictureRef = (id: string, name: string): AttachmentRef => sendableName(name) ? {id, name} : id
 /** A file's size as its card says it: "25B" for 25 bytes, no space (the oracle's 1.0.3 card, oracle-file-sent, seen
  *  on its screenshot 2026-11-14). KB and MB were not seen: written the same way, a guess. */
 export const fileSize = (bytes: number) => (bytes < 1000 ? `${bytes}B` : bytes < 999_500 ? `${Math.round(bytes / 1000)}KB` : `${(bytes / 1_000_000).toFixed(1)}MB`)
@@ -768,7 +769,7 @@ export function useConversation(sessionId: string | null, transport: Transport =
       if (cardsOnly && (!terminal || !reading.has(id))) return
       const place = reading.get(id) ?? remote.get(id)
       if (place && meta?.approval_status === 'pending') return
-      // A stored row names its pictures by id, and its text files and PDFs by id, type, size and name.
+      // Older rows can have a picture id and no name.
       const held = (m.attachments ?? []).filter((a) => typeof a.id === 'string')
       const pictures = held.filter((a) => isPicture(a.media_type))
       const images = pictures.map((a) => a.id)
@@ -1526,13 +1527,15 @@ export function useConversation(sessionId: string | null, transport: Transport =
       const k = own?.key ?? key()
       const back = (why: string) => (disown(k), noRow.current?.(k), setBubbles((all) => all.filter((b) => b.key !== k || b.seq !== undefined).map((b) => (b.key === k && b.sending ? {...b, sending: undefined} : b))), why)
       try {
-        // Each is stored for the conversation first; the message then names a picture by its id,
-        // a text file or PDF by its id and its name.
+        // A picture's name goes on the message when it can. A bad name must never cost the whole message.
         const e: Parts = m.parts ?? {refs: [], images: [], imageNames: [], files: []}
+        // The same bytes have one id, and Barkpark refuses a message that repeats one: it goes once, under its first name.
+        const named = (id: string) => e.refs.some((r) => (typeof r === 'string' ? r : r.id) === id)
         for (const o of m.parts ? [] : outgoing) {
           if (o.id) {
+            if (named(o.id)) continue
             if (o.file) e.refs.push({id: o.id, name: o.name}), e.files.push({id: o.id, name: o.name, size: o.size ?? ''})
-            else e.refs.push(o.id), e.images.push(o.id), e.imageNames.push(o.name)
+            else e.refs.push(pictureRef(o.id, o.name)), e.images.push(o.id), e.imageNames.push(o.name)
             continue
           }
           if (!transport.upload) throw new Error('This conversation cannot take pictures or files')
@@ -1544,11 +1547,13 @@ export function useConversation(sessionId: string | null, transport: Transport =
             return uploadFailure(o.name, err)
           }
           if ('refused' in r) return `${o.name} was not taken: ${r.refused}`
+          if (named(r.id)) continue
           if (o.file && !isPicture(r.media_type)) e.refs.push({id: r.id, name: o.name}), e.files.push({id: r.id, name: o.name, size: fileSize(r.byte_size)})
-          else e.refs.push(r.id), e.images.push(r.id), e.imageNames.push(o.name)
+          else e.refs.push(pictureRef(r.id, o.name)), e.images.push(r.id), e.imageNames.push(o.name)
         }
         m.parts = e
-        const mine: Bubble = {at: new Date().toISOString(), ...own, key: k, role: 'user', text: content, ...(e.images.length ? {images: e.images, imageNames: e.imageNames} : {}), ...(e.files.length ? {files: e.files} : {}), sending: true}
+        // `srcs` has one for each picture that was in the box: with one left out, the tiles are drawn by their ids instead.
+        const mine: Bubble = {at: new Date().toISOString(), ...own, ...(e.refs.length < outgoing.length && {srcs: undefined}), key: k, role: 'user', text: content, ...(e.images.length ? {images: e.images, imageNames: e.imageNames} : {}), ...(e.files.length ? {files: e.files} : {}), sending: true}
         const ms = rest(heard.current.endedAt)
         if (ms) {
           setResting(mine)
@@ -1655,7 +1660,7 @@ export function useConversation(sessionId: string | null, transport: Transport =
     const current = () => run && failure.current === run && lineNow.current === run.line && target()
     const last = run ? current() : lastUser(shown.current) // the separate "may not have got" action
     if (!last) return
-    const pictures = (last.images ?? []).map((id, i): Outgoing => ({data: '', name: last.imageNames?.[i] ?? 'picture', id}))
+    const pictures = (last.images ?? []).map((id, i): Outgoing => ({data: '', name: last.imageNames?.[i] ?? '', id}))
     const files = (last.files ?? []).flatMap((f): Outgoing[] => (f.id ? [{data: '', name: f.name, id: f.id, file: true, size: f.size}] : []))
     let said = false, superseded = false
     const go = async () => {

@@ -6,57 +6,71 @@
 // Copy Image) waits as a picture and leaves Prompt empty. Run on the live page against the stand-in Barkpark.
 const PNG = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==';
 
-export async function pasteCells({ check, precondition, ev, open, base, until, stub }) {
-  stub.rows = [];
+export async function pasteCells(args) {
+  const { stub } = args;
+  const rows = stub.rows;
+  try {
+    stub.rows = [];
+    await exercise(args);
+  } finally {
+    stub.rows = rows;
+    // Start clean even after a failed read or a removal that still offers Undo.
+    await fresh(args);
+  }
+}
+
+async function fresh({ open, base, until, ev, precondition }) {
   await open(`${base}/`);
-  await until(() => ev(() => !!document.querySelector('.convo > .composer-wrap .prompt')), 15000, 'Prompt').catch(() => {});
+  await until(() => ev(() => !!document.querySelector('.convo > .composer-wrap:not(.composer-opening) .prompt')), 15000, 'Prompt');
   const ready = await ev(() => {
     const p = document.querySelector('.convo > .composer-wrap .prompt');
-    return !!p && !p.innerText.trim() && document.querySelectorAll('.convo > .composer-wrap .attach-pic:not([data-read=reading]), .convo > .composer-wrap .attach-file:not([data-read=reading])').length === 0;
+    return !!p && !p.innerText.trim() && !p.textContent && !document.querySelector('.convo > .composer-wrap :is(.attach-pic, .attach-file, .composer-undo)');
   });
   precondition('Prompt is there, empty, and nothing waits in the composer', ready, { ready });
-  if (!ready) return;
+}
+
+async function exercise(args) {
+  const { check, ev, until } = args;
   // A paste as the browser hands it over: cells (words and their picture), a picture alone, or a file and its name.
-  const paste = (kind) => ev(([k, b64]) => {
+  const paste = (text, names, picture = false) => ev(([words, files, b64]) => {
     const p = document.querySelector('.convo > .composer-wrap .prompt');
     p.focus();
     const dt = new DataTransfer();
-    const png = (name = 'cells.png') => new File([Uint8Array.from(atob(b64), (c) => c.charCodeAt(0))], name, { type: 'image/png' });
-    if (k === 'url') { dt.setData('text/plain', 'https://example.com/cat.png'); dt.items.add(png('image.png')); }
-    else if (k === 'cells') { dt.setData('text/plain', 'a\tb'); dt.items.add(png()); }
-    else if (k === 'png') dt.items.add(png());
-    else { dt.setData('text/plain', 'notes.txt'); dt.items.add(new File(['some notes'], 'notes.txt', { type: 'text/plain' })); }
+    if (words) dt.setData('text/plain', words);
+    for (const name of files) {
+      dt.items.add(b64 ? new File([Uint8Array.from(atob(b64), (c) => c.charCodeAt(0))], name, { type: 'image/png' })
+        : new File(['some notes in ' + name], name, { type: 'text/plain' }));
+    }
     const e = new ClipboardEvent('paste', { bubbles: true, cancelable: true, clipboardData: dt });
+    const data = e.clipboardData;
+    if (data.getData('text/plain') !== words || data.files.length !== files.length || files.some((name, i) => data.files[i].name !== name)) {
+      throw new Error('Clipboard changed the text or file names');
+    }
     p.dispatchEvent(e);
     return e.defaultPrevented;
-  }, [kind, PNG]);
+  }, [text, names, picture ? PNG : null]);
   const seen = () => ev(() => {
     const p = document.querySelector('.convo > .composer-wrap .prompt');
     return {
       words: p.textContent,
+      reading: !!document.querySelector('.convo > .composer-wrap [data-read=reading]'),
       pictures: [...document.querySelectorAll('.convo > .composer-wrap .attach-pic:not([data-read=reading])')].map((x) => x.getAttribute('aria-label')),
       files: [...document.querySelectorAll('.convo > .composer-wrap .attach-file:not([data-read=reading])')].map((x) => x.getAttribute('aria-label')),
     };
   });
 
-  const cellsTaken = await paste('cells');
-  await until(async () => (await seen()).words === 'a\tb', 5000, 'the pasted cells').catch(() => {});
-  await new Promise((r) => setTimeout(r, 300));
-  const cells = await seen();
-  check('a paste carrying text/plain "a\\tb" and a PNG puts a<tab>b in Prompt and adds no chip',
-    cellsTaken && cells.words === 'a\tb' && cells.pictures.length === 0 && cells.files.length === 0, { cells });
-
-  const pngTaken = await paste('png');
-  await until(async () => (await seen()).pictures.length === 1, 5000, 'the pasted picture').catch(() => {});
-  const png = await seen();
-  check('control: a PNG alone waits as a picture, and the words stay as they were',
-    pngTaken && png.pictures.length === 1 && /cells\.png/.test(png.pictures[0] ?? '') && png.words === 'a\tb', { png });
-
-  const fileTaken = await paste('file');
-  await until(async () => (await seen()).files.length === 1, 5000, 'the pasted file').catch(() => {});
-  const file = await seen();
-  check('control: a file whose text/plain is its own name waits as a file, and its name is not put in Prompt',
-    fileTaken && file.files.length === 1 && /notes\.txt/.test(file.files[0] ?? '') && file.words === 'a\tb', { file });
+  const settled = async (when, label) => {
+    let s;
+    try {
+      await until(async () => {
+        s = await seen();
+        return !s.reading && when(s);
+      }, 5000, label);
+      return s;
+    } catch (e) {
+      return { ...s, late: e.message || 'wait failed' };
+    }
+  };
 
   // Empty the box: chips removed, words deleted.
   const clear = () => ev(() => {
@@ -65,16 +79,56 @@ export async function pasteCells({ check, precondition, ev, open, base, until, s
     document.execCommand('selectAll');
     document.execCommand('delete');
   });
-  await clear();
-  await until(async () => { const s = await seen(); return !s.words && !s.pictures.length && !s.files.length; }, 5000, 'an empty composer').catch(() => {});
+  const empty = async () => {
+    await clear();
+    return settled((s) => !s.words && !s.pictures.length && !s.files.length, 'an empty composer');
+  };
+  const observe = async (text, names, when, label, { picture = false, start = empty } = {}) => {
+    try {
+      const before = await start?.();
+      if (before?.late) return before;
+      const taken = await paste(text, names, picture);
+      return { taken, ...await settled(when, label) };
+    } catch (e) {
+      return { taken: false, error: e.message };
+    }
+  };
 
-  const urlTaken = await paste('url');
-  await until(async () => (await seen()).pictures.length === 1, 5000, 'the pasted picture with its address').catch(() => {});
-  await new Promise((r) => setTimeout(r, 300));
-  const url = await seen();
+  const cells = await observe('a\tb', ['cells.png'], (s) => s.words === 'a\tb', 'the pasted cells', { picture: true, start: () => fresh(args) });
+  check('a paste carrying text/plain "a\\tb" and a PNG puts a<tab>b in Prompt and adds no chip',
+    !cells.late && cells.taken && cells.words === 'a\tb' && cells.pictures.length === 0 && cells.files.length === 0, { cells });
+
+  // Only these two controls build on the preceding paste. Clear any unexpected starting state.
+  const onlyCells = !cells.late && cells.words === 'a\tb' && !cells.pictures.length && !cells.files.length;
+  const png = await observe('', ['cells.png'], (s) => s.pictures.length === 1, 'the pasted picture', { picture: true, start: onlyCells ? null : empty });
+  check('control: a PNG alone waits as a picture, and the words stay as they were',
+    onlyCells && !png.late && png.taken && png.pictures.length === 1 && /cells\.png/.test(png.pictures[0] ?? '') && png.words === 'a\tb', { onlyCells, png });
+
+  const cellsAndPicture = !png.late && png.words === 'a\tb' && png.pictures.length === 1 && !png.files.length;
+  const file = await observe('notes.txt', ['notes.txt'], (s) => s.files.length === 1, 'the pasted file', { start: cellsAndPicture ? null : empty });
+  check('control: a file whose text/plain is its own name waits as a file, and its name is not put in Prompt',
+    cellsAndPicture && !file.late && file.taken && file.files.length === 1 && /notes\.txt/.test(file.files[0] ?? '') && file.words === 'a\tb', { cellsAndPicture, file });
+
+  const url = await observe('https://example.com/cat.png', ['image.png'], (s) => s.pictures.length === 1, 'the pasted picture with its address', { picture: true });
   check('a paste carrying text/plain "https://example.com/cat.png" and a PNG named image.png waits as one picture and leaves Prompt empty',
-    urlTaken && url.pictures.length === 1 && /image\.png/.test(url.pictures[0] ?? '') && url.files.length === 0 && !url.words.trim(), { url });
+    !url.late && url.taken && url.pictures.length === 1 && /image\.png/.test(url.pictures[0] ?? '') && url.files.length === 0 && !url.words.trim(), { url });
 
-  // Leave the box empty for what runs next.
-  await clear();
+  const fromEmpty = async (label, text, names, attach) => {
+    // A name pasted as words is a result to report, not a reason to time out.
+    const s = await observe(text, names, (s) => s.words || s.files.length || s.pictures.length, label);
+    const right = !s.late && s.taken && !s.pictures.length && (attach
+      ? names.length > 0 && !s.words && s.files.length === names.length && names.every((name, i) => s.files[i] === name)
+      : text.length > 0 && s.words === text && !s.files.length);
+    check(label, right, { text, names, s });
+  };
+  await fromEmpty('a name without a file stays text', '\u00c5.txt', [], false);
+  await fromEmpty('different case stays text', '\u00e5.txt', ['\u00c5.txt'], false);
+  await fromEmpty('one more letter stays text', 'x\u00c5.txt', ['\u00c5.txt'], false);
+  await fromEmpty('another accent stays text', '\u00c1.txt', ['\u00c5.txt'], false);
+  await fromEmpty('empty text leaves the file', '', ['\u00c5.txt'], true);
+  await fromEmpty('two padded paths with CRLF leave both files', ' /tmp/a.txt \r\n/tmp/b.txt\r\n', ['a.txt', 'b.txt'], true);
+  await fromEmpty('a composed name leaves the decomposed file', '\u00c5.txt', ['A\u030a.txt'], true);
+  await fromEmpty('a decomposed path leaves the composed file', '/tmp/A\u030a.txt', ['\u00c5.txt'], true);
+  await fromEmpty('the first space belongs to the name', '\u3000\u00c5.txt', ['\u3000\u00c5.txt'], true);
+  await fromEmpty('the last space belongs to the name after a slash', '/tmp/\u00c5.txt\u3000', ['\u00c5.txt\u3000'], true);
 }

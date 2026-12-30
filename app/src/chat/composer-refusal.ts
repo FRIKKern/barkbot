@@ -1,3 +1,7 @@
+/** Barkpark's AttachmentName.valid? checks UTF-8. Reject lone surrogates before TextEncoder can replace them. */
+export const sendableName = (name: string) =>
+  !!name && name !== '.' && name !== '..' && !/[\/\\\p{Cc}\p{Cf}\p{Zl}\p{Zp}\p{Cs}]/u.test(name) && new TextEncoder().encode(name).length <= 255
+
 /** The page's own call was lost (fetch rejects with a TypeError, whose words are the browser's: "Failed to fetch", "Load failed"). */
 const callLost = (error: unknown): boolean => error instanceof TypeError
 

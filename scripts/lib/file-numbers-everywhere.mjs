@@ -31,13 +31,13 @@ export async function fileNumbersEverywhere({ check, precondition, ev, open, bas
   stub.rows = [];
   await open(`${base}/`);
   await until(() => ev(() => !!document.querySelector('.composer-wrap input[type=file]')), 15000, 'the composer').catch(() => {});
-  const pick = (n) => ev((name) => {
+  const pick = (n, words) => ev(([name, words]) => {
     const input = document.querySelector('.composer-wrap input[type=file]');
     const dt = new DataTransfer();
-    dt.items.add(new File([`${name}\n`], name, { type: 'text/plain' }));
+    dt.items.add(new File([words], name, { type: 'text/plain' }));
     input.files = dt.files;
     input.dispatchEvent(new Event('change', { bubbles: true }));
-  }, n);
+  }, [n, words]);
   const waiting = () => ev(() => [...document.querySelectorAll('.composer-attachments .attach-file:not([data-read=reading])')].map((x) => ({
     item: x.getAttribute('aria-label'),
     open: x.querySelector('.attach-file-open')?.getAttribute('aria-label') ?? null,
@@ -46,10 +46,10 @@ export async function fileNumbersEverywhere({ check, precondition, ev, open, bas
   })));
   const empty = (await waiting()).length === 0;
   precondition('nothing waits in the composer', empty, { empty });
-  await pick('note.txt');
+  await pick('note.txt', 'the first\n');
   await until(async () => (await waiting()).length === 1, 5000, 'the first card').catch(() => {});
   const one = await waiting();
-  await pick('note.txt');
+  await pick('note.txt', 'the second\n');
   await until(async () => (await waiting()).length === 2, 5000, 'the second card').catch(() => {});
   const two = await waiting();
   check('two note.txt picked into the composer read note.txt (1) and (2), their Remove buttons keep the name as picked; control: one note.txt reads note.txt',

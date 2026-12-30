@@ -87,12 +87,16 @@ async function drawn(t) {
   const page = await p.mount('components/Transcript.tsx');
   const el = { scrollTop: 500, scrollHeight: 1000, clientHeight: 500, dataset: {}, querySelector: () => null, querySelectorAll: () => [], getBoundingClientRect: () => ({ top: 0, bottom: 500 }), contains: () => false, closest: () => null, addEventListener() {}, removeEventListener() {} };
   let v;
-  const draw = (bubbles, working = null, ask = null) => { v = page.draw({ bot: 'Ada', startedAt: null, bubbles, working, ask, error: null, of: { botId: 'ada', hostId: 'h' }, place: 's-1' }); box().ref.current = el; v = page.draw(); };
+  const draw = (bubbles, working = null, ask = null, { bot = 'Ada', botId = 'ada', place = 's-1' } = {}) => {
+    v = page.draw({ bot, startedAt: null, bubbles, working, ask, error: null, of: { botId, hostId: 'h' }, place });
+    box().ref.current = el; v = page.draw();
+  };
   const box = () => v.all.find((x) => x.props?.className === 'transcript').props;
   const jump = () => v.all.find((x) => x.props?.className === 'jump-latest')?.props;
   return {
     draw, status: () => v.all.find((x) => x.props?.className === 'sr-status').props.children.props.children,
     holder: () => v.all.find((x) => x.props?.className === 'sr-status').props.children.key,
+    rowBot: (b) => v.all.find((x) => x.props?.b === b).props.bot,
     jump: () => { const b = jump(); return b ? (b['data-fresh'] === '' ? 'dot' : 'no dot') : null; },
     description: () => jump()?.['aria-description'],
     up: () => { el.scrollTop = 100; box().onWheel?.({ deltaY: -400, target: el, currentTarget: el }); box().onScroll({ currentTarget: el }); v = page.draw(); },
@@ -118,6 +122,25 @@ test('two answers with no word between them, as when a whole turn was missed: ea
   const said = [[h.status(), h.holder()]];
   for (const bubbles of [[...old, { ...one, seq: 3, at: now }], [...old, { ...one, seq: 3, at: now }, { key: 'seq-4', role: 'user', text: 'and plums', seq: 4, at: now }, { key: 'seq-5', role: 'assistant', text: 'Sweet.', seq: 5, at: now }]]) { h.draw(bubbles); said.push([h.status(), h.holder()]); }
   assert.deepEqual(said, [['Ada replied', 'local-3'], ['Ada replied', 'local-3'], ['Ada replied', 'seq-5']]);
+});
+test('renaming a bot changes the row but keeps the live words and key until the next reply', async (t) => {
+  const h = await drawn(t), one = { key: 'local-3', role: 'assistant', text: 'Pears are soft.' };
+  const rows = [...old, one], renamed = { bot: 'Bea' };
+  h.draw(rows);
+  assert.deepEqual([h.rowBot(one), h.status(), h.holder()], ['Ada', 'Ada replied', 'local-3']);
+  h.draw(rows, null, null, renamed);
+  assert.equal(h.rowBot(one), 'Bea');
+  assert.deepEqual([h.status(), h.holder()], ['Ada replied', 'local-3']);
+  h.draw([...rows, { key: 'local-4', role: 'assistant', text: 'And ripe.' }], null, null, renamed);
+  assert.deepEqual([h.status(), h.holder()], ['Bea replied', 'local-4']);
+});
+test('switching bots gives the next conversation its own reply even with the same row key', async (t) => {
+  const h = await drawn(t), one = { key: 'local-3', role: 'assistant', text: 'Pears are soft.' };
+  const other = { ...one, text: 'Apples are crisp.' };
+  h.draw([one]);
+  assert.deepEqual([h.rowBot(one), h.status(), h.holder()], ['Ada', 'Ada replied', 'local-3']);
+  h.draw([other], null, null, { bot: 'Bea', botId: 'bea', place: 's-2' });
+  assert.deepEqual([h.rowBot(other), h.status(), h.holder()], ['Bea', 'Bea replied', 'local-3']);
 });
 test('two asks right behind each other, in the same words: each is said, by an element of its own; the same one drawn again is not said anew', async (t) => {
   const h = await drawn(t), ask = (id) => ({ id, what: 'write a.txt', detail: null, answering: null }), said = [];

@@ -48,7 +48,7 @@ export async function pictureHistory({ check, precondition, ev, open, base, unti
     await closed();
     const sent = stub.sent[0];
     precondition('the words went once with Ada’s picture to Ada', stub.sent.length === 1 && stub.to[0] === SA && sent.content === words &&
-      sent.attachments?.length === 1 && sent.attachments[0] === stub.rowsBy.get(SA)[0].attachments[0].id, { sent, to: stub.to });
+      sent.attachments?.length === 1 && sent.attachments[0].id === stub.rowsBy.get(SA)[0].attachments[0].id && sent.attachments[0].name === 'plan.png', { sent, to: stub.to });
 
     const recall = async (bot, session) => {
       await show(bot, session);
@@ -81,16 +81,174 @@ export async function pictureHistory({ check, precondition, ev, open, base, unti
   }
 }
 
-export async function pictureViewer({ check, precondition, ev, open, reload, base, until, key, stub, click, session, page }) {
+// Only the post can supply a name. An older message with the very same bytes has none.
+export async function replayPicture({ check, stub, ev, reload, until, page }, post, session, name) {
+  const requireState = (ok, what) => { if (!ok) throw new Error(what); };
+  requireState(post?.attachments?.length === 1 && post.content && name, 'Expected one posted picture with words');
+  const ref = post.attachments[0], id = typeof ref === 'string' ? ref : ref.id;
+  const file = stub.pictures.get(`${session}/${id}`), route = `/api/chat/${session}/attachments/${id}`;
+  requireState(file?.media_type === 'image/png' && file.data && !stub.rowsBy.has(session), 'Expected this conversation to hold the posted PNG');
+  const old = { id, media_type: file.media_type, byte_size: Buffer.from(file.data, 'base64').length };
+  const before = stub.rows, origin = await ev(() => performance.timeOrigin);
+  const names = () => ev(() => [...document.querySelectorAll('aside.details .library-name')].map((e) => e.textContent));
+  await until(() => ev(() => !document.querySelector('.viewer, .bubble[data-sending]')), 15000, 'the live send to finish');
+  try {
+    stub.rows = [
+      { seq: 1, role: 'user', source_markdown: 'before names', attachments: [old] },
+      { seq: 2, role: 'user', source_markdown: post.content, attachments: [typeof ref === 'string' ? old : { ...old, name: ref.name }] },
+    ];
+    await reload();
+    await until(() => ev((was, words) => performance.timeOrigin !== was && !!document.querySelector('.share[data-stored=known]') &&
+      [...document.querySelectorAll('.bubble-user .bubble-text')].map((e) => e.textContent).join('|') === 'before names|' + words, origin, post.content), 30000, 'both stored rows on a fresh page');
+    const shared = await ev(async () => {
+      const button = document.querySelector('.share[data-stored=known]');
+      if (!button || button.disabled || typeof navigator.share === 'function' && matchMedia('(pointer: coarse)').matches) throw new Error('Expected desktop Share');
+      const was = Object.getOwnPropertyDescriptor(navigator, 'clipboard');
+      let timer;
+      try {
+        return await new Promise((resolve, reject) => {
+          Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText: async (text) => resolve(text) } });
+          timer = setTimeout(() => reject(new Error('Share did not copy')), 10000);
+          button.click();
+        });
+      } finally {
+        clearTimeout(timer);
+        if (was) Object.defineProperty(navigator, 'clipboard', was); else delete navigator.clipboard;
+      }
+    });
+    check('an older picture without a name still shares as picture (control)', shared.includes('[picture]\nbefore names'), { shared });
+    check('Share keeps the sent name after reload', shared.includes(`[${name}]\n${post.content}`), { shared });
+    await ev(() => {
+      const tab = [...document.querySelectorAll('aside.details [role=tab]')].find((t) => t.textContent.trim() === 'Library');
+      if (!tab || tab.closest('[inert]')) throw new Error('Expected the Library tab');
+      if (tab.getAttribute('aria-selected') !== 'true') tab.click();
+    });
+    await until(async () => (await names()).length === 2, 10000, 'both pictures in the Library');
+    const listed = await names();
+    check('the older copy is still image in Library (control)', listed.length === 2 && listed[1] === 'image', { listed });
+    check('Library lists the posted name first', listed[0] === name, { listed });
+    await ev(() => {
+      const search = document.querySelector('aside.details button[aria-label="Search"]');
+      if (!search || document.querySelector('.lib-search-field')) throw new Error('Expected a closed search');
+      search.click();
+    });
+    await until(() => ev(() => document.activeElement.matches('.lib-search-field') && !document.activeElement.value), 10000, 'empty Library search with focus');
+    await page.send('Input.insertText', { text: name });
+    await until(() => ev((n) => document.querySelector('.lib-search-field')?.value === n &&
+      (document.querySelectorAll('.library-item').length === 1 || document.querySelector('.library-empty p')?.textContent === `No matches for “${n}”`), name), 10000, 'the result of searching for the full name');
+    const matches = await names();
+    check('only the named picture matches its full name', matches.length === 1 && matches[0] === name, { matches, name });
+    requireState(matches.length === 1 && matches[0] === name, 'Expected the one posted picture to open');
+    await ev(() => {
+      const item = document.querySelector('.library-item:enabled');
+      if (!item || document.querySelectorAll('.library-item').length !== 1 || document.querySelector('.viewer')) throw new Error('Expected a picture to open from search');
+      item.click();
+    });
+    await until(() => ev((url) => {
+      const img = document.querySelector('.viewer-stage img');
+      return img?.getAttribute('src') === url && img.naturalWidth > 0;
+    }, route), 10000, 'the stored picture in the viewer');
+    const viewed = await ev(() => {
+      const button = document.querySelector('.viewer [aria-label="Download media"]'), title = document.querySelector('#viewer-name')?.textContent;
+      if (!button || button.disabled || button.getAttribute('aria-disabled') === 'true' || !title) throw new Error('Expected a picture ready to download');
+      const proto = HTMLAnchorElement.prototype, was = Object.getOwnPropertyDescriptor(proto, 'click'), saved = [];
+      try {
+        proto.click = function () { saved.push([this.getAttribute('href'), this.download]); };
+        button.click();
+        return { title, saved };
+      } finally { if (was) Object.defineProperty(proto, 'click', was); else delete proto.click; }
+    });
+    check('the Library search result opens and downloads under its posted name after reload',
+      viewed.title === name && JSON.stringify(viewed.saved) === JSON.stringify([[route, name]]), viewed);
+
+    // Leave words under each copy. The two pictures have the same id but only one has a name.
+    const removeDraft = async (label) => {
+      const words = `draft about ${label}`, sent = stub.sent.length;
+      await until(() => ev((title, url) => document.querySelector('#viewer-name')?.textContent === title &&
+        document.querySelector('.viewer-stage img')?.alt === title && document.querySelector('.viewer-stage img').getAttribute('src') === url &&
+        document.activeElement.matches('.viewer .prompt') && !document.activeElement.innerText.trim(), label, route), 10000, 'a fresh viewer prompt for ' + label);
+      requireState(await ev(() => !document.querySelector('.composer-undo, .composer-attachments') &&
+        document.querySelector('.convo > .composer-wrap .prompt').innerText.trim() === ''), 'Expected an empty main box before the draft');
+      try {
+        await page.send('Input.insertText', { text: words });
+        await ev((text) => {
+          if (document.querySelector('.viewer .prompt').innerText.trim() !== text || document.querySelector('.attach-pic')) throw new Error('Expected only the new viewer draft');
+          document.querySelector('.viewer [aria-label="Back to chat"]').click();
+        }, words);
+        await until(() => ev((text) => !document.querySelector('.viewer') && document.querySelector('.convo > .composer-wrap .prompt').innerText.trim() === text &&
+          document.querySelectorAll('.attach-pic').length === 1, words), 10000, 'the draft and its picture in the main box');
+        const status = await ev(async (title) => {
+          const tile = document.querySelector('.attach-pic'), remove = tile.querySelector('.attach-pic-remove');
+          if (document.querySelector('.composer-undo') || tile.getAttribute('aria-label') !== title ||
+              tile.querySelector('.attach-pic-open').getAttribute('aria-description') !== title ||
+              remove.getAttribute('aria-label') !== 'Remove ' + title) throw new Error('Expected one labelled picture and no previous Undo');
+          let observer, timer;
+          try {
+            return await new Promise((resolve, reject) => {
+              observer = new MutationObserver(() => {
+                const line = document.querySelector('.composer-undo [role=status]');
+                if (line && !document.querySelector('.attach-pic')) resolve({ text: line.textContent, visible: line.querySelector('span')?.textContent });
+              });
+              observer.observe(tile.closest('.composer-wrap'), { childList: true, subtree: true });
+              timer = setTimeout(() => reject(new Error('No new Remove notice')), 10000);
+              remove.click();
+            });
+          } finally { observer?.disconnect(); clearTimeout(timer); }
+        }, label);
+        check(`Remove says Removed ${label} with Undo after closing the viewer`, status.visible === label &&
+          status.text === `Removed ${label} Undo` && stub.sent.length === sent, status);
+      } finally {
+        await ev((text) => {
+          for (const p of document.querySelectorAll('.prompt')) if (p.innerText.trim() === text) {
+            p.replaceChildren();
+            p.dispatchEvent(new InputEvent('input', { bubbles: true }));
+          }
+          document.querySelector('.convo .attach-pic-remove')?.click();
+        }, words);
+      }
+    };
+    await removeDraft(name);
+    const was = await ev(() => performance.timeOrigin);
+    await reload();
+    await until(() => ev((oldPage) => performance.timeOrigin !== oldPage && !!document.querySelector('.share[data-stored=known]') &&
+      document.querySelectorAll('.turn-attached .tile-open').length === 2 && !document.querySelector('.viewer, .composer-undo'), was), 30000, 'both copies again without an old notice');
+    await ev(() => {
+      const tile = document.querySelector('.turn-attached .tile-open');
+      if (tile.closest('.turn').nextElementSibling.querySelector('.bubble-text').textContent !== 'before names') throw new Error('Expected the older row first');
+      tile.click();
+    });
+    await removeDraft('image');
+  } finally {
+    stub.rows = before;
+    await reload();
+  }
+}
+
+export async function pictureViewer(rule) {
+  const {stub, ev, session} = rule, rows = stub.rows;
+  const ids = NAMES.map((n) => createHash('sha256').update(`viewer ${n}`).digest('hex'));
+  const previous = ids.map((id) => stub.pictures.get(`${session}/${id}`));
+  try {
+    await viewerChecks(rule, ids);
+  } finally {
+    stub.rows = rows;
+    ids.forEach((id, i) => {
+      const key = `${session}/${id}`;
+      if (previous[i]) stub.pictures.set(key, previous[i]); else stub.pictures.delete(key);
+    });
+    await ev(() => window.__restoreViewer?.());
+  }
+}
+
+async function viewerChecks({ check, precondition, ev, open, reload, base, until, key, stub, click, session, page }, ids) {
   const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==', 'base64');
   // Five ids for one picture's bytes: the stand-in serves by id, and the viewer tells them apart by id.
-  const ids = NAMES.map((n) => createHash('sha256').update(`viewer ${n}`).digest('hex'));
   ids.forEach((id) => stub.pictures.set(`${session}/${id}`, { data: PNG.toString('base64'), media_type: 'image/png' }));
   const route = (id) => `/api/chat/${session}/attachments/${id}`;
   stub.rows = [{ seq: 1, role: 'user', source_markdown: 'five pictures', attachments: ids.map((id, i) => ({ id, media_type: 'image/png', byte_size: PNG.length, url: `/v1/chat/sessions/${session}/attachments/${id}`, name: NAMES[i] })) }];
   await open(`${base}/`);
   const tiles = () => ev(() => [...document.querySelectorAll('.turn-attached .picture-tiles .tile-open')].map((t) => { const r = t.getBoundingClientRect(); return { label: t.getAttribute('aria-label'), at: [r.x + r.width / 2, r.y + r.height / 2] }; }));
-  await until(async () => (await tiles()).length === 3, 30000, 'the three tiles').catch(() => {});
+  await until(async () => (await tiles()).length === 3, 30000, 'the three tiles');
   const t = await tiles();
   precondition('the stored row shows three tiles, the third standing for three more', t.length === 3 && t[2].label === 'Open the remaining 3 images full screen', { t });
 
@@ -114,7 +272,19 @@ export async function pictureViewer({ check, precondition, ev, open, reload, bas
     };
   });
   const press = async (label) => { const at = await ev((l) => { const b = [...document.querySelectorAll('[role=dialog] button')].find((x) => x.getAttribute('aria-label') === l)?.getBoundingClientRect(); return b ? [b.x + b.width / 2, b.y + b.height / 2] : null; }, label); if (at) await click(...at); return !!at; };
-  await ev(() => { window.__opened = []; window.open = (...a) => { window.__opened.push(a); return null; }; window.__saved = []; const c = HTMLAnchorElement.prototype.click; HTMLAnchorElement.prototype.click = function () { window.__saved.push([this.getAttribute('href'), this.download]); if (!this.download) c.call(this); }; });
+  await ev(() => {
+    const open = window.open, proto = HTMLAnchorElement.prototype, click = proto.click;
+    const anchor = Object.getOwnPropertyDescriptor(proto, 'click'), input = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'click');
+    window.__restoreViewer = () => {
+      window.open = open;
+      if (anchor) Object.defineProperty(proto, 'click', anchor); else delete proto.click;
+      if (input) Object.defineProperty(HTMLInputElement.prototype, 'click', input); else delete HTMLInputElement.prototype.click;
+      delete window.__opened; delete window.__saved; delete window.__mainPrompt;
+      delete window.__chosen; delete window.__inputClick; delete window.__restoreViewer;
+    };
+    window.__opened = []; window.open = (...a) => { window.__opened.push(a); return null; };
+    window.__saved = []; proto.click = function () { window.__saved.push([this.getAttribute('href'), this.download]); if (!this.download) click.call(this); };
+  });
 
   await ev(() => {
     window.__mainPrompt = document.querySelector('.convo > .composer-wrap .prompt');
@@ -129,7 +299,7 @@ export async function pictureViewer({ check, precondition, ev, open, reload, bas
   const position = () => ev(() => document.querySelector('.convo [role=log]').scrollTop);
   const top = await position();
   await click(...(await tiles())[1].at);
-  await until(async () => (await seen()).open, 3000, 'the viewer').catch(() => {});
+  await until(async () => (await seen()).open, 10000, 'the viewer');
   let v = await seen();
   const opened = await ev(() => window.__opened);
   check('a press on the second tile opens our viewer at the second picture, never a new tab: its name in the bar, "two.png · 2 / 5", our route\'s picture, five in the strip with the second current, the composer about it focused, the main composer hidden (a new tab before)',
@@ -163,7 +333,7 @@ export async function pictureViewer({ check, precondition, ev, open, reload, bas
   // The viewer's composer menu: Escape closes the menu alone.
   const menu = () => ev(() => !!document.querySelector('[role=menu][aria-label="Composer actions"]'));
   await press('Composer actions');
-  await until(menu, 3000, 'the composer menu').catch(() => {});
+  await until(menu, 10000, 'the composer menu');
   const menuUp = await menu();
   await key('Escape');
   const afterMenu = { menu: await menu(), ...(await seen()) };
@@ -172,7 +342,7 @@ export async function pictureViewer({ check, precondition, ev, open, reload, bas
   // cannot send (both file inputs were clicked before). Clicks are counted, the chooser never opens.
   await ev(() => { window.__chosen = []; window.__inputClick = HTMLInputElement.prototype.click; HTMLInputElement.prototype.click = function () { if (this.type === 'file') window.__chosen.push(!this.closest('.viewer')); else window.__inputClick.call(this); }; });
   await press('Composer actions');
-  await until(menu, 3000, 'the composer menu').catch(() => {});
+  await until(menu, 10000, 'the composer menu');
   const attachAt = await ev(() => { const r = [...document.querySelectorAll('[role=menu][aria-label="Composer actions"] [role=menuitem]')].find((x) => x.textContent.trim() === 'Attach files')?.getBoundingClientRect(); return r ? [r.x + r.width / 2, r.y + r.height / 2] : null; });
   if (attachAt) await click(...attachAt);
   await new Promise((ok) => setTimeout(ok, 50));
@@ -251,7 +421,7 @@ export async function pictureViewer({ check, precondition, ev, open, reload, bas
   check('once the viewer is closed the rail and the conversation are not inert (the closed panel stays inert on its own)', !inertShut[0] && !inertShut[1], { inertShut });
 
   await click(...t[2].at);
-  await until(async () => (await seen()).open, 3000, 'the viewer').catch(() => {});
+  await until(async () => (await seen()).open, 10000, 'the viewer');
   v = await seen();
   check('the +3 tile opens the viewer at the third picture, the first it stands for ("three.png · 3 / 5")', v.open && v.pill === 'three.png' && v.line === 'three.png · 3 / 5' && v.img === route(ids[2]) && v.strip[2]?.[1] === 'true', { v });
   const strip = [];
@@ -262,23 +432,29 @@ export async function pictureViewer({ check, precondition, ev, open, reload, bas
   check('Back to chat closes the viewer, and focus is back on the +3 tile', pressed && !v.open && v.tile === 2 && v.main === '1', { v });
 
   // The viewer's box sends (A2; it was drawn only before): Enter posts one message naming the open
-  // picture by its id, nothing stored again, and the viewer closes; its tile shows above the bubble.
+  // picture by id and name, nothing stored again, and the viewer closes; its tile shows above the bubble.
   // Control: Enter in the empty box sends nothing and the viewer stays open.
-  await click(...t[1].at);
-  await until(async () => (await seen()).open, 3000, 'the viewer').catch(() => {});
+  const current = await tiles();
+  precondition('three tiles and the viewer closed before opening the second again', current.length === 3 && !(await seen()).open, current);
+  await click(...current[1].at);
+  await until(async () => (await seen()).pill === NAMES[1], 10000, 'the second picture');
   const sent0 = stub.sent.length, up0 = stub.uploads.length;
   await ev(() => document.querySelector('[role=dialog].viewer .prompt')?.focus());
+  const ready = (text) => ev((w) => document.activeElement.matches('.viewer .prompt') && document.activeElement.innerText.trim() === w, text);
+  const noQuestion = () => ev(() => ![...document.querySelectorAll('.bubble-user .bubble-text')].some((b) => b.textContent === 'about this one'));
+  precondition('the viewer box is empty and focused', await ready('') && await noQuestion(), await seen());
   await key('Enter');
-  await new Promise((ok) => setTimeout(ok, 300));
-  const empty = { sent: stub.sent.length - sent0, ...(await seen()) };
+  precondition('empty Enter leaves the same box ready to type', await ready('') && stub.sent.length === sent0, await seen());
   await page.send('Input.insertText', { text: 'about this one' });
+  await until(() => ready('about this one'), 10000, 'the words in the open viewer');
+  const empty = { sent: stub.sent.length - sent0, ...(await seen()) };
+  precondition('only the second picture is open and no send has started', empty.sent === 0 && empty.img === route(ids[1]) && stub.uploads.length === up0 && await noQuestion(), empty);
   await key('Enter');
-  await until(() => stub.sent.length > sent0, 10000, 'the message about the picture').catch(() => {});
-  await until(async () => !(await seen()).open, 3000, 'the viewer to close').catch(() => {});
-  await new Promise((ok) => setTimeout(ok, 300));
+  await until(() => stub.sent.length > sent0, 15000, 'the message about the picture');
+  await until(async () => !(await seen()).open && await ev(() => [...document.querySelectorAll('.bubble-user:not([data-sending]) .bubble-text')].at(-1)?.textContent === 'about this one'), 10000, 'the viewer to close over the new message');
   const about = { sent: stub.sent.slice(sent0), uploads: stub.uploads.length - up0, ...(await seen()), last: await ev(() => ({ tiles: [...([...document.querySelectorAll('.turn-attached')].at(-1)?.querySelectorAll('.picture-tiles img') ?? [])].map((i) => i.getAttribute('src')), text: [...document.querySelectorAll('.bubble-user .bubble-text')].at(-1)?.textContent })) };
   check('Enter in the viewer box posts one message whose attachments name the open picture\'s id (stored once already: no upload) and closes the viewer, its tile above the new bubble; control: an empty box sends nothing and the viewer stays open (the box was drawn only before)',
-    empty.sent === 0 && empty.open && about.sent.length === 1 && about.sent[0].content === 'about this one' && JSON.stringify(about.sent[0].attachments) === JSON.stringify([ids[1]]) && about.uploads === 0 && !about.open && about.last.tiles.length === 1 && about.last.tiles[0] === route(ids[1]) && about.last.text === 'about this one', { empty, about });
+    empty.sent === 0 && empty.open && about.sent.length === 1 && about.sent[0].content === 'about this one' && JSON.stringify(about.sent[0].attachments) === JSON.stringify([{ id: ids[1], name: NAMES[1] }]) && about.uploads === 0 && !about.open && about.last.tiles.length === 1 && about.last.tiles[0] === route(ids[1]) && about.last.text === 'about this one', { empty, about });
 
   // A turn of the phone takes the sheet away, but the picture still covers the conversation.
   const size = (width, height) => page.send('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 0, mobile: false });
@@ -309,6 +485,9 @@ export async function pictureViewer({ check, precondition, ev, open, reload, bas
   } finally {
     await page.send('Emulation.clearDeviceMetricsOverride');
   }
+
+  await ev(() => window.__restoreViewer());
+  await replayPicture({ check, stub, ev, reload, until, page }, about.sent[0], session, NAMES[1]);
 
   // Wait for the returned paragraph in the DOM, even when the bug makes innerText
   // empty and the warning disappears. A fresh navigation would wipe the draft.
@@ -348,8 +527,9 @@ export async function pictureViewer({ check, precondition, ev, open, reload, bas
     await press('Back to chat');
     await until(async () => !(await seen()).open, 3000, 'back to chat');
     const returned = await draft();
+    const origin = await ev(() => performance.timeOrigin);
     await reload();
-    await until(async () => !!(await draft()).text, 8000, 'the restored draft').catch(() => {});
+    await until(async () => await ev((before) => performance.timeOrigin !== before, origin) && !!(await draft()).text, 15000, 'the restored draft');
     const restored = await draft();
     const samples = { covered, returned, restored, stillOpen };
     console.log('  Draft while covered, back in chat and after reload', samples);
@@ -358,16 +538,16 @@ export async function pictureViewer({ check, precondition, ev, open, reload, bas
     check('the warning stays with the returned words', [covered, returned, restored].every((d) => /may have been sent/.test(d.line)), samples);
     check('the same words and line breaks survive reload', restored.text === expected, samples);
     if (restored.text !== expected) continue;
-    await focusMain(); await key('Enter');
-    await until(() => stub.keyed.length >= k + 2, 8000, 'the explicit retry').catch(() => {});
+    await focusMain();
+    precondition('one held post before the explicit retry', stub.keyed.length === k + 1 && stub.sent.length === sent + 1 && (await draft()).text === expected, restored);
+    await key('Enter');
+    await until(() => stub.keyed.length >= k + 2, 15000, 'the explicit retry');
     await until(() => ev(() => window.dispatchEvent(new Event('beforeunload', { cancelable: true }))), 5000, 'the retry answered');
     const tries = stub.keyed.slice(k), sameKey = !!tries[0]?.key && tries[0].key === tries[1]?.key;
     const turns = stub.sent.slice(sent).map((m) => m.content);
     check('only the unchanged message reuses its key and runs once', tries.length === 2 && !!tries[1].key && sameKey === !later &&
       tries[1].content === expected && JSON.stringify(turns) === JSON.stringify(later ? [first, expected] : [first]), { sameKey, turns });
   }
-  stub.rows = [];
-  ids.forEach((id) => stub.pictures.delete(`${session}/${id}`));
 }
 
 // One picture sent twice in one message: an attachment id is the bytes' hash, so the row names one

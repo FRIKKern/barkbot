@@ -12,8 +12,13 @@ const LIGHT = '(prefers-color-scheme: light)'
 // Inline in <head>, before the stylesheet paints: the same rule as applyTheme, in plain ES5.
 export const THEME_SCRIPT = `try{var t=localStorage.getItem('${THEME_KEY}');if(t==='system')t=matchMedia('${LIGHT}').matches?'light':'dark';if(t==='light'||t==='dark')document.documentElement.setAttribute('data-theme',t)}catch(e){}`
 
-/** The pick kept in this browser, or null when none is. */
+// A pick this browser would not keep, held for the page's life: the page shows it, so Settings' Theme row says it too.
+// A later pick that is kept, or one made in another tab, takes its place.
+let unkept: Theme | null = null
+
+/** The pick this page goes by: the one it could not keep, else the one kept in this browser, or null when there is none. */
 export function readTheme(): Theme | null {
+  if (unkept) return unkept
   try {
     const t = window.localStorage.getItem(THEME_KEY)
     return t === 'dark' || t === 'light' || t === 'system' ? t : null
@@ -42,8 +47,10 @@ export function applyTheme(t: Theme | null) {
 export function pickTheme(t: Theme) {
   try {
     window.localStorage.setItem(THEME_KEY, t)
+    unkept = null
   } catch {
     // A browser that keeps nothing still shows the pick until a reload.
+    unkept = t
   }
   applyTheme(t)
 }
@@ -57,6 +64,7 @@ export function followTheme(f: () => void = () => {}) {
     heard = true
     window.addEventListener('storage', (e) => {
       if (e.key !== null && e.key !== THEME_KEY) return
+      unkept = null
       applyTheme(readTheme())
       told.forEach((g) => g())
     })

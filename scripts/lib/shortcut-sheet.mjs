@@ -28,15 +28,21 @@ export async function shortcutSheet({ check, precondition, ev, open, base, until
       panel: document.querySelector('.app')?.getAttribute('data-panel') ?? null,
     };
   });
-  const settle = async (want) => { await until(async () => want(await look()), 3000, 'Keyboard shortcuts').catch(() => {}); await wait(100); return look(); };
+  const settle = async (want) => { await until(async () => want(await look()), 5000, 'Keyboard shortcuts'); await wait(100); return look(); };
   const focus = (sel) => ev((s) => { const e = document.querySelector(s); e?.focus(); return !!e && document.activeElement === e; }, sel);
   const send = (type, k, modifiers) => page.send('Input.dispatchKeyEvent', { type, modifiers, ...k });
-  const cmdSlash = async () => { await send('rawKeyDown', CMD, META); await send('rawKeyDown', SLASH, META); await send('keyUp', SLASH, META); await send('keyUp', CMD, 0); await wait(60); };
+  const cmdSlash = async () => {
+    try {
+      await send('rawKeyDown', CMD, META);
+      try { await send('rawKeyDown', SLASH, META); }
+      finally { await send('keyUp', SLASH, META); }
+    } finally { await send('keyUp', CMD, 0); }
+  };
   const typed = async (k) => { await send('keyDown', { ...k, text: k.key, unmodifiedText: '/' }, k === QUESTION ? SHIFT : 0); await send('keyUp', k, k === QUESTION ? SHIFT : 0); await wait(60); };
   const emptyPrompt = () => ev(() => { const p = document.querySelector('.prompt'); p.replaceChildren(); p.dispatchEvent(new InputEvent('input', { bubbles: true })); });
 
   await open(`${base}/gate/oracle-turn-1040`);
-  await until(async () => (await look()).prompt !== null, 15000, 'the oracle scene').catch(() => {});
+  await until(async () => (await look()).prompt !== null, 15000, 'the oracle scene');
   const start = await look();
   precondition('the oracle scene is up with Prompt and no Keyboard shortcuts open', start.prompt !== null && !start.open, start);
 
@@ -58,11 +64,33 @@ export async function shortcutSheet({ check, precondition, ev, open, base, until
   check("an input method's Command+/ opens nothing", !composing.open, composing);
 
   // Command+/ from Prompt: the sheet, modal, focus in it, ⌘, and ⌘1 among its keys.
+  const readGuide = () => ev(() => {
+    const d = document.querySelector('.overlay [role=dialog][aria-label="Keyboard shortcuts"]');
+    const body = d.querySelector('.shortcuts-body'), first = body.firstElementChild;
+    const section = body.querySelector('section'), box = first.getBoundingClientRect(), area = body.getBoundingClientRect();
+    return {
+      described: !!first.id && d.getAttribute('aria-describedby') === first.id && document.getElementById(first.id) === first,
+      visible: first.checkVisibility({ visibilityProperty: true, opacityProperty: true }) && box.height > 0 && box.top >= area.top && box.bottom <= area.bottom,
+      text: first.innerText.trim(), group: section.querySelector('h3').innerText, label: section.getAttribute('aria-label'),
+      rows: section.querySelectorAll('.shortcuts-row').length,
+    };
+  });
   await focus('.prompt');
-  await cmdSlash();
-  const byKey = await settle((l) => l.open);
-  check('Command+/ opens a modal dialog named Keyboard shortcuts with the focus in it, listing ⌘, and ⌘1', byKey.open && byKey.modal === 'true' && byKey.inDialog && byKey.keys.includes('⌘,') && byKey.keys.includes('⌘1'), byKey);
-  await key('Escape');
+  const beforeSheet = await look();
+  precondition('Prompt has focus and the list is closed before Command+/', beforeSheet.onPrompt && !beforeSheet.open, beforeSheet);
+  try {
+    await cmdSlash();
+    const byKey = await settle((l) => l.open && l.inDialog);
+    check('Command+/ opens a modal dialog named Keyboard shortcuts with the focus in it, listing ⌘, and ⌘1', byKey.open && byKey.modal === 'true' && byKey.inDialog && byKey.keys.includes('⌘,') && byKey.keys.includes('⌘1'), byKey);
+    const guide = await readGuide();
+    check('the dialog describes how to close the list before trying a shortcut, above the first group',
+      guide.described && guide.visible && guide.text === 'Press Esc to close this list, then try a shortcut.' && guide.rows > 0, guide);
+    check('the first group is General, without promising the keys everywhere', guide.group === 'General' && guide.label === 'General' && guide.rows > 0, guide);
+  } finally {
+    const beforeEscape = await look();
+    check('the list still has focus before Escape', beforeEscape.open && beforeEscape.inDialog, beforeEscape);
+    if (beforeEscape.open) await key('Escape');
+  }
   const shut = await settle((l) => !l.open);
   check('Escape closes Keyboard shortcuts and gives focus back to Prompt', !shut.open && shut.onPrompt, shut);
 

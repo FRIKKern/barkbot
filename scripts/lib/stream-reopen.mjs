@@ -46,14 +46,20 @@ export async function streamReopen({ check, stub, ev, open, base, until, wait, p
   check('the reconnecting and stopped lines each stand without an opening note',
     reconnecting.shown && !reconnecting.notes && /stopped listening/.test(gone.line) && !stopped.notes, { reconnecting, stopped });
   // The browser comes back online (a laptop that slept through the tries): the stream opens once more.
-  stub.refuseStreams = 0;
-  stub.rows = [...stub.rows, { seq: 3, role: 'assistant', source_markdown: 'Back again.', metadata: {} }];
-  await wait(1500);
-  const asleep = { reply: await said('Back again.'), refused: stub.streamRefusals - r1 };
   const own = stub.opened.at(-1), itself = {};
-  stub.slow.add(own);
+  const beforeWake = stub.opened.length, asleep = {};
   try {
-    await ev(() => window.dispatchEvent(new Event('online')));
+    await ev(() => {
+      const Source = EventSource, held = [], calls = [], controller = new AbortController(), opts = { capture: true, signal: controller.signal };
+      window.__streamWait = () => { controller.abort(); window.EventSource = Source; return { samePage: true, held, calls }; };
+      window.EventSource = class extends Source { constructor(...args) { super(...args); if (/\/api\/chat\/[^/]+\/events$/.test(this.url)) calls.push(new Error().stack); } };
+      const hold = (e) => { if (e.isTrusted) { e.stopImmediatePropagation(); held.push({ type: e.type, time: e.timeStamp, visibility: document.visibilityState }); } };
+      window.addEventListener('online', hold, opts); window.addEventListener('visibilitychange', hold, opts);
+    }).finally(() => { stub.refuseStreams = 0; });
+    stub.rows = [...stub.rows, { seq: 3, role: 'assistant', source_markdown: 'Back again.', metadata: {} }];
+    await wait(1500);
+    Object.assign(asleep, { reply: await said('Back again.'), refused: stub.streamRefusals - r1, opened: stub.opened.length - beforeWake });
+    stub.slow.add(own); await ev(() => { window.__streamWait?.(); window.dispatchEvent(new Event('online')); });
     // The route gives a held connect up at 8 s: it is let go as soon as the button is busy.
     itself.inTime = await until(() => ev(() => document.querySelector('.chat-listen')?.getAttribute('aria-disabled') === 'true'), 4000, 'the button busy').then(() => true, () => false);
     // Read and pressed in one go, so no answer comes between.
@@ -67,6 +73,8 @@ export async function streamReopen({ check, stub, ev, open, base, until, wait, p
     itself.reply = await said('Back again.');
   } finally {
     stub.slow.delete(own);
+    Object.assign(asleep, await ev(() => { const state = window.__streamWait?.(); delete window.__streamWait; return state ?? { samePage: false, held: null, calls: null }; }));
+    console.log('  stream-reopen before online', JSON.stringify(asleep));
   }
   // Each of these waits is asked for in the check: one that runs out is a red. The words are drawn after the focus has moved, so both are waited for before they are read.
   itself.heard = await until(() => said('Back again.'), 10000, 'the reply after the online event').then(() => true, () => false); await wait(300);
@@ -74,7 +82,7 @@ export async function streamReopen({ check, stub, ev, open, base, until, wait, p
   itself.said = await ev(() => document.querySelector('.chat-listen-said')?.textContent ?? null);
   check('a stopped stream the browser opens again by itself: while it is not answered the line says it is listening again and Listen again is marked busy; pressed then, the open says so and puts the focus in Prompt (control: at the press the focus was on the button, nothing was said and the reply was not there, and it came after)', itself.inTime && /^Listening for replies again…/.test(itself.atPress.line ?? '') && itself.atPress.busy === 'true' && itself.atPress.focused && itself.atPress.said === '' && !itself.reply && itself.heard && itself.landed && itself.said === 'Listening for replies again', itself);
   const woke = { ...asleep, after: await said('Back again.'), line: await line(), refusedAfter: stub.streamRefusals - r1 };
-  check('a stream refused six times stops, then an online event opens it again and a stored reply lands (control: nothing heard before the event, no new refusal, the stop line goes)', !woke.reply && woke.refused === 6 && woke.after && woke.line === null && woke.refusedAfter === 6, woke);
+  check('a stream refused six times stops, then an online event opens it again and a stored reply lands (control: nothing heard before the event, no new refusal, the stop line goes)', woke.samePage && !woke.calls.length && woke.opened === 0 && !woke.reply && woke.refused === 6 && woke.after && woke.line === null && woke.refusedAfter === 6, woke);
   check('a conversation stream refused six times in a row (the first connect and five retries): the line says it stopped listening and offers Listen again or a reload, and nothing tries again', gone.refused === 6 && /stopped listening for replies\. Listen again, or reload the page/.test(gone.line ?? ''), gone);
   check('a message parked during the last retries is answered with the stop line as soon as the stream gives up, not later with the reconnecting line (control: sent after the fifth refusal, before the sixth)', told.parkedAt === 5 && told.refused === 6 && /stopped listening\. Listen again or reload the page/.test(told.refusedLine ?? '') && !/while it reconnects/.test(told.refusedLine ?? ''), told);
   // Refused with a JSON body (403): the route answers the same status in one plain line, none of Barkpark's text.

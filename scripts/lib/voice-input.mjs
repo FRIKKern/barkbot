@@ -6,6 +6,9 @@
 // in Prompt and the line says voice input is not available, till a letter is written. Escape in Prompt while listening stops it as
 // a second press does and is taken, so the details panel stays open; control: Escape with it off closes it.
 // Written while it listens: letters go on after the heard words, and no word heard later takes them away.
+// Dictated on a line opened with Shift+Enter: the words stand on that line, with no empty one before them.
+
+import { voiceTips } from './voice-chat.mjs';
 
 const SID = '00000000-0000-4000-8000-0000000005e2';
 
@@ -17,6 +20,7 @@ const FAKE = `(() => {
     start() {
       window.__voice.started++;
       window.__hear = (...all) => this.onresult?.({ results: all.map(([words, final]) => said(final, words).results[0]) }); // more, as the rule asks for it
+      if (window.__lang) this.lang = window.__lang; // as if that language was picked
       if (window.__quiet) return; // it hears nothing till the rule says so
       setTimeout(() => this.onresult?.(said(false, 'hello')), 50);
       setTimeout(() => this.onresult?.(said(true, 'hello there')), 200);
@@ -29,7 +33,9 @@ const FAKE = `(() => {
 })()`;
 const NONE = 'window.SpeechRecognition = undefined; window.webkitSpeechRecognition = undefined;';
 
-export async function voiceInput({ check, precondition, ev, open, base, page, wait, until, stub, click, key, clearPrompt, host, session, freshStore }) {
+export async function voiceInput(args) {
+  const { check, precondition, ev, open, base, page, wait, until, stub, click, windowFocus, key, clearPrompt, host, session, freshStore } = args;
+  const hover = voiceTips(args, 'Start voice input', 'Click or hold ⌘D to dictate', 'Stop dictation');
   const read = () => ev(() => {
     const b = document.querySelector('main [role=textbox][aria-label="Prompt"]');
     const m = document.querySelector('main button[aria-label="Start voice input"]');
@@ -42,7 +48,7 @@ export async function voiceInput({ check, precondition, ev, open, base, page, wa
   const live = async (source) => {
     const { identifier } = await page.send('Page.addScriptToEvaluateOnNewDocument', { source });
     stub.hosts = host(true); stub.fleet = null; stub.rows = []; freshStore(); stub.sessions = [session(SID)]; stub.failShow.clear(); stub.opened = [];
-    await open(`${base}/`); await until(() => stub.opened.includes(SID), 15000, 'the conversation to open').catch(() => {}); await wait(800); await clearPrompt();
+    await open(`${base}/`); await until(() => stub.opened.includes(SID), 15000, 'the conversation to open'); await wait(800); await clearPrompt();
     return identifier;
   };
 
@@ -51,12 +57,14 @@ export async function voiceInput({ check, precondition, ev, open, base, page, wa
   const fake = await live(FAKE);
   const start = await read();
   precondition('the live page has an empty Prompt, a Start voice input button, and the fake recognizer', start.prompt === '' && start.pressed !== 'missing' && !!start.voice, start);
+  await windowFocus(true);
   const s0 = stub.sent.length;
-  await press();
-  await until(async () => (await read()).prompt === 'hello there', 3000, 'the heard words').catch(() => {});
+  await hover('off', click);
+  await until(async () => (await read()).prompt === 'hello there', 3000, 'the heard words');
   const on = await read();
   check('a fake recognizer saying hello there: a press puts hello there in Prompt and marks Start voice input pressed', on.prompt === 'hello there' && on.pressed === 'true' && on.voice?.started === 1, on);
-  await press(); await wait(300);
+  await hover('on', click);
+  await hover('off again');
   const off = { ...(await read()), sent: stub.sent.slice(s0).map((m) => m.content) };
   check('a second press stops the recognizer, unpresses the button and leaves hello there in Prompt as an unsent draft', off.voice?.stopped >= 1 && off.pressed !== 'true' && off.prompt === 'hello there' && off.sent.length === 0, off);
   await clearPrompt();
@@ -151,9 +159,51 @@ export async function voiceInput({ check, precondition, ev, open, base, page, wa
   const next = await hear([' hello', true], [' you', true]);
   check('stopped before a word was heard, and sent: what is heard late comes neither into the empty box nor into the next message (control: it listened, stopped, and foo went)',
     listened && v2?.started === v1?.started + 1 && v2?.stopped > v1?.stopped && went.length === 1 && went[0] === 'foo' && emptied === '' && next === 'next', { listened, v1, v2, went, emptied, next });
-  await ev(() => { window.__quiet = false; });
-  await clearPrompt();
-  await page.send('Page.removeScriptToEvaluateOnNewDocument', { identifier: fake });
+  // On a line opened with Shift+Enter. The box keeps white space (composer.css), so that line end is a "\n" in it and no BR, and the
+  // two the browser puts at the end must still open one line, not two. The same for what a recognizer puts between words.
+  const raw = () => ev(() => document.querySelector('main .prompt').innerText);
+  const mic = async (on) => {
+    const was = (await read()).pressed;
+    precondition(`it ${on ? 'does not listen' : 'listens'} right before the press`, was !== 'missing' && (was === 'true') !== on, { was });
+    await ev(() => document.querySelector('main button[aria-label="Start voice input"]').click());
+    await until(async () => ((await read()).pressed === 'true') === on, 5000, on ? 'the listening to start' : 'the listening to stop');
+  };
+  const onNewLine = async (lang, words) => {
+    await clearPrompt(); await focusPrompt();
+    precondition('the box is empty and nothing listens', (await raw()) === '' && (await read()).pressed !== 'true', await read());
+    await write('hello');
+    const before = { box: await raw(), inBox: await ev(() => document.activeElement === document.querySelector('main .prompt')), pressed: (await read()).pressed };
+    precondition('the box holds hello and has the focus right before Shift+Enter, and nothing listens', before.box === 'hello' && before.inBox && before.pressed !== 'true', before);
+    const press = (type, k, code, modifiers, windowsVirtualKeyCode, more) => page.send('Input.dispatchKeyEvent', { type, key: k, code, modifiers, windowsVirtualKeyCode, ...more });
+    try {
+      await press('rawKeyDown', 'Shift', 'ShiftLeft', 8, 16);
+      await press('rawKeyDown', 'Enter', 'Enter', 8, 13);
+      await press('char', 'Enter', 'Enter', 8, 13, { text: '\r' });
+    } finally {
+      await press('keyUp', 'Enter', 'Enter', 8, 13);
+      await press('keyUp', 'Shift', 'ShiftLeft', 0, 16);
+    }
+    await until(async () => /^hello\n+$/.test(await raw()), 5000, 'the line Shift+Enter opens');
+    await ev((lang) => { window.__quiet = true; window.__lang = lang; }, lang);
+    try {
+      await mic(true);
+      const spoken = await hear([words, true]), then = (await write(' now'))?.replaceAll('\u00a0', ' ');
+      await mic(false);
+      return [spoken, then];
+    } finally {
+      await ev(() => document.querySelector('main button[aria-label="Start voice input"][aria-pressed="true"]')?.click()); // only if it stopped short above
+    }
+  };
+  try {
+    const lines = { english: await onNewLine('en-US', 'there'), danish: await onNewLine('da-DK', 'en  to\ntre') };
+    check('control: words dictated on a line opened with Shift+Enter stand on it with no empty line before them, one space between them, and what is typed then goes on after them',
+      JSON.stringify(lines) === JSON.stringify({ english: ['hello\nthere', 'hello\nthere now'], danish: ['hello\nen to tre', 'hello\nen to tre now'] }), lines);
+  } finally {
+    // First, whatever of the page still answers: no later page gets the fake.
+    await page.send('Page.removeScriptToEvaluateOnNewDocument', { identifier: fake });
+    await ev(() => { window.__quiet = false; delete window.__lang; });
+    await clearPrompt();
+  }
 
   // Control: no recognizer in the browser.
   const none = await live(NONE);

@@ -2,7 +2,7 @@
 // app in this build did, newest first (app/running-build.ts reads them from git; scripts/running-build.test.mjs has which). Before
 // this the mark was a dead icon. A second press closes the list, and so does Escape, which leaves
 // Settings open and the focus on the mark. Control: the oracle-settings-updates scene keeps the
-// plain captured mark, no button.
+// plain captured mark, no button. Escape with the focus outside the list and its mark: escapeAnywhere, below.
 import { readBuild } from '../../app/running-build.ts';
 
 export async function whatsNew({ check, precondition, ev, open, base, click, key, wait, until, stub, host }) {
@@ -81,4 +81,115 @@ export async function whatsNew({ check, precondition, ev, open, base, click, key
   check('a press on the mark takes a whole square of 24 round the 16 drawn (WCAG 2.5.8), and nothing of the info mark, the line under it, Reload or Check for updates',
     press.shut && press.drawn.join() === '16,16' && press.room && press.info && press.line && press.reload === true && press.update, press);
   check('control: the oracle-settings-updates scene keeps the captured notes mark, no button', gate.head === 'Updates' && !gate.mark && gate.plain, gate);
+
+  await escapeAnywhere({ check, precondition, ev, open, base, click, key, until, newest });
+}
+
+// Escape with What's new open and the focus not on its mark: on the dialog, and in Search settings, where Command+F puts it. Before, the
+// whole of Settings closed. The dialog stands in for Safari, which is said to give a pressed button no focus: this check puts the focus
+// there itself, and Safari is not tried. One Escape takes one layer: words in the search field first when it has the focus, then the
+// list, then Settings. Controls, the same before and after: the search field's words go alone, and with the list closed Escape closes
+// Settings. Where a red step closed Settings, the next one opens it again. Nothing is written on the page to find a control by, and the
+// page is loaded anew at the end, red or green: no words, open list or kept section is left on it.
+async function escapeAnywhere({ check, precondition, ev, open, base, click, key, until, newest }) {
+  // A wait that runs out is told by its words, and every check and precondition below that waits holds them to be null.
+  const late = (fn, what, ms = 10000) => until(fn, ms, what).then(() => null, (e) => e.message);
+  const DIALOG = '.overlay [role=dialog][aria-label="BarkBot settings"]', MARK = `${DIALOG} button[aria-label="What's new"]`, NAMED = 'input[aria-label="Search settings"]', FIELD = `${DIALOG} ${NAMED}`;
+  // The search field is read only where it is the one field of its name on the whole page and stands in Settings: with two, or none, it has
+  // no words and never the focus here. `led`: the list of matches is the one that field says it leads to (aria-controls).
+  const read = () => ev((dialog, button, input, named) => {
+    const d = document.querySelector(dialog), mark = document.querySelector(button), on = document.activeElement;
+    const fields = document.querySelectorAll(named).length, field = fields === 1 ? document.querySelector(input) : null;
+    const list = d?.querySelector('[role=region][aria-label="What\'s new"]'), hits = d?.querySelector('[role=listbox][aria-label="Matching settings"]');
+    return {
+      settings: !!d,
+      layers: document.querySelectorAll('.overlay :is([role=dialog], [role=menu])').length,
+      head: d?.querySelector('.set-head h2')?.textContent ?? null,
+      expanded: mark?.getAttribute('aria-expanded') ?? null,
+      first: list?.querySelector('li')?.textContent ?? null,
+      list: !!list,
+      fields,
+      words: field?.value ?? null,
+      hits: hits ? hits.querySelectorAll('[role=option]').length : null,
+      led: !!field && !!hits && field.getAttribute('aria-controls') === hits.id,
+      focus: !d ? 'no Settings' : on === d ? 'dialog' : on === mark ? 'mark' : field && on === field ? 'search' : on?.tagName ?? null,
+    };
+  }, DIALOG, MARK, FIELD, NAMED);
+  const isOpen = (s) => s.layers === 1 && s.head === 'Updates' && s.list && s.expanded === 'true' && s.first === newest;
+  const isShut = (s) => s.layers === 1 && s.head === 'Updates' && !s.list && s.expanded === 'false';
+  // Presses the middle of the one control that `sel` and its words (null: any) name, once it stands still over two frames and is what
+  // lies under that point. None, or more than one, is never pressed.
+  const press = async (what, sel, words = null) => {
+    let seen = null;
+    const missing = await late(async () => {
+      seen = await ev(async (s, w) => {
+        const named = () => [...document.querySelectorAll(s)].filter((e) => w === null || e.textContent.trim() === w);
+        const where = () => { const [e, more] = named(); if (!e || more) return null; e.scrollIntoView({ block: 'nearest' }); const r = e.getBoundingClientRect(); return r.width && r.height ? [r.x + r.width / 2, r.y + r.height / 2] : null; };
+        const first = where();
+        await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+        const then = where();
+        const met = !!then && named()[0].contains(document.elementFromPoint(...then));
+        return { count: named().length, met, at: first && met && first.join() === then.join() ? then : null };
+      }, sel, words);
+      return seen.count === 1 && !!seen.at;
+    }, what);
+    precondition(`exactly one of ${what} is there, still and free to press`, missing === null && seen?.count === 1, { missing, seen });
+    await click(...seen.at);
+  };
+  // Escape with the page as `from` says, then the state once `then` holds. Whatever else the key does it has done by that read: the page
+  // has answered both its press and its release (key), and has drawn twice since `then` held.
+  const escape = async (what, from, then) => {
+    const before = await read();
+    precondition(`before Escape: ${what}`, from(before), before);
+    await key('Escape');
+    const ranOut = await late(async () => then(await read()), `what Escape does with ${what}`);
+    await ev(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(() => r(true)))));
+    return { ranOut, ...(await read()) };
+  };
+  // Settings on Updates with the list closed: as it stands, or opened from the account menu.
+  const onUpdates = async () => {
+    const now = await read();
+    if (!now.settings) {
+      precondition('nothing is open before the account menu', now.layers === 0, now);
+      await press('the account menu', 'button[aria-label^="Open account menu"]');
+      await press("the account menu's Settings", '.overlay [role=menuitem]', 'Settings');
+      await press("Settings' Updates", `${DIALOG} nav[aria-label="Settings sections"] button`, 'Updates');
+    }
+    const ranOut = await late(async () => isShut(await read()), "Updates with What's new closed");
+    precondition("Settings is open on Updates, What's new closed", ranOut === null, { ranOut, ...(await read()) });
+  };
+  const openList = async () => {
+    await onUpdates();
+    await press('the notes mark', MARK);
+    const ranOut = await late(async () => isOpen(await read()), "What's new to open");
+    precondition("a press on the notes mark opens What's new", ranOut === null, { ranOut, ...(await read()) });
+  };
+
+  try {
+    await open(`${base}/`);
+    const ready = await late(() => ev(() => !!document.querySelector('button[aria-label^="Open account menu"]') && document.querySelector('.computer-state')?.textContent === 'Asleep'), 'the live page with its computer', 30000);
+    precondition('the live page is up, Settings not open', ready === null && !(await read()).settings, { ready });
+
+    await openList();
+    await ev((sel) => document.querySelector(sel)?.focus(), DIALOG);
+    const dialog = await escape("What's new open and the focus on the dialog", (s) => isOpen(s) && s.focus === 'dialog', (s) => !s.list);
+    check("Escape with the focus on the dialog (put there by this check, in place of Safari) closes What's new alone: Settings stays open on Updates, the focus on the mark", dialog.ranOut === null && isShut(dialog) && dialog.focus === 'mark', dialog);
+
+    await openList();
+    const empty = await read();
+    precondition('exactly one Search settings is on the page, in Settings, and it is empty before the word is typed', empty.fields === 1 && empty.words === '' && empty.hits === null, empty);
+    await ev((sel) => { document.querySelector(sel)?.focus(); document.execCommand('insertText', false, 'update'); }, FIELD);
+    const typed = await late(async () => { const s = await read(); return s.words === 'update' && s.hits > 0 && s.led; }, 'the matches for the typed word');
+    precondition('the word typed in that one field shows matches in the list it leads to', typed === null, { typed, ...(await read()) });
+    const words = await escape("What's new open and words in Search settings", (s) => isOpen(s) && s.focus === 'search' && s.words === 'update' && s.hits > 0 && s.led, (s) => s.hits === null);
+    check("control: Escape in Search settings with words in it empties the field alone: What's new stays open, the focus in the field", words.ranOut === null && isOpen(words) && words.words === '' && words.focus === 'search', words);
+    const field = await escape("What's new open and the focus in the empty Search settings", (s) => isOpen(s) && s.focus === 'search' && s.words === '' && s.hits === null, (s) => !s.list);
+    check("the next Escape there closes What's new alone: Settings stays open on Updates, the focus on the mark", field.ranOut === null && isShut(field) && field.focus === 'mark', field);
+
+    await onUpdates();
+    const closed = await escape("Settings open on Updates and What's new closed", isShut, (s) => !s.settings);
+    check("control: Escape with What's new closed closes Settings", closed.ranOut === null && !closed.settings && closed.layers === 0, closed);
+  } finally {
+    await open(`${base}/`);
+  }
 }

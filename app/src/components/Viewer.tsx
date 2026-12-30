@@ -74,6 +74,7 @@ export function Viewer({viewing, botId, bot, onClose, onSend, onLeft, onHolds}: 
   close.current = onClose
   const total = viewing.ids.length
   const name = nameOf(viewing, at)
+  const sentName = viewing.names[at] ?? '' // "image" is only a label when no name was sent
   const src = viewing.picture(viewing.ids[at])
   // Try again loads the picture by a fresh address (retryUrl) out of sight; once it is in, the stage
   // shows that address, kept by picture so the strip's thumb and coming back to it show it too.
@@ -285,7 +286,7 @@ export function Viewer({viewing, botId, bot, onClose, onSend, onLeft, onHolds}: 
     return () => void (open.current = false)
   }, [])
   const send = onSend && (async (text: string, _pictures: unknown, _files: unknown, message: {id: string; here: () => boolean}) => {
-    const why = await onSend(text, viewing.ids[at], name, message)
+    const why = await onSend(text, viewing.ids[at], sentName, message)
     if (why === null && open.current) shut()
     return why
   })
@@ -660,7 +661,7 @@ export function Viewer({viewing, botId, bot, onClose, onSend, onLeft, onHolds}: 
                 </button>
               </div>
             )}
-            <Composer placeholder={`Message about “${name}”`} onSend={send} disabled={!send} waits={settings.waits} stays={settings.stays} lost={settings.lost} unkept={settings.unkept} wordsOnly historyKey={botId && `viewer:${botId}`} onBox={settings.onBox} about={viewing.ids[at]} beside={besideOthers} onDraft={(d) => onLeft?.(d, viewing.ids[at], name)} onHolds={(d) => onHolds?.(d.text, d.line, viewing.ids[at], name, d.id)} sendWithCmd={settings.sendWithCmd} spellCheck={settings.spellCheck} lang={settings.lang} voiceChat={settings.voiceChat} onVoiceChat={settings.onVoiceChat} />
+            <Composer placeholder={`Message about “${name}”`} onSend={send} disabled={!send} waits={settings.waits} stays={settings.stays} lost={settings.lost} unkept={settings.unkept} wordsOnly historyKey={botId && `viewer:${botId}`} onBox={settings.onBox} about={viewing.ids[at]} beside={besideOthers} onDraft={(d) => onLeft?.(d, viewing.ids[at], sentName)} onHolds={(d) => onHolds?.(d.text, d.line, viewing.ids[at], sentName, d.id)} sendWithCmd={settings.sendWithCmd} spellCheck={settings.spellCheck} lang={settings.lang} voiceChat={settings.voiceChat} onVoiceChat={settings.onVoiceChat} />
           </div>
         </div>
       )}
