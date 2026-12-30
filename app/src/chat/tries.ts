@@ -32,10 +32,17 @@ export function union(...all: (Try[] | undefined)[]): Try[] {
 }
 export const went = (tries: Try[]) => tries.some((t) => t.how === 'ok')
 export const doubts = (tries: Try[]) => tries.filter((t) => t.how === 'out' || t.how === 'safe' || t.how === 'look')
-const young = (t: Try) => Date.now() - t.at < KEY_MS
+// A replay does not renew the key. The first unresolved try in this conversation may already have used it.
+const young = (t: Try, open: Try[]) => {
+  const first = open.find((x) => x.to === t.to && x.key === t.key) ?? t
+  return Date.now() - first.at < KEY_MS
+}
 const whole = (t: Try) => !t.files || !!t.parts // under one key it is the same files, by the same ids
 /** The try that can be made again and run once, in this conversation: the last with a key Barkpark knows. */
-export const again = (tries: Try[], to: string) => doubts(tries).filter((t) => t.how === 'safe' && t.to === to && young(t) && whole(t)).at(-1)
+export const again = (tries: Try[], to: string) => {
+  const open = doubts(tries)
+  return open.filter((t) => t.how === 'safe' && t.to === to && young(t, open) && whole(t)).at(-1)
+}
 // Two tabs may each have stored the files of one message: under its one key that is not the same request, and Barkpark says
 // so (idempotency_key_reused), not that it went. What is not known here (a full store) may be so.
 const asOne = (a: Try, b: Try) => (!a.files && !b.files) || (!!a.parts && !!b.parts && JSON.stringify(a.parts.refs) === JSON.stringify(b.parts.refs))
@@ -53,7 +60,7 @@ export function follow(tries: Try[], to: string, first: string, fresh: () => str
   // Refused: its files are stored anew, as the reason may be that Barkpark has them no more.
   if (last.how === 'no') return last.next && last.next !== last.key ? {key: last.next} : {key: last.key, parts: last.parts}
   // It may have gone, and its person knows. If Barkpark does know its key it still runs once.
-  return young(last) && whole(last) ? {key: last.key, parts: last.parts} : {key: fresh()}
+  return young(last, doubts(tries)) && whole(last) ? {key: last.key, parts: last.parts} : {key: fresh()}
 }
 /** For the store the tabs share: no words and no names. */
 export const bare = (tries: Try[]): Try[] => tries.map(({parts, ...t}) => ({...t, files: t.files || (parts?.refs.length ? true : undefined)}))

@@ -122,6 +122,49 @@ test('one tab, no answer and again is safe; a day later it is not, also after a 
     } finally { Date.now = now; }
   }
 });
+for (const [lost, hour] of [[2, 25], [2, 20], [1, 25], [1, 20]]) test(`retry window from the first lost answer: ${lost} lost, Enter at hour ${hour}`, async () => {
+  reset()
+  const a = await tab(), now = Date.now, again = server.again, end = a.end
+  try {
+    await a.start()
+    await a.type('make a booking')
+    const id = a.box.id, first = now()
+    Date.now = () => first
+    a.end = 'lost'
+    server.again = true // lose the replay's answer too
+    assert.equal(server.asked.length, 0)
+    assert.equal(a.box.line, undefined)
+    assert.equal(await a.enter(), a.conv.NO_ANSWER_SAFE)
+    assert.deepEqual([server.asked.length, server.ran.length], [1, 1])
+    if (lost === 2) {
+      Date.now = () => first + 12 * 3600e3
+      assert.equal(await a.enter(), a.conv.NO_ANSWER_SAFE)
+    }
+    assert.deepEqual(server.asked.map((p) => p.key), Array(lost).fill(id))
+    assert.equal(server.ran.length, 1)
+    assert.match(a.box.line, SAFE)
+    assert.deepEqual([a.box.id, a.box.text], [id, 'make a booking'])
+    a.end = end
+    server.again = again
+    Date.now = () => first + hour * 3600e3
+    if (hour === 25) {
+      assert.equal(await a.enter(), EARLIER)
+      assert.deepEqual([a.box.line, a.box.id, a.box.text], [EARLIER, id, 'make a booking'])
+      assert.equal(server.asked.length, lost)
+    } else {
+      assert.equal(await a.enter(), null)
+      assert.deepEqual([a.box.text, a.box.line], ['', undefined])
+      assert.deepEqual(server.asked.map((p) => p.key), Array(lost + 1).fill(id))
+    }
+    assert.equal(server.ran.length, 1)
+  } finally {
+    Date.now = now
+    server.again = again
+    a.end = end
+    close(a)
+    reset()
+  }
+})
 test('one tab, and a try that stops early: its line says only why, and the next Enter sends it', async () => {
   start();
   const a = await (await tab()).start(); await a.type('hello'); server.next = ['kept'];
