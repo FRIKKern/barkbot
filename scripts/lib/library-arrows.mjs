@@ -7,6 +7,7 @@
 // closed and opened under the line of what was not downloaded. There the list and the panel take turns to scroll (library.css), and the list jumped to its top each time.
 // Run on the live page against the stand-in Barkpark (behaviour.mjs, after libraryItems).
 import { createHash } from 'node:crypto';
+import { downloadAndClose } from './text-reader.mjs';
 
 export async function libraryArrows({ check, precondition, ev, open, base, until, stub, click, key, page, session }) {
   const type = async (text) => { await page.send('Input.insertText', { text }); await new Promise((r) => setTimeout(r, 30)); };
@@ -64,12 +65,22 @@ export async function libraryArrows({ check, precondition, ev, open, base, until
     typed.focus === 'field' && down1.focus === 'notes-two.txt' && down2.focus === 'notes-one.txt' && up1.focus === 'notes-two.txt' && up2.focus === 'field' && up2.field === 'note', { down1, down2, up1, up2 });
   check('Down on the last match stays on it', down3.focus === 'notes-one.txt', down3);
 
-  // Enter on an item opens it, as a press does.
-  await ev(() => { window.__opened = []; window.open = (...a) => { window.__opened.push(a); return null; }; });
-  await press('ArrowDown');
-  await press('Enter');
-  const opened = await ev(() => window.__opened);
-  check('Enter on the item reached by Down opens it at our route by its name', opened.length === 1 && opened[0][0] === `/api/chat/${session}/attachments/${ids[2]}?name=notes-two.txt`, { opened });
+  // Enter on an item opens it, as a press does: a text file in the reader, whose Download has our route.
+  const reader = () => ev(() => ({ name: document.querySelector('.text-reader .reader-name')?.textContent ?? null, tabs: window.__opened }));
+  try {
+    await ev(() => { window.__ownOpen = window.open; window.__opened = []; window.open = (...a) => { window.__opened.push(a); return null; }; });
+    const on = await press('ArrowDown'), before = await reader();
+    precondition('Down has put the focus on notes-two.txt, with no reader open and no new tab asked for', on.focus === 'notes-two.txt' && before.name === null && before.tabs.length === 0, { on, before });
+    await press('Enter');
+    const came = await until(async () => (await reader()).name !== null, 5000, 'the reader').then(() => true, () => false);
+    const read = await reader();
+    await downloadAndClose(ev);
+    const shut = came && await until(async () => (await reader()).name === null, 5000, 'the reader to close').then(() => true, () => false);
+    const { tabs: opened } = await reader();
+    check('Enter on the item reached by Down opens it in the reader and in no tab, and the reader\'s Download opens it at our route by its name', came && read.name === 'notes-two.txt' && read.tabs.length === 0 && shut && opened.length === 1 && opened[0][0] === `/api/chat/${session}/attachments/${ids[2]}?name=notes-two.txt`, { came, read, shut, opened });
+  } finally {
+    await ev(() => { if (window.__ownOpen) window.open = window.__ownOpen; delete window.__ownOpen; delete window.__opened; });
+  }
 
   // Without a search: Up and Down walk the whole list; Up from the first stays.
   const closeSearch = await mid('aside.details .details-head button[aria-label="Close search"]');

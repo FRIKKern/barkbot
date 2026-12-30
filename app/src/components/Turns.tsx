@@ -32,7 +32,7 @@ export function Turns({bubbles, tools, working}: {bubbles: Bubble[]; tools?: Too
         <li>
           <button className="row turns-more" aria-expanded={all} onClick={() => setAll(!all)}>
             <span className="row-label">
-              <span>{all ? 'Show less' : `Show ${total - FOLDED} more turns`}</span>
+              <span>{all ? 'Show less' : `Show ${total - FOLDED} more ${total - FOLDED === 1 ? 'turn' : 'turns'}`}</span>
             </span>
           </button>
         </li>

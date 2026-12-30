@@ -561,8 +561,8 @@ const IN_USE_TRIES = 8
 const SEND_MS = 60_000
 
 /** Sends one message. A computer that cannot take what it names (Barkpark's 422
- *  host_cannot_receive_attachments), or cannot run the conversation as asked (422 chat_unsupported:
- *  for a bot's own folder, a chat host too old to run a bot in its folder), is answered as
+ *  host_cannot_receive_attachments), or cannot run a conversation that asks for a bot folder
+ *  (422 chat_unsupported, which does not say why), is answered as
  *  `refused`, not thrown: the page says so in a plain line and keeps the draft. It is never sent
  *  again without the folder: that would run the bot in the computer's shared root.
  *  Barkpark sends the turn on before it stores the user's message (chat_controller.ex
@@ -630,8 +630,7 @@ export const sendMessage = createServerFn({method: 'POST'})
       const under = key !== data.key && {key} // else the next try meets the used one again
       if (e.status === 503 && e.code === 'runtime_unavailable') return {failed: `This message was not sent (${e.message}). Send it again when the computer is reachable.`, ...under}
       if (e.status === 422 && e.code === 'host_cannot_receive_attachments') return {refused: 'host_cannot_receive_attachments', ...under}
-      // chat_unsupported is Barkpark's shared code (a revoked host, a provider not ready, …): it is
-      // the folder only when this conversation asked for one; otherwise it goes on as any failure.
+      // The session tells us when to include folder advice. It cannot tell us what caused the refusal.
       if (e.status === 422 && e.code === 'chat_unsupported' && (await askedForFolder(data.id))) return {refused: 'chat_unsupported', ...under}
       return {failed: notSent(e), ...(keyChecked(e, answer) ? {} : {kept: true}), ...under}
     }
@@ -677,18 +676,17 @@ export const uploadAttachment = createServerFn({method: 'POST'})
 const ANSWER_MS = 15_000
 const ANSWER_UNSURE = `Barkpark did not answer within ${ANSWER_MS / 1000} s`
 
-/** Posts an answer to the bot. Only Barkpark's 4xx is a sure no, and it is thrown; anything else (a
- *  gateway's 502 or 504, a 5xx, no answer) may come after Barkpark passed the answer on, so it is
- *  answered as `unsure`, the same rule as a send (refusedBeforeSending). No reply within ANSWER_MS
- *  is ended and `unsure` too: the page says it may have reached the bot and the card opens again,
- *  where before it stayed locked with no line for as long as the link stayed up. */
-async function answerOnce(path: string, json: unknown): Promise<{answered: true} | {unsure: string}> {
+/** `notDelivered` reports Barkpark's 503 runtime_unavailable on either answer route.
+ *  A queue timeout can give that same reply after the host took the answer.
+ *  Throw definite 4xx refusals. Other failures, including silence past ANSWER_MS, return `unsure`. */
+async function answerOnce(path: string, json: unknown): Promise<{answered: true} | {notDelivered: true} | {unsure: string}> {
   try {
     await bp(path, {method: 'POST', json, signal: AbortSignal.timeout(ANSWER_MS), answered: (res) => {
       if (res.ok && res.status !== 204) throw new Error(ANSWER_UNSURE)
     }})
     return {answered: true}
   } catch (e) {
+    if (barkparkRefused(e) && e.status === 503 && e.code === 'runtime_unavailable') return {notDelivered: true}
     if (barkparkRefused(e) && e.status >= 400 && e.status < 500 && e.status !== 408) throw e
     if ((e as Error)?.name === 'TimeoutError') return {unsure: ANSWER_UNSURE}
     return {unsure: e instanceof Error ? e.message : String(e)}

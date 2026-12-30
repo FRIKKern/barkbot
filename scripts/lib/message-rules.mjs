@@ -54,6 +54,7 @@ export const OTHER_RULES = Object.freeze({
   // What stands on the page around a message.
   'new-line-read-live': 'where the New line stands',
   'new-line': 'where the New line stands',
+  'unread-reload': "a bot's unread dot after a reload",
   'status-replied-open': 'what a screen reader hears of a reply',
   'turns-working': 'the Turns card in Activity',
   'quote-key': 'the quote in Prompt, and the row in the Turns card',
@@ -70,6 +71,7 @@ export const OTHER_RULES = Object.freeze({
   'long-draft': "the message box's height",
   'viewer-1111': 'where the viewer stands',
   'library-seen-reload': 'which files count as new in the Library',
+  'library-items': "the Library's rows and what a press on one opens",
   'panel-bottom': 'where the conversation stands',
   'convo-bar': 'the scroll bar beside a long paste notice',
   'line-hides': 'what the lines over the message box hide',

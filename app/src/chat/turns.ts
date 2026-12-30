@@ -7,8 +7,8 @@ import {fenceEnd} from '../components/ownParts.ts'
 import {firstGraphemes} from './cut'
 import {clockOf, dayWord} from './when'
 
-/** A tool call heard on the live stream: its tool's name and the person's message it answered. */
-export type ToolUse = {id: string; name: string; turn: string}
+/** A tool call heard on the live stream: its tool's name, the person's message it answered, and the path of the file it read or edited. */
+export type ToolUse = {id: string; name: string; turn: string; file?: string}
 export type Turn = {key: string; when: string; took: string; words: string; tools: string | null}
 /** Whether the bot's turn still runs, or stands still until the person has answered what it asked. */
 export type AtWork = boolean | 'waiting'
@@ -80,6 +80,11 @@ export const toolWordsOf = (names: string[]): string | null => {
   const line = said.join(', ')
   return line[0].toUpperCase() + line.slice(1)
 }
+// A file read or edited again in one turn is still one file. A call with no path counts as one.
+const oncePerFile = (calls: ToolUse[]) => {
+  const had = new Set<string>()
+  return calls.filter((c) => !c.file || had.size < had.add(`${wordsOf(c.name)[0]} ${c.file}`).size)
+}
 
 /** Turns, newest first, and the total before the display limit. A message with no reply before the next one reads "no reply yet".
  *  `working`: the bot's turn still runs (the working line is up), so the newest turn reads "Working",
@@ -124,9 +129,10 @@ export function turns(bubbles: Bubble[], tools: ToolUse[] = [], now = new Date()
     out.push({
       key: b.key,
       when: seen.when,
-      took: working && total === 1 ? (working === 'waiting' ? 'Waiting for you' : 'Working') : reply ? `replied in ${tookWords(timeOf(reply) - t)}` : 'no reply yet',
+      took: working && total === 1 ? (working === 'waiting' ? 'Waiting for you' : 'Working') :
+        reply?.interrupted ? 'Stopped' : reply ? `replied in ${tookWords(timeOf(reply) - t)}` : 'no reply yet',
       words: seen.words,
-      tools: toolWordsOf(tools.filter((t) => t.turn === b.key).map((t) => t.name)),
+      tools: toolWordsOf(oncePerFile(tools.filter((t) => t.turn === b.key)).map((t) => t.name)),
     })
   }
   return {shown: out, total}

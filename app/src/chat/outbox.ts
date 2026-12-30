@@ -46,7 +46,15 @@ const keyOf = (o: Pick<Out, 'botId' | 'id'>) => `${PREFIX}${o.botId}.${o.id}`
  *  page's person has read that they may have gone, and whether it said that again is safe. `blind`: they were told that this
  *  page cannot see other tabs'. `stood`: since when it stands in a box here. `now`: the try that is on its way from here. `sent`: it left a box of this page. */
 type Mine = {sent?: true; out: Out; held: Held; words: boolean; files: boolean; told: Map<string, 'safe' | 'look'>; blind?: string; stood?: number; now?: Try; moving?: Promise<void>; stay?: Set<string>}
-const here = new Map<string, Mine>()
+// Send again has no draft to restore or store. Keep just its bot/session pair and line (empty while going).
+const entries = new Map<string, Mine | {id: string; line: string}>()
+const here = {
+  get(id: string) { const m = entries.get(id); return m && 'out' in m ? m : undefined },
+  set: (id: string, m: Mine) => entries.set(id, m), delete: (id: string) => entries.delete(id),
+  *values() { for (const m of entries.values()) if ('out' in m) yield m },
+}
+export const retryOf = (id: string) => { const r = entries.get(id); return r && 'line' in r ? r : undefined }
+export const setRetry = (id: string, line?: string) => { line === undefined ? entries.delete(id) : entries.set(id, {id, line}); tell() }
 const told = new Set<() => void>()
 const tell = () => told.forEach((f) => f())
 export const listen = (f: () => void) => (told.add(f), () => void told.delete(f))

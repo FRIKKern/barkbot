@@ -4,6 +4,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
+import { clock, pages } from './lib/home-page.mjs';
 import { QUIET_MS, storedRows } from '../app/src/chat/stored-known.ts';
 
 // `drawnTo(n)`: n rows heard are still to be drawn.
@@ -116,6 +117,124 @@ test('another conversation starts anew; a bot with none, and its first message, 
   rows.of('a'); rows.opened(); rows.heard(); wait(); assert.deepEqual(said, []);
   rows.of('b'); assert.deepEqual(said, ['waiting']);
   rows.of('b'); rows.opened(); wait(); assert.deepEqual(said, ['waiting', 'known']);
+});
+
+test('a found conversation waits for the last drawing and a quiet second, even when the record repeats its id', (t) => {
+  const { said, rows, wait, leaves } = start(t, null);
+  rows.of('found', true);
+  rows.opened(); rows.heard(); leaves(201); wait(); leaves(1);
+  assert.deepEqual(said, ['waiting'], 'quiet but still drawing');
+  rows.heard(); leaves(0); wait(QUIET_MS - 1);
+  assert.deepEqual(said, ['waiting'], 'drawn but not quiet');
+  rows.of('found'); wait(1); rows.of('found', true); rows.gaveUp();
+  assert.deepEqual(said, ['waiting', 'known']);
+  rows.of(null); rows.of('other', true); rows.gaveUp();
+  assert.deepEqual(said, ['waiting', 'known', 'waiting', 'failed']);
+});
+
+// The real Home and useConversation, up to the props Shell uses for Save and Share.
+async function firstEnter(t, existing, given = {}) {
+  const tick = clock(t, 1_800_000_000_000);
+  t.mock.method(performance, 'now', () => Date.now());
+  const original = globalThis.EventSource, streams = [], opened = [], posts = [];
+  globalThis.EventSource = class extends EventTarget {
+    constructor() { super(); streams.push(this); }
+    close() {}
+  };
+  t.after(() => { globalThis.EventSource = original; });
+  const none = () => {}, made = { sessionId: 's-1', startedAt: null, kept: true, ...(existing && { existing: true }) };
+  const p = await pages(t, {
+    live: true, startChat: async () => made, sendMessage: async ({ data }) => { posts.push(data.content); return { accepted: true }; },
+    createFileRoute: () => () => ({}), useRouter: () => ({}), useNavigate: () => none, computerOnline: () => new Promise(none),
+    draftKept: { load: async () => null, placed: none, moving: none, again: none, hold: none, letGo: none, wentWith: none, wentAway: () => [] },
+    ...given,
+  });
+  const home = await p.mount('routes/index.tsx');
+  const chat = { botId: 'ada', bot: 'Ada', bots: [{ id: 'ada', name: 'Ada' }], sessionId: null, sessions: {}, host: { id: 'h', online: true } };
+  return { tick, streams, opened, posts, none, made, p, home, chat };
+}
+
+for (const existing of [false, true]) test('a first Enter ' + (existing ? 'finds a conversation and waits for its rows' : 'makes a conversation with nothing to wait for'), async (t) => {
+  const { tick, streams, opened, posts, none, made, p, home, chat } = await firstEnter(t, existing);
+  home.draw({ chat, openBox: { current: null }, described: { notes: {} }, previews: {}, previewTimes: {}, state: 'idle',
+    working: [], waitingBots: [], unread: [], prefs: {}, voice: {}, onOpened: (m) => opened.push(m), onDraft: none, onKeep: none });
+  await p.soon();
+  const view = home.draw();
+  assert.equal(view.part('Shell').library.stored, 'known');
+  assert.deepEqual([view.part('Shell').library.bubbles, opened, posts, streams.filter((s) => s.onopen)], [[], [], [], []]);
+  const sent = view.part('Composer').onSend('first', [], [], { id: 'first', here: () => true });
+  await p.soon();
+  const library = () => home.draw().part('Shell').library;
+  assert.equal(library().stored, existing ? 'waiting' : 'known');
+  assert.deepEqual(opened, [made]);
+  const stream = streams.find((s) => s.onopen);
+  stream.readyState = 1;
+  stream.onopen();
+  if (existing) {
+    document.hidden = true; // useConversation draws on the clock in a hidden tab
+    for (let seq = 1; seq <= 201; seq++) {
+      stream.dispatchEvent(new MessageEvent('message', { data: JSON.stringify({ seq, role: 'assistant', source_markdown: 'row ' + seq, metadata: {} }) }));
+    }
+    tick(16); // the first frame
+    const prefix = library();
+    assert.deepEqual([prefix.bubbles.length, prefix.stored], [200, 'waiting']);
+    tick(QUIET_MS - 1 - 16);
+    assert.deepEqual([library().bubbles.at(-1).text, library().stored], ['row 201', 'waiting']);
+    tick(1);
+  }
+  assert.equal(home.draw({ chat: { ...chat, sessionId: made.sessionId } }).part('Shell').library.stored, 'known');
+  await p.soon();
+  assert.deepEqual(posts, existing ? [] : ['first']);
+  assert.equal(await sent, existing ? 'This conversation started elsewhere, so your message was not sent.' : null);
+  assert.equal(streams.filter((s) => s.onopen).length, 1, 'the same id keeps its stream');
+});
+
+test('Save and Share are ready when LoadedPage immediately returns the first conversation to Home', async (t) => {
+  let Page, data, echo;
+  const { streams, posts, made, p, chat } = await firstEnter(t, false, {
+    createFileRoute: () => ({ component }) => { Page = component; return { useLoaderData: () => data }; },
+    useRouter: () => ({ clearCache() {} }), useDescribe: () => ({ lines: {}, notes: {} }), useFleet: () => () => 'idle',
+    useUnread: () => [], useKeptUnread: () => [], fleetTurns: () => ({ working: new Map(), ended: new Map() }),
+    flushSync: (publish) => { publish(); if (!echo) echo = draw(); },
+  });
+  const { render, reset } = await import('react');
+  data = { ...chat, settings: {}, voice: {}, readAt: null };
+  const LoadedPage = render(Page).type;
+  reset();
+  // One render at a time, with the parent and child keeping their own hook slots.
+  const draw = () => render(() => {
+    const tree = LoadedPage({ data });
+    // LoadedPage hands the drawing to ReadyPage. Before that split it drew the page itself.
+    const page = typeof tree.type === 'function' ? tree.type(tree.props) : tree;
+    const { type: Home, props } = page.props.children.find((c) => c?.props?.children?.props?.onOpened).props.children;
+    const shell = Home(props).props.children.props;
+    return { id: props.chat.sessionId, library: shell.library, composer: shell.composer.props.children.find((c) => c?.props?.onSend).props };
+  });
+  draw();
+  await p.soon();
+  const before = draw();
+  assert.deepEqual([before.id, before.library.stored, before.library.bubbles, streams, posts], [null, 'known', [], [], []]);
+  const sent = before.composer.onSend('first', [], [], { id: 'first', here: () => true });
+  await p.soon();
+  assert.equal(echo?.id, made.sessionId, 'the parent returned the saved id during opening');
+  assert.deepEqual([streams.length, posts], [0, []], 'no stream or send before opening finishes');
+  const first = draw();
+  assert.equal(first.id, made.sessionId);
+  assert.equal(first.library.stored, 'known', 'the first drawing of the new session');
+  const [stream] = streams.filter((s) => s.onopen);
+  assert.ok(stream);
+  stream.readyState = 1;
+  stream.onopen();
+  draw();
+  await p.soon();
+  assert.deepEqual(posts, ['first']);
+  assert.equal(await sent, null);
+  const ready = draw().library;
+  assert.equal(Date.now(), 1_800_000_000_000, 'before any quiet time');
+  assert.equal(ready.stored, 'known');
+  assert.deepEqual(ready.bubbles.map((b) => [b.role, b.text]), [['user', 'first']], 'the complete input for Save and Share');
+  assert.equal(streams.filter((s) => s.onopen).length, 1, 'one stream through the redraws');
+  assert.deepEqual(posts, ['first']);
 });
 
 // The wiring, read from the source: each event reaches it, and the Library says it is empty only in known.

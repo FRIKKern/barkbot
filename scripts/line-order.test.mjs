@@ -71,7 +71,15 @@ const LINES = SAID.map(({line}) => line).filter((l) => UNSENT.test(l));
 test('no line of the app that says that something was not sent has an advice that is not known', () => {
   assert.ok(LINES.length >= 14, `${LINES.length} found`);
   for (const l of LINES) assert.equal(wrong(l), null, l);
-  for (const [advice] of o.ADVICE) assert.ok(SAID.some(({name, line}) => name !== 'chat/outbox.ts' && line.includes(advice)), `no line says: ${advice}`);
+  // Only a draft saved before the folder advice changed can still ask this. It must still lose the retry beside a warning.
+  const old = 'A bot in its own folder needs a newer chat host: update barkpark-chat-host, then send again.';
+  const unused = o.ADVICE.map(([advice]) => advice).filter((advice) => !SAID.some(({name, line}) => name !== 'chat/outbox.ts' && line.includes(advice)));
+  assert.deepEqual(unused, [old]);
+  assert.equal(o.unasked(old), 'A bot in its own folder needs a newer chat host: update barkpark-chat-host.');
+  assert.ok(LINES.includes(conv.CANNOT_RUN_HERE));
+  assert.match(conv.CANNOT_RUN_HERE, /^The bot's computer cannot run this conversation, so nothing was sent/);
+  assert.match(conv.CANNOT_RUN_HERE, /Claude installed and signed in/);
+  assert.equal(o.unasked(conv.CANNOT_RUN_HERE), conv.CANNOT_RUN_HERE);
   // Controls: a new one is found, whatever its words.
   for (const more of ['Send it again tomorrow.', 'Wait a little, then send it once more.', 'Press Enter now.', 'Have another go.']) assert.ok(wrong(`This message was not sent: \${why}. ${more}`), more);
 });

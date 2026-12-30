@@ -311,7 +311,7 @@
   "reply-list-code": 1,
   "reply-list-para": 1,
   "reply-markdown": 1,
-  "reply-nested-list": 2,
+  "reply-nested-list": 20,
   "reply-nested-marks": 1,
   "reply-notify": 32,
   "reply-quote": 2,

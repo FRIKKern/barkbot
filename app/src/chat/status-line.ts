@@ -26,12 +26,13 @@ const lastSaid = (bubbles: Bubble[]): Bubble | undefined => bubbles.filter((b) =
 /** What the status says. `reply`: the key of the reply that the words tell of, '' where they tell of something else (a question, work).
  *  Another reply is said anew, also where the words are the same (a whole turn was missed in a drop, so no line stood between
  *  the two). A key for what holds the words: a new element in the live region is read out. */
-export type Said = {words: string; reply: string}
+export type Said = {words: string; reply: string; stopped?: true}
 const SILENT: Said = {words: '', reply: ''}
 /** The words, once for each reply: when they have gone and come back over the same one, nothing is said. `m` is the page's memory. */
 export function once(m: Pick<Memory, 'told' | 'telling'>, said: Said): Said {
   // Keep the first wording while this reply stands: a rename would change the live text and announce it again.
-  if (m.told && said.reply === m.told.reply) return m.telling ? m.told : SILENT
+  // That the reply was stopped is news, and is said while the words still stand.
+  if (m.told && said.reply === m.told.reply && (!m.telling || said.stopped === m.told.stopped)) return m.telling ? m.told : SILENT
   m.telling = !!said.reply
   if (said.reply) m.told = said
   return said
@@ -51,7 +52,8 @@ export function remember(m: Memory, s: {ask?: Ask | null; working: Working; bubb
 /** The words the status holds now. `live` false (a gate scene): the captured state as it was, a last
  *  reply said as replied. `old`: `Memory`'s. */
 export function statusLine(bot: string, s: {ask?: Ask | null; working: Working; bubbles: Bubble[]; live: boolean; openedAt: number; turned: boolean; awaited?: boolean; old?: string}): Said {
-  const other = (words: string): Said => ({words, reply: ''}), reply = lastReply(s.bubbles), replied = (): Said => ({words: `${bot} replied`, reply: reply?.key ?? ''})
+  const other = (words: string): Said => ({words, reply: ''}), reply = lastReply(s.bubbles)
+  const replied = (): Said => ({words: reply?.interrupted ? `${bot} stopped` : `${bot} replied`, reply: reply?.key ?? '', ...(reply?.interrupted && {stopped: true as const})})
   if (s.ask?.questions) return other(`${bot} asked: ${s.ask.questions[0].question}`)
   if (s.ask) return other(`${bot} asks to ${s.ask.what}`)
   if (s.working && !s.working.leaving && !s.working.ended) return other(`${bot} is working`)

@@ -11,6 +11,8 @@ import type {Scene} from './Shell'
 import type {Bubble} from '../chat/useConversation'
 import type {StoredWord} from '../chat/stored-known'
 import {opened} from './Transcript'
+import {isPdf} from './Cards'
+import {TextFile} from './TextFile'
 import {numberSame} from './fileNumbers'
 import {saveName} from './savePicture'
 import {libraryCount, librarySeen, markLibrarySeen} from './libraryCount'
@@ -119,6 +121,25 @@ export function Details({scene, name, between, onRename, onClose, covered, onGea
   // Read once per conversation change, not on each render: a letter typed in Library's search would
   // otherwise read every reply's links again (links.ts). The hook keeps `bubbles` until a message lands.
   const listed = useMemo(() => libraryItems(bubbles), [bubbles])
+  // The file whose row was pressed, open in the reader its card opens. It is found in the list each time: gone from there (another
+  // bot picked, its message taken back), the reader goes too, and does not come back by itself if the file does.
+  const [reading, setReading] = useState<{key: string; href: string; from: HTMLElement} | null>(null)
+  const read = reading && listed.find((it) => it.key === reading.key)
+  // TextFile gives focus back to the row. If the row went, try Library instead. A narrower window can
+  // leave both inert, so after the reader lets go of the page, use the panel button if focus is still lost.
+  const gone = !!reading && !read
+  const hadReader = useRef(false)
+  useEffect(() => {
+    const closed = hadReader.current && !read
+    hadReader.current = !!read
+    if (gone) setReading(null)
+    if (!closed || document.activeElement !== document.body) return
+    if (gone) tabs.current?.querySelector<HTMLButtonElement>(`[id="${ids}-library"]`)?.focus()
+    if (document.activeElement === document.body) tabs.current?.closest('.app')?.querySelector<HTMLButtonElement>('.bot-pill')?.focus({preventScroll: true})
+  }, [gone, read])
+  // Enter held down presses once: a row opens its file once, as the file's card does, and the reader's Close, which has the focus from
+  // then on, is not pressed by the same Enter. The reader's keys come to the panel too, though it is drawn outside it.
+  const pressOnce = (e: KeyboardEvent) => e.key === 'Enter' && e.repeat && e.preventDefault()
   // Not known to be empty: the Library keeps a full one's place and says nothing (also while a pick loads).
   const waits = library && listed.length === 0 && ((stored !== undefined && stored !== 'known') || between)
   // Said once to a screen reader: only to someone who stood in the Library while it was loading, as it turns out empty.
@@ -270,7 +291,7 @@ export function Details({scene, name, between, onRename, onClose, covered, onGea
     if (unkept) setMore(true, false)
   }, [active, unkept])
   return (
-    <aside className="details" aria-label="Conversation details" inert={!scene.panelOpen || covered}>
+    <aside className="details" aria-label="Conversation details" inert={!scene.panelOpen || covered} onKeyDown={read ? (e) => (e.target as Element).matches('[aria-label="Close"]') && pressOnce(e) : undefined}>
       {/* Replace the message, keeping its live region, so identical results can be announced again. */}
       {liveRoot &&
         createPortal(
@@ -431,10 +452,10 @@ export function Details({scene, name, between, onRename, onClose, covered, onGea
                       const href = !it.picture && it.id && picture ? opened(picture(it.id), it.sent) : null
                       const press = it.picture
                         ? src && view && picture ? (e: MouseEvent<HTMLButtonElement>) => view({ids: it.bubble.images!, names: it.bubble.imageNames ?? [], kinds: it.bubble.imageKinds, at: it.at, picture, from: e.currentTarget}) : undefined
-                        : href ? () => window.open(href, '_blank', 'noopener,noreferrer') : undefined
+                        : href ? (e: MouseEvent<HTMLButtonElement>) => (isPdf(it.name) ? window.open(href, '_blank', 'noopener,noreferrer') : setReading({key: it.key, href, from: e.currentTarget})) : undefined
                       return (
                         <li key={it.key}>
-                          <button className="library-item" aria-label={openLabel(it)} disabled={!press} onClick={press}>
+                          <button className="library-item" aria-label={openLabel(it)} disabled={!press} onClick={press} onKeyDown={pressOnce}>
                             <span className="library-thumb" aria-hidden="true">
                               {src ? <img src={src} alt="" loading="lazy" /> : <Icon d="M4 2.5h5l3 3v8H4zM9 2.5v3h3" />}
                             </span>
@@ -550,6 +571,7 @@ export function Details({scene, name, between, onRename, onClose, covered, onGea
           </div>
         )}
       </div>
+      {reading && read && <TextFile name={read.name} size={read.bubble.files![read.at].size} href={reading.href} from={reading.from} onClose={() => setReading(null)} />}
     </aside>
   )
 }

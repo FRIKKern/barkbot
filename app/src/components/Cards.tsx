@@ -14,6 +14,11 @@ import type {Answers, PickedRow, Question} from '../chat/useConversation'
 import {keepPicks, readPicks} from '../chat/askPicks'
 
 const LETTERS = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'
+// Older drafts have only the name. Every row with that name then looks picked and can clear it.
+const marked = (marks: string[] | undefined, group: string | null, i: number) => {
+  const mark = group && marks?.find((row) => row.startsWith(group))
+  return !mark || mark === `${group}${i}`
+}
 
 /** The question in bold, over its choices (oracle-ask-choice: p 142, span 143); its **bold** and `code`
  *  show as in a reply (Transcript.tsx Inline), as do a choice's. With `tag`, the bot's
@@ -91,25 +96,41 @@ export function AnsweredCard({question, letter, label, picks, decision, detail}:
 // pick-several, is sent with Send once every question has a choice (not read on the oracle:
 // the same card, a filled square for each pick). Beside a grey Send, a line counts the questions
 // still without a choice (not read on the oracle). Picks not yet sent are kept by session and ask id
-// (chat/askPicks.ts), so switching bots or a reload brings them back; Send drops them,
-// and they are kept again if the answer did not go (the card opens again).
+// (chat/askPicks.ts) until the conversation confirms the question is closed, even if Send outlives this card.
 export function QuestionCard({id, sessionId, bot, questions, locked, onChoose}: {id: string; sessionId: string | undefined; bot: string; questions: Question[]; locked: boolean; onChoose?: (answers: Answers) => void}) {
   const direct = questions.length === 1 && !questions[0].multi
+  const group = (q: Question) => questions.filter((x) => x.question === q.question)
+  const slots = new Map(questions.filter((q) => group(q).length > 1 || Object.hasOwn(Object.prototype, q.question)).map((q) => {
+    let key = JSON.stringify([q.question, q.header, group(q).filter((x) => x.header === q.header).indexOf(q)])
+    while (questions.some((x) => x.question === key)) key += '.'
+    return [q, key] as const
+  }))
+  const slot = (q: Question) => slots.get(q) ?? q.question
+  const shared = (q: Question, label: string) => q.options.filter((o) => o.label === label).length > 1 ? JSON.stringify([slot(q), label]) : null
   const [picked, setPicked] = useState<Record<string, string[]>>(() => {
     if (direct || typeof window === 'undefined') return {}
     const kept = readPicks(id, sessionId)
     const back: Record<string, string[]> = {}
     for (const q of questions) {
-      const ls = (kept[q.question] ?? []).filter((l) => q.options.some((o) => o.label === l))
-      if (ls.length) back[q.question] = q.multi ? ls : ls.slice(0, 1)
+      // An old shared pick belongs here only if no other question could have supplied it.
+      const old = (Object.hasOwn(kept, q.question) ? kept[q.question] : []).filter((l) => !group(q).some((x) => x !== q && x.options.some((o) => o.label === l)))
+      const ls = (kept[slot(q)] ?? old).filter((l) => q.options.some((o) => o.label === l))
+      if (ls.length) back[slot(q)] = q.multi ? ls : ls.slice(0, 1)
+      // The empty key holds only marks for restored picks. It is never a question or an answer.
+      if (kept['']) q.options.forEach(({label}, i) => {
+        const group = shared(q, label)
+        if (group && back[slot(q)]?.includes(label) && kept[''].includes(group + i)) (back[''] ??= []).push(group + i)
+      })
     }
     return back
   })
   useEffect(() => {
     if (!direct && !locked) keepPicks(id, picked, sessionId)
   }, [direct, id, picked, sessionId, locked])
-  const answers = (p: Record<string, string[]>): Answers => Object.fromEntries(questions.map((q) => [q.question, q.multi ? p[q.question] ?? [] : (p[q.question] ?? [])[0]]))
-  const missing = questions.filter((q) => (picked[q.question] ?? []).length === 0).length
+  const picks = (q: Question, p = picked) => p[slot(q)] ?? []
+  const answers = (p: typeof picked): Answers => Object.fromEntries(questions.map((q) => [q.question, group(q).every((x) => x.multi) ? picks(q, p) : picks(q, p)[0]]))
+  const missing = questions.filter((q) => !picks(q).length).length
+  const conflict = questions.some((q) => group(q).some((x) => x !== q && picks(x).length && picks(q).some((l) => !picks(x).includes(l))))
   const complete = missing === 0
   // Answering removes or disables the button. From the keyboard, return focus to Prompt
   // (or Find when open) first. A tap or mouse click leaves the text fields alone.
@@ -117,12 +138,18 @@ export function QuestionCard({id, sessionId, bot, questions, locked, onChoose}: 
   const toPrompt = () => toBox(box.current?.closest('.convo')?.querySelector<HTMLElement>(':scope > .composer-wrap .prompt'))
   // The card as it stood when a choice was pressed: the answered one is drawn in its place and closes from that height.
   const open = useRef<{turn: Element | null; height: number} | null>(null)
+  // A close and another ask can land in one render, with the same card key.
+  const [shown, setShown] = useState(questions)
+  if (questions[0]?.reasked && shown !== questions) {
+    setShown(questions)
+    setPicked({})
+  }
   const send = (returnFocus: boolean) => {
-    keepPicks(id, null, sessionId)
     if (onChoose && returnFocus) toPrompt()
     onChoose?.(answers(picked))
   }
-  const press = (q: Question, label: string, returnFocus: boolean) => {
+  const press = (q: Question, i: number, returnFocus: boolean) => {
+    const {label} = q.options[i]
     if (direct) {
       const card = box.current?.querySelector('.qcard-box')
       if (card) open.current = {turn: card.closest('.turn-ask'), height: card.getBoundingClientRect().height}
@@ -131,8 +158,17 @@ export function QuestionCard({id, sessionId, bot, questions, locked, onChoose}: 
       return onChoose?.({[q.question]: label})
     }
     setPicked((p) => {
-      const had = p[q.question] ?? []
-      return {...p, [q.question]: q.multi ? (had.includes(label) ? had.filter((x) => x !== label) : [...had, label]) : [label]}
+      const had = picks(q, p)
+      const group = shared(q, label)
+      const next = {...p}
+      if (!q.multi) next[slot(q)] = [label]
+      else if (!had.includes(label)) next[slot(q)] = [...had, label]
+      else if (marked(p[''], group, i)) next[slot(q)] = had.filter((x) => x !== label)
+      // Otherwise only the mark moves. Keep the name in its place in the answer.
+      const replace = q.multi ? group : had.length ? shared(q, had[0]) : null
+      if (replace) next[''] = (p[''] ?? []).filter((row) => !row.startsWith(replace))
+      if (group && next[slot(q)].includes(label)) next[''] = [...(next[''] ?? []), group + i]
+      return next
     })
   }
   // A choice's letter pressed with the focus in a question presses that choice, as a click does
@@ -165,7 +201,7 @@ export function QuestionCard({id, sessionId, bot, questions, locked, onChoose}: 
       }
       window.addEventListener('keydown', still, true)
     }
-    press(q, o.label, true)
+    press(q, i, true)
   }
   const chosen = direct && locked ? picked[questions[0].question]?.[0] : undefined
   useLayoutEffect(() => {
@@ -173,6 +209,7 @@ export function QuestionCard({id, sessionId, bot, questions, locked, onChoose}: 
     open.current = null
   }, [chosen])
   if (chosen) {
+    if (shared(questions[0], chosen)) return <AnsweredCard question={questions[0].question} letter="·" label={chosen} picks={[{letter: null, label: chosen}]} />
     const i = questions[0].options.findIndex((o) => o.label === chosen)
     return <AnsweredCard question={questions[0].question} letter={LETTERS[i] ?? '·'} label={chosen} />
   }
@@ -180,14 +217,16 @@ export function QuestionCard({id, sessionId, bot, questions, locked, onChoose}: 
     <div ref={box} className="ask qcard" role="group" aria-label={`${bot} asks you something`}>
       <section className="qcard-box">
         {questions.map((q) => (
-          <fieldset className="ask-question" key={q.question} disabled={locked} aria-label={q.question} onKeyDown={letterKey(q)}>
+          <fieldset className="ask-question" key={slot(q)} disabled={locked} aria-label={q.question} onKeyDown={letterKey(q)}>
             <Head question={q.question} tag={q.header} />
             <form className="qcard-rows" aria-label={q.question} onSubmit={(e) => e.preventDefault()}>
               {q.options.map((o, i) => {
-                const on = (picked[q.question] ?? []).includes(o.label)
+                const group = shared(q, o.label)
+                const on = picks(q).includes(o.label) && marked(picked[''], group, i)
+                const note = group ? [o.description, `The bot only gets “${o.label}”. Say which one in your next message.`].filter(Boolean).join(' — ') : o.description
                 return (
-                  <button type="button" className="ask-choice" key={o.label} aria-keyshortcuts={LETTERS[i]} aria-pressed={direct ? undefined : on} onClick={(e) => press(q, o.label, e.detail === 0)}>
-                    <Choice letter={LETTERS[i] ?? '·'} label={o.label} note={o.description} picked={!direct && on} />
+                  <button type="button" className="ask-choice" key={i} aria-keyshortcuts={LETTERS[i]} aria-pressed={direct ? undefined : on} onClick={(e) => press(q, i, e.detail === 0)}>
+                    <Choice letter={LETTERS[i] ?? '·'} label={o.label} note={note} picked={!direct && on} />
                   </button>
                 )
               })}
@@ -201,7 +240,8 @@ export function QuestionCard({id, sessionId, bot, questions, locked, onChoose}: 
                 {missing === 1 ? '1 question still needs a choice' : `${missing} questions still need a choice`}
               </p>
             )}
-            <button className="ask-allow" disabled={locked || !complete} onClick={(e) => send(e.detail === 0)}>
+            {conflict && <p className="ask-missing" aria-live="polite">Questions with the same wording need the same answer here.</p>}
+            <button className="ask-allow" disabled={locked || !complete || conflict} onClick={(e) => send(e.detail === 0)}>
               Send
             </button>
           </div>
@@ -255,6 +295,10 @@ export function FileName({name, close = false}: {name: string; close?: boolean})
   )
 }
 
+/** Whether a file is a PDF, by its name, numbered ("(2)") or not: that one opens in a new tab, any other in the text reader.
+ *  Asked by its card here and by its row in the Library (Details.tsx), so the two open a file the same way. */
+export const isPdf = (name: string) => /\.pdf$/i.test(/^(.*?)(?: \(\d+\))?$/.exec(name)?.[1] ?? name)
+
 /** A text file or PDF sent with a message: a card with a page mark, the name and the size, above its
  *  bubble (oracle-file-sent, article 131: 300 x 72, radius 22, on rgb 37). `href`: the file at our route.
  *  A PDF opens there in a new tab with no opener, where the route's headers make it a download; any
@@ -263,8 +307,7 @@ export function FileName({name, close = false}: {name: string; close?: boolean})
 export function FileCard({name, size, href = null}: {name: string; size: string; href?: string | null}) {
   const [reading, setReading] = useState(false)
   const card = useRef<HTMLDivElement>(null)
-  const pdf = /\.pdf$/i.test(/^(.*?)(?: \(\d+\))?$/.exec(name)?.[1] ?? name)
-  const open = href ? () => (pdf ? window.open(href, '_blank', 'noopener,noreferrer') : setReading(true)) : undefined
+  const open = href ? () => (isPdf(name) ? window.open(href, '_blank', 'noopener,noreferrer') : setReading(true)) : undefined
   return (
     <>
       <div
