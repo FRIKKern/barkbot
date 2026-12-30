@@ -237,10 +237,80 @@ function pickPlanner(a, kept) {
   assert.deepEqual([a.openDraft(true), kept()], [PLANNER, PIP]);
 }
 
-test('a template picked over Pip and refused at once opens again with its words after reload', () => inBrowser(async (a, kept) => {
+const NO_ROOM = { creating: false, unsure: false, failed: 'no room' };
+const reloads = async () => (await page()).openDraft(true);
+
+test('a template picked over Pip and refused stays in New Bot, and a reload finds Pip', () => inBrowser(async (a, kept) => {
   pickPlanner(a, kept);
   const refuse = pressCreate(a, kept, PLANNER, PIP);
   assert.deepEqual(kept(), PIP);
+  assert.deepEqual(await refuse(), [PLANNER, PIP]);
+}));
+
+test('a template picked over nothing and refused at once opens again with its words after reload', () => inBrowser(async (a, kept) => {
+  a.setDraft(PLANNER);
+  assert.deepEqual(await pressCreate(a, kept, PLANNER, null)(), [PLANNER, PLANNER]);
+}));
+
+test('refused over Pip and pressed again: refused, not answered or made, Pip is still the one kept, and the next New Bot once it is made', () => inBrowser(async (a, kept) => {
+  pickPlanner(a, kept);
+  await pressCreate(a, kept, PLANNER, PIP)();
+  a.sendDraft()({ unsure: false, failed: 'no room' });
+  assert.deepEqual([a.openDraft(true), a.sentNow(), kept()], [PLANNER, NO_ROOM, PIP], 'refused twice');
+  const answer = a.sendDraft();
+  assert.deepEqual([a.sentNow().creating, await reloads()], [true, PIP], 'no answer yet');
+  answer(null);
+  assert.deepEqual([kept(), a.openDraft(true), a.sentNow()], [PIP, PIP, a.UNSENT], 'made');
+  a.setDraft(PLANNER);
+  a.sendDraft()({ unsure: false, failed: 'no room' });
+  a.sendDraft()({ unsure: true, failed: 'did not say' });
+  assert.deepEqual([a.sentNow().unsure, await reloads()], [true, PIP], 'it may be made: a reload does not offer Planner');
+}));
+
+test('a template with only its looks changed leaves Pip kept, before Create and after a refusal', () => inBrowser(async (a, kept) => {
+  pickPlanner(a, kept);
+  a.keepDraft({ shape: 'star', colour: 'Blue' }, live);
+  const star = { ...PLANNER, shape: 'star' };
+  assert.deepEqual([a.openDraft(true), kept()], [star, PIP]);
+  assert.deepEqual(await pressCreate(a, kept, star, PIP)(), [star, PIP]);
+  a.keepDraft({ shape: 'star', colour: 'Red' }, live);
+  assert.deepEqual([a.openDraft(true), await reloads()], [{ ...star, colour: 'Red' }, PIP]);
+}));
+
+test('a name typed on a template after its refusal is kept, as before', () => inBrowser(async (a, kept) => {
+  pickPlanner(a, kept);
+  await pressCreate(a, kept, PLANNER, PIP)();
+  a.keepDraft({ name: 'Kit' }, live);
+  const kit = { ...PLANNER, name: 'Kit' };
+  assert.deepEqual([a.openDraft(true), await reloads()], [kit, kit]);
+}));
+
+test('a name typed on a template after "Barkpark did not say" is kept when its own Create is refused, as before', () => inBrowser(async (a, kept) => {
+  pickPlanner(a, kept);
+  a.sendDraft()({ unsure: true, failed: 'did not say' });
+  a.keepDraft({ name: 'Kit' }, { live: true, unsure: true });
+  const kit = { ...PLANNER, name: 'Kit' };
+  assert.deepEqual([a.openDraft(true), kept()], [kit, PIP]);
+  a.sendDraft()({ unsure: false, failed: 'no room' });
+  assert.deepEqual([a.openDraft(true), a.sentNow(), await reloads()], [kit, NO_ROOM, kit]);
+}));
+
+test('a draft with the template\'s own name gives way at a refusal, so a reload after "Barkpark did not say" does not offer that name, as before', () => inBrowser(async (a, kept) => {
+  const own = { ...PIP, name: PLANNER.name };
+  a.keepDraft(own, live);
+  a.setDraft(PLANNER);
+  assert.deepEqual(await pressCreate(a, kept, PLANNER, own)(), [PLANNER, PLANNER]);
+  a.sendDraft()({ unsure: true, failed: 'did not say' });
+  assert.deepEqual([a.sentNow().unsure, await reloads()], [true, { ...a.BLANK, first: PLANNER.first }]);
+}));
+
+test('Pip cleared in another tab while the template waits: refused, the template is kept, as before', () => inBrowser(async (a, kept) => {
+  pickPlanner(a, kept);
+  const b = await page();
+  assert.deepEqual(b.openDraft(true), PIP);
+  const refuse = pressCreate(a, kept, PLANNER, PIP);
+  b.keepDraft({ name: '' }, live);
+  assert.equal(kept(), null);
   assert.deepEqual(await refuse(), [PLANNER, PLANNER]);
 }));
 
@@ -281,6 +351,135 @@ test('a second template opens over the last edit and keeps a name typed while it
   const renamed = { ...ROBO, name: 'Kit' };
   assert.deepEqual([a.openDraft(true), kept()], [renamed, edited]);
   assert.deepEqual(await refuse(), [renamed, renamed]);
+}));
+
+const WRITER = { ...PLANNER, name: 'Writer', first: 'Draft a letter' };
+
+test('after Planner is refused over Writer, sending the Writer template removes the saved name before any answer', () => inBrowser(async (a, kept) => {
+  const own = { ...PIP, name: 'Writer' };
+  a.keepDraft(own, live);
+  a.setDraft(PLANNER);
+  assert.deepEqual(await pressCreate(a, kept, PLANNER, own)(), [PLANNER, own]);
+  a.setDraft(WRITER);
+  assert.deepEqual([a.openDraft(true), kept(), a.sentNow()], [WRITER, own, a.UNSENT]);
+  const answer = a.sendDraft();
+  assert.deepEqual([a.sentNow().creating, a.openDraft(true)], [true, WRITER]);
+  const other = await page();
+  assert.deepEqual([other.openDraft(true), other.sentNow(), kept()], [other.BLANK, other.UNSENT, null], 'no Writer in another tab');
+  answer({ unsure: true, failed: 'did not say' });
+  assert.deepEqual([a.sentNow().unsure, await reloads()], [true, a.BLANK], 'no Writer after a lost answer either');
+}));
+
+test('even the first template Create takes the matching name off a different draft and leaves its own words and looks', () => inBrowser(async (a, kept) => {
+  const own = { ...ROBO, name: ' Writer ' };
+  const unnamed = { ...own, name: '' };
+  a.keepDraft(own, live);
+  a.setDraft(WRITER);
+  assert.deepEqual([a.openDraft(true), await reloads(), a.sentNow()], [WRITER, own, a.UNSENT]);
+  const answer = a.sendDraft();
+  assert.deepEqual([a.sentNow().creating, await reloads(), kept()], [true, unnamed, unnamed]);
+  answer({ unsure: true, failed: 'did not say' });
+  assert.deepEqual([a.sentNow().unsure, await reloads()], [true, unnamed]);
+}));
+
+test('after a refusal and a lost answer, entering Planner in one change in the empty field saves it and its next colour', () => inBrowser(async (a, kept) => {
+  pickPlanner(a, kept);
+  assert.deepEqual(await pressCreate(a, kept, PLANNER, PIP)(), [PLANNER, PIP]);
+  const answer = a.sendDraft();
+  assert.deepEqual([a.sentNow().creating, a.sentNow().failed, kept()], [true, null, PIP]);
+  answer({ unsure: true, failed: 'did not say' });
+  assert.deepEqual([a.sentNow().unsure, a.openDraft(false)], [true, PLANNER]);
+  assert.deepEqual([a.openDraft(true), a.sentNow().unsure, kept()], [{ ...a.BLANK, first: PLANNER.first }, false, PIP]);
+  a.keepDraft({ name: 'Planner', shape: 'hex', colour: 'Blue' }, live);
+  const beforeColour = kept();
+  assert.deepEqual(a.openDraft(true), PLANNER);
+  a.keepDraft({ shape: 'hex', colour: 'Red' }, live);
+  const red = { ...PLANNER, colour: 'Red' };
+  assert.deepEqual([beforeColour, a.openDraft(true), await reloads()], [PLANNER, red, red]);
+}));
+
+test('a colour alone leaves a saved Planner intact until Create, then its own words and looks survive refusal', () => inBrowser(async (a, kept) => {
+  const own = { ...ROBO, name: 'Planner' };
+  a.keepDraft(own, live);
+  a.setDraft(PLANNER);
+  assert.deepEqual([a.openDraft(true), kept()], [PLANNER, own]);
+  a.keepDraft({ shape: 'hex', colour: 'Red' }, live);
+  const red = { ...PLANNER, colour: 'Red' };
+  assert.deepEqual([a.openDraft(true), await reloads()], [red, own]);
+  const refuse = pressCreate(a, kept, red, own);
+  const unnamed = { ...own, name: '' };
+  assert.deepEqual(kept(), unnamed);
+  assert.deepEqual(await refuse(), [red, unnamed]);
+}));
+
+test('a name changed back to the second template name while Create waits is still a typed name on refusal', () => inBrowser(async (a, kept) => {
+  pickPlanner(a, kept);
+  assert.deepEqual(await pressCreate(a, kept, PLANNER, PIP)(), [PLANNER, PIP]);
+  a.setDraft(WRITER);
+  const refuse = pressCreate(a, kept, WRITER, PIP);
+  const waiting = { live: true, unsure: true };
+  a.keepDraft({ name: 'Kit' }, waiting);
+  assert.deepEqual([a.openDraft(true).name, kept()], ['Kit', PIP]);
+  a.keepDraft({ name: 'Writer' }, waiting);
+  assert.deepEqual([a.openDraft(true), kept()], [WRITER, PIP]);
+  assert.deepEqual(await refuse(), [WRITER, WRITER]);
+}));
+
+test('after the name is cleared on reopening, a colour alone saves the words, even before the next name', () => inBrowser(async (a, kept) => {
+  pickPlanner(a, kept);
+  assert.deepEqual(await pressCreate(a, kept, PLANNER, PIP)(), [PLANNER, PIP]);
+  a.sendDraft()({ unsure: true, failed: 'did not say' });
+  assert.equal(a.sentNow().unsure, true);
+  const words = { ...a.BLANK, first: PLANNER.first };
+  assert.deepEqual([a.openDraft(true), kept()], [words, PIP]);
+  a.keepDraft({ colour: 'Red' }, live);
+  const red = { ...words, colour: 'Red' };
+  assert.deepEqual([kept(), await reloads()], [red, red]);
+  a.setDraft(WRITER);
+  assert.deepEqual([a.openDraft(true), kept()], [WRITER, red]);
+  a.keepDraft({ first: WRITER.first }, live);
+  assert.deepEqual([kept(), await reloads()], [WRITER, WRITER]);
+}));
+
+test('a saved Planner with the same words and different looks keeps its words when the template is made', () => inBrowser(async (a, kept) => {
+  a.keepDraft(PLANNER, live);
+  const picked = { ...PLANNER, shape: 'star' };
+  a.setDraft(picked);
+  assert.deepEqual([a.openDraft(true), kept()], [picked, PLANNER]);
+  const answer = a.sendDraft();
+  const unnamed = { ...PLANNER, name: '' };
+  assert.deepEqual([a.sentNow().creating, kept()], [true, unnamed]);
+  answer(null);
+  assert.deepEqual([a.sentNow(), a.openDraft(true), await reloads()], [a.UNSENT, unnamed, unnamed]);
+}));
+
+test('another tab saves Planner after the pick, with the same words but different looks, before refusal and success', () => inBrowser(async (a, kept) => {
+  a.keepDraft(PIP, live);
+  const picked = { ...PLANNER, shape: 'star' };
+  a.setDraft(picked);
+  const b = await page();
+  assert.deepEqual([a.openDraft(true), b.openDraft(true), kept()], [picked, PIP, PIP]);
+  b.keepDraft(PLANNER, live);
+  const refuse = pressCreate(a, kept, picked, PLANNER);
+  const unnamed = { ...PLANNER, name: '' };
+  assert.deepEqual(kept(), unnamed);
+  assert.deepEqual(await refuse(), [picked, unnamed]);
+  b.keepDraft({ name: ' Planner ' }, live);
+  assert.deepEqual([a.openDraft(true), kept()], [picked, { ...PLANNER, name: ' Planner ' }]);
+  const answer = a.sendDraft();
+  assert.deepEqual([a.sentNow().creating, a.sentNow().failed, kept()], [true, null, unnamed]);
+  answer(null);
+  assert.deepEqual([a.sentNow(), await reloads()], [a.UNSENT, unnamed]);
+}));
+
+test('Create is pressed again after no answer, and the bot is made: its words do not reach the next bot', () => inBrowser(async (a, kept) => {
+  a.setDraft(PLANNER);
+  a.keepDraft({ colour: 'Red' }, live);
+  const words = { ...a.BLANK, first: PLANNER.first };
+  a.sendDraft()({ unsure: false, retry: 'an-id', failed: 'no answer' });
+  assert.deepEqual([kept(), a.sentNow().retry], [words, 'an-id'], 'it may be saved: only the words are left');
+  a.sendDraft()(null);
+  assert.deepEqual([kept(), a.sentNow(), a.openDraft(true), await reloads()], [null, a.UNSENT, a.BLANK, a.BLANK]);
 }));
 
 test('looks alone, or a cleared name with no words, keep nothing', async () => {

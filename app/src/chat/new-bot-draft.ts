@@ -7,10 +7,10 @@
 // - The page's own draft wins over the kept one, so a tab left open never loses what it holds to a
 //   draft typed later in another tab. A Create that lands forgets the kept one only if it is the bot
 //   just made, so another tab's newer draft stays.
-// - While a Create's outcome is unknown (in flight, or no answer: the bot may be made), only its words are
-//   kept in the browser: nothing shows them, so a reload would lose them unseen. A reload then opens with
-//   no name, as before, and never offers to make that bot a second time; a Create that answers "not made"
-//   keeps it all again unless another draft has taken its place.
+// - Create removes the sent name before a reload can offer it again. The sent draft leaves only its words.
+//   A different draft with that name keeps its own words and looks. Without words, the looks go too.
+// - A template picked over a saved draft leaves it there through changes of looks and refusals. Typing a
+//   name or words makes the template the person's own. The browser has room for just one draft.
 // - What became of Create (`Sent`) is kept here too, above the dialog, for the page's life: closed while it creates and
 //   opened again, the dialog still says Creating…, or why the bot was not made, and Create is not there to be pressed twice.
 //   Before, all of that went with the dialog, and the next one offered the same name with Create on.
@@ -33,6 +33,8 @@ export const BLANK: NewBotDraft = Object.freeze({name: '', shape: 'hex', colour:
 let mine: NewBotDraft = BLANK
 // A template is picked without writing it. Remember what it opened over until a write or a change in another tab.
 let over: NewBotDraft | null = null
+// A pick stays a template through changes of looks. Retyping the same text counts as typing.
+let template = false
 
 /** What became of Create. `creating`: sent, no answer yet. `unsure`: Barkpark did not say whether the bot was made.
  *  `retry`: the id of a bot that may be saved, which the next Create finishes. `failed`: the line that says why there is no bot. */
@@ -99,6 +101,7 @@ export const wordsOnly = (d: NewBotDraft) => !!d.first.trim() && same(d, wordsOf
  *  `carried`: the dialog was open all along, and its page was made anew under it: nothing is taken from it, and Create stays off. */
 export function openDraft(live: boolean, carried = false): NewBotDraft {
   if (live && sent.unsure && !carried) {
+    template = false
     if (mine.name.trim() === asSent.name.trim()) mine = mine.first.trim() ? wordsOf(mine) : BLANK
     sent = {...UNSENT, failed: sent.failed} // no dialog is there to be told: this one is just opening
   }
@@ -111,7 +114,9 @@ export function openDraft(live: boolean, carried = false): NewBotDraft {
 /** A change to the half-made bot. `live` keeps it in the browser too, unless a Create is `unsure`. */
 export function keepDraft(change: Partial<NewBotDraft>, {live, unsure = false}: {live: boolean; unsure?: boolean}) {
   mine = {...mine, ...change}
+  if ('name' in change || 'first' in change) template = false
   if (live && !unsure) {
+    if (template && over && stored()) return
     over = null
     store(mine)
   }
@@ -120,21 +125,32 @@ export function keepDraft(change: Partial<NewBotDraft>, {live, unsure = false}: 
 /** Replaces the half-made bot (a Bot template's pick); the dialog it opens keeps it. What became of the one before is not said of it. */
 export function setDraft(d: NewBotDraft) {
   over = stored()
+  template = true
   mine = d
   tell(UNSENT)
 }
 
-/** A Create is sent (or got no answer), so the bot may be made: the browser keeps its words, and no name a reload could make again. */
+/** Remove the sent name. Report whether another draft occupied the slot before its name came off. */
 export function doubtDraft() {
   const left = replace(mine, wordsOf(mine))
   if (over && (!left || !same(left, over))) over = null
+  // The same name can sit on different words or looks. Keep those if there are words to keep.
+  if (left && left.name.trim() === mine.name.trim()) {
+    const unnamed = {...left, name: ''}
+    store(unnamed)
+    if (over) over = empty(unnamed) ? null : unnamed
+  }
+  return !!left && !same(left, wordsOf(mine))
 }
 
 /** The bot was made: the half-made bot goes, here and (if it is this one) in the browser. */
-export function madeDraft() {
+export function madeDraft(otherDraft = false) {
+  if (!otherDraft) {
+    replace(mine, BLANK)
+    replace(wordsOf(mine), BLANK)
+  }
   over = null
-  replace(mine, BLANK)
-  replace(wordsOf(mine), BLANK)
+  template = false
   mine = BLANK
 }
 
@@ -143,18 +159,18 @@ export function madeDraft() {
 export function sendDraft(): (answer: Omit<Sent, 'creating'> | null) => void {
   const its: Sent = {...UNSENT, creating: true, retry: sent.retry}
   // Until Barkpark answers the bot may be made: a reload or a closed tab must not offer to make it again.
-  doubtDraft()
+  const otherDraft = doubtDraft()
   asSent = mine
   tell(its)
   return (answer) => {
     if (sent !== its) return
-    if (!answer) madeDraft()
+    if (!answer) madeDraft(otherDraft)
     // A record may already hold this bot. Finish it as sent, even if another name was typed meanwhile.
     else if (answer.retry) mine = asSent
-    // Restore over an empty slot, the words left by Create, or the unchanged draft under a template.
+    // A different draft stripped of its name can look exactly like the sent words alone.
     else if (!answer.unsure) {
       const kept = stored()
-      if (!kept || same(kept, wordsOf(asSent)) || (over && same(kept, over))) keepDraft({}, {live: true})
+      if (!kept || (!otherDraft && same(kept, wordsOf(asSent))) || (over && same(kept, over))) keepDraft({}, {live: true})
       else over = null
     }
     tell(answer ? {...answer, creating: false} : UNSENT)
