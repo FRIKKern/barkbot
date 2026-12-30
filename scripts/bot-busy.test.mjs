@@ -305,6 +305,57 @@ test('from Enter till the turn is over the next message is held, whatever is hea
   assert.equal(l.held(), 'bot'); await l.done();
   assert.equal(l.held(), null);
 });
+async function afterClockChange(t, change) {
+  try {
+    const l = await live(t, {post: () => 100, start: () => 4000}), {h, bot} = l;
+    // An earlier turn from another device. Only the page's clock is about to change.
+    h.fleet('working'); h.say('turn_started');
+    assert.ok(h.view().line);
+    const ended = Date.now();
+    h.say('turn_completed'); h.fleet('idle');
+    await l.pass(120_000);
+    assert.deepEqual([h.view().line, h.view().turn().endedAt, l.held()], [null, ended, null]);
+    t.mock.timers.setTime(Date.now() + change);
+    const at = Date.now();
+    assert.deepEqual([at, h.view().turn().sentAt, bot.posted], [ended + 120_000 + change, 0, []]);
+    assert.equal(await l.enter('Compare the plans'), null);
+    await l.pass(2000);
+    assert.deepEqual(bot.posted, [['Compare the plans', at + 100]]);
+    assert.deepEqual([h.view().turn().going, h.view().line, bot.given], [false, null, []]);
+    const by = await l.enter('Include tax');
+    await l.pass(2100); // the first turn starts, well past when a second post would have arrived
+    assert.deepEqual(bot.given, ['Compare the plans']);
+    assert.deepEqual([by, bot.posted], ['ours', [['Compare the plans', at + 100]]]);
+    assert.equal(l.held(), 'bot');
+    await l.done();
+    assert.equal(l.held(), null);
+  } finally {
+    t.mock.timers.reset();
+  }
+}
+test('clock set back ten minutes after a turn: the next accepted message holds Enter until its turn starts', (t) => afterClockChange(t, -600_000));
+test('steady clock after a turn: the next accepted message holds Enter until its turn starts', (t) => afterClockChange(t, 0));
+test('clock set forward ten minutes after a turn: the next accepted message holds Enter until its turn starts', (t) => afterClockChange(t, 600_000));
+test('a turn starts before the post is answered: acceptance adds no hold of its own', async (t) => {
+  t.mock.timers.enable({apis: ['setTimeout', 'setInterval', 'Date'], now: Date.parse(AT)});
+  try {
+    const posted = [], {heldBy} = await turns();
+    const h = await harness(t, {send: async (_s, words) => {
+      posted.push(words);
+      h.fleet('working'); h.say('turn_started');
+      return {accepted: true};
+    }});
+    h.fleet('idle');
+    assert.equal(heldBy(h.view().turn()), null);
+    assert.equal(await h.view().send('Compare the plans'), null);
+    const turn = h.view().turn();
+    assert.deepEqual([posted, turn.going, turn.sentAt, heldBy(turn)], [['Compare the plans'], false, 0, 'bot']);
+    h.say('turn_completed'); h.fleet('idle');
+    assert.equal(heldBy(h.view().turn()), null);
+  } finally {
+    t.mock.timers.reset();
+  }
+});
 test('Enter as the answer ends: the message stands there at once, and goes to Barkpark when the bot has finished', async (t) => {
   const l = await live(t);
   await l.enter('one'); await l.pass(1000); await l.done(); await l.pass(200);

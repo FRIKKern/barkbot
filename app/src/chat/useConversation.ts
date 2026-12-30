@@ -577,7 +577,12 @@ export function useConversation(sessionId: string | null, transport: Transport =
     if (sessionId) owedOf(sessionId).line = false
     setNotGot(false)
   }, [sessionId])
-  const turned = useCallback(() => Object.assign(heard.current, {asked: null, sentAt: 0, turnAt: Date.now()}), [])
+  // Count every sign that clears a send. The clock can go back between the last turn and the next post.
+  const turnEvents = useRef(0)
+  const turned = useCallback(() => {
+    turnEvents.current++
+    return Object.assign(heard.current, {asked: null, sentAt: 0, turnAt: Date.now()})
+  }, [])
   const runs = useRef(false)
   runs.current = !!(working && !working.ended && !working.leaving) || !!(ask && !ask.stored)
   const botTurn = useCallback((): Turn => {
@@ -1759,7 +1764,7 @@ export function useConversation(sessionId: string | null, transport: Transport =
         m.went ??= Date.now()
         note(m.id, sessionId, content, e.refs.map((r) => (typeof r === 'string' ? r : r.id)))
         save()
-        const began = Date.now(), its = (posted = {}), o = owedOf(sessionId)
+        const beforePost = turnEvents.current, its = (posted = {}), o = owedOf(sessionId)
         heard.current.asked = null
         heard.current.local = {key: k}
         o.went.push(its)
@@ -1800,7 +1805,7 @@ export function useConversation(sessionId: string | null, transport: Transport =
         if (typeof sent?.failed === 'string') return back(told(sent.failed, sent.failed.endsWith(offline) ? k : undefined))
         took(m.id)
         if (sent?.replay) hadNone(), disown(k)
-        else if (heard.current.turnAt < began) {
+        else if (turnEvents.current === beforePost) {
           const words = flat(content)
           const like = said.current.filter((b) => b.key !== k && b.role === 'user' && !b.answered && b.seq === undefined && flat(b.text) === words).length
           Object.assign(heard.current, {sentAt: Date.now(), asked: {words, like, back: false, row: 0}})
