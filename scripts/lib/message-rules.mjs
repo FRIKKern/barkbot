@@ -11,7 +11,7 @@
 /** Whether a rule can be seen, in its source, to send a message or write in a message box. */
 export function touches(source) {
   const code = source.replace(/^\s*\/\/.*$/gm, '').replace(/ \/\/ .*$/gm, '');
-  const sends = /\bstub\.(sent|heldSends|failSend|holdSend|holdTake|failedSends|dropAnswer|holdDrop|lateWrite|to|keyed|afterTake|uploads|uploadFailures|bodies)\b|\b(typeSend|sendTo|askHere)\(/;
+  const sends = /\bstub\.(sent|heldSends|failSend|holdSend|holdTake|failedSends|dropAnswer|holdDrop|lateWrite|to|keyed|afterTake|uploads|uploadFailures|bodies)\b|\b(typeSend|sendTo|askHere|refusedPick)\(/;
   const writes = /insertText|\btype\(|\bpaste|DataTransfer/;
   return sends.test(code) || (writes.test(code) && /\.prompt\b|Prompt/.test(code));
 }
@@ -30,6 +30,8 @@ export const MESSAGE_RULES = Object.freeze([
   'find-enter', 'jump-latest-focus', 'tabs-prefs',
   'inline:picking-the-open-bot-again',
   'inline:a-picture-added-while-another-is-read',
+  // Nor by letters and an Enter that were meant for Go to bot.
+  'switcher-arrives',
   // The first message to a new bot, or in a new conversation.
   'new-bot-draft', 'create-first', 'bot-templates', 'quiet-stream',
   'inline:create-while-a-first-message-is-opening',
@@ -86,6 +88,8 @@ export const OTHER_RULES = Object.freeze({
   'voice-input': 'words heard by the microphone',
   'dictate-join': 'the gap before a dictated mark',
   'escape-fields': 'what Escape closes',
+  'avatar-undo': 'Undo after a held bot pick is taken back',
+  'switcher-previous': 'the previous bot after a failed opening',
   'bot-switcher': 'finding a bot by name',
   'switcher-words': 'finding a bot by name',
   'find-close': 'where the focus goes when Find closes',

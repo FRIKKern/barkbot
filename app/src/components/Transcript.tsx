@@ -461,7 +461,7 @@ function FocusBack({to}: {to: {current: HTMLElement | null}}) {
   return null
 }
 
-export function Transcript({bot, startedAt, bubbles, working, awaited, error, prefsUnread, lookAlert, advisory, picture, ask, onAnswer, onChoose, onRetry, onDismiss, onListen, listening = false, relistened = 0, lift = 0, of, place, openingSettled}: {bot: string; startedAt: string | null; bubbles: Bubble[]; working: Working; awaited?: boolean; error: ReactNode; prefsUnread?: string | null; lookAlert?: ReactNode; advisory?: MinMacsAdvisory | null; picture?: (id: string) => string | null; ask?: Ask | null; onAnswer?: (decision: 'allow' | 'deny') => void; onChoose?: (answers: Answers) => void; onRetry?: () => void; onDismiss?: () => void; onListen?: () => void; listening?: boolean; relistened?: number; lift?: number; of?: {botId: string; hostId: string}; place?: string; openingSettled?: boolean}) {
+export function Transcript({bot, startedAt, bubbles, working, awaited, error, prefsUnread, lookAlert, advisory, picture, ask, onAnswer, onChoose, onRetry, onDismiss, onListen, listening = false, relistened = 0, lift = 0, of, place, unsavedNote, openingSettled}: {bot: string; startedAt: string | null; bubbles: Bubble[]; working: Working; awaited?: boolean; error: ReactNode; prefsUnread?: string | null; lookAlert?: ReactNode; advisory?: MinMacsAdvisory | null; picture?: (id: string) => string | null; ask?: Ask | null; onAnswer?: (decision: 'allow' | 'deny') => void; onChoose?: (answers: Answers) => void; onRetry?: () => void; onDismiss?: () => void; onListen?: () => void; listening?: boolean; relistened?: number; lift?: number; of?: {botId: string; hostId: string}; place?: string; unsavedNote?: string | null; openingSettled?: boolean}) {
   const going = of && lift === 0 ? bubbles.filter((b) => b.sending).at(-1)?.key : undefined
   const [slow, setSlow] = useState(false)
   useEffect(() => {
@@ -626,7 +626,7 @@ export function Transcript({bot, startedAt, bubbles, working, awaited, error, pr
       return () => cancelAnimationFrame(frame)
     } else if (end.following) end.pin(el, below)
     keepLine(el)
-  }, [bubbles, working, error, prefsUnread, lookAlert, ask, advisory, retryPlace])
+  }, [bubbles, working, error, prefsUnread, lookAlert, ask, advisory, retryPlace, unsavedNote])
   // The last batch can already be drawn when the stream goes quiet. Check New again without pinning
   // because the reader may have gone up before the browser reports the scroll.
   useLayoutEffect(() => {
@@ -752,7 +752,7 @@ export function Transcript({bot, startedAt, bubbles, working, awaited, error, pr
   useLayoutEffect(() => setLines((live && box.current?.closest('.convo')?.querySelector(':scope > .composer-wrap > .composer-lines')) || null))
   // Only the message and the answer move the conversation in the recorded turns (2026-11-10-say-hi-2,
   // 2026-11-09-long-answer). The working line uses the foot unless another row follows it.
-  const atFoot = !!working && !working.held && !advisory && !ask && !error && !lookAlert && !prefsUnread
+  const atFoot = !!working && !working.held && !advisory && !ask && !error && !lookAlert && !prefsUnread && !unsavedNote
   // Keep the allowance for a notice while reading above the end. Taking it back could clamp a small scroll up.
   const keptFoot = useRef(0)
   const foot = atEnd ? (atFoot ? WORKING : 0) : keptFoot.current
@@ -901,7 +901,7 @@ export function Transcript({bot, startedAt, bubbles, working, awaited, error, pr
           </div>
         )}
         {rows}
-        {live && place && openingSettled === false && bubbles.length === 0 && !working && !ask && !error && !prefsUnread && !advisory && !listening && <Opening key={place} />}
+        {live && place && openingSettled === false && bubbles.length === 0 && !working && !ask && !error && !prefsUnread && !advisory && !listening && !unsavedNote && <Opening key={place} />}
         {/* The row waits for the bot's Working state (held); the status line below does not. */}
         {working && !working.held && (
           <div className={`working${working.leaving ? ' leaving' : ''}`} style={atFoot ? {marginBottom: -WORKING} : undefined} aria-hidden="true">
@@ -961,6 +961,8 @@ export function Transcript({bot, startedAt, bubbles, working, awaited, error, pr
             </div>
           </div>
         )}
+        {/* Keep the same alert while other notices change, so it is only announced once. */}
+        {unsavedNote && <p className="chat-error" role="alert">{unsavedNote}</p>}
         {error && (
           <p className="chat-error" role="alert">
             {error}

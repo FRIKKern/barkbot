@@ -8,7 +8,8 @@
 import { createHash } from 'node:crypto';
 
 const B64 = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==';
-const SAID = `Here is the line you asked for:\n\n\`\`\`\nconst wide = '${'all on one line '.repeat(20)}'\n\`\`\`\n\nIt is long on purpose.`;
+const OLD = `const wide = '${'all on one line '.repeat(20)}'`, NEXT = 'const next = 42';
+const SAID = `Here is the line you asked for:\n\n\`\`\`\n${OLD}\n\`\`\`\n\nIt is long on purpose.`;
 
 export async function viewerLines({ check, precondition, ev, open, base, until, wait, key, stub, click, session, page }) {
   const names = ['one.png', 'two.png'], ids = names.map((n) => createHash('sha256').update(`viewer lines ${n}`).digest('hex'));
@@ -31,6 +32,52 @@ export async function viewerLines({ check, precondition, ev, open, base, until, 
     await ev((b64) => { const dt = new DataTransfer(); dt.items.add(new File([Uint8Array.from(atob(b64), (c) => c.charCodeAt(0))], 'no.png', { type: 'image/png' })); document.querySelector('[role=dialog].viewer .composer').dispatchEvent(new DragEvent('drop', { bubbles: true, cancelable: true, dataTransfer: dt })); }, B64);
     await until(async () => !!(await look())?.red, 3000, 'the red line').catch(() => {});
   };
+  // Keep the code in the same place in both replies. Only the reply changes while Copy waits.
+  const copyCode = async (replace) => {
+    try {
+      const held = await ev(() => {
+        const box = document.querySelector('.viewer-all .code-box'), button = box.querySelector('.code-copy');
+        const before = box.querySelector('.code-status').textContent, code = box.querySelector('pre code').textContent;
+        const saved = Object.getOwnPropertyDescriptor(navigator, 'clipboard');
+        let copied;
+        try {
+          Object.defineProperty(navigator, 'clipboard', { configurable: true, value: {
+            writeText: (text) => new Promise((resolve) => { copied = text; window.__viewerCopied = resolve; }),
+          } });
+          button.focus();
+          button.click();
+          return { before, code, copied, focused: document.activeElement === button };
+        } finally {
+          if (saved) Object.defineProperty(navigator, 'clipboard', saved);
+          else delete navigator.clipboard;
+        }
+      });
+      precondition('Copy code is focused and waiting for the old code, its status empty', held.focused && held.before === '' && held.code === OLD && held.copied === OLD, held);
+      if (replace) {
+        const reply = SAID.replace(OLD, NEXT);
+        const events = [{ kind: 'turn_started' }, { kind: 'text_delta', native: { delta: reply } }, { kind: 'turn_completed' }];
+        stub.streams.filter((s) => s.sid === session).forEach((s) => s.write(events.map((e) => `event: runtime\ndata: ${JSON.stringify(e)}\n\n`).join('')));
+        await until(() => ev((code) => document.querySelector('.viewer-all pre code')?.textContent === code, NEXT), 10000, 'the new code before the clipboard answers');
+      }
+      return await ev(async () => {
+        const region = document.querySelector('.viewer-all'), status = region.querySelector('.code-status');
+        // Remember even a status that expires before a slow frame. useCopy draws synchronously in the promise callbacks.
+        let said = status.textContent;
+        const watch = new MutationObserver(() => { said ||= status.textContent; });
+        watch.observe(status, { childList: true, characterData: true, subtree: true });
+        try {
+          window.__viewerCopied();
+          await new Promise(requestAnimationFrame);
+          const box = document.querySelector('.viewer-all .code-box');
+          return { code: box.querySelector('pre code').textContent, status: box.querySelector('.code-status').textContent, said,
+            region: document.activeElement === region, button: document.activeElement === box.querySelector('.code-copy') };
+        } finally { watch.disconnect(); }
+      });
+    } finally {
+      await ev(() => { window.__viewerCopied?.(); delete window.__viewerCopied; });
+    }
+  };
+  let late, same;
   try {
     for (const [w, h] of [[1042, 760], [390, 844], [390, 420]]) {
       await page.send('Emulation.setDeviceMetricsOverride', { width: w, height: h, deviceScaleFactor: 2, mobile: false });
@@ -70,9 +117,15 @@ export async function viewerLines({ check, precondition, ev, open, base, until, 
           const step = (await look()).line;
           check('Right inside a wide code block of the whole message scrolls the block and the picture stays; beside it, Right shows the next picture (control)', at?.room > 0 && at.left === 0 && moved.now.left > 0 && moved.line === 'one.png · 1 / 2' && step === 'two.png · 2 / 2', { moved, step });
         }
+        if (whole && w === 1042) late = await copyCode(true);
+        if (whole && w === 390) same = await copyCode(false);
         await key('Escape');
       }
     }
+    check('the open message shows the new code when the old copy finishes', late?.code === NEXT, late);
+    check('the new code has no copy status from the old reply', late?.status === '' && late.said === '', late);
+    check('focus stays in the open message when the old button goes', late?.region, late);
+    check('without a new reply the copied code says Copied and keeps focus on Copy', same?.code === OLD && same.said === 'Copied' && same.button, same);
   } finally {
     await page.send('Emulation.clearDeviceMetricsOverride').catch(() => {});
     stub.rows = [];
