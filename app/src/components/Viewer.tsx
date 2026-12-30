@@ -28,7 +28,7 @@ export type ViewerBot = {name: string; face: ReactNode; line: string; all: React
 
 /** How much larger a press draws a picture that fits (1.11.1: 256 to 640). */
 const GROWN = 2.5
-/** Fit and the first zoom step share the space reserved by viewer.css, in pixels. */
+/** Fit and stepped zoom share the space reserved by viewer.css, in pixels. */
 const nameRoom = (stage: HTMLElement) => parseFloat(getComputedStyle(stage).getPropertyValue('--name-room'))
 const lowWindow = () => typeof matchMedia === 'function' && matchMedia('(max-height: 399.98px)').matches
 
@@ -156,19 +156,31 @@ export function Viewer({viewing, botId, bot, onClose, onSend, onLeft, onHolds}: 
       setSaid((was) => (was === 'Loading' ? '' : was))
     }
   }, [loading, shown])
+  // Keep the stage size too: its middle can move even when the other dimension limits the fit.
+  const [fit, setFit] = useState({w: 0, h: 0, wide: 0, high: 0})
+  const refit = (stage: HTMLElement, img: HTMLImageElement, s = stage.getBoundingClientRect()) => {
+    const k = Math.min(1, s.width / img.naturalWidth, Math.max(1, s.height - nameRoom(stage)) / img.naturalHeight)
+    const w = img.naturalWidth * k, h = img.naturalHeight * k
+    setFit((old) => old.w === w && old.h === h && old.wide === s.width && old.high === s.height ? old : {w, h, wide: s.width, high: s.height})
+    return w
+  }
   useEffect(() => {
     const stage = stageRef.current
     if (!stage || typeof ResizeObserver === 'undefined') return
     const watch = new ResizeObserver(() => {
       const img = stage.querySelector('img')
-      if (img?.complete && img.naturalWidth) measure(img)
+      if (img?.complete && img.naturalWidth) {
+        measure(img)
+        if (scaleNow.current > 1) refit(stage, img)
+      }
       // On opening or turning the phone the column may hold only one whole thumb.
       if (lowWindow()) {
         const thumb = root.current?.querySelector('.viewer-thumb:focus') ?? root.current?.querySelector('.viewer-thumb.on')
         thumb?.scrollIntoView({block: 'nearest', inline: 'nearest'})
       }
     })
-    watch.observe(stage)
+    // The picture can bring scrollbars with it. Only the outside of the stage sets the fit.
+    watch.observe(stage, {box: 'border-box'})
     return () => watch.disconnect()
   }, [])
   // Any picture zooms in steps: + and = by 25% up to 400%, or to its own pixel size where that is more (or a
@@ -182,7 +194,6 @@ export function Viewer({viewing, botId, bot, onClose, onSend, onLeft, onHolds}: 
   scaleNow.current = scale
   const zoomedNow = useRef(false)
   zoomedNow.current = zoomed
-  const fit = useRef({w: 0, h: 0})
   const keep = useRef<{fx: number; fy: number; x: number; y: number} | null>(null)
   const [pill, setPill] = useState<string | null>(null)
   const pillTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
@@ -199,19 +210,22 @@ export function Viewer({viewing, botId, bot, onClose, onSend, onLeft, onHolds}: 
     if (!stage || !img || !img.complete || !img.naturalWidth) return
     const s = stage.getBoundingClientRect()
     const r = img.getBoundingClientRect()
-    let was = scaleNow.current
-    if (was === 1) {
-      const k = Math.min(1, s.width / img.naturalWidth, Math.max(1, s.height - nameRoom(stage)) / img.naturalHeight)
-      fit.current = {w: img.naturalWidth * k, h: img.naturalHeight * k}
-      if (zoomedNow.current) was = img.naturalWidth / fit.current.w
-    }
+    // A key can arrive before the observer has seen the new stage.
+    const own = img.naturalWidth / refit(stage, img, s)
+    const was = scaleNow.current === 1 && zoomedNow.current ? own : scaleNow.current
     // In whole per cents, but the rounding never turns a step round: one in is never under `was`, one out never over it.
     const to = want(was)
     const near = Math.round(to * 100) / 100
     const step = to > was ? Math.max(near, was) : to < was ? Math.min(near, was) : was
-    const next = Math.min(Math.max(step, 1), Math.max(4, img.naturalWidth / fit.current.w))
+    // A wider fit can put the current percentage above the new limit. Don't shrink on +.
+    const next = Math.min(Math.max(step, 1), Math.max(4, own, was))
     const p = about ?? {x: s.x + s.width / 2, y: s.y + s.height / 2}
-    keep.current = {fx: r.width ? (p.x - r.x) / r.width : 0.5, fy: r.height ? (p.y - r.y) / r.height : 0.5, x: p.x, y: p.y}
+    // Until the new fit is drawn, a key needs the saved middle too.
+    const resizing = !about && scale > 1 && (s.width !== fit.wide || s.height !== fit.high)
+    // Two wheels can share a drawing. Compare with the picture under the pointer.
+    keep.current = resizing || next === scale ? null : {
+      fx: r.width ? (p.x - r.x) / r.width : 0.5, fy: r.height ? (p.y - r.y) / r.height : 0.5, x: p.x, y: p.y,
+    }
     scaleNow.current = next
     setZoomAt(null)
     setScale(next)
@@ -220,17 +234,35 @@ export function Viewer({viewing, botId, bot, onClose, onSend, onLeft, onHolds}: 
     setSaid(next === 1 ? 'Fitted' : `${Math.round(next * 100)}%`)
     flash(`${Math.round(next * 100)}%`, 1000)
   }
-  // The point stepped about (the pointer, else the stage's middle) stays where it was on the picture.
+  // Remember the point in the middle after a step or a pan. By the time a resize is reported,
+  // the browser may already have clamped the old scroll position to the new edges.
+  const middle = useRef({fx: 0.5, fy: 0.5, left: 0, top: 0})
+  const rememberMiddle = () => {
+    const stage = stageRef.current
+    if (scale === 1 || !stage) return
+    const s = stage.getBoundingClientRect()
+    if (s.width !== fit.wide || s.height !== fit.high) return
+    const r = stage.querySelector('img')?.getBoundingClientRect()
+    if (!r?.width || !r.height) return
+    middle.current = {fx: (s.x + s.width / 2 - r.x) / r.width, fy: (s.y + s.height / 2 - r.y) / r.height, left: stage.scrollLeft, top: stage.scrollTop}
+  }
+  // A step holds the pointer still. A resize carries the old middle to the new one.
   useLayoutEffect(() => {
     const k = keep.current
     keep.current = null
     const stage = stageRef.current
     const img = stage?.querySelector('img')
-    if (!k || !stage || !img) return
+    if (!stage || !img || (!k && scale === 1)) return
+    const s = stage.getBoundingClientRect()
+    const point = k ?? {...middle.current, x: s.x + s.width / 2, y: s.y + s.height / 2}
     const r = img.getBoundingClientRect()
-    stage.scrollLeft += r.x + k.fx * r.width - k.x
-    stage.scrollTop += r.y + k.fy * r.height - k.y
-  }, [scale])
+    stage.scrollLeft += r.x + point.fx * r.width - point.x
+    stage.scrollTop += r.y + point.fy * r.height - point.y
+    if (k) rememberMiddle()
+    // Ignore our own scroll event so rounding cannot add up over many small resizes.
+    middle.current.left = stage.scrollLeft
+    middle.current.top = stage.scrollTop
+  }, [scale, fit])
   const steps = useRef(stepTo)
   steps.current = stepTo
   // Command+scroll and a pinch: not passive, so the page's own zoom does not take the pinch. While
@@ -252,6 +284,8 @@ export function Viewer({viewing, botId, bot, onClose, onSend, onLeft, onHolds}: 
   // A zoomed picture pans by drag as well as scroll; a drag is no press, so it does not fit it back.
   const dragged = useRef(false)
   const endPan = useRef<(() => void) | null>(null)
+  const refitPan = useRef<(() => void) | null>(null)
+  useLayoutEffect(() => { refitPan.current?.() }, [fit])
   useLayoutEffect(() => () => endPan.current?.(), [at])
   const pan = (e: ReactPointerEvent<HTMLDivElement>) => {
     if (endPan.current) return
@@ -260,9 +294,17 @@ export function Viewer({viewing, botId, bot, onClose, onSend, onLeft, onHolds}: 
     if (!stage || e.button !== 0 || !(scaled || zoomed)) return
     const {pointerId} = e
     const from = {x: e.clientX, y: e.clientY, left: stage.scrollLeft, top: stage.scrollTop}
+    // After the middle is restored, let the last mouse position give that scroll.
+    // Keep measuring the drag from the original press for the click guard.
+    let dx = 0, dy = 0
+    if (e.pointerType === 'mouse') refitPan.current = () => {
+      from.left = stage.scrollLeft + dx
+      from.top = stage.scrollTop + dy
+    }
     const move = (m: PointerEvent) => {
       if (m.pointerId !== pointerId) return
-      const dx = m.clientX - from.x, dy = m.clientY - from.y
+      dx = m.clientX - from.x
+      dy = m.clientY - from.y
       if (Math.abs(dx) + Math.abs(dy) > 3) dragged.current = true
       stage.scrollLeft = from.left - dx
       stage.scrollTop = from.top - dy
@@ -272,6 +314,7 @@ export function Viewer({viewing, botId, bot, onClose, onSend, onLeft, onHolds}: 
       window.removeEventListener('pointermove', move)
       window.removeEventListener('pointerup', end)
       window.removeEventListener('pointercancel', end)
+      refitPan.current = null
       endPan.current = null
     }
     endPan.current = end
@@ -614,7 +657,9 @@ export function Viewer({viewing, botId, bot, onClose, onSend, onLeft, onHolds}: 
         </button>
       )}
       <div className="viewer-media" role="group" aria-label={`Media ${at + 1} of ${total}`}>
-        <div className={`viewer-stage${zoomed ? ' zoomed' : ''}${scaled ? ' scaled' : ''}`} ref={stageRef} onPointerDown={pan} onClickCapture={(e) => {
+        <div className={`viewer-stage${zoomed ? ' zoomed' : ''}${scaled ? ' scaled' : ''}`} ref={stageRef} onPointerDown={pan} onScroll={(e) => {
+          if (e.currentTarget.scrollLeft !== middle.current.left || e.currentTarget.scrollTop !== middle.current.top) rememberMiddle()
+        }} onClickCapture={(e) => {
           if (!dragged.current && !shutMenu.current) return
           dragged.current = false
           shutMenu.current = false
@@ -645,7 +690,7 @@ export function Viewer({viewing, botId, bot, onClose, onSend, onLeft, onHolds}: 
               onError={() => fail(src, shown)}
               draggable={scaled || zoomed ? false : undefined}
               // Its corners grow with it (1.11.1), to 32 at most: rounder ones would cut into a long picture at its own size.
-              style={scaled ? {width: fit.current.w * scale, height: fit.current.h * scale, borderRadius: 8 * Math.min(scale, 4)} : undefined}
+              style={scaled ? {width: fit.w * scale, height: fit.h * scale, borderRadius: 8 * Math.min(scale, 4)} : undefined}
               role="button"
               tabIndex={0}
               aria-label={zoomed || scaled ? 'Zoom out' : 'Zoom in'}

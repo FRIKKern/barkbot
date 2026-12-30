@@ -106,6 +106,7 @@ async function ownSizeInReach({ check, precondition, ev, open, base, until, key,
     const second = d.querySelectorAll('.viewer-thumb')[1]?.querySelector('img');
     return {
       secondReady: !!second?.complete && second.naturalWidth > 0, naturalWidth: img.naturalWidth, naturalHeight: img.naturalHeight,
+      inline: !!(img.style.width || img.style.height), expanded: d.querySelector('.viewer-more')?.getAttribute('aria-expanded'),
       loading: !!st.querySelector('.viewer-late'),
       name: img.alt, how: st.classList.contains('scaled') ? 'scaled' : st.classList.contains('zoomed') ? 'own' : 'fitted',
       x: r.x, y: r.y, w: r.width, h: r.height, top: s.y, high: s.height, wide: s.width, mid: [Math.round(s.x + s.width / 2), Math.round(s.y + s.height / 2)],
@@ -126,7 +127,7 @@ async function ownSizeInReach({ check, precondition, ev, open, base, until, key,
   // How far up or down (the way the stage scrolls) the point under the pointer has moved.
   const drift = (was, now, y) => Math.abs(now.y + ((y - was.y) / was.h) * now.h - y);
   // The page opened anew with these pictures in it, and the first one pressed.
-  const openWith = async (words, pics) => {
+  const openWith = async (words, pics, reply) => {
     const attachments = pics.map(([name, b, wait]) => {
       const id = createHash('sha256').update(`viewer zoom own size ${name} ${run}`).digest('hex');
       ids.push(id);
@@ -135,6 +136,7 @@ async function ownSizeInReach({ check, precondition, ev, open, base, until, key,
       return { id, media_type: 'image/png', byte_size: b.length, url: `/v1/chat/sessions/${session}/attachments/${id}`, name };
     });
     stub.rows = [{ seq: 1, role: 'user', source_markdown: words, attachments }];
+    if (reply) stub.rows.push({ seq: 2, role: 'assistant', source_markdown: reply });
     await open(`${base}/`);
     await notePills();
     let tile = null, noTile = null;
@@ -286,6 +288,130 @@ async function ownSizeInReach({ check, precondition, ev, open, base, until, key,
       arrived.how === 'fitted' && arrived.pills.length === 0 && near(arrived.w, first.w, 0.5) && next.how === 'scaled' && next.w > arrived.w &&
       near(next.w, arrived.w * 1.25, 0.5) && next.said === '125%' && next.pills.at(-1) === '125%', { first, arrived, next });
     await key('Escape');
+
+    // At 400 the rail is hidden. At 888 it takes 88, leaving 800 for the picture.
+    const size = (width, height = 760) => page.send('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 2, mobile: false });
+    const step = async (k, percent) => {
+      await press(k); // clears the pill history before each key
+      return comes(`${k} shows a fresh ${percent}% pill and says the step`, (v) =>
+        v.pills.at(-1) === `${percent}%` && v.said === (percent === 100 ? 'Fitted' : `${percent}%`) && v.how === (percent === 100 ? 'fitted' : 'scaled'));
+    };
+    const across = async (from, to) => {
+      const wideAt = (v, stage, width) => v.name === 'wide.png' && v.naturalWidth === 1600 && v.naturalHeight === 200 &&
+        v.wide === stage && near(v.w, width, 0.5) && near(v.h, width / 8, 0.5);
+      const start = await comes(`wide.png fitted at ${from}`, (v) => v.how === 'fitted' && !v.inline && wideAt(v, from, from));
+      const one = await step('+', 125);
+      precondition('the first + grows the wide picture about its middle', wideAt(one, from, from * 1.25) && near(one.x + one.w / 2, one.mid[0], 1), { start, one });
+      await key('ArrowRight');
+      const pan = await comes('Right has panned 40 px', (v) => wideAt(v, from, one.w) && near(one.x - v.x, 40, 1));
+      // Let the scroll event for this move reach the viewer before changing the window.
+      await ev(() => new Promise(requestAnimationFrame));
+      await size(to === 800 ? 888 : 400);
+      // No further key until the picture itself has resized. Recomputing only on the next + must fail here.
+      const resized = await comes(`${from} to ${to} at 125% draws ${to * 1.25} px before another key`, (v) =>
+        v.how === 'scaled' && wideAt(v, to, to * 1.25));
+      const part = (pan.mid[0] - pan.x) / pan.w;
+      check(`${from} to ${to} keeps 125% and the panned point in the middle`,
+        resized.said === '125%' && near(resized.x + part * resized.w, resized.mid[0], 2), { pan, resized });
+      const two = await step('+', 150), less = await step('-', 125), back = await step('-', 100);
+      check(`after ${from} to ${to}, + then - twice draw ${to * 1.5}, ${to * 1.25}, ${to} px and leave no inline size`,
+        wideAt(two, to, to * 1.5) && wideAt(less, to, to * 1.25) && wideAt(back, to, to) && !back.inline, { two, less, back });
+    };
+    try {
+      await openWith('a wide picture and the other way round', [['wide.png', png(1600, 200)], ['upright.png', png(200, 1600)], ['tiny.png', png(64, 64)]],
+        'Here are the pictures.\n\nThe second one is upright.');
+      await size(400);
+      await across(400, 800);
+      await across(800, 400);
+
+      const start = await step('+', 125);
+      precondition('wide.png is centred before the drag', start.name === 'wide.png' && start.wide === 400 &&
+        start.w === 500 && near(start.x + start.w / 2, start.mid[0], 1), { start });
+      const [x, y] = start.mid;
+      const mouse = (type, left, buttons) => page.send('Input.dispatchMouseEvent', { type, x: left, y, button: 'left', buttons, clickCount: 1 });
+      await mouse('mouseMoved', x, 0);
+      try {
+        // See the release click before the viewer stops it on the way to the picture.
+        await ev(() => {
+          const log = window.__zoomPills, img = document.querySelector('.viewer-stage img');
+          log.drag = new AbortController();
+          log.clicked = false;
+          window.addEventListener('click', (e) => { log.clicked = e.isTrusted && e.target === img; },
+            { capture: true, once: true, signal: log.drag.signal });
+        });
+        try {
+          await mouse('mousePressed', x, 1);
+          await mouse('mouseMoved', x - 20, 1);
+          const held = await comes('the held picture follows the mouse 20 px left', (v) => v.w === 500 && near(start.x - v.x, 20, 0.25));
+          await ev(() => new Promise(requestAnimationFrame)); // deliver the pan's scroll before resizing
+          await size(888);
+          const wider = await comes('the held picture grows to 1000 px', (v) => v.wide === 800 && v.w === 1000 && v.how === 'scaled');
+          const part = (held.mid[0] - held.x) / held.w;
+          precondition('the held detail is still in the middle', near(wider.x + part * wider.w, wider.mid[0], 2), { held, wider });
+          await mouse('mouseMoved', x - 21, 1);
+          const moved = await comes('the held picture moves again', (v) => v.x !== wider.x);
+          check('one more pixel left after resizing moves the detail one pixel left',
+            moved.w === wider.w && moved.wide === wider.wide && near(wider.x - moved.x, 1, 0.25), { wider, moved });
+        } finally {
+          await mouse('mouseReleased', x - 21, 0);
+        }
+        await until(() => ev(() => window.__zoomPills.clicked), 5000, 'the drag ends with a click on the picture');
+      } finally {
+        await ev(() => {
+          const log = window.__zoomPills;
+          log.drag?.abort();
+          delete log.drag;
+          delete log.clicked;
+        });
+      }
+      const released = await seen();
+      precondition('letting go after resizing leaves wide.png zoomed', released?.name === 'wide.png' && released.how === 'scaled' &&
+        released.w === 1000 && released.said === '125%', { released });
+
+      // One synchronous call, off centre. The first wheel reaches the cap and the second cannot go further.
+      const pointer = released.mid[0] - 100;
+      await noPills();
+      const paired = await ev((clientX, clientY) => {
+        const img = document.querySelector('.viewer-stage img');
+        const turn = (deltaY) => !img.dispatchEvent(new WheelEvent('wheel', { bubbles: true, cancelable: true, ctrlKey: true, clientX, clientY, deltaY }));
+        const first = turn(-200), between = img.getBoundingClientRect().width, second = turn(-1);
+        return { first, between, second };
+      }, pointer, released.mid[1]);
+      precondition('both wheels were taken before the first drew', paired.first && paired.second && paired.between === released.w, { paired });
+      const capped = await comes('the two pinches reach 400%', (v) => v.w === 3200 && v.said === '400%' && v.pills.at(-1) === '400%');
+      check('a second pinch at the limit keeps the detail under the pointer',
+        near(capped.x + (pointer - released.x) / released.w * capped.w, pointer, 2), { released, pointer, capped });
+      await step('0', 100);
+      await size(400);
+      await comes('wide.png is fitted again before Right', (v) => v.name === 'wide.png' && v.how === 'fitted' && v.wide === 400 && v.w === 400);
+
+      await key('ArrowRight');
+      const upright = await comes('Right shows the tall picture fitted above the closed panel', (v) =>
+        v.name === 'upright.png' && v.naturalHeight === 1600 && v.how === 'fitted' && !v.inline && v.expanded === 'false' && near(v.h, v.high - 55, 0.5));
+      const taller = await step('+', 125);
+      const toggle = () => ev(() => document.querySelector('.viewer-more').click());
+      await toggle();
+      const opened = await comes('the open panel shortens the zoomed picture', (v) =>
+        v.expanded === 'true' && v.high < upright.high && near(v.h, (v.high - 55) * 1.25, 0.5));
+      await toggle();
+      const shut = await comes('the closed panel gives the picture its height back', (v) =>
+        v.expanded === 'false' && v.high === upright.high && near(v.h, upright.h * 1.25, 0.5));
+      await size(888, 360);
+      const turned = await comes('turning to a low window leaves 8 px for the fit', (v) =>
+        v.wide > shut.wide && v.high < shut.high && near(v.h, (v.high - 8) * 1.25, 0.5));
+      check('125% follows the panel both ways and the low window, keeping the tall picture in proportion',
+        near(taller.h, upright.h * 1.25, 0.5) && [taller, opened, shut, turned].every((v) =>
+          v.name === 'upright.png' && v.how === 'scaled' && v.said === '125%' && near(v.w, v.h / 8, 0.5)), { upright, taller, opened, shut, turned });
+      await ev(() => document.querySelectorAll('.viewer-thumb')[2].click());
+      const tiny = await comes('the next thumb shows tiny.png fitted', (v) => v.name === 'tiny.png' && v.naturalWidth === 64 && v.how === 'fitted');
+      await key('ArrowLeft');
+      const previous = await comes('Left returns to upright.png fitted', (v) => v.name === 'upright.png' && v.naturalHeight === 1600 && v.how === 'fitted');
+      check('leaving the resized picture clears zoom in both directions and keeps 64 px at 64',
+        !tiny.inline && near(tiny.w, 64, 0.5) && !previous.inline && near(previous.h, previous.high - 8, 0.5), { tiny, previous });
+    } finally {
+      try { await ev(() => document.querySelector('.viewer [aria-label="Back to chat"]')?.click()); }
+      finally { await page.send('Emulation.clearDeviceMetricsOverride'); }
+    }
   } finally {
     stub.rows = rows;
     ids.forEach((id) => stub.pictures.delete(`${session}/${id}`));
