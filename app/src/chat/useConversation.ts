@@ -32,7 +32,7 @@ export type Bubble = {
   images?: string[]
   /** Each picture's name as it was sent, in the order of `images` (the viewer's bar and line). */
   imageNames?: string[]
-  /** Each picture's media type, in the order of `images`, where known (a stored row): Download names a nameless one by it. */
+  /** Download uses each picture's media type from the upload or stored row, in the order of `images`. */
   imageKinds?: string[]
   /** Gate scenes only: each paragraph's height on the oracle, kept whatever the placeholder words do. */
   heights?: number[]
@@ -313,7 +313,7 @@ export const key = () => `local-${++n}`
 /** What goes with a message, as base64: a picture, or a text file or PDF (`file`, named by its name).
  *  `id`: a picture this conversation already stored (the picture viewer's): named by it, not stored again; with
  *  `file`, a text file or PDF already stored (Send again's), named by its id and name, its card saying `size`. */
-export type Outgoing = {data: string; name: string; file?: boolean; id?: string; size?: string}
+export type Outgoing = {data: string; name: string; file?: boolean; id?: string; size?: string; mediaType?: string}
 /** One stored attachment, as Barkpark answers the upload. */
 type Stored = {id: string; media_type: string; byte_size: number}
 const isPicture = (mediaType?: string) => !mediaType || mediaType.startsWith('image/')
@@ -351,6 +351,8 @@ export const ANSWER_LOST = 'The connection was lost, so your answer may not have
 
 /** What Barkpark called what goes with a message, and what its bubble shows of it. */
 export type Parts = {refs: AttachmentRef[]; images: string[]; imageNames: string[]; files: {id: string; name: string; size: string}[]}
+// A retry on this page can reuse the same Parts. Keep download types out of the copy the outbox writes to storage.
+const pictureKinds = new WeakMap<Parts, string[]>()
 /** One message, the same for as long as it is not known to have gone or not: sent again, it goes under the same key with
  *  the same stored ids, so Barkpark answers the first answer again and runs nothing twice (it keeps a key 24 h). `went`:
  *  when it first may have gone. Refused for sure, nothing ran, and Barkpark remembers that answer under the key: the next
@@ -1701,13 +1703,20 @@ export function useConversation(sessionId: string | null, transport: Transport =
       try {
         // A picture's name goes on the message when it can. A bad name must never cost the whole message.
         const e: Parts = m.parts ?? {refs: [], images: [], imageNames: [], files: []}
+        const kinds: string[] = []
+        const addPicture = (id: string, name: string, mediaType?: string) => {
+          e.refs.push(pictureRef(id, name))
+          e.images.push(id)
+          e.imageNames.push(name)
+          kinds.push(mediaType ?? '')
+        }
         // The same bytes have one id, and Barkpark refuses a message that repeats one: it goes once, under its first name.
         const named = (id: string) => e.refs.some((r) => (typeof r === 'string' ? r : r.id) === id)
         for (const o of m.parts ? [] : outgoing) {
           if (o.id) {
             if (named(o.id)) continue
             if (o.file) e.refs.push({id: o.id, name: o.name}), e.files.push({id: o.id, name: o.name, size: o.size ?? ''})
-            else e.refs.push(pictureRef(o.id, o.name)), e.images.push(o.id), e.imageNames.push(o.name)
+            else addPicture(o.id, o.name, o.mediaType)
             continue
           }
           if (!transport.upload) throw new Error('This conversation cannot take pictures or files')
@@ -1721,11 +1730,12 @@ export function useConversation(sessionId: string | null, transport: Transport =
           if ('refused' in r) return `${o.name} was not taken: ${r.refused}`
           if (named(r.id)) continue
           if (o.file && !isPicture(r.media_type)) e.refs.push({id: r.id, name: o.name}), e.files.push({id: r.id, name: o.name, size: fileSize(r.byte_size)})
-          else e.refs.push(pictureRef(r.id, o.name)), e.images.push(r.id), e.imageNames.push(o.name)
+          else addPicture(r.id, o.name, r.media_type)
         }
+        if (kinds.length) pictureKinds.set(e, kinds)
         m.parts = e
         // `srcs` has one for each picture that was in the box: with one left out, the tiles are drawn by their ids instead.
-        const mine: Bubble = {at: new Date().toISOString(), ...own, ...(e.refs.length < outgoing.length && {srcs: undefined}), key: k, role: 'user', text: content, ...(e.images.length ? {images: e.images, imageNames: e.imageNames} : {}), ...(e.files.length ? {files: e.files} : {}), sending: true}
+        const mine: Bubble = {at: new Date().toISOString(), ...own, ...(e.refs.length < outgoing.length && {srcs: undefined}), key: k, role: 'user', text: content, ...(e.images.length ? {images: e.images, imageNames: e.imageNames, imageKinds: pictureKinds.get(e)} : {}), ...(e.files.length ? {files: e.files} : {}), sending: true}
         const ms = rest(heard.current.endedAt)
         if (ms) {
           setResting(mine)
@@ -1837,7 +1847,7 @@ export function useConversation(sessionId: string | null, transport: Transport =
     const current = () => run && failure.current === run && lineNow.current === run.line && target()
     const last = run ? current() : lastUser(shown.current) // the separate "may not have got" action
     if (!last) return
-    const pictures = (last.images ?? []).map((id, i): Outgoing => ({data: '', name: last.imageNames?.[i] ?? '', id}))
+    const pictures = (last.images ?? []).map((id, i): Outgoing => ({data: '', name: last.imageNames?.[i] ?? '', id, mediaType: last.imageKinds?.[i]}))
     const files = (last.files ?? []).flatMap((f): Outgoing[] => (f.id ? [{data: '', name: f.name, id: f.id, file: true, size: f.size}] : []))
     let said = false, superseded = false
     const go = async () => {

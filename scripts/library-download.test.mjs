@@ -59,6 +59,36 @@ test('only saved files take ZIP names, while both reports keep the missing fileâ
   });
 });
 
+test('saving a picture appends a known ending only when the name needs it', () => {
+  assert.equal(saveName('map.PNG', 'image/jpeg'), 'map.PNG.jpg');
+  assert.equal(saveName('map.jpeg', 'image/jpeg'), 'map.jpeg');
+  assert.equal(saveName('map.JPG', 'image/jpeg'), 'map.JPG');
+  assert.equal(saveName('map.JpEg', 'image/jpeg'), 'map.JpEg');
+  assert.equal(saveName('map.PnG', 'image/png'), 'map.PnG');
+  assert.equal(saveName('map.webp', 'image/unknown'), 'map.webp');
+  assert.equal(saveName('map.webp'), 'map.webp');
+  assert.equal(saveName('map', 'constructor'), 'map');
+});
+
+test('Download all adds the stored PNG ending and keeps both pictures when the saved names coincide', async (t) => {
+  const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=', 'base64');
+  const other = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNgYAAAAAMAASsJTYQAAAAASUVORK5CYII=', 'base64');
+  const files = [
+    { id: 'converted', name: 'map.webp', saveAs: saveName('map.webp', 'image/png') },
+    { id: 'original', name: 'map.webp.png', saveAs: saveName('map.webp.png', 'image/png') },
+  ];
+  const standIn = t.mock.method(globalThis, 'fetch', async (url) => new Response(url === urlFor('converted') ? png : other));
+  try {
+    const result = await gatherLibraryFiles(files, urlFor, () => {});
+    assert.deepEqual(await contents(result), [
+      { name: 'map.webp.png', bytes: png },
+      { name: 'map.webp (2).png', bytes: other },
+    ]);
+  } finally {
+    standIn.mock.restore();
+  }
+});
+
 // Two messages can have the same Library label, even at the same minute. Only their order matters.
 for (const [broken, kept, position] of [['newer', 'older', 1], ['older', 'newer', 2]]) {
   test(`both reports identify the ${broken} note.txt when its stream breaks`, async (t) => {

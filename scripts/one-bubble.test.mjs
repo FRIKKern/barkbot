@@ -6,6 +6,7 @@ import assert from 'node:assert/strict';
 import {test} from 'node:test';
 import {named} from './lib/app-lines.mjs';
 import {clock, pages} from './lib/home-page.mjs';
+import {saveName} from '../app/src/components/savePicture.ts';
 
 const PICTURE = {id: 'p', name: 'image.png', data: 'x', src: 'data:,mine'};
 const none = () => {}, nothing = async () => null, settled = () => ({mount: none, again: none, pick: none, rename: none});
@@ -147,6 +148,72 @@ test('a picture: there from Enter with the box\'s own copy, through its upload a
   assert.deepEqual([h.mine(), h.bubble('look').images, h.bubble('look').imageNames], [['look'], [id], [PICTURE.name]]);
   assert.deepEqual([h.bubble('look').seq, h.stores.length, h.posts.length], [12, 1, 1]);
 });
+test('map.webp uploaded as PNG saves as map.webp.png before its row, when claimed and on a fresh page', async (t) => {
+  const h = await open(t), name = 'map.webp';
+  try {
+    assert.deepEqual([h.mine(), h.stores.length, h.posts.length], [[], 0, 0]);
+    assert.equal(await h.enter('map', [{...PICTURE, name}]), true);
+    assert.deepEqual([h.stores.length, h.posts.length], [1, 0]);
+    h.stores[0].ok('image/png'); await h.see();
+    assert.equal(h.posts.length, 1);
+    const [{id}] = h.posts[0].attachments;
+    assert.match(id, /^stored-\d+$/);
+    assert.deepEqual(h.posts[0].attachments, [{id, name}]);
+    h.posts[0].ok({accepted: true}); await h.see();
+    const saved = (seq) => {
+      const b = h.bubble('map');
+      assert.deepEqual([h.mine(), b.seq, b.images, b.imageNames], [['map'], seq, [id], [name]]);
+      assert.equal(saveName(b.imageNames[0], b.imageKinds?.[0]), 'map.webp.png');
+      assert.deepEqual(b.imageKinds, ['image/png']);
+    };
+    saved(undefined);
+    const row = [{id, name, media_type: 'image/png'}];
+    await h.row('user', 'map', row);
+    saved(11);
+    await h.anew();
+    assert.deepEqual(h.mine(), []);
+    await h.row('user', 'map', row);
+    saved(12);
+    assert.deepEqual([h.stores.length, h.posts.length], [1, 1]);
+  } finally {
+    h.stores[0]?.no(new Error('test over'));
+    h.posts[0]?.ok(failed);
+    await h.see();
+  }
+});
+
+test('a queued send retried with the same ids keeps the PNG type on the upload after a picture sent by id', async (t) => {
+  const h = await open(t);
+  const first = {id: 'q', name: 'first.webp', data: '', ref: 'earlier', of: 's-1'};
+  try {
+    await h.down();
+    assert.deepEqual([h.mine(), h.stores.length, h.posts.length], [[], 0, 0]);
+    assert.equal(await h.enter('pair', [first, {...PICTURE, name: 'map.webp'}]), true);
+    assert.deepEqual([h.mine(), h.stores.length, h.posts.length], [['pair…'], 0, 0]);
+    await h.up();
+    assert.deepEqual([h.stores.length, h.posts.length], [1, 0]);
+    h.stores[0].ok('image/png'); await h.see();
+    assert.equal(h.posts.length, 1);
+    const {key, attachments} = h.posts[0];
+    assert.match(attachments[1].id, /^stored-\d+$/);
+    assert.deepEqual(attachments, [{id: first.ref, name: first.name}, {id: attachments[1].id, name: 'map.webp'}]);
+    h.posts[0].ok(unsure); await h.see();
+    assert.deepEqual([h.mine(), h.box(), h.posts.length], [[], 'pair', 1]);
+    assert.equal(await h.enter('pair'), true);
+    assert.deepEqual([h.stores.length, h.posts.length], [1, 2]);
+    assert.deepEqual([h.posts[1].key, h.posts[1].attachments], [key, attachments]);
+    h.posts[1].ok({accepted: true}); await h.see();
+    const b = h.bubble('pair');
+    assert.deepEqual([h.mine(), b.seq, b.images], [['pair'], undefined, attachments.map((a) => a.id)]);
+    assert.deepEqual(b.imageNames.map((name, i) => saveName(name, b.imageKinds?.[i])), ['first.webp', 'map.webp.png']);
+    assert.deepEqual(b.imageKinds, ['', 'image/png']);
+  } finally {
+    for (const store of h.stores) store.no(new Error('test over'));
+    for (const post of h.posts) post.ok(failed);
+    await h.see();
+  }
+});
+
 test('a picture that cannot be stored: out of the conversation, and in the box', async (t) => {
   const h = await open(t);
   await h.enter('look', [PICTURE]);
