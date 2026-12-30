@@ -1400,14 +1400,80 @@ function Home({newer, opened, onPause, openBox, onReturn, chat, avatar, describe
     document.addEventListener('visibilitychange', shown)
     return () => { live = false; stop(); document.removeEventListener('visibilitychange', shown) }
   }, [chat.host])
-  // The refresh warning comes last, even after Reload. The same text in the same alert
-  // stays quiet through another failed read, and a good read brings no refreshFailed.
-  const updateNote = useMemo(() => newer && (
+  // Another notice may cover the warning and uncover it while the same read is running.
+  const refreshing = useRef(false)
+  const [checking, setChecking] = useState(false)
+  const checkAgain = useCallback(async () => {
+    if (refreshing.current) return
+    refreshing.current = true
+    setChecking(true)
+    // The router restores the places at the press, even on this same address. Read
+    // them just before it does, then put them back on the original nodes only.
+    const log = document.querySelector<HTMLElement>('.convo [role="log"]')
+    const prompt = promptHere()
+    let logTop: number | undefined
+    let promptTop: number | undefined
+    let atEnd = false
+    const resolved = router.subscribe('onResolved', () => {
+      if (log?.isConnected) {
+        logTop = log.scrollTop
+        atEnd = Math.abs(log.scrollHeight - log.clientHeight - logTop) < 2 // as in followEnd
+      }
+      if (prompt?.isConnected) promptTop = prompt.scrollTop
+    })
+    const rendered = router.subscribe('onRendered', ({hrefChanged}) => {
+      if (hrefChanged) return
+      if (log?.isConnected && logTop !== undefined) log.scrollTop = atEnd ? log.scrollHeight : logTop
+      if (prompt?.isConnected && promptTop !== undefined) prompt.scrollTop = promptTop
+    })
+    try {
+      await router.invalidate({sync: true})
+    } catch {
+      // The last read still stands, with its warning.
+    } finally {
+      resolved()
+      rendered()
+      refreshing.current = false
+      setChecking(false)
+    }
+  }, [router])
+  // Only replace focus lost with this button. After the commit, Enter belongs to
+  // the conversation, where a second press cannot send the draft.
+  const refreshButton = useCallback((button: HTMLButtonElement | null) => {
+    if (!button) return
+    return () => {
+      if (document.activeElement !== button) return
+      queueMicrotask(() => {
+        if (document.activeElement !== document.body) return
+        const next = document.querySelector<HTMLElement>('.convo [role="log"], .load-empty-check')
+          ?? document.querySelector<HTMLElement>('.convo .bot-pill') // another pick is still loading
+        next?.focus({preventScroll: true})
+      })
+    }
+  }, [])
+  // The refresh warning comes last, even after Reload. Keep its text node through another failure.
+  const updateNote = useMemo(() => newer ? (
     <>
       {newer}{' '}
       <button className="link" onClick={() => location.reload()}>Reload</button>
     </>
-  ), [newer]) ?? (chat.refreshFailed ? 'Barkpark could not be read just now, so this may not be the latest.' : null)
+  ) : chat.refreshFailed ? (
+    <>
+      Barkpark could not be read just now, so this may not be the latest.{' '}
+      <button
+        key="refresh"
+        ref={refreshButton}
+        type="button"
+        className="refresh-check"
+        aria-label="Check again"
+        aria-disabled={checking}
+        onMouseDown={(e) => { if (document.activeElement === promptHere()) e.preventDefault() }}
+        onClick={() => void checkAgain()}
+      >
+        {checking ? 'Checking…' : 'Check again'}
+      </button>
+    </>
+  ) : null, [newer, chat.refreshFailed, checking, checkAgain, refreshButton])
   const openLast = [...convo.bubbles].reverse().find((b) => plainLine(b.text))
   const openLine = plainLine(openLast?.text ?? '')
   const offline = chat.host && !online ? `${name}'s computer is unreachable. Only accepted messages wait until it is back. Start it with: npm run host` : null

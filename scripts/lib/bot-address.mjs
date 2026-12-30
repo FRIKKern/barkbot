@@ -283,28 +283,37 @@ export async function botAddress({ check, precondition, ev, open, base, until, w
   // the same failure must still show Check again. In between, take back a pick
   // while its successful answer is still on the way, as in the two-press crash.
   const warning = 'Barkpark could not be read just now, so this may not be the latest.';
-  for (const visit of ['cached', 'two presses', 'cold']) {
+  for (const visit of ['cached', 'two presses', 'cold', 'scrolling']) {
     const back = visit === 'two presses', cold = visit === 'cold', bot = back ? first : other;
-    const words = `Only ${bot.name}`;
+    const scrolling = visit === 'scrolling';
+    const words = `Only ${bot.name}` + (scrolling ? ' can read this long draft.'.repeat(160) : '');
+    const offset = scrolling ? Math.floor(words.length / 2) : 2;
     const { holdHosts, failHosts } = stub, held = Promise.withResolvers();
     const requests = stub.keyed.length, sent = stub.sent.length, destinations = stub.to.length;
     const quiet = () => stub.keyed.length === requests && stub.sent.length === sent && stub.to.length === destinations;
-    const read = () => ev((warning) => {
+    const read = () => ev((warning, offset) => {
       const r = window.__refresh, box = document.querySelector('.convo > .composer-wrap .prompt');
       const log = document.querySelector('main.convo [role=log]'), caret = getSelection();
-      const notes = [...document.querySelectorAll('.chat-error')].filter((n) => n.textContent === warning);
+      const notes = [...document.querySelectorAll('.chat-error')].filter((n) => n.textContent.includes(warning));
+      const buttons = notes[0]?.querySelectorAll('button'), button = buttons?.[0];
       return {
         address: new URLSearchParams(location.search).get('bot'), bot: box?.dataset.bot,
         name: document.querySelector('.who-name')?.value, text: box?.innerText,
         talk: log?.querySelector('.bubble-text')?.textContent, log: log?.dataset.botId,
         same: !!box && box === r.box && !!log && log === r.log,
-        place: !!box && box === document.activeElement && caret.isCollapsed && box.contains(caret.anchorNode) && caret.anchorOffset === 2,
+        place: !!box && box === document.activeElement && caret.isCollapsed && box.contains(caret.anchorNode) && caret.anchorOffset === offset,
+        draftTop: box?.scrollTop,
         notices: notes.length, alert: notes[0]?.getAttribute('role') === 'alert',
+        exact: notes[0]?.textContent === (button ? warning + ' ' + button.textContent : warning),
+        action: buttons?.length === 1 && button.getAttribute('aria-label') === 'Check again' && !button.disabled && button.tabIndex === 0,
+        label: button?.innerText, disabled: button?.getAttribute('aria-disabled'), top: log?.scrollTop,
+        focused: !!button && document.activeElement === button, inLog: !!log && document.activeElement === log,
+        checks: document.querySelectorAll('.chat-error button[aria-label="Check again"]').length,
         panel: document.querySelector('.load-failed h1')?.textContent, retry: document.querySelector('.load-failed button')?.textContent,
         held: r.held, late: r.late, returned: r.returned, failures: r.failures,
-        sameAlert: !!r.spoken && notes[0]?.firstChild === r.spoken,
+        sameAlert: !!r.spoken && notes[0] === r.note && notes[0].firstChild === r.spoken,
       };
-    }, warning);
+    }, warning, offset);
     const here = (x) => x.address === bot.id && x.bot === bot.id && x.name === bot.name &&
       x.log === bot.id && x.talk === (back ? 'apples please' : 'bananas please') && !x.panel;
     const write = async () => {
@@ -314,10 +323,10 @@ export async function botAddress({ check, precondition, ev, open, base, until, w
         r.box.focus();
       });
       await page.send('Input.insertText', { text: words });
-      await ev(() => getSelection().collapse(document.createTreeWalker(window.__refresh.box, NodeFilter.SHOW_TEXT).nextNode(), 2));
+      await ev((offset) => getSelection().collapse(document.createTreeWalker(window.__refresh.box, NodeFilter.SHOW_TEXT).nextNode(), offset), offset);
     };
     try {
-      if (visit === 'cached') await warm();
+      if (visit === 'cached' || scrolling) await warm();
       else await open(`${base}/?bot=${first.id}`);
       await until(async () => mounted(await editor(), first) && on(await look(), first), 10000, 'Ada before the pick');
       // Hold the page calls for the final pick before they reach the server. This lets
@@ -328,6 +337,7 @@ export async function botAddress({ check, precondition, ev, open, base, until, w
           window.fetch = real;
           start.resolve();
           late.resolve();
+          r.restoreScroll?.();
           delete window.__refresh;
         } };
         window.fetch = async (url, init) => {
@@ -348,7 +358,7 @@ export async function botAddress({ check, precondition, ev, open, base, until, w
         };
       }, [bot.id, back && other.id, other.session]);
       const start = await read();
-      precondition('no failure or warning before the pick', !start.panel && !start.notices && !start.held && !start.late, start);
+      precondition('no failure or warning before the pick', !start.panel && !start.notices && !start.checks && !start.held && !start.late, start);
       if (back) {
         await until(async () => here(await read()), 10000, "Ada's conversation before leaving");
         await write();
@@ -374,7 +384,7 @@ export async function botAddress({ check, precondition, ev, open, base, until, w
       const during = await read();
       const kept = (x) => here(x) && x.same && x.place && x.text === words && quiet();
       precondition(`${visit}: no earlier result and the right page before the 503`,
-        !during.failures && !during.panel && !during.notices && (cold ? !during.log && during.address === bot.id : kept(during)), during);
+        !during.failures && !during.panel && !during.notices && !during.checks && (cold ? !during.log && during.address === bot.id : kept(during)), during);
       stub.failHosts = 503;
       held.resolve();
       await until(async () => { const x = await read(); return x.failures === 1 && (x.panel || x.notices); }, 10000, `${visit}: the failed read to answer`);
@@ -382,40 +392,180 @@ export async function botAddress({ check, precondition, ev, open, base, until, w
       if (cold) {
         check("a failed first pick of Bea shows the failure page at Bea's address",
           after.address === other.id && after.panel === 'Could not load your bots' && after.retry === 'Check again' &&
-          !after.log && !after.bot && !after.name && !after.notices && quiet(), after);
+          !after.log && !after.bot && !after.name && !after.notices && !after.checks && quiet(), after);
         continue;
       }
-      const stayed = kept(after) && after.notices === 1 && after.alert && on(await look(), bot);
+      const stayed = kept(after) && after.notices === 1 && after.alert && after.exact && on(await look(), bot);
       check(`${visit}: a 503 keeps ${bot.name}'s talk, name, box, caret, words and address with one warning and no send`, stayed, after);
       if (!stayed) continue;
       await ev((warning) => {
-        window.__refresh.spoken = [...document.querySelectorAll('.chat-error')].find((n) => n.textContent === warning).firstChild;
+        window.__refresh.note = [...document.querySelectorAll('.chat-error')].find((n) => n.textContent.includes(warning));
+        window.__refresh.spoken = window.__refresh.note.firstChild;
         window.__refresh.release(); // Bea's older, successful answer may come back now.
       }, warning);
       if (back) {
         await until(async () => (await read()).returned, 10000, "Bea's late answer to reach the page");
         const late = await read();
-        check("Bea's late answer leaves Ada and her warning in place", kept(late) && late.sameAlert && on(await look(), first), late);
+        check("Bea's late answer leaves Ada and her warning in place", kept(late) && late.sameAlert && late.exact && on(await look(), first), late);
       }
-      await ev(() => history.replaceState(history.state, '', location.href));
-      await until(async () => (await read()).failures === 2, 10000, 'a second unavailable answer for the open bot');
+      const ready = (x) => x.checks === 1 && x.action && x.label === 'Check again' && x.disabled === 'false';
+      const busy = (x) => x.checks === 1 && x.action && x.label === 'Checking…' && x.disabled === 'true';
+      const saved = await read();
+      check(`${visit}: the warning offers one Check again`, ready(saved), saved);
+      if (!ready(saved)) continue;
+
+      // Give even this short conversation a real scroll position. Hit the button with the
+      // mouse: click() alone would miss a mousedown that took the caret out of Prompt.
+      if (scrolling) await until(() => ev(() => {
+        const { box } = window.__refresh;
+        return box.scrollHeight > box.clientHeight + 320 && !box.closest('.composer').getAnimations().length;
+      }), 5000, 'the long draft to have room to scroll');
+      await ev((scrolling) => {
+        const r = window.__refresh, { log, box } = r;
+        const column = log.querySelector('.column'), padding = column.style.paddingTop, top = log.scrollTop;
+        const draftTop = box.scrollTop;
+        const scrolled = () => { r.scrolled = log.scrollTop; };
+        const draftScrolled = () => { r.draftScrolled = box.scrollTop; };
+        r.restoreScroll = () => {
+          log.removeEventListener('scroll', scrolled);
+          box.removeEventListener('scroll', draftScrolled);
+          column.style.paddingTop = padding;
+          log.scrollTop = top;
+          box.scrollTop = draftTop;
+        };
+        log.addEventListener('scroll', scrolled);
+        if (scrolling) {
+          box.addEventListener('scroll', draftScrolled);
+          box.scrollTop = 0;
+          box.scrollTop = Math.floor(box.scrollHeight / 2) - 40;
+        }
+        column.style.paddingTop = '100vh';
+        log.scrollTop = log.scrollHeight;
+      }, scrolling);
+      await until(() => ev((scrolling) => {
+        const r = window.__refresh;
+        return r.scrolled > 0 && !document.querySelector('.jump-latest') &&
+          (!scrolling || (r.draftScrolled > 80 && r.draftScrolled === r.box.scrollTop));
+      }, scrolling), 5000, 'the new end of the conversation and the first draft scroll');
+      await ev(() => {
+        const r = window.__refresh;
+        r.scrolled = null;
+        r.log.scrollTop -= 12;
+      });
+      await until(() => ev(() => {
+        const r = window.__refresh;
+        return r.scrolled === r.log.scrollTop && !!document.querySelector('.jump-latest');
+      }), 5000, 'reading just above the end');
+      const point = await ev(() => {
+        const button = window.__refresh.note.querySelector('button');
+        const rect = button.getBoundingClientRect(), x = rect.x + rect.width / 2, y = rect.y + rect.height / 2;
+        return document.elementFromPoint(x, y) === button ? { x, y } : null;
+      });
+      const before = await read();
+      precondition('a visible idle button and a scrolled conversation before retry',
+        point && before.top > 0 && before.failures === 1 && ready(before) && kept(before) && before.sameAlert, before);
+      const readsSince = (n) => stub.readKeys.slice(n).filter((k) => k === 'barkbot.bot').length;
+      // Keep the original stationary visits. In the extra visit both scroll events
+      // must reach the page at the new positions before either read can answer.
+      const move = async (start) => {
+        await ev(() => {
+          const r = window.__refresh;
+          r.scrolled = r.draftScrolled = null;
+          r.log.scrollTop -= 80;
+          r.box.scrollTop -= 40;
+        });
+        await until(() => ev(() => {
+          const r = window.__refresh;
+          return r.scrolled === r.log.scrollTop && r.draftScrolled === r.box.scrollTop;
+        }), 5000, 'both scroll events during Checking…');
+        const moved = await read();
+        precondition('both places changed while the same read waits',
+          kept(moved) && busy(moved) && moved.top > 0 && moved.top < start.top &&
+          moved.draftTop > 0 && moved.draftTop < start.draftTop, moved);
+        return moved;
+      };
+      const samePlace = (x, at) => x.top === at.top && x.draftTop === at.draftTop;
+      const positions = ({ top, draftTop }) => ({ top, draftTop });
+      let atFailure = before, atRecovery;
+      const retry = Promise.withResolvers(), from = stub.readKeys.length;
+      stub.holdHosts = retry.promise;
+      try {
+        const left = { ...point, button: 'left', clickCount: 1 };
+        try {
+          await page.send('Input.dispatchMouseEvent', { ...left, type: 'mousePressed' });
+        } finally {
+          await page.send('Input.dispatchMouseEvent', { ...left, type: 'mouseReleased' });
+        }
+        await until(async () => readsSince(from) && busy(await read()), 5000, 'Checking… while the new read waits');
+        const pending = await read();
+        check(`${visit}: the mouse leaves the caret and scroll alone while checking`,
+          kept(pending) && pending.sameAlert && samePlace(pending, before) && pending.failures === 1 && busy(pending), pending);
+        if (scrolling) atFailure = await move(pending);
+      } finally {
+        stub.holdHosts = holdHosts;
+        retry.resolve();
+      }
+      // The fetch counter advances before React draws the answer. See the button come back first.
+      await until(async () => { const x = await read(); return x.failures === 2 && ready(x); }, 10000, 'Check again drawn after the second 503');
+      const failed = await read();
+      check(`${visit}: a failed Check again leaves the same warning, talk, words, caret and scroll`,
+        kept(failed) && failed.sameAlert && failed.alert && failed.exact && failed.notices === 1 && ready(failed) &&
+        samePlace(failed, atFailure) && readsSince(from) === 1 && on(await look(), bot), { failed, expected: positions(atFailure) });
       stub.failHosts = failHosts;
       const next = stub.readKeys.length, again = Promise.withResolvers();
       stub.holdHosts = again.promise;
       try {
-        await ev(() => history.replaceState(history.state, '', location.href));
-        await until(() => stub.readKeys.slice(next).includes('barkbot.bot'), 5000, 'the recovery read in flight');
+        await ev(() => {
+          const button = window.__refresh.note.querySelector('button');
+          button.click();
+          button.click();
+        });
+        await until(async () => readsSince(next) && busy(await read()), 5000, 'the recovery read in flight');
         const repeated = await read();
         check(`${visit}: another failure leaves the original alert and its text in place`,
-          kept(repeated) && repeated.notices === 1 && repeated.alert && repeated.sameAlert, repeated);
+          kept(repeated) && repeated.notices === 1 && repeated.alert && repeated.sameAlert && repeated.exact &&
+          samePlace(repeated, scrolling ? failed : before) && busy(repeated) && repeated.failures === 2, repeated);
+        if (scrolling) atRecovery = await move(repeated);
       } finally {
         stub.holdHosts = holdHosts;
         again.resolve();
       }
       await until(async () => stub.readKeys.slice(next).includes(`barkbot.bot.${bot.id}`) && !(await read()).notices, 10000, 'the next good read to clear the warning');
       const good = await read();
-      check(`${visit}: the next good read clears only the warning`,
-        kept(good) && !good.notices && on(await look(), bot), good);
+      const recovered = kept(good) && !good.notices && !good.checks && good.failures === 2 && readsSince(next) === 1 && on(await look(), bot);
+      check(`${visit}: two quick presses start one read and the next good read clears only the warning`, recovered, good);
+      if (scrolling) {
+        check('a good Check again keeps the new conversation and draft scroll positions', samePlace(good, atRecovery),
+          { actual: positions(good), expected: positions(atRecovery) });
+        continue;
+      }
+      if (!recovered || back) continue;
+
+      // A fresh outage after the mouse recovery. A key press really takes focus away
+      // from Prompt. It must not fall through to the draft when its button goes.
+      stub.failHosts = 503;
+      const outage = stub.readKeys.length;
+      await ev(() => history.replaceState(history.state, '', location.href));
+      await until(async () => {
+        const x = await read();
+        return readsSince(outage) === 1 && x.failures === 3 && ready(x);
+      }, 10000, 'the new warning after recovery');
+      await ev(() => document.querySelector('.chat-error button[aria-label="Check again"]').focus());
+      const focused = await read();
+      precondition('Check again has focus before Enter', focused.focused && ready(focused) && focused.same && focused.text === words && quiet(), focused);
+      stub.failHosts = failHosts;
+      const enter = stub.readKeys.length;
+      const event = { key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13 };
+      try {
+        await page.send('Input.dispatchKeyEvent', { ...event, type: 'keyDown', text: '\r' });
+      } finally {
+        await page.send('Input.dispatchKeyEvent', { ...event, type: 'keyUp' });
+      }
+      await until(async () => stub.readKeys.slice(enter).includes(`barkbot.bot.${bot.id}`) && !(await read()).notices, 10000, 'Enter to clear the warning');
+      const done = await read();
+      check('Enter returns focus to the conversation without sending or losing the draft',
+        readsSince(enter) === 1 && done.failures === 3 && here(done) && done.same && done.inLog &&
+        !done.checks && !done.notices && done.text === words && on(await look(), bot) && quiet(), done);
     } finally {
       stub.failHosts = failHosts;
       stub.holdHosts = holdHosts;
