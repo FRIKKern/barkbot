@@ -82,6 +82,7 @@ const recognizerClass = () => {
 type Stretch = {from: number; had: string[]; spoken: Text; put: string; gap: string; after: HTMLElement[]; placed: boolean}
 const wordsOf = (heard: string) => heard.split(/\s+/).filter(Boolean)
 const NO_VOICE = 'Voice input is not available in this browser'
+const VOICE_LATER = 'Voice input did not start. Try again when your last message has gone'
 const VOICE_REFUSED = 'Voice input needs the microphone, and it was refused'
 const VOICE_OFFLINE = 'Voice input could not reach the speech service'
 const VOICE_SILENT = 'Voice input heard nothing'
@@ -605,6 +606,7 @@ export function Composer({placeholder, onSend, disabled, aside, waits, wordsOnly
     if (document.activeElement?.closest('.composer-undo')) box.current?.focus()
     if ('pasted' in r) return void add([r.file], r.pasted, undefined, undefined, order.current.indexOf(r.id))
     if (held.current >= MAX_ATTACHMENTS) return wrote(), setNote(FOUR_AT_MOST)
+    if (enter.current?.reading) cancelForChange()
     held.current++
     if (held.current + stillRead.current.length > MAX_ATTACHMENTS) for (const x of stillRead.current) stands.current.add(x)
     const item = 'picture' in r ? r.picture : r.file
@@ -800,6 +802,7 @@ export function Composer({placeholder, onSend, disabled, aside, waits, wordsOnly
   }, [])
   // `disabled` for the last message alone, which waits to go: the box takes words then, and no file.
   const onlyWaits = !!disabled && !!waits && !aside && !wordsOnly
+  useLayoutEffect(() => { if (!onlyWaits && voiceLine === VOICE_LATER) setVoiceLine(null) }, [onlyWaits, voiceLine])
   useLayoutEffect(() => {
     if (!onlyWaits) return
     const later = () => setNote(ADD_LATER)
@@ -1158,6 +1161,7 @@ export function Composer({placeholder, onSend, disabled, aside, waits, wordsOnly
     return () => window.removeEventListener(QUOTE_EVENT, take)
   }, [quoting])
   const startVoice = () => {
+    if (onlyWaits) return setVoiceLine(VOICE_LATER)
     const el = box.current
     if (!el || !onSend || disabled) return
     const Rec = recognizerClass()
@@ -1734,7 +1738,7 @@ export function Composer({placeholder, onSend, disabled, aside, waits, wordsOnly
           area="mic"
           pressed={listening || undefined}
           onClick={() => (recognizer.current ? stopVoice() : startVoice())}
-          tip={listening ? 'Stop dictation' : wordsOnly ? 'Click to dictate' : (
+          tip={listening ? 'Stop dictation' : onlyWaits ? 'Dictate when your last message has gone' : wordsOnly ? 'Click to dictate' : (
             <>
               Click or hold <Keys keys={['⌘', 'D']} /> to dictate
             </>

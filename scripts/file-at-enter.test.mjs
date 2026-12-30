@@ -289,6 +289,33 @@ async function waiting(me, how = 'enter') {
   await me[how](); await me.draw();
   assert.deepEqual([me.busy, me.sent.length, me.quiet], [true, 0, null]);
 }
+for (const when of ['after', 'before']) test(`Undo a finished file ${when} Enter while another is read: only an Enter with both files sends them`, async (t) => {
+  t.mock.timers.enable({apis: ['setTimeout']}); // Keep Undo in its five seconds while the reader is held.
+  const me = await box(t), both = ['A.txt', 'B.txt'];
+  try {
+    await me.type('see both'); await me.has(file('A.txt'));
+    me.is([], 'see both', ['A.txt']);
+    await me.out(0); await me.pick(file('B.txt'));
+    me.is([], 'see both');
+    assert.deepEqual([shows(me), me.reads.map((r) => r.name), me.quiet], [['B.txt'], ['B.txt'], null]);
+    if (when === 'after') await waiting(me);
+    await me.undo();
+    assert.deepEqual([me.names, shows(me), me.sent.length], [['A.txt'], ['B.txt'], 0]);
+    const during = [me.busy, me.quiet];
+    if (when === 'before') await waiting(me);
+    await me.lands(); await me.draw();
+    if (when === 'after') {
+      me.is([], 'see both', both);
+      assert.deepEqual([...during, me.quiet], [false, CHANGED, CHANGED]);
+      await me.enter(); await me.draw();
+    } else assert.deepEqual(during, [false, null]);
+    me.is([['see both', both]]); assert.equal(me.quiet, null);
+  } finally {
+    await me.leave();
+    while (me.reads.length) await me.lands('no');
+    t.mock.timers.reset();
+  }
+});
 for (const edit of ['see th', '']) test(`an edit to "${edit}" while Enter waits keeps the words and picture until Send`, async (t) => {
   const me = await box(t);
   await me.type('see this'); await me.pick(file('a.png', 'image/png')); await waiting(me);
@@ -971,6 +998,37 @@ test('refused twice for the same reason: named once, and in the place it had', a
   await me.pick(file('b.txt')); await me.pick(a, old('c.txt', 1)); await next(me, 'a.txt', 'no'); await next(me, 'c.txt', 'no'); await me.pick(a); await next(me, 'a.txt', 'no'); assert.equal(me.line, 'a.txt and c.txt could not be read');
 });
 const OFF = {disabled: true, waits: WAITS}, ON = {disabled: false, waits: undefined};
+test('the microphone explains the wait for the first message, then listens on one fresh press', async (t) => {
+  const gone = Promise.withResolvers(), me = await box(t, {answer: () => gone.promise});
+  const original = me.mic.tip, voice = window.SpeechRecognition, text = document.createTextNode;
+  let starts = 0;
+  try {
+    window.SpeechRecognition = class { start() { starts++; } stop() {} abort() {} };
+    document.createTextNode = () => ({data: ''});
+    await me.type('first'); await me.enter(); await me.draw(OFF);
+    me.is([['first', []]]);
+    const hint = me.mic.tip;
+    assert.deepEqual([listens(me), starts], [false, 0]);
+    me.mic.onClick(); await me.draw();
+    const blocked = [me.line, hint, listens(me), starts];
+    gone.resolve(null); await me.soon(); await me.draw(ON);
+    me.is([['first', []]]);
+    assert.match(original.props.children[0], /Click or hold/);
+    assert.deepEqual([me.mic.label, me.mic.tip, listens(me), starts], ['Start voice input', original, false, 0]);
+    me.mic.onClick(); await me.draw();
+    assert.deepEqual([listens(me), starts, me.mic.tip], [true, 1, 'Stop dictation']);
+    me.is([['first', []]]);
+    assert.deepEqual(blocked, [
+      'Voice input did not start. Try again when your last message has gone',
+      'Dictate when your last message has gone', false, 0,
+    ]);
+  } finally {
+    gone.resolve(null);
+    await me.leave();
+    window.SpeechRecognition = voice;
+    document.createTextNode = text;
+  }
+});
 async function blockedEnter(me, words = '', names = []) {
   await me.draw(OFF); me.is([], words, names);
   assert.equal(await me.enter(), true); await me.draw();
