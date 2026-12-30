@@ -118,11 +118,12 @@ async function initialRead({ check, precondition, ev, open, base, until, stub, p
         const picking = document.querySelector('.who-name')?.readOnly;
         const stored = document.querySelector('button.share')?.dataset.stored;
         const state = phase === 'empty' ? 'known' : phase === 'failed' ? 'failed' : 'waiting';
-        const ready = button?.offsetWidth > 0 && !button.closest('[inert]') && status?.textContent === '' && !status.closest('[inert]')
+        const ready = button?.offsetWidth > 0 && button.checkVisibility({ visibilityProperty: true, opacityProperty: true })
+          && !button.closest('[inert]') && status?.textContent === '' && !status.closest('[inert]')
           && (stored === undefined || stored === state)
           && (phase === 'pick' ? picking : phase === 'failed' ? listen && !busy : phase === 'empty' ? !!document.querySelector('.library-empty p') : busy)
           && (phase === 'prefix' ? bubbles.length === 1 && bubbles[0].textContent.includes('first stored words') : bubbles.length === 0);
-        const read = { page, key, ready, stored, busy, listen, picking, rows: bubbles.length };
+        const read = { page, key, ready: !!ready, stored: stored ?? null, busy, rows: bubbles.length, said: status?.textContent ?? null, listen, picking };
         seen.push(read);
         if (!ready) break;
         if (key) {
@@ -145,7 +146,8 @@ async function initialRead({ check, precondition, ev, open, base, until, stub, p
       await frame();
       return seen;
     }, phase);
-    precondition(`${phase}: the read and active controls were in place before every press`, presses.length === 4 && presses.every((p) => p.ready), presses);
+    precondition(`${phase}: the read and active controls were in place before every press`,
+      presses.length === 4 && presses.every((p) => p.ready), { last: presses.at(-1), presses });
     const out = await output();
     check(`${phase}: both Share buttons and both Save keys explain the result under the visible button and in its polite status, without exporting`,
       presses.every((p) => (!p.key || p.taken) && p.live === 'polite' && p.said === line(p) && p.tips.includes(line(p)))
@@ -181,9 +183,23 @@ async function initialRead({ check, precondition, ev, open, base, until, stub, p
   };
   const finish = async (where, touch) => {
     await until(() => ev(() => document.querySelectorAll('.transcript .bubble').length === 1), 15000, 'the first row alone');
-    await noExport('prefix');
+    const opened = stub.opened.length;
     const stream = stub.streams.findLast((s) => s.sid === stub.opened.at(-1));
-    precondition('the same conversation stream is open for the last row', !!stream, {});
+    const current = () => !!stream && stub.opened.length === opened && stub.streams.includes(stream)
+      && !stream.destroyed && !stream.closed && !stream.writableEnded && stream.socket?.writable;
+    precondition('the conversation stream is open for the first row', current(), { where });
+    // Each message restarts the quiet second, even when its sequence number is already drawn.
+    const replay = () => {
+      if (current()) stream.write(`id: 1\nevent: message\ndata: ${JSON.stringify(first)}\n\n`);
+    };
+    replay();
+    const timer = setInterval(replay, 200);
+    try {
+      await noExport('prefix');
+    } finally {
+      clearInterval(timer);
+    }
+    precondition('the same conversation stream is open for the last row', current(), { where });
     stream.write(`id: 2\nevent: message\ndata: ${JSON.stringify(last)}\n\n`);
     await complete(where, touch);
     if (!touch) {
