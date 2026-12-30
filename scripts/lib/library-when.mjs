@@ -162,8 +162,102 @@ export async function libraryWhen({ check, precondition, ev, page, open, base, u
       await ev(() => [...document.querySelectorAll('aside.details [role=tab]')].find((t) => t.textContent.trim() === 'Activity')?.click());
       await until(async () => (await look()).tab === 'Activity', 10000, 'leaving Library to clear Search and Pictures');
     }
+
+    // Revisions arrive while Search has focus. The newest is first on screen, last in send order.
+    const plan = (words) => {
+      const bytes = Buffer.from(words), aid = createHash('sha256').update(bytes).digest('hex');
+      stub.pictures.set(`${session}/${aid}`, { data: bytes.toString('base64'), media_type: 'text/plain' });
+      return { id: aid, media_type: 'text/plain', byte_size: bytes.length, url: `/v1/chat/sessions/${session}/attachments/${aid}`, name: 'plan.txt' };
+    };
+    const atSecond = (s) => new Date(Date.parse(pairAt) + s * 1000).toISOString();
+    const prior = new Set(stub.streams);
+    stub.rows = [
+      { seq: 1, role: 'user', source_markdown: 'first plan', inserted_at: atSecond(3), attachments: [plan('Meet at nine'), picture(71), ref('long', 'note.txt'), ref('yesterday', 'note.txt')] },
+      { seq: 2, role: 'assistant', source_markdown: '[Route](https://example.org/north) [Route](https://example.org/south)', inserted_at: atSecond(9) },
+    ];
+    await open(`${base}/`);
+    const stream = () => stub.streams.findLast((s) => s.sid === session && !prior.has(s) && !s.destroyed);
+    await until(() => !!stream(), 30000, 'the new conversation stream');
+    await until(() => ev(() => !!document.querySelector('.turn-attached') && !document.querySelector('aside.details').inert), 30000, 'the first plan in the conversation');
+    await toLibrary();
+    await until(async () => (await look()).rows.length === 6, 10000, 'three files, a picture and two links');
+    const search = async (text) => {
+      await ev(() => document.querySelector('aside.details .details-head button[aria-label="Search"]').click());
+      await until(() => ev(() => document.activeElement.matches('aside.details input[aria-label="Search"]') && document.activeElement.value === ''), 10000, 'empty Search with focus');
+      await page.send('Input.insertText', { text });
+      await until(() => ev((q) => document.activeElement.value === q && document.querySelectorAll('aside.details .library-item').length === 1, text), 10000, `one match for ${text}`);
+    };
+    const press = async (key, windowsVirtualKeyCode) => {
+      const event = { key, code: key, windowsVirtualKeyCode };
+      try {
+        await page.send('Input.dispatchKeyEvent', { ...event, type: 'keyDown', text: key === 'Enter' ? '\r' : '' });
+      } finally {
+        await page.send('Input.dispatchKeyEvent', { ...event, type: 'keyUp' });
+      }
+    };
+    const inSearch = () => ev(() => document.activeElement.matches('aside.details input[aria-label="Search"]') && document.activeElement.value === 'plan.txt');
+    const onPlan = (i) => ev((i) => !document.querySelector('.text-reader') && document.activeElement === document.querySelectorAll('aside.details button.library-item')[i], i);
+    const deliver = async (count, second, attachments) => {
+      const row = { seq: stub.rows.length + 1, role: 'user', source_markdown: `revision at ${second}`, inserted_at: atSecond(second), attachments };
+      await until(() => !!stream(), 30000, 'a live stream for the revision');
+      const before = await look();
+      precondition(`Search has focus with ${count} plan(s) before delivery`, await inSearch() && before.rows.length === count && before.rows.every((r) => r.text === 'plan.txt'), before);
+      stub.rows = [...stub.rows, row];
+      stream().write(`id: ${row.seq}\nevent: message\ndata: ${JSON.stringify(row)}\n\n`);
+      await until(async () => (await look()).rows.length === count + 1, 30000, 'one more plan in Search');
+      return (await look()).rows;
+    };
+    const label = (name, n) => `Open ${name}, Jan 10, 2024 9:05 AM${n ? `, ${n} in send order` : ''}`;
+    const plans = (...numbers) => numbers.map((n) => ({ text: 'plan.txt', label: label('plan.txt', n) }));
+    await search('plan.txt');
+    await press('ArrowDown', 40);
+    await until(() => onPlan(0), 10000, 'Down to the lone plan');
+    const alone = (await look()).rows;
+    check('control: a lone plan.txt still says only its name and time', JSON.stringify(alone) === JSON.stringify(plans(0)), alone);
+    await press('ArrowUp', 38);
+    await until(inSearch, 10000, 'Up back to the same search');
+    const both = await deliver(1, 31, [plan('Meet at ten'), picture(72)]);
+    check('both plans look unchanged and say their send order, newest first, with focus still in Search',
+      await inSearch() && JSON.stringify(both) === JSON.stringify(plans(2, 1)), both);
+    for (const [i, n, words] of [[0, 2, 'Meet at ten'], [1, 1, 'Meet at nine']]) {
+      precondition('Down starts in Search or on the previous plan', i === 0 ? await inSearch() : await onPlan(0), { i });
+      await press('ArrowDown', 40);
+      await until(() => onPlan(i), 10000, `Down to plan at row ${i + 1} with no reader open`);
+      const heard = await ev(() => document.activeElement.getAttribute('aria-label'));
+      try {
+        await press('Enter', 13);
+        await until(() => ev(() => !!document.querySelector('.text-reader .reader-code')), 10000, 'the newly opened text');
+        const read = await ev(() => ({ name: document.querySelector('.text-reader .reader-name')?.textContent, lines: [...document.querySelectorAll('.text-reader .reader-code')].map((l) => l.textContent) }));
+        check(`Down focuses plan ${n} in send order and Enter opens its own words`,
+          heard === label('plan.txt', n) && read.name === 'plan.txt' && read.lines.length === 1 && read.lines[0] === words, { heard, read });
+      } finally {
+        await ev(() => document.querySelector('.text-reader button[aria-label="Close"]')?.click());
+        await until(() => onPlan(i), 10000, 'reader closed and focus back on its own row');
+      }
+    }
+    await press('ArrowUp', 38);
+    await until(() => onPlan(0), 10000, 'back to the newest plan');
+    await press('ArrowUp', 38);
+    await until(inSearch, 10000, 'back to Search before the third plan');
+    const later = await deliver(2, 51, [plan('Meet at noon')]);
+    check('a third plan leaves both earlier numbers intact', JSON.stringify(later) === JSON.stringify(plans(3, 2, 1)), later);
+    await ev(() => document.querySelector('aside.details button[aria-label="Close search"]').click());
+    await until(async () => (await look()).rows.length === 9, 10000, 'all nine rows after clearing Search');
+    const full = (await look()).rows;
+    const named = (name) => full.filter((r) => r.text === name).map((r) => r.label);
+    for (const name of ['image.png', 'Route']) {
+      check(`same-minute ${name} rows also say their send order`, JSON.stringify(named(name)) === JSON.stringify([label(name, 2), label(name, 1)]), full);
+    }
+    check('control: two notes in one message keep just their own numbers',
+      [1, 2].every((n) => { const name = `note.txt (${n})`; return named(name).length === 1 && named(name)[0] === label(name); }), full);
+    await search('south');
+    const south = (await look()).rows;
+    check('a search by address hides the older Route but keeps the newer number',
+      south.length === 1 && south[0].text === 'Route' && south[0].label === label('Route', 2)
+      && await ev(() => document.querySelector('aside.details a.library-item')?.href === 'https://example.org/south'), south);
   } finally {
     Object.assign(stub, before);
     await page.send('Emulation.clearDeviceMetricsOverride');
+    await open(`${base}/`); // Clear the search, focus, live deliveries and remembered Library count.
   }
 }

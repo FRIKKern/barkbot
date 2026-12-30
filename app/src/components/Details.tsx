@@ -20,7 +20,7 @@ import {openWork} from '../chat/openWork'
 import {zip} from '../chat/zip'
 import {dropRead, fileCount, gatherLibraryFiles, gettingOf, hearDownloads, lastTold, libraryDownloadMessage, noteOf, noteRead, sayDownload, setGetting} from '../chat/library-download'
 import {linksIn} from '../chat/links'
-import {dayWord} from '../chat/when'
+import {clockOf, dayWord} from '../chat/when'
 import {colourFill, searchRows} from './overlays/data'
 import {OpenViewer} from './Viewer'
 import {onReveal, reveal} from './reveal'
@@ -157,7 +157,8 @@ export function Details({scene, name, between, onRename, onClose, covered, viewe
   // the panel is drawn again when the local day turns, so a panel left open past midnight reads
   // "Yesterday" for them, as the transcript's time rows do. Before, it read "Today" until something else
   // drew it (a new message, a tab press).
-  useLocalDay()
+  const day = useLocalDay()
+  const labels = useMemo(() => openLabels(library ? listed : []), [library, listed, day])
   const keepable = picture ? listed.filter((it) => !it.href && it.id && (kind === 'all' || kindOf(it) === kind)) : []
   const downloadAll = async () => {
     if (!picture || gettingOf(active) || keepable.length === 0) return
@@ -439,7 +440,7 @@ export function Details({scene, name, between, onRename, onClose, covered, viewe
                       if (it.href)
                         return (
                           <li key={it.key}>
-                            <a className="library-item" href={it.href} target="_blank" rel="noopener noreferrer" aria-label={openLabel(it)}>
+                            <a className="library-item" href={it.href} target="_blank" rel="noopener noreferrer" aria-label={labels.get(it)}>
                               <span className="library-thumb" aria-hidden="true">
                                 <Icon d="M7 9a2.5 2.5 0 0 0 3.5 0l2.5-2.5a2.5 2.5 0 0 0-3.5-3.5l-1 1M9 7a2.5 2.5 0 0 0-3.5 0L3 9.5a2.5 2.5 0 0 0 3.5 3.5l1-1" />
                               </span>
@@ -456,7 +457,7 @@ export function Details({scene, name, between, onRename, onClose, covered, viewe
                         : href ? (e: MouseEvent<HTMLButtonElement>) => (isPdf(it.name) ? window.open(href, '_blank', 'noopener,noreferrer') : setReading({key: it.key, href, from: e.currentTarget})) : undefined
                       return (
                         <li key={it.key}>
-                          <button className="library-item" aria-label={openLabel(it)} disabled={!press} onClick={press} onKeyDown={pressOnce}>
+                          <button className="library-item" aria-label={labels.get(it)} disabled={!press} onClick={press} onKeyDown={pressOnce}>
                             <span className="library-thumb" aria-hidden="true">
                               {src ? <img src={src} alt="" loading="lazy" /> : <Icon d="M4 2.5h5l3 3v8H4zM9 2.5v3h3" />}
                             </span>
@@ -647,16 +648,36 @@ function ShowIn({name, bubble}: {name: string; bubble: string}) {
 // When a Library item came: its message's time, "Today 9:05 AM", "Yesterday 4:12 PM", the weekday
 // this week, else the month and day (dayWord, as the transcript's time rows read). Null for a message
 // with no readable time (one just sent before the page's clock stamped it): no words, never "Invalid Date".
-// A row shows its name alone, as 1.11.1's; the time is in what a screen reader hears of it, so there two files of one name tell apart.
-const cameAt = (it: LibraryItem): string | null => {
+// A row shows its name alone, as 1.11.1's. A screen reader also hears the time.
+const cameAt = (it: LibraryItem, now: Date): string | null => {
   const d = it.bubble.at ? new Date(it.bubble.at) : null
   if (!d || !Number.isFinite(d.getTime())) return null
-  return `${dayWord(d, new Date())} ${d.toLocaleTimeString('en-US', {hour: 'numeric', minute: '2-digit'})}`
+  return `${dayWord(d, now)} ${clockOf(d)}`
 }
-const openLabel = (it: LibraryItem): string => {
-  const when = cameAt(it)
+const openLabel = (it: LibraryItem, now: Date): string => {
+  const when = cameAt(it, now)
   const name = it.sharedName ? `${it.name}, ${it.at + 1} of ${it.bubble.images!.length}` : it.name
   return when ? `Open ${name}, ${when}` : `Open ${name}`
+}
+
+// Walk the full Library oldest first, before either filter. Only a second identical spoken
+// name gives the first a number. Later arrivals keep both numbers, even with the newest on top.
+function openLabels(listed: LibraryItem[]) {
+  const now = new Date()
+  const labels = new Map<LibraryItem, string>()
+  const seen = new Map<string, {first: LibraryItem; count: number}>()
+  for (let i = listed.length - 1; i >= 0; i--) {
+    const it = listed[i], label = openLabel(it, now)
+    const group = seen.get(label)
+    if (!group) {
+      seen.set(label, {first: it, count: 1})
+      labels.set(it, label)
+    } else {
+      if (group.count === 1) labels.set(group.first, `${label}, 1 in send order`)
+      labels.set(it, `${label}, ${++group.count} in send order`)
+    }
+  }
+  return labels
 }
 
 // The conversation's pictures and files, newest first: later messages first, and within a message
