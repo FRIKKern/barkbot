@@ -279,6 +279,152 @@ export async function botAddress({ check, precondition, ev, open, base, until, w
     await until(() => ev(() => window.dispatchEvent(new Event('beforeunload', { cancelable: true }))), 5000, 'the send answered');
   }
 
+  // The fourth held refresh fails the computers, not a preference. On a cold pick
+  // the same failure must still show Check again. In between, take back a pick
+  // while its successful answer is still on the way, as in the two-press crash.
+  const warning = 'Barkpark could not be read just now, so this may not be the latest.';
+  for (const visit of ['cached', 'two presses', 'cold']) {
+    const back = visit === 'two presses', cold = visit === 'cold', bot = back ? first : other;
+    const words = `Only ${bot.name}`;
+    const { holdHosts, failHosts } = stub, held = Promise.withResolvers();
+    const requests = stub.keyed.length, sent = stub.sent.length, destinations = stub.to.length;
+    const quiet = () => stub.keyed.length === requests && stub.sent.length === sent && stub.to.length === destinations;
+    const read = () => ev((warning) => {
+      const r = window.__refresh, box = document.querySelector('.convo > .composer-wrap .prompt');
+      const log = document.querySelector('main.convo [role=log]'), caret = getSelection();
+      const notes = [...document.querySelectorAll('.chat-error')].filter((n) => n.textContent === warning);
+      return {
+        address: new URLSearchParams(location.search).get('bot'), bot: box?.dataset.bot,
+        name: document.querySelector('.who-name')?.value, text: box?.innerText,
+        talk: log?.querySelector('.bubble-text')?.textContent, log: log?.dataset.botId,
+        same: !!box && box === r.box && !!log && log === r.log,
+        place: !!box && box === document.activeElement && caret.isCollapsed && box.contains(caret.anchorNode) && caret.anchorOffset === 2,
+        notices: notes.length, alert: notes[0]?.getAttribute('role') === 'alert',
+        panel: document.querySelector('.load-failed h1')?.textContent, retry: document.querySelector('.load-failed button')?.textContent,
+        held: r.held, late: r.late, returned: r.returned, failures: r.failures,
+        sameAlert: !!r.spoken && notes[0]?.firstChild === r.spoken,
+      };
+    }, warning);
+    const here = (x) => x.address === bot.id && x.bot === bot.id && x.name === bot.name &&
+      x.log === bot.id && x.talk === (back ? 'apples please' : 'bananas please') && !x.panel;
+    const write = async () => {
+      await ev(() => {
+        const r = window.__refresh;
+        r.box = document.querySelector('.convo > .composer-wrap .prompt');
+        r.box.focus();
+      });
+      await page.send('Input.insertText', { text: words });
+      await ev(() => getSelection().collapse(document.createTreeWalker(window.__refresh.box, NodeFilter.SHOW_TEXT).nextNode(), 2));
+    };
+    try {
+      if (visit === 'cached') await warm();
+      else await open(`${base}/?bot=${first.id}`);
+      await until(async () => mounted(await editor(), first) && on(await look(), first), 10000, 'Ada before the pick');
+      // Hold the page calls for the final pick before they reach the server. This lets
+      // the transcript open its own stream even if it needs a fresh computer check.
+      await ev(([id, away, session]) => {
+        const real = window.fetch, start = Promise.withResolvers(), late = Promise.withResolvers();
+        const r = window.__refresh = { failures: 0, start: start.resolve, release: late.resolve, restore() {
+          window.fetch = real;
+          start.resolve();
+          late.resolve();
+          delete window.__refresh;
+        } };
+        window.fetch = async (url, init) => {
+          if (init?.method !== 'GET' || init.headers?.get?.('x-tsr-serverFn') !== 'true') return real(url, init);
+          const search = new URL(url instanceof Request ? url.url : url, location.href).search;
+          if (search.includes(id)) { r.held = true; await start.promise; }
+          const answer = await real(url, init);
+          if (search.includes(id)) {
+            const body = await answer.clone().text();
+            if (body.includes('loadFailure') && body.includes('unavailable')) r.failures++;
+          }
+          if (away && search.includes(away) && (await answer.clone().text()).includes(session)) {
+            r.late = true;
+            await late.promise;
+            r.returned = true;
+          }
+          return answer;
+        };
+      }, [bot.id, back && other.id, other.session]);
+      const start = await read();
+      precondition('no failure or warning before the pick', !start.panel && !start.notices && !start.held && !start.late, start);
+      if (back) {
+        await until(async () => here(await read()), 10000, "Ada's conversation before leaving");
+        await write();
+        await pick(other);
+        await until(async () => {
+          const l = await look();
+          const x = await read();
+          return on(l, other) && !l.log && x.late && !x.returned && !x.held;
+        }, 10000, "Bea's answer held while her page is opening");
+      }
+      await pick(bot);
+      await until(async () => {
+        const x = await read();
+        return x.held && (cold ? on(await look(), bot) && !x.log : here(x));
+      }, 10000, `${visit}: the last pick waiting for its read`);
+      const n = stub.readKeys.length, computers = stub.hostReads;
+      stub.holdHosts = held.promise;
+      await ev(() => window.__refresh.start());
+      // Only the page asks for the legacy bot name. A computer poll alone is no proof.
+      await until(() => stub.hostReads > computers && stub.readKeys.slice(n).includes('barkbot.bot'), 5000, 'the page reading the computers');
+      if (!cold && !back) await write();
+      await ev(() => { window.__refresh.log = document.querySelector('main.convo [role=log]'); });
+      const during = await read();
+      const kept = (x) => here(x) && x.same && x.place && x.text === words && quiet();
+      precondition(`${visit}: no earlier result and the right page before the 503`,
+        !during.failures && !during.panel && !during.notices && (cold ? !during.log && during.address === bot.id : kept(during)), during);
+      stub.failHosts = 503;
+      held.resolve();
+      await until(async () => { const x = await read(); return x.failures === 1 && (x.panel || x.notices); }, 10000, `${visit}: the failed read to answer`);
+      const after = await read();
+      if (cold) {
+        check("a failed first pick of Bea shows the failure page at Bea's address",
+          after.address === other.id && after.panel === 'Could not load your bots' && after.retry === 'Check again' &&
+          !after.log && !after.bot && !after.name && !after.notices && quiet(), after);
+        continue;
+      }
+      const stayed = kept(after) && after.notices === 1 && after.alert && on(await look(), bot);
+      check(`${visit}: a 503 keeps ${bot.name}'s talk, name, box, caret, words and address with one warning and no send`, stayed, after);
+      if (!stayed) continue;
+      await ev((warning) => {
+        window.__refresh.spoken = [...document.querySelectorAll('.chat-error')].find((n) => n.textContent === warning).firstChild;
+        window.__refresh.release(); // Bea's older, successful answer may come back now.
+      }, warning);
+      if (back) {
+        await until(async () => (await read()).returned, 10000, "Bea's late answer to reach the page");
+        const late = await read();
+        check("Bea's late answer leaves Ada and her warning in place", kept(late) && late.sameAlert && on(await look(), first), late);
+      }
+      await ev(() => history.replaceState(history.state, '', location.href));
+      await until(async () => (await read()).failures === 2, 10000, 'a second unavailable answer for the open bot');
+      stub.failHosts = failHosts;
+      const next = stub.readKeys.length, again = Promise.withResolvers();
+      stub.holdHosts = again.promise;
+      try {
+        await ev(() => history.replaceState(history.state, '', location.href));
+        await until(() => stub.readKeys.slice(next).includes('barkbot.bot'), 5000, 'the recovery read in flight');
+        const repeated = await read();
+        check(`${visit}: another failure leaves the original alert and its text in place`,
+          kept(repeated) && repeated.notices === 1 && repeated.alert && repeated.sameAlert, repeated);
+      } finally {
+        stub.holdHosts = holdHosts;
+        again.resolve();
+      }
+      await until(async () => stub.readKeys.slice(next).includes(`barkbot.bot.${bot.id}`) && !(await read()).notices, 10000, 'the next good read to clear the warning');
+      const good = await read();
+      check(`${visit}: the next good read clears only the warning`,
+        kept(good) && !good.notices && on(await look(), bot), good);
+    } finally {
+      stub.failHosts = failHosts;
+      stub.holdHosts = holdHosts;
+      held.resolve();
+      await ev(() => window.__refresh?.restore());
+      await open(`${base}/?bot=${first.id}`); // also clear the unsent draft
+    }
+  }
+
   // An unrelated failed read must not turn a genuinely missing or foreign bot into a match.
   const original = stub.prefs.get(record), list = stub.prefs.get('barkbot.bots'), sessions = stub.sessions;
   const missing = `barkbot.bot.${UNKNOWN}`;

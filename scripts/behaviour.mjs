@@ -24,6 +24,8 @@ import { createServer as httpServer } from 'node:http';
 import { mkdirSync, rmSync, writeFileSync, existsSync, readFileSync, writeSync } from 'node:fs';
 import { dirname } from 'node:path';
 import { createHash } from 'node:crypto';
+import { createInterface } from 'node:readline';
+import { stripVTControlCharacters } from 'node:util';
 import { connect as connectCDP } from './oracle/cdp.mjs';
 import { path } from './lib/data.mjs';
 import { CHROME, chromeArgs, dropChrome } from './lib/chrome-launch.mjs';
@@ -978,11 +980,37 @@ await new Promise((ok) => httpServer((req, res) => {
   });
 }).listen(STUB_PORT, '127.0.0.1', ok));
 
+// The public log gets only fixed operation names and the page's failure kind.
+// Keys can contain ids and the reason in parentheses can be any server text.
+const appWarnings = [];
+const operations = new Set([
+  'load the page', 'read the settings', 'read the bots', 'read the saved bot name',
+  'read the Main Bot', 'read the Main Bot again', 'read a conversation for the Main Bot',
+  'save the Main Bot', 'add the Main Bot to the list', 'save the new conversation in its bot',
+  'read the voice default', "read a bot's voice", "read the bots' voices", 'keep the voice default',
+  'check for updates', 'save a setting', 'save the voice pick', 'save the avatar look',
+  'read which account this is', 'read who this server is to Barkpark', "check a bot's conversation",
+  'remove a half-made bot record', 'read your computers for the fleet stream', 'read your bots for the fleet stream',
+  'check a conversation for the fleet stream', "check a conversation as one of your bots'",
+]);
+function rememberWarning(raw) {
+  const line = stripVTControlCharacters(raw).trimStart();
+  const prefix = 'barkbot: could not ';
+  if (!line.startsWith(prefix)) return;
+  const what = line.slice(prefix.length).split(' (', 1)[0];
+  const kind = what === 'load the page' && line.match(/ \((not-set-up|unavailable|unauthorized|forbidden|not-found|rejected)\)$/);
+  const operation = operations.has(what) ? what : what.startsWith('read barkbot.voice.') ? 'read a voice preference' : '…';
+  appWarnings.push(prefix + operation + (kind ? kind[0] : ''));
+  if (appWarnings.length > 5) appWarnings.shift();
+}
+
 let base = opt('url');
 if (!base) {
   base = `http://localhost:${APP_PORT}`;
   const env = { ...process.env, BARKPARK_URL: `http://127.0.0.1:${STUB_PORT}`, BARKPARK_TOKEN: 'stand-in', BARKPARK_WORKSPACE: 'default', BARKPARK_PROJECT: 'default', BARKPARK_DATASET: 'production', BARKBOT_NAME: 'BarkBot', BARKBOT_TEST_MINT_FILE: MINT, BARKBOT_VERSION: PINNED_VERSION, BARKBOT_HOST_NAME: 'BarkBot Mac' };
-  kids.push(startTestApp(APP_PORT, { env, barkpark: {}, detached: ownProcessGroup, stdio: 'ignore' }));
+  const app = startTestApp(APP_PORT, { env, barkpark: {}, detached: ownProcessGroup, stdio: ['ignore', 'ignore', 'pipe'] });
+  kids.push(app);
+  createInterface({ input: app.stderr, crlfDelay: Infinity }).on('line', rememberWarning);
   await until(async () => (await fetch(base)).status > 0, 90000, `the app on ${base}`);
 }
 mkdirSync(PROFILE, { recursive: true });
@@ -1222,7 +1250,7 @@ const name = async () => {
   const { path, state, app, notice, words } = got.gone;
   // With --url the page may be a person's own: nothing it shows goes in the log.
   if (opt('url')) throw new Error(`no Bot name field: ${state}, app ${app}, failure notice ${!!notice}`);
-  throw new Error(`no Bot name field: ${JSON.stringify({ path: shape(path), state, app, notice, words: words ?? 'a page the test does not know', pageCallsSetup: callsSetup, failed: failedCalls.map((c) => `${((Date.now() - c.at) / 1000).toFixed(1)} s before: ${c.call}`) })}`);
+  throw new Error(`no Bot name field: ${JSON.stringify({ path: shape(path), state, app, notice, words: words ?? 'a page the test does not know', pageCallsSetup: callsSetup, appWarnings, failed: failedCalls.map((c) => `${((Date.now() - c.at) / 1000).toFixed(1)} s before: ${c.call}`) })}`);
 };
 const nameNow = () => ev(() => {
   const i = document.querySelector('.who-name'), a = document.activeElement;

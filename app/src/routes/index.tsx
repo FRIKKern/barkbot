@@ -76,11 +76,13 @@ export const Route = createFileRoute('/')({
     // A cached page can already be accepting words when the refresh answers. Do not let
     // a failed read choose another recipient or run LoadedPage's URL repair for that bot.
     const committed = useRef<PageData | null>(null)
-    const prior = committed.current
-    const data = !('loadFailure' in loaded) && loaded.requestedUnread && loaded.asked && loaded.botId !== loaded.asked &&
-      prior?.asked === loaded.asked && prior.botId === loaded.asked
-      ? {...prior, notice: loaded.notice}
-      : loaded
+    // Only an explicit address that we already drew can survive an outage. A refusal still closes it.
+    const prior = loaded.asked && committed.current?.botId === loaded.asked ? committed.current : null
+    const data = prior && 'loadFailure' in loaded && loaded.loadFailure === 'unavailable'
+      ? prior.refreshFailed ? prior : {...prior, refreshFailed: true}
+      : prior && !('loadFailure' in loaded) && loaded.requestedUnread && loaded.botId !== loaded.asked
+        ? {...prior, notice: loaded.notice}
+        : loaded
     const owner = useRef<{account?: string; failed: boolean; key: number}>({failed: false, key: 0})
     const key = owner.current.key + Number(owner.current.failed && !('loadFailure' in data) && (!data.account || data.account !== owner.current.account))
     useLayoutEffect(() => {
@@ -94,7 +96,7 @@ export const Route = createFileRoute('/')({
     // Forget that empty page so a return starts with the current conversation.
     useLayoutEffect(() => {
       router.clearCache({filter: (m) => m.routeId === '/' && !!m.loaderData &&
-        (('requestedUnread' in m.loaderData && !!m.loaderData.requestedUnread) || ('sessionId' in m.loaderData && m.loaderData.sessionId === null))})
+        ('loadFailure' in m.loaderData || ('requestedUnread' in m.loaderData && !!m.loaderData.requestedUnread) || ('sessionId' in m.loaderData && m.loaderData.sessionId === null))})
     }, [router, loaded])
     // Capture focus just before the panel leaves, including any move during the request.
     const focusRemoved = useRef(false)
@@ -130,16 +132,17 @@ async function loadPage(asked: string | null) {
   // A Settings transport failure uses the same retry view, even if the bot list was read.
   const settingsRead = loadSettings().catch(() => null)
   const chat = await loadChat({data: asked}).catch(() => ({loadFailure: 'unavailable' as const}))
-  if ('loadFailure' in chat) return chat
+  if ('loadFailure' in chat) return {...chat, asked}
   // The account changed: this page is on its way to be loaded anew, and the new one draws.
   if (typeof window !== 'undefined' && otherAccount(chat.account)) await new Promise(() => {})
   const settings = await settingsRead
-  if (!settings) return {loadFailure: 'unavailable' as const}
+  if (!settings) return {loadFailure: 'unavailable' as const, asked}
   const {readFailed: voiceReadFailed, ...voice} = voiceRead && chat.botId === asked ? await voiceRead : await loadVoice({data: chat.botId}).catch(unread)
   return {...chat, settings, voice, voiceReadFailed, asked, readAt}
 }
 
-type PageData = Exclude<Awaited<ReturnType<typeof loadPage>>, {loadFailure: unknown}>
+type Refresh = {refreshFailed?: boolean}
+type PageData = Exclude<Awaited<ReturnType<typeof loadPage>>, {loadFailure: unknown}> & Refresh
 
 function LoadedPage({data, failure}: {data: PageData | null; failure?: ReactNode}) {
   const {settings, readAt} = data ?? {settings: {...DEFAULT_PREFS, readFailed: undefined}, readAt: null}
@@ -651,7 +654,7 @@ const asStart = ({id, text, pictures, files, line, pieces}: Draft): ComposerDraf
 
 type Started = {sessionId: string; startedAt: string}
 /** `opened`: the conversation this bot's first message created or found, which `chat` may not say yet. */
-type HomeProps = {newer: string | null; opened?: string; onPause: () => void; openBox: {current: {botId: string; box: Box} | null}; onReturn: (out: outbox.Out, held: Held, line: string, away?: boolean) => void; chat: Chat; avatar: Avatar; described: ReturnType<typeof useDescribe>; previews: Record<string, string>; previewTimes: Record<string, string>; state: BotState; working: string[]; waitingBots: string[]; unread: string[]; onOpened: (made: Started & {kept: boolean}) => void; unsaved?: Started; onPick: (id: string) => Promise<void>; kept?: ComposerStart; onKeep: (botId: string, start: ComposerStart | null) => void; draft?: ComposerStart; onDraft: (botId: string, start: ComposerStart | null) => void; prefs: Prefs; onPref: (field: keyof Prefs, on: boolean) => void; prefsNote: ReactNode; prefsUnread: string | null; voice: Voice; voiceUnread?: string; onVoice: (botId: string, now: Voice, before: Voice | null) => void; voiceNote?: VoiceNote; voiceElsewhere?: VoiceNote; onVoiceAgain: (botId: string) => void; onRenamed: (botId: string, name: string) => Promise<unknown>; renameNote?: RenameNote; renameElsewhere?: RenameNote; onRenameAgain: (botId: string) => void; onAnew: () => void}
+type HomeProps = {newer: string | null; opened?: string; onPause: () => void; openBox: {current: {botId: string; box: Box} | null}; onReturn: (out: outbox.Out, held: Held, line: string, away?: boolean) => void; chat: Chat & Refresh; avatar: Avatar; described: ReturnType<typeof useDescribe>; previews: Record<string, string>; previewTimes: Record<string, string>; state: BotState; working: string[]; waitingBots: string[]; unread: string[]; onOpened: (made: Started & {kept: boolean}) => void; unsaved?: Started; onPick: (id: string) => Promise<void>; kept?: ComposerStart; onKeep: (botId: string, start: ComposerStart | null) => void; draft?: ComposerStart; onDraft: (botId: string, start: ComposerStart | null) => void; prefs: Prefs; onPref: (field: keyof Prefs, on: boolean) => void; prefsNote: ReactNode; prefsUnread: string | null; voice: Voice; voiceUnread?: string; onVoice: (botId: string, now: Voice, before: Voice | null) => void; voiceNote?: VoiceNote; voiceElsewhere?: VoiceNote; onVoiceAgain: (botId: string) => void; onRenamed: (botId: string, name: string) => Promise<unknown>; renameNote?: RenameNote; renameElsewhere?: RenameNote; onRenameAgain: (botId: string) => void; onAnew: () => void}
 
 // The line when a bot's kept voice, speed and language could not be read: the card shows the defaults.
 const VOICE_NOT_READ = 'Your voice settings could not be read, so the defaults are shown'
@@ -1397,13 +1400,14 @@ function Home({newer, opened, onPause, openBox, onReturn, chat, avatar, describe
     document.addEventListener('visibilitychange', shown)
     return () => { live = false; stop(); document.removeEventListener('visibilitychange', shown) }
   }, [chat.host])
-  // One note per answer, so the transcript's pin does not run again on every render.
+  // The refresh warning comes last, even after Reload. The same text in the same alert
+  // stays quiet through another failed read, and a good read brings no refreshFailed.
   const updateNote = useMemo(() => newer && (
     <>
       {newer}{' '}
       <button className="link" onClick={() => location.reload()}>Reload</button>
     </>
-  ), [newer])
+  ), [newer]) ?? (chat.refreshFailed ? 'Barkpark could not be read just now, so this may not be the latest.' : null)
   const openLast = [...convo.bubbles].reverse().find((b) => plainLine(b.text))
   const openLine = plainLine(openLast?.text ?? '')
   const offline = chat.host && !online ? `${name}'s computer is unreachable. Only accepted messages wait until it is back. Start it with: npm run host` : null
