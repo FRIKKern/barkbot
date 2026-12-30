@@ -454,8 +454,10 @@ function ReadyPage({data, next, setSwitches, notes: [{notes: flipNotes, shown: f
       const name = alertName.current(id)
       const firstRead = again ? n - 1 : n // the one retry belongs to the same turn
       const mayAlert = () => firstRead > (readsBeforeWait.current.get(id) ?? 0)
-      if (tell && name && now !== before && !heardLive(id) && toldBeforePause.current[id] !== n && notifyOn.current && !isMuted(id) && mayAlert()) {
-        notifyReply(id, name, line, () => void navigate({to: '/', search: {bot: id}}), mayAlert)
+      if (tell && name && now !== before && !heardLive(id) && toldBeforePause.current[id] !== n && notifyOn.current && !isMuted(id)) {
+        if (mayAlert()) notifyReply(id, name, line, () => void navigate({to: '/', search: {bot: id}}), mayAlert)
+        // An older read can already see the next turn's answer. Leave it for that turn's end.
+        else if ((openBox.current?.botId ?? botId) !== id) lines.current[id] = before
       }
     } catch {
       onceMore()

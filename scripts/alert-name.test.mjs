@@ -6,7 +6,7 @@ import test from 'node:test';
 import { setImmediate as drain } from 'node:timers/promises';
 import { fleetTurns } from '../app/src/chat/fleet-state.ts';
 import { NAME_REFUSED, renamers } from '../app/src/chat/rename-again.ts';
-import { pages } from './lib/home-page.mjs';
+import { clock, pages } from './lib/home-page.mjs';
 
 const ada = { id: 'a', name: 'Ada' }, bo = { id: 'b', name: 'Bo' };
 
@@ -89,7 +89,8 @@ async function withPage(t, run, notices = {}) {
     draw();
     await answer(1, 'Before');
     assert.deepEqual(alerts, []);
-    await run({ draw, name, rename, turn, alerts, answer, click, pickBo,
+    await run({ draw, name, rename, turn, alerts, answer, click, pickBo, reads,
+      pickAda: () => { data = { ...data, botId: 'a', bot: 'Ada', bots: [ada, bo] }; return draw(); },
       mute: (on) => { muted = on; },
       list: (bots) => { data = { ...data, bots }; return draw(); },
     });
@@ -192,6 +193,131 @@ for (const resumed of [false, true]) {
       assert.deepEqual(requests(), [waiting]);
       await answer(3, 'Finished the next turn');
       assert.deepEqual(requests(), [waiting, ['reply', 'a', 'Ada', 'Finished the next turn']]);
+    }));
+}
+
+// Read 2 is still outstanding when the next turn starts. Its one retry is read 3.
+async function retry({ reads, draw }, tick) {
+  assert.equal(reads.length, 2);
+  assert.deepEqual(reads[1].data, { id: 'sa' });
+  reads[1].reject(new Error('Read timed out'));
+  await drain();
+  assert.equal(draw().previews.a, 'Before');
+  tick(1999);
+  assert.equal(reads.length, 2);
+  tick(1);
+  assert.equal(reads.length, 3);
+  assert.deepEqual(reads[2].data, { id: 'sa' });
+}
+
+// Keep the row number as well as the words. A fresh preview proves this read landed.
+async function sameRow({ reads, draw }, number, seq, line) {
+  assert.equal(reads.length, number);
+  assert.deepEqual(reads[number - 1].data, { id: 'sa' });
+  const before = draw().previews;
+  assert.equal(before.a, line);
+  reads[number - 1].resolve({ seq, line, yours: false });
+  await drain();
+  const after = draw().previews;
+  assert.notEqual(after, before);
+  assert.equal(after.a, line);
+}
+
+const requests = ({ alerts }) => alerts.map(({ kind, id, line }) => [kind, id, line]);
+const waiting = ['waiting', 'a', undefined];
+
+test('a retry sees the new answer early but only its own turn end alerts, once', (t) =>
+  withPage(t, async (page) => {
+    const { pickBo, draw, turn, answer } = page;
+    const tick = clock(t, Date.now());
+    pickBo();
+    turn();
+    assert.deepEqual(draw('working').working, ['a']);
+    tick(3000);
+    assert.deepEqual(requests(page), []);
+    assert.deepEqual(draw('blocked').waitingBots, ['a']);
+    assert.deepEqual(requests(page), [waiting]);
+    tick(3000);
+    assert.deepEqual(draw('working').working, ['a']);
+    tick(2000);
+    await retry(page, tick);
+    await answer(3, 'New answer');
+    assert.deepEqual(draw().working, ['a']);
+    assert.deepEqual(requests(page), [waiting]);
+    assert.deepEqual(draw('idle').working, []);
+    assert.deepEqual(requests(page), [waiting]);
+    await sameRow(page, 4, 3, 'New answer');
+    const once = [waiting, ['reply', 'a', 'New answer']];
+    assert.deepEqual(requests(page), once);
+    turn(4);
+    await sameRow(page, 5, 3, 'New answer');
+    assert.deepEqual(requests(page), once);
+  }));
+
+test('a retry belongs to the read before the wait and cannot replace the waiting alert', (t) =>
+  withPage(t, async (page) => {
+    const { pickBo, draw, turn, answer } = page;
+    const tick = clock(t, Date.now());
+    pickBo();
+    turn();
+    assert.deepEqual(draw('working').working, ['a']);
+    assert.deepEqual(requests(page), []);
+    assert.deepEqual(draw('blocked').waitingBots, ['a']);
+    await retry(page, tick);
+    assert.deepEqual(requests(page), [waiting]);
+    await answer(3, 'Earlier reply');
+    assert.deepEqual(draw().waitingBots, ['a']);
+    assert.deepEqual(requests(page), [waiting]);
+    turn(3);
+    await answer(4, 'Later reply');
+    assert.deepEqual(requests(page), [waiting, ['reply', 'a', 'Later reply']]);
+  }));
+
+test('without a wait the retry alerts once even if the next turn reads the same row', (t) =>
+  withPage(t, async (page) => {
+    const { pickBo, draw, turn, answer } = page;
+    const tick = clock(t, Date.now());
+    pickBo();
+    turn();
+    assert.deepEqual(draw('working').working, ['a']);
+    await retry(page, tick);
+    assert.deepEqual(requests(page), []);
+    await answer(3, 'Earlier reply');
+    const once = [['reply', 'a', 'Earlier reply']];
+    assert.deepEqual(requests(page), once);
+    assert.deepEqual(draw('idle').working, []);
+    await sameRow(page, 4, 3, 'Earlier reply');
+    assert.deepEqual(requests(page), once);
+  }));
+
+for (const reason of ['open', 'muted']) {
+  test(`a wait cannot revive a reply read with Ada ${reason}`, (t) =>
+    withPage(t, async (page) => {
+      const { pickBo, pickAda, draw, turn, answer, mute } = page;
+      pickBo();
+      turn();
+      assert.deepEqual(draw('blocked').waitingBots, ['a']);
+      assert.deepEqual(requests(page), [waiting]);
+      assert.deepEqual(draw('working').working, ['a']);
+      const { openBox } = draw(), before = openBox.current;
+      try {
+        if (reason === 'open') {
+          assert.equal(pickAda().chat.botId, 'a');
+          openBox.current = { botId: 'a', box: {} }; // Composer's onBox after the pick
+        } else mute(true);
+        await answer(2, 'Already seen');
+        assert.deepEqual(requests(page), [waiting]);
+      } finally {
+        openBox.current = before;
+        mute(false);
+        pickBo();
+      }
+      assert.deepEqual(draw('idle').working, []);
+      await sameRow(page, 3, 2, 'Already seen');
+      assert.deepEqual(requests(page), [waiting]);
+      turn(3);
+      await answer(4, 'Fresh reply');
+      assert.deepEqual(requests(page), [waiting, ['reply', 'a', 'Fresh reply']]);
     }));
 }
 
