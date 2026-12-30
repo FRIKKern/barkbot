@@ -139,6 +139,7 @@ export function VoiceDialog({picked = 'Helix', speed: startSpeed = 1, language, 
   }
   // The preview speaking now: its name (the button shows pressed) and its utterance.
   const [playing, setPlaying] = useState<string | null>(null)
+  const [failed, setFailed] = useState<string | null>(null)
   useLayoutEffect(() => playing ? needStream() : undefined, [playing])
   // A browser that cannot speak: each Play is off and says so, read after mount (not on the server).
   const [mute, setMute] = useState(false)
@@ -160,26 +161,35 @@ export function VoiceDialog({picked = 'Helix', speed: startSpeed = 1, language, 
   )
   // `again` says the same preview once more (a speed change) where a press on it would stop it.
   const play = (name: string, again = false) => {
+    setFailed(null)
     const s = speech()
     if (!s || typeof SpeechSynthesisUtterance === 'undefined') return
     if (playing === name && !again) return stop()
+    said.current = null // cancel can call the previous utterance back synchronously
     s.cancel()
     const tag = language ? languageTags[language] : undefined
     const u = new SpeechSynthesisUtterance((greetings[tag?.split('-')[0] ?? ''] ?? greetings.en)(name))
     u.rate = speed
     if (tag) u.lang = tag
-    u.onend = u.onerror = () => {
+    const finish = (failure: boolean) => {
       if (said.current !== u) return
       said.current = null
       setPlaying(null)
+      if (failure) setFailed(name)
     }
+    u.onend = () => finish(false)
+    u.onerror = (e) => finish(e.error !== 'canceled' && e.error !== 'interrupted')
     said.current = u
     setPlaying(name)
     const say = () => {
       if (said.current !== u) return
       const v = systemVoice(s, name, tag)
       if (v) u.voice = v
-      s.speak(u)
+      try {
+        s.speak(u)
+      } catch {
+        finish(true)
+      }
     }
     if (s.getVoices().length) say()
     else void voicesReady(s).then(say)
@@ -217,6 +227,7 @@ export function VoiceDialog({picked = 'Helix', speed: startSpeed = 1, language, 
     if (g && card) g.scrollTop = Math.min(g.scrollHeight - g.clientHeight, Math.max(0, card.offsetTop - OPEN_AT))
   }, [])
   const pick = (name: string) => {
+    setFailed(null)
     setVoice(name)
     if (name !== voice) onPick?.(name)
   }
@@ -261,9 +272,15 @@ export function VoiceDialog({picked = 'Helix', speed: startSpeed = 1, language, 
     setSpeed(next)
     onSpeed?.(next)
   }
+  const warning = !mute && failed
+  // Give the notice room from the scrolling grid, keeping Speed and Language in place (voice.css).
+  const room = warning ? {
+    display: 'grid', height: 'min(425.5px, var(--foot) - 8px)', overflowY: 'auto' as const,
+    gridTemplateRows: 'auto minmax(84px, 1fr) auto auto',
+  } : undefined
   return (
     <div ref={root} role="presentation" className="pop voice-picker" onKeyDown={onKeyDown}>
-      <div role="dialog" aria-label="Voice" className="voice-dialog" onClick={(e) => list && !box.current?.contains(e.target as Node) && turn()}>
+      <div role="dialog" aria-label="Voice" className="voice-dialog" style={room} onClick={(e) => list && !box.current?.contains(e.target as Node) && turn()}>
         <div className="speed">
           <span className="speed-label" style={fit('Speed')}>
             Speed
@@ -279,7 +296,7 @@ export function VoiceDialog({picked = 'Helix', speed: startSpeed = 1, language, 
             </span>
           </span>
         </div>
-        <div ref={grid} role="radiogroup" aria-label="Voice" className="voice-grid" onKeyDown={onArrow}>
+        <div ref={grid} role="radiogroup" aria-label="Voice" className="voice-grid" style={warning ? {height: 'auto'} : undefined} onKeyDown={onArrow}>
           {voices.map(([name, line]) => (
             <div key={name} className="voice">
               <button
@@ -315,6 +332,9 @@ export function VoiceDialog({picked = 'Helix', speed: startSpeed = 1, language, 
               </div>
             </div>
           ))}
+        </div>
+        <div role="status" style={{textAlign: 'center', lineHeight: 1.4}}>
+          {warning && `Can't play ${failed}. Try again.`}
         </div>
         <div className="pick voice-language">
           <span className="pick-label">
