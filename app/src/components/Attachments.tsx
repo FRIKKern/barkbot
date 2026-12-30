@@ -112,6 +112,12 @@ export function Attachments({pictures, arriving = [], files, place, onRemoveArri
   }
   return (
     <div className="composer-attachments" role="list" aria-label="Attachments" ref={row}>
+      {/* One row of both, so that a picture keeps its place, and its shimmer, as it is read. */}
+      {tiles.map(({item: p, at, read}, i) => !read ? (
+        <Waiting key={`p-${p.id ?? p.name}-${i}`} picture={p} reading onRemove={(e) => remove(e, () => onRemoveArriving?.(at))} />
+      ) : (
+        <Waiting key={`p-${p.id ?? p.name}-${i}`} picture={p} onOpen={view && p.src ? (e) => open(at, e.currentTarget) : undefined} onRemove={(e) => remove(e, () => onRemovePicture(at), {picture: p, at})} />
+      ))}
       {cards.map(({item: f, at, read}, i) => (
         <div className="attach-file" role="listitem" aria-label={shown[i].name} data-read={read ? undefined : 'reading'} key={fileKey(f, i)}>
           <section className="attach-file-box">
@@ -136,12 +142,6 @@ export function Attachments({pictures, arriving = [], files, place, onRemoveArri
             </div>
           </section>
         </div>
-      ))}
-      {/* One row of both, so that a picture keeps its place, and its shimmer, as it is read. */}
-      {tiles.map(({item: p, at, read}, i) => !read ? (
-        <Waiting key={`p-${p.id ?? p.name}-${i}`} picture={p} reading onRemove={(e) => remove(e, () => onRemoveArriving?.(at))} />
-      ) : (
-        <Waiting key={`p-${p.id ?? p.name}-${i}`} picture={p} onOpen={view && p.src ? (e) => open(at, e.currentTarget) : undefined} onRemove={(e) => remove(e, () => onRemovePicture(at), {picture: p, at})} />
       ))}
     </div>
   )

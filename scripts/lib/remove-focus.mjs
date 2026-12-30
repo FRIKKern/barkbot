@@ -1,58 +1,124 @@
 // A remove button on a waiting picture or file pressed from the keyboard (Attachments.tsx) takes the
-// item out and leaves the focus on the next waiting item's remove button, or in Prompt when nothing is
-// left, so a keyboard user can clear several in a row and type on. Before this the pressed button went
+// item out and leaves focus on the next Remove, the previous one if it was last, or Prompt if none
+// remain, so a keyboard user can clear several in a row and type on. Before this the pressed button went
 // with its item and the focus fell to the page body.
 // Run on the live page against the stand-in Barkpark (behaviour.mjs, after the waiting viewer).
 const PNG = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==';
 
-export async function removeFocus({ check, precondition, ev, open, base, until, key, stub, page }) {
+export async function removeFocus({ check, precondition, ev, open, base, until, stub, page }) {
   const rows = stub.rows, sent0 = stub.sent.length;
-  // Two pictures and a file dropped on the main composer's box wait there.
-  const drop = () => ev((b64) => {
+  const drop = (...names) => ev((b64, names) => {
     const dt = new DataTransfer();
-    dt.items.add(new File(['a note\n'], 'note.txt', { type: 'text/plain' }));
-    for (const n of ['first.png', 'second.png']) dt.items.add(new File([Uint8Array.from(atob(b64), (c) => c.charCodeAt(0)), n], n, { type: 'image/png' }));
+    for (const n of names) dt.items.add(n.endsWith('.png')
+      ? new File([Uint8Array.from(atob(b64), (c) => c.charCodeAt(0)), n], n, { type: 'image/png' })
+      : new File([n], n, { type: 'text/plain' }));
     document.querySelector('.convo > .composer-wrap .composer').dispatchEvent(new DragEvent('drop', { bubbles: true, cancelable: true, dataTransfer: dt }));
-  }, PNG);
+  }, PNG, names);
   const seen = () => ev(() => {
     const w = document.querySelector('.convo > .composer-wrap');
     const a = document.activeElement;
     return {
       line: w.querySelector('.composer-undo')?.textContent.trim() ?? null,
+      reading: !!w.querySelector('.composer-attachments [data-read=reading]'),
       waiting: [...w.querySelectorAll('.attach-file:not([data-read=reading]), .attach-pic:not([data-read=reading])')].map((x) => x.getAttribute('aria-label')),
       focus: w.contains(a) && a?.matches('.attach-file-remove, .attach-pic-remove') ? a.getAttribute('aria-label') : a?.matches('.prompt') && w.contains(a) ? 'Prompt' : a?.tagName ?? null,
     };
   });
-  const all = ['note.txt', 'first.png', 'second.png'], pictures = all.slice(1);
+  const pictures = ['first.png', 'second.png'], all = [...pictures, 'note.txt'];
   const has = (s, names) => JSON.stringify(s.waiting) === JSON.stringify(names);
-  const count = (n) => until(async () => (await seen()).waiting.length === n, 10000, `${n} waiting`);
+  const count = (n) => until(async () => {
+    const s = await seen();
+    return !s.reading && s.waiting.length === n;
+  }, 10000, `${n} waiting`);
+  const focusRemove = (name) => ev((n) => document.querySelector(`.convo > .composer-wrap button[aria-label="Remove ${n}"]`).focus(), name);
   const emptyBox = async () => {
     await open(`${base}/`);
     await until(() => ev(() => !!document.querySelector('.convo > .composer-wrap .composer')), 15000, 'the composer');
     const empty = await seen();
-    precondition('nothing waiting or removed before the drop', !empty.waiting.length && !empty.line, { empty });
+    precondition('nothing waiting or removed before the drop', !empty.waiting.length && !empty.reading && !empty.line, { empty });
   };
   const start = async (name) => {
     await emptyBox();
-    await drop();
+    await drop('note.txt', ...pictures);
     await count(3);
-    await ev((name) => document.querySelector(`.convo > .composer-wrap button[aria-label="Remove ${name}"]`).focus(), name);
+    await focusRemove(name);
     const s0 = await seen();
-    precondition('note.txt, first.png and second.png wait in the composer', has(s0, all) && !s0.line && s0.focus === 'Remove ' + name, { s0 });
+    precondition('first.png, second.png and note.txt wait in the composer', has(s0, all) && !s0.line && s0.focus === 'Remove ' + name, { s0 });
   };
   const before = async (names, name) => {
     const s = await seen();
-    precondition(`before removing ${name}`, has(s, names) && s.focus === 'Remove ' + name && stub.sent.length === sent0, { s });
+    precondition(`before removing ${name}`, has(s, names) && !s.reading && s.focus === 'Remove ' + name && stub.sent.length === sent0, { s });
   };
-  const enter = async (names) => {
-    await before(names, names[0]);
-    await key('Enter');
+  const enter = async (names, name = names[0]) => {
+    await before(names, name);
+    try {
+      await send('keyDown');
+    } finally {
+      await send('keyUp');
+    }
     await count(names.length - 1);
     return seen();
   };
   const send = (type, autoRepeat = false) => page.send('Input.dispatchKeyEvent', {
     type, key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13, ...(type === 'keyDown' && { text: '\r', autoRepeat }),
   });
+  // Start just before the buttons. Even the first Open must be reached by a real Tab.
+  const tabs = async () => {
+    const row = '.convo > .composer-wrap .composer-attachments';
+    const tab = (type) => page.send('Input.dispatchKeyEvent', { type, key: 'Tab', code: 'Tab', windowsVirtualKeyCode: 9 });
+    const stops = [];
+    const previous = await ev((s) => document.querySelector(s).getAttribute('tabindex'), row);
+    try {
+      const ready = await ev((s) => {
+        const list = document.querySelector(s);
+        list.tabIndex = -1;
+        list.focus();
+        return document.activeElement === list;
+      }, row);
+      precondition('focus starts on the attachment list itself', ready, { row });
+      for (let i = 0; i < 4; i++) {
+        try {
+          await tab('keyDown');
+        } finally {
+          await tab('keyUp');
+        }
+        stops.push(await ev((s) => {
+          const a = document.activeElement;
+          return a.matches(`${s} [role=listitem] button`) ? a.getAttribute('aria-label') : null;
+        }, row));
+      }
+    } finally {
+      await ev((s, old) => {
+        const list = document.querySelector(s);
+        if (old === null) list.removeAttribute('tabindex');
+        else list.setAttribute('tabindex', old);
+      }, row, previous);
+    }
+    return stops;
+  };
+  const pair = async (first, second, expected) => {
+    await emptyBox();
+    await drop(first);
+    await count(1);
+    const one = await seen();
+    precondition(`only ${first} waits before adding ${second}`, has(one, [first]) && !one.reading && !one.line, one);
+    await drop(second);
+    await count(2);
+    const both = await seen(), picked = `${first} then ${second}`;
+    precondition(picked + ' are both ready', !both.reading && !both.line && both.waiting.includes(first) && both.waiting.includes(second), both);
+    const items = await ev(() => [...document.querySelectorAll('.convo > .composer-wrap .composer-attachments[role=list] > [role=listitem]')].map(x => x.getAttribute('aria-label')));
+    check(picked + ': document order is ' + expected.join(', '), has(both, expected) && JSON.stringify(items) === JSON.stringify(expected), { items, both });
+    const stops = await tabs();
+    const buttons = expected.flatMap(n => [n.endsWith('.png') ? 'Open image full screen' : 'Open ' + n, 'Remove ' + n]);
+    check(picked + ': Tab reaches Open and Remove in that order for each item', JSON.stringify(stops) === JSON.stringify(buttons), { stops, buttons });
+
+    // Remove the first pick, once from each end of the mixed row.
+    await focusRemove(first);
+    const left = await enter(both.waiting, first);
+    check(picked + ': removing the first pick focuses the other Remove', has(left, [second]) && left.focus === 'Remove ' + second && stub.sent.length === sent0, left);
+    const last = await enter([second]);
+    check(picked + ': removing the last item returns to Prompt without sending', !last.waiting.length && !last.reading && last.focus === 'Prompt' && stub.sent.length === sent0, last);
+  };
   // The first down moves focus. Observe the real repeat there, then release before reading the result.
   const held = async (names, name, left, next) => {
     await before(names, name);
@@ -61,7 +127,7 @@ export async function removeFocus({ check, precondition, ev, open, base, until, 
       await send('keyDown');
       await count(left.length);
       const first = await seen();
-      precondition('one removal and focus on the next button before repeat',
+      precondition('one removal and focus on the neighbouring button before repeat',
         has(first, left) && first.focus === 'Remove ' + next && first.line === `Removed ${name} Undo`, { first });
       try {
         await ev(() => {
@@ -91,22 +157,37 @@ export async function removeFocus({ check, precondition, ev, open, base, until, 
   };
   try {
     stub.rows = [];
-    await start('note.txt');
+    await pair('note.txt', 'ahead.txt', ['note.txt', 'ahead.txt']);
+    await pair('first.png', 'note.txt', ['first.png', 'note.txt']);
+    await pair('note.txt', 'first.png', ['first.png', 'note.txt']);
+
+    await start('first.png');
     const s1 = await enter(all);
     check('with two pictures and a file waiting, Enter on the first remove button leaves two items and focus on the next remove button (the focus fell to the page body before)',
-      JSON.stringify(s1.waiting) === '["first.png","second.png"]' && s1.focus === 'Remove first.png', { s1 });
-    const s2 = await enter(pictures);
-    const s3 = await enter(['second.png']);
+      has(s1, ['second.png', 'note.txt']) && s1.focus === 'Remove second.png', { s1 });
+    const s2 = await enter(['second.png', 'note.txt']);
+    const s3 = await enter(['note.txt']);
     check('removing the rest by Enter moves the focus to the next remove button, then into Prompt when nothing is left; nothing is sent',
-      JSON.stringify(s2.waiting) === '["second.png"]' && s2.focus === 'Remove second.png' && s3.waiting.length === 0 && s3.focus === 'Prompt' && stub.sent.length === sent0, { s2, s3 });
+      has(s2, ['note.txt']) && s2.focus === 'Remove note.txt' && s3.waiting.length === 0 && s3.focus === 'Prompt' && stub.sent.length === sent0, { s2, s3 });
 
     await start('note.txt');
-    const removed = await held(all, 'note.txt', pictures, 'first.png');
+    const removed = await held(all, 'note.txt', pictures, 'second.png');
     precondition('note.txt is absent and Undo is available', !removed.waiting.includes('note.txt') && !!removed.line, { removed });
     await ev(() => document.querySelector('.convo > .composer-wrap .composer-undo button').click());
     await count(removed.waiting.length + 1);
     const back = await seen();
-    check('Undo after holding Enter restores note.txt before both pictures', has(back, all) && !back.line && stub.sent.length === sent0, { back });
+    check('Undo after holding Enter restores note.txt after both pictures', has(back, all) && !back.line && stub.sent.length === sent0, { back });
+
+    // The file is now last. Take it out again, then clear the two pictures from the first one.
+    await focusRemove('note.txt');
+    const pairLeft = await enter(all, 'note.txt');
+    check('removing the last file leaves both pictures and focuses the preceding Remove',
+      has(pairLeft, pictures) && pairLeft.focus === 'Remove second.png', pairLeft);
+    await focusRemove('first.png');
+    const single = await enter(pictures);
+    const none = await enter(['second.png']);
+    check('Enter on the two pictures alone moves to the second Remove and then Prompt without sending',
+      has(single, ['second.png']) && single.focus === 'Remove second.png' && none.waiting.length === 0 && none.focus === 'Prompt' && stub.sent.length === sent0, { single, none });
 
     await start('first.png');
     const space = { key: ' ', code: 'Space', windowsVirtualKeyCode: 32 };
@@ -117,8 +198,8 @@ export async function removeFocus({ check, precondition, ev, open, base, until, 
     }
     await count(2);
     const spaced = await seen();
-    check('Space removes first.png and focuses Remove second.png', has(spaced, ['note.txt', 'second.png']) && spaced.focus === 'Remove second.png', { spaced });
-    await held(['note.txt', 'second.png'], 'second.png', ['note.txt'], 'note.txt');
+    check('Space removes first.png and focuses Remove second.png', has(spaced, ['second.png', 'note.txt']) && spaced.focus === 'Remove second.png', { spaced });
+    await held(['second.png', 'note.txt'], 'second.png', ['note.txt'], 'note.txt');
 
     // Three identical Remove labels. Read the blob each Open button offers, without moving focus or opening a tab.
     const bytes = () => ev(() => Promise.all([...document.querySelectorAll('.convo > .composer-wrap .attach-file-open')].map(async (button) => {
