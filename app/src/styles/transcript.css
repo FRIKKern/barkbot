@@ -135,6 +135,20 @@
 @media (hover: none) { .bubble-text .code-copy { opacity: 1; pointer-events: auto; } }
 @media print {
   .bubble-text .code-copy, .bubble-text .code-status, .bubble-text .code-box:not([data-lang]) .code-toolbar { display: none; }
+  /* Paper does not scroll. A code line wider than its box goes on underneath, parted where it must be, as the bubble's own words are (.bubble). */
+  .bubble-text pre { overflow: visible; white-space: pre-wrap; }
+  /* Ask for the bubble's full width even with inline containment. The box's max-width of 100% takes off every
+     quote indent. Even without container units the columns share the box and a long word breaks inside its cell. */
+  .bubble-text .table-box { width: 560px; overflow: visible; }
+  .bubble-text table { width: 100%; table-layout: fixed; overflow-wrap: break-word; }
+  .bubble-text :is(th, td) { padding-inline: 4px; }
+  @supports (width: 1cqi) and (container-type: inline-size) {
+    /* Now 100cqi is the box itself. TableBox measures --least before print. With room for
+       the words, keep the natural columns. Otherwise (also without a measurement) cap each cell and share the box. */
+    .bubble-text .table-box { container-type: inline-size; }
+    .bubble-text table { --spare: calc((100cqi + 1px - var(--least, 9999px)) * 9999); table-layout: auto; width: auto; min-width: clamp(0px, 9999px - var(--spare), 100%); }
+    .bubble-text :is(th, td) { max-width: max(12px, var(--spare)); padding-inline: clamp(4px, var(--spare), 10px); }
+  }
 }
 /* Your message is on its way (Transcript.tsx OnItsWay). The real app's sign for a send that takes time, measured in its
    traces (0.79.2 to 1.2.3, sendProgress): 20 by 4, 8 from the bubble's right edge and 1 under it, faded in over 120 ms
@@ -265,6 +279,20 @@
 .diff-mark { display: inline-block; width: 1.5ch; -webkit-user-select: none; user-select: none; }
 .diff-del { background: rgb(248 81 73 / 0.18); color: rgb(255 160 155); }
 .diff-add { background: rgb(63 185 80 / 0.18); color: rgb(150 225 160); }
+/* Paper has no scroll bars, including the ones inside a plan. Use Light's inks for changes on white. A plan is a .bubble-text as well:
+   these come after the reply's print rules above, and win over them. */
+@media print {
+  .ask-detail { max-height: none; overflow: visible; }
+  .ask-plan pre { white-space: pre-wrap; overflow: visible; }
+  .ask-plan .table-box { overflow: visible; }
+  /* Give short labels their share before wrapping a long word or a paragraph beside them. */
+  .ask-plan table { table-layout: fixed; width: 100%; overflow-wrap: anywhere; }
+  /* The columns are equal whatever the words need, so nothing a reply's table measures for paper counts here. */
+  .ask-plan .table-box { width: auto; container-type: normal; }
+  .ask-plan :is(th, td) { max-width: none; padding-inline: 10px; }
+  .ask-diff .diff-del { color: rgb(180 35 25); }
+  .ask-diff .diff-add { color: rgb(25 110 40); }
+}
 .ask-buttons { margin-top: 12px; display: flex; justify-content: flex-end; gap: 8px; }
 .ask-buttons button { height: 32px; padding: 0 14px; border-radius: 16px; font-size: 13px; line-height: 18px; }
 .ask-deny { background: rgb(255 255 255 / 0.08); color: var(--ink); }

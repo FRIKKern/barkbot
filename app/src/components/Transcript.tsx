@@ -196,7 +196,19 @@ function TableBox({head, rows, children}: {head: string[]; rows: string[][]; chi
     if (typeof ResizeObserver === 'undefined') return
     const watch = new ResizeObserver(measure)
     watch.observe(el)
-    return () => watch.disconnect()
+    // As a print begins: the least width the words stand whole in, which is the same in every window. The print rules hold it against the
+    // paper (transcript.css). The table has its own width back before anything is drawn.
+    const least = () => {
+      const table = el.firstElementChild as HTMLElement
+      table.style.width = '1px'
+      el.style.setProperty('--least', `${table.offsetWidth}px`)
+      table.style.width = ''
+    }
+    window.addEventListener('beforeprint', least)
+    return () => {
+      watch.disconnect()
+      window.removeEventListener('beforeprint', least)
+    }
   }, [cells])
   const name = `Table: ${head.map((t) => t.replace(/[*`]/g, '').trim()).join(', ')}`
   return (
