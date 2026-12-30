@@ -1864,6 +1864,68 @@ for (const [why, off] of Object.entries({'no reason it says': {disabled: true}, 
 
 // The same bytes twice in one message, whatever the names: Barkpark has one id for both, and refuses a message that names an id twice.
 const SAME = 'the same bytes', same = (name, type) => file(name, type, SAME);
+for (const [old, replacement, different] of [
+  ['old.txt', 'final.txt', false],
+  ['old.txt', 'final.txt', true],
+  ['old.png', 'final.png', false],
+  ['old.png', 'final.txt', false],
+  ['old.txt', 'final.png', false],
+]) test(`Undo after replacing ${old} with ${replacement}: ${different ? 'control, different bytes restore both in order' : 'same bytes keep the replacement and leave three places'}`, async (t) => {
+  const me = await box(t), type = (name) => name.endsWith('.png') ? 'image/png' : 'text/plain';
+  t.mock.timers.enable({apis: ['setTimeout']});
+  try {
+    await me.has(same(old, type(old)));
+    me.is([], '', [old]);
+    if (old === 'old.txt') await me.out(0);
+    else { remove(me, old); await me.draw(); }
+    me.is([]);
+    assert.deepEqual([me.counted, me.reads], [0, []]);
+    me.drop(file(replacement, type(replacement), different ? 'THE SAME BYTES' : SAME));
+    await me.draw();
+    assert.deepEqual([shows(me), me.reads.map((r) => r.name)], [[replacement], [replacement]]);
+    await me.lands(); await me.draw();
+    me.is([], '', [replacement]);
+    assert.deepEqual([shows(me), me.counted, me.reads], [[], 1, []]);
+    await me.undo();
+    if (different) return me.is([], '', [old, replacement]);
+    me.is([], '', [replacement], `${old} is in this message already`);
+    assert.deepEqual([shows(me), me.counted, me.reads], [[], 1, []]);
+    await me.has(file('one.txt'), file('two.txt'), file('three.txt'));
+    const all = [replacement, 'one.txt', 'two.txt', 'three.txt'];
+    me.is([], '', all);
+    assert.equal(me.counted, 4);
+    await me.enter(); await me.draw();
+    me.is([['', all]]);
+  } finally {
+    await me.leave();
+    while (me.reads.length) await me.lands('no');
+    t.mock.timers.reset();
+  }
+});
+
+test('Undo just as a replacement lands leaves Enter waiting for the other file', async (t) => {
+  const me = await box(t, {start: {files: [wholeFile]}});
+  t.mock.timers.enable({apis: ['setTimeout']});
+  try {
+    me.is([], '', ['note.txt']);
+    await me.out(0); me.is([]);
+    await me.pick(file('final.txt', 'text/plain', 'note'), file('more.txt'));
+    await waiting(me);
+    assert.deepEqual([shows(me), me.reads.map((r) => r.name), me.line], [['final.txt', 'more.txt'], ['final.txt'], null]);
+    await me.lands(); // final.txt is in the box but has not been drawn yet.
+    assert.deepEqual(me.reads.map((r) => r.name), ['more.txt']);
+    await me.undo();
+    assert.deepEqual([me.names, shows(me), me.busy, me.sent, me.quiet], [['final.txt'], ['more.txt'], true, [], null]);
+    assert.equal(me.line, 'note.txt is in this message already');
+    await me.lands(); await me.draw();
+    me.is([['', ['final.txt', 'more.txt']]]);
+  } finally {
+    await me.leave();
+    while (me.reads.length) await me.lands('no');
+    t.mock.timers.reset();
+  }
+});
+
 for (const finished of ['copy.txt', 'final.txt']) for (const early of [true, false]) test(`identical drops, only ${finished} read before switching bots: Enter ${early ? 'during' : 'after'} the restarted read sends final.txt once`, async (t) => {
   const me = await box(t, {looked: true}), a = 'final.txt', b = 'copy.txt';
   const reads = () => me.reads.map((r) => r.name);

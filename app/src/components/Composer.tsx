@@ -618,10 +618,20 @@ export function Composer({placeholder, onSend, disabled, aside, waits, wordsOnly
     if (document.activeElement?.closest('.composer-undo')) box.current?.focus()
     if ('pasted' in r) return void add([r.file], r.pasted, undefined, undefined, order.current.indexOf(r.id))
     if (held.current >= MAX_ATTACHMENTS) return wrote(), setNote(FOUR_AT_MOST)
+    // A replacement may have landed since Remove, even before it is drawn. Undo leaves it in place.
+    const item = 'picture' in r ? r.picture : r.file
+    const {name, data} = item
+    if (data && [...(holding.current.pictures ?? []), ...(holding.current.files ?? [])].some((x) => x.data === data)) {
+      if (!reading.current) unsay()
+      wrote()
+      // A restored draft has no original File. Only its name is needed for the refusal.
+      const of = pickedAs.current.get(item) ?? new File([], name)
+      refusals.current.set('twice', [...(refusals.current.get('twice') ?? []), {name, of}])
+      return setNote(noteOf(refusals.current))
+    }
     if (enter.current?.reading) cancelForChange()
     held.current++
     if (held.current + stillRead.current.length > MAX_ATTACHMENTS) for (const x of stillRead.current) stands.current.add(x)
-    const item = 'picture' in r ? r.picture : r.file
     if (went.current.has(item.id ?? '')) whole.current = [...whole.current, hadOf('', [item])]
     const put = <T extends {id?: string}>(now: T[], x: T) => {
       const at = placeIn(now, x.id, order.current, r.at) // one added before it may have been read since
