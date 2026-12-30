@@ -177,7 +177,7 @@ export type OnSend = (text: string, pictures: Picture[], files: WaitingFile[], a
 const OWN_INSIDE = {__html: ''}
 // Only a server box or a waiting box is ever offered. Look during render, take in layout:
 // it can be written in, or given back to its bot, between the two.
-export type Prompt = HTMLElement & {barkbotTaken?: true; barkbotWait?: {focused: boolean; caret: ReturnType<typeof caretOf>; enter: boolean; composing: boolean}}
+export type Prompt = HTMLElement & {barkbotTaken?: true; barkbotWait?: {focused: boolean; caret: ReturnType<typeof caretOf>; enter: boolean; missingFile: boolean; composing: boolean}}
 export const promptHere = () => typeof document === 'undefined' ? null : document.querySelector<Prompt>('.convo > .composer-wrap .prompt')
 function serversBox(bot: string, there = promptHere()) {
   return there && !there.barkbotTaken && (there.dataset.bot ?? '') === bot ? there : null
@@ -200,6 +200,11 @@ export function filesOnly(files: File[], text: string) {
   })
   const justAddress = files.every((f) => f.type.startsWith('image/')) && /^https?:\/\/\S+$/.test(text.trim())
   return justNames || justAddress
+}
+
+export function fileReminder(enter: boolean, name?: string) {
+  const line = name === undefined ? 'Add the file again.' : `${name} is still opening. Add the file again then.`
+  return enter ? `${line} Your message was not sent.` : line
 }
 
 /** The quiet line once what held the message is over. */
@@ -397,7 +402,9 @@ export function Composer({placeholder, onSend, disabled, aside, waits, wordsOnly
   }
   const [refused, setRefused] = useState<string | null>(start?.line ?? null)
   // The box's words as a send takes them.
-  const [words, drawWords] = useState(start?.draft?.trim() ?? '')
+  const [words, updateWords] = useState(start?.draft?.trim() ?? '')
+  // A waiting box took no file. Keep its reminder through edits and failed picks, apart from the draft saved for this bot.
+  const [reminder, setReminder] = useState<string | null>(null)
   // Which message the box holds. Any change, by any path (typing, a paste, a picture or file added or taken out, another
   // send's words coming back), makes it another one with an id of its own, also when it is changed back; what is put
   // back whole in an empty box keeps its id (`coming`: the id, and the words and files it is for, which may be drawn later).
@@ -449,7 +456,7 @@ export function Composer({placeholder, onSend, disabled, aside, waits, wordsOnly
   const hadWith = (words: string) => hadOf([words, ...long].join('\n'), [...pictures, ...files])
   const said = withFound(own)
   const drawn = useSyncExternalStore(otherTabs, () => (sentToo ? sentToo(id, said) : said), () => said)
-  const look = looks(drawn), beneath = (line?: string | null) => (line && look ? unasked(line) : line) || null
+  const look = looks(drawn), beneath = (line?: string | null) => (line && (look || reminder) ? unasked(line) : line) || null
   // In the same drawing for its person: the page's own line is drawn again before the browser shows this one.
   useLayoutEffect(() => { onLook?.(look) }, [look])
   // A send's line goes with the words when the box goes, and is there again with them.
@@ -524,6 +531,10 @@ export function Composer({placeholder, onSend, disabled, aside, waits, wordsOnly
     setSendAfterReads(null)
     setQuiet({line: 'Your message changed, so it was not sent. Send it again.'})
     return true
+  }
+  const drawWords = (text: string) => {
+    if (reminder && !text && !empty) setReminder(null) // erased or sent
+    updateWords(text)
   }
   const setWords = (text: string, fromSend = false) => {
     if (!fromSend || enter.current?.reading) changed()
@@ -627,9 +638,10 @@ export function Composer({placeholder, onSend, disabled, aside, waits, wordsOnly
     ? noteOf(new Map([...refusals.current].filter(([reason]) => reason !== 'pasted')))
     : note
   // Four at most (once, if the note does not say it already), then the pick's note, why it can't send now, then the send's line.
-  const others = [tooMany && !pickNote?.includes(FOUR_AT_MOST) ? FOUR_AT_MOST : null, voiceLine, beneath(pickNote), beneath(waitLine), drawn].filter(Boolean).join('. ') || null
+  const others = [tooMany && !pickNote?.includes(FOUR_AT_MOST) ? FOUR_AT_MOST : null, voiceLine, beneath(pickNote), beneath(waitLine), reminder && drawn ? unasked(drawn) : drawn].filter(Boolean).join('. ') || null
   // Last, that the words would go with the page. It asks for them to be sent only if no other line says to look first.
-  const shown = unkept && words ? [others && (/[.!?…]$/.test(others) ? others : `${others}.`), CANT_KEEP, !look && SEND_FIRST].filter(Boolean).join(' ') : others
+  const details = unkept && words ? [others && (/[.!?…]$/.test(others) ? others : `${others}.`), CANT_KEEP, !look && !reminder && SEND_FIRST].filter(Boolean).join(' ') : others
+  const shown = reminder ? [reminder, details].filter(Boolean).join(' ') : details
   // Each send's number is its time (outbox.ts). What comes back unsent goes after what came back from an earlier send and
   // before what came back from a later one, so two sends on their way at once read back in the order
   // they were sent, whichever answer comes first; what was typed or attached since stays after them.
@@ -690,8 +702,9 @@ export function Composer({placeholder, onSend, disabled, aside, waits, wordsOnly
     if (waiting) {
       unfinished.current = waiting.composing
       if (waiting.focused) resumeBox(el, moved ? waiting.caret : null, into)
-      if (waiting.enter) sayStays()
-      if (moved) startSent.current = true // never send words carried in, even beside a Create draft
+      if (waiting.missingFile) setReminder(fileReminder(waiting.enter))
+      else if (waiting.enter) sayStays()
+      if (moved || waiting.missingFile) startSent.current = true // never send on handover, even beside a Create draft
     }
     if (!el.firstChild) return
     const text = read(el), styled = !waiting && [...el.querySelectorAll('*')].some((x) => x.attributes.length || !/^(DIV|BR)$/.test(x.tagName))
@@ -934,7 +947,8 @@ export function Composer({placeholder, onSend, disabled, aside, waits, wordsOnly
     picks.current.add(pick)
     if (copy) copy.taken = true
     try {
-      await take(pick)
+      // A read resumed from the previous visit predates the waiting box's refusal.
+      await take(pick, !!saved)
     } finally {
       picks.current.delete(pick)
       if (tiles.some(Boolean)) setArriving(stillRead.current.filter((x) => !tiles.includes(x)))
@@ -954,7 +968,7 @@ export function Composer({placeholder, onSend, disabled, aside, waits, wordsOnly
     order.current.push(...some.flatMap((x) => x.id && !order.current.includes(x.id) ? x.id : []))
     if (some.length) setArriving([...stillRead.current, ...some])
   }
-  const take = async (pick: Picking) => {
+  const take = async (pick: Picking, resumed: boolean) => {
     const {files: picked, tiles, pasted} = pick
     // Each file is added when it is read, to what the box holds then, never to a copy taken before
     // (that would put back a picture that went meanwhile: task-9b801b838c6f4078). The four-at-most
@@ -978,6 +992,7 @@ export function Composer({placeholder, onSend, disabled, aside, waits, wordsOnly
     // It was refused, picked again, and is in the box now: the line is not of it any more. Another file of its name keeps its line:
     // one refused since this pick, and all of them if it can't be told which of them this is.
     const landed = () => {
+      if (!resumed) setReminder(null)
       const all = [...refusals.current].flatMap(([r, n]) => (r === 'pasted' || r === 'smaller' ? [] : n)).filter((x) => known.has(x) && x.of.name === of.name)
       const its = all.every((x) => sameFile(x.of, all[0].of)) ? all : all.filter((x) => sameFile(x.of, of))
       if (!its.length) return
@@ -1391,6 +1406,8 @@ export function Composer({placeholder, onSend, disabled, aside, waits, wordsOnly
   // Why Enter sent nothing, while it is so; and then, if all in the box is as it was, that it can go now: nothing goes by itself.
   // An empty line: it would not go yet, and the line waits for that.
   const [quiet, setQuiet] = useState<{line: string | null; now?: () => string | null; check?: string; whileEmpty?: boolean; text?: string} | null>(null)
+  // The retry button's advice is separate from the draft's in unasked().
+  const quietLine = reminder ? quiet?.line?.replace(/ Press Send again after\.$/, '') : quiet?.line
   const sayQuiet: Says = (now) => setQuiet({line: now(), now})
   const asked = useRef(stays)
   asked.current = stays
@@ -1582,7 +1599,7 @@ export function Composer({placeholder, onSend, disabled, aside, waits, wordsOnly
             </div>
           )}
           {/* Always there, empty: a screen reader says words that come into it. */}
-          {onSend && <div className="composer-quiet" role="status">{beneath(quiet?.line)}</div>}
+          {onSend && <div className="composer-quiet" role="status">{beneath(quietLine)}</div>}
           {removed && (
             // Its own place in the column, so the line above reads as it did.
             <div className="composer-undo">

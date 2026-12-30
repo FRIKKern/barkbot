@@ -1,7 +1,7 @@
 import {useLayoutEffect, useRef, useState} from 'react'
 import {openingDraft} from '../chat/outbox'
 import {caretOf} from '../chat/typing-on'
-import {filesOnly, placeholderFor, takeBox, useTypeToBox, type Prompt} from './Composer'
+import {fileReminder, filesOnly, placeholderFor, takeBox, useTypeToBox, type Prompt} from './Composer'
 import {caretInSight} from './caretInSight'
 
 type Props = {
@@ -19,15 +19,27 @@ export function WaitBox({target, name, focus, sendWithCmd, spellCheck, onLeft}: 
   const box = useRef<HTMLDivElement>(null)
   // Losing focus need not mean the browser sent compositionend.
   const unfinished = useRef(false)
-  const down = useRef(false), enter = useRef(false)
-  const [note, setNote] = useState('')
+  const down = useRef(false)
+  const [notice, setNotice] = useState({enter: false, missingFile: false})
+  // The page can take the box before the last press or drop is drawn.
+  const latest = useRef(notice)
+  const tell = (change: Partial<typeof notice>) => setNotice(latest.current = {...latest.current, ...change})
   const [announce, setAnnounce] = useState(false)
-  const file = () => setNote(`${name} is still opening. Add the file again then.`)
+  const file = () => tell({missingFile: true})
+  const note = notice.missingFile ? fileReminder(notice.enter, name) : !notice.enter ? '' : sendWithCmd
+    ? `${name} is still opening. Press Command+Enter again when the conversation is here.`
+    : `${name} is still opening. Press Enter again when the conversation is here.`
   useTypeToBox(box, true)
   useLayoutEffect(() => {
     const el: Prompt = box.current!
     const keep = openingDraft(target)
-    const changed = () => keep(el.innerText.trim())
+    let hadWords = false
+    const changed = () => {
+      const text = el.innerText.trim()
+      if (hadWords && !text && latest.current.missingFile) tell({missingFile: false})
+      hadWords = !!text
+      keep(text)
+    }
     changed() // layout can start again with the same nodes
     el.addEventListener('input', changed)
     // Take the last edit before a browser without locks marks this page's boxes as left.
@@ -63,7 +75,7 @@ export function WaitBox({target, name, focus, sendWithCmd, spellCheck, onLeft}: 
       // in layout. After that only an abandoned pick owes its bot these words.
       const text = el.innerText.trim()
       focus.current = document.activeElement === el
-      el.barkbotWait = {focused: focus.current, caret: caretOf(el), enter: enter.current, composing: unfinished.current}
+      el.barkbotWait = {focused: focus.current, caret: caretOf(el), ...latest.current, composing: unfinished.current}
       queueMicrotask(() => {
         if (!el.isConnected && text && takeBox(el)) onLeft(text)
       })
@@ -108,10 +120,7 @@ export function WaitBox({target, name, focus, sendWithCmd, spellCheck, onLeft}: 
             else if (!down.current) return e.preventDefault()
             if (e.shiftKey || (sendWithCmd && !e.metaKey)) return
             e.preventDefault()
-            enter.current = true
-            setNote(sendWithCmd
-              ? `${name} is still opening. Press Command+Enter again when the conversation is here.`
-              : `${name} is still opening. Press Enter again when the conversation is here.`)
+            tell({enter: true})
           }}
         />
       </div>

@@ -66,13 +66,14 @@ function switches({ precondition, ev, open, base, until, wait, page, stub, secon
   const bea = () => cmd('3');
   // No timer releases the read. If the loader beat the last letter this is no test of a handover.
   const during = async (act, pick = bea) => {
+    const pause = stub.pauseRead;
     const read = stub.pauseRead = { key: 'barkbot.bot.' + third };
     try {
       await pick();
       await until(() => !!read.pass, 5000, 'the picked page to be held by the stand-in');
       await act();
     } finally {
-      stub.pauseRead = null;
+      stub.pauseRead = pause;
       read.pass?.();
     }
   };
@@ -98,6 +99,65 @@ async function typeMiddle({ check, ev, key, third }, { during, letters, boxes, h
   await letters('b');
   const middle = await boxes();
   check('the caret between two letters survives the handover', middle.words === 'abc', middle);
+}
+
+// Start and finish on fresh Ada. Only the last pick can leave a card in Bea's box.
+async function fileAtEnter(how, { check, precondition, ev, page, stub, third, until }, { ada, during, letters, boxes, here }) {
+  const opening = 'Bea is still opening. Add the file again then.';
+  const reminder = 'Add the file again. Your message was not sent.';
+  const requests = stub.keyed.length, sent = stub.sent.length;
+  const unsent = () => stub.keyed.length === requests && stub.sent.length === sent;
+  const give = (waiting, empty = false) => ev(([how, bot, waiting, empty]) => {
+    const p = document.querySelector('.convo > .composer-wrap .prompt'), wrap = p.closest('.composer-wrap');
+    if (p.dataset.bot !== bot || document.activeElement !== p || wrap.classList.contains('composer-opening') !== waiting ||
+        wrap.querySelector('.composer-attachments')) throw new Error('expected Bea’s focused box without attachments');
+    const data = new DataTransfer();
+    data.items.add(new File([empty ? '' : 'hi'], 'sample.txt', { type: 'text/plain' }));
+    const event = how === 'paste' ? new ClipboardEvent('paste', { bubbles: true, cancelable: true, clipboardData: data })
+      : new DragEvent('drop', { bubbles: true, cancelable: true, dataTransfer: data });
+    if (p.dispatchEvent(event)) throw new Error(how + ' was not taken');
+  }, [how, third, waiting, empty]);
+  try {
+    await during(async () => {
+      await letters('check this');
+      const before = await boxes();
+      precondition(how + ' starts without a reminder', before.opening && before.words === 'check this' &&
+        (before.line === '' || before.line === 'Opening Bea · Keep typing') && !before.why, before);
+      await give(true);
+      await until(async () => (await boxes()).line === opening, 5000, how + ' refusal before Enter');
+      const enter = { key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13 };
+      try {
+        await page.send('Input.dispatchKeyEvent', { type: 'keyDown', ...enter, text: '\r' });
+      } finally {
+        await page.send('Input.dispatchKeyEvent', { type: 'keyUp', ...enter });
+      }
+      await until(async () => (await boxes()).line !== opening, 5000, how + ' and Enter answered together');
+      const held = await boxes();
+      check(how + ' then Enter keeps the file first while opening', held.opening && held.bot === third && held.focused &&
+        held.words === 'check this' && held.line === opening + ' Your message was not sent.' && !held.why && unsent(), held);
+    });
+    await here(third);
+    const ready = await boxes();
+    check(how + ' then Enter keeps the reminder without inviting a send on arrival',
+      ready.focused && ready.words === 'check this' && ready.why === reminder && ready.line === '' && unsent(), ready);
+    await letters(' please');
+    const edited = await boxes();
+    check(how + ' keeps the caret and reminder through another edit', edited.words === 'check this please' &&
+      edited.why === reminder && edited.line === '' && unsent(), edited);
+    await give(false, true);
+    await until(async () => (await boxes()).why?.includes('sample.txt is empty'), 5000, how + ' of an empty file refused');
+    const refused = await boxes();
+    const warned = refused.why === reminder + ' sample.txt is empty' && refused.line === '';
+    check(how + ' refused again keeps both reasons', warned, refused);
+    await give(false);
+    await until(() => ev(() => !!document.querySelector('.convo > .composer-wrap .attach-file[aria-label="sample.txt"]:not([data-read])')),
+      5000, how + ' of sample.txt fully read');
+    const added = await boxes();
+    check(how + ' clears the reminder only once attached and sends nothing', warned && added.bot === third && !added.opening &&
+      added.words === 'check this please' && !added.why && added.line === '' && unsent(), { added, posts: stub.keyed.slice(requests) });
+  } finally {
+    await ada();
+  }
 }
 
 async function failAndRetry({ ev, precondition, stub, until }, { bea, letters, boxes }) {
@@ -350,6 +410,8 @@ export async function cmdSwitch(rule) {
   await ada();
   await typeMiddle(rule, actions);
   await ada();
+  await fileAtEnter('paste', rule, actions);
+  await fileAtEnter('drop', rule, actions);
   await failAndRetry(rule, actions);
   await backAtBea('retry me');
   check('no pick, return, paste or retry sent anything', stub.keyed.length === k0, stub.keyed.slice(k0));
