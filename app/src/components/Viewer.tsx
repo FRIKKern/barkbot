@@ -28,8 +28,9 @@ export type ViewerBot = {name: string; face: ReactNode; line: string; all: React
 
 /** How much larger a press draws a picture that fits (1.11.1: 256 to 640). */
 const GROWN = 2.5
-/** What a fitted picture leaves free at the stage's foot, for its name there and as much over it (viewer.css .viewer-stage). */
-const NAME_ROOM = 55
+/** Fit and the first zoom step share the space reserved by viewer.css, in pixels. */
+const nameRoom = (stage: HTMLElement) => parseFloat(getComputedStyle(stage).getPropertyValue('--name-room'))
+const lowWindow = () => typeof matchMedia === 'function' && matchMedia('(max-height: 399.98px)').matches
 
 /** On a touch screen the viewer never puts the focus in its message box by itself, as the conversation does not (Composer.tsx idle): that
  *  brings the screen's keyboard up over the picture that was pressed. Back to chat has it, and a press in the box is the person's own. */
@@ -121,7 +122,7 @@ export function Viewer({viewing, botId, bot, onClose, onSend, onLeft, onHolds}: 
   // A picture that no longer outgrows the stage lets go of its zoom too.
   const measure = (img: HTMLImageElement) => {
     const stage = img.parentElement
-    const fits = !stage || (img.naturalWidth <= stage.clientWidth && img.naturalHeight <= stage.clientHeight - NAME_ROOM)
+    const fits = !stage || (img.naturalWidth <= stage.clientWidth && img.naturalHeight <= stage.clientHeight - nameRoom(stage))
     setLarge(fits ? null : img.getAttribute('src'))
     if (fits) setZoomAt(null)
     return fits
@@ -161,6 +162,11 @@ export function Viewer({viewing, botId, bot, onClose, onSend, onLeft, onHolds}: 
     const watch = new ResizeObserver(() => {
       const img = stage.querySelector('img')
       if (img?.complete && img.naturalWidth) measure(img)
+      // On opening or turning the phone the column may hold only one whole thumb.
+      if (lowWindow()) {
+        const thumb = root.current?.querySelector('.viewer-thumb:focus') ?? root.current?.querySelector('.viewer-thumb.on')
+        thumb?.scrollIntoView({block: 'nearest', inline: 'nearest'})
+      }
     })
     watch.observe(stage)
     return () => watch.disconnect()
@@ -195,7 +201,7 @@ export function Viewer({viewing, botId, bot, onClose, onSend, onLeft, onHolds}: 
     const r = img.getBoundingClientRect()
     let was = scaleNow.current
     if (was === 1) {
-      const k = Math.min(1, s.width / img.naturalWidth, Math.max(1, s.height - NAME_ROOM) / img.naturalHeight)
+      const k = Math.min(1, s.width / img.naturalWidth, Math.max(1, s.height - nameRoom(stage)) / img.naturalHeight)
       fit.current = {w: img.naturalWidth * k, h: img.naturalHeight * k}
       if (zoomedNow.current) was = img.naturalWidth / fit.current.w
     }
@@ -335,7 +341,7 @@ export function Viewer({viewing, botId, bot, onClose, onSend, onLeft, onHolds}: 
       const arrow = e.key === 'ArrowLeft' || e.key === 'ArrowRight' || e.key === 'ArrowUp' || e.key === 'ArrowDown'
       if (arrow || e.key === 'Home' || e.key === 'End') {
         // Left and Right step through the pictures, stopping at the ends; Home and End go to the
-        // first and the last. Focus stays where it is. Not with a modifier, and not while the
+        // first and the last. Focus follows only in the column. Not with a modifier, and not while the
         // focused Prompt holds words: there they move the caret.
         if (e.altKey || e.ctrlKey || e.metaKey) return
         const on = document.activeElement
@@ -354,13 +360,21 @@ export function Viewer({viewing, botId, bot, onClose, onSend, onLeft, onHolds}: 
           else stage.scrollTop += by
           return
         }
-        if (e.shiftKey || e.key === 'ArrowUp' || e.key === 'ArrowDown') return
+        // Only after panning: both pairs step in a low window, even just after a thumb press.
+        const low = lowWindow()
+        if (e.shiftKey || (!low && (e.key === 'ArrowUp' || e.key === 'ArrowDown'))) return
         e.preventDefault()
         noteStage()
         const last = viewing.ids.length - 1
-        if (e.key === 'Home' || e.key === 'End') { setAt(e.key === 'Home' ? 0 : last); return }
-        const step = e.key === 'ArrowRight' ? 1 : -1
-        setAt((i) => Math.min(Math.max(i + step, 0), last))
+        const step = e.key === 'ArrowRight' || e.key === 'ArrowDown' ? 1 : -1
+        const next = (i: number) => e.key === 'Home' ? 0 : e.key === 'End' ? last : Math.min(Math.max(i + step, 0), last)
+        const strip = low && on?.closest('.viewer-strip')
+        if (strip) {
+          const thumbs = [...strip.querySelectorAll<HTMLButtonElement>('.viewer-thumb')]
+          const index = next(thumbs.findIndex((b) => b === on))
+          thumbs[index].focus()
+          setAt(index)
+        } else setAt(next)
         return
       }
       if (e.key === '+' || e.key === '=' || e.key === '-' || e.key === '0') {
@@ -442,7 +456,12 @@ export function Viewer({viewing, botId, bot, onClose, onSend, onLeft, onHolds}: 
     if (byFinger()) return void root.current?.querySelector<HTMLElement>('[aria-label="Back to chat"]')?.focus()
     ;(root.current?.querySelector<HTMLElement>('.prompt') ?? root.current?.querySelector<HTMLElement>('[aria-label="Back to chat"]'))?.focus()
   })
-  // The strip's current thumb stays in view as the arrows move it (not on open: nothing moved yet).
+  // Fit the new picture on the press so the next arrow cannot pan the previous picture's scale.
+  const pickThumb = (i: number) => {
+    if (i !== at && lowWindow()) setScale(1)
+    setAt(i)
+  }
+  // The strip's current thumb stays in view as the arrows move it.
   // Kept as the picture last shown, not a first-run flag: strict mode runs the effect twice on
   // mount, and the second run said the opening picture as if it were a move.
   const shownAt = useRef(at)
@@ -652,7 +671,7 @@ export function Viewer({viewing, botId, bot, onClose, onSend, onLeft, onHolds}: 
             const got = viewing.picture(id)
             const thumb = got && (retried[got] ?? got)
             return (
-              <button key={i} className={`viewer-thumb${i === at ? ' on' : ''}`} aria-label={`View media ${i + 1} of ${total}`} aria-current={i === at ? 'true' : undefined} onClick={() => setAt(i)}>
+              <button key={i} className={`viewer-thumb${i === at ? ' on' : ''}`} aria-label={`View media ${i + 1} of ${total}`} aria-current={i === at ? 'true' : undefined} onClick={() => pickThumb(i)}>
                 {thumb && <img src={thumb} alt="" />}
               </button>
             )
