@@ -1358,6 +1358,47 @@ test('a file is shown while it is read, with its name and size, and is then the 
     await me.leave();
   }
 });
+
+// One blank page. Both labels carry the same 12,000 bytes.
+const page = '%PDF-1.4\n1 0 obj << /Type /Catalog /Pages 2 0 R >> endobj\n' +
+  '2 0 obj << /Type /Pages /Kids [3 0 R] /Count 1 >> endobj\n' +
+  '3 0 obj << /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << >> >> endobj\n';
+const offsets = [1, 2, 3].map((n) => String(page.indexOf(`${n} 0 obj`)).padStart(10, '0') + ' 00000 n \n').join('');
+const table = 'xref\n0 4\n0000000000 65535 f \n' + offsets + 'trailer\n<< /Size 4 /Root 1 0 R >>\nstartxref\n';
+const tableAt = 12000 - table.length - '00000\n%%EOF\n'.length;
+const report = page.padEnd(tableAt - 1) + '\n' + table + tableAt + '\n%%EOF\n';
+for (const type of ['application/pdf', 'application/x-pdf']) {
+  test(`a PDF labelled ${type} keeps its card and sends the original bytes`, async (t) => {
+    const me = await box(t);
+    try {
+      me.is([]);
+      await me.pick(file('report.pdf', type, report));
+      assert.deepEqual(me.waits && cards(me), [['report.pdf', '12000B']]);
+      const {id} = me.waits.arriving[0];
+      await me.lands(); await me.draw();
+      assert.deepEqual([shows(me), me.waits.files.map((f) => f.id)], [[], [id]]);
+      await me.enter(); await me.draw(); me.is([['', ['report.pdf']]]);
+      assert.deepEqual(me.sent[0].files.map((f) => f.data), [Buffer.from(report).toString('base64')]);
+    } finally { await me.leave(); }
+  });
+
+  // The .txt control reaches the same byte check even on a browser type the chooser does not know.
+  for (const name of ['report.txt', 'report.pdf']) test(`binary ${name} labelled ${type} gets the upload refusal and stays in the box`, async (t) => {
+    // Stand in for the upload refusal in behaviour.mjs. Only the bytes and name reach the send.
+    const binary = Buffer.from([0xff, 0, 0xfe]);
+    const why = 'attachment must be UTF-8 text, a PDF, or one of: image/png, image/jpeg, image/gif, image/webp';
+    const me = await box(t, {answer: ({files: [f]}) => f?.data === binary.toString('base64') ? `${f.name} was not taken: ${why}` : null});
+    try {
+      me.is([]);
+      await me.pick(file(name, type, binary));
+      assert.deepEqual(me.reads.map((r) => r.name), [name]);
+      await me.lands(); await me.draw(); me.is([], '', [name]);
+      await me.enter(); await me.draw();
+      me.is([['', [name]]], '', [name], `${name} was not taken: ${why}`);
+    } finally { await me.leave(); }
+  });
+}
+
 test('a file taken out while it is read is as if never added: with Enter pressed before or after, and however the read ends', async (t) => {
   for (const how of ['ok', 'no', null]) for (const first of [true, false]) { // null: the read never ends
     const me = await box(t), one = `${how}, Enter ${first ? 'before' : 'after'}`;

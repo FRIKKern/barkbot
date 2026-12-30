@@ -29,7 +29,7 @@ export type {Picture, WaitingFile} from './Attachments'
 const PICTURE_TYPES = ['image/png', 'image/jpeg', 'image/gif', 'image/webp']
 // A text file or PDF. Barkpark reads the type from the bytes (UTF-8 text or a PDF), so a file the
 // browser cannot name ('' or octet-stream) is let through for Barkpark to judge at the send.
-const FILE_TYPES = /^(text\/.+|application\/(pdf|json|xml|javascript|x-yaml|yaml|toml|x-sh|sql|octet-stream)|)$/
+const FILE_TYPES = /^(text\/.+|application\/(pdf|x-pdf|json|xml|javascript|x-yaml|yaml|toml|x-sh|sql|octet-stream)|)$/
 // Source files the chooser offers and the box takes as text whatever type the browser guessed (a .ts
 // arrives as video/mp2t, a .rs or .go often as ''): Barkpark still judges the bytes at the send.
 const TEXT_EXTENSIONS = ['txt', 'md', 'csv', 'json', 'log', 'yaml', 'yml', 'toml', 'sh', 'sql', 'xml', 'js', 'mjs', 'cjs', 'jsx', 'ts', 'tsx', 'py', 'go', 'rs', 'rb', 'java', 'kt', 'swift', 'c', 'h', 'cpp', 'hpp', 'cs', 'php', 'html', 'css', 'scss']
@@ -196,6 +196,7 @@ export function filesOnly(files: File[], text: string) {
   const matches = (line: string) => names.some((n) => line === n || line.endsWith(`/${n}`))
   const justNames = text.split(/\r\n|\r|\n/).every((raw) => {
     const line = raw.normalize('NFC'), trimmed = line.trim()
+    if (trimmed.includes('\t')) return false // Two cells, even when the last one ends in /image.png.
     return !trimmed || matches(line) || (trimmed !== line && matches(trimmed))
   })
   const justAddress = files.every((f) => f.type.startsWith('image/')) && /^https?:\/\/\S+$/.test(text.trim())

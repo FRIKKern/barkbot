@@ -113,6 +113,17 @@ async function exercise(args) {
   check('a paste carrying text/plain "https://example.com/cat.png" and a PNG named image.png waits as one picture and leaves Prompt empty',
     !url.late && url.taken && url.pictures.length === 1 && /image\.png/.test(url.pictures[0] ?? '') && url.files.length === 0 && !url.words.trim(), { url });
 
+  const withImage = (text) => observe(text, ['image.png'], (s) => s.words || s.pictures.length || s.files.length,
+    'the pasted words or picture', { picture: true });
+  for (const path of ['image.png', '/assets/image.png', ' \t/assets/image.png\t ']) {
+    const s = await withImage(path);
+    check('a PNG with just its name or path leaves Prompt empty: ' + JSON.stringify(path),
+      !s.late && s.taken && !s.words && !s.files.length && s.pictures.length === 1 && s.pictures[0] === 'image.png', { path, s });
+  }
+  const row = await withImage('SKU42\t/assets/image.png\r\n');
+  check('a sheet row ending in the picture path keeps both cells and no attachment',
+    !row.late && row.taken && row.words.replace(/\n$/, '') === 'SKU42\t/assets/image.png' && !row.pictures.length && !row.files.length, { row });
+
   const fromEmpty = async (label, text, names, attach) => {
     // A name pasted as words is a result to report, not a reason to time out.
     const s = await observe(text, names, (s) => s.words || s.files.length || s.pictures.length, label);
