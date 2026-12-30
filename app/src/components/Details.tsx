@@ -655,7 +655,8 @@ const cameAt = (it: LibraryItem): string | null => {
 }
 const openLabel = (it: LibraryItem): string => {
   const when = cameAt(it)
-  return when ? `Open ${it.name}, ${when}` : `Open ${it.name}`
+  const name = it.sharedName ? `${it.name}, ${it.at + 1} of ${it.bubble.images!.length}` : it.name
+  return when ? `Open ${name}, ${when}` : `Open ${name}`
 }
 
 // The conversation's pictures and files, newest first: later messages first, and within a message
@@ -663,7 +664,7 @@ const openLabel = (it: LibraryItem): string => {
 // message that share a name read numbered, as their cards do (fileNumbers.ts); `sent` is the name
 // as sent, which the file still opens and downloads under. A reply's web links (links.ts) follow its
 // files, by their words or host and path; one linked again keeps its newest place only.
-type LibraryItem = {key: string; name: string; sent: string; id?: string; href?: string; terms?: string[]; picture: boolean; bubble: Bubble; at: number}
+type LibraryItem = {key: string; name: string; sent: string; id?: string; href?: string; terms?: string[]; picture: boolean; sharedName?: boolean; bubble: Bubble; at: number}
 // A reply's links, read once per bubble: a bubble keeps its identity until it changes, so a new
 // message reads its own words only, not every reply's again (2,000 rows; its rule comes back with task-181819113d8ac05f).
 const linked = new WeakMap<Bubble, ReturnType<typeof linksIn>>()
@@ -677,10 +678,16 @@ const linksOf = (b: Bubble) => {
 function libraryItems(bubbles: Bubble[]): LibraryItem[] {
   const all: LibraryItem[] = []
   for (const b of bubbles) {
-    ;(b.images ?? []).forEach((id, i) => {
-      const name = b.imageNames?.[i] || 'image'
-      all.push({key: `${b.key} p${i}`, name, sent: name, id, picture: true, bubble: b, at: i})
-    })
+    // Pictures in one message share a time. For namesakes, say the place the viewer opens at.
+    if (b.images?.length) {
+      const names = b.images.map((_, i) => b.imageNames?.[i] || 'image')
+      const counts = new Map<string, number>()
+      for (const name of names) counts.set(name, (counts.get(name) ?? 0) + 1)
+      b.images.forEach((id, i) => {
+        const name = names[i]
+        all.push({key: `${b.key} p${i}`, name, sent: name, id, picture: true, sharedName: counts.get(name)! > 1, bubble: b, at: i})
+      })
+    }
     const files = b.files ?? []
     numberSame(files).forEach((f, i) => all.push({key: `${b.key} f${i}`, name: f.name, sent: files[i].name, id: f.id, picture: false, bubble: b, at: i}))
     // Keep the focused row when a newer reply links the same page.

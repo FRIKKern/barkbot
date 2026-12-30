@@ -6,6 +6,7 @@
 // Control: the gate scene's Library is empty, and stays its empty line.
 // Run on the live page against the stand-in Barkpark (behaviour.mjs, beside libraryKinds).
 import { createHash } from 'node:crypto';
+import { png } from './zoom-middle.mjs';
 
 const LONG = 'notes from the long walk along the river with all the names of the birds we saw and where we saw them.txt';
 
@@ -14,7 +15,7 @@ export async function libraryWhen({ check, precondition, ev, page, open, base, u
   const id = (s) => createHash('sha256').update(`library when ${s}`).digest('hex');
   const ref = (day, name = 'plan.txt') => ({ id: id(day), media_type: 'text/plain', byte_size: TXT.length, url: `/v1/chat/sessions/${session}/attachments/${id(day)}`, name });
   const DAYS = ['yesterday', 'today', 'long'];
-  for (const day of DAYS) stub.pictures.set(`${session}/${id(day)}`, { data: TXT.toString('base64'), media_type: 'text/plain' });
+  const before = { rows: stub.rows, pictures: stub.pictures };
 
   const look = () => ev(() => ({
     tab: document.querySelector('aside.details [role=tab][aria-selected=true]')?.textContent.trim() ?? null,
@@ -35,6 +36,8 @@ export async function libraryWhen({ check, precondition, ev, page, open, base, u
   };
 
   try {
+    stub.pictures = new Map(before.pictures);
+    for (const day of DAYS) stub.pictures.set(`${session}/${id(day)}`, { data: TXT.toString('base64'), media_type: 'text/plain' });
     // Control: the gate scene's empty Library reads its empty line.
     await open(`${base}/gate/oracle-turn-1040`);
     await until(async () => (await look()).tab !== null, 15000, 'the oracle scene');
@@ -79,9 +82,88 @@ export async function libraryWhen({ check, precondition, ev, page, open, base, u
     check('the rows are 36 high and 36 apart, at 1040, at 720 and on a phone, and the words stand inside them', each((r, i) => r.height === 36 && (i === 0 || r.step === 36) && r.inside), at);
     check('a name has at least the row less 72, and one too long fills it and ends in three dots (104 px at 720)', each((r) => r.room >= r.row - 72) && at[720].rows[2].name === 104
       && [1040, 720, 390].every((w) => { const r = at[w].rows[2]; return r.cut && r.dots && Math.abs(r.name - r.room) <= 0.5; }), at);
+
+    // One name across messages, and twice within each of the last two. Use a past local date so midnight cannot change it.
+    const picture = (width, name = 'image.png') => {
+      const bytes = png(width, 40), aid = createHash('sha256').update(bytes).digest('hex');
+      stub.pictures.set(`${session}/${aid}`, { data: bytes.toString('base64'), media_type: 'image/png' });
+      return { id: aid, media_type: 'image/png', byte_size: bytes.length, url: `/v1/chat/sessions/${session}/attachments/${aid}`, name };
+    };
+    const pair = [picture(51), picture(52)], three = [picture(61), picture(62, 'map.png'), picture(63)];
+    const [oneAt, threeAt, pairAt] = await ev(() => [3, 4, 5].map((m) => new Date(2024, 0, 10, 9, m).toISOString()));
+    stub.rows = [
+      { seq: 1, role: 'user', source_markdown: 'the plan', inserted_at: oneAt, attachments: [ref('today')] },
+      { seq: 2, role: 'user', source_markdown: 'one', inserted_at: oneAt, attachments: [picture(41)] },
+      { seq: 3, role: 'user', source_markdown: 'three', inserted_at: threeAt, attachments: three },
+      { seq: 4, role: 'user', source_markdown: 'two', inserted_at: pairAt, attachments: pair },
+    ];
+    await page.send('Emulation.setDeviceMetricsOverride', { width: 1040, height: 760, deviceScaleFactor: 0, mobile: false });
+    await open(`${base}/`);
+    await until(() => ev(() => document.querySelectorAll('.turn-attached .tile-open').length === 6 && !document.querySelector('aside.details').inert), 30000, 'six pictures in the conversation and the panel open');
+    await toLibrary();
+    await until(async () => (await look()).rows.length === 7, 10000, 'six pictures and a file in Library');
+    const expected = [
+      { text: 'image.png', label: 'Open image.png, 2 of 2, Jan 10, 2024 9:05 AM' },
+      { text: 'image.png', label: 'Open image.png, 1 of 2, Jan 10, 2024 9:05 AM' },
+      { text: 'image.png', label: 'Open image.png, 3 of 3, Jan 10, 2024 9:04 AM' },
+      { text: 'map.png', label: 'Open map.png, Jan 10, 2024 9:04 AM' },
+      { text: 'image.png', label: 'Open image.png, 1 of 3, Jan 10, 2024 9:04 AM' },
+      { text: 'image.png', label: 'Open image.png, Jan 10, 2024 9:03 AM' },
+    ];
+    const all = (await look()).rows;
+    check('two image.png buttons say 2 of 2 then 1 of 2 with the time, and show only the name',
+      JSON.stringify(all.slice(0, 2)) === JSON.stringify(expected.slice(0, 2)), all);
+    check('only the namesakes among three pictures say their places, counting the middle picture too',
+      JSON.stringify(all.slice(2, 5)) === JSON.stringify(expected.slice(2, 5)), all);
+    check('control: a lone image.png keeps its name and time even with namesakes in other messages',
+      JSON.stringify(all[5]) === JSON.stringify(expected[5]), all);
+
+    try {
+      await ev(() => [...document.querySelectorAll('aside.details .library-kind')].find((b) => b.textContent === 'Pictures').click());
+      await until(async () => (await look()).rows.length === 6, 10000, 'Pictures to leave the file out');
+      const filtered = (await look()).rows;
+      check('Pictures keeps all six picture names and their original places', JSON.stringify(filtered) === JSON.stringify(expected), filtered);
+      await ev(() => document.querySelector('aside.details .details-head button[aria-label="Search"]').click());
+      await until(() => ev(() => document.activeElement.matches('aside.details input[aria-label="Search"]') && document.activeElement.value === ''), 10000, 'focus in the empty Library search');
+      await page.send('Input.insertText', { text: 'image.png' });
+      await until(async () => (await look()).rows.length === 5, 10000, 'Search to leave map.png out');
+      const found = (await look()).rows, matches = expected.filter((r) => r.text === 'image.png');
+      check('Search hides map.png and leaves the other picture numbers and times intact',
+        JSON.stringify(found) === JSON.stringify(matches), found);
+
+      // Press by row even on the old page, where the two buttons have identical names.
+      const closed = () => ev(() => !document.querySelector('[role=dialog].viewer') && !document.querySelector('aside.details').closest('[inert]'));
+      for (const [row, place, pic] of [[0, '2 of 2', pair[1]], [1, '1 of 2', pair[0]], [2, '3 of 3', three[2]], [3, '1 of 3', three[0]]]) {
+        await until(closed, 10000, 'no viewer before pressing the picture');
+        try {
+          const label = await ev((i) => {
+            const button = document.querySelectorAll('aside.details button.library-item')[i];
+            const name = button.getAttribute('aria-label');
+            button.click();
+            return name;
+          }, row);
+          await until(() => ev(() => {
+            const img = document.querySelector('[role=dialog].viewer .viewer-stage img');
+            return img?.complete && img.naturalWidth > 0;
+          }), 10000, `the opened picture for ${place}`);
+          const viewed = await ev(() => ({
+            place: document.querySelector('.viewer .viewer-media').getAttribute('aria-label'),
+            src: document.querySelector('.viewer .viewer-stage img').getAttribute('src'),
+          }));
+          check(`the button saying ${place} opens that position and its own PNG`,
+            label === matches[row].label && viewed.place === `Media ${place}`
+            && viewed.src === `/api/chat/${session}/attachments/${pic.id}`, { label, viewed, expectedId: pic.id });
+        } finally {
+          await ev(() => document.querySelector('.viewer button[aria-label="Back to chat"]')?.click());
+          await until(closed, 10000, 'the viewer to close and Library to be available');
+        }
+      }
+    } finally {
+      await ev(() => [...document.querySelectorAll('aside.details [role=tab]')].find((t) => t.textContent.trim() === 'Activity')?.click());
+      await until(async () => (await look()).tab === 'Activity', 10000, 'leaving Library to clear Search and Pictures');
+    }
   } finally {
-    await page.send('Emulation.clearDeviceMetricsOverride').catch(() => {});
-    stub.rows = [];
-    for (const day of DAYS) stub.pictures.delete(`${session}/${id(day)}`);
+    Object.assign(stub, before);
+    await page.send('Emulation.clearDeviceMetricsOverride');
   }
 }
