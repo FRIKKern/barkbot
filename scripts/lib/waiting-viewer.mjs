@@ -13,7 +13,7 @@ export async function waitingViewer({ check, precondition, ev, open, base, until
   // Two pictures dropped on the main composer's box wait there as thumbnails.
   await ev((b64) => {
     const dt = new DataTransfer();
-    for (const n of ['first.png', 'second.png']) dt.items.add(new File([Uint8Array.from(atob(b64), (c) => c.charCodeAt(0))], n, { type: 'image/png' }));
+    for (const n of ['first.png', 'second.png']) dt.items.add(new File([Uint8Array.from(atob(b64), (c) => c.charCodeAt(0)), n], n, { type: 'image/png' }));
     document.querySelector('.convo > .composer-wrap .composer').dispatchEvent(new DragEvent('drop', { bubbles: true, cancelable: true, dataTransfer: dt }));
   }, PNG);
   const thumbs = () => ev(() => [...document.querySelectorAll('.convo > .composer-wrap .attach-pic:not([data-read=reading]) .attach-pic-open')].map((b) => { const r = b.getBoundingClientRect(); return { src: b.querySelector('img')?.getAttribute('src') ?? null, at: [r.x + r.width / 2, r.y + r.height / 2] }; }));

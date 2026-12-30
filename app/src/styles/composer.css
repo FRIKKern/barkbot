@@ -33,13 +33,13 @@
    them (linesRoom.ts --over). */
 .composer-lines[data-one='all'] > .composer-quiet,
 .composer-lines[data-one] > .composer-refused { position: absolute; bottom: 0; left: 0; right: 0; width: fit-content; margin: 0 auto; clip-path: inset(50%); }
-/* Behind the lines lies the page's own colour over the whole width of the conversation: a message beside a short line stood there with its
+/* Behind the lines the page's colour leaves 8px clear on the right for the scroll bar. A message beside a short line used to have its
    words cut in the middle. Scrolled up it goes on down to the message box, and over the lines the message fades out in `--fade`: the
    conversation ends there, with no edge, and no bar between two pieces of it. With no line there is nothing. The wheel goes
    through it; a press on what it hides is stopped (underLines.ts). At the end of the conversation nothing fades: its last words stand close above the lines. */
 .convo > .composer-wrap > .composer-lines { --fade: 0px; isolation: isolate; }
 .convo > .jump-dock + .composer-wrap > .composer-lines { --fade: 20px; }
-.convo > .composer-wrap > .composer-lines:has(> :not(:empty))::before { content: ''; position: absolute; z-index: -1; inset: calc(-1 * var(--fade)) -28px calc(-1 * var(--foot, var(--up)));
+.convo > .composer-wrap > .composer-lines:has(> :not(:empty))::before { content: ''; position: absolute; z-index: -1; inset: calc(-1 * var(--fade)) -20px calc(-1 * var(--foot, var(--up))) -28px;
   background: linear-gradient(transparent, color-mix(in srgb, var(--bg) 11%, transparent) calc(0.25 * var(--fade)), color-mix(in srgb, var(--bg) 38%, transparent) calc(0.5 * var(--fade)), color-mix(in srgb, var(--bg) 74%, transparent) calc(0.75 * var(--fade)), var(--bg) var(--fade)); }
 /* Find's match and a message reached by key or by Show in conversation stand 4 above the lines (oneMessage.ts FOOT): the fade keeps to
    those 4. With the keyboard's focus on something in the conversation, what is under the lines is seen too, so that focus is never on a thing
@@ -145,7 +145,8 @@
 /* Five bars 2 wide, 6, 14 and 8 tall (measured, 1.11.1). */
 .swap > .voice-waves { stroke-width: 2; }
 @media (prefers-reduced-motion: reduce) { .swap > .icon { transition: none; } }
-.prompt { flex: 1; min-width: 0; max-height: calc(40vh - 16px); overflow-y: auto; overscroll-behavior: contain; outline: none; font-size: calc(var(--text) - 1px); line-height: calc(var(--text) + 5px); letter-spacing: 0.14px; margin-left: 0; }
+/* White space stays as it was put in: without this the browser makes hard spaces (U+00A0) of an indent, and the bot gets those. */
+.prompt { flex: 1; min-width: 0; max-height: calc(40vh - 16px); white-space: pre-wrap; overflow-y: auto; overscroll-behavior: contain; outline: none; font-size: calc(var(--text) - 1px); line-height: calc(var(--text) + 5px); letter-spacing: 0.14px; margin-left: 0; }
 /* The placeholder says whom you write to, or that a question can be answered here: words, so 4.5:1 on
    the box (the oracle's 40% ink reads 3.6:1 dark, 2.6:1 light). 54% reads 5.3:1 on rgb 31; Light's
    own match is in light.css. Parity check: WCAG 1.4.3. A bot's name too long for the room ends in three dots: one line, always. */

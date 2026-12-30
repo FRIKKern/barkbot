@@ -12,7 +12,7 @@ import { putName, rowsFor, saidOf, shortName } from '../app/src/components/short
 const read = (name) => readFileSync(new URL(`../app/src/${name}`, import.meta.url), 'utf8');
 
 /** A page 390 wide: the lines from 500 to 560, the box at 608. `ground`: what the browser says of the colour behind them. */
-function page(t, ground = { content: '""', top: '-20px', bottom: '-48px', left: '-28px', right: '-28px' }) {
+function page(t, ground = { content: '""', top: '-20px', bottom: '-48px', left: '-28px', right: '-20px' }) {
   const was = { Element: globalThis.Element, getComputedStyle: globalThis.getComputedStyle, MouseEvent: globalThis.MouseEvent };
   class El extends EventTarget { constructor(inside) { super(); this.inside = inside; } closest(q) { return q === '.transcript' ? (this.inside ?? null) : null; } under = false; setAttribute(name) { assert.equal(name, 'data-under'); this.under = true; } removeAttribute(name) { assert.equal(name, 'data-under'); this.under = false; } }
   class Mouse extends Event { constructor(type, { detail = 1, clientX = 0, clientY = 0, ...init } = {}) { super(type, { cancelable: true, ...init }); Object.assign(this, { clientX, clientY }); Object.defineProperty(this, 'detail', { value: detail }); } }
@@ -47,12 +47,13 @@ function page(t, ground = { content: '""', top: '-20px', bottom: '-48px', left: 
 
 test('under the lines, beside them and in the 48 below them the conversation is hidden; over them, in the soft edge, and with no line it is not', (t) => {
   const { lines } = page(t), at = (x, y) => underLines(lines, x, y);
-  assert.deepEqual([at(200, 530), at(5, 530), at(385, 530), at(60, 600)], [true, true, true, true]);
+  assert.deepEqual([at(200, 530), at(5, 530), at(381, 530), at(60, 600)], [true, true, true, true]);
+  assert.deepEqual([at(382, 530), at(385, 530)], [false, false], 'the last eight pixels are clear');
   assert.deepEqual([at(200, 499), at(200, 485), at(200, 609)], [false, false, false]);
 });
 test('with no line over the box nothing is hidden', (t) => { const { lines } = page(t, { content: 'none', top: 'auto', bottom: 'auto', left: 'auto', right: 'auto' }); assert.equal(underLines(lines, 200, 530), false); });
 test('with the keyboard on something in the conversation, what is between the lines and the box is seen, and can be pressed', (t) => {
-  const { lines } = page(t, { content: '""', top: '-4px', bottom: '0px', left: '-28px', right: '-28px' });
+  const { lines } = page(t, { content: '""', top: '-4px', bottom: '0px', left: '-28px', right: '-20px' });
   assert.deepEqual([underLines(lines, 200, 530), underLines(lines, 200, 580)], [true, false]);
 });
 
@@ -110,7 +111,7 @@ test('a line that comes or goes under a pointer that stands still puts the arrow
   const was = { ResizeObserver: globalThis.ResizeObserver, document: globalThis.document }; t.after(() => Object.assign(globalThis, was));
   const watched = [], asked = []; let look, on = link, watching = true;
   Object.assign(globalThis, { ResizeObserver: class { constructor(f) { look = f; } observe(el) { watched.push(el); } disconnect() { watching = false; } }, document: { elementFromPoint: (...at) => (asked.push(at), on) } });
-  const off = pressGuard(convo, wrap), line = (is) => { Object.assign(ground, is ? { content: '""', top: '-20px', bottom: '-48px', left: '-28px', right: '-28px' } : { content: 'none' }); look(); };
+  const off = pressGuard(convo, wrap), line = (is) => { Object.assign(ground, is ? { content: '""', top: '-20px', bottom: '-48px', left: '-28px', right: '-20px' } : { content: 'none' }); look(); };
   assert.equal(watched.length, 1); assert.equal(watched[0], lines, 'the lines alone, not the box, which has another size in every frame of its way');
   line(true); assert.deepEqual([link.under, asked.length], [false, 0], 'no pointer yet');
   line(false); says(link, 60, 530, ['mousemove']); assert.equal(link.under, false);

@@ -21,6 +21,7 @@ export async function viewerVoice(runner) {
     ['start', 'Start voice chat under a sent picture'],
     ['stop', 'Stop the open bot’s voice chat under a sent picture'],
     ['send', 'With words in the viewer, the same button sends about the picture once'],
+    ['dictate', 'The picture microphone starts dictation in the viewer on click'],
   ]) {
     await voicePage(runner, name, 'English', async ({ ev, page, stream, sid }) => {
       const state = () => ev((view, prompt, chat, tile) => {
@@ -106,6 +107,50 @@ export async function viewerVoice(runner) {
       try {
         const first = await state(), sent = stub.sent.length, posts = stub.keyed.length;
         assert.deepEqual([first.viewer, first.main.pressed, first.main.inert, first.mics, first.replies], [null, null, false, 0, []]);
+        if (action === 'dictate') {
+          const mic = ' button[aria-label="Start voice input"]';
+          const move = (x, y) => page.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x, y });
+          const away = async () => {
+            await move(1, 1);
+            await until(() => ev(() => !document.querySelector('[role=tooltip]')), 5000, 'no previous tip');
+          };
+          const hint = async (scope) => {
+            const at = await ev((s) => {
+              const b = window.__voiceProbe.one(s), r = b.getBoundingClientRect();
+              if (!document.hasFocus() || b.disabled || b.closest('[inert]') || b.matches(':hover, [aria-pressed=true]')) throw Error(s);
+              return [r.x + r.width / 2, r.y + r.height / 2];
+            }, scope + mic);
+            await move(...at);
+            await until(() => ev((s) => document.querySelector(s)?.matches(':hover') &&
+              document.querySelector('[role=tooltip]')?.checkVisibility({ visibilityProperty: true, opacityProperty: true }),
+            scope + mic), 5000, scope + ' microphone tip');
+            return ev(() => {
+              const t = window.__voiceProbe.one('[role=tooltip]');
+              return { text: t.textContent, keys: [...t.querySelectorAll('.tip-key')].map((k) => k.textContent) };
+            });
+          };
+          await away();
+          const main = await hint('main');
+          check('control: the main microphone still shows ⌘D', main.text === 'Click or hold ⌘D to dictate' && main.keys.join() === '⌘,D', main);
+          await away();
+          assert.equal((await state()).viewer, null);
+          const opened = await show();
+          assert.equal(opened.mics, 0);
+          await away();
+          const viewer = await hint(VIEW);
+          check('the picture microphone offers a click alone', viewer.text === 'Click to dictate' && viewer.keys.length === 0, viewer);
+          assert.deepEqual(await ev((s) => {
+            const { one, mics } = window.__voiceProbe;
+            return [mics.length, one(s).getAttribute('aria-pressed'), one(s).matches(':hover')];
+          }, VIEW + mic), [0, null, true]);
+          await click(VIEW + mic);
+          await until(() => ev((s) => document.querySelector(s)?.getAttribute('aria-pressed') === 'true', VIEW + mic), 5000, 'viewer listening');
+          assert.deepEqual(await ev((mic, prompt) => {
+            const { one, mics } = window.__voiceProbe;
+            return [mics.map((m) => m.calls), one('main' + mic).getAttribute('aria-pressed'), one(prompt) === document.activeElement];
+          }, mic, VIEW + ' ' + PROMPT), [[['start']], null, true]);
+          return;
+        }
         if (action === 'send') {
           await toggle('main', true);
           await show();
@@ -119,7 +164,7 @@ export async function viewerVoice(runner) {
           await until(() => stub.sent.length > count && ev((words) => !document.querySelector('.viewer') &&
             [...document.querySelectorAll('.transcript .bubble-user:not([data-sending]) .bubble-text')].some((p) => p.textContent === words),
           text), 20000, 'the picture message to be accepted and the viewer to close');
-          assert.deepEqual(stub.sent.slice(count).map((m) => [m.content, m.attachments]), [[text, [id]]]);
+          assert.deepEqual(stub.sent.slice(count).map((m) => [m.content, m.attachments]), [[text, [{ id, name: 'sample.png' }]]]);
           assert.deepEqual(stub.keyed.slice(requests).map((m) => m.to), [sid]);
           assert.deepEqual(await ev((s, at) => {
             const { one, events, mics } = window.__voiceProbe;

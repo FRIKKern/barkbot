@@ -87,13 +87,13 @@ export function WaitBox({target, name, focus, sendWithCmd, spellCheck, onLeft}: 
             // Never let the browser put a dragged image or rich HTML in the waiting draft.
             e.preventDefault()
             if (!e.dataTransfer.files.length && document.activeElement === e.currentTarget) {
-              const text = e.dataTransfer.getData('text/plain')
+              const text = e.dataTransfer.getData('text/plain').replace(/\r\n?/g, '\n') // as a paste in Composer.tsx
               if (text) document.execCommand('insertText', false, text)
             }
           }}
           onPaste={(e) => {
             e.preventDefault()
-            const text = e.clipboardData.getData('text/plain')
+            const text = e.clipboardData.getData('text/plain').replace(/\r\n?/g, '\n')
             if (filesOnly([...e.clipboardData.files], text)) return file()
             if (text) document.execCommand('insertText', false, text)
             caretInSight(e.currentTarget)

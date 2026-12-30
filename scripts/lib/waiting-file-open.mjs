@@ -58,7 +58,7 @@ export async function waitingFileOpen({ check, precondition, ev, open, base, unt
 
   // Three files on a page of their own: two with no ending in their names, one a PDF and one text, and a PDF with its ending.
   const PDF = '%PDF-1.4\n1 0 obj << /Type /Catalog >> endobj\ntrailer << /Root 1 0 R >>\n%%EOF\n';
-  const THREE = [['invoice', PDF], ['readme', 'words, and no ending in the name\n'], ['report.pdf', PDF]];
+  const THREE = [['invoice', PDF], ['readme', 'words, and no ending in the name\n'], ['report.pdf', PDF + '\n']];
   await open(`${base}/`);
   await until(() => ev(() => !!document.querySelector('.convo > .composer-wrap input[type=file]')), 15000, 'the composer');
   // The two with no ending have no type either, so only their bytes tell them apart.
@@ -135,7 +135,7 @@ export async function waitingFileOpen({ check, precondition, ev, open, base, unt
       await until(() => ev(() => !!document.querySelector('.convo > .composer-wrap input[type=file]')), 15000, 'the composer').catch(() => {});
       await ev((all) => {
         const input = document.querySelector('.convo > .composer-wrap input[type=file]'), dt = new DataTransfer();
-        for (const n of all) dt.items.add(new File(['made up'], n, { type: 'text/plain' }));
+        for (const n of all) dt.items.add(new File([n.slice(0, 7)], n, { type: 'text/plain' }));
         input.files = dt.files;
         input.dispatchEvent(new Event('change', { bubbles: true }));
       }, LONG);

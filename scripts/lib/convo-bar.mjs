@@ -162,6 +162,56 @@ export async function convoBar({ check, precondition, ev, open, base, until, wai
           check(`the shortest bar drags all the way ${up ? 'up' : 'down'}`, end.run === start.run && near(end.bar.top + 12, to[1]), { start, end });
         } finally { await mouse('mouseReleased', to, { button: 'left', buttons: 0, clickCount: 1 }); }
       }
+
+      // A real notice over the box, level with the middle of the shortest bar.
+      const empty = () => ev(() => {
+        const wrap = document.querySelector('.convo > .composer-wrap');
+        return wrap?.querySelector('.prompt')?.textContent === '' && !wrap.querySelector('.attach-file, .attach-pic, .composer-lines > :not(:empty)');
+      });
+      const before = await short(true, false);
+      precondition('the box is empty before the long paste', await empty(), before);
+      try {
+        await mouse('mouseMoved', over(before));
+        const taken = await ev(() => {
+          const p = document.querySelector('.convo > .composer-wrap .prompt'), data = new DataTransfer();
+          p.focus();
+          data.setData('text/plain', 'x'.repeat(4001));
+          return !p.dispatchEvent(new ClipboardEvent('paste', { bubbles: true, cancelable: true, clipboardData: data }));
+        });
+        await until(() => ev(() => {
+          const wrap = document.querySelector('.convo > .composer-wrap');
+          return wrap.querySelector('.composer-refused')?.textContent === 'The pasted text waits as a file' &&
+            !!wrap.querySelector('.attach-file[aria-label="Pasted text.txt"]:not([data-read=reading])') && !wrap.querySelector('.composer').getAnimations().length;
+        }), 10000, 'the pasted file and the box at its new height');
+        await stretch('50000px', null);
+        const start = await short(true, false), x = start.bar.left + 3, y = start.bar.top + 12, grab = [x, y], to = [x, start.convo.top + 17];
+        await mouse('mouseMoved', grab);
+        const img = await picture(), ink = img.at(Math.round(x), Math.round(y)), edge = img.at(Math.round(start.bar.right), Math.round(y));
+        const now = await short(true, false);
+        precondition('the free bar is at the end beside the paste notice and the press reaches the transcript',
+          taken && near(now.bar.bottom, now.convo.top + now.room) && near(now.bar.top + 12, y) && near(now.bar.left + 3, x) && await ev(([x, y]) => {
+            const line = document.querySelector('.convo > .composer-wrap .composer-refused'), r = line?.getBoundingClientRect();
+            return line?.textContent === 'The pasted text waits as a file' && r.top <= y && y < r.bottom && document.elementFromPoint(x, y) === document.querySelector('.transcript');
+          }, grab), now);
+        try {
+          await mouse('mousePressed', grab, { button: 'left', buttons: 1, clickCount: 1 });
+          await mouse('mouseMoved', to, { button: 'left', buttons: 1 });
+          const end = await short(false, true);
+          check('beside the paste notice the shortest bar shows its own colour against the page and drags up',
+            ink.length === 3 && edge.length === 3 && ink.every((v, i) => near(v, 27, 1) && near(edge[i], 18, 1) && v !== edge[i]) &&
+            end.run === now.run && near(end.bar.top + 12, to[1]), { ink, edge, now, end });
+        } finally { await mouse('mouseReleased', to, { button: 'left', buttons: 0, clickCount: 1 }); }
+      } finally {
+        await ev(() => {
+          const wrap = document.querySelector('.convo > .composer-wrap'), p = wrap.querySelector('.prompt');
+          // Also clear a paste that went in as words if the file never appeared.
+          if (p.textContent) { p.focus(); document.execCommand('selectAll'); document.execCommand('delete'); }
+          const file = wrap.querySelector('.attach-file[aria-label="Pasted text.txt"]');
+          if (file) file.querySelector('.attach-file-remove[aria-label="Remove Pasted text.txt"]').click();
+        });
+        await until(empty, 10000, 'the pasted file, its notice and Undo to go');
+        await mouse('mouseMoved', [before.bar.left + 3, before.bar.top + 12]);
+      }
     } finally { await stretch(height, foot.top); }
 
     // Light, the same bar.

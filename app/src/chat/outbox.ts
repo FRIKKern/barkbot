@@ -705,10 +705,12 @@ export function eachNamed(all: {l: Left; of: string[]}[]) {
     to.l.line = notKept(to.l.line, its)
   }
 }
+/** Only for display. An older picture still goes by id alone. */
+export const shownName = (name: string) => name || 'image'
 /** The line once its person has added a file with this name: it asks for that no more, or, of two with that name, for one. */
 export function addedAgain(line: string | null | undefined, name: string): string | undefined {
   // As it is written now, and as an earlier BarkBot wrote it.
-  const one = (what: string) => without(line!, called(name), what) ?? without(line!, name, what)
+  const one = (what: string) => without(line!, called(shownName(name)), what) ?? without(line!, name, what)
   return (line && (one(NOT_KEPT) ?? one(UNSURE) ?? one(THERE) ?? line)) || undefined
 }
 /** Null: that name does not stand there. */
@@ -721,7 +723,7 @@ function without(line: string, name: string, what: string): string | null {
   return run([its[0], left && `${what}${left}.`, its[2]])
 }
 const CLOSED = 'This message was not sent: the page was closed before it went. Send it again.'
-const listed = (what: string, names: string[]) => (names.length ? ` ${what}${names.join(', ')}.` : '')
+const listed = (what: string, names: string[]) => (names.length ? ` ${what}${names.map(shownName).join(', ')}.` : '')
 /** What to say of pictures and files that did not come back with their words: the page went before they were kept. */
 export const missing = (names: string[]) => listed(NOT_KEPT, names)
 /** The same of pictures that are there, but in another conversation of the bot: they can't go from here, and are not lost. */

@@ -13,7 +13,7 @@ type Row = {keys: string[]; what: string}
 function groups(sendWithCmd: boolean): {name: string; rows: Row[]}[] {
   return [
     {
-      name: 'Anywhere',
+      name: 'General',
       rows: [
         {keys: ['⌘,'], what: 'Settings'},
         {keys: ['⌘1', '⌘9'], what: 'Open a bot by its place in the rail'},
@@ -60,7 +60,7 @@ export function Shortcuts({onClose, sendWithCmd}: {onClose?: () => void; sendWit
   return (
     <>
       <div className="scrim" />
-      <div role="dialog" tabIndex={-1} aria-modal="true" aria-label="Keyboard shortcuts" className="shortcuts">
+      <div role="dialog" tabIndex={-1} aria-modal="true" aria-label="Keyboard shortcuts" aria-describedby="shortcuts-help" className="shortcuts">
         <button aria-label="Close dialog" className="mobile-close" onClick={onClose}>
           <span>
             <Icon d="M4 4l8 8M12 4l-8 8" />
@@ -68,6 +68,7 @@ export function Shortcuts({onClose, sendWithCmd}: {onClose?: () => void; sendWit
         </button>
         <h2>Keyboard shortcuts</h2>
         <div ref={box} className="shortcuts-body" role="region" aria-label="List of shortcuts" tabIndex={scrolls ? 0 : undefined}>
+          <div id="shortcuts-help">Press Esc to close this list, then try a shortcut.</div>
           {groups(!!sendWithCmd).map((g) => (
             <section key={g.name} aria-label={g.name}>
               <h3>{g.name}</h3>
