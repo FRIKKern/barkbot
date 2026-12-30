@@ -142,6 +142,147 @@ test('Create pressed: the browser keeps no name until it is answered; refused, i
   assert.deepEqual([kept(), p.sentNow(), p.openDraft(true)], [null, p.UNSENT, p.BLANK], 'made');
 });
 
+const ADA = { ...ROBO, name: 'Ada', first: '' };
+
+async function inBrowser(run) {
+  const previous = globalThis.window;
+  try {
+    const data = browser();
+    const a = await page();
+    const kept = () => JSON.parse(data.get(a.NEW_BOT_KEY) ?? 'null');
+    assert.deepEqual([a.openDraft(true), kept()], [a.BLANK, null]);
+    return await run(a, kept);
+  } finally {
+    if (previous === undefined) delete globalThis.window;
+    else globalThis.window = previous;
+  }
+}
+
+function pressCreate(a, kept, draft, before) {
+  assert.deepEqual([a.openDraft(true), kept(), a.sentNow()], [draft, before, a.UNSENT]);
+  const answer = a.sendDraft();
+  assert.deepEqual([a.openDraft(false), a.sentNow().creating, a.sentNow().failed], [draft, true, null]);
+  return async () => {
+    assert.deepEqual([a.sentNow().creating, a.sentNow().failed], [true, null]);
+    answer({ unsure: false, failed: 'no room' });
+    assert.deepEqual(a.sentNow(), { creating: false, unsure: false, failed: 'no room' });
+    const saved = kept();
+    const here = a.openDraft(false); // A live open could fetch the draft from storage and hide a lost local copy.
+    assert.deepEqual(a.openDraft(true), here);
+    const reload = await page();
+    assert.notEqual(reload, a);
+    const reloaded = reload.openDraft(true);
+    assert.deepEqual(reloaded, saved);
+    return [here, reloaded];
+  };
+}
+
+function refused(draft, meanwhile) {
+  return inBrowser(async (a, kept) => {
+    a.keepDraft(draft, live);
+    const refuse = pressCreate(a, kept, draft, draft);
+    assert.deepEqual(kept(), draft.first ? { ...a.BLANK, first: draft.first } : null);
+    await meanwhile(a, kept);
+    return refuse();
+  });
+}
+
+async function newerBot(draft) {
+  const [here, reloaded] = await refused(draft, async (a, kept) => {
+    const b = await page();
+    assert.deepEqual(b.openDraft(true), { ...b.BLANK, first: draft.first });
+    b.keepDraft({ name: 'Pip' }, live);
+    assert.deepEqual(kept(), { ...b.BLANK, name: 'Pip', first: draft.first });
+    assert.deepEqual(a.openDraft(true), draft);
+  });
+  assert.deepEqual(here, draft);
+  assert.deepEqual(reloaded, { name: 'Pip', shape: 'hex', colour: 'Blue', first: draft.first });
+}
+
+test('a refused Create that left nothing keeps Ada here and Pip from the other tab on reload', () => newerBot(ADA));
+test('a refused Create leaves Pip in the other tab even with the same opening words', () => newerBot(ROBO));
+
+test('a refusal restores the name typed here while Create left the browser empty', async () => {
+  const renamed = { ...ADA, name: 'Bo' };
+  const result = await refused(ADA, (a, kept) => {
+    a.keepDraft({ name: 'Bo' }, { live: true, unsure: true });
+    assert.deepEqual([a.openDraft(true), kept()], [renamed, null]);
+  });
+  assert.deepEqual(result, [renamed, renamed]);
+});
+
+test('a refusal saves the words again if another tab emptied the browser draft', async () => {
+  const result = await inBrowser(async (a, kept) => {
+    const b = await page();
+    assert.equal(b.openDraft(true), b.BLANK, 'B was open before A kept its words');
+    a.keepDraft(ROBO, live);
+    const refuse = pressCreate(a, kept, ROBO, ROBO);
+    assert.deepEqual(kept(), { ...a.BLANK, first: ROBO.first });
+    b.keepDraft(ADA, live);
+    assert.deepEqual(kept(), ADA);
+    b.keepDraft({ name: '' }, live);
+    assert.deepEqual([a.openDraft(true), kept()], [ROBO, null]);
+    return refuse();
+  });
+  assert.deepEqual(result, [ROBO, ROBO]);
+});
+
+const PIP = { ...ADA, name: 'Pip' };
+const PLANNER = { name: 'Planner', shape: 'hex', colour: 'Blue', first: 'Plan the week' };
+
+function pickPlanner(a, kept) {
+  a.keepDraft(PIP, live);
+  assert.deepEqual([a.openDraft(true), kept()], [PIP, PIP]);
+  a.setDraft(PLANNER);
+  assert.deepEqual([a.openDraft(true), kept()], [PLANNER, PIP]);
+}
+
+test('a template picked over Pip and refused at once opens again with its words after reload', () => inBrowser(async (a, kept) => {
+  pickPlanner(a, kept);
+  const refuse = pressCreate(a, kept, PLANNER, PIP);
+  assert.deepEqual(kept(), PIP);
+  assert.deepEqual(await refuse(), [PLANNER, PLANNER]);
+}));
+
+test('another tab gives Pip new words between the template pick and Create', () => inBrowser(async (a, kept) => {
+  pickPlanner(a, kept);
+  const b = await page();
+  assert.deepEqual(b.openDraft(true), PIP);
+  b.setDraft(ROBO);
+  assert.deepEqual([b.openDraft(true), kept()], [ROBO, PIP]);
+  b.keepDraft({ name: 'Pip' }, live);
+  const newer = { ...PIP, first: ROBO.first };
+  const refuse = pressCreate(a, kept, PLANNER, newer);
+  assert.deepEqual(kept(), newer);
+  assert.deepEqual(await refuse(), [PLANNER, newer]);
+}));
+
+test('Pip written again after Create is newer if the template saw Ada at Create', () => inBrowser(async (a, kept) => {
+  pickPlanner(a, kept);
+  const b = await page();
+  assert.deepEqual(b.openDraft(true), PIP);
+  b.keepDraft({ name: 'Ada' }, live);
+  const refuse = pressCreate(a, kept, PLANNER, ADA);
+  assert.deepEqual(kept(), ADA);
+  b.keepDraft({ name: 'Pip' }, live);
+  assert.deepEqual([a.openDraft(true), kept()], [PLANNER, PIP]);
+  assert.deepEqual(await refuse(), [PLANNER, PIP]);
+}));
+
+test('a second template opens over the last edit and keeps a name typed while it waits', () => inBrowser(async (a, kept) => {
+  pickPlanner(a, kept);
+  a.keepDraft({ name: 'Bo' }, live);
+  const edited = { ...PLANNER, name: 'Bo' };
+  assert.deepEqual([a.openDraft(true), kept()], [edited, edited]);
+  a.setDraft(ROBO);
+  const refuse = pressCreate(a, kept, ROBO, edited);
+  assert.deepEqual(kept(), edited);
+  a.keepDraft({ name: 'Kit' }, { live: true, unsure: true });
+  const renamed = { ...ROBO, name: 'Kit' };
+  assert.deepEqual([a.openDraft(true), kept()], [renamed, edited]);
+  assert.deepEqual(await refuse(), [renamed, renamed]);
+}));
+
 test('looks alone, or a cleared name with no words, keep nothing', async () => {
   const data = browser();
   const p = await page();

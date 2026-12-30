@@ -84,6 +84,7 @@ import { keepWordsSame } from './lib/keep-words-same.mjs';
 import { keepWordsFocus } from './lib/keep-words-focus.mjs';
 import { keepWordsBack } from './lib/keep-words-back.mjs';
 import { typeEarly } from './lib/type-early.mjs';
+import { pickEarly } from './lib/pick-early.mjs';
 import { newBotHides } from './lib/new-bot-hides.mjs';
 import { modalTab } from './lib/modal-tab.mjs';
 import { overlayHold } from './lib/overlay-hold.mjs';
@@ -1951,7 +1952,7 @@ else {
   if (want('new-bot-draft')) await newBotDraft({ check, precondition, ev, stub, until, wait, key, openDialog, typeName, press, dialog });
   if (want('create-first')) await createFirst({ check, precondition, ev, stub, page, live, until, wait, key, openDialog, typeName, press, dialog, reload: reloadPage });
   // Connect apps' Bot templates: a pick fills Create new Bot, and its opening words lie unsent in the new bot's Prompt (bot-templates.mjs).
-  if (want('bot-templates')) await retry(() => botTemplates({ check, precondition, ev, stub, open, base, live, click, until, wait, key, press, dialog }));
+  if (want('bot-templates')) await retry(() => botTemplates({ check, precondition, ev, stub, page, open, base, live, click, until, wait, key, press, dialog }));
   if (want('quiet-stream')) await quietStream({ check, stub, ev, page, live, until, wait, key, openDialog, typeName, press });
   wanted = createSection;
   // A made bot's folder comes from its id: an id that gives none makes no conversation (never the
@@ -2352,6 +2353,7 @@ else {
   if (want('keep-words-back')) await retry(() => keepWordsBack({ check, precondition, ev, open, reload: reloadPage, base, until, wait, key, page, windowFocus, stub, rec, hostId: HOST_ID, first: { name: 'Ada', id: ADA, session: SA }, second: { name: 'Bea', id: BEA, session: SB }, connect, chromeJson }));
   // What is written in the box before the page is live stays there: in an empty box, after a kept draft, with Enter, with a paste, and when the page is drawn anew (type-early.mjs).
   if (want('type-early')) await retry(() => typeEarly({ check, precondition, ev, open, reload: reloadPage, base, until, wait, key, page, leave, windowFocus, stub, first: { name: 'Ada', id: ADA, session: SA } }));
+  if (want('pick-early')) await retry(() => pickEarly({ check, precondition, ev, open, base, until, key, page, leave, stub, ada: ADA, bea: BEA }));
   // Eve at 1.5x picked for Ada is read back after a reload; with the default cleared Bea still reads Helix 1.0x; a failed save says so (voice-kept.mjs).
   if (want('voice-kept')) await retry(() => voiceKept({ check, precondition, ev, open, base, until, wait, page, stub, first: { name: 'Ada', id: ADA }, second: { name: 'Bea', id: BEA } }));
   // Voice in one row and one window: speed, voices and language, kept after a reload; Escape and the focus (voice-window.mjs).

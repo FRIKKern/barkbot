@@ -4,6 +4,7 @@
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
 import {took} from '../app/src/chat/sent-notes.ts';
+import {shrink} from '../app/src/chat/shrink.ts';
 import {pages} from './lib/home-page.mjs';
 
 class Paragraph { constructor(...lines) { this.lines = lines; } append(...x) { this.lines.push(...x); } appendChild(x) { this.lines.push(x); } get text() { return this.lines.map((x) => (typeof x === 'string' ? x : x.data ?? '\n')).join(''); } }
@@ -1016,6 +1017,27 @@ test('a drawing or a large picture that is never done holds nothing either, once
     await me.enter(); await me.draw(); me.is([['see this', []]]);
     await me.leave();
   }
+});
+// The real chat/shrink.ts here; only the browser's drawing is stood in for. (Which files move: scripts/moving-picture.test.mjs.)
+const riff = (kind, ...parts) => { const body = Buffer.concat([Buffer.from(kind, 'latin1'), ...parts]), size = Buffer.alloc(4); size.writeUInt32LE(body.length); return Buffer.concat([Buffer.from('RIFF'), size, body]); };
+const DATA = Buffer.alloc(LARGE + 1, 'x'), SIZE = Buffer.alloc(4); SIZE.writeUInt32LE(DATA.length); // an even length
+for (const [what, name, bytes, line] of [
+  ['a WebP that moves is refused', 'moves.webp', riff(`WEBPVP8X\n\0\0\0\x02${'\0'.repeat(9)}ANMF`, SIZE, DATA), 'moves.webp is over 3 MB'],
+  ['control: a GIF is refused', 'moves.gif', Buffer.concat([Buffer.from('GIF89a'), DATA]), 'moves.gif is over 3 MB'],
+  ['control: a still WebP is made smaller and waits', 'still.webp', riff(`WEBPVP8X\n\0\0\0\x10${'\0'.repeat(9)}VP8 `, SIZE, DATA), 'still.webp was over 3 MB and was made smaller to fit'],
+]) test(`over 3 MB, ${what}, and the line says so`, async (t) => {
+  const was = {createImageBitmap: globalThis.createImageBitmap, OffscreenCanvas: globalThis.OffscreenCanvas}, waits = name === 'still.webp' ? [name] : [];
+  t.after(() => Object.assign(globalThis, was));
+  globalThis.createImageBitmap = async () => ({width: 100, height: 80, close() {}});
+  globalThis.OffscreenCanvas = class { getContext() { return {drawImage() {}}; } async convertToBlob({type}) { return new Blob(['small'], {type}); } };
+  let work;
+  const me = await box(t, {given: {shrink: (f, max) => (work = shrink(f, max))}});
+  assert.deepEqual([me.line, me.names, me.reads.length], [null, [], 0]);
+  await me.pick(new File([bytes], name, {type: `image/${name.split('.')[1]}`}));
+  assert.ok(work, 'the box asked for it to be made smaller'); await work; await me.draw();
+  assert.deepEqual(me.reads.map((r) => r.name), waits, 'read, to be sent');
+  if (waits.length) { await me.lands(); await me.draw(); }
+  me.is([], '', waits, line);
 });
 // A text file or a PDF has its card in the box from the moment it is added, with its name and size, and can be taken out while it is read.
 const cards = (me) => me.waits.arriving.map((x) => [x.name, x.size]);

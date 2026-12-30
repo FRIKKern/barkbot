@@ -18,6 +18,7 @@ export function touches(source) {
 
 export const MESSAGE_RULES = Object.freeze([
   // Words not sent yet: kept through a reload, another bot, another page, an answer that comes late.
+  'pick-early',
   'draft-kept', 'rail-draft', 'rail-draft-waiting', 'words-reload', 'waiting-reload', 'viewer-reload',
   'keep-words', 'keep-words-same', 'keep-words-focus', 'keep-words-back', 'unload-guard', 'prompt-lines', 'paste-long-full', 'bot-page-live', 'type-early', 'bot-address',
   // Sending: once, in order, to the right bot, while a reply is read or on its way, when the connection goes.

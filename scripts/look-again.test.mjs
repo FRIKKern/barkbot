@@ -55,6 +55,103 @@ test('a refusal made before anything is written is said for sure, with the look 
   assert.ok(surelyNotSaved(SHAPE_REFUSED) && !surelyNotSaved(SLOW) && !surelyNotSaved('fetch failed'));
 });
 
+test('Reset offers a shape-only retry while colour still waits, and its late success leaves the warning gone', async () => {
+  const { calls, lines, stamps, face, saver, pick } = page();
+  const reset = pick(['shape', ''], ['colour', '']);
+  try {
+    assert.deepEqual(calls.map(({ field, value }) => [field, value]), [['shape', ''], ['colour', '']]);
+    assert.deepEqual(lines, []);
+    calls[0].no(new Error(SHAPE_REFUSED));
+    await tick();
+    assert.equal(lines.length, 1, 'the refusal is shown before colour answers');
+    assert.equal(lookWords(lines[0]), `The shape of the original picture may not have been saved; reload to see what was kept: ${SHAPE_REFUSED}`);
+    assert.deepEqual(lines[0].changes, [{ field: 'shape', value: '' }]);
+    assert.equal(lines[0].trying, false);
+    assert.deepEqual(face(), { shape: '', colour: '' });
+    const again = saver.again(ID);
+    assert.deepEqual(calls.slice(2).map(({ id, field, value }) => [id, field, value]), [[ID, 'shape', '']]);
+    assert.equal(lines.at(-1).trying, true);
+    calls[2].ok();
+    assert.equal(await again, true);
+    assert.deepEqual(stamps, [{ shape: '' }]);
+    assert.equal(lines.at(-1), null);
+  } finally {
+    calls[0]?.ok();
+    calls[1]?.ok();
+    calls[2]?.ok();
+  }
+  assert.equal(await reset, false);
+  assert.deepEqual(stamps, [{ shape: '' }, { colour: '' }]);
+  assert.equal(lines.at(-1), null);
+  assert.equal(calls.length, 3);
+});
+
+test('Reset with both saves kept stamps both fields without a warning', async () => {
+  const { calls, lines, stamps, pick } = page();
+  const reset = pick(['shape', ''], ['colour', '']);
+  try {
+    assert.equal(calls.length, 2);
+    calls[1].ok();
+  } finally {
+    calls[0]?.ok();
+  }
+  assert.equal(await reset, true);
+  assert.deepEqual(stamps, [{ colour: '' }, { shape: '' }]);
+  assert.deepEqual(lines, []);
+});
+
+test('Reset reports two refusals together once, in step order even if colour answers first', async () => {
+  const { calls, lines, pick } = page();
+  const reset = pick(['shape', ''], ['colour', '']);
+  try {
+    assert.equal(calls.length, 2);
+    calls[1].no(new Error(COLOUR_REFUSED));
+  } finally {
+    calls[0]?.no(new Error(SHAPE_REFUSED));
+  }
+  assert.equal(await reset, false);
+  assert.equal(lines.length, 1);
+  assert.deepEqual(lines[0].changes, [{ field: 'shape', value: '' }, { field: 'colour', value: '' }]);
+  assert.deepEqual(lines[0].back, HEART);
+  assert.equal(lines[0].why, COLOUR_REFUSED);
+});
+
+test('Reset keeps the same warning without repeating it when the slow colour is saved', async () => {
+  const { calls, lines, stamps, pick } = page();
+  const reset = pick(['shape', ''], ['colour', '']);
+  try {
+    calls[0].no(new Error(SHAPE_REFUSED));
+    await tick();
+    assert.equal(lines.length, 1);
+    assert.equal(lines[0].only, 'shape');
+    assert.equal(lines[0].back, null);
+  } finally {
+    calls[1].ok();
+  }
+  assert.equal(await reset, false);
+  assert.deepEqual(stamps, [{ colour: '' }]);
+  assert.equal(lines.length, 1);
+});
+
+test('Reset expands the colour warning when shape is refused later, keeping the original step order', async () => {
+  const { calls, lines, pick } = page();
+  const reset = pick(['shape', ''], ['colour', '']);
+  try {
+    calls[1].no(new Error(COLOUR_REFUSED));
+    await tick();
+    assert.equal(lines.length, 1);
+    assert.equal(lines[0].only, 'colour');
+    assert.equal(lines[0].back, null);
+  } finally {
+    calls[0].no(new Error(SHAPE_REFUSED));
+  }
+  assert.equal(await reset, false);
+  assert.equal(lines.length, 2);
+  assert.deepEqual(lines[1].changes, [{ field: 'shape', value: '' }, { field: 'colour', value: '' }]);
+  assert.equal(lines[1].why, COLOUR_REFUSED);
+  assert.deepEqual(lines[1].back, HEART);
+});
+
 test('partial: Reset whose shape was kept and whose colour was refused is not sure, names the colour, and Try again saves only the colour', async () => {
   const { calls, lines, face, saver, pick } = page();
   const reset = pick(['shape', ''], ['colour', '']);

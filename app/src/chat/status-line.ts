@@ -30,14 +30,15 @@ export type Said = {words: string; reply: string}
 const SILENT: Said = {words: '', reply: ''}
 /** The words, once for each reply: when they have gone and come back over the same one, nothing is said. `m` is the page's memory. */
 export function once(m: Pick<Memory, 'told' | 'telling'>, said: Said): Said {
-  if (said.reply && said.reply === m.told && !m.telling) return SILENT
+  // Keep the first wording while this reply stands: a rename would change the live text and announce it again.
+  if (m.told && said.reply === m.told.reply) return m.telling ? m.told : SILENT
   m.telling = !!said.reply
-  if (said.reply) m.told = said.reply
+  if (said.reply) m.told = said
   return said
 }
 
 /** What the page remembers of a conversation, from the moment it opened (`at`). `old`: the reply there was before it saw a turn. */
-export type Memory = {at: number; turned: boolean; old?: string; under?: string; told?: string; telling?: boolean}
+export type Memory = {at: number; turned: boolean; old?: string; under?: string; told?: Said; telling?: boolean}
 /** Told of each drawing, before the words are asked for. */
 export function remember(m: Memory, s: {ask?: Ask | null; working: Working; bubbles: Bubble[]}): void {
   const reply = lastReply(s.bubbles), last = lastSaid(s.bubbles)

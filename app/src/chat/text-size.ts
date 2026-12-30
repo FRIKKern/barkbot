@@ -15,8 +15,12 @@ export const TEXT_SIZES: [TextSize, string][] = [
 // Inline in <head>, before the stylesheet paints: the same rule as applyTextSize, in plain ES5.
 export const TEXT_SCRIPT = `try{var s=localStorage.getItem('${TEXT_KEY}');if(s==='small'||s==='large')document.documentElement.setAttribute('data-text',s)}catch(e){}`
 
-/** The pick kept in this browser; Default when none is. */
+// A pick this browser would not keep, held for the page's life, as a Theme's is (theme.ts).
+let unkept: TextSize | null = null
+
+/** The pick this page goes by: the one it could not keep, else the one kept in this browser; Default when there is none. */
 export function readTextSize(): TextSize {
+  if (unkept) return unkept
   try {
     const s = window.localStorage.getItem(TEXT_KEY)
     return s === 'small' || s === 'large' ? s : 'default'
@@ -36,8 +40,10 @@ export function applyTextSize(s: TextSize) {
 export function pickTextSize(s: TextSize) {
   try {
     window.localStorage.setItem(TEXT_KEY, s)
+    unkept = null
   } catch {
     // A browser that keeps nothing still shows the pick until a reload.
+    unkept = s
   }
   applyTextSize(s)
 }
@@ -51,6 +57,7 @@ export function followTextSize(f: () => void = () => {}) {
     heard = true
     window.addEventListener('storage', (e) => {
       if (e.key !== null && e.key !== TEXT_KEY) return
+      unkept = null
       applyTextSize(readTextSize())
       told.forEach((g) => g())
     })

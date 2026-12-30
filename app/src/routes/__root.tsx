@@ -6,6 +6,7 @@ import {THEME_SCRIPT, applyTheme, followTheme, readTheme} from '../chat/theme'
 import {TEXT_SCRIPT, followTextSize} from '../chat/text-size'
 import {TYPING_SCRIPT} from '../chat/typing-on'
 import {COMPOSED_SCRIPT} from '../chat/composed-keys'
+import {HIDDEN_KEY} from '../chat/hidden'
 import {TAB_ICON} from '../chat/tab-icon'
 import inter from '@fontsource-variable/inter/files/inter-latin-wght-normal.woff2?url'
 
@@ -42,6 +43,27 @@ const buildScript = () => `window.__BARKBOT_VERSION__=${JSON.stringify(__BARKBOT
 // again (vite.config.ts loadAgain). A script of its own: it speaks also when the app's code cannot run.
 const CODE_SCRIPT = `import {createHotContext} from '/@vite/client'; createHotContext('/document').send('barkbot:drawn', window.__DRAWN_FROM__)`
 
+// A button's Enter also makes a click. Take it before React's root can hydrate and handle the same click.
+// The server draws even the bots hidden in this browser. Only the last visible choice waits for Rail.
+const PICK_SCRIPT = `if(location.pathname==='/')(function(){
+var id;
+function clear(){id=undefined}
+function press(e){
+if(e.defaultPrevented||e.button!==0||e.altKey||e.ctrlKey||e.metaKey||e.shiftKey)return;
+var t=e.target.closest?.('.rail button[data-pick-bot]');
+if(!t)return;
+if(t.hasAttribute('aria-current'))return clear();
+try{var h=JSON.parse(localStorage.getItem('${HIDDEN_KEY}'));if(Array.isArray(h)&&h.includes(t.dataset.pickBot))return}catch{}
+e.stopPropagation();id=t.dataset.pickBot
+}
+addEventListener('click',press,true);
+addEventListener('popstate',clear);
+window.barkbotTakePick=function(){
+removeEventListener('click',press,true);removeEventListener('popstate',clear);
+delete window.barkbotTakePick;return id
+}
+})()`
+
 function Document({children}: {children: ReactNode}) {
   // Follow system keeps following the computer's mode after the first paint; a pick in another tab follows here.
   useEffect(() => {
@@ -63,6 +85,7 @@ function Document({children}: {children: ReactNode}) {
         )}
         <script dangerouslySetInnerHTML={{__html: FRAME_SCRIPT}} />
         <script dangerouslySetInnerHTML={{__html: COMPOSED_SCRIPT}} />
+        <script dangerouslySetInnerHTML={{__html: PICK_SCRIPT}} />
         <HeadContent />
       </head>
       <body>

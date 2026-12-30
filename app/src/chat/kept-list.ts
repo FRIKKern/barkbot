@@ -6,7 +6,7 @@
 // WCAG 3.3.1 and 3.3.3: the error names what was not kept, its cause and how to put it right. The
 // oracle has no such line (it keeps these choices on its own disk), so this is ours, not a parity copy.
 //
-// Sure or not: a write the browser refused (setItem threw) wrote nothing, so its line says the pick
+// Sure or not: a write the browser refused (load or setItem threw) wrote nothing, so its line says the pick
 // was not saved and, when the page knows what this browser holds, what a reload shows. A write the
 // browser took but that does not read back the same (or cannot be read back) may hold anything, so
 // its line says the pick may not have been saved and to reload to see what was kept; so does a sure
@@ -61,7 +61,8 @@ export function refusal(e: unknown): string {
 }
 
 const parse = (raw: string | null): string[] => {
-  const v: unknown = JSON.parse(raw ?? '[]')
+  let v: unknown
+  try { v = JSON.parse(raw ?? '[]') } catch { return [] }
   return Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string') : []
 }
 
@@ -119,12 +120,13 @@ export function keptList(io: ListIO) {
     }
     return now
   }
+  const picked = (was: string[], item: string, inList: boolean) =>
+    was.includes(item) === inList ? was : inList ? [...was, item] : was.filter((x) => x !== item)
   // Shows the pick on screen; false when the switch already reads it.
   const put = (item: string, inList: boolean): boolean => {
     const was = read()
-    if (was.includes(item) === inList) return false
-    now = inList ? [...was, item] : was.filter((x) => x !== item)
-    return true
+    now = picked(was, item, inList)
+    return now !== was
   }
   // Answers whether this bot's pick is kept.
   const run = async (item: string, inList: boolean, tries: number): Promise<Kept> => {
@@ -132,7 +134,20 @@ export function keptList(io: ListIO) {
     turns.set(item, mine)
     const at = ++seq
     let list: string[] = []
-    const written = queue.then(() => io.write((list = [...read()])))
+    const written = queue.then(() => {
+      // Another tab may have written before its storage event arrives. Carry only unsaved picks forward.
+      try {
+        stored = io.load()
+      } catch (e) {
+        stored = null
+        throw new NotKept(true, refusal(e))
+      }
+      list = stored
+      for (const n of notes.values()) list = picked(list, n.item, n.inList)
+      list = picked(list, item, inList)
+      if (at === seq) now = list // Leave newer switches alone while their writes wait.
+      return io.write(list)
+    })
     queue = written.catch(() => undefined)
     try {
       await written
@@ -201,7 +216,7 @@ export function keptList(io: ListIO) {
       now = null
       const fresh = read()
       for (const n of [...notes.values()]) {
-        if (fresh.includes(n.item) === n.inList) notes.delete(n.item)
+        if (stored && fresh.includes(n.item) === n.inList) notes.delete(n.item)
         else put(n.item, n.inList)
       }
       tell()

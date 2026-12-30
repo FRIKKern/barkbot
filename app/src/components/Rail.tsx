@@ -1,5 +1,5 @@
 // The rail: the main bot, the pinned bots, New Bot, Connect apps, the account (fixture rail, 0..88).
-import {memo, useCallback, useEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactNode} from 'react'
+import {memo, useCallback, useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactNode} from 'react'
 import {useRouter} from '@tanstack/react-router'
 import type {Scene} from './Shell'
 import {Icon} from './Composer'
@@ -35,6 +35,7 @@ export function Rail({scene, onPick, onRename, working = [], waiting = [], unrea
   const muted = useMuted()
   const busy = (id: string, label: string) => [label, unread.includes(id) && 'Unread activity', working.includes(id) && id !== active && 'Working', asking(id) && 'Waiting for you', muted.includes(id) && 'Alerts off'].filter(Boolean).join(', ')
   const main = scene.bots.find((b) => b.main)
+  const notify = scene.prefs?.notify ?? true
   // A bot switched off in Settings > General > Bots in the rail has no tile and no ⌘ digit; its
   // unread activity shows as a dot on the account button instead (chat/hidden.ts). One opened anyway
   // (⌘K, a ?bot= link) keeps a dimmed tile labelled ', Hidden', still with no ⌘ digit, until
@@ -49,6 +50,11 @@ export function Rail({scene, onPick, onRename, working = [], waiting = [], unrea
   const acts = useRef({onPick, onRename})
   acts.current = {onPick, onRename}
   const pick = useCallback((id: string) => acts.current.onPick?.(id), [])
+  // Hand off once at commit. Let Composer take the server's words in layout before pick calls flushSync.
+  useLayoutEffect(() => {
+    const id = (window as Window & {barkbotTakePick?: () => string | undefined}).barkbotTakePick?.()
+    if (id && id !== active && scene.bots.some((b) => b.id === id)) queueMicrotask(() => pick(id))
+  }, [])
   const rename = useCallback((id: string) => acts.current.onRename?.(id), [])
   // How long ago each bot's line came, as the clock says at this drawing: a new word draws its tile again.
   const now = new Date()
@@ -126,7 +132,7 @@ export function Rail({scene, onPick, onRename, working = [], waiting = [], unrea
       <div className="rail-main">
         {/* Grok 1.11.1 draws no mark of its own on the main bot; the tile's name still says Main Bot. */}
         {main && (
-          <Tile id={main.id} shown={shown(main)} label={busy(main.id, `${shown(main)}, Main Bot`)} current={main.id === active} line={scene.previews?.[main.id]} when={scene.previewTimes?.[main.id]} working={working.includes(main.id)} ago={ago(main.id)} onPick={pick} onRename={onRename && rename} unread={unread.includes(main.id)} waiting={asking(main.id)} muted={muted.includes(main.id)} hint={hint(0)} stop={main.id === stop} shape={main.shape} colour={main.colour} main />
+          <Tile id={main.id} shown={shown(main)} label={busy(main.id, `${shown(main)}, Main Bot`)} current={main.id === active} line={scene.previews?.[main.id]} when={scene.previewTimes?.[main.id]} working={working.includes(main.id)} ago={ago(main.id)} onPick={pick} onRename={onRename && rename} unread={unread.includes(main.id)} waiting={asking(main.id)} muted={muted.includes(main.id)} notify={notify} hint={hint(0)} stop={main.id === stop} shape={main.shape} colour={main.colour} main />
         )}
       </div>
       <div className="rail-rule" />
@@ -159,7 +165,7 @@ export function Rail({scene, onPick, onRename, working = [], waiting = [], unrea
             }}
             onDragEnd={() => setDrag(null)}
           >
-            <Tile id={b.id} shown={shown(b)} label={busy(b.id, off ? `${shown(b)}, Hidden` : shown(b))} current={b.id === active} line={scene.previews?.[b.id]} when={scene.previewTimes?.[b.id]} working={working.includes(b.id)} ago={ago(b.id)} onPick={pick} onRename={onRename && rename} unread={unread.includes(b.id)} waiting={asking(b.id)} muted={muted.includes(b.id)} hint={off ? undefined : hint(order.indexOf(b.id))} stop={b.id === stop} off={off} shape={b.shape} colour={b.colour} />
+            <Tile id={b.id} shown={shown(b)} label={busy(b.id, off ? `${shown(b)}, Hidden` : shown(b))} current={b.id === active} line={scene.previews?.[b.id]} when={scene.previewTimes?.[b.id]} working={working.includes(b.id)} ago={ago(b.id)} onPick={pick} onRename={onRename && rename} unread={unread.includes(b.id)} waiting={asking(b.id)} muted={muted.includes(b.id)} notify={notify} hint={off ? undefined : hint(order.indexOf(b.id))} stop={b.id === stop} off={off} shape={b.shape} colour={b.colour} />
           </div>
           )
         })}
@@ -198,7 +204,7 @@ export function Rail({scene, onPick, onRename, working = [], waiting = [], unrea
 // Drawn again only when something it is given has changed: the page draws itself many times for one send. So it is given
 // words, yes or no, and functions that stay the same, never something made anew at each drawing (scripts/rail-tiles.test.mjs).
 // `ago`: not read here; it is what draws the tile again when "5 min ago" turns to 6, or the day turns.
-const Tile = memo(function Tile({id, shown, label, current, line, when, working, onPick, onRename, unread, waiting, muted, hint, stop, off, shape, colour, main}: {id: string; shown: string; label: string; current?: boolean; line?: string; when?: string; working?: boolean; onPick?: (id: string) => void; onRename?: (id: string) => void; unread?: boolean; waiting?: boolean; muted?: boolean; hint?: string; stop?: boolean; off?: boolean; ago?: string | null; shape?: string; colour?: string; main?: boolean}) {
+const Tile = memo(function Tile({id, shown, label, current, line, when, working, onPick, onRename, unread, waiting, muted, notify, hint, stop, off, shape, colour, main}: {id: string; shown: string; label: string; current?: boolean; line?: string; when?: string; working?: boolean; onPick?: (id: string) => void; onRename?: (id: string) => void; unread?: boolean; waiting?: boolean; muted?: boolean; notify: boolean; hint?: string; stop?: boolean; off?: boolean; ago?: string | null; shape?: string; colour?: string; main?: boolean}) {
   const h = useHover({focus: true, after: 0})
   const ref = useRef<HTMLButtonElement>(null)
   // Words waiting unsent in this bot's Prompt (chat/drafts.ts) mark its tile with a pencil and end
@@ -246,7 +252,7 @@ const Tile = memo(function Tile({id, shown, label, current, line, when, working,
   const away = () => window.open(`/?bot=${encodeURIComponent(id)}`, '_blank', 'noopener')
   // A right-click, Shift+F10 or the context-menu key opens the tile's own menu (TileMenu.tsx); the
   // chat preview stays hidden while it shows, as both would sit beside the tile.
-  const menu = useTileMenu({id, name: shown, muted, tile: ref, onOpen: () => onPick?.(id), onAway: away, onRename: onRename && (() => onRename(id))})
+  const menu = useTileMenu({id, name: shown, muted, notify, tile: ref, onOpen: () => onPick?.(id), onAway: away, onRename: onRename && (() => onRename(id))})
   // The hover preview is a dialog at the page's end, tied to no tile, so a screen reader moving along
   // the rail hears the bot's last line and how long ago it came here: "Deploy is green, 5 min ago".
   // A bot with no conversation has no line and no description. Not captured on the oracle.
@@ -257,6 +263,7 @@ const Tile = memo(function Tile({id, shown, label, current, line, when, working,
       <button
         ref={ref}
         className={off ? 'rail-tile rail-off' : 'rail-tile'}
+        data-pick-bot={id}
         aria-label={draft ? `${label}, Draft` : label}
         aria-description={said}
         aria-current={current ? 'page' : undefined}
