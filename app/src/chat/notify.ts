@@ -152,7 +152,7 @@ export const otherInFront = async (id: string): Promise<boolean> => {
 
 // Shown only while the page is away, no other BarkBot tab shows this bot with the focus, and permission is granted; a click brings the tab forward.
 // Away is a hidden page or a window without focus: the rail's Unread rule.
-async function show(id: string, title: string, body: string, onOpen: () => void, kind: Kind) {
+async function show(id: string, title: string, body: string, onOpen: () => void, kind: Kind, mayAlert?: () => boolean) {
   const N = api()
   if (!N || N.permission !== 'granted' || typeof document === 'undefined') return
   const here = () => !document.hidden && document.hasFocus()
@@ -166,7 +166,8 @@ async function show(id: string, title: string, body: string, onOpen: () => void,
     if (checking.get(tag) !== pending) return
     checking.delete(tag)
   }
-  if (seen || here()) return
+  // A newer wait can start while we ask the other tabs about a turn-end preview.
+  if (seen || here() || (mayAlert && !mayAlert())) return
   let made = false // once it is, what fails says nothing of the browser
   try {
     const n = new N(title, {body, tag})
@@ -195,9 +196,9 @@ export const heardLive = (id: string) => live.has(id)
 /** One reply heard live: the bot's name over the reply's first line of plain words (a reply that
  *  opens with a code fence: its first code line). Shown on a hidden page, or a
  *  visible one whose window lacks focus (BarkBot behind another app). */
-export function notifyReply(id: string, bot: string, text: string, onOpen: () => void) {
+export function notifyReply(id: string, bot: string, text: string, onOpen: () => void, mayAlert?: () => boolean) {
   const first = plainText(text).split('\n').map(oneLine).find(Boolean)
-  if (first) show(id, bot, first, onOpen, 'reply')
+  if (first) show(id, bot, first, onOpen, 'reply', mayAlert)
 }
 
 /** One ask heard live (the bot halts until someone answers): its question, or what it asks to do,

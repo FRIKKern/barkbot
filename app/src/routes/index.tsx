@@ -419,6 +419,8 @@ function ReadyPage({data, next, setSwitches, notes: [{notes: flipNotes, shown: f
   const keptUnread = useKeptUnread(botId, previewRows, liveUnread, liveOpenings)
   const unread = [...new Set([...liveUnread, ...keptUnread])]
   const previewReads = useRef<Record<string, number>>({})
+  // A wait silences earlier reads for this bot, even after work resumes. Their previews still land.
+  const readsBeforeWait = useRef(new Map<string, number>())
   const toldBeforePause = useRef<Record<string, number>>({})
   const lines = useRef<Record<string, string>>({})
   const currentSessions = useRef(fleetSessions)
@@ -450,7 +452,11 @@ function ReadyPage({data, next, setSwitches, notes: [{notes: flipNotes, shown: f
       if (yours) return onceMore()
       away?.receive(row)
       const name = alertName.current(id)
-      if (tell && name && now !== before && !heardLive(id) && toldBeforePause.current[id] !== n && notifyOn.current && !isMuted(id)) notifyReply(id, name, line, () => void navigate({to: '/', search: {bot: id}}))
+      const firstRead = again ? n - 1 : n // the one retry belongs to the same turn
+      const mayAlert = () => firstRead > (readsBeforeWait.current.get(id) ?? 0)
+      if (tell && name && now !== before && !heardLive(id) && toldBeforePause.current[id] !== n && notifyOn.current && !isMuted(id) && mayAlert()) {
+        notifyReply(id, name, line, () => void navigate({to: '/', search: {bot: id}}), mayAlert)
+      }
     } catch {
       onceMore()
     }
@@ -487,6 +493,7 @@ function ReadyPage({data, next, setSwitches, notes: [{notes: flipNotes, shown: f
     for (const id of waitingBots) {
       if (wasWaiting.current.has(id)) continue
       wasWaiting.current.set(id, sessions[id])
+      readsBeforeWait.current.set(id, previewReads.current[id] ?? 0)
       const name = alertName.current(id)
       if (name && notifyOn.current && !isMuted(id)) notifyWaiting(id, name, () => void navigate({to: '/', search: {bot: id}}))
     }
