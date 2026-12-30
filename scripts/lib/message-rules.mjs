@@ -24,8 +24,8 @@ export const MESSAGE_RULES = Object.freeze([
   'send-order', 'shown-at-once', 'send-while-reading', 'reconnect-mid-reply', 'drop-mid-answer', 'busy-keeps-words', 'stream-reopen', 'stream-reconnecting', 'own-session', 'picture-viewer',
   'turn-ends', 'send-again', 'send-again-focus', 'cmd-switch', 'conversation-tabs',
   'viewer-markup',
-  // Not sent by an Enter that was meant for Find, or for Jump to latest.
-  'find-enter', 'jump-latest-focus',
+  // Not sent by an Enter meant for Find, Jump to latest or a new line after Check again.
+  'find-enter', 'jump-latest-focus', 'tabs-prefs',
   'inline:picking-the-open-bot-again',
   'inline:a-picture-added-while-another-is-read',
   // The first message to a new bot, or in a new conversation.
@@ -74,7 +74,6 @@ export const OTHER_RULES = Object.freeze({
   // Which key or button sends, and what else a key does.
   'shift-enter': 'Shift+Enter makes a line',
   'settings-apply': 'the setting for which key sends',
-  'tabs-prefs': 'the same setting in two tabs',
   'viewer-box-settings': "the same setting in the viewer's box",
   'viewer-voice': 'the same voice chat switch under a sent picture',
   'prompt-recall': 'Up brings back a message already sent',

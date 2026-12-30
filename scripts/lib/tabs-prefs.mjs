@@ -16,6 +16,9 @@ export async function tabsPrefs({ check, precondition, connect, chromeJson, ev, 
   const runner = { check, connect, chromeJson, ev, base, until, stub, host, session, leftDialogs };
   await freshPick(runner, false);
   await freshPick(runner, true);
+  await freshPick(runner, false, 'idle');
+  await freshPick(runner, false, 'refused');
+  await freshPick(runner, false, 'pending');
 
   const clickOn = async (sel) => {
     const at = await ev((s) => { const e = document.querySelector(s); if (!e) return null; e.scrollIntoView({ block: 'nearest' }); const r = e.getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; }, sel);
@@ -89,14 +92,21 @@ export async function tabsPrefs({ check, precondition, connect, chromeJson, ev, 
 
 // A different device can change the store but cannot reach this page's channel.
 // Give each case its own storage, document and sessions, including on a retry.
-async function freshPick({ check, connect, chromeJson, ev, base, until, stub, host, session, leftDialogs }, recovery) {
-  const rule = recovery
+async function freshPick({ check, connect, chromeJson, ev, base, until, stub, host, session, leftDialogs }, recovery, retry) {
+  const rule = ({
+    idle: 'Check again with no pending save takes the new Send setting from another computer',
+    refused: 'a refused switch after Check again stays on locally with Try again and stays off in the store',
+    pending: 'Check again reads off before the save lands, yet Enter adds a line and Command+Enter sends both lines once',
+  })[retry] ?? (recovery
     ? 'after a failed settings read on Ada, picking Bea removes the warning and shows the saved switches'
-    : 'Enter sends on Ada, then a switch saved elsewhere shows on for Bea and Enter adds a line until Command+Enter';
+    : 'Enter sends on Ada, then a switch saved elsewhere shows on for Bea and Enter adds a line until Command+Enter');
   const key = 'barkbot.settings', warning = 'Your settings could not be read, so the defaults are shown';
   const bot = (name) => ({ name, id: randomUUID(), sid: randomUUID(), row: name + ' ' + randomUUID() });
   const ada = bot('Ada'), bea = bot('Bea'), bots = [ada, bea];
   const before = { ...stub }, seen = {}, errors = [];
+  const field = 'sendWithCmdEnter', held = { key, field, max: 60000 };
+  const writes = () => stub.writes.filter((w) => w.key === key).map(({ method, body, failed }) => ({ method, body, failed }));
+  const patch = { method: 'PATCH', body: { op: 'set', field, item: true }, failed: retry === 'refused' };
   let browser, browserContextId, page, front;
   const record = (e) => errors.push(e.message ?? String(e));
   try {
@@ -139,6 +149,8 @@ async function freshPick({ check, connect, chromeJson, ev, base, until, stub, ho
         box: p?.dataset.bot, text: p?.innerText, focused: p === document.activeElement, spell: p?.getAttribute('spellcheck'),
         editable: p?.isContentEditable && !!p.getClientRects().length && !p.closest('[inert]'),
         error: error?.getClientRects().length ? error.innerText : null, menu,
+        retry: document.querySelector('.load-failed button')?.textContent,
+        notes: log?.querySelectorAll('.setting-again[data-field="sendWithCmdEnter"]').length,
         cmd: document.querySelector(cmd)?.getAttribute('aria-checked'),
         spelling: document.querySelector('.overlay [role=switch][aria-label="Check spelling while typing"]')?.getAttribute('aria-checked'),
       };
@@ -148,11 +160,17 @@ async function freshPick({ check, connect, chromeJson, ev, base, until, stub, ho
       return seen.last;
     };
     const click = (selector) => page.evaluate((s) => document.querySelector(s).click(), selector);
-    const settings = async () => {
+    const settings = async (flip = false) => {
       await click('button[aria-label^="Open account menu"]');
       await see('the account menu', (s) => s.menu);
       await page.evaluate(() => [...document.querySelectorAll('.overlay [role=menuitem]')].find((x) => x.textContent.trim().startsWith('Settings')).click());
       const { cmd, spelling } = await see('both switches', (s) => s.cmd && s.spelling);
+      if (flip) {
+        assert.equal(cmd, 'false');
+        assert.deepEqual(writes(), []);
+        await click(SWITCH);
+        await see('Send with Command+Enter turned on', (s) => s.cmd === 'true');
+      }
       await click('.overlay button[aria-label="Close dialog"]');
       await see('Settings to close and release Prompt', (s) => !s.cmd && !s.menu && s.editable);
       return { cmd, spelling };
@@ -188,7 +206,7 @@ async function freshPick({ check, connect, chromeJson, ev, base, until, stub, ho
     if (recovery) {
       assert.ok(seen.ada.error?.startsWith(warning), 'the read warning on Ada');
       stub.fail.delete('GET ' + key);
-    } else {
+    } else if (!retry) {
       const control = 'control ' + randomUUID();
       await page.evaluate((s) => document.querySelector(s).focus(), PROMPT);
       await type(control);
@@ -202,11 +220,50 @@ async function freshPick({ check, connect, chromeJson, ev, base, until, stub, ho
     }
 
     assert.ok(!stub.opened.includes(bea.sid), 'Bea has not been opened');
-    stub.prefs.set(key, { ...stub.prefs.get(key), sendWithCmdEnter: true, spellCheck: !recovery });
-    const start = stub.readKeys.length;
+    if (retry === 'pending') {
+      stub.holdPut = held;
+      await settings(true);
+      await until(() => !!held.pending, 15000, 'the switch PATCH held before writing');
+      assert.deepEqual(writes(), [patch]);
+      assert.equal(stub.prefs.get(key)[field], false);
+    }
+    // A bot-list failure only gives a notice. The computer list brings up Check again.
+    if (retry) stub.failHosts = true;
+    else stub.prefs.set(key, { ...stub.prefs.get(key), sendWithCmdEnter: true, spellCheck: !recovery });
+    let start = stub.readKeys.length;
+    const hosts = stub.hostReads;
     await click('.rail-list [data-bot="' + bea.id + '"] .rail-tile');
+    if (retry) {
+      seen.failure = await see('the failed pick', (s) => stub.hostReads > hosts && s.bot === bea.id && s.retry === 'Check again' && !s.box);
+      stub.failHosts = false;
+      assert.ok(!stub.opened.includes(bea.sid));
+      // Only the retry can return spelling off. The pending field must still be off in that very read.
+      assert.equal(stub.prefs.get(key)[field], false);
+      stub.prefs.set(key, { ...stub.prefs.get(key), spellCheck: false, ...(retry === 'idle' && { sendWithCmdEnter: true }) });
+      start = stub.readKeys.length;
+      await page.evaluate(() => { const b = document.querySelector('.load-failed button'); b.focus(); b.click(); });
+    }
     seen.bea = await loaded(bea, start);
     assert.equal(seen.bea.document, seen.ada.document, 'the pick did not reload the page');
+    if (retry) {
+      assert.equal(seen.bea.spell, 'false');
+      assert.equal(seen.bea.focused, true);
+      assert.equal(seen.bea.error, null);
+      assert.equal(seen.bea.notes, 0);
+      assert.equal(stub.prefs.get(key)[field], retry === 'idle');
+      if (retry === 'pending') {
+        seen.waiting = await settings();
+        assert.ok(held.pending && !held.done, 'the PATCH still waits after Bea drew the retry');
+        held.pending();
+        assert.equal(stub.prefs.get(key)[field], true);
+      } else if (retry === 'refused') {
+        stub.fail.set('PATCH ' + key, 422);
+        await settings(true);
+        seen.refusal = await see('one Send warning with Try again', (s) => s.notes === 1 && s.error?.includes(SEND) && s.error.includes('Try again'));
+        assert.deepEqual(writes(), [patch]);
+        assert.equal(stub.prefs.get(key)[field], false);
+      }
+    }
     seen.after = await settings();
     if (recovery) {
       assert.deepEqual([seen.bea.error, seen.bea.spell, seen.after], [null, 'false', { cmd: 'true', spelling: 'false' }]);
@@ -221,6 +278,7 @@ async function freshPick({ check, connect, chromeJson, ev, base, until, stub, ho
         (s.text?.trim() === first && s.text.includes('\n')) || stub.sent.slice(sent).some((m) => m.content === first));
       if (stub.sent.length > sent) await accepted(bea, first, sent);
       assert.deepEqual([seen.after.cmd, posts()], ['true', expected], 'Send with ⌘↵ on and no post from plain Enter');
+      if (retry === 'pending') assert.deepEqual(seen.waiting, { cmd: 'true', spelling: 'false' });
       await type(last, both);
       assert.deepEqual(posts(), expected);
       const command = stub.sent.length;
@@ -232,10 +290,17 @@ async function freshPick({ check, connect, chromeJson, ev, base, until, stub, ho
     assert.deepEqual(posts(), expected);
     assert.deepEqual(stub.to, expected.map(([to]) => to));
     assert.deepEqual(stub.sent.map((m) => m.content), expected.map(([, words]) => words));
-    assert.deepEqual(stub.writes.filter((w) => w.key === key), []);
+    assert.deepEqual(writes(), retry === 'pending' || retry === 'refused' ? [patch] : []);
+    if (retry) {
+      assert.equal(stub.prefs.get(key)[field], retry !== 'refused');
+      assert.equal((await observe()).notes, retry === 'refused' ? 1 : 0);
+    }
   } catch (e) {
     record(e);
   } finally {
+    held.pending?.();
+    stub.failHosts = before.failHosts;
+    if (!('holdPut' in before)) delete stub.holdPut;
     try {
       page?.close();
       if (browserContextId) await browser.send('Target.disposeBrowserContext', { browserContextId });

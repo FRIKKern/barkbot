@@ -81,8 +81,11 @@ export const Route = createFileRoute('/')({
       prior?.asked === loaded.asked && prior.botId === loaded.asked
       ? {...prior, notice: loaded.notice}
       : loaded
+    const owner = useRef<{account?: string; failed: boolean; key: number}>({failed: false, key: 0})
+    const key = owner.current.key + Number(owner.current.failed && !('loadFailure' in data) && (!data.account || data.account !== owner.current.account))
     useLayoutEffect(() => {
       committed.current = !('loadFailure' in data) && data.asked === data.botId ? data : null
+      owner.current = 'loadFailure' in data ? {...owner.current, failed: true} : {account: data.account, failed: false, key}
     }, [data])
     const router = useRouter()
     // Only after the next pick does the router cache the page we left. Forget a
@@ -112,10 +115,7 @@ export const Route = createFileRoute('/')({
         else document.querySelector<HTMLElement>('.load-empty-check')?.focus()
       }
     }, [failed, hasComputer])
-    if (failed) {
-      return <ChatLoadFailure failure={data.loadFailure} panelRef={failurePanel} onRetry={() => router.invalidate({sync: true})} />
-    }
-    return <LoadedPage data={data} />
+    return <LoadedPage key={key} data={failed ? null : data} failure={failed && <ChatLoadFailure failure={data.loadFailure} panelRef={failurePanel} onRetry={() => router.invalidate({sync: true})} />} />
   },
 })
 
@@ -141,11 +141,8 @@ async function loadPage(asked: string | null) {
 
 type PageData = Exclude<Awaited<ReturnType<typeof loadPage>>, {loadFailure: unknown}>
 
-function LoadedPage({data}: {data: PageData}) {
-  const {settings, voice, voiceReadFailed, asked, readAt, ...chat} = data
-  // A bot made while its person was at another one is in the rail at once, and stays there through a line that drops (chat/new-bot-made.ts).
-  const made = useSyncExternalStore(hearMade, madeHere, () => null)
-  chat.bots = useMemo(() => (made ? withMade(data.bots, made, readAt) : data.bots), [data, made])
+function LoadedPage({data, failure}: {data: PageData | null; failure?: ReactNode}) {
+  const {settings, readAt} = data ?? {settings: {...DEFAULT_PREFS, readFailed: undefined}, readAt: null}
   // Take the account's switches on a fresh pick, before Home draws or acts on them.
   // Flips of one switch are saved in order (chat/in-order.ts), so the last flip is the one kept.
   // A switch whose save fails says so under it in Settings and in one line where a Voice pick's does, with Try again
@@ -154,6 +151,32 @@ function LoadedPage({data}: {data: PageData}) {
   const [switches, setSwitches] = useState<Switches>({prefs: read, readAt, readFailed, savedAt: {}})
   const next = readAt === switches.readAt ? switches : mergeSettings(switches, {readAt, settings})
   if (next !== switches) setSwitches(next)
+  const notes = useState<SettingNotes>({notes: {}, shown: null})
+  const flips = useRef<ReturnType<typeof renamers> | null>(null)
+  // Each flip is also posted to the other open tabs (PREFS_CHANNEL), and this page applies the
+  // flips it hears, so a switch turned off in one tab acts in all of them without a read of Barkpark.
+  const shared = useRef<BroadcastChannel | null>(null)
+  useEffect(() => {
+    if (typeof BroadcastChannel === 'undefined' || !flips.current) return // a failed first load has no switches yet
+    const bc = (shared.current = new BroadcastChannel(PREFS_CHANNEL))
+    bc.onmessage = (e: MessageEvent) => {
+      const {field, on} = (e.data ?? {}) as {field?: unknown; on?: unknown}
+      if (typeof field !== 'string' || !Object.hasOwn(DEFAULT_PREFS, field) || typeof on !== 'boolean') return
+      setSwitches((had) => mergeSettings(had, {field: field as keyof Prefs, on}))
+      flips.current!(field).forget() // that tab tells of its own save, and Try again here would save the older flip over it
+    }
+    return () => {
+      bc.close()
+      shared.current = null
+    }
+  }, [])
+  return data ? <ReadyPage data={data} next={next} setSwitches={setSwitches} notes={notes} flips={flips} shared={shared} /> : failure
+}
+function ReadyPage({data, next, setSwitches, notes: [{notes: flipNotes, shown: flipShown}, setFlipNotes], flips, shared}: {data: PageData; next: Switches; setSwitches: React.Dispatch<React.SetStateAction<Switches>>; notes: [SettingNotes, React.Dispatch<React.SetStateAction<SettingNotes>>]; flips: React.RefObject<ReturnType<typeof renamers> | null>; shared: React.RefObject<BroadcastChannel | null>}) {
+  const {settings, voice, voiceReadFailed, asked, readAt, ...chat} = data
+  // A bot made while its person was at another one is in the rail at once, and stays there through a line that drops (chat/new-bot-made.ts).
+  const made = useSyncExternalStore(hearMade, madeHere, () => null)
+  chat.bots = useMemo(() => (made ? withMade(data.bots, made, readAt) : data.bots), [data, made])
   const {prefs} = next
   const prefsUnread = next.readFailed ? `${SETTINGS_NOT_READ}: ${next.readFailed}` : null
   // With Automatic updates on, a tab shown again asks the server which build it runs (chat/version.ts);
@@ -173,8 +196,6 @@ function LoadedPage({data}: {data: PageData}) {
     document.addEventListener('visibilitychange', shown)
     return () => { live = false; document.removeEventListener('visibilitychange', shown) }
   }, [prefs.autoUpdates])
-  const [{notes: flipNotes, shown: flipShown}, setFlipNotes] = useState<SettingNotes>({notes: {}, shown: null})
-  const flips = useRef<ReturnType<typeof renamers> | null>(null)
   flips.current ??= renamers(
     (field, to, still) => inOrder(`setting:${field}`, async () => still() ? saveSetting({data: {field, on: to === 'on'}}) : undefined).then(
       () => {
@@ -207,23 +228,6 @@ function LoadedPage({data}: {data: PageData}) {
   // Read by the turn-end preview reads, which may run from an older render's closure.
   const notifyOn = useRef(prefs.notify)
   notifyOn.current = prefs.notify
-  // Each flip is also posted to the other open tabs (PREFS_CHANNEL), and this page applies the
-  // flips it hears, so a switch turned off in one tab acts in all of them without a read of Barkpark.
-  const shared = useRef<BroadcastChannel | null>(null)
-  useEffect(() => {
-    if (typeof BroadcastChannel === 'undefined') return
-    const bc = (shared.current = new BroadcastChannel(PREFS_CHANNEL))
-    bc.onmessage = (e: MessageEvent) => {
-      const {field, on} = (e.data ?? {}) as {field?: unknown; on?: unknown}
-      if (typeof field !== 'string' || !Object.hasOwn(DEFAULT_PREFS, field) || typeof on !== 'boolean') return
-      setSwitches((had) => mergeSettings(had, {field: field as keyof Prefs, on}))
-      flips.current!(field).forget() // that tab tells of its own save, and Try again here would save the older flip over it
-    }
-    return () => {
-      bc.close()
-      shared.current = null
-    }
-  }, [])
   const setPref = (field: keyof Prefs, on: boolean) => {
     setSwitches((had) => mergeSettings(had, {field, on}))
     shared.current?.postMessage({field, on})

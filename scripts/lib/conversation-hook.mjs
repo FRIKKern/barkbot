@@ -11,6 +11,8 @@ export const REACT = `
   let index = 0, effects = [], early = false
   const same = (a, b) => !!a && !!b && a.length === b.length && a.every((x, i) => Object.is(x, b[i]))
   export function reset() { for (const s of slots) s?.cleanup?.(); slots = [] }
+  // When a parent renders alone, release only the hooks of the children it stopped drawing.
+  export function unmountChildren() { slots.splice(index).forEach((s) => s?.cleanup?.()) }
   export function render(f) { index = 0; effects = []; const out = f(); for (const run of effects) run(); return out }
   // Drawn once more with what it had, before what was set since is drawn: a drawing React may make in between.
   export function drawnEarly(f) { early = true; try { index = 0; effects = []; return f() } finally { early = false } }

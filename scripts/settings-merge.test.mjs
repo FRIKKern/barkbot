@@ -61,16 +61,25 @@ async function withPage(t, run, seed = {}, more = {}) {
     ...more.given,
   });
   await p.mount('routes/index.tsx');
-  const { render, reset } = await import('react');
+  const { render, reset, unmountChildren } = await import('react');
   const LoadedPage = render(Page).type;
   reset();
+  const loaded = () => {
+    const tree = LoadedPage({ data });
+    // Before the split, LoadedPage itself returned the fragment containing Home.
+    return typeof tree.type === 'function' ? tree.type(tree.props) : tree;
+  };
   const Transcript = more.given && (await import(new URL(`../app/src/components/Transcript.tsx?${Math.random()}`, import.meta.url).href)).Transcript;
   const original = globalThis.BroadcastChannel;
   try {
     globalThis.BroadcastChannel = class {
-      constructor(name) { assert.equal(name, 'barkbot.settings'); channel = this; }
+      constructor(name) {
+        assert.equal(name, 'barkbot.settings');
+        assert.equal(channel, undefined, 'only one settings channel');
+        channel = this;
+      }
       postMessage(message) { posts.push(message); }
-      close() {}
+      close() { assert.equal(channel, this); channel = undefined; }
     };
     t.mock.method(performance, 'now', () => now);
     t.mock.method(console, 'warn', () => {});
@@ -79,7 +88,7 @@ async function withPage(t, run, seed = {}, more = {}) {
       let drawnHome;
       // Even the first props handed to Home must be right. Check the following render as well.
       for (const frame of ['first', 'again']) {
-        const tree = render(() => LoadedPage({ data }));
+        const tree = render(loaded);
         drawnHome = tree.props.children.find((x) => x?.props?.children?.props?.onPref).props.children;
         home = drawnHome.props;
         assert.deepEqual(home.prefs, { ...defaults, ...expected }, frame);
@@ -90,7 +99,7 @@ async function withPage(t, run, seed = {}, more = {}) {
     const screen = () => {
       let log;
       for (let i = 0; i < 3; i++) log = render(() => {
-        const { type: Home, props } = LoadedPage({ data }).props.children.find((x) => x?.props?.children?.props?.onPref).props.children;
+        const { type: Home, props } = loaded().props.children.find((x) => x?.props?.children?.props?.onPref).props.children;
         return Transcript(Home(props).props.children.props.transcript.props);
       });
       return { lines: alerts(log), opening: opens(log) };
@@ -106,6 +115,16 @@ async function withPage(t, run, seed = {}, more = {}) {
       await drain(); // let inOrder start its write, if free
     };
     const hear = (field, on) => channel.onmessage({ data: { field, on } });
+    const fail = () => {
+      const panel = {};
+      assert.equal(render(() => LoadedPage({ data: null, failure: panel })), panel);
+      unmountChildren(); // ReadyPage leaves. A closed channel misses the other tab's next flip.
+      return (field, on) => {
+        if (!channel) return false;
+        hear(field, on);
+        return true;
+      };
+    };
     const answer = async (index, at, error) => {
       now = at;
       if (error) saves[index].reject(new Error(error)); else saves[index].resolve();
@@ -113,7 +132,7 @@ async function withPage(t, run, seed = {}, more = {}) {
     };
     const { readFailed, ...initial } = seed;
     const note = show(initial);
-    await run({ begin, show, note, flip, hear, answer, saves, posts, screen, opened });
+    await run({ begin, show, note, flip, hear, fail, answer, saves, posts, screen, opened });
     await drain();
     assert.deepEqual(permissions, []);
   } finally {
@@ -122,12 +141,79 @@ async function withPage(t, run, seed = {}, more = {}) {
       for (const save of saves) save.resolve();
       await drain();
       reset();
+      assert.equal(channel, undefined, 'leaving the page closes the settings channel');
     } finally {
       globalThis.BroadcastChannel = original;
       t.mock.restoreAll();
     }
   }
 }
+
+test('two failures keep the switch owner only for the same known account', async (t) => {
+  let Page, data;
+  const p = await pages(t, {
+    createFileRoute: () => ({ component }) => { Page = component; return { useLoaderData: () => data }; },
+    useRouter: () => ({ clearCache() {} }),
+  });
+  await p.mount('routes/index.tsx');
+  const { render, reset } = await import('react');
+  const draw = (answer) => { data = answer; return render(Page); };
+  const same = (a, b) => a.type === b.type && a.key === b.key;
+  const retry = (from, to) => {
+    reset();
+    const first = draw({ account: from, asked: 'ada', botId: 'ada' });
+    const down = draw({ loadFailure: 'unavailable' });
+    const again = draw({ loadFailure: 'unavailable' });
+    const back = draw({ account: to, asked: 'bea', botId: 'bea' });
+    assert.equal(first.props.data.botId, 'ada');
+    assert.equal(back.props.data.botId, 'bea');
+    assert.ok(same(down, again), 'a second failure keeps the retry panel');
+    return same(first, down) && same(again, back);
+  };
+  assert.equal(retry('one', 'two'), false);
+  assert.equal(retry('one', undefined), false);
+  assert.equal(retry(undefined, 'one'), false);
+  assert.equal(retry(undefined, undefined), false);
+  assert.equal(retry('one', 'one'), true);
+});
+
+const heardDuringFailure = (t, before) =>
+  withPage(t, async ({ hear, show, fail, begin, saves, posts }) => {
+    hear('sendWithCmdEnter', before);
+    assert.equal(show({ sendWithCmdEnter: before }), null);
+    const broadcast = fail();
+    const heard = broadcast('sendWithCmdEnter', !before);
+    const back = { sendWithCmdEnter: !before, spellCheck: false };
+    assert.equal(begin(1, back)(back), null);
+    assert.equal(heard, true, 'the second flip reached the page during the failure');
+    // A later read can change spelling again, but cannot replace a heard flip.
+    assert.equal(begin(2, { sendWithCmdEnter: before })({ sendWithCmdEnter: !before }), null);
+    await drain();
+    assert.deepEqual([saves, posts], [[], []]);
+  }, { sendWithCmdEnter: !before }, { data: { account: 'one' } });
+
+test('hear Send on, fail, hear off, Check again reads off', (t) => heardDuringFailure(t, true));
+test('hear Send off, fail, hear on, Check again reads on', (t) => heardDuringFailure(t, false));
+
+test('a refusal during the failure keeps the switch and Try again until the retry saves it', (t) =>
+  withPage(t, async ({ flip, show, fail, answer, begin, saves, posts }) => {
+    const change = { field: 'sendWithCmdEnter', on: true };
+    await flip(change.field, change.on);
+    assert.equal(show(send), null);
+    assert.deepEqual(saves.map((s) => s.data), [change]);
+    fail();
+    await answer(0, 1, 'refused');
+    const [words, button] = begin(2)(send).props.children;
+    assert.match(words, /Send with ⌘↵.*refused/);
+    assert.equal(button.props.children, 'Try again');
+    assert.equal(saves.length, 1);
+    button.props.onClick();
+    await drain();
+    assert.deepEqual(saves.map((s) => s.data), [change, change]);
+    await answer(1, 3);
+    assert.equal(show(send), null);
+    assert.deepEqual(posts, [change]);
+  }, {}, { data: { account: 'one' } }));
 
 test('only a good read clears the initial warning, even with identical switches', (t) =>
   withPage(t, async ({ begin, note, saves, posts }) => {
