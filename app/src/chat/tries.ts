@@ -59,8 +59,9 @@ export function follow(tries: Try[], to: string, first: string, fresh: () => str
   if (!last) return {key: tries.length ? fresh() : first}
   // Refused: its files are stored anew, as the reason may be that Barkpark has them no more.
   if (last.how === 'no') return last.next && last.next !== last.key ? {key: last.next} : {key: last.key, parts: last.parts}
-  // It may have gone, and its person knows. If Barkpark does know its key it still runs once.
-  return young(last, doubts(tries)) && whole(last) ? {key: last.key, parts: last.parts} : {key: fresh()}
+  // It may have gone, and its person knows. If Barkpark does know its key it still runs once: a key it has forgotten runs just
+  // as a new one would, so here the age is the last try's own.
+  return Date.now() - last.at < KEY_MS && whole(last) ? {key: last.key, parts: last.parts} : {key: fresh()}
 }
 /** For the store the tabs share: no words and no names. */
 export const bare = (tries: Try[]): Try[] => tries.map(({parts, ...t}) => ({...t, files: t.files || (parts?.refs.length ? true : undefined)}))
