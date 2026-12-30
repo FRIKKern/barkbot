@@ -111,17 +111,30 @@ const settingsRows: [string, string[]][] = [
 ]
 // Case and accents do not count: "resume" finds "Résumé".
 const fold = (t: string) => t.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase()
-const matching = (q: string, railRows: string[]) => {
+type SettingHit = {key: string; page: string; label: string; botId?: string}
+const matching = (q: string, rail: SceneBot[]) => {
   const want = fold(q.trim())
   if (!want) return []
-  const rows = railRows.length ? settingsRows.map(([page, labels]): [string, string[]] => [page, page === 'General' ? [...labels, ...railRows] : labels]) : settingsRows
-  const all = rows.flatMap(([page, labels]) => labels.map((label) => ({page, label})))
+  const all = settingsRows.flatMap(([page, labels]) => {
+    const rows: SettingHit[] = labels.map((label) => ({key: `${page}:${label}`, page, label}))
+    if (page === 'General') {
+      for (const b of rail) rows.push({key: `bot:${b.id}`, page, label: b.name, botId: b.id})
+    }
+    return rows
+  })
   return searchRows(all, q, (h) => [h.label], (label) => fold(label).includes(want))
 }
+// RailBots draws one switch per made bot in rail order. Two bots can share a name, even "Theme".
+const botSwitch = 'button[role=switch][aria-label^="Show "][aria-label$=" in rail"]'
 // The row a page draws for a label, and its control (the row itself when it has none, as a blocked
 // Desktop notifications); in a radio group (Text size) the picked radio, its one Tab stop.
-function rowControl(body: HTMLElement, label: string) {
-  const name = [...body.querySelectorAll('.set-label span, .set-plabel span')].find((s) => s.firstChild?.textContent?.trim() === label)
+function rowControl(body: HTMLElement, label: string, botAt: number | null) {
+  if (botAt !== null) {
+    const control = body.querySelectorAll<HTMLButtonElement>(botSwitch)[botAt]
+    const row = control?.closest<HTMLElement>('.set-row')
+    return row ? {row, control} : null
+  }
+  const name = [...body.querySelectorAll('.set-label span, .set-plabel span')].find((s) => s.firstChild?.textContent?.trim() === label && !s.closest('.set-row')?.querySelector(botSwitch))
   const row = name?.closest<HTMLElement>('.set-row, .set-drow, .set-prow')
   if (!row) return null
   const end = row.children.length > 1 ? row.children[row.children.length - 1] : null
@@ -372,15 +385,20 @@ export function Settings({page, seen, computerName, computer, online, bots, pref
   // Search settings: matching rows from every page; Up and Down pick one, Enter or a click shows its
   // page with the focus on its control, the row lit briefly. Escape empties the field first.
   const [query, setQuery] = useState('')
-  const [at, setAt] = useState(0)
-  const [found, setFound] = useState<string | null>(null)
+  const [selected, setSelected] = useState<string | null>(null)
+  const [found, setFound] = useState<SettingHit | null>(null)
   const field = useRef<HTMLInputElement>(null)
   const body = useRef<HTMLDivElement>(null)
   const listId = useId()
   const live = !!onPref
   const order = useRailOrder()
-  const hits = matching(query, live && bots ? arrange(bots.filter((b) => !b.main), order).map((b) => b.name) : [])
-  const active = hits.length ? Math.min(at, hits.length - 1) : -1
+  const rail = live && bots ? arrange(bots.filter((b) => !b.main), order) : []
+  const hits = matching(query, rail)
+  // Keep the row through a move or rename. A new search or a lost row starts afresh at the first hit.
+  const active = hits.length ? Math.max(0, hits.findIndex((h) => h.key === selected)) : -1
+  const activeKey = hits[active]?.key ?? null
+  if (selected !== activeKey) setSelected(activeKey)
+  const optionId = (key: string) => `${listId}-${encodeURIComponent(key)}`
   // Move only the matches. A count announced later must leave a list scrolled by hand alone.
   const list = useRef<HTMLDivElement>(null)
   useEffect(() => {
@@ -390,7 +408,7 @@ export function Settings({page, seen, computerName, computer, online, bots, pref
     const top = row.offsetTop, bottom = top + row.offsetHeight
     if (top < box.scrollTop) box.scrollTop = top
     else if (bottom > box.scrollTop + box.clientHeight) box.scrollTop = bottom - box.clientHeight
-  }, [active, query])
+  }, [active, activeKey, query])
   // A screen reader hears how many rows match once typing stops for 400 ms, not each letter; an
   // empty field (Settings just opened, a pick, Escape) says nothing.
   const count = !query.trim() ? '' : hits.length ? `${hits.length} setting${hits.length === 1 ? '' : 's'}` : 'No settings match'
@@ -399,14 +417,15 @@ export function Settings({page, seen, computerName, computer, online, bots, pref
     const t = setTimeout(() => setSaid(count), count ? 400 : 0)
     return () => clearTimeout(t)
   }, [count])
-  const pick = (hit: {page: string; label: string}) => {
+  const pick = (hit: SettingHit) => {
     setQuery('')
     setSection(hit.page)
-    setFound(hit.label)
+    setFound(hit)
   }
+  const botAt = found?.botId === undefined ? null : rail.findIndex((b) => b.id === found.botId)
   useEffect(() => {
     if (!found || !body.current) return
-    const got = rowControl(body.current, found)
+    const got = rowControl(body.current, found.label, botAt)
     setFound(null)
     if (!got) return
     got.row.classList.add('set-found')
@@ -414,7 +433,7 @@ export function Settings({page, seen, computerName, computer, online, bots, pref
     ;(got.control ?? got.row).focus()
     got.row.scrollIntoView({block: 'nearest'})
     setTimeout(() => got.row.classList.remove('set-found'), 1500)
-  }, [found, shown])
+  }, [found, shown, botAt])
   // Command+F inside Settings goes to the field, not the conversation's find bar behind it. Under 700 wide the field is
   // not drawn (settings.css): the key is left alone and the browser's own find runs, on the page that shows.
   useEffect(() => {
@@ -453,7 +472,8 @@ export function Settings({page, seen, computerName, computer, online, bots, pref
       setQuery('')
     } else if ((e.key === 'ArrowDown' || e.key === 'ArrowUp') && hits.length) {
       e.preventDefault()
-      setAt(Math.max(0, Math.min(hits.length - 1, active + (e.key === 'ArrowDown' ? 1 : -1))))
+      const next = Math.max(0, Math.min(hits.length - 1, active + (e.key === 'ArrowDown' ? 1 : -1)))
+      setSelected(hits[next].key)
     } else if (e.key === 'Enter' && active >= 0) {
       e.preventDefault()
       pick(hits[active])
@@ -483,10 +503,10 @@ export function Settings({page, seen, computerName, computer, online, bots, pref
             {live && (
               <div className="set-search">
                 <Icon d="M7 2.5a4.5 4.5 0 1 1 0 9 4.5 4.5 0 0 1 0-9zM10.25 10.25L13.5 13.5" />
-                <input ref={field} role="combobox" aria-expanded={!!query.trim()} aria-controls={listId} aria-activedescendant={active >= 0 ? `${listId}-${active}` : undefined} aria-label="Search settings" placeholder="Search settings" value={query}
+                <input ref={field} role="combobox" aria-expanded={!!query.trim()} aria-controls={listId} aria-activedescendant={activeKey ? optionId(activeKey) : undefined} aria-label="Search settings" placeholder="Search settings" value={query}
                   onChange={(e) => {
                     setQuery(e.target.value)
-                    setAt(0)
+                    setSelected(null)
                   }}
                   onKeyDown={searchKey}
                   onFocus={() => (writing.current = true)}
@@ -500,7 +520,7 @@ export function Settings({page, seen, computerName, computer, online, bots, pref
               // A press anywhere in here, its scrollbar too, leaves the focus in the field.
               <div ref={list} id={listId} role="listbox" tabIndex={-1} aria-label="Matching settings" className="set-hits" onMouseDown={(e) => e.preventDefault()}>
                 {hits.length ? hits.map((h, i) => (
-                  <div key={`${h.page}:${h.label}:${i}`} id={`${listId}-${i}`} role="option" aria-selected={i === active} className="set-hit" onClick={() => pick(h)}>
+                  <div key={h.key} id={optionId(h.key)} role="option" aria-selected={i === active} className="set-hit" onClick={() => pick(h)}>
                     {h.label} · {h.page}
                   </div>
                 )) : <p className="set-nohits">No settings match</p>}
