@@ -7,6 +7,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { registerHooks, stripTypeScriptTypes } from 'node:module';
 import { test } from 'node:test';
+import { harness } from './lib/conversation-hook.mjs';
 
 const module = (code) => `data:text/javascript,${encodeURIComponent(code)}`;
 const STUBS = {
@@ -108,6 +109,66 @@ test('control: a message without a quote reads as it did, a > of your own with i
     ['y'.repeat(70), `${'y'.repeat(60)}…`],
   ]) assert.equal(row(text), words);
   assert.equal(row('', { files: [{ name: 'notes.txt' }] }), 'Sent attachments');
+});
+
+// Use the conversation's own send and rollback. The harness loads its crossing-send
+// copy of the hook with live state, separate from the no-op React above.
+async function sendFile(t, response) {
+  let pending;
+  const h = await harness(t, {
+    auto: false, crosses: true,
+    send: async () => {
+      const { bubbles } = h.view();
+      pending = { bubbles, activity: turns(bubbles, [], NOW) };
+      return response;
+    },
+  });
+  h.reopen();
+  assert.deepEqual(h.view().bubbles, []);
+  const result = await h.view().send('', [{ file: true, id: 'file-1', name: 'notes.txt', data: '' }]);
+  assert.ok(pending, 'the file reached the message request');
+  assert.deepEqual(pending.bubbles.map((b) => [b.role, b.text, b.files[0].name, b.sending]), [['user', '', 'notes.txt', true]]);
+  assert.deepEqual(pending.activity, { shown: [], total: 0 });
+  const { bubbles } = h.view();
+  return { result, key: pending.bubbles[0].key, bubbles, activity: turns(bubbles, [], NOW) };
+}
+
+test('a file alone first appears in Turns when accepted', async (t) => {
+  const { result, key, activity } = await sendFile(t, { accepted: true });
+  assert.equal(result, null);
+  assert.equal(activity.total, 1);
+  assert.deepEqual(activity.shown.map((r) => [r.key, r.words, r.took]), [[key, 'Sent attachments', 'no reply yet']]);
+});
+
+test('a refused file never appears in Turns, even while the request is open', async (t) => {
+  const { result, bubbles, activity } = await sendFile(t, { refused: 'host_cannot_receive_attachments' });
+  assert.match(result, /nothing was sent/);
+  assert.deepEqual(bubbles, []);
+  assert.deepEqual(activity, { shown: [], total: 0 });
+});
+
+test('words still sending have no row and do not count', () => {
+  const question = asked('How far?', { sending: true });
+  assert.deepEqual(turns([question], [], NOW), { shown: [], total: 0 });
+  assert.equal(row(question.text), 'How far?');
+});
+
+test('a pending message leaves the earlier answer in place, even if its own reply arrives early', () => {
+  const first = asked('How far?');
+  const answer = { key: 'b1', role: 'assistant', text: 'Two miles.', at: '2026-12-28T09:01:12Z' };
+  const next = asked('How long?', { key: 'u2', at: '2026-12-28T09:02:00Z', sending: true });
+  const early = { key: 'b2', role: 'assistant', text: 'An hour.', at: '2026-12-28T09:02:08Z' };
+  const before = turns([first, answer], [], NOW);
+  assert.deepEqual(before.shown.map((r) => [r.key, r.words, r.took]), [['u1', 'How far?', 'replied in 1m 12s']]);
+  assert.equal(before.total, 1);
+  assert.deepEqual(turns([first, answer, next], [], NOW, false, 1), before);
+  assert.deepEqual(turns([first, answer, next], [], NOW, true), before);
+  assert.deepEqual(turns([first, answer, next, early], [], NOW), before);
+  assert.deepEqual(turns([first, answer, next, early], [], NOW, true), before);
+  assert.deepEqual(turns([first, answer, next, early], [], NOW, 'waiting'), before);
+  const accepted = turns([first, answer, { ...next, sending: undefined }, early], [], NOW);
+  assert.equal(accepted.total, 2);
+  assert.deepEqual(accepted.shown.map((r) => [r.key, r.took]), [['u2', 'replied in 8s'], ['u1', 'replied in 1m 12s']]);
 });
 
 // Green on the first version of the row (cut from the message's start), red where any paragraph of ">" lines was left out and a

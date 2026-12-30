@@ -102,6 +102,12 @@ export function turns(bubbles: Bubble[], tools: ToolUse[] = [], now = new Date()
     end = i
     const t = timeOf(b)
     if (!Number.isFinite(t)) continue
+    // A reply can arrive before the send returns. Keep its boundary above so neither
+    // that reply nor the working line moves to the previous turn while this row waits.
+    if (b.sending) {
+      working = false
+      continue
+    }
     total++
     if (total > limit) continue
     let reply: Bubble | undefined
