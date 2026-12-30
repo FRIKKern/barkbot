@@ -8,7 +8,7 @@
 //             last message at 66% ink, two lines at most (1.2.3, oracle-hover-bot-tile-2: 78 tall,
 //             12 above the tile; 0.79.3 and 1.3.0's 39 characters show one line, 60 tall, 3 above), kept 8 inside the
 //             window top and bottom; after the name, how long ago that message was written
-//             (chat/when.ts agoWord), and while the bot's turn runs, Working... in place of its line
+//             (chat/when.ts agoWord), and while the bot's turn runs, Working... in place of its line and time
 import {useCallback, useEffect, useLayoutEffect, useRef, useState, type PointerEvent as ReactPointerEvent, type ReactNode} from 'react'
 import {createPortal, flushSync} from 'react-dom'
 import {FacePicture, type Pictured} from './parts'
@@ -234,7 +234,8 @@ export function Keys({keys}: {keys: string[]}) {
 // its top on a whole pixel of the screen, or its edge would be drawn half on two rows. `when`: when the line was
 // written (ISO), shown as a short word after the name; `working`: the bot's turn is running, so its
 // line is stale and the card reads Working... in its place; `waiting`: the bot is stopped on a
-// question for you, so the card reads Waiting for you in its place, as its rail tile does.
+// question for you, so the card reads Waiting for you in its place, as its rail tile does. Neither has
+// a time: `when` is the older line's, and over these words it would say how long the bot has worked or waited.
 export function Preview({box, name, line, looks, when, working, waiting}: {box: Box | null; name: string; line: string; looks?: Pictured; when?: string; working?: boolean; waiting?: boolean}) {
   const ref = useRef<HTMLDivElement>(null)
   const [top, setTop] = useState<number | null>(null)
@@ -245,7 +246,7 @@ export function Preview({box, name, line, looks, when, working, waiting}: {box: 
     setTop(Math.round(Math.max(EDGE, Math.min(centred, window.innerHeight - EDGE - h)) * dots) / dots)
   }, [box, line, working, waiting])
   if (!box) return null
-  const ago = when ? agoWord(when, new Date()) : null
+  const ago = when && !working && !waiting ? agoWord(when, new Date()) : null
   return createPortal(
     <div ref={ref} className="preview-wrap" role="presentation" style={{left: box.right + 8, maxWidth: window.innerWidth - EDGE - box.right - 8, top: top ?? box.top, visibility: top === null ? 'hidden' : undefined}}>
       <div className="preview" role="dialog" aria-label={`${name} chat preview`}>

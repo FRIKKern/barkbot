@@ -1,7 +1,7 @@
 // A switch kept in this browser that the browser did not keep (app/src/chat/kept-list.ts, under
 // chat/mute.ts's Desktop alerts for this bot and chat/hidden.ts's Bots in the rail). The switch keeps
 // the pick, and the line is honest: sure ("was not saved in this browser, so a reload will show …")
-// only when setItem threw, so nothing was written; else "may not have been saved …; reload to see
+// when reading before the write or setItem threw, so nothing was written; else "may not have been saved …; reload to see
 // what was kept". Try again writes the list once more, busy while it runs. Node only: no browser.
 // Most cases use a stand-in browser whose writes each wait for the test to answer them; keptList
 // starts each write once the one before it has answered.
@@ -28,12 +28,12 @@ function lines(p, from, to) {
 // cleanup on unmount(); a state's setter records what it was set to.
 function hooks() {
   const cleanups = [];
-  const set = {};
+  const set = { notes: [] };
   return {
     set,
     useRef: (v) => ({ current: v }),
     useEffect: (f) => { const c = f(); if (c) cleanups.push(c); },
-    useState: (v) => [v, (x) => { set.last = x; }],
+    useState: (v) => [v, (x) => { set.last = x; if (x?.text) set.notes.push(x.text); }],
     unmount: () => cleanups.splice(0).forEach((c) => c()),
   };
 }
@@ -89,10 +89,116 @@ function storage(fail = {}) {
   const map = new Map();
   return {
     map,
-    getItem: (k) => { if (fail.get) throw fail.get; return fail.drift ?? (map.has(k) ? map.get(k) : null); },
+    getItem: (k) => {
+      if (fail.get) throw fail.get;
+      if (fail.back && map.has(k)) throw fail.back;
+      return fail.drift ?? (map.has(k) ? map.get(k) : null);
+    },
     setItem: (k, v) => { if (fail.set) throw fail.set; map.set(k, v); },
   };
 }
+
+const muted = 'barkbot.mutedBots';
+const tab = (s) => keptList(storageIO(muted, () => s));
+
+test('muting Bo before the storage event for Ada keeps both bots muted in both tabs and after reopening', async () => {
+  const s = storage();
+  const a = tab(s), b = tab(s);
+  assert.deepEqual(a.read(), []);
+  assert.deepEqual(b.read(), []);
+  assert.equal(s.map.size, 0, 'opening the two tabs wrote nothing');
+  assert.equal(await a.set('ada', true), 'saved');
+  assert.deepEqual(a.read(), ['ada']);
+  assert.equal(s.map.get(muted), '["ada"]');
+  assert.deepEqual(b.read(), [], 'B has not heard from A yet');
+  assert.equal(await b.set('bo', true), 'saved');
+  assert.equal(s.map.get(muted), '["ada","bo"]');
+  assert.deepEqual(b.read(), ['ada', 'bo']);
+  a.reload();
+  b.reload();
+  assert.deepEqual(a.read(), ['ada', 'bo']);
+  assert.deepEqual(b.read(), ['ada', 'bo']);
+  assert.deepEqual(tab(s).read(), ['ada', 'bo']);
+});
+
+test('Try again turns alerts back on for Ada without muting Cy again after another tab unmuted her', async () => {
+  const fail = { set: new DOMException('full', 'QuotaExceededError') };
+  const s = storage(fail);
+  s.map.set(muted, '["ada","bo","cy"]');
+  const a = tab(s), b = tab(s);
+  assert.deepEqual(a.read(), ['ada', 'bo', 'cy']);
+  assert.deepEqual(a.notes(), []);
+  try {
+    assert.equal(await a.set('ada', false), 'refused');
+  } finally {
+    delete fail.set;
+  }
+  assert.equal(s.map.get(muted), '["ada","bo","cy"]');
+  assert.deepEqual(b.read(), ['ada', 'bo', 'cy']);
+  assert.equal(await b.set('cy', false), 'saved');
+  assert.equal(s.map.get(muted), '["ada","bo"]');
+  assert.deepEqual(a.read(), ['bo', 'cy']);
+  assert.match(words(a, 'ada'), /was not saved.*Try again/);
+  assert.equal(await a.again('ada'), true);
+  assert.equal(s.map.get(muted), '["bo"]');
+  assert.deepEqual(a.notes(), []);
+  assert.deepEqual(a.read(), ['bo']);
+  b.reload();
+  assert.deepEqual(b.read(), ['bo']);
+});
+
+test('a blocked read before a write leaves the other tab’s mute intact for Try again', async () => {
+  const fail = {};
+  const s = storage(fail);
+  s.map.set(muted, '["bo"]');
+  const a = tab(s), b = tab(s);
+  assert.deepEqual(b.read(), ['bo']);
+  assert.deepEqual(a.read(), ['bo']);
+  assert.equal(await a.set('ada', true), 'saved');
+  assert.equal(s.map.get(muted), '["bo","ada"]');
+  assert.deepEqual(b.read(), ['bo']);
+  assert.deepEqual(b.notes(), []);
+  fail.get = new DOMException('blocked', 'SecurityError');
+  try {
+    const answer = await b.set('bo', false);
+    assert.equal(s.map.get(muted), '["bo","ada"]');
+    assert.equal(answer, 'refused');
+    assert.match(words(b, 'bo'), /was not saved.*Try again/);
+    b.reload(); // A's storage event while B still cannot read the list.
+  } finally {
+    delete fail.get;
+  }
+  assert.deepEqual(b.read(), []);
+  assert.match(words(b, 'bo'), /was not saved.*Try again/);
+  assert.equal(await b.again('bo'), true);
+  assert.equal(s.map.get(muted), '["ada"]');
+  assert.deepEqual(b.read(), ['ada']);
+  assert.deepEqual(b.notes(), []);
+});
+
+test('queued rail changes read at write time and keep the order of the other hidden bots', async () => {
+  const key = 'barkbot.hiddenBots';
+  const s = storage();
+  const rail = () => keptList(storageIO(key, () => s));
+  s.map.set(key, '[');
+  const broken = rail();
+  assert.deepEqual(broken.read(), []);
+  assert.equal(s.map.get(key), '[');
+  assert.equal(await broken.set('cy', true), 'saved');
+  assert.equal(s.map.get(key), '["cy"]');
+
+  s.map.set(key, '["cy",null,"ada","bo"]');
+  const a = rail(), b = rail();
+  assert.deepEqual(a.read(), ['cy', 'ada', 'bo']);
+  assert.deepEqual(b.read(), ['cy', 'ada', 'bo']);
+  assert.equal(s.map.get(key), '["cy",null,"ada","bo"]');
+  const show = a.set('ada', false);
+  assert.deepEqual(b.read(), ['cy', 'ada', 'bo']);
+  const hide = b.set('dee', true);
+  assert.deepEqual(await Promise.all([show, hide]), ['saved', 'saved']);
+  assert.equal(s.map.get(key), '["cy","bo","dee"]');
+  assert.deepEqual(rail().read(), ['cy', 'bo', 'dee']);
+});
 
 test('a write the browser refused keeps the pick on the switch and says for sure what a reload shows, with the cause', async () => {
   const s = storage({ set: new DOMException('full', 'QuotaExceededError') });
@@ -120,7 +226,8 @@ test('a write that does not read back the same is hedged: may not have been save
   const line = words(list, 'ada');
   assert.match(line, /^Desktop alerts off for this bot may not have been saved in this browser; reload to see what was kept: this browser now holds a different list/);
   assert.doesNotMatch(line, /was not saved|will show/);
-  const unread = keptList(storageIO('k', () => storage({ get: new DOMException('x', 'SecurityError') })));
+  const unread = keptList(storageIO('k', () => storage({ back: new DOMException('x', 'SecurityError') })));
+  assert.deepEqual(unread.read(), []);
   assert.equal(await unread.set('bea', true), 'unsure');
   assert.match(words(unread, 'bea'), /may not have been saved in this browser; reload to see what was kept: it could not be read back/);
 });
@@ -351,8 +458,14 @@ test('a write that may have landed turns every open line of the list hedged, not
   assert.equal(await list.set('ada', true), 'refused');
   assert.match(words(list, 'ada'), /^Desktop alerts off for this bot was not saved in this browser, so a reload will show them on: /);
   delete fail.set;
-  fail.get = new DOMException('x', 'SecurityError');
-  assert.equal(await list.set('bea', true), 'unsure');
+  assert.deepEqual(list.read(), ['ada']);
+  assert.equal(s.map.size, 0);
+  fail.back = new DOMException('x', 'SecurityError');
+  try {
+    assert.equal(await list.set('bea', true), 'unsure');
+  } finally {
+    delete fail.back;
+  }
   assert.equal(s.map.get('barkbot.mutedBots'), '["ada","bea"]', 'the browser holds ada muted after all');
   const ada = list.notes().find((n) => n.item === 'ada');
   assert.equal(ada.sure, false);
@@ -362,32 +475,37 @@ test('a write that may have landed turns every open line of the list hedged, not
   assert.doesNotMatch(line, /was not saved|will show/, "ada's line no longer says for sure");
   assert.match(words(list, 'bea'), /^Desktop alerts off for this bot may not have been saved/);
   // A sure refusal after it stays hedged too, and the answer says so.
-  delete fail.get;
   fail.set = new DOMException('full', 'QuotaExceededError');
   assert.equal(await list.set('cy', true), 'unsure');
   assert.equal(list.notes().every((n) => !n.sure && n.back === null), true);
 });
 
-test("the tile menu's note: sure words only for a refusal, hedged for an unsure write, none when kept; 6 s, only while mounted, and a newer note replaces it", async () => {
+function tileMenuHarness() {
   // useTileMenu's own lines, from its notes' words to its key handlers, run against stand-ins.
+  const card = lines('components/BotAlerts.tsx', 'export const ALERTS_OFF', '\n');
   const words = lines('components/TileMenu.tsx', 'export const MUTE_NOT_SAVED', '\ntype Act');
   const body = lines('components/TileMenu.tsx', '  const [at, setAt] = useState', '  const on = {');
-  const make = new Function('d', `const {useState, useRef, useEffect, setTimeout, clearTimeout, setMuted, copyText, location, document, id, muted, tile, onOpen, onAway, onRename} = d;\n${words}\n${body}\nreturn {act, MUTE_NOT_SAVED, MUTE_MAY_NOT};`);
-  const mount = () => {
+  const make = new Function('d', `const {useState, useRef, useEffect, setTimeout, clearTimeout, setMuted, copyText, location, document, id, muted, notify, tile, onOpen, onAway, onRename} = d;\n${card}\n${words}\n${body}\nreturn {act, MUTE_NOT_SAVED, MUTE_MAY_NOT};`);
+  return ({ muted = false, notify = true } = {}) => {
     const h = hooks();
     const t = clock();
     const answers = [];
+    const picks = [];
     const hook = make({
-      ...h, ...t, id: 'ada', muted: false, onOpen() {}, onAway() {}, onRename() {},
+      ...h, ...t, id: 'ada', muted, notify, onOpen() {}, onAway() {}, onRename() {},
       tile: { current: { getBoundingClientRect: () => ({ top: 1 }), focus() {} } },
-      setMuted: () => new Promise((ok) => answers.push(ok)),
+      setMuted: (id, off) => new Promise((ok) => { picks.push([id, off]); answers.push(ok); }),
       copyText: async () => true,
       location: { origin: 'http://barkbot.test' },
       document: { activeElement: {}, body: {} },
     });
     const answer = async (k) => { answers.shift()(k); await tick(); };
-    return { h, t, hook, answer, note: () => h.set.last?.text ?? null };
+    return { h, t, hook, answer, picks, note: () => h.set.last?.text ?? null };
   };
+}
+
+test("the tile menu's note: sure words only for a refusal, hedged for an unsure write, none when kept; 6 s, only while mounted, and a newer note replaces it", async () => {
+  const mount = tileMenuHarness();
   const { MUTE_NOT_SAVED, MUTE_MAY_NOT } = mount().hook;
   assert.equal(MUTE_NOT_SAVED, "Not saved in this browser. The bot's Notifications card says why");
   assert.equal(MUTE_MAY_NOT, 'May not have been saved in this browser; reload to see what was kept');
@@ -433,6 +551,33 @@ test("the tile menu's note: sure words only for a refusal, hedged for an unsure 
   assert.equal(m.note(), MUTE_MAY_NOT, "Copied's timer does not take the newer note away");
   m.t.to(2500 + 6000);
   assert.equal(m.note(), null);
+});
+
+test('Turn on desktop alerts keeps the bot choice and explains once when Settings still silences every bot', async () => {
+  const mount = tileMenuHarness();
+  const line = 'Off for every bot in Settings';
+  const { MUTE_NOT_SAVED, MUTE_MAY_NOT } = mount().hook;
+  const press = async (muted, notify, result, expected) => {
+    const m = mount({ muted, notify });
+    assert.deepEqual(m.picks, []);
+    assert.deepEqual(m.h.set.notes, []);
+    assert.equal(m.note(), null);
+    m.hook.act('mute');
+    assert.deepEqual(m.picks, [['ada', !muted]]);
+    await m.answer(result);
+    assert.deepEqual(m.h.set.notes, expected ? [expected] : [], JSON.stringify({ muted, notify, result }));
+    m.t.to(5999);
+    assert.equal(m.note(), expected);
+    m.t.to(6000);
+    assert.equal(m.note(), null);
+  };
+  await press(true, true, 'saved', null);
+  await press(true, true, 'refused', MUTE_NOT_SAVED);
+  await press(true, true, 'unsure', MUTE_MAY_NOT);
+  await press(false, false, 'saved', null);
+  await press(true, false, 'saved', line);
+  await press(true, false, 'refused', `${MUTE_NOT_SAVED}. ${line}`);
+  await press(true, false, 'unsure', `${MUTE_MAY_NOT}. ${line}`);
 });
 
 // The Try again wiring of a switch, run as the component writes it: `again` answers kept, and the

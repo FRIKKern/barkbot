@@ -8,9 +8,10 @@
 //      a Stop that lands after the ten seconds ended does not start another test
 //   e  no focus moves at all: Test and Stop are one button, so the focus stays on it
 import assert from 'node:assert/strict';
+import { getEventListeners } from 'node:events';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
-import { HEARS, LISTENING, REFUSED, SILENT, heldKey, micRun } from '../app/src/components/overlays/micRun.ts';
+import { HEARS, LISTENING, MIC_IDLE, REFUSED, SILENT, heldKey, micRun } from '../app/src/components/overlays/micRun.ts';
 
 const settle = () => new Promise((resolve) => setImmediate(resolve));
 const refused = () => new DOMException('denied', 'NotAllowedError');
@@ -23,8 +24,13 @@ function rig({ devices = [] } = {}) {
   const after = new Map();
   let id = 0;
   let loud = 0;
-  const stream = (label) => {
-    const track = { label, stopped: false, stop() { this.stopped = true; } };
+  const audio = { opened: 0, closed: 0 };
+  const stream = (label, readyState) => {
+    const track = Object.assign(new EventTarget(), {
+      label, readyState, stopped: false, stops: 0,
+      stop() { this.stopped = true; this.stops++; this.readyState = 'ended'; },
+      lose() { this.readyState = 'ended'; this.dispatchEvent(new Event('ended')); },
+    });
     return { track, getTracks: () => [track], getAudioTracks: () => [track] };
   };
   const media = {
@@ -33,12 +39,15 @@ function rig({ devices = [] } = {}) {
   };
   const deps = {
     media: () => media,
-    audio: () => ({
-      resume: async () => {},
-      close: async () => {},
-      createAnalyser: () => ({ fftSize: 0, getFloatTimeDomainData: (buf) => buf.fill(loud) }),
-      createMediaStreamSource: () => ({ connect() {} }),
-    }),
+    audio: () => {
+      audio.opened++;
+      return {
+        resume: async () => {},
+        close: async () => { audio.closed++; },
+        createAnalyser: () => ({ fftSize: 0, getFloatTimeDomainData: (buf) => buf.fill(loud) }),
+        createMediaStreamSource: () => ({ connect() {} }),
+      };
+    },
     every: (fn) => (every.set(++id, fn), id),
     after: (fn) => (after.set(++id, fn), id),
     stopEvery: (k) => every.delete(k),
@@ -46,11 +55,11 @@ function rig({ devices = [] } = {}) {
   };
   const run = micRun((v) => views.push(v), (s) => said.push(s), deps);
   return {
-    run, asks, views, said, every, after,
-    view: () => views.at(-1),
+    run, asks, views, said, every, after, audio,
+    view: () => views.at(-1) ?? MIC_IDLE,
     words: () => said.filter(Boolean).map((s) => s.text),
-    grant: async (at, label = 'MacBook Pro Microphone') => {
-      const s = stream(label);
+    grant: async (at, label = 'MacBook Pro Microphone', readyState = 'live') => {
+      const s = stream(label, readyState);
       asks[at].resolve(s);
       await settle();
       return s.track;
@@ -63,6 +72,107 @@ function rig({ devices = [] } = {}) {
     tenSeconds: () => { for (const fn of [...after.values()]) fn(); },
   };
 }
+
+const lost = 'The microphone is no longer available. Check the input in System Settings > Sound.';
+
+function firstPress(r) {
+  assert.equal(r.asks.length, 0);
+  assert.deepEqual(r.view(), { phase: 'idle', level: 0, line: null, name: null });
+  r.run.press('test');
+  assert.equal(r.view().phase, 'asking');
+  assert.equal(r.asks.length, 1);
+}
+
+function released(r, track, graphs) {
+  assert.equal(track.stops, 1);
+  assert.equal(getEventListeners(track, 'ended').length, 0);
+  assert.deepEqual(r.audio, { opened: graphs, closed: graphs });
+  assert.equal(r.every.size, 0);
+  assert.equal(r.after.size, 0);
+}
+
+test('losing the microphone overrides earlier sound immediately and leaves the next test alone', async () => {
+  const r = rig();
+  try {
+    firstPress(r);
+    const track = await r.grant(0, 'Desk Mic');
+    assert.equal(r.view().phase, 'listening');
+    assert.deepEqual(r.words(), [LISTENING]);
+    assert.equal(r.every.size, 1);
+    assert.equal(r.after.size, 1);
+    const [tick] = r.every.values();
+    const [timeout] = r.after.values();
+    r.hear(0.1);
+    assert.ok(r.view().level > 0.4);
+    assert.equal(track.stops, 0);
+    assert.deepEqual(r.audio, { opened: 1, closed: 0 });
+    track.lose();
+    assert.deepEqual(r.view(), { ...MIC_IDLE, line: lost });
+    assert.deepEqual(r.words(), [LISTENING, lost]);
+    released(r, track, 1);
+
+    timeout();
+    assert.deepEqual(r.words(), [LISTENING, lost]);
+    assert.deepEqual(r.view(), { ...MIC_IDLE, line: lost });
+    r.run.press('test');
+    assert.equal(r.view().phase, 'asking');
+    assert.equal(r.view().line, null);
+    assert.equal(r.said.at(-1), null);
+    const next = await r.grant(1, 'New Mic');
+    assert.equal(r.view().phase, 'listening');
+    const shown = r.views.length;
+    // Deliver even the old callbacks the clock was told to cancel.
+    track.lose();
+    tick();
+    timeout();
+    assert.equal(r.views.length, shown);
+    assert.equal(next.stops, 0);
+    assert.equal(r.after.size, 1);
+    r.hear(0);
+    r.tenSeconds();
+    const silent = SILENT.replace('came in', 'came in from New Mic');
+    assert.equal(r.view().line, silent);
+    assert.deepEqual(r.words(), [LISTENING, lost, LISTENING, silent]);
+    assert.equal(track.stops, 1);
+    released(r, next, 2);
+  } finally {
+    r.run.dispose();
+  }
+});
+
+test('a microphone already ended at grant says so without starting to listen', async () => {
+  const r = rig();
+  try {
+    firstPress(r);
+    const track = await r.grant(0, 'Desk Mic', 'ended');
+    assert.deepEqual(r.view(), { ...MIC_IDLE, line: lost });
+    assert.deepEqual(r.words(), [lost]);
+    released(r, track, 0);
+  } finally {
+    r.run.dispose();
+  }
+});
+
+for (const end of ['Stop', 'timeout']) test(`a live microphone still reports sound on ${end}`, async () => {
+  const r = rig();
+  try {
+    firstPress(r);
+    const track = await r.grant(0, 'Desk Mic');
+    r.hear(0.1);
+    assert.ok(r.view().level > 0.4);
+    assert.equal(r.after.size, 1);
+    assert.deepEqual(r.words(), [LISTENING]);
+    assert.equal(r.view().phase, 'listening');
+    if (end === 'Stop') r.run.press('stop');
+    else r.tenSeconds();
+    assert.equal(r.view().phase, 'idle');
+    assert.equal(r.view().line, `${HEARS} on Desk Mic`);
+    assert.deepEqual(r.words(), [LISTENING, `${HEARS} on Desk Mic`]);
+    released(r, track, 1);
+  } finally {
+    r.run.dispose();
+  }
+});
 
 test('d: each step says its words once, and the same answer twice is two messages', async () => {
   const r = rig();
@@ -172,8 +282,7 @@ test('c: once Settings closes nothing is shown or said, and nothing keeps runnin
   let listed;
   const listening = rig({ devices: () => new Promise((resolve) => { listed = resolve; }) });
   listening.run.press('test', 1);
-  listening.asks[0].resolve({ getTracks: () => [], getAudioTracks: () => [{ label: '' }] });
-  await settle();
+  await listening.grant(0, '');
   assert.equal(listening.view().phase, 'listening');
   assert.ok(listed, 'the browser was asked for its device list');
   const before = listening.views.length;
@@ -188,8 +297,7 @@ test('c: once Settings closes nothing is shown or said, and nothing keeps runnin
 test('c: left open, the unlabelled track is named once the browser lists it', async () => {
   const r = rig({ devices: [{ kind: 'audioinput', deviceId: 'default', label: 'Default - Studio Display Microphone' }] });
   r.run.press('test', 1);
-  r.asks[0].resolve({ getTracks: () => [], getAudioTracks: () => [{ label: '' }] });
-  await settle();
+  await r.grant(0, '');
   assert.equal(r.view().name, 'Studio Display Microphone');
 });
 

@@ -163,6 +163,7 @@ export function NewBotDialog({onClose, onCreate, pick, names = [], looks = [], c
               onKeyDown={(e) => {
                 if (e.key !== 'Enter' || e.nativeEvent.isComposing) return
                 e.preventDefault()
+                if (e.repeat) return // Enter may still be down from picking a Bot template.
                 void create()
               }}
             />

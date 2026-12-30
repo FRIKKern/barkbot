@@ -84,6 +84,7 @@ import { keepWordsSame } from './lib/keep-words-same.mjs';
 import { keepWordsFocus } from './lib/keep-words-focus.mjs';
 import { keepWordsBack } from './lib/keep-words-back.mjs';
 import { typeEarly } from './lib/type-early.mjs';
+import { pickEarly } from './lib/pick-early.mjs';
 import { newBotHides } from './lib/new-bot-hides.mjs';
 import { modalTab } from './lib/modal-tab.mjs';
 import { overlayHold } from './lib/overlay-hold.mjs';
@@ -676,7 +677,15 @@ const listed = () => stub.sessions.filter((x) => !x.archived_at).sort((a, b) => 
 const freshStore = (legacy = null) => { stub.prefs.clear(); if (legacy) stub.prefs.set('barkbot.bot', legacy); };
 const STUB_PORT = await freePort();
 let madeN = 0; // every conversation the stand-in makes gets its own id for the whole run, as in Barkpark
+// The latest calls that failed, for a check that finds the page gone (name(), below): the page's own and the app's to the
+// stand-in. Method, path and status only: no query, no headers, no content. The log is open to all, so a part of a path
+// that is not one of these words (an id, a key, a file's name) reads as *.
+const failedCalls = [];
+const KNOWN = new Set(['', 'api', 'chat', 'events', 'attachments', 'version', 'gate', 'gate-b', 'v1', 'auth', 'token', 'sessions', 'messages', 'answer', 'approval', 'w', 'p', 'default', 'prefs', 'production', '_serverFn']);
+const shape = (path) => path.split('?')[0].split('/').slice(0, 10).map((part) => (KNOWN.has(part) ? part : '*')).join('/');
+const callFailed = (who, method, path, status) => { failedCalls.push({ at: Date.now(), call: `${who} ${method} ${shape(path)} ${status}` }); if (failedCalls.length > 10) failedCalls.shift(); };
 await new Promise((ok) => httpServer((req, res) => {
+  res.on('finish', () => { if (res.statusCode >= 400) callFailed('app', req.method, req.url, res.statusCode); });
   let body = '';
   req.on('data', (c) => (body += c));
   req.on('end', () => {
@@ -956,7 +965,7 @@ await new Promise((ok) => httpServer((req, res) => {
 let base = opt('url');
 if (!base) {
   base = `http://localhost:${APP_PORT}`;
-  const env = { ...process.env, BARKPARK_URL: `http://127.0.0.1:${STUB_PORT}`, BARKPARK_TOKEN: 'stand-in', BARKPARK_WORKSPACE: 'default', BARKPARK_PROJECT: 'default', BARKPARK_DATASET: 'production', BARKBOT_NAME: 'BarkBot', BARKBOT_TEST_MINT_FILE: MINT, BARKBOT_VERSION: PINNED_VERSION };
+  const env = { ...process.env, BARKPARK_URL: `http://127.0.0.1:${STUB_PORT}`, BARKPARK_TOKEN: 'stand-in', BARKPARK_WORKSPACE: 'default', BARKPARK_PROJECT: 'default', BARKPARK_DATASET: 'production', BARKBOT_NAME: 'BarkBot', BARKBOT_TEST_MINT_FILE: MINT, BARKBOT_VERSION: PINNED_VERSION, BARKBOT_HOST_NAME: 'BarkBot Mac' };
   kids.push(startTestApp(APP_PORT, { env, barkpark: {}, detached: ownProcessGroup, stdio: 'ignore' }));
   await until(async () => (await fetch(base)).status > 0, 90000, `the app on ${base}`);
 }
@@ -982,6 +991,23 @@ async function connect(target) {
 }
 const page = await connect();
 const ev = (f, ...a) => page.evaluate(f, ...a);
+// Only for that error, so no rule waits for it and none fails by it: a connection of its own (text-reader turns Network
+// off on `page`), and one that does not come up is named in the error.
+let callsSetup = 'pending';
+if (!opt('url') && !has('prove-open')) void (async () => {
+  const calls = await connectCDP(page.target, CHROME_PORT), asked = new Map();
+  browserConnections.add(calls);
+  calls.on('Network.requestWillBeSent', ({ requestId, request }) => {
+    if (!/^https?:/.test(request.url)) return;
+    asked.set(requestId, { method: request.method, path: new URL(request.url).pathname });
+    if (asked.size > 500) asked.delete(asked.keys().next().value);
+  });
+  calls.on('Network.responseReceived', ({ requestId, response }) => { const a = asked.get(requestId); if (a && response.status >= 400) callFailed('page', a.method, a.path, response.status); });
+  calls.on('Network.loadingFinished', ({ requestId }) => asked.delete(requestId));
+  calls.on('Network.loadingFailed', ({ requestId, errorText, canceled }) => { const a = asked.get(requestId); asked.delete(requestId); if (a && !canceled) callFailed('page', a.method, a.path, errorText); });
+  await calls.send('Network.enable');
+  callsSetup = 'enabled at startup';
+})().catch(() => { callsSetup = 'setup failed'; });
 // The panel's Notifications, Open work and Turns lie folded under More (Details.tsx): every page starts with it open, for
 // the rules that press on them. Only panel-more's starts as a person's first time does.
 const moreLine = await moreStartsOpen(page);
@@ -1174,8 +1200,18 @@ if (has('prove-open')) {
 // leftover name into the next. Typing waits until React's own value matches the field's.
 wanted = 'rename';
 console.log('Behaviour · rename (traces/2026-11-09-rename.json)');
-const name = () => ev(() => {
-  const i = document.querySelector('.who-name'), a = document.activeElement, cs = getComputedStyle(i), r = i.getBoundingClientRect();
+const name = async () => {
+  const got = await nameNow();
+  if (!got.gone) return got;
+  const { path, state, app, notice, words } = got.gone;
+  // With --url the page may be a person's own: nothing it shows goes in the log.
+  if (opt('url')) throw new Error(`no Bot name field: ${state}, app ${app}, failure notice ${!!notice}`);
+  throw new Error(`no Bot name field: ${JSON.stringify({ path: shape(path), state, app, notice, words: words ?? 'a page the test does not know', pageCallsSetup: callsSetup, failed: failedCalls.map((c) => `${((Date.now() - c.at) / 1000).toFixed(1)} s before: ${c.call}`) })}`);
+};
+const nameNow = () => ev(() => {
+  const i = document.querySelector('.who-name'), a = document.activeElement;
+  if (!i) return { gone: { path: location.pathname, state: document.readyState, app: !!document.querySelector('.app'), notice: document.querySelector('.load-failed')?.innerText.slice(0, 400) ?? null, words: document.querySelector('.app')?.innerText.slice(0, 400) ?? (document.querySelector('.load-failed') ? '' : document.title === "BarkBot can't show this page right now" ? document.title : null) } };
+  const cs = getComputedStyle(i), r = i.getBoundingClientRect();
   const props = i[Object.keys(i).find((k) => k.startsWith('__reactProps$'))];
   return { value: i.value, react: props?.value, header: document.querySelector('.bot-pill [role=heading]')?.textContent, tile: document.querySelectorAll('.rail-tile')[1]?.getAttribute('aria-label'),
     placeholder: document.querySelector('[data-placeholder]')?.getAttribute('data-placeholder'), active: a === document.body ? 'body' : a.getAttribute('aria-label') || a.tagName, activeRole: a.getAttribute('role'),
@@ -1951,7 +1987,7 @@ else {
   if (want('new-bot-draft')) await newBotDraft({ check, precondition, ev, stub, until, wait, key, openDialog, typeName, press, dialog });
   if (want('create-first')) await createFirst({ check, precondition, ev, stub, page, live, until, wait, key, openDialog, typeName, press, dialog, reload: reloadPage });
   // Connect apps' Bot templates: a pick fills Create new Bot, and its opening words lie unsent in the new bot's Prompt (bot-templates.mjs).
-  if (want('bot-templates')) await retry(() => botTemplates({ check, precondition, ev, stub, open, base, live, click, until, wait, key, press, dialog }));
+  if (want('bot-templates')) await retry(() => botTemplates({ check, precondition, ev, stub, page, open, base, live, click, until, wait, key, press, dialog }));
   if (want('quiet-stream')) await quietStream({ check, stub, ev, page, live, until, wait, key, openDialog, typeName, press });
   wanted = createSection;
   // A made bot's folder comes from its id: an id that gives none makes no conversation (never the
@@ -2352,6 +2388,7 @@ else {
   if (want('keep-words-back')) await retry(() => keepWordsBack({ check, precondition, ev, open, reload: reloadPage, base, until, wait, key, page, windowFocus, stub, rec, hostId: HOST_ID, first: { name: 'Ada', id: ADA, session: SA }, second: { name: 'Bea', id: BEA, session: SB }, connect, chromeJson }));
   // What is written in the box before the page is live stays there: in an empty box, after a kept draft, with Enter, with a paste, and when the page is drawn anew (type-early.mjs).
   if (want('type-early')) await retry(() => typeEarly({ check, precondition, ev, open, reload: reloadPage, base, until, wait, key, page, leave, windowFocus, stub, first: { name: 'Ada', id: ADA, session: SA } }));
+  if (want('pick-early')) await retry(() => pickEarly({ check, precondition, ev, open, base, until, key, page, leave, stub, ada: ADA, bea: BEA }));
   // Eve at 1.5x picked for Ada is read back after a reload; with the default cleared Bea still reads Helix 1.0x; a failed save says so (voice-kept.mjs).
   if (want('voice-kept')) await retry(() => voiceKept({ check, precondition, ev, open, base, until, wait, page, stub, first: { name: 'Ada', id: ADA }, second: { name: 'Bea', id: BEA } }));
   // Voice in one row and one window: speed, voices and language, kept after a reload; Escape and the focus (voice-window.mjs).

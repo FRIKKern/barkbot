@@ -77,6 +77,7 @@ export function micRun(onView: (v: MicView) => void, onSay: (s: MicSaid) => void
   let n = 0
   let peak = 0
   let stream: MediaStream | undefined
+  let unwatch: (() => void) | undefined
   let ctx: AudioContext | undefined
   let tick: number | undefined
   let end: number | undefined
@@ -86,6 +87,8 @@ export function micRun(onView: (v: MicView) => void, onSay: (s: MicSaid) => void
   // Lets go of everything the test holds; a pending ask is dropped by moving `n` on.
   const letGo = () => {
     n++
+    unwatch?.()
+    unwatch = undefined
     deps.stopEvery(tick)
     deps.stopAfter(end)
     stream?.getTracks().forEach((t) => t.stop())
@@ -128,8 +131,20 @@ export function micRun(onView: (v: MicView) => void, onSay: (s: MicSaid) => void
     // Stopped or closed while the browser asked: the stream is let go at once.
     if (n !== mine) return got.getTracks().forEach((t) => t.stop())
     stream = got
+    // A peak from before the input was lost cannot tell us the microphone still works.
+    const track = got.getAudioTracks()[0]
+    const lost = () => {
+      if (n !== mine) return
+      letGo()
+      const line = 'The microphone is no longer available. Check the input in System Settings > Sound.'
+      show({phase: 'idle', level: 0, line, name: null})
+      say(line)
+    }
+    if (!track || track.readyState === 'ended') return lost()
+    track.addEventListener('ended', lost)
+    unwatch = () => track.removeEventListener('ended', lost)
     // The input's name: the track's label at once, else the default entry once the browser lists it.
-    const label = got.getAudioTracks()[0]?.label.trim() || null
+    const label = track.label.trim() || null
     show({name: label})
     if (!label)
       void defaultInput(media).then((name) => {
@@ -144,6 +159,7 @@ export function micRun(onView: (v: MicView) => void, onSay: (s: MicSaid) => void
       c.createMediaStreamSource(got).connect(meter)
       const buf = new Float32Array(meter.fftSize)
       tick = deps.every(() => {
+        if (n !== mine) return
         meter.getFloatTimeDomainData(buf)
         let sum = 0
         for (const v of buf) sum += v * v
@@ -155,7 +171,9 @@ export function micRun(onView: (v: MicView) => void, onSay: (s: MicSaid) => void
       letGo()
       return failed(e)
     }
-    end = deps.after(finish, LISTEN_MS)
+    end = deps.after(() => {
+      if (n === mine) finish()
+    }, LISTEN_MS)
     show({phase: 'listening'})
     say(LISTENING)
   }

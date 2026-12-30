@@ -14,6 +14,7 @@
 // Escape do nothing (role=menu: Rail.tsx BLOCKED, Shell.tsx). Not captured on the oracle.
 import {useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactNode, type RefObject} from 'react'
 import {createPortal} from 'react-dom'
+import {ALERTS_OFF} from './BotAlerts'
 import {copyText} from '../chat/share'
 import {setMuted} from '../chat/mute'
 import type {Kept} from '../chat/kept-list'
@@ -36,10 +37,10 @@ const rowsFor = (muted: boolean): [Act, string][] => [
 ]
 
 // Spread `on` onto the tile and draw `menu` beside it; `open` while the menu shows. `muted`: this
-// bot's desktop alerts are off in this browser.
-export function useTileMenu({id, name, muted = false, tile, onOpen, onAway, onRename}: {id: string; name: string; muted?: boolean; tile: RefObject<HTMLButtonElement | null>; onOpen: () => void; onAway: () => void; onRename?: () => void}) {
+// bot's own choice. `notify`: Settings' switch for every bot.
+export function useTileMenu({id, name, muted = false, notify, tile, onOpen, onAway, onRename}: {id: string; name: string; muted?: boolean; notify: boolean; tile: RefObject<HTMLButtonElement | null>; onOpen: () => void; onAway: () => void; onRename?: () => void}) {
   const [at, setAt] = useState<{left: number; top: number} | null>(null)
-  const [note, setNote] = useState<{box: DOMRect; text: string} | null>(null)
+  const [note, setNote] = useState<{box: DOMRect; text: string; settings: boolean} | null>(null)
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined)
   const live = useRef(false)
   useEffect(() => {
@@ -50,6 +51,7 @@ export function useTileMenu({id, name, muted = false, tile, onOpen, onAway, onRe
     }
   }, [])
   const show = () => {
+    if (note?.settings) setNote(null)
     const r = tile.current?.getBoundingClientRect()
     if (r) setAt({left: r.right + 8, top: r.top})
   }
@@ -57,11 +59,11 @@ export function useTileMenu({id, name, muted = false, tile, onOpen, onAway, onRe
     setAt(null)
     if (back) tile.current?.focus()
   }
-  const say = (text: string, ms = 1500) => {
+  const say = (text: string, ms = 1500, settings = false) => {
     const box = tile.current?.getBoundingClientRect()
     if (!box) return
     clearTimeout(timer.current)
-    setNote({box, text})
+    setNote({box, text, settings})
     timer.current = setTimeout(() => setNote(null), ms)
   }
   const act = (a: Act) => {
@@ -75,8 +77,10 @@ export function useTileMenu({id, name, muted = false, tile, onOpen, onAway, onRe
       // WCAG 3.3.1: said here too, for 6 s, long enough to read (WCAG 2.2.1), and only while the
       // tile is mounted (scripts/kept-list.test.mjs runs this hook's code).
       void setMuted(id, !muted).then((k) => {
-        const text = muteNote(k)
-        if (text && live.current) say(text, 6000)
+        // Turn on changes only this bot. Keep any storage warning first in the same announcement.
+        const settings = muted && !notify
+        const text = [muteNote(k), settings && ALERTS_OFF].filter(Boolean).join('. ')
+        if (text && live.current) say(text, 6000, settings)
       })
     else
       void copyText(new URL(`/?bot=${encodeURIComponent(id)}`, location.origin).href).then((ok) => {
@@ -99,7 +103,7 @@ export function useTileMenu({id, name, muted = false, tile, onOpen, onAway, onRe
   const menu = (
     <>
       {at && <Menu at={at} tile={tile} name={name} items={rowsFor(muted)} onAct={act} onClose={close} />}
-      <Tooltip box={note?.box ?? null}>{note?.text}</Tooltip>
+      <Tooltip box={note?.box ?? null}>{note?.settings ? <span aria-hidden="true">{note.text}</span> : note?.text}</Tooltip>
       <span className="sr-only" role="status" aria-live="polite">
         {note?.text}
       </span>
@@ -128,16 +132,21 @@ export function Menu<A extends string>({at, tile, name, items, icon, className, 
     const off = () => shut.current(false)
     // Scroll does not bubble; caught on the way down, it closes only when the tile has moved.
     const was = tile.current?.getBoundingClientRect()
-    const scrolled = () => {
+    const checkPosition = () => {
       const now = tile.current?.getBoundingClientRect()
       if (!was || !now || Math.abs(now.top - was.top) > 0.5 || Math.abs(now.left - was.left) > 0.5) shut.current(false)
     }
+    // Another window can reorder the pinned bots without scrolling this list.
+    const list = tile.current?.closest('.rail-list')
+    const tiles = list ? new MutationObserver(checkPosition) : null
+    if (list) tiles?.observe(list, {childList: true})
     document.addEventListener('pointerdown', down, true)
-    document.addEventListener('scroll', scrolled, true)
+    document.addEventListener('scroll', checkPosition, true)
     window.addEventListener('resize', off)
     return () => {
+      tiles?.disconnect()
       document.removeEventListener('pointerdown', down, true)
-      document.removeEventListener('scroll', scrolled, true)
+      document.removeEventListener('scroll', checkPosition, true)
       window.removeEventListener('resize', off)
     }
   }, [tile])
