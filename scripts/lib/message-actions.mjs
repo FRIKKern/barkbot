@@ -392,6 +392,7 @@ export async function messageActions({ check, precondition, ev, open, base, unti
     check('looking for an ID does not reopen the stream', current() === stream && stub.opened.length === opened, { opened, now: stub.opened.length });
     const normal = await choose(live[0], 'Copy');
     check('control: Copy still copies the live message', normal.note === 'Copied' && normal.writes.length === 1 && normal.writes[0] === question, normal);
+    await slowCopies({ check, ev, key, until }, live[0], live[1]);
     // A distinct third row shows that both matching rows have been processed before the key press.
     const replay = async () => {
       const stored = [...live.map((r, i) => ({ seq: 41 + i, role: r.role, source_markdown: r.text })),
@@ -449,6 +450,105 @@ export async function messageActions({ check, precondition, ev, open, base, unti
     await page.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: 1, y: 1 });
     stub.rows = [];
   }
+}
+
+// Hold the first write through the next choice. Keep one log through both presses, including any fallback.
+async function slowCopies({ check, ev, key, until }, row, other) {
+  const more = (r) => `[data-key="${r.id}"] .msg-action[data-act=more]`;
+  const open = async (r, action) => {
+    await ev((q) => { document.querySelector(q).focus({ preventScroll: true }); }, more(r));
+    await key('Enter');
+    const ready = (name) => ev((q, word) => document.querySelector(q).getAttribute('aria-expanded') === 'true'
+      && document.activeElement.matches('.msg-menu [role=menuitem]') && document.activeElement.textContent.trim() === word
+      && !document.querySelector('[role=tooltip]'), more(r), name);
+    await until(() => ready('Copy'), 10000, 'Copy in the live message menu with the old note gone');
+    if (action === 'Copy request ID') {
+      await key('ArrowDown');
+      await until(() => ready(action), 10000, action);
+    }
+  };
+  const run = async (next, action, refuseSecond = false) => {
+    await open(row, 'Copy');
+    await ev((refuse) => {
+      const prior = Object.getOwnPropertyDescriptor(navigator, 'clipboard');
+      const log = window.__copied;
+      const writes = [];
+      const clip = {
+        ...navigator.clipboard,
+        writeText(text) {
+          writes.push(text);
+          if (writes.length === 1) return new Promise(resolve => { clip.release = resolve; });
+          if (refuse) return Promise.reject(new Error('refused'));
+          return Promise.resolve();
+        },
+        read(q) {
+          const region = document.querySelector('#barkbot-said');
+          return { said: Number(region.dataset.said), status: region.textContent, note: document.querySelector('[role=tooltip]')?.textContent,
+            back: !document.querySelector('.msg-menu') && document.activeElement === document.querySelector(q), writes: [...writes] };
+        },
+        restore() {
+          cancelAnimationFrame(clip.frame);
+          clip.release?.();
+          Object.defineProperty(navigator, 'clipboard', prior);
+          window.__copied = log;
+        },
+      };
+      Object.defineProperty(navigator, 'clipboard', { configurable: true, value: clip });
+      window.__copied = writes;
+    }, refuseSecond);
+    try {
+      const read = () => ev(q => navigator.clipboard.read(q), more(next ?? row));
+      const start = await read();
+      await key('Enter');
+      await until(() => ev(q => !!navigator.clipboard.release && navigator.clipboard.read(q).back, more(row)), 10000, 'Copy held with focus back on More');
+      if (next) await open(next, action);
+      const held = await read();
+      check('only the first text write is waiting, with no feedback yet', start.writes.length === 0 && held.writes.length === 1
+        && held.writes[0] === row.text && !held.note && held.said === start.said, { start, held });
+      // Watch in the page before the press, so a slow trip back to the runner cannot outlast the note.
+      await ev((q, count, again, separate) => {
+        const clip = navigator.clipboard;
+        const frame = fn => { clip.frame = requestAnimationFrame(fn); };
+        const watch = () => {
+          const r = clip.read(q);
+          if (!r.back || !r.note || !r.status || r.said <= count) return frame(watch);
+          if (!clip.first) {
+            clip.first = r;
+            if (again) clip.release();
+            // Cross the write's promise callbacks, then both frames of said.ts for the one
+            // possible late announcement, even when its words are identical.
+            return frame(() => frame(() => frame(watch)));
+          }
+          if (separate && (r.said === clip.first.said || r.note !== r.status)) return frame(watch);
+          clip.result = { first: clip.first, last: r, count };
+        };
+        frame(watch);
+        if (!again) clip.release();
+      }, more(next ?? row), held.said, !!next, next === other);
+      if (next) await key('Enter');
+      await until(() => ev(() => !!navigator.clipboard.result), 10000, 'fresh feedback on More and the released write');
+      return await ev(() => navigator.clipboard.result);
+    } finally {
+      await ev(() => { navigator.clipboard.restore(); });
+    }
+  };
+  const says = (r, text, n, writes) => r.back && r.note === text && r.status === text && r.said === n
+    && JSON.stringify(r.writes) === JSON.stringify(writes);
+  const once = await run();
+  check('control: Copy alone speaks once when the write finishes',
+    says(once.last, 'Copied', once.count + 1, [row.text]), once);
+  const id = await run(row, 'Copy request ID');
+  check('a late Copy leaves No ID available yet on the button and in the live region',
+    says(id.first, 'No ID available yet', id.count + 1, [row.text]) && says(id.last, 'No ID available yet', id.count + 1, [row.text]), id);
+  const twice = await run(row, 'Copy');
+  check('two copies on the same message both write, only the newer one says Copied',
+    says(twice.first, 'Copied', twice.count + 1, [row.text, row.text]) && says(twice.last, 'Copied', twice.count + 1, [row.text, row.text]), twice);
+  const failed = await run(row, 'Copy', true);
+  check('a late success leaves the newer refusal in place after both clipboard methods fail',
+    says(failed.first, 'Could not copy', failed.count + 1, [row.text, row.text, 'copy']) && says(failed.last, 'Could not copy', failed.count + 1, [row.text, row.text, 'copy']), failed);
+  const apart = await run(other, 'Copy request ID');
+  check('control: a choice on another message leaves the first Copy free to speak',
+    says(apart.first, 'No ID available yet', apart.count + 1, [row.text]) && says(apart.last, 'Copied', apart.count + 2, [row.text]), apart);
 }
 
 // The same question three times. The lists still tell us which rows were chosen.

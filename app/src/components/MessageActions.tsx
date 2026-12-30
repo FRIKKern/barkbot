@@ -80,6 +80,9 @@ export function MessageMenu({within, bubbles}: {within: RefObject<HTMLElement | 
   const [at, setAt] = useState<{left: number; top: number; picture: boolean} | null>(null)
   const [note, setNote] = useState<{box: DOMRect; text: string} | null>(null)
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined)
+  // One menu serves the transcript. Keep only the writes still allowed to speak, by message.
+  const choice = useRef(0)
+  const pending = useRef(new Map<string, number>())
   // The More whose own press just closed its menu: the click that follows does not open it again.
   const shutBy = useRef<HTMLButtonElement | null>(null)
   // One line over the button for 2 s, said to a screen reader too.
@@ -155,6 +158,9 @@ export function MessageMenu({within, bubbles}: {within: RefObject<HTMLElement | 
     const t = b && target(b)
     close(true)
     if (!b || !t) return
+    const key = t.bubble.key
+    const mine = ++choice.current
+    pending.current.delete(key) // Even a refusal or a download replaces the last choice on this message.
     // Live messages and answered cards keep their page keys. Only the stored number gives an ID to copy.
     if (a === 'id' && t.bubble.seq === undefined) return tell(b, 'No ID available yet')
     if (a === 'save') {
@@ -163,8 +169,13 @@ export function MessageMenu({within, bubbles}: {within: RefObject<HTMLElement | 
       if (src && t.picture !== undefined) savePicture(src, saveName(t.bubble.imageNames?.[t.picture] || 'image', t.bubble.imageKinds?.[t.picture]))
       return
     }
+    pending.current.set(key, mine)
     const done = a === 'id' ? copyText(keyOf(t.bubble)) : t.picture === undefined ? copyText(wordsOf(t.bubble)) : copyPicture(b.closest('.tile')?.querySelector('img'))
-    void done.then((ok) => tell(b, ok ? 'Copied' : 'Could not copy'))
+    void done.then((ok) => {
+      if (pending.current.get(key) !== mine) return
+      pending.current.delete(key)
+      tell(b, ok ? 'Copied' : 'Could not copy')
+    })
   }
   return (
     <>
