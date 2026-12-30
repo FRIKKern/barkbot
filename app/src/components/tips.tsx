@@ -193,20 +193,22 @@ export function useHover({focus = false, after = TIP_AFTER, touch = true}: {focu
 const EDGE = 8
 const GAP = 8
 
-export function Tooltip({box, side = 'top', children}: {box: Box | null; side?: 'top' | 'bottom'; children: ReactNode}) {
+export function Tooltip({box, side = 'top', wrap = false, children}: {box: Box | null; side?: 'top' | 'bottom'; wrap?: boolean; children: ReactNode}) {
   const ref = useRef<HTMLDivElement>(null)
-  const [left, setLeft] = useState<number | null>(null)
+  const [place, setPlace] = useState<{left: number; height: number} | null>(null)
   useLayoutEffect(() => {
-    if (!box || !ref.current) return setLeft(null)
-    const w = ref.current.getBoundingClientRect().width
+    if (!box || !ref.current) return setPlace(null)
+    const {width: w, height} = ref.current.getBoundingClientRect()
     const centred = box.left + box.width / 2 - w / 2
-    setLeft(Math.max(EDGE, Math.min(centred, window.innerWidth - EDGE - w)))
-  }, [box])
+    const left = Math.max(EDGE, Math.min(centred, window.innerWidth - EDGE - w))
+    setPlace((was) => was?.left === left && was.height === height ? was : {left, height})
+  }, [box, wrap ? children : null]) // A save warning can go away while its reminder stays.
   if (!box) return null
-  const top = side === 'top' ? box.top - GAP - 24 : box.bottom + GAP
+  const above = box.top - GAP - (wrap && place ? place.height : 24)
+  const top = side === 'bottom' || (wrap && above < EDGE) ? box.bottom + GAP : above
   return createPortal(
-    <div className="tip-wrap" role="presentation" style={{left: left ?? box.left, top, visibility: left === null ? 'hidden' : undefined}}>
-      <div ref={ref} className="tip" role="tooltip">
+    <div className="tip-wrap" role="presentation" style={{left: place?.left ?? box.left, top, visibility: place === null ? 'hidden' : undefined}}>
+      <div ref={ref} className="tip" role="tooltip" data-wrap={wrap || undefined}>
         {children}
       </div>
     </div>,

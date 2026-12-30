@@ -14,7 +14,8 @@
 // Escape do nothing (role=menu: Rail.tsx BLOCKED, Shell.tsx). Not captured on the oracle.
 import {useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactNode, type RefObject} from 'react'
 import {createPortal} from 'react-dom'
-import {ALERTS_OFF} from './BotAlerts'
+import {alertReason} from './BotAlerts'
+import {notifyPermission} from '../chat/notify'
 import {copyText} from '../chat/share'
 import {setMuted} from '../chat/mute'
 import type {Kept} from '../chat/kept-list'
@@ -41,8 +42,7 @@ const rowsFor = (muted: boolean): [Act, string][] => [
 // bot's own choice. `warning`: what its Notifications card still reports. `notify`: Settings' switch for every bot.
 export function useTileMenu({id, name, muted = false, warning, notify, tile, onOpen, onAway, onRename}: {id: string; name: string; muted?: boolean; warning: string | null; notify: boolean; tile: RefObject<HTMLButtonElement | null>; onOpen: () => void; onAway: () => void; onRename?: () => void}) {
   const [at, setAt] = useState<{left: number; top: number} | null>(null)
-  const [note, setNote] = useState<{box: DOMRect; text: string; storage: string} | null>(null)
-  const settings = note?.text === ALERTS_OFF
+  const [note, setNote] = useState<{box: DOMRect; text: string; storage: string; reminder: boolean} | null>(null)
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined)
   const live = useRef(false)
   useEffect(() => {
@@ -53,7 +53,7 @@ export function useTileMenu({id, name, muted = false, warning, notify, tile, onO
     }
   }, [])
   const show = () => {
-    if (settings) setNote(null)
+    if (note?.reminder) setNote(null)
     const r = tile.current?.getBoundingClientRect()
     if (r) setAt({left: r.right + 8, top: r.top})
   }
@@ -61,12 +61,12 @@ export function useTileMenu({id, name, muted = false, warning, notify, tile, onO
     setAt(null)
     if (back) tile.current?.focus()
   }
-  const say = (text: string, ms = 1500, storage = '') => {
+  const say = (text: string, {alerts = false, storage = ''} = {}) => {
     const box = tile.current?.getBoundingClientRect()
     if (!box) return
     clearTimeout(timer.current)
-    setNote({box, text, storage})
-    timer.current = setTimeout(() => setNote(null), ms)
+    setNote({box, text, storage, reminder: alerts && !!text})
+    timer.current = setTimeout(() => setNote(null), alerts ? 6000 : 1500)
   }
   const act = (a: Act) => {
     close(a !== 'rename')
@@ -80,9 +80,9 @@ export function useTileMenu({id, name, muted = false, warning, notify, tile, onO
       // tile is mounted (scripts/kept-list.test.mjs runs this hook's code).
       void setMuted(id, !muted).then((k) => {
         // Turn on changes only this bot. Keep any storage warning first in the same announcement.
-        const reminder = muted && !notify ? ALERTS_OFF : ''
+        const reminder = muted ? (alertReason(notifyPermission(), notify, true) ?? '') : ''
         const storage = muteNote(k) ?? ''
-        if ((storage || reminder) && live.current) say(reminder, 6000, storage)
+        if ((storage || reminder) && live.current) say(reminder, {alerts: true, storage})
       })
     else
       void copyText(new URL(`/?bot=${encodeURIComponent(id)}`, location.origin).href).then((ok) => {
@@ -110,9 +110,9 @@ export function useTileMenu({id, name, muted = false, warning, notify, tile, onO
   const menu = (
     <>
       {at && <Menu at={at} tile={tile} name={name} items={rowsFor(muted)} onAct={act} onClose={close} />}
-      <Tooltip box={text && note ? note.box : null}>{settings ? <span aria-hidden="true">{text}</span> : text}</Tooltip>
+      <Tooltip box={text && note ? note.box : null} wrap={note?.reminder}>{note?.reminder ? <span aria-hidden="true">{text}</span> : text}</Tooltip>
       <span className="sr-only" role="status" aria-live="polite">
-        {storage && <span>{storage}{settings && '. '}</span>}
+        {storage && <span>{storage}{note?.reminder && '. '}</span>}
         {note?.text}
       </span>
     </>

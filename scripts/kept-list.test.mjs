@@ -7,7 +7,7 @@
 // starts each write once the one before it has answered.
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { createRequire } from 'node:module';
+import { createRequire, stripTypeScriptTypes } from 'node:module';
 import { test } from 'node:test';
 import { pathToFileURL } from 'node:url';
 import { NotKept, focusBack, keptList, keptWords, refusal, storageIO } from '../app/src/chat/kept-list.ts';
@@ -488,11 +488,11 @@ test('a write that may have landed turns every open line of the list hedged, not
 
 function tileMenuHarness() {
   // useTileMenu's own lines, from its notes' words to its key handlers, run against stand-ins.
-  const card = lines('components/BotAlerts.tsx', 'export const ALERTS_OFF', '\n');
+  const card = stripTypeScriptTypes(lines('components/BotAlerts.tsx', 'export const ALERTS_OFF', 'export const alertsPick'));
   const words = lines('components/TileMenu.tsx', 'export const MUTE_NOT_SAVED', '\ntype Act');
   const format = new Function(`${words}\nreturn typeof noteText === 'function' ? noteText : undefined;`)();
   const body = lines('components/TileMenu.tsx', '  const [at, setAt] = useState', '  const on = {');
-  const make = new Function('d', `const {useState, useRef, useEffect, setTimeout, clearTimeout, setMuted, copyText, location, document, id, muted, notify, tile, onOpen, onAway, onRename} = d;\n${card}\n${words}\n${body}\nreturn {act, MUTE_NOT_SAVED, MUTE_MAY_NOT};`);
+  const make = new Function('d', `const {useState, useRef, useEffect, setTimeout, clearTimeout, setMuted, notifyPermission, copyText, location, document, id, muted, notify, tile, onOpen, onAway, onRename} = d;\n${card}\n${words}\n${body}\nreturn {act, MUTE_NOT_SAVED, MUTE_MAY_NOT};`);
   return ({ muted = false, notify = true } = {}) => {
     const h = hooks(format);
     const t = clock();
@@ -500,6 +500,7 @@ function tileMenuHarness() {
     const picks = [];
     const hook = make({
       ...h, ...t, id: 'ada', muted, notify, onOpen() {}, onAway() {}, onRename() {},
+      notifyPermission: () => 'granted',
       tile: { current: { getBoundingClientRect: () => ({ top: 1 }), focus() {} } },
       setMuted: (id, off) => new Promise((ok) => { picks.push([id, off]); answers.push(ok); }),
       copyText: async () => true,
@@ -589,16 +590,19 @@ test('Turn on desktop alerts keeps the bot choice and explains once when Setting
 
 // Draw the rail, both tiles and the card in the same hook slots throughout. Only the test
 // clock moves time. The menu and the card share one real keptList with writes we answer.
-async function mountedAlerts({ id = 'ada', notify = true, held = [] } = {}) {
+async function mountedAlerts({ id = 'ada', notify = true, held = [], permission = 'granted' } = {}) {
   const { transformWithOxc } = await import(pathToFileURL(createRequire(new URL('../app/package.json', import.meta.url)).resolve('vite')).href);
   const src = ['BotAlerts', 'TileMenu', 'Rail'].map((name) => source(`components/${name}.tsx`).replace(/^import .*$/gm, '').replace(/^export /gm, '')).join('\n');
   const { code } = await transformWithOxc(src, 'Alerts.tsx', { jsx: { runtime: 'classic', development: false } });
   const React = await import('data:text/javascript,' + encodeURIComponent(REACT));
   const b = browser(held), list = keptList(b.io), t = clock();
+  const reads = [];
   const deps = {
-    React, ...React, ...t, keptWords, focusBack, window: new EventTarget(), document: {}, cancelAnimationFrame() {},
+    React, ...React, ...t, keptWords, focusBack, window: new EventTarget(), document: new EventTarget(), cancelAnimationFrame() {},
+    useLitRow: () => ({}), createPortal: (node) => node,
     location: { origin: 'http://barkbot.test' }, copyText: async () => true,
-    useMuted: list.read, useMuteNotes: list.notes, setMuted: list.set, muteAgain: list.again, useNotifyPermission: () => ['granted'],
+    useMuted: list.read, useMuteNotes: list.notes, setMuted: list.set, muteAgain: list.again,
+    useNotifyPermission: () => [permission], notifyPermission: () => { reads.push(permission); return permission; },
     useHidden: () => [], useRailOrder: () => [], arrange: (bots) => bots, useHover: () => ({ on: {} }), useHasWords: () => false,
     useRouter: () => null, Section: 'section', Face: 'face', Preview: 'preview', Tooltip: 'tip', RailEdges: 'edges', Icon: 'icon',
   };
@@ -615,17 +619,31 @@ async function mountedAlerts({ id = 'ada', notify = true, held = [] } = {}) {
       const tip = nodes.find((x) => x.type === 'tip');
       const live = nodes.find((x) => x.props.role === 'status' && x.props['aria-live'] === 'polite');
       assert.ok(tip && live, 'both tile outputs are mounted');
+      assert.equal(nodes.filter((x) => x.props.role === 'status').length, 1, 'one status on this tile');
+      assert.equal(nodes.filter((x) => x.type === 'tip').length, 1, 'one tip on this tile');
       tiles[props.id] = { button, menu: nodes.find((x) => x.type === Menu), tip, live };
     }
     const card = flat(BotAlerts({ id, notify }));
-    return { tiles, alert: card.find((x) => x.props.role === 'alert'), retry: card.find((x) => x.type === 'button' && text(x) === 'Try again') };
+    assert.ok(card.some((x) => x.props.role === 'switch'), 'the card is mounted even when it has no reason');
+    const reasons = card.filter((x) => x.props.role === 'status').map(text);
+    // The menu's hooks come last so closing it leaves the tiles and card in their own slots.
+    const menu = tiles[id].menu;
+    const rows = menu ? flat(Menu(menu.props)).filter((x) => x.props.role === 'menuitem') : [];
+    if (!menu) React.unmountChildren();
+    return { tiles, rows, reasons, alert: card.find((x) => x.props.role === 'alert'), retry: card.find((x) => x.type === 'button' && text(x) === 'Try again') };
   });
-  const pick = (action) => {
+  const open = () => {
     draw().tiles[id].button.onContextMenu({ preventDefault() {} });
-    draw().tiles[id].menu.props.onAct(action);
+    return draw();
+  };
+  const pick = (action) => open().tiles[id].menu.props.onAct(action);
+  const reason = (expected) => {
+    const { reasons } = draw();
+    assert.deepEqual(reasons, expected ? [expected] : []);
+    return reasons[0] ?? '';
   };
   const check = (expected, cardLine) => {
-    const { tiles, alert, retry } = draw();
+    const { tiles, alert, retry, reasons } = draw();
     assert.deepEqual(Object.keys(tiles), ['bea', 'ada']);
     if (cardLine) {
       assert.match(text(alert), cardLine);
@@ -637,13 +655,122 @@ async function mountedAlerts({ id = 'ada', notify = true, held = [] } = {}) {
     for (const [bot, { tip, live }] of Object.entries(tiles)) {
       const words = bot === id ? expected : '';
       assert.deepEqual([!!tip.props.box, text(tip), text(live)], [!!words, words, words], bot);
+      if (words && reasons.some((line) => words.endsWith(line))) {
+        assert.deepEqual(flat(tip).filter((x) => x.props['aria-hidden'] === 'true').map(text), [words], 'only the live status speaks');
+      }
     }
     return tiles[id].live.props.children;
   };
-  return { b, t, pick, check, retry: () => draw().retry.props.onClick({ currentTarget: {} }), unmount: React.reset };
+  return { b, t, open, pick, check, reason, reads, text, permit: (value) => { permission = value; },
+    retry: () => draw().retry.props.onClick({ currentTarget: {} }), unmount: React.reset };
 }
 
 const notSaved = "Not saved in this browser. The bot's Notifications card says why";
+const blocked = "Blocked for BarkBot in this browser's site settings";
+const unavailable = 'This browser cannot show notifications from BarkBot';
+
+// Keep the menu that was drawn, so a change in the browser cannot give the press a newer drawing.
+function alertsRow(m, turn) {
+  const menu = m.open();
+  const rows = menu.rows.filter((row) => m.text(row) === `Turn ${turn} desktop alerts`);
+  assert.equal(rows.length, 1);
+  m.check('');
+  assert.deepEqual(m.b.writes, []);
+  assert.deepEqual(m.reads, []);
+  return rows[0].props.onClick;
+}
+
+for (const [permission, notify, expected] of [
+  ['none', true, unavailable],
+  ['none', false, unavailable],
+  ['denied', false, 'Off for every bot in Settings'],
+  ['denied', true, blocked],
+  ['default', true, 'Not allowed by the browser yet'],
+  ['granted', true, ''],
+]) test(`Turn on matches the card with permission ${permission} and Settings ${notify ? 'on' : 'off'}`, async () => {
+  const m = await mountedAlerts({ held: ['ada'], permission, notify });
+  try {
+    const press = alertsRow(m, 'on');
+    press();
+    const write = await m.b.w(0);
+    assert.deepEqual(write.list, []);
+    m.check('');
+    write.keep();
+    await tick();
+    assert.deepEqual(m.b.held(), []);
+    const line = m.reason(expected);
+    m.check(line);
+    assert.deepEqual(m.reads, [permission], 'even a quiet answer checked the current permission once');
+    assert.deepEqual(m.t.pending(), line ? [6000] : []);
+    m.t.to(5999);
+    m.check(line);
+    m.t.to(6000);
+    m.check('');
+  } finally {
+    m.unmount();
+  }
+});
+
+test('Turn off gives no reason even when the card says blocked', async () => {
+  const m = await mountedAlerts({ permission: 'denied' });
+  try {
+    alertsRow(m, 'off')();
+    (await m.b.w(0)).keep();
+    await tick();
+    assert.deepEqual(m.b.held(), ['ada']);
+    m.reason(blocked);
+    m.check('');
+    assert.deepEqual(m.t.pending(), []);
+    assert.deepEqual(m.reads, []);
+  } finally {
+    m.unmount();
+  }
+});
+
+test('a refused Turn on says the warning first and the blocked reason once, until retry and reopening', async () => {
+  const m = await mountedAlerts({ held: ['ada'], permission: 'denied' });
+  try {
+    alertsRow(m, 'on')();
+    (await m.b.w(0)).refuse();
+    await tick();
+    const line = m.reason(blocked);
+    const before = m.check(`${notSaved}. ${line}`, /Desktop alerts on for this bot was not saved/);
+    assert.deepEqual(m.t.pending(), [6000]);
+    m.t.to(1000);
+    m.retry();
+    (await m.b.w(1)).keep();
+    await tick();
+    const after = m.check(line);
+    assert.equal(before.at(-1), line);
+    assert.equal(after.length, before.length);
+    assert.equal(after.at(-1), line);
+    assert.deepEqual(m.t.pending(), [5000]);
+    m.open();
+    m.check('');
+  } finally {
+    m.unmount();
+  }
+});
+
+for (const when of ['before the press', 'while saving']) test(`Turn on reads permission once at the answer after a change ${when}`, async () => {
+  const m = await mountedAlerts({ held: ['ada'] });
+  try {
+    const press = alertsRow(m, 'on');
+    if (when === 'before the press') m.permit('denied');
+    press();
+    const write = await m.b.w(0);
+    assert.deepEqual(m.reads, [], 'no read until the answer');
+    if (when === 'while saving') m.permit('denied');
+    write.keep();
+    await tick();
+    m.check(m.reason(blocked));
+    assert.deepEqual(m.reads, ['denied']);
+  } finally {
+    m.permit('granted');
+    m.unmount();
+  }
+});
+
 test('a kept Try again at one second clears the mounted tile tip, polite status and card until a second refusal', async () => {
   const { b, t, pick, check, retry, unmount } = await mountedAlerts();
   const off = /Desktop alerts off for this bot was not saved/;

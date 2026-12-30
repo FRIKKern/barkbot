@@ -20,6 +20,15 @@ export const ALERTS_OFF = 'Off for every bot in Settings'
 export const ALERTS_BLOCKED = "Blocked for BarkBot in this browser's site settings"
 export const ALERTS_NONE = 'This browser cannot show notifications from BarkBot'
 export const ALERTS_NOT_YET = 'Not allowed by the browser yet'
+
+/** What still prevents alerts, on the card and after Turn on in the tile menu. */
+export function alertReason(perm: NotificationPermission | 'none' | null, notify: boolean, on: boolean) {
+  if (perm === 'none') return ALERTS_NONE
+  if (!notify) return ALERTS_OFF
+  if (perm === 'denied') return ALERTS_BLOCKED
+  return perm === 'default' && on ? ALERTS_NOT_YET : null
+}
+
 /** The not-saved line's pick, and what a reload shows for the other position. */
 export const alertsPick = (muted: boolean) => `Desktop alerts ${muted ? 'off' : 'on'} for this bot`
 export const alertsBack = (muted: boolean) => (muted ? 'them off' : 'them on')
@@ -30,7 +39,7 @@ export function BotAlerts({id, notify}: {id: string; notify: boolean}) {
   const note = useMuteNotes().find((n) => n.item === id) ?? null
   const none = perm === 'none'
   const on = notify && !none && !muted.includes(id)
-  const why = none ? ALERTS_NONE : !notify ? ALERTS_OFF : perm === 'denied' ? ALERTS_BLOCKED : perm === 'default' && on ? ALERTS_NOT_YET : null
+  const why = alertReason(perm, notify, on)
   const flip = useRef<HTMLButtonElement>(null)
   const live = useRef(false)
   useEffect(() => {

@@ -120,6 +120,8 @@ ul { list-style: none; margin: 0; padding: 0; }
 .tip { height: 24px; padding: 4px 6px; border-radius: 6px; background: var(--bg-raised); color: var(--ink); font-size: 12px; font-weight: 425; line-height: 16px; letter-spacing: -0.06px; white-space: nowrap; --tip-shade: rgb(0 0 0 / 0.3);
   box-shadow: inset 0 0 0 1px var(--wash-10), 0 0 0 1px var(--wash-10), 0 4px 12px var(--tip-shade); }
 :root[data-theme='light'] .tip { --tip-shade: rgb(0 0 0 / 0.15); }
+/* A tile's reason can follow a save warning. Keep the tip's 8px on either side even when the two need another line. */
+.tip[data-wrap] { width: max-content; max-width: calc(100vw - 16px); height: auto; white-space: normal; overflow-wrap: anywhere; }
 .tip-keys, .tip-keys > span { display: inline-flex; gap: 2px; vertical-align: top; font-size: 12px; line-height: 16px; }
 .tip-key { width: 16px; height: 16px; display: inline-grid; place-items: center; border-radius: 2px; background: var(--wash-04); color: var(--ink-66); font-size: 11px; line-height: 18px; }
 /* The card's edge is a hint's. Its shade, read from 1.11.1's picture: just under it the page's 18 is 11, 18 again some 22
