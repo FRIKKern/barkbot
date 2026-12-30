@@ -14,7 +14,7 @@
 const MENU = '.overlay[data-overlay="account-menu"]';
 const SUB = '.overlay [role=menu][aria-label="Support"]';
 
-export async function accountSupport({ check, precondition, ev, open, base, until, key, wait, page, version }) {
+export async function accountSupport({ check, precondition, ev, open, base, until, key, page, version }) {
   const look = () => ev(([menu, sub]) => {
     const row = (t) => [...document.querySelectorAll(`${menu} [role=menuitem]`)].find((r) => r.textContent.trim().startsWith(t)) ?? null;
     const s = row('Support');
@@ -27,14 +27,17 @@ export async function accountSupport({ check, precondition, ev, open, base, unti
       focus: f && f !== document.body ? `${f.getAttribute('role') ?? f.tagName.toLowerCase()} ${f.getAttribute('aria-label') ?? f.textContent.trim()}` : null,
       settings: !!document.querySelector('.overlay [role=dialog][aria-label="BarkBot settings"]'),
       opened: window.__support?.opened ?? null,
+      calls: window.__support?.calls,
+      repeat: window.__support?.repeat,
       copied: window.__support?.copied,
       result: window.__support?.result,
     };
   }, [MENU, SUB]);
-  const settle = async (want, what) => { await until(async () => want(await look()), 3000, what); await wait(100); return look(); };
+  const settle = async (want, what) => { await until(async () => want(await look()), 3000, what); return look(); };
+  const onReport = (l) => !!l.sub && l.focus === 'menuitem Report a problem';
   const openMenu = async () => {
     await ev(() => document.querySelector('button[aria-label^="Open account menu"]')?.click());
-    return settle((l) => l.menu, 'the account menu');
+    return settle((l) => l.menu && l.focus === 'menu Account', 'the account menu');
   };
   const focusRow = (t) => ev(([menu, t]) => {
     const r = [...document.querySelectorAll(`${menu} [role=menuitem]`)].find((x) => x.textContent.trim().startsWith(t));
@@ -54,7 +57,7 @@ export async function accountSupport({ check, precondition, ev, open, base, unti
 
   // Enter opens it, its first row focused; Report a problem opens a prefilled issue and closes the menu.
   await key('Enter');
-  const byEnter = await settle((l) => !!l.sub, 'the Support menu');
+  const byEnter = await settle(onReport, 'the Support menu');
   check('Enter on Support opens a Support menu with Report a problem, Copy version and Keyboard shortcuts, Report a problem focused; Support says aria-expanded="true" and controls it',
     byEnter.menu && JSON.stringify(byEnter.sub?.rows) === '["Report a problem","Copy version","Keyboard shortcuts"]' && byEnter.focus === 'menuitem Report a problem' && byEnter.support?.expanded === 'true' && !!byEnter.sub?.id && byEnter.support?.controls === byEnter.sub.id, byEnter);
   // Catch the issue address and the copy in the page. Freeze the clock within each run
@@ -68,15 +71,16 @@ export async function accountSupport({ check, precondition, ev, open, base, unti
   try {
     await ev(() => {
       const open = window.open, now = Date.now, clipboard = Object.getOwnPropertyDescriptor(navigator, 'clipboard');
-      const s = window.__support = { opened: null, clock: now(), copied: [] };
+      const s = window.__support = { opened: null, calls: 0, clock: now(), copied: [] };
       s.restore = () => {
+        if (s.down) window.removeEventListener('keydown', s.down);
         s.observer?.disconnect();
         window.open = open;
         Date.now = now;
         if (clipboard) Object.defineProperty(navigator, 'clipboard', clipboard); else delete navigator.clipboard;
         delete window.__support;
       };
-      window.open = (url) => { s.opened = String(url); return null; };
+      window.open = (url) => { s.calls++; s.opened = String(url); return null; };
       Date.now = () => s.clock;
       Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText: async (text) => { s.copied.push(text); } } });
     });
@@ -87,6 +91,46 @@ export async function accountSupport({ check, precondition, ev, open, base, unti
     const body = url?.searchParams.get('body') ?? '';
     check('Report a problem opens github.com/FRIKKern/barkbot/issues/new with a body carrying the version, the browser and the window size, and closes the menu',
       url?.origin === 'https://github.com' && url.pathname === '/FRIKKern/barkbot/issues/new' && !!version && body.includes(`Version: ${version}`) && body.includes('Browser: ') && /Window: \d+ x \d+/.test(body) && !reported.menu, { opened: reported.opened, body, version, menu: reported.menu });
+    // The opening key is still down when focus reaches Report. Observe its repeat there before releasing it.
+    const hold = async (code, key, windowsVirtualKeyCode, text) => {
+      const send = (type, autoRepeat = false) => page.send('Input.dispatchKeyEvent', {
+        type, code, key, windowsVirtualKeyCode, ...(type === 'keyDown' && { text, autoRepeat }),
+      });
+      await openMenu();
+      await focusRow('Support');
+      await ev(() => { Object.assign(window.__support, { opened: null, calls: 0, repeat: null }); });
+      const start = await look();
+      precondition(`before holding ${code}, Support has focus and is closed`,
+        start.focus === 'menuitem Support' && !start.sub && start.support?.expanded === 'false' && start.opened === null && start.calls === 0 && !start.repeat, start);
+      try {
+        await send('keyDown');
+        await settle(onReport, 'Report a problem focused before repeat');
+        await ev(([sub, code]) => {
+          const first = document.querySelector(sub + ' [role=menuitem]'), s = window.__support;
+          s.down = (e) => {
+            if (e.isTrusted && e.code === code && e.repeat && e.target === first) s.repeat = { prevented: e.defaultPrevented };
+          };
+          window.addEventListener('keydown', s.down, { once: true });
+        }, [SUB, code]);
+        await send('keyDown', true);
+      } finally {
+        await send('keyUp');
+      }
+      const held = await look();
+      precondition(`a real ${code} repeat reached the first Support row`, !!held.repeat, held);
+      const kept = held.menu && onReport(held) && held.support?.expanded === 'true' && held.opened === null && held.calls === 0;
+      check(`holding ${code} leaves Support open on Report a problem without opening a tab`, held.repeat.prevented && kept, held);
+      if (!kept) return;
+      try {
+        await send('keyDown');
+      } finally {
+        await send('keyUp');
+      }
+      const picked = await settle((l) => !!l.opened && !l.menu, 'a fresh press to open the issue and close Account');
+      check(`a fresh ${code} opens Report a problem exactly once`, picked.calls === 1 && picked.opened === reported.opened && !picked.sub, picked);
+    };
+    await hold('Enter', 'Enter', 13, '\r');
+    await hold('Space', ' ', 32, ' ');
     await ev(() => { window.__support.opened = null; });
 
     await openMenu();
@@ -141,13 +185,13 @@ export async function accountSupport({ check, precondition, ev, open, base, unti
   await openMenu();
   await focusRow('Support');
   await key('Enter');
-  await settle((l) => !!l.sub, 'the Support menu');
+  await settle(onReport, 'the Support menu');
   await key('Escape');
   const esc = await settle((l) => !l.sub, 'the Support menu to close');
   check('Escape in the Support menu closes it and gives focus back to Support, the account menu still open',
     !esc.sub && esc.menu && esc.focus === 'menuitem Support' && esc.support?.expanded === 'false', esc);
   await key('ArrowRight');
-  const right = await settle((l) => !!l.sub, 'the Support menu');
+  const right = await settle(onReport, 'the Support menu');
   await key('ArrowLeft');
   const left = await settle((l) => !l.sub, 'the Support menu to close');
   check('Right on Support opens the Support menu; Left closes it and gives focus back to Support',
@@ -166,7 +210,7 @@ export async function accountSupport({ check, precondition, ev, open, base, unti
     await page.send('Emulation.setDeviceMetricsOverride', { width: 390, height: 844, deviceScaleFactor: 1, mobile: false });
     await open(`${base}/gate/oracle-turn-1040`);
     await until(() => ev(() => innerWidth === 390 && !!document.querySelector('button[aria-label^="Open account menu"]')), 15000, 'the scene at 390');
-    await openMenu(); await focusRow('Support'); await key('Enter'); await settle((l) => !!l.sub, 'the Support menu');
+    await openMenu(); await focusRow('Support'); await key('Enter'); await settle(onReport, 'the Support menu');
     const where = () => ev(([menu, sub]) => {
       const e = document.querySelector(sub); if (!e) return null;
       const b = e.getBoundingClientRect(), rows = [...document.querySelectorAll(`${menu} .account-menu > .menu:not(.support-menu) [role=menuitem]`)], s = rows.find((r) => r.textContent.trim().startsWith('Support')).getBoundingClientRect(), o = getComputedStyle(e);
@@ -178,7 +222,7 @@ export async function accountSupport({ check, precondition, ev, open, base, unti
     await ev(([menu]) => [...document.querySelectorAll(`${menu} [role=menuitem]`)].find((r) => r.textContent.trim().startsWith('Support')).click(), [MENU]);
     const again = await settle((l) => !l.sub, 'the Support menu to close');
     check('at 390 a second press on Support, with no pointer, closes it: the focus is on Support, the account menu still open', !again.sub && again.menu && again.focus === 'menuitem Support' && again.support?.expanded === 'false', again);
-    await forced(true); await focusRow('Support'); await key('Enter'); await settle((l) => !!l.sub, 'the Support menu');
+    await forced(true); await focusRow('Support'); await key('Enter'); await settle(onReport, 'the Support menu');
     const drawn = await where();
     check('at 390 in forced colours it has a line of 1 px round it (control: none without them)', drawn?.line === 'solid 1px' && !!narrow && !narrow.line.startsWith('solid'), { drawn, narrow });
   } finally {

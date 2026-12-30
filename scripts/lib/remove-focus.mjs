@@ -26,11 +26,14 @@ export async function removeFocus({ check, precondition, ev, open, base, until, 
   const all = ['note.txt', 'first.png', 'second.png'], pictures = all.slice(1);
   const has = (s, names) => JSON.stringify(s.waiting) === JSON.stringify(names);
   const count = (n) => until(async () => (await seen()).waiting.length === n, 10000, `${n} waiting`);
-  const start = async (name) => {
+  const emptyBox = async () => {
     await open(`${base}/`);
     await until(() => ev(() => !!document.querySelector('.convo > .composer-wrap .composer')), 15000, 'the composer');
     const empty = await seen();
     precondition('nothing waiting or removed before the drop', !empty.waiting.length && !empty.line, { empty });
+  };
+  const start = async (name) => {
+    await emptyBox();
     await drop();
     await count(3);
     await ev((name) => document.querySelector(`.convo > .composer-wrap button[aria-label="Remove ${name}"]`).focus(), name);
@@ -47,11 +50,11 @@ export async function removeFocus({ check, precondition, ev, open, base, until, 
     await count(names.length - 1);
     return seen();
   };
+  const send = (type, autoRepeat = false) => page.send('Input.dispatchKeyEvent', {
+    type, key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13, ...(type === 'keyDown' && { text: '\r', autoRepeat }),
+  });
   // The first down moves focus. Observe the real repeat there, then release before reading the result.
   const held = async (names, name, left, next) => {
-    const send = (type, autoRepeat = false) => page.send('Input.dispatchKeyEvent', {
-      type, key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13, ...(type === 'keyDown' && { text: '\r', autoRepeat }),
-    });
     await before(names, name);
     let repeat;
     try {
@@ -116,6 +119,56 @@ export async function removeFocus({ check, precondition, ev, open, base, until, 
     const spaced = await seen();
     check('Space removes first.png and focuses Remove second.png', has(spaced, ['note.txt', 'second.png']) && spaced.focus === 'Remove second.png', { spaced });
     await held(['note.txt', 'second.png'], 'second.png', ['note.txt'], 'note.txt');
+
+    // Three identical Remove labels. Read the blob each Open button offers, without moving focus or opening a tab.
+    const bytes = () => ev(() => Promise.all([...document.querySelectorAll('.convo > .composer-wrap .attach-file-open')].map(async (button) => {
+      const open = window.open, urls = [];
+      try {
+        window.open = (url) => { urls.push(String(url)); return null; };
+        button.click();
+      } finally {
+        window.open = open;
+      }
+      if (urls.length !== 1 || !urls[0].startsWith('blob:')) return null;
+      const data = new Uint8Array(await (await fetch(urls[0])).arrayBuffer());
+      return data.length === 1 ? data[0] : null;
+    })));
+    await emptyBox();
+    await ev(() => {
+      const dt = new DataTransfer();
+      for (const byte of ['A', 'B', 'C']) dt.items.add(new File([byte], 'note.txt', { type: 'text/plain' }));
+      document.querySelector('.convo > .composer-wrap .composer').dispatchEvent(new DragEvent('drop', { bubbles: true, cancelable: true, dataTransfer: dt }));
+    });
+    await count(3);
+    const three = await seen(), abc = await bytes();
+    precondition('three one-byte notes wait in order A, B, C', has(three, ['note.txt (1)', 'note.txt (2)', 'note.txt (3)']) && JSON.stringify(abc) === '[65,66,67]', { three, abc });
+    const point = await ev(() => {
+      const [first, second] = document.querySelectorAll('.convo > .composer-wrap .attach-file-remove');
+      second.focus();
+      const r = first.getBoundingClientRect(), x = r.left + r.width / 2, y = r.top + r.height / 2;
+      return document.activeElement === second && first.contains(document.elementFromPoint(x, y)) ? { x, y } : null;
+    });
+    precondition('Remove B has focus and the mouse can reach Remove A', !!point, { point });
+    const mouse = (type) => page.send('Input.dispatchMouseEvent', { type, ...point, button: 'left', clickCount: 1 });
+    await mouse('mouseMoved');
+    try {
+      await mouse('mousePressed');
+    } finally {
+      await mouse('mouseReleased');
+    }
+    await count(2);
+    const bc = await bytes(), two = await seen();
+    precondition('the mouse removed A, leaving B and C with a Remove button focused',
+      has(two, ['note.txt (1)', 'note.txt (2)']) && JSON.stringify(bc) === '[66,67]' && two.focus === 'Remove note.txt', { two, bc });
+    try {
+      await send('keyDown');
+    } finally {
+      await send('keyUp');
+    }
+    await count(1);
+    const one = await seen(), last = await bytes();
+    check('after a mouse click removes A, Enter still removes B and leaves only C',
+      has(one, ['note.txt']) && last.length === 1 && last[0] === 67 && one.focus === 'Remove note.txt' && stub.sent.length === sent0, { one, last });
   } finally {
     stub.rows = rows;
     await open(`${base}/`);

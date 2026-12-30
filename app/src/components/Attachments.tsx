@@ -80,6 +80,14 @@ export function Attachments({pictures, arriving = [], files, place, onRemoveArri
   // Two waiting files of one name read numbered, as their cards will once sent (fileNumbers.ts);
   // the remove button and the open keep the name as picked.
   const shown = numberSame(cards.map((c) => c.item))
+  // Focus follows the file through reading and renumbering. Keep even a repeated id in a restored draft distinct.
+  const occurrences = new Map<string, number>()
+  const fileKey = (f: WaitingFile, i: number) => {
+    if (f.id == null) return `f-${f.name}-${i}`
+    const n = occurrences.get(f.id) ?? 0
+    occurrences.set(f.id, n + 1)
+    return n ? `copy-${n}-${f.id}` : `file-${f.id}`
+  }
   // A remove pressed from the keyboard (its button had focus) leaves the focus on the next waiting
   // item's remove button, the one before when it was the last, or in Prompt when none is left; a
   // pointer press never takes focus (mousedown is prevented), so Prompt keeps it.
@@ -105,7 +113,7 @@ export function Attachments({pictures, arriving = [], files, place, onRemoveArri
   return (
     <div className="composer-attachments" role="list" aria-label="Attachments" ref={row}>
       {cards.map(({item: f, at, read}, i) => (
-        <div className="attach-file" role="listitem" aria-label={shown[i].name} data-read={read ? undefined : 'reading'} key={`f-${f.name}-${i}`}>
+        <div className="attach-file" role="listitem" aria-label={shown[i].name} data-read={read ? undefined : 'reading'} key={fileKey(f, i)}>
           <section className="attach-file-box">
             <button className="attach-file-open" aria-label={`Open ${shown[i].name}`} aria-busy={!read || undefined} onMouseDown={(e) => e.preventDefault()} onClick={() => f.data && openWaiting(f.name, f.data)}>
               <PageMark />

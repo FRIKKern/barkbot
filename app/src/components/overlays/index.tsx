@@ -376,7 +376,7 @@ export function Overlay({name, scene, onOpenChange, onCreateBot, onChoose, look}
       items[e.key === 'Home' ? 0 : items.length - 1]?.focus()
     } else if ((e.key === 'Enter' || e.key === ' ') && at >= 0) {
       e.preventDefault()
-      items[at].click()
+      if (!e.repeat) items[at].click()
     } else if (e.key.length === 1 && e.key !== ' ' && !e.metaKey && !e.ctrlKey && !e.altKey && !e.nativeEvent.isComposing) {
       // Letters typed in the same menu or list within 500 ms make one prefix. Search from the
       // focused row for a run, from the next row for a first or repeated letter, wrapping at the end.
