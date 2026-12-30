@@ -83,6 +83,66 @@ export async function readerLong({ check, precondition, ev, open, base, until, s
   for (const [name, end] of [['lf.txt', '\n'], ['crlf.txt', '\r\n'], ['cr.txt', '\r']]) {
     await lineEnds({ check, precondition, ev, open, base, until, stub, page, session }, name, end);
   }
+  await tabWidth({ check, precondition, ev, open, base, until, stub, session });
+}
+
+// Line 1 is 67 characters but 259 columns. Only its tabs carry END past the right edge.
+async function tabWidth({ check, precondition, ev, open, base, until, stub, session }) {
+  const first = 'x\t'.repeat(32) + 'END';
+  const bytes = Buffer.from(first + '\nx'.repeat(999)), id = sha(bytes), path = `${session}/${id}`;
+  const before = stub.rows, saved = stub.pictures.get(path);
+  try {
+    stub.pictures.set(path, { data: bytes.toString('base64'), media_type: 'text/plain' });
+    stub.rows = [{ seq: 1, role: 'user', source_markdown: 'read these columns', attachments: [
+      { id, media_type: 'text/plain', byte_size: bytes.length, url: `/v1/chat/sessions/${session}/attachments/${id}`, name: 'tabs.txt' },
+    ] }];
+    await open(`${base}/`);
+    const card = '.turn-attached .file-card[aria-label="Open tabs.txt"]';
+    await until(() => ev((card) => !!document.querySelector(card) && !document.querySelector('.text-reader'), card), 30000, 'tabs.txt before opening');
+    await ev((card) => document.querySelector(card).click(), card);
+    await until(() => ev((first) => document.querySelector('.text-reader .reader-name')?.textContent === 'tabs.txt'
+      && document.querySelector('.text-reader .reader-code')?.textContent === first, first), 15000, 'the tabbed line in tabs.txt');
+    await ev(() => { document.querySelector('.text-reader .reader-text').style.width = 'calc(100ch + 76px)'; });
+
+    // Measure only after the two rows have traded places in the DOM. A Range leaves no selection to pin line 1.
+    const at = async (n, gone, text) => {
+      let sample;
+      await until(async () => {
+        sample = await ev((n, gone, text) => {
+          const box = document.querySelector('.text-reader .reader-text');
+          const nums = [...box.querySelectorAll('.reader-num')];
+          const code = nums.find((x) => x.textContent === String(n))?.nextElementSibling;
+          if (code?.textContent !== text || nums.some((x) => x.textContent === String(gone))) return null;
+          const v = box.getBoundingClientRect(), row = code.getBoundingClientRect();
+          if (row.top < v.top || row.bottom > v.top + box.clientHeight || !row.height) return null;
+          const words = document.createRange();
+          words.selectNodeContents(code);
+          if (n === 1) words.setStart(code.firstChild, text.length - 3);
+          const r = words.getBoundingClientRect();
+          return { left: box.scrollLeft, width: box.scrollWidth, visible: r.width > 0 && r.left >= v.left && r.right <= v.left + box.clientWidth };
+        }, n, gone, text);
+        return !!sample;
+      }, 10000, `line ${n} in view and line ${gone} absent in tabs.txt`);
+      return sample;
+    };
+    const start = await at(1, 300, first);
+    precondition('tabs.txt starts at the left with END out of view and no selection', start.left === 0 && !start.visible
+      && await ev(() => getSelection().rangeCount === 0), start);
+    await ev(() => { const box = document.querySelector('.text-reader .reader-text'); box.scrollLeft = box.scrollWidth; });
+    const top = await at(1, 300, first);
+    await ev(() => { document.querySelector('.text-reader .reader-text').scrollTop = 299 * 20; });
+    const down = await at(300, 1, 'x');
+    await ev(() => { document.querySelector('.text-reader .reader-text').scrollTop = 0; });
+    const back = await at(1, 300, first);
+    check('scroll right to END on tabbed line 1, down to line 300 and back with the same horizontal position and width',
+      top.visible && back.visible && top.left > 0 && [down, back].every((s) => s.left === top.left && s.width === top.width),
+      { start, top, down, back });
+  } finally {
+    stub.rows = before;
+    if (saved === undefined) stub.pictures.delete(path);
+    else stub.pictures.set(path, saved);
+    await ev(() => document.querySelector('.text-reader [aria-label="Close"]')?.click());
+  }
 }
 
 // 1,000 lines ending in CRLF, line 200 empty. A part of it is copied with the line ends the browser gives a part: LF.

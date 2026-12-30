@@ -20,6 +20,30 @@ const MAX = 1_000_000
 const LINE = 20
 /** Lines drawn above and below the view, so a short scroll never shows a gap. */
 const MORE = 100
+/** Columns between tab stops, matching tab-size in styles/cards.css. */
+const TAB_SIZE = 8
+
+function spacerWidth(lines: string[]) {
+  let wide = 0, tabs = false
+  for (const line of lines) {
+    let tab = line.indexOf('\t')
+    if (tab === -1) {
+      wide = Math.max(wide, line.length)
+      continue
+    }
+    tabs = true
+    let col = 0, from = 0
+    while (tab !== -1) {
+      col += tab - from
+      col += TAB_SIZE - (col % TAB_SIZE)
+      from = tab + 1
+      tab = line.indexOf('\t', from)
+    }
+    wide = Math.max(wide, col + (line.length - from))
+  }
+  // Tab stops include the letter spacing inherited from body (0.015em at 16px in base.css). Keep plain files as before.
+  return tabs ? `calc(${wide} * (1ch + 0.24px) + 76px)` : `calc(${wide}ch + 76px)`
+}
 
 /** Where an end of the selection stands in the text: its line and column. Null when it is not in a line. */
 const spot = (node: Node | null | undefined, offset: number) => {
@@ -298,7 +322,7 @@ function Lines({name, lines, text, find, onFindClose}: {name: string; lines: str
   }
   const [at, setAt] = useState(0)
   const [rows, setRows] = useState(() => Math.ceil(window.innerHeight / LINE))
-  const wide = useMemo(() => lines.reduce((m, l) => Math.max(m, l.length), 0), [lines])
+  const wide = useMemo(() => spacerWidth(lines), [lines])
   const look = () => {
     const el = box.current
     if (!el) return
@@ -363,7 +387,7 @@ function Lines({name, lines, text, find, onFindClose}: {name: string; lines: str
         </div>
       )}
       <div className="reader-text" tabIndex={0} role="region" aria-label={`Text of ${name}`} ref={box} onScroll={look}>
-        <div style={{position: 'relative', height: lines.length * LINE, paddingTop: first * LINE, minWidth: all ? undefined : `calc(${wide}ch + 76px)`}}>
+        <div style={{position: 'relative', height: lines.length * LINE, paddingTop: first * LINE, minWidth: all ? undefined : wide}}>
           {[...drawn].sort((a, b) => a - b).map((n) => (
             <div className="reader-line" key={n} style={n < first || n >= last ? {position: 'absolute', top: n * LINE} : undefined}>
               <span className="reader-num" aria-hidden="true">{n + 1}</span>
