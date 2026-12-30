@@ -17,9 +17,16 @@ export function readPicks(askId: string, sessionId: string | undefined): Record<
 export function keepPicks(askId: string, picks: Record<string, string[]> | null, sessionId: string | undefined) {
   if (!sessionId) return
   const key = picksKey(askId, sessionId)
+  if (picks && Object.values(picks).some((x) => x.length)) {
+    try {
+      window.sessionStorage.setItem(key, JSON.stringify(picks))
+      return
+    } catch {
+      // A full tab can still hold the previous choices. Drop them before a reload can bring them back.
+    }
+  }
   try {
-    if (picks && Object.values(picks).some((x) => x.length)) window.sessionStorage.setItem(key, JSON.stringify(picks))
-    else window.sessionStorage.removeItem(key)
+    window.sessionStorage.removeItem(key)
   } catch {
     return
   }

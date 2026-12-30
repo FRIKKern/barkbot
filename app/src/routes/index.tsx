@@ -321,6 +321,13 @@ function ReadyPage({data, next, setSwitches, notes: [{notes: flipNotes, shown: f
   useLayoutEffect(() => {
     for (const b of bots) lookSaves.current?.read(b.id, b)
   }, [chat.bots, looks, readAt])
+  // A preview may finish after a rename. Use the rail's latest name, except when
+  // it keeps a failed edit for Try again: then use the name we read for that bot.
+  const alertName = useRef<(id: string) => string | undefined>(() => undefined)
+  useLayoutEffect(() => {
+    alertName.current = (id) => (renameNotes[id] ? chat.bots : bots).find((b) => b.id === id)?.name
+    return () => { alertName.current = () => undefined }
+  })
   const sessions = {...chat.sessions, ...opened}
   const fleetSessions = useMemo(() => Object.fromEntries(chat.bots.filter((b) => sessions[b.id]).map((b) => [b.id, sessions[b.id]])), [chat.bots, chat.sessions, opened])
   const of = (id: string) => fleet(sessions[id] ?? null)
@@ -420,7 +427,7 @@ function ReadyPage({data, next, setSwitches, notes: [{notes: flipNotes, shown: f
       setPreviewRows((p) => ({...p, [id]: row}))
       if (yours) return onceMore()
       away?.receive(row)
-      const name = chat.bots.find((b) => b.id === id)?.name
+      const name = alertName.current(id)
       if (tell && name && now !== before && !heardLive(id) && toldBeforePause.current[id] !== n && notifyOn.current && !isMuted(id)) notifyReply(id, name, line, () => void navigate({to: '/', search: {bot: id}}))
     } catch {
       onceMore()
@@ -458,7 +465,7 @@ function ReadyPage({data, next, setSwitches, notes: [{notes: flipNotes, shown: f
     for (const id of waitingBots) {
       if (wasWaiting.current.has(id)) continue
       wasWaiting.current.set(id, sessions[id])
-      const name = chat.bots.find((b) => b.id === id)?.name
+      const name = alertName.current(id)
       if (name && notifyOn.current && !isMuted(id)) notifyWaiting(id, name, () => void navigate({to: '/', search: {bot: id}}))
     }
   }, [fleet, botId, chat.bots, chat.sessions, opened])

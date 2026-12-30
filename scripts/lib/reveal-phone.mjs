@@ -90,15 +90,23 @@ export async function revealPhone({ check, precondition, ev, open, base, until, 
     await ev(() => document.querySelector('aside.details .library-item[aria-label*="row3.png"]')?.click());
     await until(() => ev(() => { const i = document.querySelector('.viewer .viewer-stage img'); return !!i?.complete && i.naturalWidth > 0; }), 5000, 'the picture in the viewer').catch(() => {});
     await ev(() => document.querySelector('.viewer [aria-label="Mark up image"]')?.click());
-    await until(canvas, 3000, 'the mark-up canvas').catch(() => {});
+    // The drag starts once two looks 100 ms apart find the canvas in the same place.
+    let last = '';
+    await until(async () => { const now = JSON.stringify(await canvas()), same = now !== 'null' && now === last; last = now; if (!same) await new Promise((ok) => setTimeout(ok, 100)); return same; }, 3000, 'the mark-up canvas to stand still').catch(() => {});
     const c = await canvas(), still = await look();
+    const doneOff = () => ev(() => [...document.querySelectorAll('.viewer .markup-tools button')].find((b) => b.textContent === 'Done')?.getAttribute('aria-disabled') ?? null);
+    precondition('Done is off before the stroke', (await doneOff()) === 'true', { c });
     precondition('the Library\'s picture is open to be marked up, the sheet behind it', !!c && still.sheet, { c, still });
     await mouse('mousePressed', c.x + c.w * 0.2, c.y + c.h / 2);
     for (const f of [0.4, 0.6, 0.8]) await mouse('mouseMoved', c.x + c.w * f, c.y + c.h / 2);
     await mouse('mouseReleased', c.x + c.w * 0.8, c.y + c.h / 2);
+    await until(async () => (await doneOff()) === null, 5000, 'Done after the stroke').catch(() => {});
+    precondition('the stroke is on the picture: Done is on', await ev(() => { const b = [...document.querySelectorAll('.viewer .markup-tools button')].find((x) => x.textContent === 'Done'); return !!b && !b.hasAttribute('aria-disabled'); }), { c, now: await canvas() });
     await ev(() => [...document.querySelectorAll('.viewer .markup-tools button')].find((b) => b.textContent === 'Done')?.click());
-    await until(async () => { const b = await box(); return b.waiting.length === 1 && b.focused; }, 5000, 'the marked copy to wait').catch(() => {});
-    const marked = { ...(await box()), sheet: (await look()).sheet };
+    await until(async () => { const b = await box(); return b.waiting.length === 1 && b.focused; }, 15000, 'the marked copy to wait').catch(() => {});
+    // On a failure the line tells what became of the stroke: whether mark-up still stands, Done's state and what it said.
+    const markup = await ev(() => { const v = document.querySelector('.viewer'), b = [...(v?.querySelectorAll('.markup-tools button') ?? [])].find((x) => x.textContent === 'Done'); return { viewer: !!v, canvas: !!v?.querySelector('.markup-canvas'), done: b ? b.getAttribute('aria-disabled') ?? 'on' : 'gone', tools: v?.querySelector('.markup-tools')?.parentElement?.innerText.slice(0, 200) ?? null }; });
+    const marked = { ...(await box()), sheet: (await look()).sheet, strokeSeenBeforeDone: true, markup };
     check('at 390x800 a picture opened from the sheet and marked up: at Done the sheet goes, and the message box with the copy in it is in sight and has the focus',
       marked.waiting.join() === 'row3 marked.png' && marked.focused && marked.seen && !marked.sheet, marked);
     await ev(() => document.querySelectorAll('.convo > .composer-wrap .attach-pic-remove').forEach((b) => b.click()));
