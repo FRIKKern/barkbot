@@ -185,6 +185,37 @@ test('after Barkpark\'s own 5xx no later try says "safe": not one that stops ear
   assert.notEqual(m.went, undefined, 'it still may have gone');
 });
 
+// The name belongs to the message. Exercise both a fresh upload and an existing picture, beside a file.
+for (const [kind, names, named] of [
+  ['valid picture names survive the send and a retry', ['Bergen.png', 'Bergen marked.png', 'image', '📷'.repeat(63) + 'abc'], true],
+  ['an absent or refused picture name leaves the id and the rest of the message intact', [
+    '', '.', '..', 'a/b', 'a\\b', 'a\nb', 'a\u007fb', 'a\u200db', 'a\u2028b', 'a\u2029b', 'a\ud800b', '📷'.repeat(64),
+  ], false],
+]) test(kind, async () => {
+  const seen = [], uploads = [];
+  const transport = {
+    events: () => '/events',
+    upload: async (_session, data) => (uploads.push(data), {id: 'new', media_type: 'image/png', byte_size: 3}),
+    send: async (_session, words, refs, key) => (seen.push({words, refs: structuredClone(refs), key}), seen.length % 2 ? lost(key) : yes(key)),
+  };
+  const file = {id: 'note', name: 'note.txt'};
+  for (const [i, name] of names.entries()) {
+    // No turn events here. An accepted pair would hold the next name behind its unanswered turn.
+    const {send} = useConversation('session', transport, null);
+    assert.deepEqual([seen.length, uploads.length], [2 * i, i]);
+    const m = message(), words = 'look', parts = [{data: 'cGlj', name}, {data: '', id: 'held', name}, {data: '', file: true, ...file}];
+    const refs = named ? [{id: 'new', name}, {id: 'held', name}, file] : ['new', 'held', file];
+    const post = {words, refs, key: m.key};
+    assert.equal(await send(words, parts, undefined, m), NO_ANSWER_SAFE);
+    assert.deepEqual(seen.slice(2 * i), [post], JSON.stringify(name));
+    assert.equal(uploads.length, i + 1);
+    assert.equal(await send(words, parts, undefined, JSON.parse(JSON.stringify(m))), null);
+    assert.deepEqual(seen.slice(2 * i), [post, post]);
+  }
+  assert.ok(names.length > 0);
+  assert.deepEqual(uploads, names.map(() => 'cGlj'));
+});
+
 test('the largest file on a slow line has the time it needs, and one that never arrives ends with its name', async (t) => {
   t.mock.timers.enable({apis: ['setTimeout']});
   const data = 'A'.repeat(4_000_000), tick = () => new Promise((r) => setImmediate(r)); // 3 MB, as base64
@@ -204,7 +235,7 @@ test('the largest file on a slow line has the time it needs, and one that never 
   await tick();
   upload[0]();
   assert.equal(await one, null);
-  assert.deepEqual(sent, [['big']]);
+  assert.deepEqual(sent, [[{id: 'big', name: 'big.png'}]]);
   const m = message(), two = send('look', [{data, name: 'big.png'}], undefined, m);
   await tick();
   t.mock.timers.tick(uploadMs(data));

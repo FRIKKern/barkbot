@@ -13,6 +13,78 @@ const used = () => Object.entries(W.disk).reduce((n, [k, v]) => n + k.length + v
 const full = (left) => { const most = used() + left; W.quota = (k, v) => used() - (k in W.disk ? k.length + W.disk[k].length : 0) + k.length + String(v).length > most; };
 const outs = () => Object.keys(W.disk).filter((k) => k.startsWith('barkbot.out.'));
 const start = async (draft) => { const me = await person(); if (draft) await me.type(draft); return me; };
+
+for (const name of ['Bergen marked.png', '']) for (const action of ['send', 'edit', 'store refused', 'store kept']) {
+  test(`a ${name ? 'marked' : 'nameless'} picture in the viewer: ${action}`, async () => {
+    reset();
+    const id = 'north', edit = action === 'edit', refused = action === 'store refused';
+    let me, failures = 0;
+    const until = async (ready, what) => {
+      const end = Date.now() + 10000;
+      while (!ready()) {
+        assert.ok(Date.now() < end, what);
+        await me.rest(0);
+      }
+    };
+    try {
+      me = await start();
+      assert.deepEqual([me.viewer, me.box.text, me.pictures, outs(), server.asked, server.ran], [null, '', [], [], [], []]);
+      me.t.view({ids: [id], names: [name], at: 0, picture: (x) => `/${x}`});
+      await until(() => me.viewer !== null, 'viewer open');
+      assert.deepEqual(me.viewer, {text: '', line: null});
+      if (refused) W.idbMode = (mode, tab, db) => {
+        if (mode !== 'readwrite' || tab !== me.t || db !== 'barkbot-waiting') return 'ok';
+        failures++;
+        return 'fail';
+      };
+      await me.ask(Q);
+      assert.deepEqual([me.viewer.text, server.asked.length], [Q, 0]);
+      if (refused || action === 'store kept') {
+        await until(() => outs().length === 1, 'one saved viewer draft');
+        const row = JSON.parse(W.disk[outs()[0]]), mine = me.t.o.find(row.id);
+        await until(() => !mine.moving, 'the picture store to answer');
+        assert.deepEqual([row.text, row.items.map((p) => [p.ref, p.name]), mine.files, failures > 0], [Q, [[id, name]], !refused, refused]);
+        assert.deepEqual([me.box.text, me.box.line, me.pictures], ['', null, []]);
+        const before = me.t;
+        me = await me.again();
+        assert.notEqual(me.t, before);
+        await until(() => me.box.text === Q, 'the viewer words in the new box');
+        assert.deepEqual([me.viewer, server.asked, me.pictures.map((p) => [p.ref, p.name])], [null, [], refused ? [] : [[id, name]]]);
+        assert.equal(me.box.line, refused ? `Not kept, so add again: ${name || 'image'}.` : null);
+        return;
+      }
+      if (edit) {
+        await me.shut();
+        await until(() => me.box.text === Q && me.pictures.length === 1, 'picture waiting with the draft');
+        await me.type(MORE);
+        assert.deepEqual([me.viewer, me.box.text, me.pictures.map((p) => [p.ref, p.name]), server.asked.length], [null, MORE, [[id, name]], 0]);
+        await me.enter();
+      } else await me.send();
+      await until(() => server.ran.length > 0 && me.viewer === null && !me.box.text && !me.pictures.length, 'one accepted message');
+      assert.equal(server.asked.length, 1);
+      assert.deepEqual(server.ran.map((r) => [r.content, r.refs]), [[edit ? MORE : Q, [name ? {id, name} : id]]]);
+    } finally { me?.gone(); reset(); }
+  });
+}
+
+test('a restored picture clears just its own name from either list', async () => {
+  reset();
+  let me;
+  try {
+    me = await start();
+    const {missing, leftThere, addedAgain} = me.t.o;
+    for (const [list, title] of [[missing, 'Not kept, so add again'], [leftThere, 'Left in its own conversation']]) {
+      assert.equal(list([]), '');
+      const line = list(['', 'north.png', '']).trim();
+      assert.equal(line, `${title}: image, north.png, image.`);
+      const one = addedAgain(line, '');
+      assert.equal(one, `${title}: north.png, image.`);
+      assert.equal(addedAgain(one, 'north.png'), `${title}: image.`);
+      assert.equal(addedAgain(addedAgain(one, ''), 'north.png'), undefined);
+    }
+  } finally { me?.gone(); reset(); }
+});
+
 /** The bot's box holds just these lines, with these pictures. */
 const has = (me, words, pictures = [P], line = null) => {
   assert.deepEqual(lines(me.box), [...words].sort());

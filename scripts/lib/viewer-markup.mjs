@@ -249,7 +249,7 @@ export async function viewerMarkup({ check, precondition, ev, open, base, until,
         await until(async () => stub.sent.length > sent && !(await seen()).open, 15000, 'the allowed message and viewer close');
         const messages = stub.sent.slice(sent), final = await state();
         check(`after ${ink ? 'leaving Mark up' : 'Undo with Mark up still on'}, Send posts the original with those words once`,
-          messages.length === 1 && messages[0].content === text && JSON.stringify(messages[0].attachments) === JSON.stringify([id])
+          messages.length === 1 && messages[0].content === text && JSON.stringify(messages[0].attachments) === JSON.stringify([{ id, name: NAME }])
             && stub.keyed.length === attempts + 1 && stub.uploads.length === uploads && final.saved.length === ready.saved.length, { messages, final });
       } finally {
         await ev(() => { window.__markPress?.restore(); delete window.__markPress; });

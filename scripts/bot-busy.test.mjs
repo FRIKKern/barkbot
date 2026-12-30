@@ -28,6 +28,7 @@ async function box(t, start = {draft: 'and this'}) {
     enter: async () => { prompt().onKeyDown({key: 'Enter', nativeEvent: {}, preventDefault() {}, currentTarget: el}); await see(); },
     line: () => v.all.find((x) => x.props?.className === 'composer-quiet')?.props.children || null,
     pass: async (ms) => { t.mock.timers.tick(ms); await see(); },
+    round: (area, voiceChat) => page.draw({voiceChat}).all.find((x) => x.props?.area === area).props,
     dictate: () => v.all.find((x) => x.props?.label === 'Start voice input').props.onClick(),
     off: async (disabled) => { page.draw({disabled}); await see(); },
     /** The line over the box is this one; and what it says, and what the page was told of it. */
@@ -79,6 +80,22 @@ test('more in the box than one message can have: it does not say that it can go'
   b.say('Ada is still answering.'); await b.enter(); assert.equal(b.line(), 'Ada is still answering.');
   b.say(null); await b.pass(500);
   assert.equal(b.line(), null);
+});
+test('the two voice tips say what a press will do, with the same button names', async (t) => {
+  const b = await box(t, {});
+  window.SpeechRecognition = class { start() {} stop() {} abort() {} };
+  document.createTextNode = () => ({});
+  const chat = b.round('send', false), mic = b.round('mic', false);
+  assert.equal(chat.tip, 'Start voice chat');
+  b.dictate();
+  const on = [b.round('send', true), b.round('mic', true)];
+  assert.deepEqual(on.map((x) => [x.label, x.pressed, x.tip]), [
+    ['Start voice chat', true, 'Stop voice chat'], ['Start voice input', true, 'Stop dictation'],
+  ]);
+  b.dictate();
+  assert.deepEqual(b.round('mic', false).tip, mic.tip);
+  await b.type('hello');
+  assert.equal(b.round('send', true).tip, undefined);
 });
 test('Enter while dictating and the bot works: the listening goes on; sent, it stops', async (t) => {
   const b = await box(t), heard = [];

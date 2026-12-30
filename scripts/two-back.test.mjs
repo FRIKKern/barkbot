@@ -251,6 +251,68 @@ test('recalled Tea untouched, or a letter added and removed: the arrows still wa
   await h.key('ArrowDown'); assert.equal(h.editor.innerText, '');
 });
 
+// The other tab has its own in-memory history and shares only the store with this box.
+async function anotherTabSends(t, count, edit = '') {
+  const h = await open(t);
+  const other = await import('../app/src/chat/sent-history.ts?other=' + talks);
+  const store = window.localStorage, key = 'barkbot.sent.ada';
+  const before = Array.from({length: count}, (_, i) => String(i + 1));
+  assert.equal(store.getItem(key), null);
+  try {
+    store.setItem(key, JSON.stringify(before));
+    assert.deepEqual(sentList('ada'), before);
+    assert.equal(h.editor.innerText, '');
+    await h.key('ArrowUp'); assert.equal(h.editor.innerText, String(count));
+    if (edit) await h.type(edit);
+    assert.equal(h.editor.innerText, edit || String(count));
+    other.addSent('ada', String(count + 1));
+    assert.deepEqual(sentList('ada'), [...before, String(count + 1)].slice(-50));
+    assert.equal(h.editor.innerText, edit || String(count));
+    await h.key('ArrowUp'); assert.equal(h.editor.innerText, edit || String(count - 1));
+    await h.key('ArrowDown'); assert.equal(h.editor.innerText, edit || String(count));
+    await h.key('ArrowDown'); assert.equal(h.editor.innerText, edit || String(count + 1));
+    if (!edit) {
+      await h.key('ArrowDown'); assert.equal(h.editor.innerText, '');
+    }
+  } finally {
+    store.removeItem(key);
+  }
+}
+test('another tab sends 51 while 50 is recalled: Up to 49, Down to 50 and 51', (t) => anotherTabSends(t, 50));
+test('another tab sends 51 after 50 is edited to 48: both arrows leave the edit alone', (t) => anotherTabSends(t, 50, '48'));
+test('another tab sends 50 while 49 is recalled: Up to 48, Down to 49 and 50', (t) => anotherTabSends(t, 49));
+
+async function refusedAfterUp(t, shift, edit = '') {
+  const h = await open(t);
+  const store = window.localStorage, key = 'barkbot.sent.ada';
+  const before = Array.from({length: 49}, (_, i) => String(i + 1));
+  const full = [...before, THURSDAY], after = shift ? [...full.slice(1), '51'] : full;
+  assert.equal(store.getItem(key), null);
+  try {
+    store.setItem(key, JSON.stringify(before));
+    await onItsWay(h, async () => {
+      assert.deepEqual(sentList('ada'), full);
+      await recall(h);
+      if (edit) await h.type(edit);
+      if (shift) {
+        const other = await import('../app/src/chat/sent-history.ts?other=' + talks);
+        other.addSent('ada', '51');
+      }
+      assert.deepEqual(sentList('ada'), after);
+      assert.equal(h.editor.innerText, edit || THURSDAY);
+      assert.equal(h.line(), null);
+    });
+    assert.equal(h.line(), NOT);
+    assert.equal(h.editor.innerText, edit ? THURSDAY + '\n\n' + edit : THURSDAY);
+    assert.deepEqual(sentList('ada'), after);
+  } finally {
+    store.removeItem(key);
+  }
+}
+test('Up while 50 is on its way, another tab sends 51, then 50 is refused: 50 stands once', (t) => refusedAfterUp(t, true));
+test('Up while 50 is on its way, no other send, then 50 is refused: 50 stands once', (t) => refusedAfterUp(t, false));
+test('Up and edit while 50 is on its way, another tab sends 51, then 50 is refused: both drafts stand once', (t) => refusedAfterUp(t, true, 'Check Friday'));
+
 const handed = async (h) => { const now = await h.close(); return [now?.held.text, now?.out.id, now?.out.line, await h.reload()]; };
 test('the picture viewer: one not sent is corrected and sent, and is not taken either: closed, the bot has the corrected one, still that message', async (t) => {
   const h = await open(t, VIEWER);

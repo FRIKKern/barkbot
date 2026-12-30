@@ -15,7 +15,7 @@ export async function dropZoneCount({ check, precondition, ev, open, base, until
   // Two pictures dropped on the transcript wait in the composer: room for 2 more.
   await ev((b64) => {
     const dt = new DataTransfer();
-    for (const n of ['one.png', 'two.png']) dt.items.add(new File([Uint8Array.from(atob(b64), (c) => c.charCodeAt(0))], n, { type: 'image/png' }));
+    for (const n of ['one.png', 'two.png']) dt.items.add(new File([Uint8Array.from(atob(b64), (c) => c.charCodeAt(0)), n], n, { type: 'image/png' }));
     document.querySelector('.convo [role=log]').dispatchEvent(new DragEvent('drop', { bubbles: true, cancelable: true, dataTransfer: dt }));
   }, PNG);
   await until(async () => (await waiting()) === 2, 5000, 'the two dropped pictures').catch(() => {});

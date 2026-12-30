@@ -138,18 +138,47 @@ export async function keepWordsSame(rule) {
     if (none.prompt) await clear();
 
     // e.
-    await attach(A, 1); await focus(); await key('Enter'); await wait(800);
-    const idA = stub.uploads.at(-1);
+    const uploadA = stub.uploads.length, sendA = stub.sent.length, keyA = stub.keyed.length;
+    const pictureRows = () => ev(() => [...document.querySelectorAll('.turn-attached .tile-open')].map((t) => t.getAttribute('aria-disabled')));
+    precondition('no earlier chip, held send or tile before the first pick', !(await state()).chips.length && !stub.heldSends.length && !(await pictureRows()).length, none);
+    await attach(A, 1); await focus();
+    const ready = async (p) => {
+      const s = await state();
+      return has(s, p) && s.chips.length === 1 && s.prompt === '' && await ev(() => document.activeElement.matches('.prompt'));
+    };
+    precondition('only the first picture waits before Enter', await ready(A) && stub.uploads.length === uploadA && stub.sent.length === sendA, { uploadA, sendA });
+    await key('Enter');
+    await until(async () => {
+      const tiles = await pictureRows();
+      return stub.uploads.length === uploadA + 1 && stub.sent.length === sendA + 1 && tiles.length === 1 && !tiles[0] && !(await state()).chips.length;
+    }, 15000, 'the first picture to go');
+    const idA = stub.uploads[uploadA];
     stub.holdDrop = true;
-    await attach(B, 1);
-    const awayE = await send();
+    await attach(B, 1); await focus();
+    precondition('only the second picture waits for its own send', await ready(B) && !stub.heldSends.length && stub.keyed.length === keyA + 1 &&
+      stub.uploads.length === uploadA + 1 && stub.sent.length === sendA + 1, { idA });
+    await key('Enter');
+    await until(() => stub.heldSends.length === 1 && stub.keyed.length === keyA + 2 && stub.uploads.length === uploadA + 2 && stub.sent.length === sendA + 2, 15000, 'the second picture held');
+    const idB = stub.uploads[uploadA + 1], keyB = stub.keyed[keyA + 1].key, awayE = stub.heldSends.length === 1;
+    const takenB = () => ev((k) => {
+      const note = JSON.parse(localStorage.getItem('barkbot.went.' + k));
+      return note && note.ok === 1;
+    }, keyB);
+    precondition('two distinct uploads and the second not known to have gone', !!idA && !!idB && idA !== idB && !!keyB && await takenB() === false, { idA, idB });
+    const fresh = async () => {
+      const origin = await ev(() => performance.timeOrigin);
+      await reloadNow(first);
+      await until(() => ev((before) => performance.timeOrigin !== before && !!document.querySelector('.share[data-stored=known]'), origin), 30000, 'stored rows on a new page');
+    };
     rows(row(4, '', idA));
-    await reloadNow(first); await wait(1500);
+    await fresh();
+    await until(async () => (await pictureRows()).length === 1 && has(await state(), B) && /may have been sent/.test((await state()).line ?? ''), 15000, 'the first row beside the second draft');
     const pic = await state();
     drop();
-    rows(row(4, '', idA), row(5, '', stub.uploads.at(-1)));
-    await reloadNow(first);
-    await settle((s) => !s.chips.length); await wait(500);
+    precondition('the first row did not settle the second send', await takenB() === false, pic);
+    rows(row(4, '', idA), row(5, '', idB));
+    await fresh();
+    await until(async () => (await pictureRows()).length === 2 && await takenB() && !(await state()).chips.length && !(await state()).line, 15000, 'the second stored row to settle its own send');
     const noPic = await state();
     check('the same with two pictures of one name: the row of the first does not clear the second; its own row does', awayE && has(pic, B) && /may have been sent/.test(pic.line ?? '') && !noPic.chips.length && !noPic.line, { pic: [pic.chips, pic.line], noPic: [noPic.chips, noPic.line] });
     if (noPic.chips.length) await clear();
@@ -157,23 +186,36 @@ export async function keepWordsSame(rule) {
     // f.
     const shown = idA;
     rows(row(6, 'a picture to ask about', shown));
-    await go(first);
-    await ev(() => document.querySelector('.turn-attached .picture-tiles .tile-open')?.click());
-    await until(() => ev(() => !!document.querySelector('[role=dialog].viewer .prompt')), 5000, 'the viewer').catch(() => {});
-    await wait(500);
+    await rule.open(`${base}/?bot=${first.id}`);
+    await until(async () => (await pictureRows()).length === 1 && (await state()).said.includes('a picture to ask about'), 15000, 'the one stored picture');
+    precondition('the picture is ready and no viewer is open', !!shown && await ev(() => !document.querySelector('.viewer')), { shown });
+    await ev(() => document.querySelector('.turn-attached .picture-tiles .tile-open').click());
+    await until(() => ev((id) => document.querySelector('.viewer-stage img')?.getAttribute('src')?.endsWith('/' + id) && document.querySelector('#viewer-name')?.textContent === 'image.png' && !!document.querySelector('.viewer .prompt'), shown), 10000, 'image.png in the viewer');
     stub.holdDrop = true;
-    const sF = stub.sent.length, kF = stub.keyed.length, hF = stub.heldSends.length;
+    const sF = stub.sent.length, kF = stub.keyed.length, hF = stub.heldSends.length, uploads = stub.uploads.length;
     await ev(() => document.querySelector('[role=dialog].viewer .prompt')?.focus());
+    precondition('the question is new in both boxes', await ev(() => document.activeElement.matches('.viewer .prompt') && !document.activeElement.innerText.trim() &&
+      !document.querySelector('.convo > .composer-wrap .prompt').innerText.trim() && !document.querySelector('.composer-attachments, .composer-refused')), { shown });
     await page.send('Input.insertText', { text: 'what is this' });
+    precondition('the viewer holds the question and nothing has gone', stub.sent.length === sF && stub.keyed.length === kF && !hF && await ev(() => document.activeElement.matches('.viewer .prompt') && document.activeElement.innerText.trim() === 'what is this'), { sF, kF, hF });
     await key('Enter');
-    const awayF = await onItsWay(hF);
-    await reloadNow(first);
-    const about = await settle((s) => s.prompt !== '' && s.chips.length === 1);
+    await until(() => stub.heldSends.length === hF + 1 && stub.sent[sF]?.content === 'what is this', 15000, 'the held viewer message');
+    const awayF = stub.heldSends.length === hF + 1;
+    await fresh();
+    await until(async () => { const s = await state(); return s.prompt === 'what is this' && s.chips.length === 1 && /may have been sent/.test(s.line ?? ''); }, 15000, 'the restored viewer question, picture and warning');
+    const about = await state();
     drop();
-    await focus(); await key('Enter');
-    await settle((s) => s.prompt === '' && !s.chips.length); await wait(500);
+    await focus();
+    const replays = stub.replays;
+    precondition('one request before retrying the restored picture', about.chips[0] === 'image.png' && stub.keyed.length === kF + 1 && !!stub.keyed[kF].key && stub.sent.length === sF + 1 &&
+      await ev(() => !document.querySelector('.viewer') && document.activeElement.matches('.prompt') && document.activeElement.innerText.trim() === 'what is this' &&
+        document.querySelectorAll('.attach-pic').length === 1 && !document.querySelector('.transcript').textContent.includes('what is this')), about);
+    await key('Enter');
+    await until(async () => { const s = await state(); return stub.keyed.length >= kF + 2 && stub.replays > replays && s.prompt === '' && !s.chips.length &&
+      await ev(() => !document.querySelector('.bubble[data-sending]') && [...document.querySelectorAll('.bubble-user .bubble-text')].some((b) => b.textContent === 'what is this')); }, 15000, 'the retry to be answered');
     const asked = stub.keyed.slice(kF);
-    check('words about the picture open in the viewer, and a reload while they are on their way: they are in the box with that picture, and sent again it ran once, with the picture', awayF && about.prompt === 'what is this' && about.chips[0] === 'image.png' && /may have been sent/.test(about.line ?? '') && stub.sent.length === sF + 1 && JSON.stringify(stub.sent.at(-1).attachments) === JSON.stringify([shown]) && asked.length === 2 && asked[0].key === asked[1].key, { about, asked, sent: stub.sent.slice(sF) });
+    check('both requests were for these words, with one replay and no further upload', asked.length === 2 && asked.every((a) => a.content === 'what is this') && stub.replays === replays + 1 && stub.uploads.length === uploads, { asked });
+    check('words about the picture open in the viewer, and a reload while they are on their way: they are in the box with that picture, and sent again it ran once, with the picture', awayF && about.prompt === 'what is this' && about.chips[0] === 'image.png' && /may have been sent/.test(about.line ?? '') && stub.sent.length === sF + 1 && JSON.stringify(stub.sent.at(-1).attachments) === JSON.stringify([{ id: shown, name: 'image.png' }]) && asked.length === 2 && asked[0].key === asked[1].key, { about, asked, sent: stub.sent.slice(sF) });
     rows();
 
     // g.
