@@ -341,9 +341,10 @@ export const NO_ANSWER_SAFE = `This message had no answer from Barkpark, so it m
 export const besideOthers = (why: string) => why.replace(`it may have been sent, but ${SAFE_AGAIN}`, MAY_HAVE_GONE)
 export const CANNOT_TAKE_FILES = "The bot's computer cannot take this file yet, so nothing was sent. Update its chat host, or send the words alone."
 
-/** The conversation has given up listening, and Listen again's one try is under way. Each is said for as long as it is so, where no other line stands. */
+/** Each change of the listening status gives the alert different words, even on a second refusal. */
 const STOPPED = 'The conversation stopped listening for replies. Listen again, or reload the page to hear them.'
 const TRYING = 'Listening for replies again…'
+const STILL = 'The conversation is still not listening for replies. Listen again, or reload the page to hear them.'
 const RECONNECTING = 'Reconnecting to the conversation… replies will show once it is back'
 /** The page's own call with an answer to the bot was lost (fetch rejects with a TypeError, "Failed to fetch"): nobody heard whether it got
  *  there. Said till the conversation is listened to again, or its card goes. */
@@ -553,7 +554,8 @@ export function useConversation(sessionId: string | null, transport: Transport =
   const [stopped, setStopped] = useState(false) // the stream gave up for good: no send can be heard until Listen again or a reload
   // After the stop, by Listen again or by itself, the stream is tried once more while `trying`; `relistened` counts the
   // presses that opened it, so the page can say so once and put the focus back in Prompt.
-  const [trying, setTrying] = useState(false)
+  const [listenStatus, setListenStatus] = useState<typeof TRYING | typeof STILL | null>(null)
+  const trying = listenStatus === TRYING
   const [relistened, setRelistened] = useState(0)
   const relisten = useRef<(() => void) | null>(null)
   const text = useRef<string | null>(null) // the reply block being written, not shown until it ends
@@ -687,7 +689,7 @@ export function useConversation(sessionId: string | null, transport: Transport =
     setResting(null)
     setReady(false)
     setStopped(false)
-    setTrying(false)
+    setListenStatus(null)
     setBotState(null)
     if (!sessionId) return
     // EventSource gives up for good on a non-200 answer (404 for a denied session, 502 if the
@@ -705,9 +707,6 @@ export function useConversation(sessionId: string | null, transport: Transport =
     let asleep = false // gave up: the browser coming back online, or the tab being shown, tries once more
     let woken = false // that one more try is under way
     let pressed = false // and Listen again was pressed for it, or during it
-    // The lines of that try: while it is under way, and when it was refused too. Each reads
-    // differently from the one before it, so the alert says every outcome once.
-    const STILL = 'The conversation is still not listening for replies. Listen again, or reload the page to hear them.'
     const deaf = (e: string | null) => e === STOPPED || e === STILL || e === TRYING || e === RECONNECTING
     // A drop not healed within 2 s says so; the next open puts back the line it covered (a run failure
     // said before the drop), or takes it away. A line said meanwhile stays.
@@ -745,7 +744,7 @@ export function useConversation(sessionId: string | null, transport: Transport =
         const back = covered.current
         covered.current = null
         setError((e) => (e === ANSWER_LOST ? null : deaf(e) ? back : e))
-        if (woken) (woken = false), setTrying(false)
+        if (woken) (woken = false), setListenStatus(null)
         if (pressed) (pressed = false), setRelistened((n) => n + 1)
       }
       s.onerror = () => {
@@ -770,8 +769,9 @@ export function useConversation(sessionId: string | null, transport: Transport =
           asleep = true
           setStopped(true)
           stored.gaveUp()
-          setError(woken ? STILL : STOPPED)
-          if (woken) (woken = pressed = false), setTrying(false)
+          const line = woken ? STILL : STOPPED
+          setError((e) => (e === ANSWER_LOST ? e : line))
+          if (woken) (woken = pressed = false), setListenStatus(STILL)
           unseen()
           return
         }
@@ -785,7 +785,7 @@ export function useConversation(sessionId: string | null, transport: Transport =
       asleep = false
       stored.trying()
       woken = true
-      setTrying(true)
+      setListenStatus(TRYING)
       setError((e) => (deaf(e) ? TRYING : e))
       open()
     }
@@ -794,7 +794,7 @@ export function useConversation(sessionId: string | null, transport: Transport =
     relisten.current = () => {
       if (gone || !(asleep || woken)) return
       pressed = true
-      if (asleep) setError(TRYING)
+      if (asleep) setError((e) => (e === ANSWER_LOST ? e : TRYING))
       wake()
     }
     window.addEventListener('online', wake)
@@ -2004,7 +2004,10 @@ export function useConversation(sessionId: string | null, transport: Transport =
   }
   const line = drawnLine()
 
-  const notice = !retryReason || error === retryReason ? error : !error || error === RECONNECTING ? retryReason : `${retryReason} ${error}`
+  let notice = !retryReason || error === retryReason ? error : !error || error === RECONNECTING ? retryReason : `${retryReason} ${error}`
+  // Keep the card's warning intact for open and card removal. Say each Listen again outcome beside it.
+  const status = listenStatus ?? (stopped ? STOPPED : null)
+  if (error === ANSWER_LOST && status) notice = `${notice} ${status}`
   const maybeNotGot = notGot && notice === null
   const retry = maybeNotGot || (failed && error === failed.line && retryTarget(bubbles, failed)) ? sendAgain : undefined
   // Listen again: offered while the stream has given up; pressed, it stays (`trying`) until the try is answered.

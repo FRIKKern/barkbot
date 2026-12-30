@@ -413,6 +413,96 @@ for (const decision of ['deny', 'allow']) for (const when of ['before', 'after',
 
 // The conversation has stopped listening: only Listen again (beside that line), the tab shown again or a reload hears more.
 const STOPPED = 'The conversation stopped listening for replies. Listen again, or reload the page to hear them.';
+const TRYING = 'Listening for replies again…';
+const STILL = 'The conversation is still not listening for replies. Listen again, or reload the page to hear them.';
+
+async function loseChoice(p, expected) {
+  const say = p.say;
+  assert.deepEqual([p.open(), p.got], [['ask-1', null], []]);
+  try {
+    p.say = lost;
+    await p.press();
+  } finally { p.say = say; }
+  assert.deepEqual(p.got.map(call => call.slice(0, 2)), [['ask-1', {'Which stone?': 'slate'}]]);
+  assert.deepEqual([p.open(), p.line()], [['ask-1', null], expected]);
+}
+
+function listenOnce(p) {
+  const v = p.h.view(), before = p.h.streams.length;
+  assert.deepEqual([v.stopped, v.ready, v.trying, typeof v.listen, v.relistened], [true, false, false, 'function', 0]);
+  v.listen();
+  const busy = p.h.view();
+  assert.deepEqual(p.h.streams.slice(before).filter(s => s.onopen).map(s => s.readyState), [0], 'one new connection');
+  assert.deepEqual([busy.trying, typeof busy.listen, busy.ready], [true, 'function', false]);
+  return busy.error;
+}
+
+function refuseListen(p) {
+  const v = p.shut();
+  assert.deepEqual([v.stopped, v.ready, v.trying, typeof v.listen, v.relistened], [true, false, false, 'function', 0]);
+  return v.error;
+}
+
+test('a failed Listen again keeps the lost answer and unlocked choice until the next try opens', async t => {
+  const p = await asked(t, 'choice');
+  assert.equal(p.stop().error, STOPPED);
+  await loseChoice(p, `${LOST} ${STOPPED}`);
+  const busy = listenOnce(p);
+  assert.equal(refuseListen(p), `${LOST} ${STILL}`);
+  assert.deepEqual([busy, p.open(), p.got.length], [`${LOST} ${TRYING}`, ['ask-1', null], 1]);
+  assert.equal(listenOnce(p), `${LOST} ${TRYING}`);
+  const back = p.up();
+  assert.deepEqual([back.error, back.ready, back.stopped, back.trying, back.listen, back.relistened], [null, true, false, false, undefined, 1]);
+  assert.deepEqual([p.open(), p.got.length], [['ask-1', null], 1]);
+});
+
+test('two failed Listen again presses keep one warning and never repeat the choice', async t => {
+  const p = await asked(t, 'choice');
+  assert.equal(p.stop().error, STOPPED);
+  await loseChoice(p, `${LOST} ${STOPPED}`);
+  const first = [listenOnce(p), refuseListen(p), p.open(), p.got.length];
+  const second = [listenOnce(p), refuseListen(p), p.open(), p.got.length];
+  const expected = [`${LOST} ${TRYING}`, `${LOST} ${STILL}`, ['ask-1', null], 1];
+  assert.deepEqual([first, second], [expected, expected]);
+  assert.equal(listenOnce(p), `${LOST} ${TRYING}`);
+  assert.equal(p.up().error, null);
+  assert.equal(p.got.length, 1);
+});
+
+test('the choice goes during Listen again and a refusal cannot bring its warning back', async t => {
+  const p = await asked(t, 'choice');
+  assert.equal(p.stop().error, STOPPED);
+  await loseChoice(p, `${LOST} ${STOPPED}`);
+  assert.equal(listenOnce(p), `${LOST} ${TRYING}`);
+  assert.deepEqual(p.open(), ['ask-1', null]);
+  p.h.fleet('working');
+  p.h.fleet('idle');
+  assert.equal(p.open(), null);
+  assert.deepEqual([p.line(), p.h.view().trying], [TRYING, true]);
+  assert.deepEqual([refuseListen(p), p.open(), p.got.length], [STILL, null, 1]);
+});
+
+test('giving up the five automatic tries also keeps an already lost answer', async t => {
+  const p = await asked(t, 'choice');
+  assert.equal(p.line(), null);
+  await loseChoice(p, LOST);
+  const v = p.stop();
+  assert.deepEqual([v.error, v.stopped, p.open(), p.got.length], [`${LOST} ${STOPPED}`, true, ['ask-1', null], 1]);
+  assert.equal(listenOnce(p), `${LOST} ${TRYING}`);
+  assert.equal(p.up().error, null);
+  assert.equal(p.got.length, 1);
+});
+
+test('control: without a lost answer Listen again reports a refusal and can be pressed again', async t => {
+  const p = await asked(t, 'choice');
+  assert.equal(p.stop().error, STOPPED);
+  assert.equal(listenOnce(p), TRYING);
+  assert.equal(refuseListen(p), STILL);
+  assert.equal(listenOnce(p), TRYING);
+  const back = p.up();
+  assert.deepEqual([back.error, back.ready, back.relistened, back.listen, p.open(), p.got], [null, true, 1, undefined, ['ask-1', null], []]);
+});
+
 for (const kind of ['leave', 'choice']) for (const [what, answer, own] of [['is lost', lost, LOST], ['may have reached the bot', async () => ({unsure: 'Bad Gateway'}), MAY], ['is taken', async () => ({answered: true}), null]]) {
   const stopped = async (t) => {
     const p = await asked(t, kind), says = (line) => { const v = p.h.view(); assert.deepEqual([v.error, v.stopped, typeof v.listen], [line, true, 'function']); };
