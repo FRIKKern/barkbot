@@ -1762,6 +1762,29 @@ export function Composer({placeholder, onSend, disabled, aside, waits, wordsOnly
 function Round({label, area, tip, voice, popup, pressed, busy, onClick, children}: {label: string; area: string; tip?: ReactNode; voice?: boolean; popup?: 'menu'; pressed?: boolean; busy?: boolean; onClick?: () => void; children: ReactNode}) {
   const h = useHover({focus: true})
   const firstAction = useRef<string | null>(null)
+  // Start and Stop share a label. The same button can become Send before the press ends.
+  const action = pressed ? 'stop' : label
+  const pointer = useRef<{id: number; button: HTMLButtonElement; action: string} | null>(null)
+  const space = useRef<string | null>(null)
+  useEffect(() => {
+    if (area !== 'send') return
+    const release = (e: PointerEvent) => {
+      const down = pointer.current
+      if (down?.id === e.pointerId && (e.type === 'pointercancel' || !e.composedPath().includes(down.button))) pointer.current = null
+    }
+    const leave = () => {
+      pointer.current = null
+      space.current = null
+    }
+    window.addEventListener('pointerup', release, true)
+    window.addEventListener('pointercancel', release, true)
+    window.addEventListener('blur', leave)
+    return () => {
+      window.removeEventListener('pointerup', release, true)
+      window.removeEventListener('pointercancel', release, true)
+      window.removeEventListener('blur', leave)
+    }
+  }, [area])
   // Voice chat turned into Send while its hint showed or waited: gone for good, not back with the button.
   const hinted = !!tip
   useEffect(() => {
@@ -1769,10 +1792,27 @@ function Round({label, area, tip, voice, popup, pressed, busy, onClick, children
   }, [hinted])
   return (
     <>
-      <button className={`round round-${area}${voice ? ' voice' : ''}`} aria-label={label} aria-haspopup={popup} aria-pressed={pressed} aria-busy={busy || undefined} onMouseDown={(e) => e.preventDefault()} onKeyDown={(e) => { if (area === 'send' && e.key === 'Enter' && e.repeat) e.preventDefault() }}
+      <button className={`round round-${area}${voice ? ' voice' : ''}`} aria-label={label} aria-haspopup={popup} aria-pressed={pressed} aria-busy={busy || undefined} onMouseDown={(e) => e.preventDefault()}
+        onPointerDownCapture={area === 'send' ? (e) => {
+          if (e.button === 0 && e.isPrimary) pointer.current = {id: e.pointerId, button: e.currentTarget, action}
+        } : undefined}
+        onKeyDown={area === 'send' ? (e) => {
+          if (e.key === 'Enter' && e.repeat) e.preventDefault()
+          if (e.key === ' ' && !e.repeat) space.current = action
+        } : undefined}
+        onBlurCapture={area === 'send' ? () => { space.current = null } : undefined}
+        onKeyUp={area === 'send' ? (e) => {
+          if (e.key !== ' ') return
+          // Space clicks by default on release. Leave Enter and clicks without a press alone.
+          if (space.current !== action) e.preventDefault()
+          space.current = null
+        } : undefined}
         onClick={area === 'send' ? (e) => {
+          const down = e.detail > 0 ? pointer.current : null
+          if (down) pointer.current = null
           // A double click on Send can finish on voice chat. A fresh click or keyboard press stands on its own.
           if (e.detail === 1) firstAction.current = label
+          if (down && down.action !== action) return
           if (e.detail > 1 && firstAction.current !== null && firstAction.current !== label) return
           onClick?.()
         } : onClick} {...(hinted && h.on)}>

@@ -12,7 +12,7 @@ import { voiceTips } from './voice-chat.mjs';
 
 const SID = '00000000-0000-4000-8000-0000000005e2';
 
-const FAKE = `(() => {
+export function fakeRecognizer() {
   window.__voice = { started: 0, stopped: 0 };
   const said = (final, words) => { const r = [{ transcript: words }]; r.isFinal = final; return { results: [r] }; };
   class Fake {
@@ -30,7 +30,7 @@ const FAKE = `(() => {
   }
   window.SpeechRecognition = Fake;
   window.webkitSpeechRecognition = Fake;
-})()`;
+}
 const NONE = 'window.SpeechRecognition = undefined; window.webkitSpeechRecognition = undefined;';
 
 export async function voiceInput(args) {
@@ -54,7 +54,7 @@ export async function voiceInput(args) {
 
   // Without the Page domain on, Chrome never runs a script added for new documents (turn-live.mjs).
   await page.send('Page.enable');
-  const fake = await live(FAKE);
+  const fake = await live(`(${fakeRecognizer})()`);
   const start = await read();
   precondition('the live page has an empty Prompt, a Start voice input button, and the fake recognizer', start.prompt === '' && start.pressed !== 'missing' && !!start.voice, start);
   await windowFocus(true);
