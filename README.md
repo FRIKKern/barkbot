@@ -47,15 +47,15 @@ Barkpark routes each message to the agent on the bot’s computer. Three gates m
 ## News
 
 <!-- news:start -->
+**Tuesday 29 December.** Drafts are safer in BarkBot: a closed tab’s draft comes back even if you have switched bots, and a new bot name is saved when you leave with the keys. The first message to a bot asks first if there is already a conversation. Pictures, files and the Library got many small fixes, and the conversation stays still while a bot answers. All of it is on main. [The full day](docs/news/2026-12-29.md)
+- **Your words:** Drafts come back, sent words stay out of the box, bot names are saved, and a first message does not start a second conversation. ([#1395](https://github.com/FRIKKern/barkbot/pull/1395), [#1398](https://github.com/FRIKKern/barkbot/pull/1398), [#1396](https://github.com/FRIKKern/barkbot/pull/1396), [#1394](https://github.com/FRIKKern/barkbot/pull/1394), [#1393](https://github.com/FRIKKern/barkbot/pull/1393))
+- **Pictures, files and Library:** You can copy text across hundreds of lines, keep a drawing in place, and see which files are new or missing. ([#1402](https://github.com/FRIKKern/barkbot/pull/1402))
+- **Reading and tests:** The conversation keeps still, Find waits for all of it, long replies take less work to show, and the night’s tests have more time. ([#1391](https://github.com/FRIKKern/barkbot/pull/1391), [#1400](https://github.com/FRIKKern/barkbot/pull/1400), [#1404](https://github.com/FRIKKern/barkbot/pull/1404), [#1399](https://github.com/FRIKKern/barkbot/pull/1399))
+
 **Monday 28 December.** Words you write while a page or a conversation is still opening are kept, and go to the bot you picked. Find sees words across bold text and line breaks, finds files by their full name, and brings you back to where you were reading. A question from a bot is harder to miss, and the conversation has a faint scroll bar, as in the real app. All of it is on main. [The full day](docs/news/2026-12-28.md)
 - **Your words:** What you write during loading survives a reload, one sentence goes to one bot, and an edited message waits until you press Send again. ([#1386](https://github.com/FRIKKern/barkbot/pull/1386), [#1390](https://github.com/FRIKKern/barkbot/pull/1390))
 - **Finding and answering:** Find, Go to bot and the Library find more, questions are marked and alerted, and an answer that got stuck can be tried again. ([#1390](https://github.com/FRIKKern/barkbot/pull/1390))
 - **Scroll bar and tests:** A faint bar you can drag at the edge of the conversation, a longer limit for the browser checks, and an empty home folder for each test. ([#1375](https://github.com/FRIKKern/barkbot/pull/1375), [#1387](https://github.com/FRIKKern/barkbot/pull/1387), [#1388](https://github.com/FRIKKern/barkbot/pull/1388))
-
-**Sunday 27 December.** Seven merges and Saturday’s recap landed on Sunday. A name, voice or setting that was not saved now says so, with Try again, and a photo you added is still there when you come back from another bot. You can type while you dictate, Find scrolls to a word far out in a code block, and you return to where you were reading. Replies are drawn and read aloud as the bot wrote them, and a bot at work is shown at work. [The full day](docs/news/2026-12-27.md)
-- **Kept, or told:** Names, voices, settings, files and new bots are kept or you are told, and a bot you move or hide stays so in every window. ([#1380](https://github.com/FRIKKern/barkbot/pull/1380), [#1379](https://github.com/FRIKKern/barkbot/pull/1379))
-- **Writing and finding:** Typing and dictation go together, Find shows the word, the Library works in a narrow window, and scrolling up is not undone as the panel moves. ([#1378](https://github.com/FRIKKern/barkbot/pull/1378), [#1379](https://github.com/FRIKKern/barkbot/pull/1379), [#1382](https://github.com/FRIKKern/barkbot/pull/1382))
-- **Replies and alerts:** Code, lists and web addresses are drawn right, also in Arabic and Hebrew, and an alert goes away when the bot has its answer. ([#1383](https://github.com/FRIKKern/barkbot/pull/1383), [#1385](https://github.com/FRIKKern/barkbot/pull/1385))
 <!-- news:end -->
 
 ## Where things live
