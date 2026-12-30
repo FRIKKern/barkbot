@@ -137,6 +137,24 @@ export function Viewer({viewing, botId, bot, onClose, onSend, onLeft, onHolds}: 
     onStage.current = false
     if (!document.activeElement || document.activeElement === document.body) root.current?.querySelector<HTMLElement>('.viewer-thumb.on')?.focus({preventScroll: true})
   })
+  // Stepped to a picture that has not come yet, the browser goes on drawing the one before in the same <img>, under the new one's name.
+  // Till the new one is in, the stage says Loading and draws neither (viewer.css). Asked before the page is painted, so one the browser
+  // has already is there at once. `late` is the address waited for; the <img> stays, and the focus with it.
+  const [late, setLate] = useState<string | null>(null)
+  const loading = !!shown && !broken && late === shown
+  useLayoutEffect(() => {
+    const img = stageRef.current?.querySelector('img')
+    setLate(img && !img.complete ? shown : null)
+  }, [shown, broken])
+  // The status says it once, for a picture that is a second late, and no longer when it is in.
+  useEffect(() => {
+    if (!loading) return
+    const say = setTimeout(() => setSaid('Loading'), 1000)
+    return () => {
+      clearTimeout(say)
+      setSaid((was) => (was === 'Loading' ? '' : was))
+    }
+  }, [loading, shown])
   useEffect(() => {
     const stage = stageRef.current
     if (!stage || typeof ResizeObserver === 'undefined') return
@@ -147,7 +165,8 @@ export function Viewer({viewing, botId, bot, onClose, onSend, onLeft, onHolds}: 
     watch.observe(stage)
     return () => watch.disconnect()
   }, [])
-  // Any picture zooms in steps: + and = by 25% up to 400%, - back down to fitted, 0 fits it; Command+scroll
+  // Any picture zooms in steps: + and = by 25% up to 400%, or to its own pixel size where that is more (or a
+  // step in from there would make it smaller), - back down to fitted, 0 fits it; Command+scroll
   // and a pinch (a wheel with ctrlKey) about the pointer. The scale is of the fitted size and drawn as
   // width and height; 1 is fitted. A '150%' pill shows for a second after each step, and the polite
   // status says it. Let go on stepping
@@ -171,7 +190,7 @@ export function Viewer({viewing, botId, bot, onClose, onSend, onLeft, onHolds}: 
   const stepTo = (want: (was: number) => number, about?: {x: number; y: number}, quiet = false) => {
     const stage = stageRef.current
     const img = stage?.querySelector('img')
-    if (!stage || !img || !img.naturalWidth) return
+    if (!stage || !img || !img.complete || !img.naturalWidth) return
     const s = stage.getBoundingClientRect()
     const r = img.getBoundingClientRect()
     let was = scaleNow.current
@@ -180,7 +199,11 @@ export function Viewer({viewing, botId, bot, onClose, onSend, onLeft, onHolds}: 
       fit.current = {w: img.naturalWidth * k, h: img.naturalHeight * k}
       if (zoomedNow.current) was = img.naturalWidth / fit.current.w
     }
-    const next = Math.min(Math.max(Math.round(want(was) * 100) / 100, 1), 4)
+    // In whole per cents, but the rounding never turns a step round: one in is never under `was`, one out never over it.
+    const to = want(was)
+    const near = Math.round(to * 100) / 100
+    const step = to > was ? Math.max(near, was) : to < was ? Math.min(near, was) : was
+    const next = Math.min(Math.max(step, 1), Math.max(4, img.naturalWidth / fit.current.w))
     const p = about ?? {x: s.x + s.width / 2, y: s.y + s.height / 2}
     keep.current = {fx: r.width ? (p.x - r.x) / r.width : 0.5, fy: r.height ? (p.y - r.y) / r.height : 0.5, x: p.x, y: p.y}
     scaleNow.current = next
@@ -255,7 +278,7 @@ export function Viewer({viewing, botId, bot, onClose, onSend, onLeft, onHolds}: 
   // Asked at the press whether it fits, not from the last drawing: a press can come before the picture's load is taken in.
   const zoom = (about?: {x: number; y: number}) => {
     const img = stageRef.current?.querySelector('img')
-    if (marking || !img?.naturalWidth) return
+    if (marking || !img?.complete || !img.naturalWidth) return
     if (scaled) return void setScale(1)
     if (zoomed) return void setZoomAt(null)
     if (measure(img)) stepTo(() => GROWN, about, true)
@@ -598,11 +621,12 @@ export function Viewer({viewing, botId, bot, onClose, onSend, onLeft, onHolds}: 
               onLoad={(e) => {
                 measure(e.currentTarget)
                 cameBack(src, shown) // one its tile could not load came at once here
+                if (e.currentTarget.complete) setLate(null) // not at the load of one stepped past meanwhile
               }}
               onError={() => fail(src, shown)}
               draggable={scaled || zoomed ? false : undefined}
-              // Its corners grow with it (1.11.1).
-              style={scaled ? {width: fit.current.w * scale, height: fit.current.h * scale, borderRadius: 8 * scale} : undefined}
+              // Its corners grow with it (1.11.1), to 32 at most: rounder ones would cut into a long picture at its own size.
+              style={scaled ? {width: fit.current.w * scale, height: fit.current.h * scale, borderRadius: 8 * Math.min(scale, 4)} : undefined}
               role="button"
               tabIndex={0}
               aria-label={zoomed || scaled ? 'Zoom out' : 'Zoom in'}
@@ -617,6 +641,7 @@ export function Viewer({viewing, botId, bot, onClose, onSend, onLeft, onHolds}: 
               onContextMenu={askMenu}
             />
           )}
+          {loading && <p className="viewer-late">Loading</p>}
         </div>
         {marking && <MarkUp key={src} img={marking} src={src ?? ''} name={name} onDone={marked} beforeOriginal={beforeOriginal} />}
         {pill && <span className="viewer-zoom">{pill}</span>}

@@ -18,8 +18,7 @@ export const FAILURE: Record<PictureFailure, {line: string; retry: boolean}> = {
   unreadable: {line: 'This picture cannot be shown', retry: false},
 }
 
-/** The failure a status means; 'offline' is a fetch that got no answer at all. A 2xx means the bytes
- *  came but the browser could not draw them: that is the picture itself, and lasts. */
+/** For a 200, use this only once the returned bytes have failed to decode. */
 export function failureOf(status: number | 'offline'): PictureFailure {
   if (status === 'offline') return 'later'
   if (status === 401 || status === 403) return 'denied'
@@ -41,13 +40,18 @@ export function failedAfter(was: {src: string; why: PictureFailure | null} | nul
 const local = (src: string) => /^(blob|data):/i.test(src)
 
 /** Asks `src` once more, bypassing the cache, and says why it failed. Never throws. */
-export async function probe(src: string, get: typeof fetch = fetch): Promise<PictureFailure> {
+export async function probe(src: string, get: typeof fetch = fetch, decode = (bytes: Blob) => createImageBitmap(bytes)): Promise<PictureFailure> {
   if (local(src)) return 'unreadable'
   try {
     const r = await get(src, {cache: 'no-store', credentials: 'same-origin'})
-    // Only the status is wanted: let the body go.
-    void r.body?.cancel().catch(() => {})
-    return failureOf(r.status)
+    // A fresh 200 may mean recovery. Only read it if Try again (retryUrl below) also failed.
+    if (r.status === 200 && /[?&]retry=\d+$/.test(src.split('#', 1)[0])) {
+      const bytes = await r.blob()
+      const image = await decode(bytes).catch((e) => e?.name === 'InvalidStateError' ? null : Promise.reject(e))
+      if (!image) return failureOf(r.status)
+      image.close()
+    } else void r.body?.cancel().catch(() => {})
+    return r.status === 200 ? 'later' : failureOf(r.status)
   } catch {
     return 'later'
   }

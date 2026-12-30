@@ -44,6 +44,12 @@
 .viewer-retry:hover:not([aria-disabled='true']) { background: var(--wash-08); }
 .viewer-retry:focus-visible { outline: 2px solid var(--ink-66); outline-offset: 2px; }
 .viewer-retry[aria-disabled='true'] { cursor: default; }
+/* A picture still on its way (Viewer.tsx): the one before it is not drawn, and this word is in the stage's middle, after 200 ms, so a
+   quick one never shows it. A press still reaches the picture, but zoom waits for it to load. The word's layer is as large as the stage and
+   held in place while that scrolls, takes no room in it, and has the picture's own cell, all as the keyboard's ring (base.css). */
+.viewer-stage:has(> .viewer-late) > img { opacity: 0; }
+.viewer-stage:is(.zoomed, .scaled):has(> .viewer-late) > img { grid-area: 1 / 1; }
+.viewer-late { grid-area: 1 / 1 / -1 / -1; place-self: start; position: sticky; top: 0; left: 0; width: 100cqw; height: 100cqh; margin: 0 0 -100cqh; display: grid; place-content: center; font-size: 14px; line-height: 20px; color: var(--ink-66); pointer-events: none; animation: tip-in 1ms 200ms backwards; }
 /* Download and Mark up for it are off: both dimmed, no pointer. (Mark up alone stood at full strength.) */
 .viewer-button:is(:disabled, [aria-disabled='true']) { opacity: 0.4; cursor: default; }
 /* A picture's see-through parts show on a soft grey checkerboard (8 squares), clipped to its own box
@@ -68,6 +74,10 @@
 .viewer-caption:has(> bdi) { display: flex; width: max-content; }
 .viewer-caption > bdi { flex: 0 1 auto; min-width: 0; margin: -8px 0; padding: 8px 0; overflow: hidden; text-overflow: ellipsis; }
 .viewer-caption > bdi + span { flex: none; white-space: pre; }
+@media (max-height: 319.98px) { /* At 268 high, just 72px for Loading. Keep the zoom to its left and the name below it. */
+  .viewer-stage:has(> .viewer-late) ~ .viewer-zoom { left: 12px; transform: none; }
+  .viewer-stage:has(> .viewer-late) ~ .viewer-caption { bottom: calc(var(--under) + 53px); }
+}
 /* The strip: 48 squares 8 apart, radius 8, 13 under the stage and 14 over the panel. The others at half opacity with a 0.5
    line at 10%; the one shown whole, with a line of 1 in ink and the picture right up to it. */
 .viewer-strip { flex: none; margin-top: 13px; display: flex; gap: 8px; }

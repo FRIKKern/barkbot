@@ -370,6 +370,7 @@ import { viewerKeyPan } from './lib/viewer-key-pan.mjs';
 import { viewerZoomSteps } from './lib/viewer-zoom-steps.mjs';
 import { viewerZoomSaid } from './lib/viewer-zoom-said.mjs';
 import { viewerWheelZoom } from './lib/viewer-wheel-zoom.mjs';
+import { viewerLate } from './lib/viewer-late.mjs';
 import { pictureName } from './lib/picture-name.mjs';
 import { waitingViewer } from './lib/waiting-viewer.mjs';
 import { removeFocus } from './lib/remove-focus.mjs';
@@ -902,6 +903,14 @@ await new Promise((ok) => httpServer((req, res) => {
       if (file?.status) return json(file.status, { error: { code: 'internal_error', message: 'Barkpark failed' } });
       if (!file) return json(404, { error: { code: 'not_found', message: 'chat attachment not found' } });
       const answer = () => json(200, { attachment: { id, media_type: file.media_type, byte_size: Buffer.from(file.data, 'base64').length, data: file.data } });
+      // `late`: the headers go at once and the bytes when the rule lets them. The app gives up on a file with no headers in 8 s, and on one
+      // that is silent for 30: a space now and then, which JSON allows, keeps it waiting.
+      if (file.late) {
+        res.writeHead(200, { 'content-type': 'application/json' }); res.write(' ');
+        const alive = setInterval(() => res.write(' '), 5000);
+        res.on('close', () => clearInterval(alive));
+        return void file.late().then(() => res.end(JSON.stringify({ attachment: { id, media_type: file.media_type, byte_size: Buffer.from(file.data, 'base64').length, data: file.data } })));
+      }
       return file.wait ? file.wait().then(answer) : answer();
     }
     if (/^\/v1\/chat\/sessions\/[^/]+\/messages(\?.*)?$/.test(req.url) && req.method === 'POST') {
@@ -3206,6 +3215,7 @@ else {
   if (want('viewer-zoom-steps')) await retry(() => viewerZoomSteps({ check, precondition, ev, open, base, until, key, stub, click, session: SESSION, page }));
   if (want('viewer-zoom-said')) await retry(() => viewerZoomSaid({ check, precondition, ev, open, base, until, key, stub, click, session: SESSION, page }));
   if (want('viewer-wheel-zoom')) await retry(() => viewerWheelZoom({ check, precondition, ev, open, base, until, key, stub, click, session: SESSION, page }));
+  if (want('viewer-late')) await retry(() => viewerLate({ check, precondition, ev, open, base, until, key, stub, click, session: SESSION, page }));
   if (want('waiting-viewer')) await retry(() => waitingViewer({ check, precondition, ev, open, base, until, key, stub, click }));
   if (want('remove-focus')) await retry(() => removeFocus({ check, precondition, ev, open, base, until, key, stub, page }));
   if (want('remove-undo')) await retry(() => removeUndo({ check, precondition, ev, open, base, until, wait, stub }));

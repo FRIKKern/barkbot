@@ -53,6 +53,78 @@ test('probe asks the address once more without the cache, reads only its status,
   assert.equal(fetched, false);
 });
 
+// A complete one-pixel GIF. The browser reports only an error on the first <img>, not its status.
+const gif = Buffer.from('47494638396101000100800000000000ffffff2c00000000010001000002024401003b', 'hex');
+const src = '/api/chat/s/attachments/a?name=a.gif#picture';
+const picture = (bytes) => new Response(bytes, { headers: { 'Content-Type': 'image/gif' } });
+
+test('the picture failed to load but the next request finds a whole picture: offer Try again', async (t) => {
+  const viewer = read('components/Viewer.tsx');
+  assert.match(viewer, /onError=\{\(\) => fail\(src, shown\)\}/);
+  assert.match(viewer, /probe\(address\)\.then/);
+  assert.match(viewer, /why && FAILURE\[why\]\.retry &&/);
+  const failed = failedAfter(null, src, src);
+  assert.deepEqual(failed, { src, why: null });
+  const asked = [], response = picture(gif);
+  assert.equal(response.status, 200);
+  assert.equal(gif.length, 35);
+  assert.deepEqual(Buffer.from(await response.clone().arrayBuffer()), gif);
+  const cancel = t.mock.method(response.body, 'cancel');
+  const why = await probe(failed.src, async (url, init) => {
+    asked.push([url, init.cache]);
+    return response;
+  });
+  assert.deepEqual(asked, [[src, 'no-store']]);
+  assert.equal(cancel.mock.callCount(), 1);
+  assert.deepEqual(FAILURE[why], { line: 'This picture could not be loaded just now', retry: true });
+});
+
+test('undrawable bytes end without another retry, and a 404 ends at once', async () => {
+  const bad = Buffer.from('not a GIF'), asked = [], decoded = [];
+  const get = async (url) => { asked.push(url); return picture(bad); };
+  const reject = async (bytes) => {
+    decoded.push(Buffer.from(await bytes.arrayBuffer()));
+    throw new DOMException('Bad image', 'InvalidStateError');
+  };
+  const first = await probe(src, get, reject);
+  assert.deepEqual(asked, [src]);
+  const again = FAILURE[first].retry;
+  const last = again ? await probe(retryUrl(src, 1), get, reject) : first;
+  assert.deepEqual(asked, again ? [src, retryUrl(src, 1)] : [src]);
+  assert.deepEqual(decoded, again ? [bad] : []);
+  assert.deepEqual(FAILURE[last], { line: 'This picture cannot be shown', retry: false });
+  const missing = [];
+  const gone = await probe(src, async (url) => { missing.push(url); return new Response(null, { status: 404 }); });
+  assert.deepEqual(missing, [src]);
+  assert.deepEqual(FAILURE[gone], { line: 'This picture is no longer there', retry: false });
+});
+
+test('if Try again fails too, a drawable response or an interrupted body still allows recovery', async () => {
+  const address = retryUrl(src, 2), decoded = [];
+  let closed = 0, reads = 0;
+  const decode = async (bytes) => {
+    decoded.push(Buffer.from(await bytes.arrayBuffer()));
+    return { close: () => { closed++; } };
+  };
+  const recovered = await probe(address, async () => picture(gif), decode);
+  assert.equal(recovered, 'later');
+  assert.deepEqual(decoded, [gif]);
+  assert.equal(closed, 1);
+  const broken = await probe(address, async () => ({
+    status: 200, blob: async () => { reads++; throw new TypeError('Transfer interrupted'); },
+  }), decode);
+  assert.equal(broken, 'later');
+  assert.equal(reads, 1);
+  assert.deepEqual(decoded, [gif]);
+  const stopped = [];
+  const aborted = await probe(address, async () => picture(gif), async (bytes) => {
+    stopped.push(Buffer.from(await bytes.arrayBuffer()));
+    throw new DOMException('Interrupted', 'AbortError');
+  });
+  assert.deepEqual(stopped, [gif]);
+  assert.equal(aborted, 'later');
+});
+
 test('Try again loads a fresh address that keeps the name and changes nothing else', () => {
   assert.equal(retryUrl('/api/chat/s/attachments/a', 1), '/api/chat/s/attachments/a?retry=1');
   assert.equal(retryUrl('/api/chat/s/attachments/a?name=x.png', 2), '/api/chat/s/attachments/a?name=x.png&retry=2');
