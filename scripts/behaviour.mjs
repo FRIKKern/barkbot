@@ -2387,7 +2387,7 @@ else {
   // Bea replies while away, opened from the rail, then Ada: the card no longer lists her; BarkBot opened keeps her on it; Bea blocked then idle stops reading waiting (away-card-stale.mjs).
   if (want('away-card-stale')) await retry(() => awayCardStale({ check, precondition, ev, open, base, until, wait, live, flip, stub, main: { name: 'BarkBot' }, first: { name: 'Ada', id: ADA }, second: { name: 'Bea', id: BEA, session: SB } }));
   // Bea replies while away, reload: the card still names her; Dismiss, reload: no card; control: opened from the rail, she stays off it over a reload (away-card-reload.mjs).
-  if (want('away-card-reload')) await retry(() => awayCardReload({ check, precondition, ev, open, reload: reloadPage, base, until, wait, live, flip, stub, first: { name: 'Ada', id: ADA }, second: { name: 'Bea', id: BEA, session: SB } }));
+  if (want('away-card-reload')) await retry(() => awayCardReload({ check, precondition, ev, open, reload: reloadPage, base, until, wait, live, flip, stub, page, key, crowd, rec, host: HOST_ID, first: { name: 'Ada', id: ADA }, second: { name: 'Bea', id: BEA, session: SB } }));
   // Bea replies while away, Tab to Dismiss and Enter, then the same with Escape: the card goes and the focus is in Prompt (away-dismiss-focus.mjs).
   if (want('away-dismiss-focus')) await retry(() => awayDismissFocus({ check, precondition, ev, open, base, until, wait, live, flip, page, key, first: { name: 'Ada', id: ADA }, second: { name: 'Bea', session: SB } }));
   // Bea replies while away, at 1100 x 760 with the panel open: Command+F puts the find bar clear of the card and its field takes typed text; control: at 1600 they never met and the card stays at 60 (away-find-overlap.mjs).
