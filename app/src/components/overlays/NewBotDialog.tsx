@@ -67,10 +67,11 @@ const unsent = () => UNSENT // how Create stands in a gate scene, and on the ser
 // `computerName`: the computer Barkpark lists, which the bot will run on; `computer`: the page's card
 // word for it ('Unreachable' while the page's check cannot reach it). A quiet line above Create names
 // it, and says when it is unreachable now; Create stays on. A gate scene has neither, and no line.
-export function NewBotDialog({onClose, onCreate, pick, names = [], looks = [], computerName, computer}: {onClose?: () => void; onCreate?: CreateBot; pick?: {shape: string; colour: string}; names?: string[]; looks?: {shape?: string; colour?: string}[]; computerName?: string | null; computer?: string}) {
+// `carried`: it was open already, on the page before (index.tsx Carried), so it goes on as it stood and is not opened anew.
+export function NewBotDialog({onClose, onCreate, pick, names = [], looks = [], computerName, computer, carried = false}: {onClose?: () => void; onCreate?: CreateBot; pick?: {shape: string; colour: string}; names?: string[]; looks?: {shape?: string; colour?: string}[]; computerName?: string | null; computer?: string; carried?: boolean}) {
   // The live page (it can Create) keeps the half-made bot in the browser too; a gate scene never does.
   const live = !!onCreate
-  const [draft] = useState(() => openDraft(live))
+  const [draft] = useState(() => openDraft(live, carried))
   const [name, setName] = useState(draft.name)
   const typed = name.trim().toLowerCase()
   const same = typed ? names.find((n) => n.trim().toLowerCase() === typed) : undefined
@@ -120,11 +121,11 @@ export function NewBotDialog({onClose, onCreate, pick, names = [], looks = [], c
   // The dialog may have been opened again while Create was waiting. The page has the bot as sent.
   useEffect(() => {
     if (!retry) return
-    const bot = openDraft(live)
+    const bot = openDraft(live, carried)
     setName(bot.name)
     setShape(bot.shape)
     setColour(bot.colour)
-  }, [retry, live])
+  }, [retry, live, carried])
   return (
     <>
       <div className="scrim" />

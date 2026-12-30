@@ -74,7 +74,7 @@ export async function createLost({ check, ev, stub, ids, live, until, wait, key,
   await until(async () => { const s = await at(); return !!s.line || s.bot !== lost; }, 10000, 'the word that Quill was made').catch(() => {}); await wait(500);
   const after = await seen();
   await pick('Quill');
-  // The box says Message Quill while its page still loads. The page itself comes after, and shuts a New Bot opened before it.
+  // The box says Message Quill while its page still loads. The page itself comes after, so wait for it before the state is read.
   const drawn = (id) => ev((id) => !!document.querySelector(`.convo [role=log][data-bot-id="${id}"]`), id);
   await until(async () => (await live()).placeholder === 'Message Quill' && (await drawn(named('Quill')[0])), 10000, "Quill's page").catch(() => {}); await wait(300);
   const opened = await seen();

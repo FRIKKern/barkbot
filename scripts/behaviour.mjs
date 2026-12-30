@@ -53,6 +53,7 @@ import { switcherVowels } from './lib/switcher-vowels.mjs';
 import { switcherPrevious } from './lib/switcher-previous.mjs';
 import { newBotSameName } from './lib/new-bot-same-name.mjs';
 import { newBotFreshLooks } from './lib/new-bot-fresh-looks.mjs';
+import { newBotArrives } from './lib/new-bot-arrives.mjs';
 import { railNewTab } from './lib/rail-new-tab.mjs';
 import { tileMenu } from './lib/tile-menu.mjs';
 import { copyKeepsFocus } from './lib/copy-keeps-focus.mjs';
@@ -2405,6 +2406,8 @@ else {
   if (want('new-bot-same-name')) await retry(() => newBotSameName({ check, precondition, ev, open, base, until, wait, click, key, page, id: BEA }));
   // Ada a hex in Blue, Bea a cloud in Red: a fresh Create new Bot presses neither pair; the oracle scene keeps its captured pick (new-bot-fresh-looks.mjs).
   if (want('new-bot-fresh-looks')) await retry(() => newBotFreshLooks({ check, precondition, ev, open, base, until, wait, click, key, stub, first: { name: 'Ada', id: ADA }, second: { name: 'Bea', id: BEA } }));
+  // Bea picked and her page held: New Bot opened meanwhile, with a name, a shape and a colour, stands as it was when her page comes; Escape closes it alone, Create makes the bot. Closed before she comes, or the avatar editor: gone (new-bot-arrives.mjs).
+  if (want('new-bot-arrives')) await retry(() => newBotArrives({ check, precondition, ev, open, base, until, click, key, page, stub, first: { name: 'Ada', id: ADA }, second: { name: 'Bea', id: BEA } }));
   // ⌘2 opens the second bot (Ada) from Bea's page; ⌘5 and a bare 2 change nothing (cmd-switch.mjs).
   if (want('cmd-switch')) await retry(() => cmdSwitch({ check, precondition, ev, open, reload: reloadPage, base, until, wait, page, key, stub, second: ADA, third: BEA, adaSession: SA, beaSession: SB }));
   // ⌘K opens Go to bot listing BarkBot, Ada and Bea; typing be leaves Bea, and Enter opens her; a bare k and Escape open nothing (bot-switcher.mjs).

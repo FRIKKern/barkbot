@@ -24,7 +24,7 @@
 //   outside   a click outside closes it and leaves focus on the page (body)
 // Enter or Space on a highlighted row clicks it; Home, End and typeahead (a letter, or a quick run of
 // letters as a prefix) move focus as a listbox's do. The oracle probe pressed none of these: ours.
-import {useEffect, useRef, useState, type CSSProperties, type FocusEvent, type KeyboardEvent, type ReactNode} from 'react'
+import {useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type FocusEvent, type KeyboardEvent, type ReactNode} from 'react'
 import type {Scene} from '../Shell'
 import {AccountMenu, ComposerMenu} from './Menus'
 import {VoiceDialog} from './VoiceDialog'
@@ -38,7 +38,23 @@ import {colourFill, knobOn} from './data'
 // `before`: what had focus before the trigger was pressed (a click on a button moves focus to it
 // first). A view opened from a menu's row gives focus back there on close: the keys trace's
 // Settings (account menu > Settings) gave it to Connect apps, focused before the menu opened.
-type Open = {name: string; trigger?: HTMLElement; back?: HTMLElement | null; before?: HTMLElement | null}
+// `carried`: New Bot, open over from the page before (below).
+type Open = {name: string; trigger?: HTMLElement; back?: HTMLElement | null; before?: HTMLElement | null; carried?: Carried}
+
+// Create new Bot opened while a picked bot's page is on its way. That page is made anew (routes/index.tsx Home key={botId}), and this
+// layer with it: the dialog closed under the person's hands. So the page that goes notes how the dialog stood, and the page that takes
+// its place opens it again before anything is drawn; its words and looks are in new-bot-draft.ts all the time.
+// `to`: the bots that page was on its way to as the dialog opened. Another bot's page (the bot just made, Back) comes without it.
+// `at`, `caret`: which of the dialog's controls had the focus (-1: none), and the caret or marked letters in its name field.
+type Carried = {to: (string | undefined)[]; at: number; caret: [number | null, number | null, 'forward' | 'backward' | 'none' | undefined] | null}
+let carried: Carried | null = null
+/** The dialog itself, then its fields and buttons in order. */
+const controls = (el: HTMLElement) => [...el.querySelectorAll<HTMLElement>('[role=dialog], [role=dialog] input, [role=dialog] button')]
+/** What gets the focus as a dialog that was carried closes, as what opened it went with its page: New Bot, or on a phone, where the list of bots is shut, Bots. */
+const openerHere = () => {
+  const bots = document.querySelector<HTMLElement>('.convo-head .rail-toggle')
+  return bots?.getClientRects().length ? bots : document.querySelector<HTMLElement>('.rail-icon[aria-label="New Bot"]')
+}
 /** Create in the New Bot dialog: makes the bot; the dialog closes once it is made. `retry`: the id of
  *  a bot whose record write got no answer (CreateRetry), which this Create finishes. `first`: words
  *  that lie unsent in the new bot's Prompt as it opens (never to the server function that makes it). */
@@ -48,7 +64,7 @@ export type Choose = (overlay: string, value: string | number) => void
 // `change` hands a value on and leaves the overlay open (the Voice window).
 // `go` gives way to another overlay; `turn` is the same window with its list open or closed, so what gets the
 // focus back when it closes stays as it was.
-type Render = (o: {scene?: Scene; close: () => void; away: () => void; change: (overlay: string, value: string | number) => void; go: (name: string) => void; turn: (name: string) => void; create?: CreateBot; look?: Look}) => ReactNode
+type Render = (o: {scene?: Scene; close: () => void; away: () => void; change: (overlay: string, value: string | number) => void; go: (name: string) => void; turn: (name: string) => void; create?: CreateBot; look?: Look; carried?: boolean}) => ReactNode
 /** The avatar editor's pick for the open bot (Shell), and why its last one was not kept. */
 export type Look = {pick: PickLook; note: LookLine | null}
 
@@ -69,7 +85,7 @@ const overlays: Record<string, Render> = {
   // One window, and the same one with its Language list open: the element is kept between the two.
   'voice-picker': ({scene, change, turn, away}) => <VoiceDialog {...voiceWindow(scene, change)} onGone={away} onList={() => turn('language-picker')} />,
   'language-picker': ({scene, change, turn, away}) => <VoiceDialog {...voiceWindow(scene, change)} list onGone={away} onList={() => turn('voice-picker')} />,
-  'new-bot-dialog': ({close, create, scene}) => <NewBotDialog onClose={close} onCreate={create} pick={scene?.newBot} names={scene?.bots.map((b) => b.name)} looks={scene?.bots.map((b) => ({shape: b.shape, colour: b.colour}))} computerName={scene?.computerName} computer={scene?.computer} />,
+  'new-bot-dialog': ({close, create, scene, carried}) => <NewBotDialog carried={carried} onClose={close} onCreate={create} pick={scene?.newBot} names={scene?.bots.map((b) => b.name)} looks={scene?.bots.map((b) => ({shape: b.shape, colour: b.colour}))} computerName={scene?.computerName} computer={scene?.computer} />,
   // A Bot template's pick fills the half-made bot and gives way to Create new Bot (go).
   'connect-apps': ({close, go, scene}) => (
     <ConnectApps onClose={close} today={scene?.apps?.today} onTemplate={(t) => {
@@ -146,6 +162,26 @@ export function Overlay({name, scene, onOpenChange, onCreateBot, onChoose, look}
   const prior = useRef<Element | null>(null)
   const returnFocus = useRef(true)
   const stay = useRef(false) // the focus goes back without a scroll
+  const bound = useRef<Carried['to']>([]) // Carried's `to`, for the overlay that is open
+  useLayoutEffect(() => {
+    const from = carried
+    carried = null
+    if (from && onCreateBot && scene?.active && from.to.includes(scene.active)) setOpen({name: 'new-bot-dialog', back: openerHere(), carried: from})
+    return () => {
+      const el = layer.current
+      if (!el || openNow.current?.name !== 'new-bot-dialog') return
+      const on = document.activeElement
+      const now: Carried = (carried = {
+        to: bound.current,
+        at: controls(el).indexOf(on as HTMLElement),
+        caret: on instanceof HTMLInputElement ? [on.selectionStart, on.selectionEnd, on.selectionDirection ?? undefined] : null,
+      })
+      // Gone with no new page in its place (the bots could not be read): it does not open by itself with a later one.
+      queueMicrotask(() => {
+        if (carried === now) carried = null
+      })
+    }
+  }, [])
   const close = (focusBack: boolean) => {
     returnFocus.current = focusBack
     setOpen(null)
@@ -267,6 +303,14 @@ export function Overlay({name, scene, onOpenChange, onCreateBot, onChoose, look}
     if (open && el) {
       if (open.back !== undefined) back.current = open.back
       returnFocus.current = true
+      // The bot picked, or the one the address names already (Back, an alert); with none it is the first in the rail.
+      bound.current = [scene?.active, new URLSearchParams(window.location.search).get('bot') ?? scene?.bots[0]?.id]
+      if (open.carried) {
+        const {at, caret} = open.carried, all = controls(el), to = all[at] ?? all[0]
+        to?.focus()
+        if (caret && to instanceof HTMLInputElement) to.setSelectionRange(...caret)
+        return
+      }
       if (el.contains(document.activeElement)) return
       // A non-modal dialog (the avatar editor) takes it on its picked shape, so its keys work at once:
       // it sits last in the page's order, and Tab would walk the whole panel to reach it.
@@ -388,6 +432,7 @@ export function Overlay({name, scene, onOpenChange, onCreateBot, onChoose, look}
         turn: (n: string) => !held && setOpen((cur) => cur && {...cur, name: n}),
         create: onCreateBot,
         look,
+        carried: !!open?.carried,
       })}
     </div>
   )

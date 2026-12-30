@@ -337,6 +337,17 @@ test('blocked storage keeps the half-made bot for the page\'s life, as before', 
   assert.equal(p.openDraft(true), p.BLANK);
 });
 
+test('New Bot open as its page is made anew goes on as it stood, also when nobody knows whether the bot was made; opened again by its person it has no name', async () => {
+  browser();
+  const p = await page();
+  p.keepDraft(ROBO, live);
+  p.sendDraft()({ unsure: true, failed: 'did not say' });
+  const stands = { creating: false, unsure: true, failed: 'did not say' };
+  assert.deepEqual([p.openDraft(true, true), p.sentNow()], [ROBO, stands], 'the name stays, and Create stays off');
+  assert.deepEqual([p.openDraft(true, true), p.sentNow()], [ROBO, stands], 'and with the next page');
+  assert.deepEqual([p.openDraft(true), p.sentNow()], [{ ...p.BLANK, first: ROBO.first }, { ...stands, unsure: false }], 'control: closed and opened');
+});
+
 // ── The bot is made, and its person may have closed the window and gone on (app/src/chat/new-bot-made.ts) ──
 // `at`: the bot the address names. The New Bot window and the conversation behind it are stood in for by what is asked of them.
 const place = async (at) => {
@@ -426,7 +437,8 @@ test('under Settings, a picture or the bot\'s page the conversation is out of re
 test('Create new Bot opens on the kept draft on the live page, forgets it once made, and keeps none while unsure', () => {
   const src = readFileSync(new URL('../app/src/components/overlays/NewBotDialog.tsx', import.meta.url), 'utf8');
   assert.match(src, /const live = !!onCreate/);
-  assert.match(src, /useState\(\(\) => openDraft\(live\)\)/);
+  assert.match(src, /useState\(\(\) => openDraft\(live, carried\)\)/);
+  assert.match(src, /carried = false\}/, 'and opened as ever where nobody says that it was open already');
   assert.match(src, /keepDraft\(d, \{live, unsure: unsure \|\| !!retry \|\| creating\}\)/);
   // Sent before it goes, and told what came of it: what that does to the kept copy is tried above (sendDraft).
   assert.match(src, /const answer = sendDraft\(\)\n\s+try \{\n\s+await onCreate\([^\n]+\)\n\s+answer\(null\)/);

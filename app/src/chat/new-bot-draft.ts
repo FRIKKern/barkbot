@@ -95,9 +95,10 @@ export const wordsOnly = (d: NewBotDraft) => !!d.first.trim() && same(d, wordsOf
 
 /** The half-made bot a dialog opens on: the page's own, else (live) the one kept in this browser, else BLANK.
  *  One that may be made already is not offered again: as after a reload only its words are left, and the line that says so stays.
- *  A name typed since the Create was sent is another bot's, and stays. */
-export function openDraft(live: boolean): NewBotDraft {
-  if (live && sent.unsure) {
+ *  A name typed since the Create was sent is another bot's, and stays.
+ *  `carried`: the dialog was open all along, and its page was made anew under it: nothing is taken from it, and Create stays off. */
+export function openDraft(live: boolean, carried = false): NewBotDraft {
+  if (live && sent.unsure && !carried) {
     if (mine.name.trim() === asSent.name.trim()) mine = mine.first.trim() ? wordsOf(mine) : BLANK
     sent = {...UNSENT, failed: sent.failed} // no dialog is there to be told: this one is just opening
   }
