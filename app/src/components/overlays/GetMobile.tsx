@@ -7,7 +7,8 @@
 // (scripts/lib/mobile-art.mjs); scripts/lib/mobile-pictures.mjs draws them.
 // The live page passes its own address: BarkBot is a web app, so the frame holds a QR code of it
 // (qr.ts) that a phone's camera opens, and Copy link copies it; on localhost a quiet line says the
-// address opens on this computer only. Copy link copies without the clipboard API too and says
+// address opens on this computer only. If the address won't fit, offer Copy link without a frame.
+// Copy link copies without the clipboard API too and says
 // Copied, or Could not copy, for 2 s (copied.ts). A gate scene passes none: the white frame of the
 // same size holds the code's plain square, and Open App Store opens nothing (0005):
 // a press says 'Open App Store is not in BarkBot yet' in the quiet line, where Copied shows.
@@ -24,9 +25,7 @@ import {useScrolls} from './scrolls'
 const markArt = [135, 24, 50]
 const codeArt = [12, 12, 200]
 
-function Code({address}: {address: string}) {
-  const m = useMemo(() => qrCode(address), [address])
-  if (!m) return null
+function Code({m}: {m: boolean[][]}) {
   const d = m.flatMap((row, y) => row.flatMap((dark, x) => (dark ? [`M${x} ${y}h1v1h-1z`] : []))).join('')
   // A four-module quiet zone, as the standard asks, inside the white frame.
   return (
@@ -40,29 +39,34 @@ export function GetMobile({onClose, address}: {onClose?: () => void; address?: s
   const [said, copy] = useCopy()
   const [noted, setNoted] = useState(false)
   const {box, scrolls} = useScrolls()
+  const matrix = useMemo(() => address ? qrCode(address) : null, [address])
+  const copyOnly = !!address && !matrix
+  const region = copyOnly ? 'How to open BarkBot' : 'The code and how to use it'
+  // Let the dialog and its body shrink together when there is no frame.
+  const size = copyOnly ? {height: 'auto'} : undefined
   const local = !!address && /^(localhost|127\.0\.0\.1|\[::1\])$/.test(new URL(address).hostname)
   return (
     <>
       <div className="scrim" />
-      <div role="dialog" tabIndex={-1} aria-modal="true" aria-label="BarkBot on your phone" className="mobile">
+      <div role="dialog" tabIndex={-1} aria-modal="true" aria-label="BarkBot on your phone" className="mobile" style={size}>
         <button aria-label="Close dialog" className="mobile-close" onClick={onClose}>
           <span>
             <Icon d="M4 4l8 8M12 4l-8 8" />
           </span>
         </button>
-        <div ref={box} className="mobile-body" {...(scrolls ? {tabIndex: 0, role: 'region', 'aria-label': 'The code and how to use it'} : {})}>
+        <div ref={box} className="mobile-body" style={size} {...(scrolls ? {tabIndex: 0, role: 'region', 'aria-label': region} : {})}>
           <Art box={markArt} className="mobile-mark" />
-          {address ? (
+          {matrix ? (
             <div className="mobile-code" role="img" aria-label={`QR code that opens ${address}`}>
-              <Code address={address} />
+              <Code m={matrix} />
             </div>
-          ) : (
+          ) : address ? null : (
             <div className="mobile-code" role="img" aria-label="Where the QR code stands">
               <Art box={codeArt} className="mobile-code-art" />
             </div>
           )}
           <h2>BarkBot on your phone</h2>
-          <p>{address ? 'Scan with your camera to open BarkBot' : 'Scan with your camera to get the app'}</p>
+          <p>{matrix ? 'Scan with your camera to open BarkBot' : address ? 'Copy the link to open BarkBot' : 'Scan with your camera to get the app'}</p>
           {/* The stand-in face runs 3 pt wide on these 27 letters at 0.12px. */}
           <span className="mobile-note" role={address || noted ? 'status' : undefined} style={{letterSpacing: '0.009px'}}>
             {said ?? (noted ? 'Open App Store is not in BarkBot yet' : local ? 'This address opens on this computer only' : 'Works on iPhone and Android')}
