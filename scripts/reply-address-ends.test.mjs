@@ -30,6 +30,75 @@ const drawn = (text) => {
 };
 const DOCS = 'https://example.com/docs';
 
+const guide = 'https://example.com/guide';
+function samePage(text, url = guide) {
+  assert.deepEqual(drawn(text).links, [[url, url]], text);
+  assert.deepEqual(linksIn(text), [{ key: url, name: url.slice('https://'.length), href: url }], text);
+}
+
+for (const mark of ['**', '*', '***', '_', '~~']) {
+  test(`Library stops at ${mark} closing the sentence after the link`, () => samePage(`${mark}Read ${guide}${mark}`));
+  test(`Library leaves out the full stop just inside ${mark}`, () => samePage(`${mark}Read ${guide}.${mark}`));
+  test(`a link alone, first or in the middle of ${mark} keeps its destination`, () => {
+    samePage(`${mark}${guide}${mark}`);
+    samePage(`${mark}${guide} comes first${mark}`);
+    samePage(`${mark}Read ${guide} first${mark}`);
+  });
+}
+
+test('the innermost closing mark ends the address, also before prose or after a soft break', () => {
+  samePage(`**Read *${guide}***`);
+  samePage(`**Read ${guide}**—now`);
+  samePage(`**Read\n${guide}**`);
+  samePage(`- **Read\n  ${guide}**`);
+  samePage(`**Read "${guide}."**!`);
+  samePage(`**Read ${guide}**then`);
+});
+
+test('literal final stars, underscores and tildes belong to the page', () => {
+  for (const tail of ['*', '**', '_', '~', '~~']) samePage(`Read ${guide}${tail}`, guide + tail);
+  samePage(`**Read** ${guide}**`, guide + '**');
+  samePage(`\\*Read ${guide}*`, guide + '*');
+  samePage(`**unfinished\n\n${guide}**`, guide + '**');
+  samePage(`> **unfinished\n${guide}**`, guide + '**');
+  samePage(`**unfinished\n> ${guide}**`, guide + '**');
+  samePage(`- **unfinished\n- ${guide}**`, guide + '**');
+  samePage(`- **unfinished\n${guide}**`, guide + '**');
+  samePage(`## **unfinished\n${guide}**`, guide + '**');
+  samePage(`| **unfinished | ${guide}** |\n| --- | --- |`, guide + '**');
+});
+
+test('a literal final mark just inside a different closing mark stays', () => {
+  samePage(`**Read ${guide}_**`, guide + '_');
+  samePage(`*Read ${guide}~*`, guide + '~');
+  samePage(`~~Read ${guide}*~~`, guide + '*');
+});
+
+test('a closing mark only changes its own bare link, preserving names, order and code boundaries', () => {
+  const text = [
+    '`**Read https://example.com/hidden**`',
+    '[Guide](https://example.com/named**)',
+    '> **Read https://example.com/quoted**',
+    '- *Read https://example.com/item*',
+    '| First | Second |',
+    '| --- | --- |',
+    '| **Read https://example.com/cell** | https://example.com/literal* |',
+    '**First https://example.com/one and https://example.com/two.**',
+  ].join('\n');
+  const paths = ['named**', 'quoted', 'item', 'cell', 'literal*', 'one', 'two'];
+  const want = paths.map((path) => `https://example.com/${path}`);
+  assert.deepEqual(drawn(text).links.map(([href]) => href), want);
+  assert.deepEqual(linksIn(text), want.map((href, i) => ({ key: href, href, name: i ? `example.com/${paths[i]}` : 'Guide' })));
+});
+
+test('a long line of stars before a marked instruction leaves one clean link', () => {
+  const text = `${'*'.repeat(60_000)} Read **here: ${guide}**`;
+  const start = process.cpuUsage();
+  assert.deepEqual(linksIn(text).map((l) => l.href), [guide]);
+  const { user, system } = process.cpuUsage(start);
+  assert.ok(user + system < 2_000_000, '60,000 stars took over two CPU seconds');
+});
+
 // Your own prose shares only the bare address cases. All the marks stay visible.
 function own(text, ...links) {
   const spans = ownSpans(text);

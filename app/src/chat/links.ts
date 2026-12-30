@@ -3,7 +3,7 @@
 // issues and commits Open work lists (openWork.ts) are left out, so a link never shows twice.
 import {isWork} from './openWork'
 import {markdownHref} from './link-address'
-import {codeText} from './inline-spans'
+import {codeText, inlineSpans} from './inline-spans'
 import {tableAt} from '../components/blocks.ts'
 
 export type WebLink = {key: string; name: string; href: string}
@@ -15,8 +15,9 @@ export type WebLink = {key: string; name: string; href: string}
 // address and a bare one keep a balanced (...) inside them, as in wiki/Foo_(bar); a ) with no ( of
 // its own in the address closes the text around it, so (see https://example.com/a) leaves it out. A bare one
 // also ends before a long dash, an ellipsis, “ ” „ « » and the Arabic, Chinese and Japanese marks, as in the transcript.
-const LINK =
-  /(?<!\\)\[((?:[^\[\]\\\r\n]|\\[^\r\n]|\[(?:[^\[\]\\\r\n]|\\[^\r\n])*\](?!\())*)\]\((https?:\/\/(?:[^\s()]|\([^\s()]*\))+)(?: +"[^"\n]*")?\)|<(https?:\/\/[^\s>]+)>|(?=http)(?<=([*_~]*['"]*))(https?:\/\/(?:[^\s<>()[\]`\u2014\u2026\u201c-\u201e\u00ab\u00bb\u060c\u061b\u061f\u06d4\u3001\u3002\u3008-\u3011\uff01\uff08\uff09\uff0c\uff1a\uff1b\uff1f]|\([^\s<>()[\]`]*\))+)/gi
+const ADDRESS = /https?:\/\/(?:[^\s<>()[\]`\u2014\u2026\u201c-\u201e\u00ab\u00bb\u060c\u061b\u061f\u06d4\u3001\u3002\u3008-\u3011\uff01\uff08\uff09\uff0c\uff1a\uff1b\uff1f]|\([^\s<>()[\]`]*\))+/
+const LINK = new RegExp(
+  /(?<!\\)\[((?:[^\[\]\\\r\n]|\\[^\r\n]|\[(?:[^\[\]\\\r\n]|\\[^\r\n])*\](?!\())*)\]\((https?:\/\/(?:[^\s()]|\([^\s()]*\))+)(?: +"[^"\n]*")?\)|<(https?:\/\/[^\s>]+)>|(?=http)(?<=([*_~]*['"]*))/.source + '(' + ADDRESS.source + ')', 'gi')
 
 // Code the bubble shows as code: a ``` or ~~~ fence up to its closing line (or the reply's end when it
 // has none), then a `code span` closed by a run of as many backticks, on one paragraph.
@@ -54,9 +55,9 @@ function codeSpans(text: string): {start: number; end: number}[] {
 // here too, a ~~~ one or one with no closing line (which ends with the quote) as well. Before, only
 // a quoted ``` fence closed by as many backticks was left out, and only as a code span. Quotes in
 // quotes are read to a depth of 32; deeper ones are read as written.
-const QUOTED = /^[ \t]*>[^\n]*(?:\n[ \t]*>[^\n]*)*/gm
+const QUOTED = /^([ \t]*>[^\n]*(?:\n[ \t]*>[^\n]*)*)/gm
 const DEEPEST = 32
-function unfenced(text: string, depth = 0): string {
+function unfenced(text: string, depth = 0): string[] {
   // After each quote prefix comes off, apply the same boundary as blocks.ts closes.
   // Walk lines once, keeping even a bare indented mark inside a flush-left example.
   let open: RegExpExecArray | null = null
@@ -72,22 +73,58 @@ function unfenced(text: string, depth = 0): string {
   }).join('\n')
   // Read tables before stripping quote marks so a quoted row cannot complete an unquoted table.
   // Keep line endings on the lines: blocks reads CR too, but prose keeps every CR as written.
-  const quotes = (part: string) => depth < DEEPEST ? part.replace(QUOTED, (run) => unfenced(run.replace(/^[ \t]*> ?/gm, ''), depth + 1)) : part
+  // Keep the edges of quotes for emphasis. Joining the pieces gives LINK the same text as before.
+  const quotes = (part: string) => depth < DEEPEST ? part.split(QUOTED).flatMap((run, i) =>
+    i % 2 ? unfenced(run.replace(/^[ \t]*> ?/gm, ''), depth + 1) : run) : [part]
   const lines = out.split(/(?<=\n)|(?<=\r)(?!\n)/)
-  const parts: string[] = []
+  const parts: string[][] = []
   let start = 0
   for (let i = 0; i < lines.length; i++) {
     const table = tableAt(lines, i)
     if (!table) continue
     // A cell is its own paragraph. Neither a bare address nor a code span can run into the next.
-    parts.push(quotes(lines.slice(start, i).join('')), table.head.join('\n\n'))
-    for (const row of table.rows) parts.push(row.join('\n\n'))
+    parts.push(quotes(lines.slice(start, i).join('')), [table.head.join('\n\n')])
+    for (const row of table.rows) parts.push([row.join('\n\n')])
     start = table.next
     i = table.next - 1
   }
   if (!parts.length) return quotes(out)
   parts.push(quotes(lines.slice(start).join('')))
-  return parts.join('\n\n')
+  return parts.flatMap((part, i) => i ? ['\n\n', ...part] : part)
+}
+
+// As in Transcript.tsx Inline, read the inside of each paired mark again. inlineSpans pairs
+// ** itself (including the outer ** of ***words***). Give it MARK's other emphasis, escapes
+// and code, and skip over links so a star in a path cannot open a run. Only the length of
+// a bare address inside a mark matters here. LINK still decides which links Library lists.
+const INLINE = new RegExp('(' +
+  /\\[!-\/:-@\[-`{-~]|(?<![\w*])\*[^*\s](?:[^*\n]*[^*\s])?\*(?![\w*])|(?<!\w)_[^_\s](?:[^_\n]*[^_\s])?_(?!\w)|(?<![\w~])~~[^~\s](?:[^~\n]*[^~\s])?~~(?![\w~])|`[^`]+`|(?:!\[|\[(?![ \t]*\]))(?:[^\[\]\\\r\n]|\\[^\r\n]|\[(?:[^\[\]\\\r\n]|\\[^\r\n])*\](?!\())*\]\((?:[^()\s]|\([^()\s]*\))+(?: +"[^"\n]*")?\)|<https?:\/\/[^\s<>]+>/.source +
+  '|' + ADDRESS.source + ')')
+function markedLengths(pieces: string[]) {
+  const lengths = new Map<number, number>()
+  function read(text: string, at: number, inside: boolean) {
+    const parts = inlineSpans(text, INLINE)
+    for (let i = 1; i < parts.length; i += 2) {
+      at += parts[i - 1].length
+      const part = parts[i]
+      if (/^[*_~]/.test(part)) {
+        const width = part.startsWith('**') || part.startsWith('~~') ? 2 : 1
+        read(part.slice(width, -width), at + width, true)
+      } else if (inside && part.startsWith('http')) lengths.set(at, part.length)
+      at += part.length
+    }
+  }
+  // Keep soft breaks inside paragraphs and indented continuations inside list items.
+  // Split off headings and items as whole pieces, retaining every offset.
+  const boundary = /(\r?\n[ \t]*\r?\n|^[ \t]*#{1,6}[ \t].*|^[ \t]*(?:[-+*]|\d+[.)])[ \t].*(?:\r?\n[ \t](?![ \t]*(?:[-+*]|\d+[.)]|#{1,6})[ \t]).*)*)/m
+  let at = 0
+  for (const piece of pieces) {
+    for (const part of piece.split(boundary)) {
+      if (part.includes('http') && /[*_~]/.test(part)) read(part, at, false)
+      at += part.length
+    }
+  }
+  return lengths
 }
 
 // A bare address loses its trailing sentence marks and quotes, and the emphasis marks that wrap it:
@@ -143,7 +180,8 @@ function hostOf(raw: string, url: URL): string {
 export function linksIn(text: string): WebLink[] {
   const out: WebLink[] = []
   // Exclude addresses in code but keep positions, so a code filename can name its link.
-  const source = unfenced(text)
+  const pieces = unfenced(text)
+  const source = pieces.join('')
   let prose = ''
   let kept = 0
   for (const {start, end} of codeSpans(source)) {
@@ -151,8 +189,14 @@ export function linksIn(text: string): WebLink[] {
     kept = end
   }
   prose += source.slice(kept)
+  let lengths: Map<number, number> | undefined
   for (const m of prose.replace(/<https?:\/\/[^\s>]+>?/gi, (run) => (run.endsWith('>') ? run : run.replaceAll('<', '>'))).matchAll(LINK)) { // a < with no > before the next space opens no link: read as >, none looks for it again
-    const raw = m[2] ? markdownHref(prose.slice(m.index + m[1].length + 3, m.index + m[1].length + 3 + m[2].length)) : m[3] ?? bare(m[5], m[4]) // here and below, words and address as written
+    let raw = m[2] ? markdownHref(prose.slice(m.index + m[1].length + 3, m.index + m[1].length + 3 + m[2].length)) : m[3] ?? bare(m[5], m[4]) // here and below, words and address as written
+    if (m[5] && /[*_~]/.test(raw)) {
+      lengths ??= markedLengths(pieces)
+      const length = lengths.get(m.index)
+      if (length !== undefined && length < raw.length) raw = raw.slice(0, length).replace(SENTENCE, '')
+    }
     if (isWork(raw)) continue
     let url: URL
     try {
