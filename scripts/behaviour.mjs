@@ -315,6 +315,7 @@ import { copyNoNames } from './lib/copy-no-names.mjs';
 import { quoteSelection } from './lib/quote-selection.mjs';
 import { quoteKey } from './lib/quote-key.mjs';
 import { messageActions } from './lib/message-actions.mjs';
+import { messageMenuHeld } from './lib/message-menu-held.mjs';
 import { messageCopyFocus } from './lib/message-copy-focus.mjs';
 import { messageMenuFollow } from './lib/message-menu-follow.mjs';
 import { jumpLatest } from './lib/jump-latest.mjs';
@@ -3355,6 +3356,8 @@ else {
   if (want('low-window')) await retry(() => lowWindow({ check, precondition, ev, open, base, until, wait, windowFocus, stub, page, click, session: SESSION }));
   if (want('page-still')) await retry(() => pageStill({ check, precondition, ev, open, base, until, wait, windowFocus, stub, page }));
   if (want('message-actions')) await retry(() => messageActions({ check, precondition, ev, open, base, until, wait, key, stub, page, windowFocus, session: SESSION }));
+  // Enter held on a message's More opens its menu and picks nothing; a new press picks once (message-menu-held.mjs).
+  if (want('message-menu-held')) await retry(() => messageMenuHeld({ check, precondition, ev, open, base, until, stub, page, session: SESSION }));
   if (want('message-copy-focus')) await retry(() => messageCopyFocus({ check, precondition, ev, open, base, until, wait, key, stub, windowFocus }));
   // When following a reply shuts a message's menu, focus returns to its More. Typing still goes to Prompt (message-menu-follow.mjs).
   if (want('message-menu-follow')) await retry(() => messageMenuFollow({ check, precondition, ev, open, base, until, key, stub, page, windowFocus, session: SESSION }));

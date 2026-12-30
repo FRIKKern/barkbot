@@ -165,7 +165,7 @@ export function Menu<A extends string>({at, tile, name, items, icon, className, 
     const to = ({ArrowDown: i >= last ? 0 : i + 1, ArrowUp: i <= 0 ? last : i - 1, Home: 0, End: last} as Record<string, number>)[e.key]
     if (to !== undefined) rows[to]?.focus()
     else if (e.key === 'Enter' || e.key === ' ') {
-      if (i >= 0) onAct(items[i][0])
+      if (!e.repeat && i >= 0) onAct(items[i][0])
     } else if (e.key === 'Escape' || e.key === 'Tab') onClose(true)
     else if (e.key.length === 1 && e.key !== ' ' && !e.metaKey && !e.ctrlKey && !e.altKey && !e.nativeEvent.isComposing) {
       // Typeahead: the next row after the focused one whose label starts with the letter, wrapping.
