@@ -6,7 +6,15 @@ import type {Bubble} from './useConversation'
 /** The top visible bubble's key and how far its top sits below the transcript's top (below 0: above it); `last`, the newest bubble seen then.
  *  `left`: only where one of the two was heard or sent here. Their keys are the page's own, and gone once it is made anew: so the
  *  bubbles as they stood go with the place, and the two are found by their words (`backIn`). */
-export type Kept = {key: string; offset: number; last?: string; left?: {bubbles: Bubble[]; key: string; last?: string}}
+export type Kept = {
+  key: string
+  offset: number
+  height?: number
+  textSize?: string
+  words?: {blocks: number; length: number}
+  last?: string
+  left?: {bubbles: Bubble[]; key: string; last?: string}
+}
 const kept = new Map<string, Kept>()
 export const keptAt = (place: string): Kept | null => kept.get(place) ?? null
 export const keep = (place: string, at: Kept | null) => (at ? kept.set(place, at) : kept.delete(place))
@@ -20,6 +28,9 @@ export function backIn(at: Kept, which: 'key' | 'last', now: Bubble[]): ReturnTy
   const b = now.find((b) => keyOf(b) === at[which])
   return b ? {at: b, over: [], more: false} : null
 }
+
+// The size actually on the page, even when the browser could not store the pick.
+const textSize = () => document.documentElement.dataset.text ?? 'default'
 
 /** The first bubble (its row's data-key) whose bottom is below the box's top, and its top's offset from the box's top.
  *  The rows stack in document order, so their bottoms only grow: a binary search reads about log2(n)
@@ -42,7 +53,39 @@ export function topOf(box: HTMLElement): Omit<Kept, 'last'> | null {
     lo--
   }
   const row = rows[lo]
-  return {key: row.dataset.key!, offset: row.getBoundingClientRect().top - top}
+  const rect = row.getBoundingClientRect()
+  const place = {key: row.dataset.key!, offset: rect.top - top}
+  // Only inside this row. The words below a last attachment have no key of their own.
+  if (place.offset >= 0 || rect.bottom <= top) return place
+  const words = row.querySelector('.bubble-text')
+  // A skipped row has only an estimate. Keep pixels until a scroll sees the drawn message.
+  if (row.classList.contains('far') && words?.checkVisibility?.({contentVisibilityAuto: true}) === false) return place
+  return {
+    ...place,
+    height: rect.height,
+    textSize: textSize(),
+    ...(words && {words: {blocks: words.childElementCount, length: words.textContent?.length ?? 0}}),
+  }
+}
+
+/** A live bubble can come back between other messages in one row. Scale only its part of the row. */
+export function offsetIn(at: Kept, row: HTMLElement, top: number, over: number): number {
+  if (!at.height || !at.textSize || at.textSize === textSize()) return at.offset
+  let height = row.getBoundingClientRect().bottom - top // topIn already excluded earlier messages
+  if (at.words) {
+    const blocks = row.querySelector('.bubble-text')?.children
+    const end = over + at.words.blocks
+    if (!blocks || !at.words.blocks || end > blocks.length) return at.offset
+    let length = 0
+    for (let i = over; i < end; i++) length += blocks[i].textContent?.length ?? 0
+    // A paragraph grew or lists ran together. There is no reliable end to measure.
+    if (length !== at.words.length) return at.offset
+    // Subtract the tail inside the same animated bubble, keeping the row's padding.
+    if (end < blocks.length) height -= blocks[blocks.length - 1].getBoundingClientRect().bottom - blocks[end - 1].getBoundingClientRect().bottom
+  }
+  if (height <= 0 || height === at.height) return at.offset
+  // Leave a pixel in view even if the browser rounds the scroll to the row's end.
+  return Math.max(1 - height, at.offset * height / at.height)
 }
 
 /** The bubble's row a kept place names, in the box. */

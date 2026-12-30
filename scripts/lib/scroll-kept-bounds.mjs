@@ -213,6 +213,169 @@ export async function scrollKeptBounds({ check, precondition, ev, open, base, un
     check('the early file keeps message 11 as its anchor and both return to the same lines',
       kept?.key === 'seq-11' && Math.abs(kept.offset - left.next) < 1 && together(back) &&
       Math.abs(back.y - left.y) < 2 && Math.abs(back.next - left.next) < 2, { left, kept, back });
+
+    // Short bullets give each line a name. Enough follows that even a scroll past the reply fits.
+    const replies = (count) => [
+      { seq: 1, role: 'assistant', source_markdown: Array.from({ length: count }, (_, i) => `- Step ${i + 1}`).join('\n') },
+      { seq: 2, role: 'user', source_markdown: 'What comes next?' },
+      { seq: 3, role: 'assistant', source_markdown: '- Later\n'.repeat(160) },
+    ];
+    // Apply the page side of the Settings pick without touching browser storage.
+    const resize = (size) => ev(async (size) => (await import('/src/chat/text-size.ts')).applyTextSize(size), size);
+    const steps = () => ev((id) => {
+      const box = document.querySelector('.transcript');
+      const row = box?.querySelector('[data-key="seq-1"].turn-assistant');
+      if (!row || box.dataset.botId !== id || box.querySelectorAll('[data-key]').length !== 3 ||
+          box.querySelectorAll('[data-key="seq-3"] li').length !== 160 ||
+          row.getAnimations({ subtree: true }).some((a) => a.animationName === 'bubble-in' && a.playState !== 'finished')) return null;
+      const items = [...row.querySelectorAll('li')];
+      const top = box.getBoundingClientRect().top, rect = row.getBoundingClientRect();
+      const index = items.findIndex((item) => {
+        const r = item.getBoundingClientRect();
+        return r.top <= top && r.bottom > top;
+      });
+      return { count: items.length, line: index + 1, words: items[index]?.textContent,
+        offset: rect.top - top, bottom: rect.bottom - top, height: rect.height,
+        size: document.documentElement.dataset.text, pitch: items[0]?.getBoundingClientRect().height };
+    }, first.id);
+    for (const [from, to, count] of [['large', 'small', 120], ['small', 'large', 120], ['large', 'large', 120], ['large', 'large', 140]]) {
+      stub.rowsBy.set(first.session, replies(120));
+      await open(`${base}/?bot=${first.id}`);
+      const original = await ev(() => document.documentElement.dataset.text ?? 'default');
+      try {
+        await resize(from);
+        const depth = from === 'large' ? 2600 : 2080;
+        const ready = (s, size, n) => s?.size === size && s.count === n && s.pitch === (size === 'large' ? 25 : 20);
+        await until(async () => {
+          const s = await steps(), state = await read();
+          return ready(s, from, 120) && s.bottom < 0 && state.gap < 2 && !state.jump && !state.kept;
+        }, 15000, `the end at ${from} with all steps above it and no saved place`);
+        await scroll((await steps()).offset + depth);
+        await until(async () => {
+          const s = await steps(), state = await read();
+          return ready(s, from, 120) && s.words === 'Step 104' && Math.abs(s.offset + depth) < 1 &&
+            state.jump && state.kept?.key === 'seq-1' && state.kept.offset === s.offset;
+        }, 10000, `Step 104 saved ${depth}px into the reply`);
+        const before = await steps();
+        await pick(second, 3);
+        const away = await read();
+        precondition('only the other bot is showing and Step 104 is still saved',
+          away.hasOtherRows && away.kept?.key === 'seq-1' && away.kept.offset === before.offset &&
+          before.line === 104 && before.bottom > 0 && before.offset < 0, { before, away });
+        if (to !== from) await resize(to);
+        if (count !== 120) stub.rowsBy.set(first.session, replies(count));
+        await pick(first, 3);
+        await until(async () => ready(await steps(), to, count) && (await read()).jump,
+          15000, `all ${count} steps at ${to} with Jump to latest after replay`);
+        const after = await steps();
+        check(`${from} to ${to} (${count} steps) keeps the same reply and line at the top${from === to ? ' to the pixel' : ''}`,
+          ready(after, to, count) && after.offset < 0 && after.bottom > 0 && after.words === `Step ${after.line}` &&
+          Math.abs(after.line - before.line) <= 1 && (from === to ? after.offset === before.offset : after.height !== before.height),
+          { before, after });
+      } finally {
+        await resize(original);
+      }
+    }
+
+    // One turn. The list and the paragraphs are separate live messages, then one stored row.
+    const question = { seq: 1, role: 'user', source_markdown: 'How do I start?' };
+    const list = replies(40)[0].source_markdown;
+    const detail = Array.from({ length: 100 }, (_, i) => `Detail ${i + 1}.`).join('\n\n');
+    const storeTurn = () => stub.rowsBy.set(first.session, [question,
+      { seq: 2, role: 'assistant', source_markdown: `${list}\n\n${detail}` }]);
+    const turn = () => ev((id) => {
+      const box = document.querySelector('.transcript');
+      if (box?.dataset.botId !== id || box.getAnimations({ subtree: true }).some((a) =>
+        a.animationName === 'bubble-in' && a.playState !== 'finished')) return null;
+      const [ask, a, b, extra] = box.querySelectorAll('[data-key]');
+      if (ask?.dataset.key !== 'seq-1' || !a || extra) return null;
+      const items = [...a.querySelectorAll('.bubble-text li')];
+      const paragraphs = (b ?? a).querySelectorAll('.bubble-text > p');
+      const top = box.getBoundingClientRect().top;
+      const index = items.findIndex((item) => {
+        const r = item.getBoundingClientRect();
+        return r.top <= top && r.bottom > top;
+      });
+      return { key: a.dataset.key, next: b?.dataset.key, offset: a.getBoundingClientRect().top - top,
+        count: items.length, line: index + 1, words: items[index]?.textContent, pitch: items[0]?.getBoundingClientRect().height,
+        bottom: items.at(-1)?.getBoundingClientRect().bottom - top, size: document.documentElement.dataset.text,
+        paragraphs: paragraphs.length, last: paragraphs[99]?.textContent };
+    }, first.id);
+    const sized = (s, size) => s?.size === size && s.count === 40 && s.pitch === (size === 'large' ? 25 : 20);
+    const full = (s) => s.paragraphs === 100 && s.last === 'Detail 100.';
+    for (const later of [false, true]) {
+      for (const [from, to, depth, line] of [['large', 'small', 500, 20], ['small', 'large', 400, 19]]) {
+        const course = `${later ? 'B (second message while away)' : 'A (both live)'}, ${from} to ${to}`;
+        const old = new Set(stub.streams);
+        stub.rowsBy.set(first.session, [question]);
+        await open(`${base}/?bot=${first.id}`);
+        const original = await ev(() => document.documentElement.dataset.text ?? 'default');
+        let maxHeight;
+        try {
+          await resize(from);
+          const stream = () => stub.streams.find((r) => r.sid === first.session && !old.has(r));
+          await until(async () => {
+            const s = await read();
+            return stream() && s.bot === first.id && s.rows === 1 && !s.jump && !s.kept && s.gap < 2;
+          }, 15000, `${course}: only the question on a fresh stream`);
+          // With no second message yet, a short viewport lets even the Small list scroll 400 px.
+          if (later) maxHeight = await ev(() => {
+            const box = document.querySelector('.transcript'), was = box.style.maxHeight;
+            box.style.maxHeight = '300px';
+            return was;
+          });
+          const live = stream();
+          const say = (kind, native = {}) => live.write(`event: runtime\ndata: ${JSON.stringify({ kind, native })}\n\n`);
+          say('turn_started');
+          say('text_delta', { delta: list });
+          say('item_completed', { params: { item: { type: 'text' } } });
+          if (!later) {
+            say('text_delta', { delta: detail });
+            say('turn_completed');
+          }
+          const heard = (s) => sized(s, from) && s.key.startsWith('local-') &&
+            (later ? !s.next && !s.paragraphs : s.next?.startsWith('local-') && s.next !== s.key && full(s));
+          await until(async () => {
+            const s = await turn(), state = await read();
+            return heard(s) && s.offset < -depth && state.gap < 2 && !state.jump && !state.kept;
+          }, 15000, `${course}: live at the end before scrolling`);
+          if (!later) storeTurn();
+          // Let go of the end in the same frame, before a change to the working line can move it.
+          await ev((depth) => {
+            const box = document.querySelector('.transcript'), row = box.querySelectorAll('[data-key]')[1];
+            box.scrollTop += row.getBoundingClientRect().top - box.getBoundingClientRect().top + depth;
+            box.dispatchEvent(new Event('scroll'));
+          }, depth);
+          await until(async () => {
+            const s = await turn(), state = await read();
+            return heard(s) && s.words === `Step ${line}` && Math.abs(s.offset + depth) < 1 && state.jump &&
+              state.kept?.key === s.key && state.kept.offset === s.offset && state.kept.last === (s.next ?? s.key);
+          }, 10000, `${course}: Step ${line} saved in the first live message`);
+          const before = await turn();
+          await pick(second, later ? 2 : 3);
+          const away = await read();
+          precondition(`${course}: only Bea showing with the live place kept`, away.hasOtherRows && !away.jump &&
+            heard(before) && before.line === line && away.kept?.key === before.key && away.kept.offset === before.offset,
+            { before, bot: away.bot });
+          if (later) storeTurn();
+          await resize(to);
+          await pick(first, 2);
+          const merged = (s) => sized(s, to) && s.key === 'seq-2' && !s.next && full(s);
+          await until(async () => merged(await turn()) && (await read()).jump,
+            15000, `${course}: the list and all paragraphs in one stored row after alignment`);
+          const after = await turn();
+          check(`${course}: still in the first message within one step of Step ${line}`,
+            merged(after) && after.offset < 0 && after.bottom > 0 && after.words === `Step ${after.line}` &&
+            Math.abs(after.line - before.line) <= 1, { before, after });
+        } finally {
+          if (maxHeight !== undefined) await ev((was) => {
+            const box = document.querySelector('.transcript');
+            if (box?.style.maxHeight === '300px') box.style.maxHeight = was;
+          }, maxHeight);
+          await resize(original);
+        }
+      }
+    }
   } finally {
     stub.rowsBy.set(first.session, saved);
     await ev(async (session) => {

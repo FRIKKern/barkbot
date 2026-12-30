@@ -18,7 +18,7 @@ import {linesRoom} from './linesRoom'
 import {MessageActions, MessageMenu} from './MessageActions'
 import {QuoteSelection} from './QuoteSelection'
 import {followEnd, goesUp} from '../chat/scroll-end'
-import {backIn, keep, keptAt, keyOf, rowOf, topIn, topOf, type Kept} from '../chat/scroll-kept'
+import {backIn, keep, keptAt, keyOf, offsetIn, rowOf, topIn, topOf, type Kept} from '../chat/scroll-kept'
 import {firstUnseen, heardLive, markSeen, markSeenAt, seenAt, seenSeq} from '../chat/seen'
 import {once, remember, statusLine, type Memory} from '../chat/status-line'
 import {cancelCentering, onMatch, onReveal, showRow, watchCentering} from './reveal'
@@ -513,7 +513,7 @@ export function Transcript({bot, startedAt, bubbles, working, awaited, error, pr
   const waiting = ask && !ask.answering
   const dot = waiting || fresh
   // `place`: the conversation (scroll-kept.ts). Left scrolled up, it opens at the same bubble and
-  // offset once that bubble has replayed and its neighbors have laid out. Left at its end, it pins as before.
+  // offset (scaled if the text size changed) once the rows have laid out. Left at its end, it pins as before.
   const restore = useRef<Kept | null>(place ? keptAt(place) : null)
   const [retryPlace, setRetryPlace] = useState(0)
   const leftAt = useRef(restore.current).current // the same for good: the place may be back before the newest bubble seen then is
@@ -618,7 +618,10 @@ export function Transcript({bot, startedAt, bubbles, working, awaited, error, pr
     const row = hit ? rowOf(el, hit.at.key) : null
     if (at && hit && row) {
       const over = hit.over.reduce((n, words) => n + blocks(words).length, 0)
-      const shift = () => topIn(row, over) - el.getBoundingClientRect().top - at.offset
+      const shift = () => {
+        const top = topIn(row, over)
+        return top - el.getBoundingClientRect().top - offsetIn(at, row, top, over)
+      }
       end.letGo()
       el.scrollTop += shift()
       // Bringing the row into view can replace estimated heights above it with actual heights.
