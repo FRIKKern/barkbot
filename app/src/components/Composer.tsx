@@ -153,7 +153,8 @@ const placeIn = (now: {id?: string}[], id: string | undefined, order: string[], 
 /** What the empty box says: while the bot waits on a question, where that is answered; else whom you write to. Not the oracle's
  *  words, on purpose: "Type your answer, or talk about something else" (1.0.3) is not true here, as Barkpark takes only an offered
  *  choice as the answer. */
-export const placeholderFor = (bot: string, ask?: {questions?: unknown[]} | null) => (ask?.questions?.length ? 'Choose an answer above' : bot ? `Message ${bot}` : 'Message')
+export const placeholderFor = (bot: string, ask?: {questions?: unknown[]; answering?: string | null} | null) =>
+  ask?.questions?.length && !ask.answering ? 'Choose an answer above' : bot ? `Message ${bot}` : 'Message'
 
 /** `id`: which message this is (chat/outbox.ts); left out, it gets one. */
 export type ComposerDraft = {id?: string; draft?: string; pictures?: Picture[]; files?: WaitingFile[]; line?: string; pieces?: Piece[]}
