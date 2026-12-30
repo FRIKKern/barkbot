@@ -926,6 +926,7 @@ export function useConversation(sessionId: string | null, transport: Transport =
       quieting = setTimeout(() => {
         const {asked} = heard.current
         if (up && asked?.row && newest === 'assistant' && bot.current === 'idle') turned().endedAt = Date.now()
+        if (up && !started && newest === 'assistant' && bot.current === 'idle') unanswered = 0 // what has no answer by now was stopped
         if (up && missed && bot.current === 'unknown') cutting || cutShort() // no more rows come, and it did not end well
         if (up && settledOpen !== opened) (settledOpen = opened), room.current?.check()
       }, QUIET_MS)
@@ -939,9 +940,12 @@ export function useConversation(sessionId: string | null, transport: Transport =
       // Earlier live replies may have no row number yet. Let them claim their rows
       // before the next question or card can land above them.
       if (lookupTurn !== undefined && role !== 'assistant') releaseReplies()
-      // The last reply may be this turn's. Count it now, match it at the end or on a drop.
-      if (lookupTurn !== undefined && running === lookupTurn && role === 'assistant' && seq > from) questionReplies.push(e)
-      else row(e)
+      // A reply may be this turn's while a question waits for one, or if it holds words the turn has said.
+      // Count it now, match it at the end or on a drop. Any other is older, and so are those held before it.
+      if (lookupTurn !== undefined && running === lookupTurn && role === 'assistant' && seq > from) {
+        if (unanswered || [...uttered, flat(text.current ?? '')].some((w) => w && flat(words ?? '').includes(w))) questionReplies.push(e)
+        else releaseReplies(), row(e)
+      } else row(e)
       if (forQuestion === 'opening' && openingQuestion) {
         // A card, a tool or even the end of this turn can beat its question here.
         const old = corrected.current?.key ?? openingQuestion, key = `seq-${seq}`
@@ -963,12 +967,14 @@ export function useConversation(sessionId: string | null, transport: Transport =
       }
       if (seq > top && role === 'user') {
         person = seq
+        unanswered++
         const {asked} = heard.current
         if (asked?.back && !asked.row && asked.words === flat(words ?? '') && !asked.like--) asked.row = seq
       }
       if (seq > top && role === 'assistant') {
         if (!wholes.delete(flat(words ?? ''))) answer = true
         replied = seq
+        unanswered = Math.max(0, unanswered - 1)
         setError((e) => (e === NOT_READ ? null : e))
         if (bot.current === 'idle') alive() // the turn that may have stopped ended well after all
         else if (person > cutAt) unsay() // the answer to a later message than that turn's
@@ -1135,6 +1141,8 @@ export function useConversation(sessionId: string | null, transport: Transport =
     let lapsed = false // the stream has been away since none did
     let numbered: number | undefined // the turn we joined, even across a drop, until it ends or another takes its place
     let running: number | undefined // the turn being heard, with no drop since it began
+    let unanswered = 0 // the stored questions read that may still wait for an answer, the running turn's among them
+    let uttered: string[] = [] // what the running turn has said, message by message, as flat words
     const questionReplies: Event[] = []
     const releaseReplies = () => {
       for (const e of questionReplies.splice(0)) row(e)
@@ -1197,6 +1205,7 @@ export function useConversation(sessionId: string | null, transport: Transport =
       text.current = null
       running = numbered = undefined
       steps.clear()
+      uttered = []
       releaseReplies()
     }
     // What is over takes its card with it, unless the bot may still wait on it: then the card's own row says (canceled), which
@@ -1406,6 +1415,7 @@ export function useConversation(sessionId: string | null, transport: Transport =
       const t = raw.replace(/^(?:[^\S\r\n]*[\r\n])+/, '')
       if (t !== raw) midLine = false // the next line has its own indent
       if (!t.trim() || tail) return
+      uttered.push(flat(t))
       spoken(midLine ? t.trimStart() : t)
       midLine = false
     }

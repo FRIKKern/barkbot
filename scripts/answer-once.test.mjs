@@ -299,6 +299,65 @@ test('phone lookup: earlier stored replies stay in order, even when one says the
   assert.equal(p.h.view().bubbles[5].key, live.key);
 });
 
+for (const reload of [false, true]) test(`phone lookup: a missed older reply shows at once while the next turn runs${reload ? ', also after a reload in it' : ''}`, async (t) => {
+  const p = await page(t); p.h.fleet('idle');
+  // The first question was stopped before a word. Once the bot has been idle for a while, it waits for no answer.
+  p.keep('user', 'Stopped?'); p.keep('user', 'First?'); p.keep('assistant', 'One.');
+  p.open(); p.replay(); p.pass(3100);
+  const before = ['> Stopped?', '> First?', 'One.'], all = [...before, 'Missed.'];
+  assert.deepEqual(p.shown(), before);
+  p.keep('assistant', 'Missed.'); p.begin();
+  assert.deepEqual(p.shown(), before);
+  phoneRows(p, [1, 2, 3, 4]);
+  assert.equal(p.h.line(p.h.view()), '', 'the next turn still runs');
+  assert.deepEqual(p.shown(), all);
+  p.part('Next.');
+  assert.deepEqual(p.shown(), [...all, 'Next.']);
+  if (reload) {
+    p.h.pick('other'); p.h.pick('session');
+    assert.deepEqual(p.shown(), []);
+    p.open();
+    const anew = p.h.streams.at(-1);
+    checkRows(anew, [1, 2, 3, 4], () => p.rows.forEach((r) => anew.dispatchEvent(p.h.row(r))));
+    assert.equal(p.h.view().botState, 'working');
+    assert.deepEqual(p.shown(), all);
+    p.part('And more.'); p.end('Next.\n\nAnd more.');
+    assert.deepEqual(p.shown(), [...all, 'Next.\n\nAnd more.']);
+    return;
+  }
+  p.end('Next.');
+  assert.deepEqual(p.shown(), [...all, 'Next.']);
+  checkRows(p.h.main(), [4, 5], () => assert.deepEqual(again(p), [...all, 'Next.']));
+  assert.deepEqual(p.h.replies(p.h.view()), ['One.@3', 'Missed.@4', 'Next.@5']);
+});
+
+test('phone lookup: a missed older reply shows at once, and the running turn\'s own waits for its end', async (t) => {
+  const p = await page(t); p.open();
+  await p.send('First?'); p.begin(); p.part('One.'); p.end('One.');
+  p.keep('assistant', 'Missed.'); p.begin(); p.part('Checking.'); p.keep('assistant', 'Checking.\n\nAll set.');
+  assert.deepEqual(p.shown(), ['> First?', 'One.', 'Checking.']);
+  phoneRows(p, [1, 2, 3, 4]);
+  assert.equal(p.h.line(p.h.view()), '', 'the turn still runs');
+  assert.deepEqual(p.h.replies(p.h.view()), ['One.@2', 'Missed.@3', 'Checking.']);
+  p.part('All set.'); p.h.fleet('idle'); p.say('turn_completed');
+  assert.deepEqual(p.shown(), ['> First?', 'One.', 'Missed.', 'Checking.', 'All set.']);
+  assert.deepEqual(p.h.replies(p.h.view()), ['One.@2', 'Missed.@3', 'Checking.@4', 'All set.@4']);
+});
+
+test('phone lookup: the reply to a question read in an earlier turn waits for its own words', async (t) => {
+  const p = await page(t); p.open(); p.keep('user', 'one'); p.begin(); phoneRows(p, [1]);
+  p.part('First.'); p.keep('user', 'two'); p.keep('user', 'three'); p.end('First.');
+  p.begin(); phoneRows(p, [1, 2, 3, 4]); p.part('Second.'); p.end('Second.');
+  const all = ['> one', '> two', '> three', 'First.', 'Second.'];
+  assert.deepEqual(p.shown(), all);
+  p.begin(); p.keep('assistant', 'Third.');
+  phoneRows(p, [1, 2, 3, 4, 5, 6]); // before a word of it is heard
+  assert.deepEqual(p.shown(), all);
+  p.part('Third.'); p.h.fleet('idle'); p.say('turn_completed');
+  assert.deepEqual(p.shown(), [...all, 'Third.']);
+  assert.deepEqual(p.h.replies(p.h.view()), ['First.@4', 'Second.@5', 'Third.@6']);
+});
+
 test('phone lookup: a drop recovers the stored tail before any reconnect', async (t) => {
   const p = await page(t); p.open(); p.keep('user', 'Ready?'); p.begin(); p.part('Checking.');
   assert.deepEqual(p.shown(), ['Checking.']);
