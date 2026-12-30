@@ -219,14 +219,27 @@ test('d: a double click on Stop stops the test once and does not start another',
 
 test('d: a Stop that lands just after the ten seconds ended starts no new test and says nothing more', async () => {
   const r = rig();
-  r.run.press('test', 1);
-  await r.grant(0);
-  r.tenSeconds();
-  // The button still read Stop when it was pressed.
-  r.run.press('stop', 1);
-  assert.equal(r.asks.length, 1);
-  assert.equal(r.view().phase, 'idle');
-  assert.equal(r.words().length, 2);
+  try {
+    r.run.press('test', 1);
+    const track = await r.grant(0);
+    assert.equal(r.view().phase, 'listening');
+    assert.equal(r.after.size, 1);
+    r.tenSeconds();
+    const result = r.view();
+    assert.match(result.line, /^No sound came in/);
+    assert.deepEqual(r.words(), [LISTENING, result.line]);
+    const messages = r.said.length;
+    // The button still read Stop when it was pressed.
+    r.run.press('stop', 1);
+    assert.equal(r.asks.length, 1);
+    assert.equal(r.view().phase, 'idle');
+    assert.equal(r.words().length, 2);
+    assert.equal(r.view(), result);
+    assert.equal(r.said.length, messages);
+    released(r, track, 1);
+  } finally {
+    r.run.dispose();
+  }
 });
 
 test('a: an answer the browser gives after Stop says nothing about the microphone', async () => {
@@ -318,6 +331,23 @@ test('d and e: MicTest has one status region, there before its words, and moves 
   assert.ok(region > 0 && shownOnly > region, 'the region is drawn before, not inside, the block that comes and goes');
   assert.match(markup, /<span key=\{said\.n\}>/, 'each message is its own keyed span');
   assert.match(markup, /className="set-mic-line" aria-hidden="true"/, 'the visible line is for the eye; the region says it');
-  assert.match(markup, /onClick=\{\(e\) => run\.current\?\.press\(phase === 'idle' \? 'test' : 'stop', e\.detail\)\}/);
+  // A standalone click still sends the current phase's action and the click count.
+  // A matching release sends the original action instead (exercised on the page in mic-test.mjs).
+  assert.match(tsx, /const action = phase === 'idle' \? 'test' : 'stop'/);
+  assert.match(markup, /onPointerDown=\{[^}]*pointer\.current = \{action, released: false/);
+  assert.match(markup, /onKeyDown=\{[^}]*if \(heldKey\(e\)\) e\.preventDefault\(\)\s+else if \(e\.key === ' '\) space\.current = \{action, released: false/);
+  const click = markup.match(/onClick=\{[^}]*?(const native = [\s\S]*?)\}\}/)?.[1];
+  assert.equal(click?.trim().replace(/\s+/g, ' '), [
+    'const native = e.nativeEvent as PointerEvent',
+    'const delayedTap = !!tap.current && (native?.pointerId === undefined || native.pointerId === tap.current.id)',
+    'const press = e.detail === 0 ? space : delayedTap ? tap : pointer',
+    'const as = press.current?.released ? press.current.action : action',
+    'if (press.current?.released) {',
+    'window.clearTimeout(timers.current.get(press.current))',
+    'timers.current.delete(press.current)',
+    'press.current = null',
+    '}',
+    'run.current?.press(as, e.detail)',
+  ].join(' '));
   for (const src of [tsx, run]) assert.doesNotMatch(src, /\.focus\(/);
 });
