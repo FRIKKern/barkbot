@@ -1,6 +1,7 @@
 // Drive LoadedPage at the boundary where it hands names and clicks to notify.ts.
 // Both lists predate the save. The rail keeps the edit even on refusal, for Try again.
 import assert from 'node:assert/strict';
+import { getEventListeners } from 'node:events';
 import { registerHooks } from 'node:module';
 import test from 'node:test';
 import { setImmediate as drain } from 'node:timers/promises';
@@ -30,17 +31,18 @@ async function withPage(t, run, notices = {}) {
     ...notices,
   });
   await p.mount('routes/index.tsx');
-  const { render, reset } = await import('react');
+  const { render, reset, unmountChildren } = await import('react');
   const LoadedPage = render(Page).type;
   reset();
+  const home = () => {
+    const page = LoadedPage({ data });
+    // LoadedPage hands the drawing to ReadyPage. Before that split it drew the page itself.
+    const tree = typeof page.type === 'function' ? page.type(page.props) : page;
+    return tree.props.children.find((x) => x?.props?.children?.props?.onRenamed).props.children;
+  };
   const draw = (state) => {
     if (state) fleet = (session) => session === 'sa' ? state : 'idle';
-    const tree = render(() => {
-      const page = LoadedPage({ data });
-      // LoadedPage hands the drawing to ReadyPage. Before that split it drew the page itself.
-      return typeof page.type === 'function' ? page.type(page.props) : page;
-    });
-    return tree.props.children.find((x) => x?.props?.children?.props?.onRenamed).props.children.props;
+    return render(home).props;
   };
   const name = () => draw().chat.bots.find((b) => b.id === 'a')?.name;
   const answer = async (seq, line, expected = line) => {
@@ -61,6 +63,25 @@ async function withPage(t, run, notices = {}) {
   const pickBo = () => {
     data = { ...data, botId: 'b', bot: 'Bo', bots: [bo, ada] };
     assert.equal(draw().chat.botId, 'b');
+  };
+  const pickAda = () => { data = { ...data, botId: 'a', bot: 'Ada', bots: [ada, bo] }; return draw(); };
+  const visitAda = async (sessionId, visit) => {
+    const before = data, { openBox } = draw(), box = openBox.current;
+    assert.equal(before.botId, 'b');
+    try {
+      data = { ...data, sessionId, sessions: { a: sessionId }, host: { id: 'h', online: true }, voice: {} };
+      assert.equal(pickAda().chat.botId, 'a');
+      openBox.current = { botId: 'a', box: {} };
+      await visit(() => render(() => {
+        const { type: Home, props } = home();
+        return Home(props).props.children.props.transcript.props;
+      }));
+    } finally {
+      openBox.current = box;
+      data = before;
+      pickBo();
+      unmountChildren();
+    }
   };
   const rename = () => {
     assert.equal(draw().chat.botId, 'a');
@@ -90,7 +111,7 @@ async function withPage(t, run, notices = {}) {
     await answer(1, 'Before');
     assert.deepEqual(alerts, []);
     await run({ draw, name, rename, turn, alerts, answer, click, pickBo, reads,
-      pickAda: () => { data = { ...data, botId: 'a', bot: 'Ada', bots: [ada, bo] }; return draw(); },
+      pickAda, visitAda,
       mute: (on) => { muted = on; },
       list: (bots) => { data = { ...data, bots }; return draw(); },
     });
@@ -318,6 +339,131 @@ for (const reason of ['open', 'muted']) {
       turn(3);
       await answer(4, 'Fresh reply');
       assert.deepEqual(requests(page), [waiting, ['reply', 'a', 'Fresh reply']]);
+    }));
+}
+
+function withHeldReply(t, run) {
+  const convo = { bubbles: [], ready: true, stored: 'known', turn: () => ({}) };
+  return withPage(t, async (page) => {
+    const { pickBo, draw, turn, answer } = page;
+    const tick = clock(t, Date.now());
+    pickBo();
+    turn();
+    assert.deepEqual(draw('working').working, ['a']);
+    assert.deepEqual(requests(page), []);
+    assert.deepEqual(draw('blocked').waitingBots, ['a']);
+    assert.deepEqual(requests(page), [waiting]);
+    await retry(page, tick);
+    await answer(3, 'Earlier reply');
+    assert.deepEqual(draw().waitingBots, ['a']);
+    assert.deepEqual(requests(page), [waiting]);
+    const { hidden, visibilityState } = document;
+    const focus = Object.getOwnPropertyDescriptor(document, 'hasFocus');
+    try {
+      document.hasFocus = () => true;
+      await run(page, convo);
+    } finally {
+      Object.assign(document, { hidden, visibilityState });
+      if (focus) Object.defineProperty(document, 'hasFocus', focus);
+      else delete document.hasFocus;
+    }
+  }, {
+    useConversation: () => convo, useDescribe: () => ({ lines: {}, notes: {} }), plainLine: (x) => x,
+    draftKept: { load: async () => null, placed() {}, wentWith() {} },
+    computerOnline: async () => ({ online: true }),
+  });
+}
+
+for (const [what, session, shown, last, alerts] of [
+  ['the row Ada showed stays quiet', 'sa', 3, 3, false],
+  ['a new row with the same words alerts', 'sa', 3, 4, true],
+  ['a matching number in another session leaves the original reply unread', 'other', 3, 3, true],
+  ['an earlier row with identical words leaves the reply unread', 'sa', 2, 3, true],
+]) {
+  test(`after opening Ada between the retry and idle, ${what}`, (t) =>
+    withHeldReply(t, async (page, convo) => {
+      const { draw, turn, visitAda, reads } = page;
+      await visitAda(session, (transcript) => {
+        const before = convo.bubbles;
+        assert.deepEqual(transcript().bubbles, []);
+        const row = { key: 'stored', role: 'assistant', seq: shown, text: 'Earlier reply' };
+        try {
+          convo.bubbles = [row];
+          const log = transcript();
+          assert.equal(log.place, session);
+          assert.deepEqual(log.bubbles, [row]);
+          assert.deepEqual(draw('working').working, session === 'sa' ? ['a'] : []);
+        } finally {
+          convo.bubbles = before;
+        }
+      });
+      assert.deepEqual(draw().working, ['a']);
+      assert.equal(reads.length, 3);
+      assert.deepEqual(draw('idle').working, []);
+      assert.deepEqual(requests(page), [waiting]);
+      await sameRow(page, 4, last, 'Earlier reply');
+      const expected = alerts ? [waiting, ['reply', 'a', 'Earlier reply']] : [waiting];
+      assert.deepEqual(requests(page), expected);
+      turn(4);
+      await sameRow(page, 5, last, 'Earlier reply');
+      assert.deepEqual(requests(page), expected);
+    }));
+}
+
+for (const [away, back, alerts] of [
+  ['hidden', [], true],
+  ['unfocused', [], true],
+  ['hidden', ['focus'], true],
+  ['hidden', ['show'], true],
+  ['hidden', ['show', 'focus'], false],
+  ['hidden', ['focus', 'show'], false],
+]) {
+  test(`Ada’s stored reply lands ${away}, then ${[...back, 'idle'].join(' → ')}`, (t) =>
+    withHeldReply(t, async (page, convo) => {
+      const { draw, turn, visitAda, reads } = page;
+      const focus = (on) => {
+        document.hasFocus = () => on;
+        window.dispatchEvent(new Event(on ? 'focus' : 'blur'));
+      };
+      const show = (on) => {
+        document.hidden = !on;
+        document.visibilityState = on ? 'visible' : 'hidden';
+        document.dispatchEvent(new Event('visibilitychange'));
+      };
+      const expected = alerts ? [waiting, ['reply', 'a', 'Earlier reply']] : [waiting];
+      const listeners = () => [getEventListeners(window, 'focus'), getEventListeners(document, 'visibilitychange')];
+      const beforeVisit = listeners();
+      await visitAda('sa', async (transcript) => {
+        const before = convo.bubbles;
+        assert.deepEqual(transcript().bubbles, []);
+        focus(false);
+        if (away === 'hidden') show(false);
+        const row = { key: 'stored', role: 'assistant', seq: 3, text: 'Earlier reply' };
+        try {
+          convo.bubbles = [row];
+          const log = transcript();
+          assert.equal(log.place, 'sa');
+          assert.deepEqual(log.bubbles, [row]);
+          // No new render of Home to help either return event. Leave again before idle.
+          for (const event of back) {
+            if (event === 'show') show(true);
+            else focus(true);
+          }
+          if (document.hasFocus()) focus(false);
+          assert.deepEqual(draw('working').working, ['a']);
+          assert.equal(reads.length, 3);
+          assert.deepEqual(draw('idle').working, []);
+          assert.deepEqual(requests(page), [waiting]);
+          await sameRow(page, 4, 3, 'Earlier reply');
+          assert.deepEqual(requests(page), expected);
+        } finally {
+          convo.bubbles = before;
+        }
+      });
+      assert.deepEqual(listeners(), beforeVisit);
+      turn(4);
+      await sameRow(page, 5, 3, 'Earlier reply');
+      assert.deepEqual(requests(page), expected);
     }));
 }
 

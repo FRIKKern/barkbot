@@ -423,6 +423,13 @@ function ReadyPage({data, next, setSwitches, notes: [{notes: flipNotes, shown: f
   const readsBeforeWait = useRef(new Map<string, number>())
   const toldBeforePause = useRef<Record<string, number>>({})
   const lines = useRef<Record<string, string>>({})
+  const deferredReply = useRef(new Map<string, {session: string; seq: number; seen: boolean}>())
+  const onRows = useCallback((session: string, rows: Bubble[]) => {
+    const held = deferredReply.current.get(botId)
+    if (held && !held.seen && held.session === session && !document.hidden && document.hasFocus()) {
+      held.seen = rows.some((b) => b.role === 'assistant' && !b.answered && b.seq === held.seq)
+    }
+  }, [botId])
   const currentSessions = useRef(fleetSessions)
   useLayoutEffect(() => {
     for (const [id, session] of Object.entries(currentSessions.current)) {
@@ -451,13 +458,20 @@ function ReadyPage({data, next, setSwitches, notes: [{notes: flipNotes, shown: f
       setPreviewRows((p) => ({...p, [id]: row}))
       if (yours) return onceMore()
       away?.receive(row)
+      // The rail can have this reply before its own turn ends. Only the transcript counts as a visit.
+      const held = deferredReply.current.get(id)
+      deferredReply.current.delete(id)
+      if (held?.seen && held.session === sessionId && held.seq === seq) return
       const name = alertName.current(id)
       const firstRead = again ? n - 1 : n // the one retry belongs to the same turn
       const mayAlert = () => firstRead > (readsBeforeWait.current.get(id) ?? 0)
       if (tell && name && now !== before && !heardLive(id) && toldBeforePause.current[id] !== n && notifyOn.current && !isMuted(id)) {
         if (mayAlert()) notifyReply(id, name, line, () => void navigate({to: '/', search: {bot: id}}), mayAlert)
         // An older read can already see the next turn's answer. Leave it for that turn's end.
-        else if ((openBox.current?.botId ?? botId) !== id) lines.current[id] = before
+        else if ((openBox.current?.botId ?? botId) !== id) {
+          lines.current[id] = before
+          if (seq !== undefined) deferredReply.current.set(id, {session: sessionId, seq, seen: false})
+        }
       }
     } catch {
       onceMore()
@@ -516,6 +530,7 @@ function ReadyPage({data, next, setSwitches, notes: [{notes: flipNotes, shown: f
       {!between && <SwitchNotes.Provider value={switchNotes}><Home
         newer={newer}
         opened={opened[botId]}
+        onRows={onRows}
         onPause={() => { if (heardLive(botId)) toldBeforePause.current[botId] = previewReads.current[botId] }}
         key={botId}
         chat={{...chat, bots, bot: shownLine(renamed[botId], chat.bot, readAt) ?? chat.bot}}
@@ -670,7 +685,7 @@ const VOICE_NOT_READ = 'Your voice settings could not be read, so the defaults a
 // The line when the Settings switches could not be read. One that could not be saved: chat/setting-again.ts.
 const SETTINGS_NOT_READ = 'Your settings could not be read, so the defaults are shown'
 
-function Home({newer, opened, onPause, openBox, onReturn, chat, avatar, described, previews, previewTimes, state, working, waitingBots, unread, onOpened, unsaved, onPick, kept, onKeep, draft, onDraft, prefs, onPref, prefsNote, prefsUnread, voice, voiceUnread, onVoice, voiceNote: ownVoice, voiceElsewhere, onVoiceAgain, onRenamed, renameNote: ownName, renameElsewhere, onRenameAgain, onAnew}: HomeProps) {
+function Home({newer, opened, onRows, onPause, openBox, onReturn, chat, avatar, described, previews, previewTimes, state, working, waitingBots, unread, onOpened, unsaved, onPick, kept, onKeep, draft, onDraft, prefs, onPref, prefsNote, prefsUnread, voice, voiceUnread, onVoice, voiceNote: ownVoice, voiceElsewhere, onVoiceAgain, onRenamed, renameNote: ownName, renameElsewhere, onRenameAgain, onAnew}: HomeProps & {onRows?: (session: string, rows: Bubble[]) => void}) {
   const router = useRouter()
   const navigate = useNavigate()
   // Picked another bot (`target`): its page is loading, and this one's rows are not shown under the
@@ -918,6 +933,22 @@ function Home({newer, opened, onPause, openBox, onReturn, chat, avatar, describe
     // `onItsWay`: Barkpark has not taken one of them yet, so a line of the conversation's is of an earlier one.
     return [went.size ? all.filter((b) => !(b.sending && went.has(b.key))) : all, all.some((b) => b.sending)] as const
   }, [convo.bubbles, convo.resting, standing, sessionId])
+  // On a session change useConversation clears the old rows in an effect, after this first drawing.
+  const rowsOf = useRef(sessionId)
+  useLayoutEffect(() => {
+    const sameSession = rowsOf.current === sessionId
+    rowsOf.current = sessionId
+    if (!sameSession || !sessionId || !chat.host || leaving || !onRows) return
+    // Stored rows can land in the background. Coming back need not draw them again.
+    const look = () => onRows(sessionId, drawn)
+    look()
+    window.addEventListener('focus', look)
+    document.addEventListener('visibilitychange', look)
+    return () => {
+      window.removeEventListener('focus', look)
+      document.removeEventListener('visibilitychange', look)
+    }
+  }, [sessionId, chat.host, leaving, drawn, onRows])
   // Closing or reloading while a message waits asks first, as while one is on its way (useConversation.ts).
   useEffect(() => {
     const stay = (e: BeforeUnloadEvent) => {
