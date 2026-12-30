@@ -529,7 +529,7 @@ for (const here of [false, true]) test(`its failure comes after the page has sai
 test('come back mid-answer: Send again repeats the one question with its picture, never a choice between two', async (t) => {
   const sent = [], p = await page(t, {asked: null, send: async (id, words, refs) => { sent.push([id, words, refs]); return {accepted: true}; }});
   p.open(); await p.h.view().send('Tidy', [{id: 'dot', name: 'dot.png', data: ''}]); p.begin();
-  assert.deepEqual(sent, [['session', 'Tidy', ['dot']]]);
+  assert.deepEqual(sent, [['session', 'Tidy', [{id: 'dot', name: 'dot.png'}]]]);
 
   // The other bot is also answering, with two questions after its last reply.
   p.h.pick('another'); p.open();
@@ -551,7 +551,7 @@ test('come back mid-answer: Send again repeats the one question with its picture
   const n = sent.length;
   assert.equal(n, 1);
   await back.retry();
-  assert.deepEqual(sent.slice(n), [['session', 'Tidy', ['dot']]]);
+  assert.deepEqual(sent.slice(n), [['session', 'Tidy', [{id: 'dot', name: 'dot.png'}]]]);
 });
 
 for (const spoke of [false, true]) for (const drawn of [false, true]) test(`a phone question ${drawn ? 'drawn' : 'waiting for a frame'} when our turn fails ${spoke ? 'after a few words' : 'in silence'} leaves the failure in place`, async (t) => {
@@ -635,10 +635,10 @@ test('a local failure, its row replayed, and a double press before the next draw
   assert.equal(typeof p.h.view().retry, 'function', 'start and failure before another drawing');
   p.drop(); p.keep('user', 'One', [{id: 'dot', media_type: 'image/png', name: 'dot.png'}]); p.open();
   const v = p.pass(4000);
-  assert.deepEqual([v.error, v.bubbles.map((b) => [b.key, b.seq]), sent], ['usage limit', [[key, 1]], [['One', ['dot']]]]);
+  assert.deepEqual([v.error, v.bubbles.map((b) => [b.key, b.seq]), sent], ['usage limit', [[key, 1]], [['One', [{id: 'dot', name: 'dot.png'}]]]]);
   const n = sent.length;
   await Promise.all([v.retry(), v.retry()]);
-  assert.deepEqual(sent.slice(n), [['One', ['dot']]]);
+  assert.deepEqual(sent.slice(n), [['One', [{id: 'dot', name: 'dot.png'}]]]);
   assert.equal(p.h.view().retry, undefined);
 });
 

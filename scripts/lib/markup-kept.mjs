@@ -1,4 +1,4 @@
-// Mark up keeps the drawing by picture (MarkUp.tsx): a stored message with two 120x80 white pictures;
+// Mark up keeps the drawing by picture (MarkUp.tsx): a stored message with two 120x80 light pictures;
 // Mark up on the first, two drags across it, Escape. Pressing Mark up again on the same picture finds
 // the strokes still there: Undo is enabled and the canvas has the same ink pixels. Control: Escape,
 // Right to the second picture, Mark up opens blank (Undo disabled, no ink). Before, leaving mark-up
@@ -24,10 +24,18 @@ export async function markupKept({ check, precondition, ev, open, base, until, k
   try {
     stub.rows = [];
     await open(`${base}/`);
-    const data = await ev(() => { const c = document.createElement('canvas'); c.width = 120; c.height = 80; const g = c.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, 120, 80); return c.toDataURL('image/png').split(',')[1]; });
-    const bytes = Buffer.from(data, 'base64');
-    for (const id of ids) stub.pictures.set(`${session}/${id}`, { data, media_type: 'image/png' });
-    stub.rows = [{ seq: 1, role: 'user', source_markdown: 'two pictures to mark up', attachments: ids.map((id, i) => ({ id, media_type: 'image/png', byte_size: bytes.length, url: `/v1/chat/sessions/${session}/attachments/${id}`, name: NAMES[i] })) }];
+    const [a, b, ...fills] = await ev(() => ['#fff', '#eee', '#faa', '#afa', '#aaf'].map((colour) => {
+      const c = document.createElement('canvas');
+      c.width = 120; c.height = 80;
+      const g = c.getContext('2d');
+      g.fillStyle = colour;
+      g.fillRect(0, 0, 120, 80);
+      return c.toDataURL('image/png').split(',')[1];
+    }));
+    const data = [a, b];
+    precondition('each picture has its own PNG', new Set([...data, ...fills]).size === 5, {});
+    ids.forEach((id, i) => stub.pictures.set(`${session}/${id}`, { data: data[i], media_type: 'image/png' }));
+    stub.rows = [{ seq: 1, role: 'user', source_markdown: 'two pictures to mark up', attachments: ids.map((id, i) => ({ id, media_type: 'image/png', byte_size: Buffer.byteLength(data[i], 'base64'), url: `/v1/chat/sessions/${session}/attachments/${id}`, name: NAMES[i] })) }];
     await open(`${base}/`);
     const tile = () => ev(() => { const r = document.querySelector('.turn-attached .picture-tiles .tile-open')?.getBoundingClientRect(); return r ? [r.x + r.width / 2, r.y + r.height / 2] : null; });
     const openFirst = async () => {
@@ -83,10 +91,13 @@ export async function markupKept({ check, precondition, ev, open, base, until, k
     const first = await markOn();
     const c = first.canvas;
     precondition('Mark up lays its canvas over the picture, blank', !!c && c.w > 0 && first.painted === 0 && first.undo?.disabled === true, { first: strip(first) });
-    const drag = async (fy, previous) => {
+    const hasChips = (s, names) => !s.reading && s.chips.length === names.length && names.every((n, i) => s.chips[i] === n);
+    const loadedCopies = () => ev(() => [...document.querySelectorAll('.convo > .composer-wrap .attach-pic img')]
+      .filter((img) => img.complete && img.naturalWidth === 120 && img.naturalHeight === 80).map((img) => img.src.split(',')[1]));
+    const drag = async (fy, previous, names = []) => {
       const s = await seen(), c = s.canvas;
       precondition('a drag starts on the expected first drawing', s.caption === start.caption && c?.w > 0 && c.h > 0 &&
-        s.pixels === previous.pixels && !s.chips.length && !s.reading, strip(s));
+        s.pixels === previous.pixels && hasChips(s, names), strip(s));
       const y = c.y + c.h * fy;
       await button('mouseMoved', c.x + c.w * 0.2, y);
       try {
@@ -151,7 +162,6 @@ export async function markupKept({ check, precondition, ev, open, base, until, k
     await page.send('Emulation.setTouchEmulationEnabled', { enabled: false });
 
     // Hold just this Done's real PNG. Count the synchronous handoff even if React has yet to paint a chip.
-    const hasChips = (s, names) => !s.reading && s.chips.length === names.length && names.every((n, i) => s.chips[i] === n);
     const hold = async (ink, names = [], slot = 'first') => {
       const s = await seen();
       precondition('Done has the expected drawing, box and no prior answer', s.caption === start.caption && s.painted > 0 && s.pixels === ink &&
@@ -184,7 +194,10 @@ export async function markupKept({ check, precondition, ev, open, base, until, k
     };
     const release = (slot = 'first') => ev((k) => {
       const copies = [];
-      const take = (e) => copies.push(e.detail?.length === 1 ? e.detail[0]?.name : 'unexpected attachment count');
+      const take = (e) => {
+        const file = e.detail?.length === 1 && e.detail[0];
+        copies.push(file instanceof File && file.type === 'image/png' && file.size > 0 ? file.name : 'expected one PNG');
+      };
       window.addEventListener('barkbot:attach-files', take);
       try {
         window.__keptCopies[k].give();
@@ -248,17 +261,53 @@ export async function markupKept({ check, precondition, ev, open, base, until, k
       await click(...s.back);
       await until(async () => !(await seen()).open, 15000, 'Back to close the viewer');
     };
+    // A new stroke replaces the saved drawing and cancels any older export. Let the first
+    // land in the reopened editor before drawing again, then require both versions in order.
+    await back(await hold(newer.pixels));
+    await openFirst();
+    const single = await markOn();
+    precondition('the bottom stroke is back before the first answer', single.pixels === newer.pixels &&
+      single.undo?.disabled === false && single.done?.disabled === false && hasChips(single, []), strip(single));
+    const firstAnswer = await release();
+    await until(async () => hasChips(await seen(), [marked]) && (await loadedCopies()).length === 1, 15000, 'the late first PNG');
+    const landed = await seen(), [firstPng] = await loadedCopies();
+    precondition('the late first copy lands once and leaves the drawing editable', firstAnswer.length === 1 &&
+      firstAnswer[0] === marked && landed.caption === start.caption && landed.pixels === single.pixels &&
+      landed.done?.disabled === false && landed.undo?.disabled === false && landed.said === '' && !!firstPng &&
+      hasChips(landed, [marked]), { firstAnswer, landed: strip(landed) });
+    await drag(0.3, landed, [marked]);
+    const both = await seen(), strokes = await reach();
+    precondition('a new top stroke joins the bottom stroke', both.pixels !== landed.pixels && both.painted > landed.painted &&
+      across(strokes.top) && across(strokes.foot) && !strokes.middle && both.undo?.disabled === false, { strokes, both: strip(both) });
+    await hold(both.pixels, [marked]);
+    const secondAnswer = await release();
+    await until(async () => {
+      const s = await seen();
+      return !s.open && hasChips(s, [marked, marked]) && (await loadedCopies()).length === 2;
+    }, 15000, 'both copies in the box and the viewer closed');
+    const finished = await seen(), pngs = await loadedCopies();
+    check('Done after Back and one more stroke closes its viewer and adds its own copy beside the first',
+      secondAnswer.length === 1 && secondAnswer[0] === marked && !finished.open && hasChips(finished, [marked, marked]) &&
+      pngs.length === 2 && pngs[0] === firstPng && !!pngs[1] && pngs[1] !== firstPng, { secondAnswer, finished: strip(finished) });
+    await removeCopies();
+    await until(async () => hasChips(await seen(), []), 15000, 'both versions removed');
+
+    // Separately keep both Done callbacks pending on the same drawing. The first clears
+    // the saved entry while the live editor is busy. Count each handoff before deduplication.
     const twice = async (ink, names) => {
       await back(await hold(ink));
       if (names.length) {
         const empty = await seen();
         precondition('room for three pictures before reopening', !empty.open && hasChips(empty, []), strip(empty));
-        await ev((names, data) => {
-          const png = Uint8Array.from(atob(data), (c) => c.charCodeAt(0));
-          const detail = names.map((name) => new File([png], name, { type: 'image/png' }));
+        await ev((names, fills) => {
+          const detail = names.map((name, i) => {
+            const png = Uint8Array.from(atob(fills[i]), (c) => c.charCodeAt(0));
+            return new File([png], name, { type: 'image/png' });
+          });
           window.dispatchEvent(new CustomEvent('barkbot:attach-files', { detail, cancelable: true }));
-        }, names, data);
-        await until(async () => hasChips(await seen(), names), 15000, 'three pictures waiting');
+        }, names, fills);
+        await until(async () => hasChips(await seen(), names) && (await loadedCopies()).join() === fills.join(),
+          15000, 'three different PNGs loaded unchanged');
       }
       await openFirst();
       await markOn();
@@ -279,15 +328,19 @@ export async function markupKept({ check, precondition, ev, open, base, until, k
       }, 15000, 'the second Done to finish');
       return { handed: two.length === 1 && two[0] === marked, two, waiting };
     };
-    const room = await twice(newer.pixels, []);
+    await openFirst();
+    const clean = await markOn();
+    precondition('both accepted strokes are gone', clean.painted === 0 && clean.undo?.disabled === true, strip(clean));
+    await drag(0.7, clean);
+    const room = await twice((await seen()).pixels, []);
     if (room.handed) await until(async () => {
       const s = await seen();
-      return !s.open && hasChips(s, [marked, marked]);
-    }, 15000, 'both copies in the box and the viewer closed');
-    const finished = await seen();
-    check('Done after Back and reopening closes its viewer and adds its own copy beside the first',
-      room.handed && !finished.open && hasChips(finished, [marked, marked]), { room, finished: strip(finished) });
-    if (finished.open) await back(finished);
+      return !s.open && !s.reading && s.chips.includes(marked);
+    }, 15000, 'the second answer to close the reopened viewer');
+    const closed = await seen();
+    check('even with both exports pending together the second Done hands over its own PNG and closes its viewer',
+      room.handed && !closed.open && !closed.reading && closed.chips.includes(marked), { room, closed: strip(closed) });
+    if (closed.open) await back(closed);
     await removeCopies();
     await until(async () => hasChips(await seen(), []), 15000, 'all marked copies removed');
     await openFirst();
@@ -298,9 +351,12 @@ export async function markupKept({ check, precondition, ev, open, base, until, k
     await back(await hold(old.pixels));
     await openFirst();
     const reopened = await markOn();
-    precondition('the first copy is pending with its stroke restored', reopened.pixels === old.pixels && reopened.painted > 0, strip(reopened));
+    precondition('the first copy is pending with its stroke restored', reopened.pixels === old.pixels && reopened.painted > 0 &&
+      reopened.undo?.disabled === false, strip(reopened));
     await drag(0.7, reopened);
     const edited = await seen();
+    precondition('the reverse order exports both strokes', edited.pixels !== reopened.pixels &&
+      edited.painted > reopened.painted && edited.undo?.disabled === false, strip(edited));
     await hold(edited.pixels, [], 'second');
     const latest = await release('second');
     await until(async () => { const s = await seen(); return !s.open && hasChips(s, [marked]); }, 15000, 'the edited copy first');
@@ -322,12 +378,14 @@ export async function markupKept({ check, precondition, ev, open, base, until, k
     if (full.handed) await until(async () => /holds four/.test((await seen()).said), 15000, 'a fresh reason for the refusal');
     const refused = await seen();
     check('the first copy took the last place: the second Done explains why and leaves the drawing editable',
-      full.handed && hasChips(refused, full.waiting) && refused.caption === start.caption && /holds four/.test(refused.said) &&
+      full.handed && hasChips(refused, full.waiting) && refused.caption === start.caption &&
+      refused.said === 'The message holds four pictures and files already: remove one to add this copy' &&
       refused.pixels === retry.pixels && refused.undo?.disabled === false && refused.done?.disabled === false, { full, refused: strip(refused) });
     await leave();
     const returned = await markOn();
     check('the refused drawing survives leaving and returning to Mark up', returned.caption === start.caption &&
-      returned.painted > 0 && returned.pixels === retry.pixels && returned.undo?.disabled === false, strip(returned));
+      returned.painted > 0 && returned.pixels === retry.pixels && returned.undo?.disabled === false &&
+      hasChips(returned, full.waiting), strip(returned));
   } finally {
     try {
       await ev(() => {

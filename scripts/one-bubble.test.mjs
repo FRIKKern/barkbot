@@ -100,14 +100,30 @@ test('Enter: the bubble is there in the next drawing, marked, and is the same on
 
 test('a picture: there from Enter with the box\'s own copy, through its upload and after, one bubble; what it opens by is Barkpark\'s id once that is known', async (t) => {
   const h = await open(t);
-  await h.enter('look', [PICTURE]);
+  assert.deepEqual([h.mine(), h.box(), h.stays(), h.stores.length, h.posts.length], [[], '', null, 0, 0]);
+  assert.equal(await h.enter('look', [PICTURE]), true);
   const look = () => ((b) => [h.mine(), b.key, b.srcs, b.images])(h.bubble('look')), {key} = h.bubble('look');
+  assert.ok(key);
+  assert.equal(h.stores.length, 1);
   assert.deepEqual(look(), [['look…'], key, ['data:,mine'], ['unsent-0']]);
   assert.equal(h.posts.length, 0, 'control: it is not stored yet');
   h.stores[0].ok(); await h.see();
-  assert.deepEqual(look(), [['look…'], key, ['data:,mine'], [h.posts[0].attachments[0]]]);
+  assert.equal(h.posts.length, 1);
+  const [{id, name}] = h.posts[0].attachments;
+  assert.match(id, /^stored-\d+$/);
+  assert.deepEqual(h.posts[0].attachments, [{id, name: PICTURE.name}]);
+  assert.deepEqual(look(), [['look…'], key, ['data:,mine'], [id]]);
   h.posts[0].ok({accepted: true}); await h.see();
-  assert.deepEqual(look(), [['look'], key, ['data:,mine'], [h.posts[0].attachments[0]]]);
+  assert.deepEqual(look(), [['look'], key, ['data:,mine'], [id]]);
+  assert.deepEqual([h.bubble('look').seq, h.bubble('look').imageNames], [undefined, [PICTURE.name]]);
+  const row = [{id, name, media_type: 'image/png'}];
+  await h.row('user', 'look', row);
+  assert.deepEqual([h.mine(), h.bubble('look').key, h.bubble('look').seq, h.bubble('look').images], [['look'], key, 11, [id]]);
+  await h.anew();
+  assert.deepEqual(h.mine(), []);
+  await h.row('user', 'look', row);
+  assert.deepEqual([h.mine(), h.bubble('look').images, h.bubble('look').imageNames], [['look'], [id], [PICTURE.name]]);
+  assert.deepEqual([h.bubble('look').seq, h.stores.length, h.posts.length], [12, 1, 1]);
 });
 test('a picture that cannot be stored: out of the conversation, and in the box', async (t) => {
   const h = await open(t);
@@ -350,7 +366,7 @@ test(`${RUNS} orders of what can come: every message is in the conversation or i
       } else if (what === 4 && up && toStore()) {
         const p = toStore(); p.has = true; rowed.add(p.key); has.add(p.words); log.push(`row of ${p.words}`);
         if (p.done && h.mine().includes(`${p.words}…`)) twice++;
-        await h.row('user', p.words, p.attachments?.map((id) => ({id, media_type: 'image/png', name: 'image.png'})));
+        await h.row('user', p.words, p.attachments?.map((ref) => ({...(typeof ref === 'string' ? {id: ref} : ref), media_type: 'image/png'})));
       }
       else if (what === 5) { bot = bot === 'idle' ? 'working' : 'idle'; log.push(bot); if (up) await h.turn(bot); else await h.see({state: bot}); }
       else if (what === 6) { up = !up; log.push(up ? 'up' : 'down'); await (up ? h.up() : h.down()); }

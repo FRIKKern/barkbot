@@ -93,7 +93,7 @@ test('behind the lines over the box the page\'s own colour goes over the whole w
   const all = '.composer-lines', lines = '.convo > .composer-wrap > .composer-lines', up = '.convo > .jump-dock + .composer-wrap > .composer-lines';
   const ground = block(composer, `${lines}:has(> :not(:empty))::before`), at = block(composer, all);
   // The lines stand 28 in from the conversation's sides: the ground takes those back.
-  assert.deepEqual([at.left, at.right, ground.inset], ['28px', '28px', 'calc(-1 * var(--fade)) -28px calc(-1 * var(--foot, var(--up)))']);
+  assert.deepEqual([at.left, at.right, ground.inset], ['28px', '28px', 'calc(-1 * var(--fade)) -20px calc(-1 * var(--foot, var(--up))) -28px']);
   assert.match(ground.background, /^linear-gradient\(transparent, .*, var\(--bg\) var\(--fade\)\)$/, 'from nothing to the whole of the page\'s colour, where the lines begin');
   const parts = [...ground.background.matchAll(/var\(--bg\) (\d+)%, transparent\) calc\(([\d.]+) \* var\(--fade\)\)/g)].map(([, much, where]) => [+where, +much]);
   assert.deepEqual(parts, [[0.25, 11], [0.5, 38], [0.75, 74]]);
@@ -101,6 +101,15 @@ test('behind the lines over the box the page\'s own colour goes over the whole w
   assert.deepEqual([ground['z-index'], block(composer, lines).isolation, at['pointer-events'], ground['pointer-events']], ['-1', 'isolate', 'none', undefined]);
   // At the end the last words stand close above the lines, so nothing fades there; scrolled up it does.
   assert.deepEqual([block(composer, lines)['--fade'], block(composer, up)['--fade']], ['0px', '20px']);
+});
+
+test('the ground behind the lines leaves the conversation scroll bar clear', () => {
+  const lines = block(composer, '.composer-lines'), bar = block(css('transcript.css'), '.convo-bar');
+  const ground = block(composer, '.convo > .composer-wrap > .composer-lines:has(> :not(:empty))::before');
+  const px = (v) => { assert.match(v, /^-?\d+px$/); return parseInt(v, 10); };
+  const right = ground.inset.match(/^calc\(.*?\) (-?\d+px) calc\(/)[1];
+  const clear = px(lines.right) + px(right), needed = px(bar.right) + px(bar.width);
+  assert.ok(px(bar.width) > 0 && clear >= needed, `ground leaves ${clear}px, bar needs ${needed}px`);
 });
 
 test('the fade over the lines stays off Find\'s match and off a message reached by key, which stand 4 above them', () => {

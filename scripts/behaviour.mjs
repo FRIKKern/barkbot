@@ -351,7 +351,7 @@ import { createShape } from './lib/create-shape.mjs';
 import { createComputer } from './lib/create-computer.mjs';
 import { uploadShape } from './lib/upload-shape.mjs';
 import { hostsUnread } from './lib/hosts-unread.mjs';
-import { pictureViewer, pictureHistory, pictureTwice, pictureLongName, pictureNoName, pictureZoom } from './lib/picture-viewer.mjs';
+import { pictureViewer, pictureHistory, pictureTwice, pictureLongName, pictureNoName, pictureZoom, replayPicture } from './lib/picture-viewer.mjs';
 import { viewerChecker } from './lib/viewer-checker.mjs';
 import { viewerBroken } from './lib/viewer-broken.mjs';
 import { viewer1111 } from './lib/viewer-1111.mjs';
@@ -875,7 +875,7 @@ await new Promise((ok) => httpServer((req, res) => {
     }
     // Pictures and files, as Barkpark: an upload's type is read from its bytes (png, PDF, UTF-8 text;
     // anything else is a 400 and is not stored) and it answers the sha256 of its bytes; a message
-    // names a picture by id and a file by {id, name}. A computer that cannot take files: 422.
+    // names an attachment by {id, name} or a picture by id alone. A computer that cannot take files: 422.
     if (/^\/v1\/chat\/sessions\/[^/]+\/attachments$/.test(req.url) && req.method === 'POST') {
       // `holdUpload`: the upload is taken and answered only when the rule lets it (heldUploads).
       const take = () => {
@@ -926,6 +926,9 @@ await new Promise((ok) => httpServer((req, res) => {
         res.end = (b) => { if (idem.state === 'pending') { if (res.statusCode < 500) Object.assign(idem, { state: 'done', status: res.statusCode, body: b ?? '' }); else stub.idem.delete(k); } return end(b); };
         res.once('close', () => { if (idem.state === 'pending') stub.idem.delete(k); });
       }
+      // Barkpark looks at the ids before anything else of a message: one named twice is a 400 (chat_user_turn.ex validate_ids).
+      const ids = (m.attachments ?? []).map((a) => (typeof a === 'string' ? a : a.id));
+      if (new Set(ids).size < ids.length) { stub.refused.push({ repeated: m }); return json(400, { error: { code: 'invalid_request', message: 'attachments must not repeat an id' } }); }
       // Barkpark's own answer was 202 though the caller never got it (lost on the way, or a gateway's).
       const tookIt = () => idem && Object.assign(idem, { state: 'done', status: 202, body: '{"accepted":true}' });
       // `holdTake`: Barkpark takes the message (its turn goes) and answers 202 only when the rule lets it.
@@ -950,7 +953,7 @@ await new Promise((ok) => httpServer((req, res) => {
         stub.refused.push({ folder: m });
         return json(422, { error: { code: 'chat_unsupported', message: "chat is not supported for this session's provider or operation" } });
       }
-      if (stub.noFiles && (m.attachments ?? []).some((a) => typeof a === 'object')) { stub.refused.push({ message: m }); return json(422, { error: { code: 'host_cannot_receive_attachments', message: "this session's chat host cannot receive attachments of this type — update barkpark-chat-host, or send the text alone" } }); }
+      if (stub.noFiles && (m.attachments ?? []).some((a) => typeof a === 'object' && !stub.pictures.get(`${req.url.split('/')[4]}/${a.id}`)?.media_type.startsWith('image/'))) { stub.refused.push({ message: m }); return json(422, { error: { code: 'host_cannot_receive_attachments', message: "this session's chat host cannot receive attachments of this type — update barkpark-chat-host, or send the text alone" } }); }
       stub.sent.push(m); stub.to.push(req.url.split('/')[4]); quickTurn(req.url.split('/')[4]); takesTurn(req.url.split('/')[4], m.content); stub.onMessageAnswer?.(); return json(202, { accepted: true });
     }
     if (/^\/v1\/chat\/sessions\/[^/]+\/answer$/.test(req.url) && req.method === 'POST') { stub.choices.push(JSON.parse(body)); stub.to.push(req.url.split('/')[4]); const done = () => { res.writeHead(204); res.end(); }; if (stub.holdAnswer) return void stub.heldAnswers.push(done); return done(); }
@@ -2875,45 +2878,70 @@ else {
   // A closed fleet stream opens again at once on an online event or the tab shown (lib/fleet-wake.mjs).
   if (want('fleet-wake')) await retry(() => fleetWake({ check, stub, ev, open, base, until, wait }));
 
-  // A picture goes with a message (Barkpark: store it for the conversation, then name it by id).
+  // A picture goes with a message (store its bytes, then send its id and name).
   wanted = 'a picture with a message';
   console.log('Behaviour · a picture with a message (the live page, against the stand-in Barkpark)');
   // A 1x1 png, written for this run: the chooser is given a real file, as a person's pick is.
   const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==', 'base64');
-  const pngPath = path('.cache', `behaviour-picture-${CHROME_PORT}.png`); writeFileSync(pngPath, PNG);
+  const pngPath = path('.cache', `behaviour-picture-${CHROME_PORT}.png`);
   const pngId = createHash('sha256').update(PNG).digest('hex');
   // Earlier rules (waiting-reload.mjs) store pictures and files too; this section counts from none.
   stub.rows = []; stub.fleet = 'idle'; stub.uploads = [];
+  const pictureStreams = new Set(stub.streams);
   await open(`${base}/`);
-  await until(() => stub.streams.length > 0, 30000, 'the conversation stream').catch(() => {});
+  await until(() => stub.streams.some((s) => s.sid === SESSION && !pictureStreams.has(s)), 30000, 'the new conversation stream');
   await page.send('DOM.enable');
   const { root } = await page.send('DOM.getDocument');
   const { nodeId } = await page.send('DOM.querySelector', { nodeId: root.nodeId, selector: '.composer-wrap input[type=file]' });
   precondition('the composer has a file chooser, and nothing has been stored or sent', !!nodeId && stub.uploads.length === 0 && stub.sent.length === 0, { nodeId, uploads: stub.uploads, sent: stub.sent });
-  await page.send('DOM.setFileInputFiles', { nodeId, files: [pngPath] });
   const waiting = () => ev(() => ({ chips: [...document.querySelectorAll('.composer-attachments [role=listitem]:not([data-read=reading])')].map((x) => x.getAttribute('aria-label')), send: document.querySelector('.composer .round.voice')?.getAttribute('aria-label') }));
-  await until(async () => (await waiting()).chips.length === 1, 5000, 'the chip').catch(() => {});
+  precondition('no earlier chip or bubble before the pick', await ev(() => !document.querySelector('.composer-attachments, .bubble') && !document.querySelector('.prompt').innerText.trim()), await waiting());
+  writeFileSync(pngPath, PNG);
+  try {
+    await page.send('DOM.setFileInputFiles', { nodeId, files: [pngPath] });
+    await until(async () => (await waiting()).chips.length === 1, 10000, 'the chip');
+  } finally { rmSync(pngPath, { force: true }); }
   let w = await waiting();
   check('a picked picture waits as a thumbnail in the box, the round button says Send message, and nothing is stored or sent yet', w.chips.length === 1 && /behaviour-picture/.test(w.chips[0]) && w.send === 'Send message' && stub.uploads.length === 0 && stub.sent.length === 0, { w, uploads: stub.uploads.length, sent: stub.sent.length });
   await ev(() => document.querySelector('.prompt').focus());
-  await page.send('Input.insertText', { text: 'look' }); await key('Enter');
-  await until(() => stub.sent.length > 0, 8000, 'the message to reach the stand-in').catch(() => {});
-  await until(async () => (await ev(() => document.querySelector('.picture-tiles img')?.naturalWidth ?? 0)) > 0, 8000, 'the picture to show above the bubble').catch(() => {});
+  await page.send('Input.insertText', { text: 'look' });
+  precondition('only the picked picture waits with look', (await waiting()).chips.join() === pngPath.split('/').pop() && !stub.sent.length && !stub.uploads.length && await ev(() => document.activeElement.matches('.prompt') && document.activeElement.innerText.trim() === 'look' && !document.querySelector('.picture-tiles')), w);
+  await key('Enter');
+  await until(() => stub.sent.length > 0, 15000, 'the message to reach the stand-in');
+  await until(async () => (await ev(() => document.querySelector('.picture-tiles img')?.naturalWidth ?? 0)) > 0, 15000, 'the picture to show above the bubble');
   w = await waiting();
   const shown = await ev(() => ({ imgs: [...document.querySelectorAll('.turn-attached .picture-tiles img')].map((i) => [i.getAttribute('src'), i.naturalWidth]), text: [...document.querySelectorAll('.bubble-user .bubble-text')].at(-1)?.textContent }));
-  check('Enter: the picture is stored once, the message names it by id, the chip is gone, and the picture shows as a tile above the message\'s words, from the box\'s own copy (oracle 1.0.3: its own row above the bubble)', stub.uploads.length === 1 && stub.uploads[0] === pngId && stub.sent.length === 1 && stub.sent[0].content === 'look' && JSON.stringify(stub.sent[0].attachments) === JSON.stringify([pngId]) && w.chips.length === 0 && shown.imgs.length === 1 && shown.imgs[0][0] === `data:image/png;base64,${PNG.toString('base64')}` && shown.imgs[0][1] === 1 && shown.text === 'look', { uploads: stub.uploads, sent: stub.sent, w, shown });
+  check('Enter: the picture is stored once, the message names it by id and name, the chip is gone, and the picture shows as a tile above the message\'s words, from the box\'s own copy (oracle 1.0.3: its own row above the bubble)', stub.uploads.length === 1 && stub.uploads[0] === pngId && stub.sent.length === 1 && stub.sent[0].content === 'look' && JSON.stringify(stub.sent[0].attachments) === JSON.stringify([{ id: pngId, name: pngPath.split('/').pop() }]) && w.chips.length === 0 && shown.imgs.length === 1 && shown.imgs[0][0] === `data:image/png;base64,${PNG.toString('base64')}` && shown.imgs[0][1] === 1 && shown.text === 'look', { uploads: stub.uploads, sent: stub.sent, w, shown });
   await ev(() => document.querySelector('.prompt').focus());
-  await page.send('Input.insertText', { text: 'words only' }); await enterWhenFree(ev, key); // the picture shows from Enter now: that it is there does not say that its message was taken
-  await until(() => stub.sent.length > 1, 8000, 'the second message').catch(() => {});
-  check('a message without a picture names none (control)', stub.sent.length === 2 && !('attachments' in stub.sent[1]) && stub.uploads.length === 1, { sent: stub.sent });
+  await page.send('Input.insertText', { text: 'words only' });
+  const wordsReady = () => ev(() => document.activeElement.matches('.prompt') && document.activeElement.innerText.trim() === 'words only' &&
+    document.querySelector('.bubble-user:not([data-sending]) .bubble-text')?.textContent === 'look' && !document.querySelector('.composer-attachments'));
+  await until(wordsReady, 15000, 'the first message taken and the next ready');
+  precondition('the second message has no picture', stub.sent.length === 1 && !(await waiting()).chips.length, { sent: stub.sent });
+  await key('Enter');
+  const heldWords = () => ev(() => document.querySelector('.convo > .composer-wrap .composer-quiet')?.textContent ?? '');
+  if ((await heldWords()).startsWith('Your last message is on its way')) {
+    await until(async () => ['', 'You can send this now.'].includes(await heldWords()), 15000, 'the first send to release the words');
+    precondition('the same words still wait alone', stub.sent.length === 1 && await wordsReady(), { sent: stub.sent });
+    await key('Enter');
+  }
+  await until(() => stub.sent.length > 1, 15000, 'the second message');
+  await until(() => ev(() => [...document.querySelectorAll('.bubble-user:not([data-sending]) .bubble-text')].map((e) => e.textContent).join('|') === 'look|words only'), 15000, 'both messages accepted in order');
+  check('a message without a picture names none (control)', stub.sent.length === 2 && stub.sent[1].content === 'words only' && !('attachments' in stub.sent[1]) && stub.uploads.length === 1, { sent: stub.sent });
   // A press on the tile opens it in our viewer, by our route, under the name it was sent with; never
   // a new tab (task-a58919378f43975d; the viewer's own rules: lib/picture-viewer.mjs). Escape closes it.
-  await ev(() => { window.__opened = []; window.open = (...a) => { window.__opened.push(a); return null; }; });
   const tile = await ev(() => { const r = document.querySelector('.turn-attached .picture-tiles .tile-open')?.getBoundingClientRect(); return r ? [r.x + r.width / 2, r.y + r.height / 2] : null; });
-  if (tile) await click(...tile);
-  await until(async () => (await ev(() => !!document.querySelector('[role=dialog].viewer'))), 3000, 'the viewer').catch(() => {});
+  precondition('one tile and no viewer before opening the picture just sent', !!tile && await ev(() => document.querySelectorAll('.tile-open').length === 1 && !document.querySelector('.viewer')), { tile });
   const url = `/api/chat/${stub.to.at(-1)}/attachments/${pngId}`; // the conversation both messages went to; the tile itself keeps the box's copy till a reload
-  const viewed = await ev(() => ({ opened: window.__opened, img: document.querySelector('.viewer-stage img')?.getAttribute('src'), pill: document.querySelector('#viewer-name')?.textContent }));
+  let viewed;
+  try {
+    await ev(() => { window.__pictureOpen = window.open; window.__pictureTabs = []; window.open = (...a) => { window.__pictureTabs.push(a); return null; }; });
+    await click(...tile);
+    await until(() => ev(() => !!document.querySelector('[role=dialog].viewer')), 10000, 'the viewer');
+    viewed = await ev(() => ({ opened: window.__pictureTabs, img: document.querySelector('.viewer-stage img')?.getAttribute('src'), pill: document.querySelector('#viewer-name')?.textContent }));
+  } finally {
+    await ev(() => { if (window.__pictureOpen) window.open = window.__pictureOpen; delete window.__pictureOpen; delete window.__pictureTabs; });
+  }
   check('a press on a picture just sent opens it in our viewer at our route, under the name it was sent with, and no new tab (a new tab before)', !!tile && viewed.opened.length === 0 && viewed.img === url && viewed.pill === `behaviour-picture-${CHROME_PORT}.png`, { tile, viewed, url });
   await key('Escape');
   // What the viewer's picture gets: the picture as itself, never sniffed; the same id named under another
@@ -2921,7 +2949,7 @@ else {
   const OTHER_SESSION = '00000000-0000-4000-8000-0000000000ee';
   const got = await ev(async (u, other) => { const f = async (x) => { const r = await fetch(x); const b = await r.arrayBuffer(); return [r.status, r.headers.get('content-type'), r.headers.get('x-content-type-options'), b.byteLength, new TextDecoder().decode(b.slice(0, 40))]; }; return [await f(u), await f(u.replace(/chat\/[^/]+\//, `chat/${other}/`))]; }, url, OTHER_SESSION);
   check('the viewer\'s picture comes as image/png with nosniff; the same id under another conversation is a 404 with no picture in it, only the not-ours line (server/own-session.ts)', got[0][0] === 200 && got[0][1] === 'image/png' && got[0][2] === 'nosniff' && got[0][3] === PNG.length && got[1][0] === 404 && !/^image\//.test(got[1][1] ?? '') && got[1][4].startsWith('This conversation could not be checked') && got[1][3] < 200, { got });
-  rmSync(pngPath, { force: true });
+  if (want('picture-viewer')) await replayPicture({ check, stub, ev, reload: reloadPage, until, page }, stub.sent[0], stub.to.at(-1), pngPath.split('/').pop());
 
   // A text file goes with a message as a picture does, named by its id and its name; the sent
   // message shows it as a file card (oracle 1.0.3, oracle-file-sent), also after a reload.
@@ -3217,7 +3245,7 @@ else {
   if (want('ask-notify-focus')) await retry(() => askNotifyFocus({ check, precondition, ev, open, base, until, wait, stub, say, page }));
   // An ask's question in a desktop notification: plain words, no stars or backtick marks (ask-notify-plain.mjs).
   if (want('ask-notify-plain')) await retry(() => askNotifyPlain({ check, precondition, ev, open, base, until, wait, stub, say, page }));
-  if (want('voice-chat')) await retry(() => voiceChat({ check, precondition, ev, open, base, until, wait, stub, say }));
+  if (want('voice-chat')) await retry(() => voiceChat({ check, precondition, ev, open, base, until, wait, stub, say, page, click, windowFocus }));
   // Escape or Start voice input stops a reply read aloud and leaves voice chat on (speak-hush.mjs).
   if (want('speak-hush')) await retry(() => speakHush({ check, precondition, ev, open, base, until, wait, stub, say, key }));
   if (want('voice-chat-voice')) await retry(() => voiceChatVoice({ check, precondition, ev, open, base, until, wait, stub, say }));
@@ -4487,25 +4515,57 @@ else {
     // A picture attached while a send with a picture is on its way: both come back unsent, the sent
     // one first, each once, with the words.
     {
-      const picA = path('.cache', `unsent-a-${CHROME_PORT}.png`), picB = path('.cache', `unsent-b-${CHROME_PORT}.png`); writeFileSync(picA, PNG); writeFileSync(picB, PNG);
+      const names = [`unsent-a-${CHROME_PORT}.png`, `unsent-b-${CHROME_PORT}.png`], words = 'with a picture';
+      const [picA, picB] = names.map((name) => path('.cache', name));
       const pickPic = async (file) => { await page.send('DOM.enable'); const { root: r } = await page.send('DOM.getDocument'); const { nodeId: n } = await page.send('DOM.querySelector', { nodeId: r.nodeId, selector: '.composer-wrap input[type=file]' }); await page.send('DOM.setFileInputFiles', { nodeId: n, files: [file] }); };
       const chips = () => ev(() => [...document.querySelectorAll('.composer-attachments [role=listitem]:not([data-read=reading])')].map((x) => x.getAttribute('aria-label')));
+      const bubbles = () => ev((text) => [...document.querySelectorAll('.bubble-user')].filter((b) => b.querySelector('.bubble-text')?.textContent.trim() === text).map((b) => ({
+        sending: b.hasAttribute('data-sending'),
+        tiles: b.closest('.turn')?.previousElementSibling?.querySelectorAll('.picture-tiles .tile').length,
+      })), words);
+      const oneChip = async (name) => JSON.stringify(await chips()) === JSON.stringify([name]);
+      const h0 = stub.heldSends.length, holding = stub.holdSend;
+      const release = () => { stub.holdSend = holding; stub.heldSends.splice(h0).forEach((answer) => answer()); };
       stub.hosts = host(true); stub.sessions = [session(SQ)]; freshStore(); stub.opened = [];
-      await open(`${base}/`); await until(() => stub.opened.includes(SQ), 15000, "the Main Bot's conversation to open").catch(() => {}); await wait(800);
-      await clearPrompt();
-      await pickPic(picA); await until(async () => (await chips()).length === 1, 5000, 'the first chip').catch(() => {});
-      const h0 = stub.heldSends.length; stub.holdSend = true;
-      await typeSend('with a picture'); await until(() => stub.heldSends.length > h0, 8000, 'the message on its way').catch(() => {}); await wait(200);
-      const between = await chips();
-      await pickPic(picB); await until(async () => (await chips()).length === 1, 5000, 'the second chip').catch(() => {});
-      stub.holdSend = false; stub.heldSends.splice(h0).forEach((answer) => answer());
-      await until(async () => !!(await refusedLine()), 8000, 'the line').catch(() => {}); await wait(500);
-      const pics = { between, chips: await chips(), prompt: lines(await ev(() => document.querySelector('.prompt')?.innerText ?? '')) };
-      rmSync(picA, { force: true }); rmSync(picB, { force: true });
-      check('a picture attached while a send with a picture is on its way, both unsent: the box holds the sent picture, then the new one, each once, and the words', pics.between.length === 0 && JSON.stringify(pics.chips) === JSON.stringify([`unsent-a-${CHROME_PORT}.png`, `unsent-b-${CHROME_PORT}.png`]) && JSON.stringify(pics.prompt) === JSON.stringify(['with a picture']), pics);
-      await clearPrompt();
+      try {
+        writeFileSync(picA, PNG); writeFileSync(picB, PNG);
+        await open(`${base}/`); await until(() => stub.opened.includes(SQ), 15000, "the Main Bot's conversation to open");
+        await clearPrompt();
+        if (holding || h0 || (await chips()).length || (await bubbles()).length || await refusedLine() || await promptText()) throw new Error('expected an empty box and no earlier send');
+        await pickPic(picA); await until(() => oneChip(names[0]), 5000, 'the first chip');
+        stub.holdSend = true;
+        await ev(() => document.querySelector('.prompt').focus()); await page.send('Input.insertText', { text: words });
+        if (await promptText() !== words || !await oneChip(names[0]) || stub.heldSends.length !== h0 || (await bubbles()).length) throw new Error('expected the words and the first picture before Enter');
+        await key('Enter');
+        await until(async () => stub.heldSends.length === h0 + 1 && !(await chips()).length && !(await promptText()) && (await bubbles())[0]?.sending, 8000, 'the first message on its way and the box empty');
+        const between = await chips();
+        await pickPic(picB); await until(() => oneChip(names[1]), 5000, 'only the second chip');
+        if (await refusedLine() || stub.heldSends.length !== h0 + 1) throw new Error('expected the first send still held, with no refusal');
+        release();
+        await until(async () => !!(await refusedLine()) && (await chips()).length === 2 && !(await bubbles()).length, 8000, 'the first bubble gone and both pictures back with the line');
+        const pics = { between, chips: await chips(), prompt: lines(await ev(() => document.querySelector('.prompt')?.innerText ?? '')) };
+        const back = pics.between.length === 0 && JSON.stringify(pics.chips) === JSON.stringify(names) && JSON.stringify(pics.prompt) === JSON.stringify([words]);
+        check('a picture attached while a send with a picture is on its way, both unsent: the box holds the sent picture, then the new one, each once, and the words', back, pics);
+        // The two are the same bytes, so one id to Barkpark, which refuses a message that names an id twice.
+        await ev(() => document.querySelector('.prompt').focus());
+        if (!back || stub.heldSends.length !== h0 || (await bubbles()).length || !await ev(() => !document.querySelector('.bubble-user[data-sending]'))) throw new Error('expected both pictures back and no earlier bubble before Enter');
+        const s1 = stub.sent.length, r1 = stub.refused.length;
+        await key('Enter');
+        await until(() => stub.sent.length > s1 || stub.refused.length > r1, 15000, 'Barkpark to be given the message');
+        await until(async () => {
+          if (stub.refused.length > r1) return true; // Report the refusal below.
+          const now = await bubbles();
+          return now.length === 1 && !now[0].sending && now[0].tiles === 1 && await ev(() => !document.querySelector('.bubble-user[data-sending]'));
+        }, 15000, 'one new finished bubble with the words and one picture');
+        const alike = { sent: stub.sent.slice(s1).map((m) => [m.content, m.attachments]), refused: stub.refused.slice(r1) };
+        check('a message that holds one picture twice, as two came back together, goes with that picture once (Barkpark refused it at every try before)', JSON.stringify(alike) === JSON.stringify({ sent: [[words, [{ id: createHash('sha256').update(PNG).digest('hex'), name: names[0] }]]], refused: [] }), alike);
+      } finally {
+        release();
+        rmSync(picA, { force: true }); rmSync(picB, { force: true });
+        stub.sessions = []; freshStore();
+        await clearPrompt();
+      }
     }
-    stub.sessions = []; freshStore();
   }
 
   // ── A send carries an Idempotency-Key kept with its words (task-188ff036d1c39132) ──
@@ -5107,7 +5167,7 @@ else {
 
   // ── Start voice input dictates into Prompt (a fake recognizer put in before the page loads) ──
   console.log('Behaviour · Start voice input types what is heard into Prompt (the live page)');
-  if (want('voice-input')) await retry(() => voiceInput({ check, precondition, ev, open, base, page, wait, until, stub, click, key, clearPrompt, host, session, freshStore }));
+  if (want('voice-input')) await retry(() => voiceInput({ check, precondition, ev, open, base, page, wait, until, stub, click, windowFocus, key, clearPrompt, host, session, freshStore }));
 
   console.log('Behaviour · Saying comma, period or new line in English dictation puts the mark or the line break in Prompt (a fake recognizer, the live page)');
   if (want('dictate-marks')) await retry(() => dictateMarks({ check, precondition, ev, open, base, page, wait, until, stub, click, clearPrompt, host, session, freshStore }));

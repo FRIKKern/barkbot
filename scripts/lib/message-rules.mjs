@@ -23,7 +23,8 @@ export const MESSAGE_RULES = Object.freeze([
   'keep-words', 'keep-words-same', 'keep-words-focus', 'keep-words-back', 'unload-guard', 'prompt-lines', 'paste-long-full', 'bot-page-live', 'type-early', 'bot-address',
   // Sending: once, in order, to the right bot, while a reply is read or on its way, when the connection goes.
   'send-order', 'shown-at-once', 'send-while-reading', 'reconnect-mid-reply', 'drop-mid-answer', 'busy-keeps-words', 'stream-reopen', 'stream-reconnecting', 'own-session', 'picture-viewer',
-  'turn-ends', 'send-again', 'send-again-focus', 'cmd-switch', 'conversation-tabs',
+  'turn-ends', 'send-again', 'send-again-focus', 'cmd-switch', 'conversation-tabs', 'remove-undo',
+  'voice-chat', // A double click sends once and leaves voice chat alone.
   'viewer-markup',
   // Not sent by an Enter meant for Find, Jump to latest or a new line after Check again.
   'find-enter', 'jump-latest-focus', 'tabs-prefs',
@@ -70,6 +71,7 @@ export const OTHER_RULES = Object.freeze({
   'viewer-1111': 'where the viewer stands',
   'library-seen-reload': 'which files count as new in the Library',
   'panel-bottom': 'where the conversation stands',
+  'convo-bar': 'the scroll bar beside a long paste notice',
   'line-hides': 'what the lines over the message box hide',
   'narrow-lines': 'where long lines stand in a narrow window',
   // Which key or button sends, and what else a key does.
@@ -96,7 +98,6 @@ export const OTHER_RULES = Object.freeze({
   'waiting-viewer': 'a waiting picture opened in the viewer',
   'waiting-file-open': 'a waiting file opened',
   'remove-focus': 'the focus after a file is taken out',
-  'remove-undo': 'Undo for a file taken out on purpose',
   'picture-shrink': 'a picture made smaller',
   'svg-picture': 'a drawing made a picture',
   'drop-anywhere': 'where a file may be dropped',

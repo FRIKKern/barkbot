@@ -46,12 +46,13 @@ function openWaiting(name: string, data: string) {
 function Waiting({picture: p, reading, onOpen, onRemove}: {picture: Picture; reading?: boolean; onOpen?: (e: MouseEvent<HTMLButtonElement>) => void; onRemove: (e: MouseEvent<HTMLButtonElement>) => void}) {
   const [read, setRead] = useState<'reading' | 'read' | undefined>(reading ? 'reading' : undefined)
   const shown = read && (() => setRead('read'))
+  const name = p.name || 'image'
   return (
-    <div className="attach-pic" role="listitem" aria-label={p.name} data-read={read}>
-      <button className="attach-pic-open" aria-label="Open image full screen" aria-description={p.name} aria-busy={read === 'reading' || undefined} onMouseDown={(e) => e.preventDefault()} onClick={onOpen}>
+    <div className="attach-pic" role="listitem" aria-label={name} data-read={read}>
+      <button className="attach-pic-open" aria-label="Open image full screen" aria-description={name} aria-busy={read === 'reading' || undefined} onMouseDown={(e) => e.preventDefault()} onClick={onOpen}>
         {p.src && <img src={p.src} alt="" onLoad={shown} onError={shown} />}
       </button>
-      <button className="attach-pic-remove" aria-label={`Remove ${p.name}`} onMouseDown={(e) => e.preventDefault()}
+      <button className="attach-pic-remove" aria-label={`Remove ${name}`} onMouseDown={(e) => e.preventDefault()}
         onKeyDown={(e) => e.key === 'Enter' && e.repeat && e.preventDefault()} onClick={onRemove}>
         <Cross />
       </button>

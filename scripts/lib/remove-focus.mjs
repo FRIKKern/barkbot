@@ -11,7 +11,7 @@ export async function removeFocus({ check, precondition, ev, open, base, until, 
   const drop = () => ev((b64) => {
     const dt = new DataTransfer();
     dt.items.add(new File(['a note\n'], 'note.txt', { type: 'text/plain' }));
-    for (const n of ['first.png', 'second.png']) dt.items.add(new File([Uint8Array.from(atob(b64), (c) => c.charCodeAt(0))], n, { type: 'image/png' }));
+    for (const n of ['first.png', 'second.png']) dt.items.add(new File([Uint8Array.from(atob(b64), (c) => c.charCodeAt(0)), n], n, { type: 'image/png' }));
     document.querySelector('.convo > .composer-wrap .composer').dispatchEvent(new DragEvent('drop', { bubbles: true, cancelable: true, dataTransfer: dt }));
   }, PNG);
   const seen = () => ev(() => {
