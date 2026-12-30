@@ -4,6 +4,7 @@
 import {isWork} from './openWork'
 import {markdownHref} from './link-address'
 import {codeText} from './inline-spans'
+import {tableAt} from '../components/blocks.ts'
 
 export type WebLink = {key: string; name: string; href: string}
 
@@ -69,7 +70,24 @@ function unfenced(text: string, depth = 0): string {
     }
     return ''
   }).join('\n')
-  return depth < DEEPEST ? out.replace(QUOTED, (run) => unfenced(run.replace(/^[ \t]*> ?/gm, ''), depth + 1)) : out
+  // Read tables before stripping quote marks so a quoted row cannot complete an unquoted table.
+  // Keep line endings on the lines: blocks reads CR too, but prose keeps every CR as written.
+  const quotes = (part: string) => depth < DEEPEST ? part.replace(QUOTED, (run) => unfenced(run.replace(/^[ \t]*> ?/gm, ''), depth + 1)) : part
+  const lines = out.split(/(?<=\n)|(?<=\r)(?!\n)/)
+  const parts: string[] = []
+  let start = 0
+  for (let i = 0; i < lines.length; i++) {
+    const table = tableAt(lines, i)
+    if (!table) continue
+    // A cell is its own paragraph. Neither a bare address nor a code span can run into the next.
+    parts.push(quotes(lines.slice(start, i).join('')), table.head.join('\n\n'))
+    for (const row of table.rows) parts.push(row.join('\n\n'))
+    start = table.next
+    i = table.next - 1
+  }
+  if (!parts.length) return quotes(out)
+  parts.push(quotes(lines.slice(start).join('')))
+  return parts.join('\n\n')
 }
 
 // A bare address loses its trailing sentence marks and quotes, and the emphasis marks that wrap it:

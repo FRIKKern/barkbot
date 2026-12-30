@@ -49,14 +49,44 @@ const HR = /^\s*(?:(?:-[ \t]*){3,}|(?:\*[ \t]*){3,}|(?:_[ \t]*){3,})$/
 // ">> inner" keeps "> inner", a quote in the quote. A ">" mid-line stays text.
 const QUOTE = /^\s*> ?(.*)$/
 // A row parts at its pipes, but not at one inside a `code` span or after a backslash; "\|" shows as "|".
-const PIECE = /(`+).+?\1(?!`)|\\.|[^|]|\|/g
 const cells = (line: string) => {
-  const out = ['']
-  for (const [piece] of line.trim().slice(1, -1).matchAll(PIECE)) {
-    if (piece === '|') out.push('')
-    else out[out.length - 1] += piece
+  const row = line.trim().slice(1, -1)
+  const marks = [...row.matchAll(/\\?`+|\\.|\|/g)]
+  // The old (`+).+?\1(?!`) tried shorter openers by searching the row again. Index the
+  // nearest later run with at least n ticks for each n, spending one entry per tick.
+  const next: number[] = [0]
+  const end: number[] = []
+  for (let i = marks.length - 1; i >= 0; i--) {
+    const mark = marks[i][0]
+    if (!mark.endsWith('`')) continue
+    // An escape takes the first tick off an opener only. A closer can end a longer run.
+    const escaped = mark.startsWith('\\')
+    const ticks = mark.length - Number(escaped)
+    const open = ticks - Number(escaped)
+    const width = Math.min(open, next.length - 1)
+    // If two copies and a character fit in the opener itself, it consumes only itself.
+    if (width && 2 * width >= open) end[i] = next[width]
+    for (let n = 1; n <= ticks; n++) next[n] = i
   }
+  const out: string[] = []
+  let start = 0
+  for (let i = 0; i < marks.length; i++) {
+    if (end[i] !== undefined) i = end[i]
+    else if (marks[i][0] === '|') {
+      out.push(row.slice(start, marks[i].index))
+      start = marks[i].index + 1
+    }
+  }
+  out.push(row.slice(start))
   return out.map((c) => c.replace(/\\\|/g, '|').trim())
+}
+// Transcript and Library take the same cells, including the header and only the columns it shows.
+export function tableAt(lines: string[], i: number) {
+  if (!ROW.test(lines[i]) || !RULE.test(lines[i + 1] ?? '')) return
+  const head = cells(lines[i])
+  const rows: string[][] = []
+  for (i += 2; i < lines.length && ROW.test(lines[i]); i++) rows.push(cells(lines[i]).slice(0, head.length))
+  return {head, rows, next: i}
 }
 // A code fence opens on a line of ``` or ~~~ (or more of either) and closes only on a line of its own
 // with at least as many of the same mark, as voice chat (chat/speak.ts) and the hover preview
@@ -121,7 +151,8 @@ export function blocks(text: string): Block[] {
   let open: {indent: number; list: List; add: (l: List) => void}[] = []
   for (let i = 0; i < lines.length; i++) {
     const line = lines[i]
-    const kind = FENCE.test(line) ? 'pre' : HEAD.test(line) ? 'h' : HR.test(line) ? 'hr' : QUOTE.test(line) ? 'quote' : ROW.test(line) && RULE.test(lines[i + 1] ?? '') ? 'table' : ITEM.ul.test(line) ? 'ul' : ITEM.ol.test(line) ? 'ol' : blank(line) ? 'gap' : 'p'
+    const table = tableAt(lines, i)
+    const kind = FENCE.test(line) ? 'pre' : HEAD.test(line) ? 'h' : HR.test(line) ? 'hr' : QUOTE.test(line) ? 'quote' : table ? 'table' : ITEM.ul.test(line) ? 'ul' : ITEM.ol.test(line) ? 'ol' : blank(line) ? 'gap' : 'p'
     if (kind === 'p') {
       // An indented line under a list item goes on with that item's words, on a line of its own, in the
       // deepest open item it sits further in than; after a blank line it is a paragraph of that item, a blank
@@ -170,13 +201,11 @@ export function blocks(text: string): Block[] {
       if (nest) nest.list.items.at(-1)!.lists.push(pre)
       else out.push(pre)
       i = stop
-    } else if (kind === 'table') {
-      const head = cells(line)
+    } else if (table) {
+      const {head, rows} = table
       const rule = cells(lines[i + 1]).map(align)
-      const rows: string[][] = []
-      for (i += 2; i < lines.length && ROW.test(lines[i]); i++) rows.push(cells(lines[i]).slice(0, head.length))
       out.push({kind: 'table', head, rows, align: head.map((_, j) => rule[j])})
-      i--
+      i = table.next - 1
     } else if (kind === 'ul' || kind === 'ol') {
       const m = ITEM[kind].exec(line)!
       const task = kind === 'ul' ? TASK.exec(m[1]) : null

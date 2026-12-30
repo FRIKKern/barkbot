@@ -31,6 +31,59 @@ registerHooks({
 const { plainLine, plainText } = await import('../app/src/chat/previews.ts');
 const { plainWords } = await import('../app/src/chat/speak.ts');
 const { linksIn } = await import('../app/src/chat/links.ts');
+const { blocks } = await import('../app/src/components/blocks.ts');
+
+const hrefs = (text) => linksIn(text).map((link) => link.href);
+test('Library keeps the two addresses in neighbouring table cells in order', () => {
+  const reply = '|Old|New|\n|---|---|\n|https://a.example/v1|https://b.example/v2|';
+  assert.deepEqual(hrefs(reply), ['https://a.example/v1', 'https://b.example/v2']);
+});
+
+test('an escaped pipe stays in its cell and a pipe inside code opens no link', () => {
+  const table = '|Old|New|\n|---|---|\n';
+  assert.deepEqual(hrefs(table + '|https://a.example/v1\\|alt|https://b.example/v2|'), ['https://a.example/v1|alt', 'https://b.example/v2']);
+  assert.deepEqual(hrefs(table + '|`x|https://hidden.example/in`|https://b.example/v2|'), ['https://b.example/v2']);
+  const named = table + '|[A\\|B](https://a.example/v1)|[`x|y`](https://b.example/v2)|';
+  assert.deepEqual(linksIn(named).map((link) => link.name), ['A|B', 'x|y']);
+});
+
+test('without a table rule, pipes in an address stay there', () => {
+  assert.deepEqual(hrefs('|Old|New|\n|https://a.example/v1|alt|'), ['https://a.example/v1|alt|']);
+  assert.deepEqual(hrefs('See https://a.example/v1|alt today.'), ['https://a.example/v1|alt']);
+});
+
+test('Library reads one cell or three, including the header, up to the last visible column', () => {
+  assert.deepEqual(hrefs('|Only|\n|---|\n|https://a.example/v1|'), ['https://a.example/v1']);
+  const row = '|https://a.example/v1|https://b.example/v2|https://c.example/v3|';
+  const want = ['https://a.example/v1', 'https://b.example/v2', 'https://c.example/v3'];
+  assert.deepEqual(hrefs('|A|B|C|\n|---|---|---|\n' + row), want);
+  assert.deepEqual(hrefs(row + '\r\n|---|---|---|\r\n|x|y|z|https://hidden.example/in|'), want);
+  assert.deepEqual(hrefs('https://a.example/v1\r|B|\r|---|\r|https://b.example/v2|\rhttps://c.example/v3'), want);
+});
+
+test('a quoted table stays in its quote and a fenced table stays code', () => {
+  const table = '|Old|New|\n|---|---|\n|https://a.example/v1|https://b.example/v2|';
+  const quote = table.split('\n').map((line) => '> ' + line).join('\n');
+  assert.deepEqual(hrefs('~~~\n' + table + '\n~~~\n' + quote), ['https://a.example/v1', 'https://b.example/v2']);
+  assert.deepEqual(hrefs('> |Old|New|\n|---|---|\n|https://a.example/v1|alt|'), ['https://a.example/v1|alt|']);
+});
+
+test('table code keeps the same pipes with escapes and unequal backtick runs', () => {
+  const rows = ['|a\\|b|c|', '|a\\\\|b|', '|``a|b`|c|', '|`a|b``|c|', '|```a|b`|c|', '|\\`a|b`|c|', '|`a|b\\`|c|'];
+  const [table] = blocks(['|A|B|C|', '|---|---|---|', ...rows].join('\n'));
+  assert.deepEqual(table.rows, [
+    ['a|b', 'c'], ['a\\\\', 'b'], ['``a|b`', 'c'], ['`a|b``', 'c'], ['```a', 'b`', 'c'], ['\\`a', 'b`', 'c'], ['`a|b\\`', 'c'],
+  ]);
+});
+
+test('Library reads the ends of a wide row and each short row below it', () => {
+  const width = 2000;
+  const head = '|' + 'h|'.repeat(width), rule = '|' + '---|'.repeat(width);
+  const wide = '|https://a.example/v1|' + 'x|'.repeat(width - 2) + 'https://b.example/v2|';
+  const short = Array.from({ length: 1000 }, (_, i) => 'https://c.example/' + i);
+  const reply = [head, rule, wide, ...short.map((link) => '|' + link + '|')].join('\n');
+  assert.deepEqual(hrefs(reply), ['https://a.example/v1', 'https://b.example/v2', ...short]);
+});
 
 test('speech and Library skip the whole script, then read the explanation', () => {
   const lines = ['```py', 'P = """', '    ```json', '    {}', '    ```', 'https://example.com/inside', '"""', '```', 'Done. https://example.com/out'];
