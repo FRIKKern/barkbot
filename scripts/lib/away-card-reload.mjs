@@ -4,6 +4,11 @@
 // `first` is open; document.hasFocus is stubbed and Date.now skewed as in away-card.mjs (a reload
 // drops both, so each raise sets them again). Control: opening `second` from the rail takes it off,
 // and a reload does not bring it back. It leaves the page's clock and focus as found.
+// The card's height too: with one row it is as tall as what it holds. A long card (`crowd`, saved in the tab) in a
+// window of 320 x 400 ends inside the window and scrolls: Tab brings the last reply and Dismiss into view, Dismiss
+// with its focus ring whole, and one turn of the mouse wheel brings Dismiss into view from the card's top.
+import { keyboard } from './keyboard-ring.mjs';
+
 export async function awayCardReload({ check, precondition, ev, open, reload, base, until, wait, live, flip, stub, page, key, crowd, rec, host, first, second }) {
   const card = () => ev(() => {
     const c = document.querySelector('.away');
@@ -54,6 +59,13 @@ export async function awayCardReload({ check, precondition, ev, open, reload, ba
     await raise('first raise');
     const kept = await reloaded(names);
     check(`While you were away names ${second.name} as replied, reload: the card still names ${second.name} as replied`, kept.header === first.name && names(kept.card), kept);
+    // One row: nothing in it is cut, and it is not drawn out towards the window's foot.
+    const short = await ev(() => {
+      const c = document.querySelector('.away');
+      return c && { rows: c.querySelectorAll('.away-bot').length, height: c.offsetHeight, holds: c.scrollHeight, foot: c.getBoundingClientRect().bottom, window: innerHeight };
+    });
+    check('a While you were away card with one row keeps its natural height: all it holds, and its foot in the upper half of the window',
+      short?.rows === 1 && short.height > 0 && short.height === short.holds && short.foot < short.window / 2, short);
 
     // Dismiss, then a reload: no card.
     await ev(() => document.querySelector('.away-dismiss')?.click());
@@ -102,6 +114,40 @@ export async function awayCardReload({ check, precondition, ev, open, reload, ba
       const dismiss = await tabTo('.away-dismiss');
       check('Tab brings the last reply and Dismiss fully into view on a long While you were away card',
         last.visible && dismiss.visible && dismiss.text === 'Dismiss', { last, dismiss });
+
+      // Dismiss half below the card's foot: Tab then scrolls no further than it must, and that edge cut the ring.
+      const { settled, stop } = keyboard({ ev, page, wait });
+      const half = await ev(() => {
+        const c = document.querySelector('.away'), b = c.querySelector('.away-dismiss'), row = [...c.querySelectorAll('.away-bot')].at(-1);
+        row.focus({ preventScroll: true });
+        const r = b.getBoundingClientRect(), foot = c.getBoundingClientRect().bottom;
+        c.scrollTop += r.top + r.height / 2 - foot;
+        const at = b.getBoundingClientRect();
+        return { ready: document.activeElement === row, top: at.top, foot, bottom: at.bottom };
+      });
+      precondition("the last reply has focus and Dismiss is half below the card's foot", half.ready && half.top < half.foot && half.foot < half.bottom, half);
+      await tabTo('.away-dismiss');
+      const ringed = await stop();
+      check("Tab to a Dismiss half below the long card's foot: its focus ring is seen whole",
+        ringed?.cls === 'away-dismiss' && ringed.ring.startsWith('solid 2px') && ringed.cut === null, ringed && { cls: ringed.cls, ring: ringed.ring, cut: ringed.cut });
+
+      // The keyboard scrolls a box a person cannot (overflow: hidden), so the wheel is asked by itself, from the card's top.
+      const from = await ev(() => {
+        const c = document.querySelector('.away');
+        c.scrollTop = 0;
+        const r = c.getBoundingClientRect(), x = r.x + r.width / 2, y = r.y + r.height / 2;
+        return { x, y, far: c.scrollHeight, over: c.contains(document.elementFromPoint(x, y)), below: c.querySelector('.away-dismiss').getBoundingClientRect().top >= innerHeight };
+      });
+      precondition('at the top of the long card Dismiss is below the window, and the wheel turns over the card', from.over && from.below, from);
+      await settled(); // the card is drawn at its top before the wheel turns
+      await page.send('Input.dispatchMouseEvent', { type: 'mouseWheel', x: from.x, y: from.y, deltaX: 0, deltaY: from.far });
+      const seen = () => ev(() => {
+        const b = document.querySelector('.away-dismiss'), r = b.getBoundingClientRect();
+        return { top: r.top, bottom: r.bottom, scrolled: b.closest('.away').scrollTop, window: innerHeight,
+          visible: r.top >= 0 && r.bottom <= innerHeight && b.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2)) };
+      });
+      const wheeled = await until(async () => (await seen()).visible, 5000, 'Dismiss in the window after the wheel').then(() => true, () => false);
+      check('one turn of the mouse wheel over a long While you were away card brings Dismiss into the window', wheeled, await seen());
     } finally {
       stub.prefs = prefs;
       await page.send('Emulation.clearDeviceMetricsOverride');
