@@ -314,7 +314,7 @@ const NEAR = 100
 const answeredWords = (a: NonNullable<Bubble['answered']>) => (a.decision ? `You ${a.decision === 'allow' ? 'allowed' : 'denied'}: ${a.question}` : `${a.question} You answered: ${a.label}`)
 const sentWords = (b: Bubble, bot: string) => {
   const n = b.images?.length ?? 0
-  return `${b.role === 'user' ? 'You' : bot}: ${[...(b.files ?? []).map((f) => f.name), ...(n ? [n === 1 ? '1 picture' : `${n} pictures`] : [])].join(', ')}`
+  return `${b.role === 'user' ? 'You' : bot}: ${[...(n ? [n === 1 ? '1 picture' : `${n} pictures`] : []), ...(b.files ?? []).map((f) => f.name)].join(', ')}`
 }
 type RowProps = {b: Bubble; prev?: Bubble; next?: Bubble; before?: Bubble; fresh: boolean; live: boolean; bot: string; picture?: (id: string) => string | null; day: string; far: boolean}
 const Row = memo(function Row({b, prev, next, before, fresh, live, bot, picture, far}: RowProps) {
@@ -358,6 +358,7 @@ const Row = memo(function Row({b, prev, next, before, fresh, live, bot, picture,
       {/* What the message carries, in a row of its own above its bubble (oracle-file-sent 131, -pictures-sent 128). */}
       {attached && (
         <div role="article" {...reach} {...(live && {id: `${said}-files`, 'aria-label': sentWords(b, bot), 'aria-labelledby': b.text.trim() ? `${said}-files ${said}-words` : undefined})} className={`turn turn-${b.role} turn-attached${change}${live ? ' has-actions' : ''}${far ? ' far' : ''}`} data-role={b.role} data-key={b.key}>
+          {b.images && b.images.length > 0 && <PictureTiles ids={b.images} names={b.imageNames} kinds={b.imageKinds} picture={picture} srcs={b.srcs} still={away} actions={actions} own={live && !away ? (n) => <MessageActions of={b.key} role={b.role} bot={bot} picture={n} /> : undefined} />}
           {b.files && b.files.length > 0 && (
             <div className="file-stack">
               {/* The card reads the numbered name; the download keeps the name as sent, so note.txt (2) still saves as note.txt. */}
@@ -367,7 +368,6 @@ const Row = memo(function Row({b, prev, next, before, fresh, live, bot, picture,
               {!b.images?.length && actions}
             </div>
           )}
-          {b.images && b.images.length > 0 && <PictureTiles ids={b.images} names={b.imageNames} kinds={b.imageKinds} picture={picture} srcs={b.srcs} still={away} actions={actions} own={live && !away ? (n) => <MessageActions of={b.key} role={b.role} bot={bot} picture={n} /> : undefined} />}
           {away && !b.text && <OnItsWay />}
         </div>
       )}
@@ -652,7 +652,8 @@ export function Transcript({bot, startedAt, bubbles, working, awaited, error, pr
     const last = newest
     // The replay has landed once the newest bubble seen when it was left is back, by its number or its words (backIn).
     if (replaying.current) {
-      const known = bubbles.find((b) => keyOf(b) === seen.current)
+      // A scroll during replay can leave only the row number. Its answered cards land together, so take the last.
+      const known = bubbles.filter((b) => b.key === seen.current || keyOf(b) === seen.current).at(-1)
       const back = known ? {at: known, more: false} : leftAt && backIn(leftAt, 'last', bubbles)
       if (!back) return
       replaying.current = false

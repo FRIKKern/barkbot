@@ -284,7 +284,7 @@ export async function messageActions({ check, precondition, ev, open, base, unti
 
     await page.send('Emulation.setTouchEmulationEnabled', { enabled: false });
     await size(1042);
-    await answerCopies({ check, ev, open, base, until, key, stub, clear, prompt });
+    await answerCopies({ check, ev, open, base, until, key, stub, clear, prompt, session });
 
     // A file, and a reply so tall that its middle is out of sight at both ends; its actions are not. They stick (transcript.css):
     // Chrome counts the offset from inside the transcript's own padding, so -8 there is 68 from its top.
@@ -553,7 +553,7 @@ async function slowCopies({ check, ev, key, until }, row, other) {
 
 // The same question three times. The lists still tell us which rows were chosen.
 // The stored string alone fits both answers, so that card has no letter.
-async function answerCopies({ check, ev, open, base, until, key, stub, clear, prompt }) {
+async function answerCopies({ check, ev, open, base, until, key, stub, clear, prompt, session }) {
   const question = 'Which colours?';
   const colours = { question, multiSelect: true, options: ['Red', 'Blue', 'Red, Blue'] };
   const extra = [{ ...colours, question: 'Skip?' }, { ...colours, question: 'Other?' }, { ...colours, question: 'Favourite?', multiSelect: false }];
@@ -620,11 +620,83 @@ async function answerCopies({ check, ev, open, base, until, key, stub, clear, pr
         && JSON.stringify(text.split('\n\n').map(b => b.split('\n').slice(1).join('\n'))) === JSON.stringify(blocks), shared);
       check('Share keeps the same rows in HTML, with free words escaped', Array.isArray(shared[0])
         && JSON.stringify(html.match(/<p>(?!<strong>).*?<\/p>/g)) === JSON.stringify(blocks.map(b => `<p>${b.replaceAll('&', '&amp;').replaceAll('\n', '<br>')}</p>`)), html);
+      await mixedCopy({ check, ev, until, key, stub, prompt, session, writes });
     } finally {
       await ev(() => { navigator.clipboard.restore(); });
       await clear();
     }
   } finally {
     stub.rows = before;
+  }
+}
+
+// No words: the whole message's Copy and Reply name the attachments. Use the same clipboard as Share above.
+async function mixedCopy({ check, ev, until, key, stub, prompt, session, writes }) {
+  const picture = png(RGB[0]), file = '%PDF-1.4\nPlan\n%%EOF';
+  const id = bytes => createHash('sha256').update(bytes).digest('hex');
+  const prior = { sent: stub.sent, to: stub.to, uploads: stub.uploads, pictures: stub.pictures, keyed: stub.keyed, idem: stub.idem };
+  try {
+    Object.assign(stub, { sent: [], to: [], uploads: [], pictures: new Map(prior.pictures), keyed: [], idem: new Map(prior.idem) });
+    await ev((bytes, pdf) => {
+      const p = document.querySelector('.prompt');
+      if (p.innerText.trim() || document.querySelector('.composer-attachments, .turn-attached, .msg-menu')) throw new Error('Expected an empty box and no earlier attachments or menu');
+      const dataTransfer = new DataTransfer();
+      dataTransfer.items.add(new File([Uint8Array.from(bytes)], 'map.png', { type: 'image/png' }));
+      dataTransfer.items.add(new File([pdf], 'plan.pdf', { type: 'application/pdf' }));
+      p.dispatchEvent(new DragEvent('drop', { bubbles: true, cancelable: true, dataTransfer }));
+    }, [...picture], file);
+    await until(() => ev(() => document.querySelectorAll('.composer-attachments [role=listitem]:not([data-read=reading])').length === 2 &&
+      !!document.querySelector('.composer .round[aria-label="Send message"]')), 10000, 'both attachments ready');
+    await ev(() => document.querySelector('.prompt').focus());
+    if (stub.sent.length || stub.uploads.length || (await prompt()).text) throw new Error('Expected no send, upload or words before Enter');
+    await key('Enter');
+    await until(() => stub.sent.length && ev(() => {
+      const row = document.querySelector('.turn-user.turn-attached');
+      return row?.querySelector('.tile-open img')?.naturalWidth && row.querySelector('.file-card') &&
+        !!row.querySelector('.msg-actions:not(.pic-actions) [data-act=more]') && !row.getAnimations({ subtree: true }).some(a => a.animationName === 'bubble-in');
+    }), 15000, 'the accepted picture and file with whole-message actions at rest');
+    const [sent] = stub.sent, refs = sent.attachments;
+    check('one wordless send names the picture first, then the file, each with its own bytes', stub.sent.length === 1 && stub.to[0] === session &&
+      sent.content === '' && refs?.length === 2 && refs[0].name === 'map.png' && refs[0].id === id(picture) && refs[1].name === 'plan.pdf' && refs[1].id === id(file), sent);
+    const names = refs.map(r => r.name);
+    const drawn = await ev(() => {
+      const row = document.querySelector('.turn-user.turn-attached');
+      const tile = row.querySelector('.tile-open').getBoundingClientRect(), file = row.querySelector('.file-card').getBoundingClientRect();
+      return { label: row.getAttribute('aria-label'), gap: file.top - tile.bottom, heights: [tile.height, file.height],
+        names: [...row.querySelectorAll('.tile-open, .file-card')].map(e => e.getAttribute('aria-description')?.split(', ')[0] ?? e.querySelector('.file-name').textContent) };
+    });
+    check('the picture stands 6 px above the file in sent order, and the row names the picture count first',
+      drawn.heights.every(h => h > 0) && Math.abs(drawn.gap - 6) < 0.5 && drawn.label === 'You: 1 picture, plan.pdf' &&
+      JSON.stringify(drawn.names) === JSON.stringify(names), drawn);
+    const focus = act => ev(a => {
+      const buttons = document.querySelectorAll(`.turn-user.turn-attached .msg-actions:not(.pic-actions) [data-act="${a}"]`);
+      if (buttons.length !== 1) throw new Error('Expected one whole-message action for ' + a);
+      buttons[0].focus({ preventScroll: true });
+      if (document.activeElement !== buttons[0]) throw new Error('Cannot focus ' + a);
+    }, act);
+    await focus('more');
+    await key('Enter');
+    await until(() => ev(() => document.activeElement.matches('.msg-menu [role=menuitem]') && document.activeElement.textContent.trim() === 'Copy'), 10000, 'whole-message Copy');
+    const before = (await writes()).length;
+    await key('Enter');
+    await until(async () => (await writes()).length > before && await ev(() => !document.querySelector('.msg-menu')), 10000, 'a new attachment copy');
+    const copy = (await writes()).slice(before);
+    check('whole-message Copy names both attachments in sent order', copy.length === 1 && copy[0] === names.join('\n'), copy);
+    const start = (await writes()).length;
+    await ev(() => document.querySelector('header.convo-head button.share').click());
+    await until(async () => (await writes()).length > start, 10000, 'a new Share with the attachments');
+    const shared = (await writes()).slice(start), bracketed = names.map(n => `[${n}]`);
+    check('Share names the same pair in plain text and HTML', shared.length === 1 && Array.isArray(shared[0]) &&
+      shared[0][0].split('\n\n').at(-1).split('\n').slice(1).join('\n') === bracketed.join('\n') &&
+      shared[0][1].endsWith(`<p>${bracketed.join('<br>')}</p>`), shared);
+    await focus('reply');
+    if ((await prompt()).text) throw new Error('Expected no earlier quote');
+    await key('Enter');
+    await until(async () => { const p = await prompt(); return p.focused && p.text; }, 10000, 'the attachment quote');
+    const quote = await prompt();
+    check('Reply quotes both names in sent order', quote.text === names.map(n => '> ' + n).join('\n'), quote);
+  } finally {
+    Object.assign(stub, prior);
+    await ev(() => document.querySelectorAll('.composer-attachments .attach-pic-remove, .composer-attachments .attach-file-remove').forEach(b => b.click()));
   }
 }

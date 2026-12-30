@@ -63,13 +63,13 @@ async function run({ check, precondition, ev, open, base, until, click, stub, sa
   const lastKept = () => ev(async (session) => (await import('/src/chat/scroll-kept.ts')).keptAt(session)?.last ?? null, first.session);
   const newStream = (before) => stub.streams.some((r) => r.sid === first.session && !before.has(r));
   const tileOf = (n) => ev((n) => { const t = [...document.querySelectorAll('.rail-main .rail-tile, .rail-list .rail-tile')].find((x) => x.getAttribute('aria-label').split(', ')[0] === n); const r = t?.getBoundingClientRect(); return r ? [r.x + r.width / 2, r.y + r.height / 2] : null; }, n);
-  const pick = async (bot, rows, text) => {
+  const pick = async (bot, rows, text, lastTextSeq = rows) => {
     const from = bot === first ? second : first, before = await read(text);
     const at = await tileOf(bot.name);
     precondition(`${from.name} open with ${bot.name}'s tile`, before.bot === from.id && before.header === from.name && before.bubbles > 0 && !!at, { before, at });
     const streams = new Set(stub.streams);
     await click(...at);
-    return waitFor(text, (s) => s.bot === bot.id && s.header === bot.name && s.bubbles === rows && s.key === `seq-${rows}` &&
+    return waitFor(text, (s) => s.bot === bot.id && s.header === bot.name && s.bubbles === rows && s.key === `seq-${lastTextSeq}` &&
       (bot === second ? s.top === null && !s.button : newStream(streams) && s.known), `${bot.name}'s own rows after the switch`);
   };
   const scroll = (by) => ev((by) => { const el = document.querySelector('.transcript'); el.scrollTop = by === 'end' ? el.scrollHeight : el.scrollTop + by; el.dispatchEvent(new Event('scroll')); }, by);
@@ -220,6 +220,174 @@ async function run({ check, precondition, ev, open, base, until, click, stub, sa
     await scroll(s.top - 12);
     return waitFor(anchor, (s) => s.button && s.top !== null && Math.abs(s.top - 12) < 2 && s.gap > 400, 'row 20 at the top');
   };
+  // One stored row, two answers. Neither has a text bubble, so the last bubble is still row 40.
+  {
+    const pair = { seq: 41, role: 'question', source_markdown: 'AskUserQuestion', inserted_at: '2026-12-20T08:21:00Z',
+      metadata: { request_id: 'q', tool_name: 'AskUserQuestion', approval_status: 'allowed',
+        input: { questions: [{ question: 'Drink?', options: ['Tea', 'Coffee'] }, { question: 'Day?', options: ['Monday', 'Friday'] }] },
+        answers: { 'Drink?': 'Tea', 'Day?': 'Friday' } } };
+    const both = (visible) => ev(inView => {
+      const el = document.querySelector('.transcript'), box = el.getBoundingClientRect();
+      const cards = [...el.querySelectorAll('.turn-card')];
+      return cards.length === 2 && cards.every((c, i) => {
+        const r = c.getBoundingClientRect();
+        return c.dataset.key === `answered-q-${i}` && c.querySelector('.ask-label')?.textContent === ['Tea', 'Friday'][i] &&
+          (!inView || (r.height > 0 && r.top >= box.top && r.bottom <= box.bottom));
+      });
+    }, visible);
+    await start(anchor);
+    const initial = await waitFor(anchor, s => s.known && atEnd(s), 'the forty rows before the answers');
+    precondition('no earlier cards or place', await ev(() => !document.querySelector('.transcript .turn-card')) && await lastKept() === null, initial);
+    row(pair);
+    await until(() => both(true), 10000, 'Tea and Friday in view at the end');
+    const end = await waitFor(anchor, s => atEnd(s) && s.bubbles === 40 && s.key === 'seq-40' && s.top < -400, 'the end under both answers');
+    await scroll(end.top - 12);
+    const left = await waitFor(anchor, s => s.button && s.gap > 400 && s.top !== null && Math.abs(s.top - 12) < 2, 'row 20 above the answers');
+    const exact = await ev(async session => (await import('/src/chat/scroll-kept.ts')).keptAt(session)?.left?.last, first.session);
+    precondition('the last read card is Friday in row 41, with no news', plain(left) && exact === 'answered-q-1' && await lastKept() === 'seq-41', { left, exact });
+    await pick(second, 2, anchor);
+    precondition('neither answer on the other bot', await ev(() => !document.querySelector('.transcript .turn-card')), {});
+    stub.rowsBy.set(first.session, [...stored(), pair]);
+    await pick(first, 40, anchor);
+    await until(() => both(false), 10000, 'the same two answers replayed');
+    const restored = s => s.bot === first.id && s.top !== null && Math.abs(s.top - left.top) <= 4 && s.gap > 400 && s.button;
+    const back = await waitFor(anchor, restored, 'both answers back at the saved place');
+    const next = 'Your table is booked.', working = `${first.name} is working`;
+    precondition('no later turn or reply before starting one', back.status !== working && (await read(next)).top === null, back);
+    say('turn_started');
+    try {
+      const started = await waitFor(anchor, s => s.status === working, 'the turn after both answers to start');
+      check('two read answers replayed at the saved place leave Jump to latest without a dot or description',
+        plain(back) && restored(started) && plain(started) && await both(false), { left, back, started });
+      const before = await read(next);
+      precondition('no later words, dot or description just before the reply', plain(before) && before.bubbles === 40 && before.top === null, before);
+      say('text_delta', { native: { delta: next } });
+    } finally {
+      say('turn_completed');
+    }
+    const landed = await waitFor(anchor, s => s.bubbles === 41 && s.words === next && s.key?.startsWith('local-') && news(s), 'the new reply and its dot and description');
+    check('a real reply after both answers lights the dot and says New reply below', restored(landed) && news(landed) && await both(false), landed);
+
+    // Stop the replay after a card and enough words to scroll that card to the top. The last answers are still to come.
+    const slow = async (count, topKey, answerHere = false) => {
+      const tag = `${count} answer(s) after ${topKey}${answerHere ? ' answered here' : ''}`, next = `New reply after ${tag}.`;
+      const exact = `answered-q-${count - 1}`, lastKey = answerHere ? exact : 'seq-43';
+      const one = { ...pair.metadata, input: { questions: pair.metadata.input.questions.slice(0, 1) }, answers: { 'Drink?': 'Tea' } };
+      const upper = { ...pair, metadata: { ...one, request_id: 'upper', answers: { 'Drink?': 'Coffee' } } };
+      const tall = { seq: 42, role: 'assistant', source_markdown: REPLY };
+      const last = { ...pair, seq: 43, metadata: count === 1 ? one : pair.metadata };
+      const partial = [...stored(), upper, tall], text = 'Live reply part 1:';
+      const cards = (n, visible = false) => ev(([n, visible]) => {
+        const el = document.querySelector('.transcript'), box = el.getBoundingClientRect();
+        const all = [...el.querySelectorAll('.turn-card')];
+        return all.length === n + 1 && all.every((c, i) => {
+          const r = c.getBoundingClientRect();
+          return c.dataset.key === (i ? `answered-q-${i - 1}` : 'answered-upper-0') &&
+            c.querySelector('.ask-label')?.textContent === ['Coffee', 'Tea', 'Friday'][i] &&
+            (!visible || !i || (r.height > 0 && r.top >= box.top && r.bottom <= box.bottom));
+        });
+      }, [n, visible]);
+      const saved = () => ev(async session => {
+        const at = (await import('/src/chat/scroll-kept.ts')).keptAt(session);
+        return { key: at?.key, last: at?.last, top: at?.left?.key, exact: at?.left?.last,
+          hadLast: at?.left?.bubbles.some(b => b.key === at.left.last) };
+      }, first.session);
+      await start(anchor);
+      const empty = await waitFor(anchor, s => s.known && atEnd(s), 'the end before the slow replay');
+      precondition('no cards or saved place yet', await lastKept() === null && await ev(() => !document.querySelector('.transcript .turn-card')), empty);
+      row(upper);
+      row(tall);
+      if (answerHere) {
+        // No row 43 on this stream. Only the press and the bot's confirmation can give us Tea.
+        const ready = await waitFor(anchor, s => atEnd(s) && s.key === 'seq-42' && s.words === REPLY, 'the tall reply before the question');
+        precondition('only Coffee before asking', await cards(0), ready);
+        const { choices, to } = stub;
+        try {
+          Object.assign(stub, { choices: [], to: [] });
+          say('turn_started');
+          const { request_id: approval_id, tool_name, input } = one;
+          say('approval_requested', { approval_id, native: { kind: 'approval_requested', approval_id, tool_name, input } });
+          let tea;
+          await until(async () => {
+            tea = await ev(() => {
+              const b = document.querySelector('.turn-ask .ask-question[aria-label="Drink?"] .ask-choice:enabled');
+              if (b?.querySelector('.ask-label')?.textContent !== 'Tea') return null;
+              if (b.closest('.turn-ask').getAnimations({ subtree: true }).some(a => ['bubble-in', 'card-in'].includes(a.animationName))) return null;
+              const r = b.getBoundingClientRect(), x = r.x + r.width / 2, y = r.y + r.height / 2;
+              return b.contains(document.elementFromPoint(x, y)) ? [x, y] : null;
+            });
+            return !!tea;
+          }, 10000, 'Tea ready to press');
+          precondition('nothing answered before pressing Tea', stub.choices.length === 0, tea);
+          await click(...tea);
+          await until(() => stub.choices.length === 1 && stub.choices[0].request_id === approval_id &&
+            stub.choices[0].answers?.['Drink?'] === 'Tea', 10000, 'Tea sent for this question');
+          say('control_completed', { native: { kind: 'control_completed', operation: 'answer_approval' } });
+          await until(() => cards(1), 10000, 'Tea confirmed on this page');
+        } finally {
+          Object.assign(stub, { choices, to });
+          say('turn_completed');
+        }
+        await waitFor(anchor, s => atEnd(s) && !s.working && s.status !== working, 'the question turn to finish');
+      } else row(last);
+      await until(() => cards(count, true), 10000, `the last answers in view for ${tag}`);
+      const end = await waitFor(anchor, s => atEnd(s) && s.key === 'seq-42' && s.words === REPLY && s.top < -400, 'the end below the tall reply');
+      await scroll(end.top - 12);
+      const left = await waitFor(anchor, s => plain(s) && s.top !== null && Math.abs(s.top - 12) < 2, 'row 20 before leaving');
+      const original = await saved();
+      precondition(`the last card read as ${lastKey}`, original.last === lastKey && original.exact === exact && original.hadLast, { left, original });
+      await pick(second, 2, anchor);
+      stub.rowsBy.set(first.session, partial);
+      await pick(first, 41, anchor, 42);
+      const paused = await waitFor(anchor, s => plain(s) && s.top !== null && Math.abs(s.top - left.top) <= 4, 'row 20 back before row 43');
+      precondition('only the upper card back, above the tall reply', await cards(0) && paused.words === REPLY && (await read(text)).top > 400, paused);
+      await ev(key => {
+        const el = document.querySelector('.transcript'), row = el.querySelector(`[data-key="${key}"]`);
+        const by = row.getBoundingClientRect().top - el.getBoundingClientRect().top + 8;
+        el.dispatchEvent(new WheelEvent('wheel', { bubbles: true, deltaY: by }));
+        el.scrollTop += by;
+      }, topKey);
+      const kept = async () => {
+        const at = await saved();
+        return at.last === lastKey && (topKey === 'seq-42' ? at.key === topKey && !at.top :
+          at.key === 'seq-41' && at.top === topKey && at.exact === lastKey && at.hadLast === false);
+      };
+      await until(kept, 10000, `${topKey} kept at the top with ${lastKey} still to come`);
+      const moved = await read(text);
+      precondition('above the end before the last answers arrive', plain(moved) && moved.gap > 400 && moved.top !== null && await cards(0), moved);
+      const here = s => s.bot === first.id && s.button && s.gap > 400 && s.top !== null && Math.abs(s.top - moved.top) <= 4;
+      stub.rowsBy.set(first.session, [...partial, last]);
+      row(last);
+      await until(() => cards(count), 10000, 'the rest of the slow replay');
+      const whole = await waitFor(text, here, 'still at the scrolled place after row 43');
+      precondition('the saved key survives the rest of the replay without another scroll', plain(whole) && await kept(), whole);
+      await pick(second, 2, text);
+      precondition('the other bot has no cards and the saved place still holds', await ev(() => !document.querySelector('.transcript .turn-card')) && await kept(), {});
+      await pick(first, 41, text, 42);
+      await until(() => cards(count), 10000, 'all the same cards back again');
+      const back = await waitFor(text, here, 'back at the place kept during replay');
+      precondition('no new turn or words yet', back.status !== working && (await read(next)).top === null, back);
+      say('turn_started');
+      try {
+        const started = await waitFor(text, s => s.status === working, 'the turn after the slow replay');
+        check(`no news on return after a slow replay (${tag})`, plain(back) && here(started) && plain(started) && await cards(count), { back, started });
+        const before = await read(next);
+        precondition('no dot, description or new words immediately before the reply', plain(before) && before.bubbles === 41 && before.top === null, before);
+        say('text_delta', { native: { delta: next } });
+        say('item_completed', textItem);
+        await waitFor(text, s => s.bubbles === 42 && s.words === next && s.key?.startsWith('local-'), 'the new words before the turn ends');
+      } finally {
+        say('turn_completed');
+      }
+      const landed = await waitFor(text, s => s.status === `${first.name} replied` && !s.working && s.words === next, 'the new turn to finish');
+      check(`a new reply after a slow replay lights the dot and says New reply below (${tag})`,
+        here(landed) && news(landed) && await cards(count), landed);
+    };
+    await slow(1, 'answered-upper-0');
+    await slow(2, 'answered-upper-0');
+    await slow(2, 'seq-42');
+    await slow(1, 'answered-upper-0', true);
+  }
   for (const course of ['space', 'away', 'read']) {
     await start(anchor);
     const initial = await here();

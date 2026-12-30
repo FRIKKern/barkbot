@@ -37,7 +37,7 @@ function wordsOf(b: Bubble, picture?: number): string {
     return decision ? [`You ${decision === 'allow' ? 'allowed' : 'denied'}: ${question}`, detail].filter(Boolean).join('\n') : `${question}\n${answerLines(b.answered)}`
   }
   if (b.text.trim()) return b.text
-  return [...(b.files ?? []).map((f) => f.name), ...(b.images ?? []).map((_, i) => wordsOf(b, i))].join('\n')
+  return [...(b.images ?? []).map((_, i) => wordsOf(b, i)), ...(b.files ?? []).map((f) => f.name)].join('\n')
 }
 
 /** A picture's own bytes on the clipboard, as a PNG (the one kind a clipboard takes), as the viewer's Copy does. */
