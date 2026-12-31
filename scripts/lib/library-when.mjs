@@ -60,7 +60,12 @@ export async function libraryWhen({ check, precondition, ev, page, open, base, u
       await page.send('Emulation.setDeviceMetricsOverride', { width: w, height: h, deviceScaleFactor: 0, mobile: false });
       await open(`${base}/`);
       await until(async () => (await ev(() => document.querySelectorAll('.turn-attached').length)) >= 3, 30000, 'the stored rows');
-      if (w < 792) { await ev(() => { if (document.querySelector('aside.details').inert) document.querySelector('button[aria-label="View conversation details"]')?.click(); }); await until(() => ev(() => !document.querySelector('aside.details').inert), 5000, 'the panel'); }
+      if (w < 792) {
+        // The first drawing takes every window for a wide one: the panel is then not inert, but has no width, and is not open. Wait until the page knows its window, and open it then.
+        await until(() => ev(() => document.querySelector('aside.details').inert), 5000, 'the panel to be closed in a narrow window');
+        await ev(() => document.querySelector('button[aria-label="View conversation details"]').click());
+        await until(() => ev(() => !!document.querySelector('.app[data-narrow-open]') && !document.querySelector('aside.details').inert), 5000, 'the panel');
+      }
       await toLibrary();
       await until(async () => (await look()).rows.length === 3, 5000, 'the Library rows');
       {
