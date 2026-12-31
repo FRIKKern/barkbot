@@ -3,7 +3,7 @@
 // the name opens the file in a new tab.
 // Read on the oracle 1.0.3 (fixtures/states/oracle-pictures-waiting, -file-waiting); numbers in
 // styles/composer.css.
-import {useContext, useLayoutEffect, useRef, useState, type MouseEvent} from 'react'
+import {useContext, useEffect, useLayoutEffect, useRef, useState, type MouseEvent} from 'react'
 import {FileName, PageMark} from './Cards'
 import {OpenViewer} from './Viewer'
 import {numberSame} from './fileNumbers'
@@ -28,17 +28,18 @@ function Cross() {
   )
 }
 
+const opened = new Map<string | WaitingFile, string>() // the address each waiting file opened at, by its id: kept while it waits, so that its tab can be loaded again
 // A press on a waiting file's name opens its own bytes in a new tab before it is sent: a PDF in the
 // browser's PDF view (told by its ending, or by how its bytes begin), anything else as plain text, never drawn as HTML. The bytes are the
 // person's own pick from their disk, not a file someone else sent (those download: the attachments route).
-function openWaiting(name: string, data: string) {
+function openWaiting(name: string, data: string, key: string | WaitingFile) {
   const raw = atob(data)
   const bytes = Uint8Array.from(raw, (c) => c.charCodeAt(0))
   const type = /\.pdf$/i.test(name) || raw.startsWith('%PDF-') ? 'application/pdf' : 'text/plain;charset=utf-8'
-  const url = URL.createObjectURL(new Blob([bytes], {type}))
+  const url = opened.get(key) ?? URL.createObjectURL(new Blob([bytes], {type}))
+  opened.set(key, url)
   const tab = window.open(url, '_blank')
   if (tab) tab.opener = null
-  setTimeout(() => URL.revokeObjectURL(url), 60_000)
 }
 
 /** One waiting picture. One that comes while it is read (`reading`: no picture of it yet) shimmers till it is there to be seen and
@@ -85,6 +86,12 @@ export function Attachments({pictures, arriving = [], files, place, onRemoveArri
   // pointer press never takes focus (mousedown is prevented), so Prompt keeps it.
   const row = useRef<HTMLDivElement>(null)
   const next = useRef<number | null>(null)
+  const keys = files.map((f) => f.id ?? f), still = useRef(keys)
+  still.current = keys
+  useEffect(() => { // an address goes as its file leaves the box, taken out or sent; on a visit to another bot the whole box goes, and the file waits on
+    const el = row.current, box = el?.closest('.composer')
+    return () => { if (box?.isConnected) for (const k of keys) if (opened.has(k) && !(el?.isConnected && still.current.includes(k))) URL.revokeObjectURL(opened.get(k)!), opened.delete(k) }
+  }, [files])
   useLayoutEffect(() => {
     if (next.current === null) return
     const at = next.current
@@ -107,7 +114,7 @@ export function Attachments({pictures, arriving = [], files, place, onRemoveArri
       {cards.map(({item: f, at, read}, i) => (
         <div className="attach-file" role="listitem" aria-label={shown[i].name} data-read={read ? undefined : 'reading'} key={`f-${f.name}-${i}`}>
           <section className="attach-file-box">
-            <button className="attach-file-open" aria-label={`Open ${shown[i].name}`} aria-busy={!read || undefined} onMouseDown={(e) => e.preventDefault()} onClick={() => f.data && openWaiting(f.name, f.data)}>
+            <button className="attach-file-open" aria-label={`Open ${shown[i].name}`} aria-busy={!read || undefined} onMouseDown={(e) => e.preventDefault()} onClick={() => f.data && openWaiting(f.name, f.data, f.id ?? f)}>
               <PageMark />
               <span className="file-text">
                 {/* A gate scene's file has no bytes and is never being read: its name stands as captured. */}
