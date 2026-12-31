@@ -1,7 +1,7 @@
 import {useLayoutEffect, useRef, useState} from 'react'
 import {openingDraft} from '../chat/outbox'
 import {caretOf} from '../chat/typing-on'
-import {filesOnly, placeholderFor, takeBox, useTypeToBox, type Prompt} from './Composer'
+import {filesOnly, placeholderFor, takeBox, useTypeToBox, type OnPaste, type Prompt} from './Composer'
 import {caretInSight} from './caretInSight'
 
 type Props = {
@@ -23,7 +23,8 @@ export function WaitBox({target, name, focus, sendWithCmd, spellCheck, onLeft}: 
   const [note, setNote] = useState('')
   const [announce, setAnnounce] = useState(false)
   const file = () => setNote(`${name} is still opening. Add the file again then.`)
-  useTypeToBox(box, true)
+  const onPaste = useRef<OnPaste['current']>(null)
+  useTypeToBox(box, true, onPaste)
   useLayoutEffect(() => {
     const el: Prompt = box.current!
     const keep = openingDraft(target)
@@ -91,7 +92,7 @@ export function WaitBox({target, name, focus, sendWithCmd, spellCheck, onLeft}: 
               if (text) document.execCommand('insertText', false, text)
             }
           }}
-          onPaste={(e) => {
+          onPaste={onPaste.current = (e) => {
             e.preventDefault()
             const text = e.clipboardData.getData('text/plain').replace(/\r\n?/g, '\n')
             if (filesOnly([...e.clipboardData.files], text)) return file()
