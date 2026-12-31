@@ -81,6 +81,12 @@ export type Scene = {
   typedAs?: {account?: string; note: (id: string, name: string, account: string | null) => void}
 }
 
+function ViewerReply({text}: {text: string}) {
+  // Before a focused Copy button goes with its reply, give focus to the region that stays.
+  useLayoutEffect(() => () => document.activeElement?.closest<HTMLElement>('.viewer-all')?.focus({preventScroll: true}), [])
+  return <Rich text={text} />
+}
+
 // The scene is where the page starts; what the person does from there (panel, tab, the bot they
 // pick in the rail) is held here, so the live page and the gate share one behaviour.
 // Bots are known by id everywhere: picking, renames, Working and Unread. The name is the label.
@@ -313,7 +319,7 @@ export function Shell({scene: start, transcript, composer, onSendAbout, onAboutL
   // The bot's last message with words, for the picture viewer's panel; none yet, and the panel has no line.
   const lastWords = (): ViewerBot | null => {
     const last = [...(library?.bubbles ?? talk?.bubbles ?? [])].reverse().find((b) => b.role === 'assistant' && !!b.text.trim())
-    return last ? {name: shown, face: <FacePicture size={22} shape={openBot?.shape} colour={openBot?.colour} main={openBot?.main} />, line: previewCut(plainLine(last.text)), all: <Rich text={last.text} />, placeholder: !library} : null
+    return last ? {name: shown, face: <FacePicture size={22} shape={openBot?.shape} colour={openBot?.colour} main={openBot?.main} />, line: previewCut(plainLine(last.text)), all: <ViewerReply key={last.key} text={last.text} />, placeholder: !library} : null
   }
   // The panel can already belong to the next bot while its conversation is still loading.
   const pickLook = (step: LookChange[]) => {
@@ -416,13 +422,18 @@ export function Shell({scene: start, transcript, composer, onSendAbout, onAboutL
     onPickBot?.(id)
   }
   useEffect(() => {
-    if (!active || active === openedBot) return
+    if (between || !active || active === openedBot) return
     lastBot = openedBot
     openedBot = active
-  }, [active])
+  }, [active, between])
   // This page was opened by a pick in the drawer: its Bots button takes the focus the pick left.
   useEffect(() => {
     if (takePick(active) && matchMedia(PHONE).matches) botsRef.current?.focus()
+  }, [])
+  // Not when Go to bot was opened meanwhile and is open here too (Switcher.tsx): its field has the focus, and keeps it. Taken
+  // before the effect above, the pick gives none: on Bots, under the open box, no key reached the box, not Escape either.
+  useLayoutEffect(() => {
+    if (document.activeElement?.closest('.switcher')) takePick(active)
   }, [])
   // The keyboard was on a bot's tile as the page before this one went: it is on that tile here too, with no card over the
   // conversation (railDrawer.ts leaveTile). The open bot's tile is brought into view by itself, and only the list moves (Rail.tsx).
@@ -514,7 +525,7 @@ export function Shell({scene: start, transcript, composer, onSendAbout, onAboutL
           if (between) return
           setNames((m) => ({...m, [active]: n}))
           onRenameBot?.(active, n)
-        }} onClose={closePanel} covered={paged} gearRef={gearRef} onGear={openBot && (() => setPaged(true))} resize={{width, set: setWidth, drag: setSizing}} bubbles={library?.bubbles} stored={searchStored} tools={library?.tools} working={library?.working} picture={library?.picture} suggestedHidden={scene.prefs?.suggestedHidden} onHide={scene.onPref && (() => scene.onPref?.('suggestedHidden', true))} />
+        }} onClose={closePanel} covered={paged} viewerOpen={!!viewing} gearRef={gearRef} onGear={openBot && (() => setPaged(true))} resize={{width, set: setWidth, drag: setSizing}} bubbles={library?.bubbles} stored={searchStored} tools={library?.tools} working={library?.working} picture={library?.picture} suggestedHidden={scene.prefs?.suggestedHidden} onHide={scene.onPref && (() => scene.onPref?.('suggestedHidden', true))} />
         {paged && openBot && <BotPage key={openBot.id} bot={openBot} onLine={onDescribeBot && ((line) => onDescribeBot(openBot.id, line))} lineNote={lineNote?.(openBot.id)} name={shown} bots={botsButton(pageBots)} said={shareNote?.text} shareRef={pageShare} onShare={(button) => share(button, {none: 'No conversation to share yet', done: 'Conversation copied', failed: 'Could not copy the conversation'})} onClose={closePage} />}
         <Overlay name={scene.overlay} scene={scene} onOpenChange={(name) => { setOpened(name); avatar?.editing(name === 'edit-avatar') }} onCreateBot={onCreateBot} look={{pick: pickLook, note: lookLine}} onChoose={(overlay, value) => {
           if (between) return // The voice still belongs to the bot we are leaving.
@@ -526,7 +537,7 @@ export function Shell({scene: start, transcript, composer, onSendAbout, onAboutL
         }} />
         {viewing && <Viewer key={`${viewing.ids.join()} ${viewing.at}`} viewing={viewing} botId={start.active} bot={viewing.waiting ? null : lastWords()} onClose={closeViewer} onSend={onSendAbout} onLeft={onAboutLeft} onHolds={onAboutHolds} />}
         {/* ⌘K: Go to bot, a pick by typed name (Switcher.tsx). */}
-        <Switcher bots={scene.bots} names={names} last={() => lastBot} onPick={pick} />
+        <Switcher bots={scene.bots} names={names} last={() => between ? start.active : lastBot} onPick={pick} />
       </div>
     </OpenViewer.Provider>
   )

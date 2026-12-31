@@ -189,9 +189,16 @@ function ReadyPage({data, next, setSwitches, notes: [{notes: flipNotes, shown: f
       return
     }
     let live = true
+    // A failed check leaves earlier checks in play. Only an answer we used can supersede them.
+    let started = 0, applied = 0
     const shown = () => {
       if (document.hidden) return
-      void checkForUpdate().then((u) => { if (live && u.state !== 'failed') setNewer(u.state === 'newer' ? updateWords(u) : null) })
+      const check = ++started
+      void checkForUpdate().then((u) => {
+        if (!live || u.state === 'failed' || check < applied) return
+        applied = check
+        setNewer(u.state === 'newer' ? updateWords(u) : null)
+      })
     }
     document.addEventListener('visibilitychange', shown)
     return () => { live = false; document.removeEventListener('visibilitychange', shown) }
@@ -973,8 +980,7 @@ function Home({newer, opened, onPause, openBox, onReturn, chat, avatar, describe
   // One note per answer, so the transcript's pin does not run again on every render.
   const voiceNote = useMemo(() => voiceLine(ownVoice) ?? voiceUnreadNote, [ownVoice, voiceUnreadNote])
   const voiceOf = voiceElsewhere && chat.bots.find((b) => b.id === voiceElsewhere.id)?.name
-  const [localNote, setUnsavedNote] = useState<string | null>(null)
-  const unsavedNote = localNote ?? (unsaved && !chat.sessionId ? NOT_SAVED : null)
+  const unsavedNote = sessionId === unsaved?.sessionId && sessionId !== chat.sessionId ? NOT_SAVED : null
   // A name is saved only to the bot it was typed for: `id` is the bot whose name the panel shows.
   // While a pick loads that is the picked bot, not this page's, and nothing is written.
   // Renames can be in flight together: each is numbered, and only the newest one's answer sets or
@@ -1055,6 +1061,10 @@ function Home({newer, opened, onPause, openBox, onReturn, chat, avatar, describe
   // to their bot. Its bubble stands in the conversation meanwhile, and leaves it in the drawing in which the words are back.
   const send = async (held: Held, at: {id: string; here: () => boolean; line?: string}, apart = false): Promise<string | null> => {
     if (!chat.host) return NO_COMPUTER
+    // A restored file can have its name and size but no bytes. Keep the whole message in the box.
+    const missing = held.files.filter((f) => !f.data).map((f) => f.name)
+    if (missing.length) return outbox.asOne([at.line, 'Remove any old copies from this message first.', outbox.notKept('', missing)]) ?? ''
+    if (apart) writtenAbout.current = false
     const out = outbox.enter(chat.botId, held, Math.max(0, ...convo.bubbles.map((b) => b.seq ?? 0)), apart, at.line)
     if (out === 'taken') return null
     at.id = out.id
@@ -1069,7 +1079,15 @@ function Home({newer, opened, onPause, openBox, onReturn, chat, avatar, describe
     const shown: Shown = {key: key(), at: new Date().toISOString(), ...(pictures.length && {srcs: pictures.map((p) => p.src)})}
     const stand = () => setStanding((all) => [...all, {out, b: {...shown, role: 'user', text: held.text, sending: true, ...(pictures.length && {images: pictures.map((p, i) => p.ref ?? `unsent-${i}`), imageNames: pictures.map((p) => p.name)}), ...(files.length && {files: files.map((f) => ({name: f.name, size: f.size}))})}}])
     const gone = () => setStanding((all) => all.filter(({b}) => b.key !== shown.key))
-    const why = outbox.doubted(out, await sendIt(out, held, told, shown, stand), EARLIER, besideOthers)
+    // Clearing new words while this send is out must leave its earlier pictures for a refusal.
+    const carried = apart ? cameAbout.current : []
+    for (const row of carried) row.sending = out
+    let why: string | null
+    try {
+      why = outbox.doubted(out, await sendIt(out, held, told, shown, stand), EARLIER, besideOthers)
+    } finally {
+      for (const row of carried) if (row.sending === out) delete row.sending
+    }
     if (why === null) {
       gone()
       const only = outbox.unkept(chat.botId).some((m) => m.out === out) // its words are in the kept draft still
@@ -1095,7 +1113,7 @@ function Home({newer, opened, onPause, openBox, onReturn, chat, avatar, describe
     madeSeen()
     setFailedLine(null)
     maybeGot.current = false
-    const outgoing: Outgoing[] = [...pictures.map((p) => ({data: p.data, name: p.name, ...(p.ref && {id: p.ref})})), ...files.filter((f) => f.data).map((f) => ({data: f.data!, name: f.name, file: true}))]
+    const outgoing: Outgoing[] = [...pictures.map((p) => ({data: p.data, name: p.name, ...(p.ref && {id: p.ref})})), ...files.map((f) => ({data: f.data!, name: f.name, file: true}))]
     if (sessionId && convo.ready) return stand(), goes(out, outgoing, shown, (why) => ((told.why = why), false))
     // A stream that gave up never opens again: answer at once, not after OPEN_MS as if reconnecting.
     if (sessionId && convo.stopped) return STOPPED_LISTENING
@@ -1155,7 +1173,6 @@ function Home({newer, opened, onPause, openBox, onReturn, chat, avatar, describe
           // Publish the result before another Enter can ask with a fresh key.
           flushSync(() => onOpened(made))
           if (!made.kept) {
-            setUnsavedNote(NOT_SAVED)
             // With words for the next bot, keep the hold until the message settles or the six seconds run out.
             if (pendingPick.current && !writingTo(pendingPick.current)) {
               pendingPick.current = null
@@ -1407,7 +1424,8 @@ function Home({newer, opened, onPause, openBox, onReturn, chat, avatar, describe
   // What stands in that box is kept as it is written, as one more message of it that was not sent, so a page that is loaded again, where nothing closes,
   // finds just what closing the viewer gives (`aboutLeft`). Only for that: sending and closing go as if it was never there (`instead`).
   const keptAbout = useRef<string | null>(null) // its id, which nothing is ever sent under
-  const cameAbout = useRef<{out: outbox.Out; held: Held}[]>([]) // the messages that came back to that box, whether or not their words stand there still (outbox.ts viewerLeft)
+  const cameAbout = useRef<{out: outbox.Out; held: Held; sending?: outbox.Out}[]>([]) // returns in the viewer or sent on from it
+  const writtenAbout = useRef(false) // words in the viewer, even when the store was full
   // Without locks another tab can have taken what was kept, under its id, as this one was quiet. Once just those words went with just that picture, it is told
   // that they did, as it is of a message of the bot's own box: it lets go of them, if it has not changed them since.
   // `on`: written on after a pause, before it was heard whether another tab has it: that tab is told as well if what went has all of those words.
@@ -1428,7 +1446,11 @@ function Home({newer, opened, onPause, openBox, onReturn, chat, avatar, describe
     const its = standsAbout.current
     if (!its || !outbox.noLocks() || !its.ids.some((id) => tookJust(id, its.text, [its.of]))) return
     // The box looks itself whether it holds just that message still, and else keeps what stands there. It does not tell that it is empty (Composer.tsx take).
-    if (aboutBox.current?.take(its.message)) aboutHolds('', undefined, its.of, '', '')
+    if (aboutBox.current?.take(its.message)) {
+      writtenAbout.current = false
+      aboutHolds('', undefined, its.of, '', '')
+      wereAbout.current = []
+    }
   }
   useEffect(() => {
     const heard = (e: StorageEvent) => { if (takenIn(e)) goesAbout() }
@@ -1451,6 +1473,9 @@ function Home({newer, opened, onPause, openBox, onReturn, chat, avatar, describe
     if (mine && both) outbox.drop(its)
     return got
   }
+  const inViewer = ({out, held}: (typeof cameAbout.current)[number]) =>
+    out.botId === chat.botId && out.apart && out.state === 'box' && outbox.find(out.id)?.out === out &&
+    (!out.session || out.session === sessionId) && !outbox.elsewhere(held.pictures, sessionId).length
   /** The rows of those that came back go, if they stand there still: what is written there now is kept, or it is empty. In doubt one stays, and is said twice. */
   const cameGo = (line?: string) => {
     for (const {out} of cameAbout.current) if (outbox.find(out.id)?.out === out && out.state === 'box' && out.apart && (line === undefined || outbox.mayHaveGone(line) || !(outbox.doubtful(out) || outbox.mayHaveGone(out.line)))) outbox.wroteOn(out)
@@ -1458,12 +1483,23 @@ function Home({newer, opened, onPause, openBox, onReturn, chat, avatar, describe
   const keepAbout = (text: string, said: string | undefined, id: string, called: string, message: string) => {
     const came = cameAbout.current
     if (!text) {
-      // Emptied by hand, and not as they go: what is written next is other words, also if they are the same.
-      const byHand = keptAbout.current || came.some(({out}) => outbox.storedOne(out))
       instead(cameGo)
-      if (byHand) wereAbout.current = []
+      // A send or another tab taking the message already cleared writtenAbout. Only a manual clear starts a new draft.
+      if (writtenAbout.current) {
+        const erased = standsAbout.current?.text
+        const returned = came.filter((row) => row.sending?.state !== 'going' && inViewer(row))
+        for (const {out} of returned) outbox.letGo(out.id)
+        cameAbout.current = came.filter((row) => row.sending?.state === 'going')
+        wereAbout.current = []
+        standsAbout.current = null
+        writtenAbout.current = false
+        if (returned.length > 1 && returned.some(({held}) => held.pictures.some((p) => p.ref !== id))) {
+          aboutBox.current?.say(() => !standsAbout.current || standsAbout.current.text === erased ? 'Earlier pictures removed. Undo restores only the text.' : null)
+        }
+      }
       return
     }
+    writtenAbout.current = true
     if (came.some(({out}) => out.id === message)) return instead(() => {}) // just one that came back: it is kept already
     const bare = (t: string) => t.replace(/\s+/g, ''), lines = [said, ...came.filter(({out}) => bare(text).includes(bare(out.text))).map(({out}) => out.line)].filter((l) => !!l) as string[]
     const line = besideOthers(lines.find(outbox.mayHaveGone) ?? lines[0] ?? ''), of = (p: Picture) => p.ref ?? p.id
@@ -1475,27 +1511,34 @@ function Home({newer, opened, onPause, openBox, onReturn, chat, avatar, describe
     // may have it, and send it and let go of it, before this one hears of that. With no room for a row beside it, it is that one still.
     const last = its && String(its.held.pictures.map(of)) === String(pictures.map(of)) && outbox.storedOne(its.out)?.page === outbox.thisPage() ? its : undefined
     const on = last && outbox.mayBeTaken(last.out) && fits() ? undefined : last
-    if (!(on && text.length <= on.held.text.length) && !fits()) return
+    if (!(on && text.length <= on.held.text.length) && !fits()) return pictures
     if (on) {
       on.held.text = text
       Object.assign(on.out, {text, line, at: outbox.next()})
       outbox.save(on.out)
     } else {
       const were = wereAbout.current.length
-      const made = instead(() => {
-        const out = outbox.enter(chat.botId, {id: outbox.newId(), text, pictures, files: []}, 0, true)
-        return out === 'taken' ? null : (outbox.box(out, line, true), out.id)
-      })
-      keptAbout.current = made
+      // Room can run out after the probe. Keep the old row until the new one stands beside it.
+      const out = outbox.enter(chat.botId, {id: outbox.newId(), text, pictures, files: []}, 0, true)
+      if (out === 'taken') return pictures
+      outbox.box(out, line, true)
+      if (its && !outbox.find(out.id)?.words) {
+        outbox.drop(out)
+        return pictures
+      }
+      keptAbout.current = instead(() => out.id)
       if (last && wereAbout.current[were]) wereAbout.current[were].on = true
     }
     if (outbox.find(keptAbout.current ?? '')?.words) cameGo(line)
+    return pictures
   }
   const [aboutUnkept, setAboutUnkept] = useState(false)
-  const aboutHolds: typeof keepAbout = (text, said, id, called, message) => {
-    keepAbout(text, said, id, called, message)
+  const aboutHolds = (...now: Parameters<typeof keepAbout>) => {
+    const [text, , id, , message] = now
+    const pictures = keepAbout(...now)
     const out = cameAbout.current.find((x) => x.out.id === message)?.out ?? outbox.find(keptAbout.current ?? '')?.out
-    setAboutUnkept(!!text && (!out || outbox.storedOne(out)?.text !== text))
+    const saved = out && outbox.storedOne(out)
+    setAboutUnkept(!!text && (saved?.text !== text || refs(saved.items) !== (pictures ? refs(pictures) : id)))
   }
   const holdsAbout = (...now: Parameters<typeof aboutHolds>) => {
     aboutHolds(...now)
@@ -1509,6 +1552,7 @@ function Home({newer, opened, onPause, openBox, onReturn, chat, avatar, describe
     instead(() => send({id: at.id, text, pictures: [about(id, called)], files: []}, at, true))
   // The viewer closed with a message in its box that was not sent: it goes to the bot's own box, with its picture.
   const aboutLeft = (left: ComposerDraft | null, id: string, called: string) => {
+    writtenAbout.current = false
     cameAbout.current = []
     const now = instead(() => outbox.viewerLeft(chat.botId, left && asDraft(left), about(id, called), besideOthers))
     if (now) onReturn(now.out, now.held, now.out.line ?? left?.line ?? '')
@@ -1542,7 +1586,7 @@ function Home({newer, opened, onPause, openBox, onReturn, chat, avatar, describe
         leaving ? (
           <div className="transcript" />
         ) : chat.host ? (
-          <Transcript bot={name} startedAt={startedAt} bubbles={drawn} working={line} awaited={convo.awaited} prefsUnread={prefsUnread} lookAlert={lookAlert} error={(convo.error === MAYBE_NOT_GOT ? `${name} was busy and may not have got ${onItsWay ? 'an earlier message' : 'this one'}. Look in the conversation first.` : refusal && without.current.has(refusal) ? outbox.unasked(refusal) : refusal) ?? (stillOut ? STILL_OUT : null) ?? renameNote ?? lineNote ?? voiceNote ?? prefsNote ?? unsavedNote ?? elsewhereNote ?? chat.notice ?? offline ?? voiceAway ?? updateNote} advisory={convo.advisory ?? madeNote} picture={convo.picture} ask={convo.ask} onAnswer={convo.answer} onChoose={convo.choose} onRetry={convo.ready && convo.retry && !onItsWay ? sendAgain : undefined} onDismiss={convo.dismiss} onListen={convo.error ? convo.listen : undefined} listening={convo.trying} relistened={convo.relistened} of={{botId: chat.botId, hostId: chat.host.id}} place={sessionId ?? undefined} openingSettled={convo.stored === 'known'} />
+          <Transcript bot={name} startedAt={startedAt} bubbles={drawn} working={line} awaited={convo.awaited} prefsUnread={prefsUnread} lookAlert={lookAlert} error={(convo.error === MAYBE_NOT_GOT ? `${name} was busy and may not have got ${onItsWay ? 'an earlier message' : 'this one'}. Look in the conversation first.` : refusal && without.current.has(refusal) ? outbox.unasked(refusal) : refusal) ?? (stillOut ? STILL_OUT : null) ?? renameNote ?? lineNote ?? voiceNote ?? prefsNote ?? elsewhereNote ?? chat.notice ?? offline ?? voiceAway ?? updateNote} advisory={convo.advisory ?? madeNote} picture={convo.picture} ask={convo.ask} onAnswer={convo.answer} onChoose={convo.choose} onRetry={convo.ready && convo.retry && !onItsWay ? sendAgain : undefined} onDismiss={convo.dismiss} onListen={convo.error ? convo.listen : undefined} listening={convo.trying} relistened={convo.relistened} of={{botId: chat.botId, hostId: chat.host.id}} place={sessionId ?? undefined} unsavedNote={unsavedNote} openingSettled={convo.stored === 'known'} />
         ) : (
           <div className="transcript">
             <p className="chat-note">

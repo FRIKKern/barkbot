@@ -48,7 +48,7 @@ const NONE: Bubble[] = []
 // whether a drag is on (no transition then). Without it no edge is drawn.
 // `onGear`, `gearRef`: the gear at the panel's top left (Grok 1.11.1), which opens the bot's page; `covered`: that
 // page is open over the panel, which is inert meanwhile.
-export function Details({scene, name, between, onRename, onClose, covered, onGear, gearRef, resize, bubbles = NONE, stored, tools, working, picture, suggestedHidden, onHide}: {scene: Scene; resize?: {width: number; set: (w: number) => void; drag: (on: boolean) => void}; name?: string; between?: boolean; onRename?: (name: string) => void; onClose?: () => void; covered?: boolean; onGear?: () => void; gearRef?: RefObject<HTMLButtonElement | null>; bubbles?: Bubble[]; stored?: StoredWord; tools?: ToolUse[]; working?: AtWork; picture?: (id: string) => string | null; suggestedHidden?: boolean; onHide?: () => void}) {
+export function Details({scene, name, between, onRename, onClose, covered, viewerOpen, onGear, gearRef, resize, bubbles = NONE, stored, tools, working, picture, suggestedHidden, onHide}: {scene: Scene; resize?: {width: number; set: (w: number) => void; drag: (on: boolean) => void}; name?: string; between?: boolean; onRename?: (name: string) => void; onClose?: () => void; covered?: boolean; viewerOpen: boolean; onGear?: () => void; gearRef?: RefObject<HTMLButtonElement | null>; bubbles?: Bubble[]; stored?: StoredWord; tools?: ToolUse[]; working?: AtWork; picture?: (id: string) => string | null; suggestedHidden?: boolean; onHide?: () => void}) {
   const active = scene.active ?? ''
   // The bot this panel is drawn for now: when a pick takes the name field away it is another one already (BotName).
   const shows = useRef(active)
@@ -114,7 +114,8 @@ export function Details({scene, name, between, onRename, onClose, covered, onGea
   const [toldBefore] = useState(() => lastTold().event)
   useEffect(() => dropRead(active), [])
   // Not while another bot loads: this panel then shows that bot's line for a moment only, and nobody has read it.
-  const noteShows = libraryShows && note !== undefined
+  // The viewer covers Library at every width and manages inert itself. Done can close both at once.
+  const noteShows = libraryShows && !viewerOpen && note !== undefined
   useEffect(() => {
     if (noteShows) noteRead(active)
   }, [noteShows, active])

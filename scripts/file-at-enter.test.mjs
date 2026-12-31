@@ -25,20 +25,22 @@ const file = (name, type = 'text/plain', words = name) => new File([words], name
 const FOUR = 'A message takes four pictures and files at most', MAY = 'This message may have been sent.', BESIDE = 'Beside others: ';
 const beside = (why) => (why.startsWith(BESIDE) ? why : BESIDE + why);
 /** One box. `answer`: what a send comes back with. */
-async function box(t, {start, answer = async () => null, given = {}, ...more} = {}) {
+async function box(t, {start, answer = async () => null, given = {}, fromPage, ...more} = {}) {
   let ids = 0, outer, v;
   const p = await pages(t, {newId: () => `id-${++ids}`, sentList: () => [], next: () => ++ids, fileSize: (n) => `${n}B`, svgPicture: async () => null, shrink: async (f) => new File(['s'], f.name, {type: f.type}), idsOf: (a, b) => JSON.stringify([...a, ...b].map((y) => y.id ?? y.name)), QUOTE_EVENT: 'barkbot:quote', quoted: (x) => (x ? ['> ' + x] : []), dictated: (x) => [x], ...given});
   document.createElement = () => new Paragraph(); document.hasFocus = () => false; window.matchMedia = () => ({matches: false});
   const reads = [], real = globalThis.FileReader, element = globalThis.HTMLElement;
   globalThis.FileReader = class {
     readAsDataURL(f) {
-      reads.push({name: f.name, ok: async () => {
-        this.result = `data:${f.type};base64,${Buffer.from(await f.arrayBuffer()).toString('base64')}`;
+      reads.push({name: f.name, ok: async (data) => {
+        data ??= Buffer.from(await f.arrayBuffer()).toString('base64');
+        this.result = `data:${f.type};base64,${data}`;
         this.onload();
       }, no: () => { this.error = Error('gone'); this.onerror(); }});
     }
   };
   t.after(() => { globalThis.FileReader = real; globalThis.HTMLElement = element; });
+  if (fromPage) Object.assign(more, await fromPage(p));
   const sent = [], left = [], held = [], editor = new Editor(), page = await p.mount('components/Composer.tsx');
   if (start?.draft) editor.innerText = start.draft;
   const props = {placeholder: '', historyKey: 'ada', start, beside, onBox: (b) => { outer = b ?? outer; }, onDraft: (d) => left.push(d), onHolds: (h) => held.push(h),
@@ -92,6 +94,134 @@ async function box(t, {start, answer = async () => null, given = {}, ...more} = 
   };
   return me;
 }
+
+// The real box and the page's Send. Supply what storage returned and count calls at the conversation.
+const noteFile = {id: 'note', name: 'note.txt', size: '1 KB'}, wholeFile = {...noteFile, data: 'bm90ZQ=='};
+const otherFile = {...wholeFile, id: 'other', name: 'other.txt'};
+const noteAgain = {name: 'note.txt', data: 'ZnJlc2g=', file: true}, sentOther = {name: 'other.txt', data: 'bm90ZQ==', file: true};
+const removeFirst = 'Remove any old copies from this message first.';
+const missingNote = `${removeFirst} Not kept, so add again: note.txt.`;
+const missingBoth = `${removeFirst} Not kept, so add again: other.txt, note.txt.`;
+const missingOther = `${removeFirst} Not kept, so add again: other.txt.`;
+for (const [what, files, action, expected] of [
+  ['no data', [noteFile], 'remove', []],
+  ['empty data beside a whole file', [otherFile, {...noteFile, data: ''}], 'remove', [sentOther]],
+  ['remove and add again beside a whole file', [otherFile, noteFile], 'replace', [sentOther, noteAgain]],
+  ['add again before removing the old copy', [noteFile], 'add first', [noteAgain]],
+  ['two missing files, one replaced', [{...otherFile, data: ''}, noteFile], 'replace one', [noteAgain]],
+  ['a whole file', [wholeFile], 'send', [{name: 'note.txt', data: 'bm90ZQ==', file: true}]],
+  ['words alone', [], 'send', []],
+  ['a newly picked zero-byte file', [], 'empty', []],
+]) test(`restored draft at Send: ${what}`, {timeout: 15000}, async (t) => {
+  const nav = Object.getOwnPropertyDescriptor(globalThis, 'navigator');
+  const sent = [], attempts = [], moving = [], words = 'Summarize this';
+  const placed = Promise.withResolvers();
+  const none = () => {}, settled = () => ({mount: none, again: none, pick: none, rename: none});
+  const given = {
+    useConversation: () => ({bubbles: [], ready: true, ask: null, error: null, picture: none,
+      turn: () => ({state: 'idle', runs: false, sentAt: 0, heardAt: 0, endedAt: 0, going: false}),
+      send: async (text, outgoing) => { sent.push([text, outgoing]); return null; }}),
+    createFileRoute: () => () => ({}), useRouter: () => ({}), useNavigate: () => none, placeholderFor: () => '',
+    renamer: settled, voiceSaver: settled, computerOnline: async () => ({online: true}), besideOthers: (x) => x, plainLine: (x) => x,
+    draftKept: {load: async () => ({id: 'draft', text: '', pictures: [], files: structuredClone(files)}), placed: placed.resolve, drawn: none,
+      moving: (id) => moving.push(id), again: none, hold: async () => null},
+  };
+  let me, restored;
+  try {
+    Object.defineProperty(globalThis, 'navigator', {configurable: true, value: {}}); // no page lock beyond the test
+    me = await box(t, {given, fromPage: async (p) => {
+      const home = await p.mount('routes/index.tsx');
+      home.draw({
+        chat: {host: {id: 'h', online: true}, botId: 'ada', sessionId: 's', bots: [{id: 'ada', name: 'Ada'}], bot: 'Ada', sessions: {}},
+        openBox: {current: null}, described: {notes: {}}, previews: {}, previewTimes: {}, state: 'idle', working: [], waitingBots: [], unread: [],
+        onOpened: none, onPick: none, onKeep: none, onDraft: none, onReturn: none, prefs: {}, voice: {}, onPref: none, onVoice: none, onRenamed: none,
+      });
+      assert.equal(await placed.promise, 'ada');
+      const props = home.draw().part('Composer');
+      assert.equal(props.looked, true);
+      restored = props.restored;
+      assert.deepEqual(restored.files, files);
+      (await import('react')).reset();
+      return {disabled: props.disabled, stays: props.stays, beside: props.beside, onSend: (...args) => {
+        const answer = props.onSend(...args);
+        attempts.push(answer);
+        return answer;
+      }};
+    }});
+    await me.draw({restored, looked: true});
+    await me.type(words);
+    let presses = 0;
+    const contents = (all) => all.map(({name, data}) => [name, data]);
+    const check = (cards, line) => {
+      me.is([], words, cards.map((f) => f.name), line);
+      assert.deepEqual(contents(me.waits?.files ?? []), contents(cards));
+      assert.deepEqual([attempts.length, moving, sent, me.reads], [presses, [], [], []]);
+    };
+    const enter = async (cards, line) => {
+      check(cards, line);
+      const pressed = me.enter();
+      // Draw before the page's promise returns. Even an identical warning must come back afresh.
+      if (line) { me.look(); assert.equal(me.line, null); }
+      assert.equal(await pressed, true);
+      presses++;
+      assert.equal(attempts.length, presses);
+      const answer = await attempts[presses - 1];
+      await me.draw();
+      assert.equal(attempts.length, presses);
+      return answer;
+    };
+    const stop = async (cards, line, why) => {
+      const answer = await enter(cards, line);
+      assert.deepEqual(sent, [], 'no message without its file');
+      assert.deepEqual(moving, [], 'stopped before moving files to the outbox');
+      assert.equal(answer, why, 'this press returned the instructions');
+      check(cards, why);
+    };
+    const addNote = async (cards, line) => {
+      check(cards, line);
+      const fresh = file('note.txt', 'text/plain', 'fresh');
+      await me.pick(fresh);
+      assert.deepEqual(me.reads.map((r) => r.name), ['note.txt']);
+      const data = Buffer.from(await fresh.arrayBuffer()).toString('base64');
+      me.reads.shift().ok(data);
+      await me.draw();
+    };
+    let line = null;
+    if (action === 'empty') {
+      check([], null);
+      await me.pick(file('empty.txt', 'text/plain', ''));
+      line = 'empty.txt is empty';
+    } else if (action === 'add first') {
+      await stop(files, null, missingNote);
+      await addNote(files, missingNote);
+      await stop([noteFile, noteAgain], removeFirst, missingNote);
+      await me.out(0);
+      line = missingNote;
+    } else if (action !== 'send') {
+      line = action === 'replace one' ? missingBoth : missingNote;
+      await stop(files, null, line);
+      await me.out(files.length - 1);
+      if (action !== 'remove') {
+        await addNote(files.slice(0, -1), line);
+        line = removeFirst;
+        if (action === 'replace one') {
+          await stop([files[0], noteAgain], missingOther, missingOther);
+          await me.out(0);
+          line = missingOther;
+        }
+      }
+    }
+    assert.equal(await enter(expected, line), null);
+    assert.deepEqual(sent, [[words, expected]]);
+    assert.deepEqual(moving, expected.length ? ['ada'] : []);
+    assert.deepEqual([me.editor.innerText, me.names, me.line], ['', [], null]);
+  } finally {
+    try {
+      await me?.leave();
+      while (me?.reads.length) await me.lands('no');
+    } finally { if (nav) Object.defineProperty(globalThis, 'navigator', nav); else delete globalThis.navigator; }
+  }
+});
 
 const KINDS = {'a file': ['a.txt', 'text/plain'], 'a picture': ['a.png', 'image/png']};
 for (const [kind, [name, type]] of Object.entries(KINDS)) {
