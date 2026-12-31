@@ -175,7 +175,8 @@ export type OnSend = (text: string, pictures: Picture[], files: WaitingFile[], a
 const OWN_INSIDE = {__html: ''}
 // Only a server box or a waiting box is ever offered. Look during render, take in layout:
 // it can be written in, or given back to its bot, between the two.
-export type Prompt = HTMLElement & {barkbotTaken?: true; barkbotWait?: {focused: boolean; caret: ReturnType<typeof caretOf>; enter: boolean; composing: boolean}}
+// `barkbotEnter`: Enter was pressed on words in the server's box, with Command or without (typing-on.ts).
+export type Prompt = HTMLElement & {barkbotTaken?: true; barkbotEnter?: 'command' | 'plain'; barkbotWait?: {focused: boolean; caret: ReturnType<typeof caretOf>; enter: boolean; composing: boolean}}
 export const promptHere = () => typeof document === 'undefined' ? null : document.querySelector<Prompt>('.convo > .composer-wrap .prompt')
 function serversBox(bot: string, there = promptHere()) {
   return there && !there.barkbotTaken && (there.dataset.bot ?? '') === bot ? there : null
@@ -202,6 +203,8 @@ export function filesOnly(files: File[], text: string) {
 
 /** The quiet line once what held the message is over. */
 const SEND_NOW = 'You can send this now.'
+/** The quiet line for an Enter that came before the box could send. One sentence: `unasked` turns it beside a message that may have gone. */
+const EARLY_ENTER_LINE = 'This message was not sent: it is still here.'
 
 // Barkpark's ChatController takes at most 65,536 UTF-8 bytes of content. Each UTF-16 unit costs at most three.
 function tooLong(text: string) {
@@ -545,8 +548,11 @@ export function Composer({placeholder, onSend, disabled, aside, waits, wordsOnly
   // New words by any way (typed, a quote, dictated, Up) take that line away, and no other that is said since. Why voice input could not
   // listen goes too, as with a picture or file added (add) and a message sent (submit): its person has gone on another way.
   const hand = useRef(0) // how many times that was: voice input asks whether something was written since it last did
+  // That an early Enter sent nothing is said till the person changes the message, by words or by a picture or file. No other quiet line goes.
+  const clearEarly = () => setQuiet((q) => (q?.line === EARLY_ENTER_LINE ? null : q))
   const wrote = () => {
     hand.current++
+    clearEarly()
     setVoiceLine(null)
     const line = stayed.current
     if (!line) return
@@ -590,6 +596,7 @@ export function Composer({placeholder, onSend, disabled, aside, waits, wordsOnly
     }
   }, [removed, removedName])
   const undoable = (r: Removal) => {
+    clearEarly()
     typedSince.current = false
     lessOne.current = enter.current
     // The one a second copy was refused for may be this one: that line goes, and what else was refused stays.
@@ -604,6 +611,7 @@ export function Composer({placeholder, onSend, disabled, aside, waits, wordsOnly
     if (document.activeElement?.closest('.composer-undo')) box.current?.focus()
     if ('pasted' in r) return void add([r.file], r.pasted, undefined, undefined, order.current.indexOf(r.id))
     if (held.current >= MAX_ATTACHMENTS) return wrote(), setNote(FOUR_AT_MOST)
+    clearEarly()
     held.current++
     if (held.current + stillRead.current.length > MAX_ATTACHMENTS) for (const x of stillRead.current) stands.current.add(x)
     const item = 'picture' in r ? r.picture : r.file
@@ -658,8 +666,8 @@ export function Composer({placeholder, onSend, disabled, aside, waits, wordsOnly
     fillPrompt(el, start.draft, !!start.focus && !finding())
   }, [])
   // What was put in it before the page was live counts as typed now: kept, and after the words this browser had (`restored`). Nothing goes
-  // by itself: an Enter pressed that early made a line, as the browser does. Of a paste its plain words stay, as below (onPaste), and a
-  // picture waits with the message.
+  // by itself: an Enter pressed that early made a line, as the browser does, and the box says that it sent nothing. Of a paste its plain
+  // words stay, as below (onPaste), and a picture waits with the message.
   const [was] = useState(() => (wordsOnly ? null : serversBox(historyKey)))
   // The box was being written in as this tab's page went (typing-on.ts): it is written on in, in the same word.
   const [writing] = useState(() => (wordsOnly || start ? null : leftIn(historyKey)))
@@ -699,7 +707,9 @@ export function Composer({placeholder, onSend, disabled, aside, waits, wordsOnly
     if (focused && (moved || styled)) toEnd(el), inLastLine(el)
     setDraft(!!text)
     setWords(text)
-    if (pasted.length) void Promise.all(pasted.map(async (src) => (await fetch(src)).blob())).then((all) => add(all.map((b) => new File([b], 'image.png', {type: b.type}))), () => setNote(PICTURE_UNREAD))
+    const pressed = (was === el ? was : from)?.barkbotEnter
+    if (text && pressed && (!sendWithCmd || pressed === 'command')) setQuiet({line: EARLY_ENTER_LINE})
+    if (pasted.length) void Promise.all(pasted.map(async (src) => (await fetch(src)).blob())).then((all) => add(all.map((b) => new File([b], 'image.png', {type: b.type})), false, undefined, []), () => setNote(PICTURE_UNREAD))
   }, [])
   // Browser storage answers after the box mounts. Keep the editor and any controls already in use.
   useLayoutEffect(() => {
@@ -925,6 +935,7 @@ export function Composer({placeholder, onSend, disabled, aside, waits, wordsOnly
     })
     // A new pick with room changes a message waiting on a read, even when a long paste leaves the words alone.
     if (enter.current?.reading && tiles.some(Boolean)) cancelForChange()
+    if (!saved && tiles.some(Boolean)) clearEarly() // `saved`: the page adds it by itself, picked or pasted before this box was live
     shows(tiles, at)
     const pick: Picking = {files: picked, tiles, pasted, at: 0}
     picks.current.add(pick)
@@ -1474,7 +1485,10 @@ export function Composer({placeholder, onSend, disabled, aside, waits, wordsOnly
     const el = box.current
     if (enter.current && (waited || !disabled)) setSendAfterReads(null)
     if (!waited) setQuiet((q) => q?.now ? q : null)
-    if (awaits.current) return // the first half of it is not here yet
+    if (awaits.current) { // the first half of it is not here yet
+      if (el && (read(el) || attachmentCount())) setQuiet((q) => q?.now ? q : {line: EARLY_ENTER_LINE})
+      return
+    }
     if (el && onSend && !disabled && (read(el) || attachmentCount()) && stays?.()) return sayStays()
     stopVoice('abort')
     if (disabled && waits && el && (read(el) || attachmentCount())) {
