@@ -139,6 +139,107 @@ for (const [what, reply, words] of [
   ['a site that starts with www2.', 'See https://www2.example.com/path now.', 'See a link to www2.example.com now.'],
 ]) test(`control: ${what}: read as before`, () => same(reply, words));
 
+// ── More ways to write one, each in a reply and in a question ──
+for (const [where, written, words] of [
+  ['of another kind, with a slash in it', 'postgres://ada:wo/rd@db.example.com/path', 'a link to db.example.com'],
+  ['of another kind, with a question mark in it', 'postgres://ada:wo?rd@db.example.com:5432/path', 'a link to db.example.com'],
+  ['of another kind, with a # in it, in code', '`redis://:wo#rd@db.example.com`', 'a link to db.example.com'],
+  ['of another kind, with a slash and two @', 'postgres://ada:wo/r@d@db.example.com/path', 'a link to db.example.com'],
+  ['in % codes', 'https%3A%2F%2Fada%3Aword%40example.com%2Fpath', 'a link to example.com'],
+  ['in % codes, in code', '`https%3a%2f%2fada%3aword%40www.example.com%3a8080%2fpath`', 'a link to example.com'],
+  ['of another kind, in % codes', 'postgres%3A%2F%2Fada%3Aword%40db.example.com%3A5432%2Fpath', 'a link to db.example.com'],
+  ['in % codes, but for its slashes', 'https%3A//ada%3Aword%40example.com/path', 'a link to example.com'],
+  ['in % codes, but for its colons', 'https:%2F%2Fada:word%40example.com%2Fpath', 'a link to example.com'],
+  ['with a name in angle brackets, in code', '`https://<user>:word@example.com/path`', 'a link to example.com'],
+  ['with a name in angle brackets and a number, in code', '`https://<user name>:12345@example.com/path`', 'a link to example.com'],
+  ['of another kind, with a name in angle brackets, in code', '`postgres://<user>:wo/rd@db.example.com/path`', 'a link to db.example.com'],
+  ['with settings behind its site', 'jdbc:sqlserver://db.example.com:1433;user=ada@host;area=word', 'jdbc:a link to db.example.com'],
+  ['with settings behind its site, in code', '`jdbc:sqlserver://db.example.com;user=ada@host;area=wo@rd`', 'jdbc:a link to db.example.com'],
+  ['with settings and a bracket behind its site', 'jdbc:sqlserver://db.example.com:1433;area=a(b/c;user=ada@host', 'jdbc:a link to db.example.com'],
+  ['with settings behind its site, in bold', '**jdbc:sqlserver://db.example.com:1433;user=ada@host;area=word**', 'jdbc:a link to db.example.com'],
+  ['with settings behind a path', 'jdbc:postgresql://db.example.com:5432/name?user=ada@host&area=word', 'jdbc:a link to db.example.com'],
+  ['with settings and a semicolon behind a path', 'jdbc:jtds:sqlserver://db.example.com:1433/name;user=ada@host;area=word', 'jdbc:jtds:a link to db.example.com'],
+  ['with a short list of settings behind its site','jdbc:sqlserver://db.example.com:1433;user=ada;password=word', 'jdbc:a link to db.example.com'],
+  ['with a short list of settings behind a path, in code','`jdbc:postgresql://db.example.com:5432/name?user=ada&pwd=word`', 'jdbc:a link to db.example.com'],
+  ['with an escaped dot behind its www', 'https://www\\.example.com/path', 'a link to example.com'],
+  ['with a backslash before a dot, in code', '`https://example\\.com/path`', 'a link to example.com'],
+  ['with a www and a backslash before each dot, in code', '`https://www\\.example\\.com/path`', 'a link to example.com'],
+]) {
+  test(`an address ${where} is read as its site, once`, () => same(`See ${written} now.`, `See ${words} now.`));
+  test(`an address ${where} is read as its site, once, in a question`, () => same(app.askWords('Ada', card(`Open ${written} now?`)), `Ada asks: Open ${words} now?`));
+}
+
+for (const [where, written] of [
+  ['with a mail address in it', 'otpauth://totp/Name:ada@example.com?id=word&issuer=Name'],
+  ['with a mail address in it, in code', '`otpauth://totp/ada@example.com?id=word`'],
+  ['in % codes', 'otpauth%3A%2F%2Ftotp%2Fada%40example.com%3Fid%3Dword'],
+  ['with a name in angle brackets, in code', '`otpauth://totp/Name:<email>?id=word`'],
+  ['with a lone bracket in it', 'otpauth://totp/Name(work:ada?id=word'],
+  ['with a long dash in it', 'otpauth://totp/Name\u2014work:ada?id=word'],
+  ['with full-width brackets in it', 'otpauth://totp/名前（仕事）?id=word'],
+]) {
+  test(`an otpauth:// address ${where} is read as its first word`, () => same(`See ${written} now.`, 'See a link to totp now.'));
+  test(`an otpauth:// address ${where} is read as its first word in a question`, () => same(app.askWords('Ada', card(`Open ${written} now?`)), 'Ada asks: Open a link to totp now?'));
+}
+
+for (const [where, reply, words] of [
+  ['with Chinese letters first, in double underscores', 'See __https://用户:word@example.com/path__ now.', 'See a link to example.com now.'],
+  ['with Chinese letters first, in single underscores, with its own', 'See _https://用户:word@example.com/a_b_ now.', 'See _ a link to example.com now.'],
+  ['with a Japanese site, in double underscores', 'See __https://例え.jp/path__ now.', 'See a link to 例え.jp now.'],
+  ['with a Japanese site and no scheme, in double underscores', 'See __www.例え.jp/path__ now.', 'See a link to 例え.jp now.'],
+  ['with a Japanese site, right behind a letter', 'See xhttps://例え.jp/path now.', 'See x a link to 例え.jp now.'],
+]) test(`an address ${where} is read as its site, once`, () => same(reply, words));
+
+for (const [what, written, words] of [
+  ['https:// in code, right before a hyphen', '`http://`-lenker til `https://`-lenker', 'http://-lenker til https://-lenker'],
+  ['https:// in bold, right before a hyphen', '**https://**-lenker', 'https://-lenker'],
+  ['www. in code, right before a hyphen', '`www.`-prefiks', 'www.-prefiks'],
+  ['http:// and https:// with an arrow between', '`http://`→`https://`', 'http://→https://'],
+  ['a file name with _www. in it', '`nginx_www.conf` og test_www.py', 'nginx_www.conf og test_www.py'],
+  ['a file name that starts with _www.', '`conf/_www.conf`', 'conf/_www.conf'],
+  ['a file:// path with an @ in it', 'file://C:/app/node_modules/@scope/x.js', 'file://C:/app/node_modules/@scope/x.js'],
+]) {
+  test(`${what} is read as written`, () => same(`Bytt ${written} her.`, `Bytt ${words} her.`));
+  test(`${what} is read as written in a question`, () => same(app.askWords('Ada', card(`Bytt ${written} her?`)), `Ada asks: Bytt ${words} her?`));
+}
+for (const [what, reply, words] of [
+  ['https:// and http:// in code, with a slash between', 'Both `http://`/`https://` work.', 'Both http:///https:// work.'],
+  ['https:// in code, right before Chinese words', '地址以`https://`开头。', '地址以https://开头。'],
+  ['https:// in code, right before Japanese words', '`https://`で始まるページです。', 'https://で始まるページです。'],
+  ['a file name with _www. in it, last in a sentence', 'Open `_www.conf`.', 'Open _www.conf.'],
+  ['https:// in code, right before Chinese words with a site behind a comma', '以`https://`开头的地址，例如example.com。', '以https://开头的地址，例如example.com。'],
+]) test(`${what} is read as written`, () => same(reply, words));
+test('Chinese words right behind an otpauth:// address stay', () => same('扫描otpauth://totp/Name?id=word，然后重启。', '扫描a link to totp，然后重启。'));
+
+for (const [what, reply, words] of [
+  ['a path behind s3://','Copy it to s3://name/ada@example.com now.', 'Copy it to s3://name/ada@example.com now.'],
+  ['a port, a path and a mail address with only a comma between', 'Use redis://localhost:6379/0,ada@example.com now.', 'Use redis://localhost:6379/0,ada@example.com now.'],
+  ['a mail address behind an address', `See ${A}, or write to ada@example.com.`, 'See a link to example.com, or write to ada@example.com.'],
+  ['a mail address right behind cc:', 'Meet at 3:10, cc:ada@example.com.', 'Meet at 3:10, cc:ada@example.com.'],
+  ['Chinese words for the port of another kind', '打开redis://localhost:端口/0，写信给user@example.com。', '打开redis://localhost:端口/0，写信给user@example.com。'],
+  ['an address in % codes, with a site alone', 'It is `https%3A%2F%2Fexample.com%2Fpath` there.', 'It is https%3A%2F%2Fexample.com%2Fpath there.'],
+  ['a setting behind a site', 'Use jdbc:sqlserver://host:1433;databaseName=name now.', 'Use jdbc:sqlserver://host:1433;databaseName=name now.'],
+  ['a setting behind a path', 'Use postgresql://localhost:5432/name?schema=public now.', 'Use postgresql://localhost:5432/name?schema=public now.'],
+  ['the words of a link with a mail address behind its ?', 'See [the page](https://example.com/path?to=ada@example.org), then go.', 'See the page, then go.'],
+  ['a host in angle brackets and its port', 'Open `http://<host>:3000/path` now.', 'Open http:// host :3000/path now.'],
+  ['a host in angle brackets and a mail address, as JSON writes them', 'Use `{"url":"http://<host>:PORT","mail":"ada@example.com"}` now.', 'Use {"url":"http:// host :PORT","mail":"ada@example.com"} now.'],
+  ['a Japanese site', 'See https://例え.jp/path now.', 'See a link to 例え.jp now.'],
+]) test(`control: ${what}: read as before`, () => same(reply, words));
+
+test('control: a long line of many kinds of addresses is read in good time', () => {
+  const from = performance.now();
+  const said = read(`See ${'postgres://ada:a/b,https%3A%2F%2Fada,sqlserver://h;k=v,https://<a>:b,otpauth://(,_www.a,www.-'.repeat(4000)} now.`);
+  assert.match(said.at(-1).text, /now\.$/);
+  assert.ok(performance.now() - from < 5000);
+});
+
+test('control: a long line of more kinds of addresses is read in good time', () => {
+  const from = performance.now();
+  const said = read(`See ${'otpauth://a?b=(,otpauth%3A//<,https%3A//ada,https:%2F%2Fada,https://用,file://C:/a,x://h/p?k=v&pwd=,'.repeat(4000)} now.`);
+  assert.match(said.at(-1).text, /now\.$/);
+  assert.ok(performance.now() - from < 5000);
+});
+
 test('control: one long line is read in good time', () => {
   const from = performance.now();
   const said = read(`See ${'https://ada:a(b,https:\\/\\/ada:a(b,dev.www.'.repeat(4000)} now.`);
