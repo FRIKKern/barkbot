@@ -26,8 +26,9 @@ name: gate-fast
 # merge-gate (a red one would eject the train; a skipped one would count as passing).
 #
 # The rules for sending and keeping messages (scripts/lib/message-rules.mjs) run three times on every train, and none gets
-# a second try: one red is a red train. The first time is the run of every rule, then two rounds more over three workers,
-# about 16 min. A plan of ALL on a labelled pull request does the same, so what the train will run has run before.
+# a second try: one red is a red train. The first time is the run of every rule (behaviour), the other two are rounds over
+# three workers in a job of their own (behaviour-rounds), side by side with it. A plan of ALL on a labelled pull request does
+# the same, so what the train will run has run before.
 #
 # Read only, no secrets: every job runs the pull request's own code, so none may hold a write token.
 on:
@@ -95,8 +96,7 @@ jobs:
     # document.hasFocus() false and on Linux true, so every rule that blurs the window (windowFocus(false), 38
     # call sites) cannot hold there without reworking the harness, and gate-a judges on macOS.
     runs-on: macos-15
-    # An ALL plan took 29 min on GitHub's macos-15 on 23 December 2026, and the two extra rounds are about 16 by the rules'
-    # own times: about 45 in all.
+    # An ALL plan took 54 min on GitHub's macos-15 on 31 December 2026 (run 52942808480).
     timeout-minutes: 80
     steps:
       # TMPDIR can sit under /var, a symlink; the runner's own per-job temp folder is a plain path.
@@ -119,10 +119,6 @@ jobs:
       - run: |
           if [ "$(head -n 1 rules.txt)" = ALL ]; then node scripts/behaviour.mjs --strict
           else node scripts/behaviour.mjs --only rules.txt; fi
-      # Every train plans ALL, and merge-gate holds it to that, so no train passes without these two rounds. A red.
-      - name: Two more rounds of the rules for sending and keeping messages
-        if: needs.plan.outputs.mode == 'all'
-        run: node scripts/behaviour.mjs --rounds 2
       # A rule that failed, then held on its second run, is FLAKY (not a red): kept for a task to drain.
       - if: always()
         uses: actions/upload-artifact@v4
@@ -130,10 +126,39 @@ jobs:
           name: behaviour-flaky
           path: .cache/behaviour-flaky.json
           if-no-files-found: ignore
+  # The two extra rounds, in a job of their own so they do not wait for behaviour. Every train plans ALL, and gate-fast
+  # and merge-gate both ask for this job then, so no train passes without the two rounds. A red.
+  behaviour-rounds:
+    needs: plan
+    # Where behaviour runs (the same test), and only under a plan of ALL.
+    if: >-
+      needs.plan.outputs.mode == 'all' && (
+      github.event_name != 'pull_request' ||
+      startsWith(github.head_ref, 'train/') ||
+      contains(github.event.pull_request.labels.*.name, 'macos'))
+    runs-on: macos-15
+    # The two rounds took 25 min on macos-15 on 31 December 2026 (run 52942808480).
+    timeout-minutes: 50
+    steps:
+      # TMPDIR can sit under /var, a symlink; the runner's own per-job temp folder is a plain path.
+      - run: echo "TMPDIR=$RUNNER_TEMP" >> "$GITHUB_ENV"
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 9.12.0
+      - run: pnpm install --frozen-lockfile
+        working-directory: app
+      - name: Two more rounds of the rules for sending and keeping messages
+        run: node scripts/behaviour.mjs --rounds 2
   gate-fast:
     # Renamed on a label event that judges nothing, so that run never posts a gate-fast check of its own.
     name: ${{ (github.event.action == 'labeled' && (github.event.label.name != 'macos' || startsWith(github.head_ref, 'train/'))) && 'gate-fast (label event, no verdict)' || 'gate-fast' }}
-    needs: [plan, behaviour]
+    needs: [plan, behaviour, behaviour-rounds]
     if: always()
     runs-on: ubuntu-latest
     timeout-minutes: 2
@@ -142,16 +167,18 @@ jobs:
           PLAN: ${{ needs.plan.result }}
           MODE: ${{ needs.plan.outputs.mode }}
           RUN: ${{ needs.behaviour.result }}
+          ROUNDS: ${{ needs.behaviour-rounds.result }}
           NOOP: ${{ github.event.action == 'labeled' && (github.event.label.name != 'macos' || startsWith(github.head_ref, 'train/')) }}
           MAC: ${{ github.event_name != 'pull_request' || startsWith(github.head_ref, 'train/') || contains(github.event.pull_request.labels.*.name, 'macos') }}
           LABEL: ${{ github.event.label.name }}
         run: |
           if [ "$NOOP" = true ]; then echo "Label '$LABEL' added: this run plans and judges nothing; the gate-fast check of the last push stands."; exit 0; fi
-          echo "plan: $PLAN ($MODE), behaviour: $RUN, macOS wanted: $MAC"
+          echo "plan: $PLAN ($MODE), behaviour: $RUN, behaviour-rounds: $ROUNDS, macOS wanted: $MAC"
           if [ "$PLAN" != success ]; then echo "::error::gate-fast: the plan did not finish"; exit 1; fi
           if [ "$MODE" = none ] && [ "$RUN" = skipped ]; then exit 0; fi
           if [ "$MAC" != true ] && [ "$RUN" = skipped ]; then echo "::notice::gate-fast: behaviour runs on the train, not here (not train/*, no macos label). Add the macos label to run it on this pull request."; exit 0; fi
           if [ "$RUN" != success ]; then echo "::error::gate-fast: the behaviour rules did not all hold ($RUN)"; exit 1; fi
+          if [ "$MODE" = all ] && [ "$ROUNDS" != success ]; then echo "::error::gate-fast: the two extra rounds did not hold ($ROUNDS)"; exit 1; fi
   # The check main requires besides check. Its name comes from GitHub's own event, the same test everywhere:
   # merge-gate only for a pull request from this repository's train/* branch to main, and "not a train"
   # otherwise, so an ordinary or fork pull request has no merge-gate check, not a skipped one (a skipped
@@ -163,7 +190,7 @@ jobs:
   # reads their newest GitHub Actions check runs (app 15368) on it and waits for them to finish.
   train-gate:
     name: ${{ (github.event.action == 'labeled' && (github.event.label.name != 'macos' || startsWith(github.head_ref, 'train/'))) && 'merge-gate (label event, no verdict)' || ((github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && startsWith(github.event.pull_request.head.ref, 'train/') && github.event.pull_request.base.ref == 'main') && 'merge-gate' || 'not a train') }}
-    needs: [plan, behaviour, gate-fast]
+    needs: [plan, behaviour, behaviour-rounds, gate-fast]
     if: always()
     runs-on: ubuntu-latest
     # gate-a on a train is the oracle states, the build check and Gate B (about 5 min), and tui-art-gate runs on
@@ -182,6 +209,7 @@ jobs:
           PLAN: ${{ needs.plan.result }}
           MODE: ${{ needs.plan.outputs.mode }}
           RUN: ${{ needs.behaviour.result }}
+          ROUNDS: ${{ needs.behaviour-rounds.result }}
           FAST: ${{ needs.gate-fast.result }}
           GH_TOKEN: ${{ github.token }}
           REPO: ${{ github.repository }}
@@ -197,10 +225,11 @@ jobs:
             echo "Not a train from this repository to main: this run publishes no merge-gate check, so it cannot merge into main."
             exit 0
           fi
-          echo "plan: $PLAN (${MODE:-none}), behaviour: $RUN, gate-fast: $FAST"
+          echo "plan: $PLAN (${MODE:-none}), behaviour: $RUN, behaviour-rounds: $ROUNDS, gate-fast: $FAST"
           ok=1
           [ "$PLAN" = success ] && [ "$MODE" = all ] || { echo "::error::merge-gate: a train must plan every behaviour rule (ALL)"; ok=0; }
           [ "$RUN" = success ] && [ "$FAST" = success ] || { echo "::error::merge-gate: the behaviour rules did not all hold ($RUN, gate-fast $FAST)"; ok=0; }
+          [ "$ROUNDS" = success ] || { echo "::error::merge-gate: the two extra rounds did not hold ($ROUNDS)"; ok=0; }
           [ "$ok" = 1 ] || exit 1
           # The newest GitHub Actions run of a check on this head: success, failure, ..., pending or missing.
           latest() {
