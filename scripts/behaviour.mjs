@@ -85,6 +85,7 @@ import { keepWordsSame } from './lib/keep-words-same.mjs';
 import { keepWordsFocus } from './lib/keep-words-focus.mjs';
 import { keepWordsBack } from './lib/keep-words-back.mjs';
 import { typeEarly } from './lib/type-early.mjs';
+import { pasteFromAnywhere } from './lib/paste-from-anywhere.mjs';
 import { pickEarly } from './lib/pick-early.mjs';
 import { newBotHides } from './lib/new-bot-hides.mjs';
 import { modalTab } from './lib/modal-tab.mjs';
@@ -2486,6 +2487,8 @@ else {
   if (want('keep-words-back')) await retry(() => keepWordsBack({ check, precondition, ev, open, reload: reloadPage, base, until, wait, key, page, windowFocus, stub, rec, hostId: HOST_ID, first: { name: 'Ada', id: ADA, session: SA }, second: { name: 'Bea', id: BEA, session: SB }, connect, chromeJson }));
   // What is written in the box before the page is live stays there: in an empty box, after a kept draft, with Enter, with a paste, and when the page is drawn anew (type-early.mjs).
   if (want('type-early')) await retry(() => typeEarly({ check, precondition, ev, open, reload: reloadPage, base, until, wait, key, page, leave, windowFocus, stub, first: { name: 'Ada', id: ADA, session: SA } }));
+  // Pasted with the focus in no field: words, a picture and a long text go to Prompt; with Find open they do not.
+  if (want('paste-from-anywhere')) await retry(() => pasteFromAnywhere({ check, precondition, ev, open, reload: reloadPage, base, until, wait, page, windowFocus, stub, first: { name: 'Ada', id: ADA, session: SA } }));
   if (want('pick-early')) await retry(() => pickEarly({ check, precondition, ev, open, base, until, key, page, leave, stub, ada: ADA, bea: BEA }));
   // Eve at 1.5x picked for Ada is read back after a reload; with the default cleared Bea still reads Helix 1.0x; a failed save says so (voice-kept.mjs).
   if (want('voice-kept')) await retry(() => voiceKept({ check, precondition, ev, open, base, until, wait, page, stub, first: { name: 'Ada', id: ADA }, second: { name: 'Bea', id: BEA } }));

@@ -273,23 +273,28 @@ export function resumeBox(el: HTMLElement, caret: ReturnType<typeof caretOf>, in
   caretInSight(el)
 }
 
-export function useTypeToBox(box: {current: HTMLElement | null}, typing: boolean) {
+type Paste = {clipboardData: DataTransfer; currentTarget: HTMLElement; preventDefault(): void}
+/** What a box does with a paste (its onPaste), for one made outside it too. */
+export type OnPaste = {current: ((e: Paste) => void) | null}
+type Keys = Pick<KeyboardEvent, 'metaKey' | 'ctrlKey' | 'shiftKey' | 'altKey' | 'code' | 'key'>
+const plainAt = (e: Keys) => (e.metaKey || e.ctrlKey) && e.shiftKey && !e.altKey && (e.code === 'KeyV' || e.key.toLowerCase() === 'v') ? performance.now() : null
+
+export function useTypeToBox(box: {current: HTMLElement | null}, typing: boolean, onPaste: OnPaste, plainPaste?: {current: number | null}) {
   // A letter typed while no field has the focus (the page, the transcript, a button) starts writing
   // here: the focus comes to Prompt, caret at its end, and the key, left alone, lands in it. Space,
   // Enter, arrows and Escape keep their own work; ⌘, Control or Option, a field, an open dialog, menu
   // or list, and an inert box (a modal over it) do nothing. Only the main box does this, including while its bot opens.
   // With Find open the letter goes to Find's field instead: Enter after it finds, and sends nothing.
+  // A paste comes here in the same way, to the box's own onPaste; with Find open it is left alone.
   useLayoutEffect(() => {
     if (!typing) return
-    const down = (e: KeyboardEvent) => {
-      if (e.metaKey || e.ctrlKey || e.altKey || e.isComposing || e.defaultPrevented) return
-      if ([...e.key].length !== 1 || e.key === ' ') return
+    const comes = (e: Event, find: () => boolean) => {
       const el = box.current
-      const at = e.target instanceof Element ? e.target : null
       if (!el || !el.isConnected || el.closest('[inert]') || document.activeElement === el) return
-      if (at?.closest('input, textarea, select, [contenteditable]:not([contenteditable=false]), [role=textbox], [role=combobox], [role=dialog], [role=menu], [role=listbox]')) return
+      // A paste is told to where the marked words are, which need not be where the focus is.
+      if ([e.target, document.activeElement].some((at) => at instanceof Element && at.closest('input, textarea, select, [contenteditable]:not([contenteditable=false]), [role=textbox], [role=combobox], [role=dialog], [role=menu], [role=listbox]'))) return
       if (document.querySelector('[role=dialog]:not(.preview), [role=menu], [role=listbox]')) return
-      if (toFind()) return
+      if (find()) return
       el.focus()
       const r = document.createRange()
       r.selectNodeContents(el)
@@ -297,9 +302,24 @@ export function useTypeToBox(box: {current: HTMLElement | null}, typing: boolean
       const sel = window.getSelection()
       sel?.removeAllRanges()
       sel?.addRange(r)
+      return el
+    }
+    const down = (e: KeyboardEvent) => {
+      if (plainPaste) plainPaste.current = plainAt(e)
+      if (e.metaKey || e.ctrlKey || e.altKey || e.isComposing || e.defaultPrevented) return
+      if ([...e.key].length !== 1 || e.key === ' ') return
+      comes(e, toFind)
+    }
+    const paste = (e: ClipboardEvent) => {
+      const el = e.clipboardData && !e.defaultPrevented ? comes(e, finding) : null
+      if (el) onPaste.current?.({clipboardData: e.clipboardData!, currentTarget: el, preventDefault: () => e.preventDefault()})
     }
     window.addEventListener('keydown', down)
-    return () => window.removeEventListener('keydown', down)
+    window.addEventListener('paste', paste)
+    return () => {
+      window.removeEventListener('keydown', down)
+      window.removeEventListener('paste', paste)
+    }
   }, [typing])
 }
 
@@ -1140,7 +1160,10 @@ export function Composer({placeholder, onSend, disabled, aside, waits, wordsOnly
       window.removeEventListener('keyup', up)
     }
   }, [])
-  useTypeToBox(box, !!onSend && !disabled && !wordsOnly)
+  const onPaste = useRef<OnPaste['current']>(null)
+  // When Shift+Command+V was pressed (the paste it makes follows its keydown), else null.
+  const plainPaste = useRef<number | null>(null)
+  useTypeToBox(box, !!onSend && !disabled && !wordsOnly, onPaste, plainPaste)
   // A Quote press on a reply's words (QuoteSelection.tsx): they go after what is typed as a paragraph
   // of '> ' lines, then an empty paragraph with the caret in it, and the focus comes here to answer.
   // Only the box that sends takes them (never the picture viewer's), also while the last message waits to go, as it takes letters then.
@@ -1574,8 +1597,6 @@ export function Composer({placeholder, onSend, disabled, aside, waits, wordsOnly
     const row = goneName.current?.closest<HTMLElement>('.composer-undo'), its = wrap.current
     return removed && (shown || quiet?.line) && row && its ? onlyRemoved(row, its) : undefined
   }, [removed, shown, quiet?.line])
-  // When Shift+Command+V was pressed in Prompt (the paste it makes follows its keydown), else null.
-  const plainPaste = useRef<number | null>(null)
   const enterHere = useRef(false) // the Enter that is down was pressed in this box
   return (
     <div className={aside ? 'composer-wrap composer-aside' : 'composer-wrap'} inert={aside || undefined} ref={wrap}>
@@ -1649,7 +1670,7 @@ export function Composer({placeholder, onSend, disabled, aside, waits, wordsOnly
           onKeyUp={(e) => {
             if (e.key === 'Enter') enterHere.current = false
           }}
-          onPaste={(e) => {
+          onPaste={onPaste.current = (e) => {
             // A pasted picture or file is attached; pasted words go in as plain words at the caret, never
             // with the copied page's fonts, colours, links or pictures, so the box shows what is sent.
             e.preventDefault()
@@ -1692,7 +1713,7 @@ export function Composer({placeholder, onSend, disabled, aside, waits, wordsOnly
             // question's Send): its repeats send nothing here, and put no line in what is written.
             if (e.key === 'Enter' && !e.repeat) enterHere.current = true
             else if (e.key === 'Enter' && !enterHere.current) return e.preventDefault()
-            plainPaste.current = (e.metaKey || e.ctrlKey) && e.shiftKey && !e.altKey && (e.code === 'KeyV' || e.key.toLowerCase() === 'v') ? performance.now() : null
+            plainPaste.current = plainAt(e)
             if (wordsOnly && note === WORDS_ONLY) setNote(null)
             // Escape while dictating stops listening as a second press does (the words stay) and is
             // taken, so Shell's Escape leaves the details panel open.

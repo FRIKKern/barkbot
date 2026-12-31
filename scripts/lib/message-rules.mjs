@@ -110,6 +110,7 @@ export const OTHER_RULES = Object.freeze({
   'paste-plain': 'a paste as plain words',
   'paste-cells': 'a paste from a sheet',
   'paste-long': 'a long paste made a file',
+  'paste-from-anywhere': 'a paste with the focus in no field',
   // What the app and Barkpark say to each other besides.
   'fn-shapes': 'requests the page never makes',
   'upload-shape': 'uploads the page never makes',
