@@ -7,7 +7,8 @@
 // Then the two ways it opened another bot than was meant: after the browser's Back, and over a mouse that lies still.
 // Last, the wheel turned over the list with the mouse still: the row that comes in under it is lit, and Up then keeps its own,
 // also while a trackpad rolls on.
-export async function switcherPrevious({ check, precondition, ev, open, base, until, wait, page, mainName, first, second }) {
+export async function switcherPrevious(args) {
+  const { check, precondition, ev, open, base, until, wait, page, mainName, first, second } = args;
   const state = () => ev(() => {
     const box = document.querySelector('[role=dialog][aria-label="Go to bot"]');
     return {
@@ -164,5 +165,88 @@ export async function switcherPrevious({ check, precondition, ev, open, base, un
     await shut();
   } finally {
     await mouse(1, 1);
+  }
+
+  const bo = { ...second, name: 'Bo' }, cy = { id: crypto.randomUUID(), name: 'Cy' };
+  await refusedPick(args, [first, bo, cy], async (refuse) => {
+    await refuse();
+    const here = await state();
+    precondition('back on Bo before Command K', here.bot === bo.id && here.header === 'Bo' && !here.box, here);
+    await cmdK();
+    await until(async () => (await state()).inBox, 5000, 'Go to bot after the refusal');
+    const box = await state();
+    precondition('the field has focus and all four bots are there', box.inBox && box.rows.length === 4 &&
+      [mainName, first.name, 'Bo', 'Cy'].every((n) => box.rows.includes(n)) && !!box.lit, box);
+    check('after the pick of Cy falls through, Go to bot highlights Ada', box.lit === first.name, box);
+    await press('Enter', 'Enter', 13);
+    await until(async () => {
+      const s = await state();
+      return !s.box && [first, cy].some((b) => s.bot === b.id && s.header === b.name);
+    }, 10000, 'the highlighted bot to open');
+    const there = await state();
+    check('Enter opens Ada, the bot before Bo', there.bot === first.id && there.header === first.name && !there.box, there);
+  });
+}
+
+// The last pick waits on the first message to the bot before it. Refuse the actual request
+// once the rule has seen the pick, without racing the page's six-second hold.
+export async function refusedPick({ stub, open, base, ev, until, page, precondition }, bots, run) {
+  const { prefs, failCreate } = stub, url = await ev(() => location.href);
+  const from = bots.at(-2), to = bots.at(-1), words = 'first message to ' + from.name;
+  const showing = (bot, opening = false) => ev(([b, held, id]) => {
+    const p = document.querySelector('.convo > .composer-wrap .prompt');
+    return new URLSearchParams(location.search).get('bot') === (held ? id : b.id) &&
+      document.querySelector('.bot-pill [role=heading]')?.textContent.trim() === b.name &&
+      p?.dataset.bot === b.id && !!p.closest('.composer-opening') === held;
+  }, [bot, opening, from.id]);
+  const pick = async (bot) => {
+    const picked = await ev((name) => {
+      const tile = [...document.querySelectorAll('.rail-tile')].find((t) => t.ariaLabel?.split(', ')[0] === name);
+      if (!tile || tile.hasAttribute('aria-current')) return false;
+      tile.click();
+      return true;
+    }, bot.name);
+    precondition('picked another tile: ' + bot.name, picked, bot);
+  };
+  let release;
+  try {
+    stub.prefs = new Map(prefs);
+    const ids = new Set(prefs.get('barkbot.bots').ids);
+    for (const bot of bots) {
+      ids.add(bot.id);
+      stub.prefs.set('barkbot.bot.' + bot.id, { ...prefs.get('barkbot.bot.' + bots[0].id), name: bot.name, colour: bot.colour ?? 'Green', session_id: null });
+    }
+    stub.prefs.set('barkbot.bots', { ids: [...ids] });
+    await open(base + '/?bot=' + bots[0].id);
+    await until(() => showing(bots[0]), 10000, 'Ada open');
+    if (from !== bots[0]) await pick(from);
+    await until(() => showing(from), 10000, from.name + ' open');
+    const empty = await ev(() => {
+      const p = document.querySelector('.convo .prompt');
+      p.focus();
+      return document.activeElement === p && !p.innerText.trim();
+    });
+    precondition('empty Prompt on ' + from.name, empty, from);
+    await page.send('Input.insertText', { text: words });
+    stub.failCreate = (fail) => { release = fail; };
+    const send = '.convo button[aria-label="Send message"]';
+    await until(() => ev(([s, w]) => !!document.querySelector(s) && document.querySelector('.convo .prompt').innerText.trim() === w, [send, words]), 3000, 'the first message ready');
+    await ev((s) => document.querySelector(s).click(), send);
+    await until(() => !!release, 5000, 'the request to open a conversation');
+    precondition('the opening is held on ' + from.name, await showing(from), from);
+    await pick(to);
+    await until(() => showing(to, true), 3000, to.name + ' shown while the page waits');
+    await run(async () => {
+      precondition('still showing ' + to.name + ' before refusal', !!release && await showing(to, true), to);
+      release();
+      release = null;
+      await until(async () => await showing(from) && await ev((w) =>
+        document.querySelector('.convo .prompt').innerText.trim() === w &&
+        /could not make it/.test(document.querySelector('.composer-refused')?.textContent), words), 5000, from.name + ' back with the refused message');
+    });
+  } finally {
+    release?.();
+    Object.assign(stub, { prefs, failCreate });
+    await open(url);
   }
 }

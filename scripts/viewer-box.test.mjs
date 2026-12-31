@@ -219,6 +219,190 @@ test('refused, and the page is killed between the two writes: both, never none',
   await me.ask(MORE, true); assert.ok(cut);
   me = await person({ses: me.t.ses}); assert.ok(me.box.text.includes(MORE)); assert.ok(lines(me.box).includes(Q));
 });
+const viewerUntil = async (me, ready, what) => {
+  const end = Date.now() + 10000;
+  while (!ready()) {
+    assert.ok(Date.now() < end, `waiting for ${what}`);
+    await me.rest(0);
+  }
+};
+// Keep the viewer open across both refusals. A fresh viewer would have forgotten the pictures already.
+const returnedPictures = (action, load) => test(`two viewer refusals, ${action}, then ${load ? 'reload' : 'Escape'}`, async () => {
+  reset();
+  let me;
+  const until = (ready, what) => viewerUntil(me, ready, what);
+  const ids = ['north', 'south', 'lake'], names = ids.map((id) => `${id}.png`);
+  const stored = () => me.t.o.messages('ada').map((o) => [o.state, o.text, o.items.map((p) => p.ref)]);
+  const at = (i, words) => {
+    const current = me.t.root.out.filter((x) => x.props?.className === 'viewer-thumb on');
+    assert.deepEqual(current.map((x) => x.props['aria-label']), [`View media ${i + 1} of 3`]);
+    assert.equal(me.viewer.text, words);
+    has(me, [], []);
+  };
+  const refuse = async (i, before, words) => {
+    at(i, before);
+    await me.ask(words);
+    at(i, words);
+    assert.deepEqual(stored(), [['box', words, [ids[i]]]]);
+    assert.deepEqual([server.asked.length, server.next, server.ran], [i, [], []]);
+    const answer = Promise.withResolvers(), quota = W.quota;
+    server.next = [() => answer.promise];
+    try {
+      if (action === 'erase each without storage') W.quota = (k) => k.startsWith('barkbot.out.');
+      await me.send(false);
+      await until(() => server.asked.length > i && me.viewer?.text === '', 'this send to leave the viewer');
+      const {key, session, body} = server.asked[i], [text, refs] = JSON.parse(body);
+      assert.deepEqual([session, text, refs.map((p) => p.id ?? p)], ['s-ada', words, [ids[i]]]);
+      const row = me.t.o.find(key);
+      assert.deepEqual([row.out.state, row.out.text, row.out.key], ['going', words, key]);
+      assert.deepEqual([row.out.line, server.next, server.asked.length], [undefined, [], i + 1]);
+      if (action.startsWith('erase while sending') && i === 1) {
+        at(i, '');
+        const sent = ['going', words, [ids[i]]];
+        assert.deepEqual(stored(), [sent]);
+        await me.ask('another idea');
+        at(i, 'another idea');
+        assert.deepEqual(stored(), [sent, ['box', 'another idea', [ids[i]]]]);
+        await me.ask('');
+        at(i, '');
+        assert.deepEqual(stored(), [sent]);
+        assert.equal(me.t.o.find(key), row);
+        assert.equal(row.out.state, 'going');
+      }
+      answer.resolve('refuse');
+      await until(() => row.out.state === 'box' && me.viewer?.text === words, 'this refusal back in the viewer');
+      assert.match(row.out.line, REFUSED);
+      if (action === 'erase each without storage') assert.deepEqual([row.words, me.t.o.storedOne(row.out)], [false, null]);
+      assert.deepEqual([row.out.apart, row.held.pictures.map((p) => p.ref), server.asked.length, server.ran], [true, [ids[i]], i + 1, []]);
+      return row;
+    } finally { W.quota = quota; answer.resolve('refuse'); }
+  };
+  try {
+    me = await start();
+    assert.deepEqual([me.viewer, outs(), server.asked], [null, [], []]);
+    has(me, [], []);
+    me.t.view({ids, names, at: 0, picture: (id) => `/${id}`});
+    await until(() => !!me.viewer, 'the viewer to open');
+    const erase = action.startsWith('erase each'), changed = action === 'changed session', untouched = action === 'erase while sending without editing again';
+    const both = 'North and south', lake = 'Just the lake';
+    await refuse(0, '', 'North');
+    at(0, 'North');
+    if (erase) await me.ask('');
+    at(0, erase ? '' : 'North');
+    await me.step(1);
+    const second = await refuse(1, erase ? '' : 'North', erase ? 'South' : both);
+    at(1, erase ? 'South' : both);
+    let words = both, pictures = [P, 'south.png south'];
+    if (erase || changed) {
+      if (changed) {
+        // This page always opens s-ada. Give the returned row the session it had before a refresh.
+        const {out, held} = second, [picture] = held.pictures;
+        assert.deepEqual([out.session, picture.of], ['s-ada', 's-ada']);
+        try {
+          out.session = picture.of = 's-before';
+          me.t.o.save(out);
+          assert.equal(me.t.o.storedOne(out).session, 's-before');
+          at(1, both);
+          await me.ask('');
+          assert.equal(me.t.o.storedOne(out), null);
+          assert.equal(me.t.o.find(out.id), second, 'the clear leaves another session alone in memory');
+        } finally { out.session = picture.of = 's-ada'; }
+      } else await me.ask('');
+      at(1, '');
+      assert.deepEqual(outs(), []);
+      await me.step(2);
+      at(2, '');
+      words = lake;
+      pictures = ['lake.png lake'];
+    } else if (action === 'restore erased words') {
+      const notice = () => me.t.root.out.find((x) => x.in.includes('Viewer') && x.props?.className === 'composer-quiet').props.children;
+      assert.equal(notice(), null);
+      await me.ask('');
+      at(1, '');
+      assert.match(notice(), /Undo restores only the text/);
+      assert.deepEqual(outs(), []);
+      pictures = ['south.png south'];
+    } else if (untouched) pictures = ['south.png south'];
+    else words = `${both} together`;
+    if (!untouched) await me.ask(words);
+    at(erase || changed ? 2 : 1, words);
+    if (load) {
+      const rows = me.t.o.messages('ada');
+      assert.equal(rows.length, 1);
+      assert.equal(rows[0].text, words);
+      const saved = me.t.o.find(rows[0].id);
+      await until(() => !saved.moving, 'the last draft picture write');
+      assert.ok(saved.files);
+      at(erase || changed ? 2 : 1, words);
+      const before = me.t;
+      me = await me.again();
+      assert.notEqual(me.t, before);
+    } else {
+      let prevented = false;
+      me.t.fire('keydown', {key: 'Escape', preventDefault() { prevented = true; }});
+      assert.ok(prevented);
+    }
+    await until(() => me.viewer === null && !!me.box.text, 'the draft in Prompt');
+    assert.equal(me.box.text, words);
+    assert.deepEqual([...me.box.pictures].sort(), pictures);
+    assert.deepEqual([server.asked.length, server.ran], [2, []]);
+  } finally { me?.gone(); reset(); }
+});
+returnedPictures('erase each', false);
+returnedPictures('erase each', true);
+returnedPictures('erase each without storage', false);
+returnedPictures('keep both', false);
+returnedPictures('keep both', true);
+returnedPictures('restore erased words', false);
+returnedPictures('erase while sending without editing again', false);
+returnedPictures('erase while sending', false);
+returnedPictures('erase while sending', true);
+returnedPictures('changed session', true);
+
+test('viewer without locks: after another tab takes the words, a new send cannot claim a former draft', async () => {
+  reset();
+  let me;
+  try {
+    W.nolocks = true;
+    me = await start();
+    const {o, notes} = me.t;
+    const draft = (ref) => {
+      const rows = o.messages('ada');
+      assert.deepEqual(rows.map((x) => [x.state, x.text, x.items.map((p) => p.ref)]), [['box', Q, [ref]]]);
+      assert.equal(me.viewer.text, Q);
+      has(me, [], []);
+      return rows[0].id;
+    };
+    assert.deepEqual([o.noLocks(), me.viewer, outs(), server.asked], [true, null, [], []]);
+    await me.look(['north', 'south']);
+    assert.equal(me.viewer.text, '');
+    await me.ask(Q);
+    const first = draft('north');
+    await me.step(1);
+    const south = draft('south');
+    assert.notEqual(south, first);
+    // On return to the page, its shared store says the other tab took just this draft.
+    notes.note(south, 's-ada', Q, ['south']);
+    notes.took(south);
+    assert.ok(notes.tookJust(south, Q, ['south']));
+    assert.equal(draft('south'), south);
+    me.t.fire('pageshow', {persisted: true});
+    await viewerUntil(me, () => me.viewer?.text === '' && !outs().length, 'the other tab to clear this viewer draft');
+    assert.deepEqual([me.viewer.text, outs()], ['', []]);
+    await me.step(0);
+    assert.equal(me.viewer.text, '');
+    await me.ask(Q);
+    const last = draft('north');
+    assert.equal(new Set([first, south, last]).size, 3);
+    assert.deepEqual([notes.taken(first), notes.taken(last), server.asked, server.ran], [false, false, [], []]);
+    await me.send(false);
+    await viewerUntil(me, () => me.viewer === null && notes.taken(last), 'the new viewer send to finish');
+    assert.equal(server.asked.length, 1);
+    assert.deepEqual(server.ran.map((r) => [r.session, r.content, r.refs.map((p) => p.id ?? p)]), [['s-ada', Q, ['north']]]);
+    assert.equal(notes.taken(first), false, 'the first north draft was never sent');
+  } finally { me?.gone(); reset(); }
+});
+
 test('two that came back about two pictures, and written on with: a load and a close give the same pictures', async () => {
   for (const load of [true, false]) {
     reset(); let me = await start(); await me.look(['north', 'south']); server.next = ['refuse', 'refuse'];

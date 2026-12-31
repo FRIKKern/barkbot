@@ -68,7 +68,7 @@ test('after a page that fails to open, a rule\'s own dialog is still its own', a
 
 test('behaviour.mjs opens and reloads every page through it, and counts one left as a red', () => {
   const src = readFileSync(path('scripts', 'behaviour.mjs'), 'utf8');
-  assert.match(src, /await leave\(\(\) => page\.send\('Page\.navigate', \{ url \}\)\);/);
+  assert.match(src, /await leave\(\(\) => page\.send\('Page\.navigate', \{ url \}\)\.then\(\(answer\) => \{ went = answer; \}\)\);/);
   assert.match(src, /await leave\(async \(\) => \{ await page\.send\('Page\.reload', \{\}\); .*hydrated\('the reload'\); \}, \{ asks \}\);/);
   assert.equal([...src.matchAll(/(?<!leave\((?:\(\) => |async \(\) => \{ await ))page\.send\('Page\.(?:navigate|reload)'/g)].length, 0, 'none goes round it');
   assert.match(src, /fault: \(words\) => \{ failed\+\+;/);

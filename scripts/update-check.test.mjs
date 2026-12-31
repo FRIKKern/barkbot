@@ -6,6 +6,7 @@ import assert from 'node:assert/strict';
 import { registerHooks, stripTypeScriptTypes } from 'node:module';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
+import { runInNewContext } from 'node:vm';
 
 const source = new URL('../app/src/', import.meta.url).href;
 const router = 'export const createFileRoute = (path) => (options) => ({path, ...options})';
@@ -32,6 +33,83 @@ const answer = (res) => {
   return { get, asked };
 };
 const quiet = (t) => t.mock.method(console, 'warn', () => {});
+
+// Run the page's automatic check on its own. Hold each response until its turn, then await
+// the same promise the page subscribed to first. The page's setter drives both the line and Reload.
+async function automatic(run) {
+  const route = readFileSync(new URL('routes/index.tsx', source), 'utf8');
+  const effect = route.match(/useEffect\(\(\) => \{\s+if \(!prefs\.autoUpdates\)[^]*?\}, \[prefs\.autoUpdates\]\)/);
+  assert.ok(effect, 'the automatic update effect');
+  const document = Object.assign(new EventTarget(), { hidden: false });
+  const requests = [], writes = [];
+  const mount = (autoUpdates) => runInNewContext(effect[0], {
+    document, prefs: { autoUpdates }, useEffect: (start) => start(), updateWords,
+    setNewer: (line) => writes.push(line),
+    checkForUpdate: () => {
+      const { promise, resolve } = Promise.withResolvers();
+      const result = checkForUpdate('abc1234', () => promise);
+      requests.push({ resolve, result });
+      return result;
+    },
+  });
+  const show = (before) => {
+    assert.deepEqual(writes, before);
+    const count = requests.length;
+    document.dispatchEvent(new Event('visibilitychange'));
+    assert.equal(requests.length, count + 1);
+    const { resolve, result } = requests[count];
+    return (build, status = 200) => {
+      resolve(Response.json({ build }, { status }));
+      return result;
+    };
+  };
+  let cleanup = mount(true);
+  try {
+    assert.equal(requests.length, 0);
+    await run({ show, writes, off: () => { cleanup(); cleanup = mount(false); }, document, requests });
+  } finally {
+    cleanup?.();
+    for (const request of requests) request.resolve(Response.json({ build: null }));
+    await Promise.all(requests.map((r) => r.result));
+  }
+}
+
+const notice = 'A newer BarkBot is running (def5678)';
+test('an older automatic check cannot take away a newer notice and Reload', () =>
+  automatic(async ({ show, writes }) => {
+    const first = show([]), second = show([]);
+    assert.deepEqual(await second('def5678'), { state: 'newer', build: 'def5678' });
+    assert.deepEqual(writes, [notice]);
+    assert.deepEqual(await first('abc1234'), { state: 'current' });
+    assert.deepEqual(writes, [notice], 'the late current answer must not clear the notice');
+  }));
+
+test('failed automatic checks leave older successes and the notice alone, a later current clears it', (t) => {
+  quiet(t);
+  return automatic(async ({ show, writes }) => {
+    const first = show([]), second = show([]);
+    assert.equal((await second(null, 503)).state, 'failed');
+    assert.deepEqual(writes, []);
+    await first('def5678');
+    assert.equal((await show([notice])(null, 503)).state, 'failed');
+    await show([notice])('abc1234');
+    assert.deepEqual(writes, [notice, null]);
+  });
+});
+
+test('turning automatic updates off clears the notice and retires an outstanding check', () =>
+  automatic(async ({ show, writes, off, document, requests }) => {
+    await show([])('def5678');
+    const pending = show([notice]);
+    assert.deepEqual(writes, [notice]);
+    off();
+    assert.deepEqual(writes, [notice, null]);
+    assert.equal(requests.length, 2);
+    document.dispatchEvent(new Event('visibilitychange'));
+    assert.equal(requests.length, 2, 'no check when shown with automatic updates off');
+    assert.equal((await pending('fed4321')).state, 'newer');
+    assert.deepEqual(writes, [notice, null]);
+  }));
 
 test('a check asks GET /api/version, never cached, with a deadline', async (t) => {
   const { get, asked } = answer(Response.json({ build: 'abc1234' }));

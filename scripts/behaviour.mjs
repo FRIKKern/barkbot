@@ -61,6 +61,7 @@ import { tileMenuMute } from './lib/tile-menu-mute.mjs';
 import { railArrows } from './lib/rail-arrows.mjs';
 import { railOrder } from './lib/rail-order.mjs';
 import { switcherOrder } from './lib/switcher-order.mjs';
+import { switcherArrives } from './lib/switcher-arrives.mjs';
 import { previewFocus } from './lib/preview-focus.mjs';
 import { panelKept } from './lib/panel-kept.mjs';
 import { panelWidth } from './lib/panel-width.mjs';
@@ -835,7 +836,10 @@ await new Promise((ok) => httpServer((req, res) => {
     // A new conversation on a computer, as Barkpark. `createDelay` holds the answer (Create's Creating…).
     if (req.url === '/v1/chat/sessions' && req.method === 'POST') {
       // `failCreate`: Barkpark cannot make the conversation (after the same hold).
-      if (stub.failCreate) return setTimeout(() => json(500, { error: { code: 'internal_error', message: 'the stand-in could not make it' } }), stub.createDelay);
+      if (stub.failCreate) {
+        const refuse = () => json(500, { error: { code: 'internal_error', message: 'the stand-in could not make it' } });
+        return typeof stub.failCreate === 'function' ? stub.failCreate(refuse) : setTimeout(refuse, stub.createDelay);
+      }
       const b = JSON.parse(body); const x = { id: `00000000-0000-4000-8000-${String(900000000000 + madeN++)}`, execution_target: b.execution_target, execution_host_id: b.execution_host_id, inserted_at: new Date().toISOString(), status: 'active', created_by: stub.madeBy ?? OURS };
       x.bot_folder = b.bot_folder ?? null; stub.bodies.push({ id: x.id, body: b }); stub.made.push(x.id); stub.sessions.push(x); if (stub.deafNew) stub.deaf.add(x.id); if (stub.slowNew) stub.slow.add(x.id); return setTimeout(() => json(201, stub.malformedCreate ? {} : x), stub.createDelay);
     }
@@ -1084,11 +1088,24 @@ const windowFocus = async (on) => { await setFocus(on); await wait(300); };
 
 // Loaded is not live: a cold dev server can take seconds more to hydrate (seen 2026-11-14: 3.4 s
 // after load on a first page), and a page read before React owns it fails on what it never ran.
-const hydrated = (what, stamp) => until(() => ev((stamp) => {
+const hydrated = (what, stamp, went) => until(() => ev((stamp) => {
   if (stamp && typeof window[stamp] !== 'string') return false; // still on the page being left
   const a = document.querySelector('.app');
   return document.readyState === 'complete' && !!a && Object.keys(a).some((k) => k.startsWith('__reactFiber$'));
-}, stamp), 30000, what);
+}, stamp), 30000, what).catch(async (e) => { throw new Error(`${e.message}: ${await notLive(stamp, went)}`); });
+// What the page was when it was not live in time: what the browser answered the navigation with, which document it is (the stamp),
+// how far it came, and the calls that failed. With --url the page may be a person's own: nothing it shows goes in the log.
+const notLive = async (stamp, went) => {
+  const read = ev((stamp) => {
+    const a = document.querySelector('.app'), f = document.querySelector('.load-failed'), s = window[stamp];
+    return { stamp: typeof s === 'string' ? s : typeof s, state: document.readyState, app: !!a, react: !!a && Object.keys(a).some((k) => k.startsWith('__reactFiber$')),
+      notice: f?.innerText.slice(0, 400) ?? null, title: a || f || document.title === "BarkBot can't show this page right now" ? document.title : 'a page the test does not know' };
+  }, stamp ?? '').catch((e) => ({ unread: e.message }));
+  const now = await Promise.race([read, wait(5000).then(() => ({ unread: 'no answer in 5 s' }))]);
+  const navigate = went ? went.errorText ?? 'no error' : 'not known';
+  if (opt('url')) return JSON.stringify({ navigate, ...now, notice: !!now.notice, title: undefined });
+  return JSON.stringify({ navigate, ...now, failed: failedCalls.map((c) => `${((Date.now() - c.at) / 1000).toFixed(1)} s before: ${c.call}`) });
+};
 // Unsent words (barkbot.draft.<bot id>, with their id in barkbot.draftid.<bot id>, and each tab's own in barkbot.own.<bot id>.<tab>), messages not known to have gone (barkbot.out.<bot id>.<id>), notes of those that went (barkbot.went.<id>) and sent words (barkbot.sent.<bot id>) are kept in the
 // browser, as are waiting pictures and files (IndexedDB barkbot-waiting) and the Library counts seen (barkbot.librarySeen.<bot id>) and each bot's seen time (barkbot.botSeen.<bot id>), and the away card kept in the tab (sessionStorage barkbot.away): each open starts with none, so one check's words or files never wait in a later check's Prompt. reloadPage() keeps them (words-reload.mjs, waiting-reload.mjs).
 // Nor does a scroll carry over. Chrome treats Page.navigate to the address already open as a reload, which
@@ -1125,7 +1142,7 @@ function clearScene(stamp, origin, needsReceipt) {
 }
 async function open(url, beforeNavigate) {
   const stamp = '__behaviourOpen' + ++opening, origin = new URL(url).origin;
-  let identifier;
+  let identifier, went;
   try {
     const needsReceipt = await ev((stamp, origin) => {
       if (location.origin !== origin) return false;
@@ -1137,8 +1154,8 @@ async function open(url, beforeNavigate) {
     const source = '(' + clearScene + ')(...' + JSON.stringify([stamp, origin, needsReceipt]) + ')';
     ({ identifier } = await page.send('Page.addScriptToEvaluateOnNewDocument', { source }));
     if (beforeNavigate) await beforeNavigate();
-    await leave(() => page.send('Page.navigate', { url }));
-    await hydrated(url, stamp);
+    await leave(() => page.send('Page.navigate', { url }).then((answer) => { went = answer; }));
+    await hydrated(url, stamp, went);
     const result = await ev((stamp) => window[stamp], stamp);
     if (result !== 'cleared') throw new Error('open failed to clear the scene: ' + result);
   } finally {
@@ -2329,7 +2346,7 @@ else {
   if (want('avatar-reset')) await retry(() => avatarReset({ check, precondition, ev, open, base, until, wait, click, stub, made: { id: BEA, name: 'Bea' }, main: { id: ids().find((id) => id !== ADA && id !== BEA), name: 'BarkBot' }, other: ADA }));
   // Bea as an orange heart: pick Star then Red, Undo twice puts the orange heart back and saves it; Command+Z undoes Reset in one step (avatar-undo.mjs).
   stub.prefs.set(`barkbot.bot.${BEA}`, { ...beaRec, shape: 'heart', colour: 'Orange' });
-  if (want('avatar-undo')) await retry(() => avatarUndo({ check, precondition, ev, open, base, until, wait, click, writes: () => stub.writes, id: BEA, name: 'Bea' }));
+  if (want('avatar-undo')) await retry(() => avatarUndo({ check, precondition, ev, open, base, until, wait, click, key, page, stub, ada: ADA, writes: () => stub.writes, id: BEA, name: 'Bea' }));
   wanted = pickSection;
   stub.prefs.set(`barkbot.bot.${BEA}`, beaRec);
   // Hovering Bea's tile shows her stored last reply in plain words; the Main Bot has no conversation, so no line; a turn Bea ends in the background shows its new reply, and a pick reads no preview again (rail-preview.mjs).
@@ -2403,7 +2420,7 @@ else {
   if (want('switcher-words')) await retry(() => switcherWords({ check, precondition, ev, open, base, until, wait, page, first: { name: 'Ada', id: ADA }, second: { name: 'Zoë Review', id: BEA } }));
   stub.prefs.set(`barkbot.bot.${BEA}`, beaRec);
   // Load on Ada: ⌘K highlights BarkBot; a press on Bea's tile, then ⌘K highlights Ada and Enter opens her; one more ⌘K highlights Bea (switcher-previous.mjs).
-  if (want('switcher-previous')) await retry(() => switcherPrevious({ check, precondition, ev, open, base, until, wait, page, mainName: 'BarkBot', first: { name: 'Ada', id: ADA }, second: { name: 'Bea', id: BEA } }));
+  if (want('switcher-previous')) await retry(() => switcherPrevious({ check, precondition, ev, open, base, until, wait, page, stub, mainName: 'BarkBot', first: { name: 'Ada', id: ADA }, second: { name: 'Bea', id: BEA } }));
   // A Command-click, a Ctrl-click or a middle click on Bea's tile from Ada's page opens one new tab for her ?bot=, and Ada stays here; a plain click picks Bea (rail-new-tab.mjs).
   if (want('rail-new-tab')) await retry(() => railNewTab({ check, precondition, ev, open, base, until, wait, page, first: { name: 'Ada', id: ADA }, second: { name: 'Bea', id: BEA } }));
   // A right-click on Bea's tile opens her menu (Open, Open in new tab, Copy link to this bot, Rename); Copy link copies her ?bot= address, Rename opens her with Bot name focused, Escape gives the tile back; not on the transcript (tile-menu.mjs).
@@ -2418,6 +2435,8 @@ else {
   if (want('rail-order')) await retry(() => railOrder({ check, precondition, ev, open, reload: reloadPage, base, until, wait, key, page, mainName: 'BarkBot', first: { name: 'Ada', id: ADA }, second: { name: 'Bea', id: BEA } }));
   // After Option+Up gives BarkBot, Bea, Ada, ⌘K's rows read the same; Tab and Shift+Tab stay in the box; before the move both read record order (switcher-order.mjs).
   if (want('switcher-order')) await retry(() => switcherOrder({ check, precondition, ev, open, base, until, wait, page, mainName: 'BarkBot', first: { name: 'Ada', id: ADA }, second: { name: 'Bea', id: BEA } }));
+  // ⌘K and a while Bea's page is held: it comes, and Go to bot still has a, its row and the focus; da and Enter open Ada and send nothing. Escape, ⌘K once more, a press outside, a failed load and a reload leave it shut. At 390 wide too it keeps the focus (switcher-arrives.mjs).
+  if (want('switcher-arrives')) await retry(() => switcherArrives({ check, precondition, ev, open, reload: reloadPage, base, until, page, key, click, stub, first: { name: 'Ada', id: ADA }, second: { name: 'Bea', id: BEA } }));
   // Settings from the Bot's computer card, on General: Bots in the rail reads Bea, Ada (the kept order); 'Ada' in Search settings lists Ada · General and Enter focuses her switch; control: the account menu's Settings shows the same (settings-rail-bots.mjs).
   if (want('settings-rail-bots')) await retry(() => settingsRailBots({ check, precondition, ev, open, base, click, key, type: insertText, wait, until, stub, host, first: { name: 'Ada', id: ADA }, second: { name: 'Bea', id: BEA } }));
   // Tab into the rail and Down to Bea shows her chat preview with her last line; Escape hides it, the focus and the panel stay; a click brings none (preview-focus.mjs).
@@ -4403,6 +4422,81 @@ else {
   console.log('Behaviour · an unsaved conversation and a taken-back pick (the live page, against the stand-in Barkpark)');
     const NIA = '6a7b8c9d-0e1f-4a2b-9c3d-4e5f6a7b8c9d', OMI = '7b8c9d0e-1f2a-4b3c-8d4e-5f6a7b8c9d0e';
     const KEYN = `barkbot.bot.${NIA}`;
+    // A failed voice read lasts through the first send. Change the other alert twice without
+    // replacing the reload warning or its text, then visit a saved conversation and come back.
+    const voiceKey = `barkbot.voice.${NIA}`, savedId = '00000000-0000-4000-8000-0000000007c3';
+    const fixture = {
+      hosts: host(true), sessions: [session(savedId)], rows: [], rowsBy: new Map(), fleet: 'idle', stateBy: new Map(),
+      prefs: new Map([['barkbot.bots', { ids: [NIA, OMI] }], [KEYN, rec('Nia', HOST_ID, null)], [`barkbot.bot.${OMI}`, rec('Omi', HOST_ID, savedId)]]),
+      fail: new Map([[`GET ${voiceKey}`, 502], [`PATCH ${KEYN}`, 500]]), afterTake: { status: 202, body: { accepted: true } },
+      made: [], to: [], sent: [], keyed: [], idem: new Map(), opened: [], writes: [], bodies: [], readKeys: [],
+      reads: 0, hostReads: 0, tokenReads: 0, fleetOpens: 0, shown: [], fullReads: [], rowReads: [], lastIds: [],
+    };
+    const prior = Object.fromEntries(Object.keys(fixture).map((k) => [k, stub[k]]));
+    try {
+      Object.assign(stub, fixture);
+      const words = 'Nia with two notices', failure = 'This turn stopped early';
+      const notices = (remember = false) => ev((remember, failure) => {
+        const log = document.querySelector('.transcript'), box = document.querySelector('.convo .prompt');
+        const alerts = [...log.querySelectorAll('.chat-error[role=alert]')].filter((p) => p.getClientRects().length && getComputedStyle(p).visibility === 'visible');
+        const warning = 'This conversation was not saved to the bot, so a reload may not open it again.';
+        const reload = alerts.filter((p) => p.textContent === warning);
+        if (remember) window.__niaWarning = { line: reload[0], text: reload[0]?.firstChild };
+        return {
+          bot: log.dataset.botId, box: box?.dataset.bot, draft: box?.innerText.trim(), focused: box === document.activeElement,
+          messages: [...log.querySelectorAll('.bubble-user:not([data-sending]) .bubble-text')].map((b) => b.textContent),
+          voice: alerts.filter((p) => p.textContent.startsWith('Your voice settings could not be read, so the defaults are shown')).length,
+          failed: alerts.some((p) => p.textContent.includes(failure)), reload: log.textContent.split(warning).length - 1,
+          separate: reload.length === 1,
+          same: reload.length === 1 && reload[0] === window.__niaWarning?.line && reload[0].firstChild === window.__niaWarning.text,
+        };
+      }, remember, failure);
+      const here = (s, id) => s.bot === id && s.box === id;
+      await open(`${base}/?bot=${NIA}`);
+      await until(async () => here(await notices(), NIA) && stub.readKeys.includes(voiceKey), 15000, 'Nia with her voice read attempted');
+      const initial = await notices();
+      if (initial.voice !== 1 || initial.reload || initial.failed || initial.draft !== '' || initial.messages.length)
+        throw new Error('Expected the voice warning alone on an empty Nia page');
+      await ev(() => document.querySelector('.convo .prompt').focus());
+      await page.send('Input.insertText', { text: words });
+      const ready = await notices();
+      if (!here(ready, NIA) || !ready.focused || ready.draft !== words || ready.voice !== 1 || ready.reload || ready.failed || ready.messages.length ||
+          stub.prefs.get(KEYN)?.session_id !== null || stub.made.length || stub.to.length || stub.sent.length || stub.keyed.length || stub.writes.some((w) => w.key === KEYN))
+        throw new Error('Nia must still have only the voice warning and the unsent draft before Enter');
+      await key('Enter');
+      await until(async () => stub.sent.length && (await notices()).messages.includes(words), 15000, 'the accepted message to Nia');
+      const sid = stub.made[0], both = await notices(true);
+      if (!sid || stub.made.length !== 1 || stub.to.length !== 1 || stub.to[0] !== sid || stub.sent.length !== 1 || stub.sent[0].content !== words ||
+          !stub.writes.some((w) => w.key === KEYN && w.method === 'PATCH' && w.body.field === 'session_id' && w.body.item === sid && w.failed) ||
+          stub.prefs.get(KEYN)?.session_id !== null || !here(both, NIA) || both.failed || both.voice !== 1)
+        throw new Error('Expected one accepted message, a failed record update and the original voice warning');
+      check('Nia shows one reload warning beside the voice warning before leaving', both.reload === 1 && both.separate, both);
+      say('turn_started'); say('turn_failed', { error: failure });
+      await until(async () => (await notices()).failed, 15000, 'the new turn failure');
+      const stopped = await notices();
+      check('the failure replaces only the voice line, leaving the very same reload warning', stopped.failed && !stopped.voice && stopped.reload === 1 && stopped.same, stopped);
+      say('turn_started'); say('turn_completed');
+      await until(async () => { const s = await notices(); return !s.failed && s.voice === 1; }, 15000, 'the voice line back after the failure');
+      const resumed = await notices();
+      check('the reload warning stays in place when the voice line comes back', resumed.reload === 1 && resumed.same, resumed);
+      const visit = async (from, name, id, session) => {
+        const before = await notices(), at = stub.opened.length;
+        if (!here(before, from) || await onBot() !== from || !await tileOf(name) || before.failed ||
+            (from === NIA ? before.voice !== 1 : before.voice || before.reload)) throw new Error('Wrong page before picking ' + name);
+        await clickTile(name);
+        await until(async () => stub.opened.slice(at).includes(session) && await onBot() === id && here(await notices(), id), 15000, name + ' with the expected conversation');
+        return notices();
+      };
+      const saved = await visit(NIA, 'Omi', OMI, savedId);
+      check('control: Omi opens her saved conversation without either of Nia’s warnings', !saved.reload && !saved.voice, saved);
+      const returned = await visit(OMI, 'Nia', NIA, sid);
+      check('back on Nia both warnings belong to her unsaved conversation', returned.reload === 1 && returned.separate && returned.voice === 1, returned);
+    } finally {
+      try {
+        await ev(() => { delete window.__niaWarning; });
+        await open(`${base}/gate/oracle-turn-1040`);
+      } finally { Object.assign(stub, prior); }
+    }
     const twoBots = async () => {
       stub.hosts = host(true); stub.sessions = []; freshStore(); stub.prefs.set('barkbot.bots', { ids: [NIA, OMI] });
       stub.prefs.set(KEYN, rec('Nia', HOST_ID, null)); stub.prefs.set(`barkbot.bot.${OMI}`, rec('Omi', HOST_ID, null));

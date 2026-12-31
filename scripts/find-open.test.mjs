@@ -20,7 +20,7 @@ class El extends globalThis.Element { constructor(more) { super(); Object.assign
 Object.setPrototypeOf(El.prototype, globalThis.HTMLElement.prototype); Object.setPrototypeOf(globalThis.HTMLElement.prototype, globalThis.Element.prototype);
 
 /** One of the page's components, with all it imports stood in for but Find's way back and the transcript's end. */
-async function mount(t, name, given = {}) {
+async function mount(t, name, given = {}, entry = name.split('/').pop()) {
   if (name === 'overlays/Settings') given = { ...overlayData, ...given };
   globalThis.__given = (n) => (n in given ? given[n] : /^[A-Z][a-z]/.test(n) ? Object.assign(() => null, { Provider: 'provider' }) : nothing);
   const file = new URL(`src/components/${name}.tsx`, app).href;
@@ -42,7 +42,7 @@ async function mount(t, name, given = {}) {
   t.after(reset);
   const flat = (el) => (!el || typeof el !== 'object' ? [] : Array.isArray(el) ? el.flatMap(flat) : [el, ...flat(el.props?.children)]);
   /** Drawn once: what a person can be shown before what its effects set is drawn. */
-  return (props = {}) => { const all = flat(render(() => mod[name.split('/').pop()](props))); return (cls) => all.find((x) => x.props?.className?.split(' ').includes(cls))?.props; };
+  return (props = {}) => { const all = flat(render(() => mod[entry](props))); return (cls) => all.find((x) => x.type === cls || x.props?.className?.split(' ').includes(cls))?.props; };
 }
 /** A page with, or without, Find open in it. */
 function page(t, { find = true, behind = false } = {}) {
@@ -58,6 +58,40 @@ function page(t, { find = true, behind = false } = {}) {
   t.after(() => { if (was) Object.defineProperty(globalThis, 'navigator', was); else delete globalThis.navigator; });
   return { win, field };
 }
+
+// A bot can be shown while the previous bot still owns the page.
+test('the avatar editor keeps its Undo across updates only for the same bot', async (t) => {
+  page(t);
+  const draw = await mount(t, 'overlays/index', {}, 'Overlay');
+  const editor = (id, colour) => draw({ name: 'edit-avatar', scene: { active: id, bots: [{ id, colour }] } })('overlay').children;
+  assert.deepEqual([editor('bea', 'Blue').key, editor('bea', 'Red').key, editor('ada', 'Green').key], ['bea', 'bea', 'ada']);
+});
+
+async function switcherLast(t) {
+  page(t);
+  const Switcher = () => null, draw = await mount(t, 'Shell', { Switcher });
+  const bots = ['ada', 'bo', 'cy'].map((id) => ({ id, name: id }));
+  return (active, picked = active) => draw({ scene: { active, bots }, picked })(Switcher).last();
+}
+
+test('Go to bot remembers only a switch that came through', async (t) => {
+  const last = await switcherLast(t);
+  assert.equal(last('ada'), undefined);
+  assert.equal(last('bo'), 'ada');
+  const held = last('bo', 'cy');
+  assert.equal(last('bo'), 'ada', 'the pick was taken back');
+  assert.equal(held, 'bo', 'still waiting');
+  assert.equal(last('bo', 'cy'), 'bo');
+  assert.equal(last('cy'), 'bo', 'same tile, now open');
+});
+
+test('Go to bot highlights the open bot while the picked bot loads', async (t) => {
+  const last = await switcherLast(t);
+  assert.equal(last('ada'), undefined);
+  assert.equal(last('bo'), 'ada');
+  assert.equal(last('bo', 'cy'), 'bo', 'Cy is shown but Bo is still open');
+  assert.equal(last('bo', 'cy'), 'bo', 'still loading on the next draw');
+});
 
 // ── Jump to latest ──
 for (const [what, find, from, to] of [
