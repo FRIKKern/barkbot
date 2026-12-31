@@ -343,7 +343,9 @@ export function Viewer({viewing, botId, bot, onClose, onSend, onLeft, onHolds}: 
       if (e.key === '+' || e.key === '=' || e.key === '-' || e.key === '0') {
         if (e.altKey || e.ctrlKey || e.metaKey) return
         const on = document.activeElement
-        if (on instanceof HTMLElement && on.closest('.prompt') && (on.closest('.prompt') as HTMLElement).innerText.trim()) return
+        // A fitted picture can not get smaller, so there a hyphen is the first sign of the message.
+        const fitted = scaleNow.current === 1 && !zoomedNow.current
+        if (on instanceof HTMLElement && on.closest('.prompt') && ((on.closest('.prompt') as HTMLElement).innerText.trim() || (e.key === '-' && fitted))) return
         e.preventDefault()
         if (e.key === '0') steps.current(() => 1)
         else if (e.key === '-') steps.current((was) => Math.ceil(was * 4 - 1e-6) / 4 - 0.25)
