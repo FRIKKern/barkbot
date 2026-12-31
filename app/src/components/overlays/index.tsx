@@ -82,7 +82,7 @@ const overlays: Record<string, Render> = {
   // The open bot's own looks (scene.bots, with Shell's picks in them); a gate scene's bots have none.
   'edit-avatar': ({scene, look}) => {
     const bot = scene?.bots.find((b) => b.id === scene.active)
-    return <AvatarEditor shape={bot?.shape} colour={bot?.colour} onPick={look?.pick} note={look?.note} />
+    return <AvatarEditor key={scene?.active} shape={bot?.shape} colour={bot?.colour} onPick={look?.pick} note={look?.note} />
   },
   settings: ({scene, close, go}) => <Settings seen={scene?.seen} computerName={scene?.computerName} computer={scene?.computer} online={scene?.online} bots={scene?.bots} prefs={scene?.prefs} onPref={scene?.onPref} onClose={close} onApps={() => go('connect-apps')} />,
   // Permissions' Open apps: Settings gives way to Connect apps (go), whose close gives focus back to
@@ -287,6 +287,12 @@ export function Overlay({name, scene, onOpenChange, onCreateBot, onChoose, look}
       stay.current = false
     }
   }, [open, modal, held])
+  // A pick taken back replaces the editor. Restore lost focus, but leave it on a tile pressed with Enter.
+  const editorBot = !held && open?.name === 'edit-avatar' ? scene?.active : undefined
+  useEffect(() => {
+    if (!editorBot || !openNow.current || document.activeElement !== document.body) return
+    layer.current?.querySelector<HTMLElement>('.shape-btn[aria-pressed=true]')?.focus()
+  }, [editorBot])
   // Arrows walk the rows of a menu or list (no wrap); Home and End go to the first and last row; a
   // typed letter goes to the next row whose label starts with it; Space picks as Enter does. The
   // focused row carries data-highlighted.

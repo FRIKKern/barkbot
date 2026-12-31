@@ -4,7 +4,23 @@
 // the first one's Library. Before, the panel that asked had gone with its page, and nobody was told.
 import { createHash } from 'node:crypto';
 
-export async function libraryZipFocus({ check, precondition, ev, open, base, until, wait, key, stub, session }) {
+export async function libraryZipFocus(options) {
+  const { stub, ev } = options;
+  const kept = { rows: stub.rows, pictures: stub.pictures, rowsBy: stub.rowsBy };
+  try {
+    stub.pictures = new Map(stub.pictures);
+    stub.rowsBy = new Map(stub.rowsBy);
+    await downloads(options);
+  } finally {
+    Object.assign(stub, kept);
+    await ev(() => {
+      window.__libraryHeld?.splice(0).forEach((release) => release(503));
+      window.__restoreLibrary?.();
+    });
+  }
+}
+
+async function downloads({ check, precondition, ev, open, base, until, wait, key, stub, session }) {
   const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==', 'base64');
   const id = (s) => createHash('sha256').update(`library zip focus ${s}`).digest('hex');
   const names = ['first.png', 'second.png'];
@@ -85,16 +101,24 @@ export async function libraryZipFocus({ check, precondition, ev, open, base, unt
     window.__libraryHeld = [];
     window.__libraryAnnouncements = [];
     window.__libraryStatus = document.querySelector('.library-download-status');
+    let observer;
     if (window.__libraryStatus) {
-      new MutationObserver((changes) => {
+      observer = new MutationObserver((changes) => {
         for (const change of changes) {
           for (const node of change.addedNodes) {
             if (node.textContent) window.__libraryAnnouncements.push(node.textContent);
           }
         }
-      }).observe(window.__libraryStatus, { childList: true });
+      });
+      observer.observe(window.__libraryStatus, { childList: true });
     }
-    const real = window.__realFetch ?? (window.__realFetch = window.fetch);
+    const real = window.fetch, click = HTMLAnchorElement.prototype.click;
+    window.__restoreLibrary = () => {
+      observer?.disconnect();
+      window.fetch = real;
+      HTMLAnchorElement.prototype.click = click;
+      delete window.__restoreLibrary;
+    };
     window.fetch = (input, init) => {
       if (!String(input?.url ?? input).includes('/attachments/')) return real(input, init);
       window.__reads++;
@@ -212,12 +236,173 @@ export async function libraryZipFocus({ check, precondition, ev, open, base, unt
     const told = await page();
     check('and the first bot\'s Library has the line when it is opened, not said twice, with Download all free for another try',
       told.bot === first.bot && told.note === lost && told.status === '' && told.progress === null && !told.busy && !told.blocked, told);
+
+    await phoneDownload({ check, precondition, ev, until, stub, session, id, ref, bot: first.bot, says: SAYS });
   } finally {
     stub.sessions = kept.sessions;
     stub.prefs.clear(); for (const [k, v] of kept.prefs) stub.prefs.set(k, v);
     stub.rowsBy.delete(TALK);
   }
+}
 
-  stub.rows = [];
-  for (const p of ids) stub.pictures.delete(`${session}/${p}`);
+// A same-origin frame gives this rule a 390px viewport without resizing the runner's page.
+// The same failure twice: Back to chat uncovers the sheet, Done closes it with the viewer.
+async function phoneDownload({ check, precondition, ev, until, stub, session, id, ref, bot, says }) {
+  const file = id('list.txt'), picture = id('boat.png');
+  const data = await ev(() => {
+    const c = document.createElement('canvas');
+    c.width = 120; c.height = 80;
+    c.getContext('2d').fillRect(0, 0, 120, 80);
+    return c.toDataURL().split(',')[1];
+  });
+  stub.pictures.set(`${session}/${picture}`, { data, media_type: 'image/png' });
+  stub.rowsBy.set(session, [
+    { seq: 1, role: 'user', source_markdown: 'Boat for the list', attachments: [{ ...ref(picture, 'boat.png'), byte_size: Buffer.from(data, 'base64').length }] },
+    { seq: 2, role: 'user', source_markdown: 'Packing list', attachments: [{ ...ref(file, 'list.txt'), media_type: 'text/plain', byte_size: 4 }] },
+  ]);
+  const failure = 'No files downloaded. “list.txt” could not be fetched right now. Choose Files, then try Download all again.';
+  const start = 'Preparing download for 1 file.';
+  const press = (selector, text) => ev((selector, text) => {
+    const button = [...frames.libraryPhone.document.querySelectorAll(selector)].find((b) => !text || b.textContent.trim() === text);
+    if (!button || button.closest('[inert]') || button.matches(':disabled, [aria-disabled=true]')) throw new Error('Cannot press ' + (text || selector));
+    button.click();
+  }, selector, text);
+  const has = (selector) => ev((s) => !!frames.libraryPhone.document.querySelector(s), selector);
+  const conversation = (name, words) => until(() => ev((name, words) => {
+    const d = frames.libraryPhone.document;
+    return d.querySelector('.convo-head [role=heading]')?.textContent.trim() === name && d.querySelector('.transcript')?.textContent.includes(words)
+      && !!d.querySelector('.app[data-panel=closed] .details[inert]') && !!d.querySelector('.library-download-status');
+  }, name, words), 30000, name + ' with the sheet closed');
+  const pick = async (name, words) => {
+    await press('.convo-head .rail-toggle');
+    await until(() => ev((name) => [...frames.libraryPhone.document.querySelectorAll('.app[data-rail-open] .rail-tile')]
+      .some((t) => t.getAttribute('aria-label')?.split(', ')[0] === name), name), 10000, name + ' in the open Bots drawer');
+    await ev((name) => [...frames.libraryPhone.document.querySelectorAll('.rail-tile')].find((t) => t.getAttribute('aria-label')?.split(', ')[0] === name).click(), name);
+    await conversation(name, words);
+  };
+  const library = async () => {
+    await press('.bot-pill');
+    await until(() => has('.app[data-narrow-open] .details:not([inert])'), 10000, 'the open sheet');
+    await press('.details [role=tab]', 'Library');
+    await until(() => ev(() => {
+      const d = frames.libraryPhone.document;
+      return !!d.querySelector('.library-item[aria-label^="Open list.txt"]') && !!d.querySelector('.library-item[aria-label^="Open boat.png"]');
+    }), 10000, 'the file and picture in Library');
+  };
+  const state = () => ev(() => {
+    const w = frames.libraryPhone, d = w.document;
+    const note = d.querySelector('.library-note'), progress = d.querySelector('.library-getting');
+    const r = (note ?? progress)?.getBoundingClientRect();
+    const hit = r && d.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2);
+    return {
+      width: w.innerWidth, held: !!w.releaseFile, status: d.querySelector('.library-download-status')?.textContent,
+      loaded: d.querySelector('.viewer-stage img')?.naturalWidth === 120, announcements: w.downloadWords,
+      note: note?.textContent ?? null, progress: progress?.textContent ?? null,
+      covered: !!d.querySelector('.app[data-narrow-open] .details[inert]') && !!hit?.closest('.viewer[aria-modal=true]'),
+      seen: !!note && note.contains(hit) && !note.closest('[inert]'),
+      open: !!d.querySelector('.app[data-narrow-open] .details:not([inert]) .library'),
+    };
+  });
+  const failBehindPicture = async () => {
+    const before = await state();
+    precondition('an open phone Library with no earlier result', before.width === 390 && before.open && !before.held && before.progress === null && before.note === null && before.status === '', before);
+    await press('.library-kind', 'Files');
+    await until(() => ev(() => {
+      const d = frames.libraryPhone.document;
+      return d.querySelector('.library-kind[aria-checked=true]')?.textContent === 'Files' && d.querySelectorAll('.library-item').length === 1
+        && !!d.querySelector('.library-item[aria-label^="Open list.txt"]');
+    }), 10000, 'Files showing only list.txt');
+    try {
+      await ev((path) => {
+        const w = frames.libraryPhone, real = w.fetch;
+        w.fetch = (input, init) => {
+          if (new URL(input.url ?? input, w.location.href).pathname !== path) return real.call(w, input, init);
+          w.fetch = real;
+          return new Promise((resolve) => { w.releaseFile = () => resolve(new w.Response(null, { status: 503 })); });
+        };
+        w.restoreFile = () => {
+          w.fetch = real;
+          w.releaseFile?.();
+          delete w.releaseFile;
+          delete w.restoreFile;
+        };
+        w.document.querySelector('.lib-download').click();
+      }, `/api/chat/${session}/attachments/${file}`);
+      await until(async () => { const s = await state(); return s.held && s.progress === 'Getting 1 of 1'; }, 10000, 'one pending file read');
+      await press('.library-kind', 'Pictures');
+      await until(() => has('.library-item[aria-label^="Open boat.png"]:enabled'), 10000, 'the picture');
+      await press('.library-item[aria-label^="Open boat.png"]');
+      await until(async () => { const s = await state(); return s.loaded && s.covered; }, 10000, 'the loaded picture over the progress line');
+      const pending = await state();
+      precondition('the picture covers the still pending file', pending.covered && pending.held && pending.note === null && pending.status === start, pending);
+    } finally {
+      await ev(() => frames.libraryPhone.restoreFile?.());
+    }
+    await until(async () => (await state()).note === failure, 10000, 'the file failure behind the picture');
+    const landed = await state();
+    precondition('the viewer still covers the failure, announced before leaving', landed.covered && landed.status === failure && landed.progress === null && !landed.held, landed);
+  };
+  const back = async () => {
+    await pick('Mira', says);
+    await pick(bot, 'Packing list');
+    await library();
+    return state();
+  };
+  try {
+    await ev(() => {
+      const frame = document.createElement('iframe');
+      frame.name = 'libraryPhone'; frame.width = '390'; frame.height = '844'; frame.src = '/';
+      frame.style.cssText = 'position:fixed;top:0;left:0;border:0;z-index:1000';
+      document.body.append(frame);
+    });
+    await conversation(bot, 'Packing list');
+    await ev(() => {
+      const w = frames.libraryPhone;
+      w.downloadWords = [];
+      w.listenDownloads = new w.MutationObserver((changes) => {
+        changes.filter((c) => c.target.matches('.library-download-status')).forEach((c) => {
+          c.addedNodes.forEach((node) => w.downloadWords.push(node.textContent));
+        });
+      });
+      w.listenDownloads.observe(w.document.body, { childList: true, subtree: true });
+    });
+    await library();
+    await failBehindPicture();
+    await press('.viewer [aria-label="Back to chat"]');
+    await until(async () => { const s = await state(); return s.open && s.seen && s.note === failure; }, 10000, 'the uncovered failure in Library');
+    await press('.details-head [aria-label="Close"]');
+    await conversation(bot, 'Packing list');
+    const read = await back();
+    check('a failure seen in Library after Back to chat is gone after switching away and back',
+      read.open && read.note === null && read.status === '' && JSON.stringify(read.announcements) === JSON.stringify([start, failure]), read);
+
+    await failBehindPicture();
+    await press('.viewer [aria-label="Mark up image"]');
+    await until(() => has('.markup-canvas'), 10000, 'the drawing surface');
+    await ev(() => {
+      const w = frames.libraryPhone, c = w.document.querySelector('.markup-canvas'), r = c.getBoundingClientRect();
+      const done = [...w.document.querySelectorAll('.markup-tools button')].find((b) => b.textContent === 'Done');
+      if (!r.width || !r.height || done?.getAttribute('aria-disabled') !== 'true' || w.document.querySelector('.convo .attach-pic')) throw new Error('Expected a fresh drawing and no staged picture');
+      // Synthetic pointers have no browser capture. Send the whole stroke directly to the canvas.
+      c.setPointerCapture = undefined;
+      try {
+        const point = (type, x) => c.dispatchEvent(new w.PointerEvent(type, { bubbles: true, pointerId: 1, pointerType: 'mouse', clientX: r.x + r.width * x, clientY: r.y + r.height / 2 }));
+        point('pointerdown', 0.2); point('pointermove', 0.8); point('pointerup', 0.8);
+      } finally {
+        delete c.setPointerCapture;
+      }
+    });
+    await until(() => ev(() => [...frames.libraryPhone.document.querySelectorAll('.markup-tools button')].some((b) => b.textContent === 'Done' && !b.hasAttribute('aria-disabled'))), 10000, 'Done enabled by the stroke');
+    await press('.markup-tools button', 'Done');
+    await until(() => has('.app[data-panel=closed]:not([data-viewing]) .convo .attach-pic[aria-label="boat marked.png"]:not([data-read=reading])'), 10000, 'the marked copy with both viewer and sheet closed');
+    const unseen = await back();
+    check('a failure covered until Done still stands in the original Library without another announcement',
+      unseen.open && unseen.seen && unseen.note === failure && unseen.status === '' && JSON.stringify(unseen.announcements) === JSON.stringify([start, failure, start, failure]), unseen);
+  } finally {
+    await ev(() => {
+      frames.libraryPhone?.listenDownloads?.disconnect();
+      frames.libraryPhone?.document.querySelector('.convo .attach-pic-remove')?.click();
+      document.querySelector('iframe[name=libraryPhone]')?.remove();
+    });
+  }
 }
