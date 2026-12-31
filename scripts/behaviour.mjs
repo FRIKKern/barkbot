@@ -413,6 +413,7 @@ import { libraryLinkMarks } from './lib/library-link-marks.mjs';
 import { libraryLinksCode } from './lib/library-links-code.mjs';
 import { librarySearchCost } from './lib/library-search-cost.mjs';
 import { libraryKinds } from './lib/library-kinds.mjs';
+import { libraryElsewhere } from './lib/library-elsewhere.mjs';
 import { libraryWhen } from './lib/library-when.mjs';
 import { detailsDayTurn } from './lib/details-day-turn.mjs';
 import { shareCopy } from './lib/share-copy.mjs';
@@ -3257,6 +3258,7 @@ else {
   // Your own message's link, Copy and wide code ring at 3:1 or more; control: the reply's keep the page's blue (ring-own.mjs).
   if (want('ring-own')) await retry(() => ringOwn({ check, precondition, ev, open, base, until, wait, windowFocus, stub, page }));
   if (want('library-kinds')) await retry(() => libraryKinds({ check, precondition, ev, open, base, until, stub, click, key, page, session: SESSION }));
+  if (want('library-elsewhere')) await retry(() => libraryElsewhere({ check, precondition, ev, open, base, until, stub, click, page, session: SESSION }));
   if (want('library-when')) await retry(() => libraryWhen({ check, precondition, ev, page, open, base, until, stub, session: SESSION }));
   // The page's clock 20 s before its midnight: the panel's Turns row of 11:58 PM reads Today, then Yesterday with nothing pressed, and so does what a screen reader hears of the Library's (details-day-turn.mjs).
   if (want('details-day-turn')) await retry(() => detailsDayTurn({ check, precondition, ev, open, base, until, page, stub, session: SESSION }));
