@@ -421,13 +421,24 @@ export function Details({scene, name, between, onRename, onClose, covered, viewe
               const shown = searchRows(eligible, query, (it) => it.terms ?? [it.name])
               // Even with other items already here, a later row can still satisfy the filter.
               const settled = !between && (stored === undefined || stored === 'known')
+              // Nothing of this kind fits: what does in the whole Library is counted and offered, as Connect apps does.
+              const elsewhere = shown.length === 0 && query.trim() !== '' && kind !== 'all' ? searchRows(listed, query, (it) => it.terms ?? [it.name]).length : 0
               if (shown.length === 0)
                 return (
                   <div className="library-empty">
                     <div>
                       {/* No item, or none the query fits (Grok: No matches for "<query>" in curly
                           quotes; its look is not captured, so it takes the empty line's). */}
-                      {settled && <p>{query ? `No matches for \u201c${query}\u201d` : listed.length > 0 ? `No ${kind} yet` : 'Pages, files, and apps this Bot makes show up here'}</p>}
+                      {settled && elsewhere === 0 && <p>{query ? `No matches for \u201c${query}\u201d` : listed.length > 0 ? `No ${kind} yet` : 'Pages, files, and apps this Bot makes show up here'}</p>}
+                      {settled && elsewhere > 0 && (
+                        <p>
+                          {`No ${kind} match \u201c${query.trim()}\u201d`}
+                          <button className="ca-elsewhere" onClick={() => {
+                            setKind('all')
+                            body.current?.querySelector<HTMLButtonElement>('.library-kind')?.focus() // All, as this button goes
+                          }}>{`Show ${elsewhere} in All`}</button>
+                        </p>
+                      )}
                     </div>
                   </div>
                 )
