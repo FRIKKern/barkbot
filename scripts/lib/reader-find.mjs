@@ -5,6 +5,7 @@
 // text does not scroll. Run inside the stand-in's open conversation (behaviour.mjs, after readerLong).
 import { createHash } from 'node:crypto';
 import { findWaits } from './find-across.mjs';
+import { readerFindNext } from './reader-find-next.mjs';
 
 const special = { 3: 'row 3 acorn', 40000: 'row 40000 needle İx Oak\r', 40001: 'floor!', 48000: 'OÅK\u00a0floor.' };
 const FILE = Buffer.from(Array.from({ length: 50000 }, (_, i) => (special[i + 1] ?? `row ${i + 1}`) + '\n').join(''));
@@ -185,6 +186,7 @@ async function inReader({ check, precondition, ev, open, base, until, stub, page
   await expect('oak floor', '2 of 2', last, -1);
   const warm = await ev(() => window.__readerFolds.calls);
   check('the first line was folded on opening Find and never again while typing or stepping', cold > 0 && warm === cold, { cold, warm });
+  await readerFindNext({ check, ev, until, press, mods });
   const copy = await ev(() => {
     const box = document.querySelector('.reader-text'), selection = getSelection(), clipboardData = new DataTransfer();
     try {

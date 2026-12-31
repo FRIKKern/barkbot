@@ -7,7 +7,7 @@
 // and the focus goes back to the card. Copy works without the clipboard API too (copyText's hidden
 // textarea), reads Copied, or Could not copy, for 2 s and says so to a screen reader. Command+A (Ctrl+A off a Mac) takes
 // the whole text, and a copy of it is the whole file, not only the drawn lines. Command+F (Ctrl+F) opens the
-// reader's own find over the whole text, not only the drawn lines: Enter steps to each match, scrolled
+// reader's own find over the whole text, not only the drawn lines: Enter and Command+G (Ctrl+G) step to each match, scrolled
 // into view and marked, with a count; Escape closes the find first, then the reader.
 import {useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactNode} from 'react'
 import {createPortal} from 'react-dom'
@@ -252,6 +252,19 @@ function Lines({name, lines, text, find, onFindClose}: {name: string; lines: str
     setCur((n) => (hits.length ? (Math.min(n, hits.length - 1) + by + hits.length) % hits.length : 0))
     setPresses((n) => n + 1)
   }
+  // Command+G and Shift+Command+G step wherever the focus is in the reader, as FindBar's do. A dialog on top of it keeps its keys.
+  useEffect(() => {
+    if (!open) return
+    const mac = /Mac|iPhone|iPad/.test(navigator.platform)
+    const key = (e: KeyboardEvent) => {
+      if (e.key.toLowerCase() !== 'g' || !(mac ? e.metaKey : e.ctrlKey) || e.altKey || e.isComposing || e.defaultPrevented) return
+      if (box.current?.closest('[inert]') || document.activeElement?.closest('[role$=dialog]')?.contains(box.current) === false) return
+      e.preventDefault()
+      step(e.shiftKey ? -1 : 1)
+    }
+    window.addEventListener('keydown', key)
+    return () => window.removeEventListener('keydown', key)
+  }, [open, hits.length])
   const shut = () => {
     onFindClose()
     box.current?.focus()
