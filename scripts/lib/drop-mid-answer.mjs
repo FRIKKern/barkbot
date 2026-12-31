@@ -62,9 +62,23 @@ export async function dropMidAnswer({ check, precondition, ev, open, base, say, 
       const after = await look();
       check(`${way}: the answer is there once, each part in its order, the line is gone, and "replied" was never said before it`, after.replies.join('|') === `${FIRST}|${REST}` && after.line === null && / replied$/.test(after.status ?? '') && after.early.length > 0 && after.early.every(Boolean), { down, after });
       // The next turn, heard live: its message lands before the turn ends.
+      // The bot's state and its words come on two streams, and the line waits for the state. So both are waited for, and the
+      // page times how long the words stood there without the line. No line was up before (`after`), so a line is this turn's.
+      await ev((next) => {
+        const seen = window.__nextTurn = { words: null, both: null };
+        const note = () => {
+          if ([...document.querySelectorAll('.bubble[data-role="assistant"] .bubble-text')].at(-1)?.textContent !== next) return;
+          seen.words ??= performance.now();
+          if (document.querySelector('.working:not(.leaving)')) seen.both ??= performance.now();
+        };
+        new MutationObserver(note).observe(document.body, { childList: true, characterData: true, subtree: true, attributes: true, attributeFilter: ['class'] });
+      }, NEXT);
       flip(sid, 'working');
       say('turn_started'); message(NEXT);
-      await until(async () => (await look()).replies.at(-1) === NEXT, 5000, 'the next message, live').catch(() => {});
+      const seen = () => ev(() => window.__nextTurn);
+      await until(async () => (await seen()).both !== null, 5000, 'the next message and its line, live').catch(() => {});
+      const { words, both } = await seen();
+      console.log(`  ${way}: ${words === null ? 'the next words never came' : both === null ? 'the words came, and no working line within 5 s' : `the working line came ${Math.round(both - words)} ms after the words`}`);
       const live = await look();
       check(`${way}: the next turn is heard live`, live.replies.at(-1) === NEXT && live.line !== null, live);
       stub.rows.push({ seq: 27, role: 'assistant', source_markdown: NEXT });

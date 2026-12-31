@@ -20,6 +20,9 @@ export async function sendOrder({ check, precondition, ev, open, base, page, key
     await until(async () => (await order()).some((b) => b.who === 'assistant' && b.text === reply), 5000, 'the reply').catch(() => {});
     const before = await order();
     if (late) release();
+    // The answer goes through the page's server first, and a busy machine takes its time: waited for, not guessed.
+    // One that never ends is still marked sending below. Enter while one goes sends nothing, so the next turn needs it gone too.
+    await until(async () => (await order()).every((b) => !b.sending), 8000, 'the send to end').catch(() => {});
     await wait(800);
     const after = await order();
     const at = (who, text) => after.findIndex((b) => b.who === who && b.text === text);
