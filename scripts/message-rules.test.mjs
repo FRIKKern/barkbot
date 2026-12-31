@@ -36,12 +36,23 @@ test('control: it sees a send, words put in Prompt and a helper that does either
   for (const s of ['// after stub.sent has it', 'const x = 1; // typeSend(', "document.querySelector('.prompt').getBoundingClientRect()", "await page.send('Input.insertText', { text: 'a name' });"]) assert.equal(touches(s), false, s);
 });
 
-test('a train runs them three times: strict in the run of every rule, then two rounds, and only a plan of ALL is a train', () => {
+test('a train runs them three times: strict in the run of every rule, then two rounds in a job of their own, and only a plan of ALL is a train', () => {
   const y = workflow('gate-fast');
-  const steps = y.slice(y.indexOf('\n  behaviour:\n'), y.indexOf('\n  gate-fast:\n'));
+  const at = ['behaviour', 'behaviour-rounds', 'gate-fast', 'train-gate'].map((j) => y.indexOf(`\n  ${j}:\n`));
+  assert.ok(at.every((n, i) => n > (i ? at[i - 1] : 0)), 'the four jobs are there, in this order');
+  const steps = y.slice(at[0], at[1]), rounds = y.slice(at[1], at[2] + 1), fast = y.slice(at[2], at[3]), train = y.slice(at[3]);
   assert.match(steps, /= ALL \]; then node scripts\/behaviour\.mjs --strict\n/);
-  assert.match(steps, /\n        if: needs\.plan\.outputs\.mode == 'all'\n        run: node scripts\/behaviour\.mjs --rounds 2\n/);
-  assert.doesNotMatch(steps, /continue-on-error|\|\| true/);
+  assert.match(rounds, /\n      - name: [^\n]*\n        run: node scripts\/behaviour\.mjs --rounds 2\n$/);
+  assert.match(rounds, /\n    needs: plan\n/);
+  assert.match(rounds, /\n    if: >-\n      needs\.plan\.outputs\.mode == 'all' && \(/);
+  assert.doesNotMatch(steps + rounds, /continue-on-error|\|\| true/);
+  // Both checks wait for the rounds and are red without them.
+  for (const job of [fast, train]) {
+    assert.match(job, /\n    needs: \[plan, behaviour, behaviour-rounds[\],]/);
+    assert.match(job, /\n          ROUNDS: \$\{\{ needs\.behaviour-rounds\.result \}\}\n/);
+  }
+  assert.match(fast, /if \[ "\$MODE" = all \] && \[ "\$ROUNDS" != success \]; then echo "::error::gate-fast: [^\n]*exit 1; fi\n/);
+  assert.match(train, /\[ "\$ROUNDS" = success \] \|\| \{ echo "::error::merge-gate: [^\n]*ok=0; \}\n/);
   assert.match(y, /\[ "\$PLAN" = success \] && \[ "\$MODE" = all \] \|\| \{ echo "::error::merge-gate/);
   assert.match(y, /\[ "\$RUN" = success \] && \[ "\$FAST" = success \] \|\| \{ echo "::error::merge-gate/);
 });
