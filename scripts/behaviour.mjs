@@ -1088,11 +1088,24 @@ const windowFocus = async (on) => { await setFocus(on); await wait(300); };
 
 // Loaded is not live: a cold dev server can take seconds more to hydrate (seen 2026-11-14: 3.4 s
 // after load on a first page), and a page read before React owns it fails on what it never ran.
-const hydrated = (what, stamp) => until(() => ev((stamp) => {
+const hydrated = (what, stamp, went) => until(() => ev((stamp) => {
   if (stamp && typeof window[stamp] !== 'string') return false; // still on the page being left
   const a = document.querySelector('.app');
   return document.readyState === 'complete' && !!a && Object.keys(a).some((k) => k.startsWith('__reactFiber$'));
-}, stamp), 30000, what);
+}, stamp), 30000, what).catch(async (e) => { throw new Error(`${e.message}: ${await notLive(stamp, went)}`); });
+// What the page was when it was not live in time: what the browser answered the navigation with, which document it is (the stamp),
+// how far it came, and the calls that failed. With --url the page may be a person's own: nothing it shows goes in the log.
+const notLive = async (stamp, went) => {
+  const read = ev((stamp) => {
+    const a = document.querySelector('.app'), f = document.querySelector('.load-failed'), s = window[stamp];
+    return { stamp: typeof s === 'string' ? s : typeof s, state: document.readyState, app: !!a, react: !!a && Object.keys(a).some((k) => k.startsWith('__reactFiber$')),
+      notice: f?.innerText.slice(0, 400) ?? null, title: a || f || document.title === "BarkBot can't show this page right now" ? document.title : 'a page the test does not know' };
+  }, stamp ?? '').catch((e) => ({ unread: e.message }));
+  const now = await Promise.race([read, wait(5000).then(() => ({ unread: 'no answer in 5 s' }))]);
+  const navigate = went ? went.errorText ?? 'no error' : 'not known';
+  if (opt('url')) return JSON.stringify({ navigate, ...now, notice: !!now.notice, title: undefined });
+  return JSON.stringify({ navigate, ...now, failed: failedCalls.map((c) => `${((Date.now() - c.at) / 1000).toFixed(1)} s before: ${c.call}`) });
+};
 // Unsent words (barkbot.draft.<bot id>, with their id in barkbot.draftid.<bot id>, and each tab's own in barkbot.own.<bot id>.<tab>), messages not known to have gone (barkbot.out.<bot id>.<id>), notes of those that went (barkbot.went.<id>) and sent words (barkbot.sent.<bot id>) are kept in the
 // browser, as are waiting pictures and files (IndexedDB barkbot-waiting) and the Library counts seen (barkbot.librarySeen.<bot id>) and each bot's seen time (barkbot.botSeen.<bot id>), and the away card kept in the tab (sessionStorage barkbot.away): each open starts with none, so one check's words or files never wait in a later check's Prompt. reloadPage() keeps them (words-reload.mjs, waiting-reload.mjs).
 // Nor does a scroll carry over. Chrome treats Page.navigate to the address already open as a reload, which
@@ -1129,7 +1142,7 @@ function clearScene(stamp, origin, needsReceipt) {
 }
 async function open(url, beforeNavigate) {
   const stamp = '__behaviourOpen' + ++opening, origin = new URL(url).origin;
-  let identifier;
+  let identifier, went;
   try {
     const needsReceipt = await ev((stamp, origin) => {
       if (location.origin !== origin) return false;
@@ -1141,8 +1154,8 @@ async function open(url, beforeNavigate) {
     const source = '(' + clearScene + ')(...' + JSON.stringify([stamp, origin, needsReceipt]) + ')';
     ({ identifier } = await page.send('Page.addScriptToEvaluateOnNewDocument', { source }));
     if (beforeNavigate) await beforeNavigate();
-    await leave(() => page.send('Page.navigate', { url }));
-    await hydrated(url, stamp);
+    await leave(() => page.send('Page.navigate', { url }).then((answer) => { went = answer; }));
+    await hydrated(url, stamp, went);
     const result = await ev((stamp) => window[stamp], stamp);
     if (result !== 'cleared') throw new Error('open failed to clear the scene: ' + result);
   } finally {

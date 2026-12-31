@@ -111,9 +111,10 @@ export async function overlayHold({ check, precondition, ev, open, base, click, 
     precondition('Get BarkBot for mobile is open in a window 400 high, its last line under its foot', gm.shown === 'get-mobile' && gm.start?.top === 0 && gm.start.most > 40 && !gm.start.noteSeen, gm);
     await ev(() => document.querySelector('.mobile-close')?.focus());
     gm.tabs = await on(1);
+    await watchEnd(ev, '.mobile-body');
     await press('End');
     await until(async () => { const m = await middle(); return m.top >= m.most - 1; }, 2000, 'the foot of the middle').catch(() => {});
-    gm.end = await middle();
+    gm.end = await middle(); gm.saw = await endSaw(ev, '.mobile-body');
     await shot('hold-mobile-foot');
     gm.on = await on(3);
     check('Get BarkBot for mobile in a low window: Tab goes from Close dialog to its middle, End shows its last line, and Tab goes on to the two buttons and round',
@@ -182,11 +183,28 @@ export async function overlayHold({ check, precondition, ev, open, base, click, 
   await veryLow({ check, precondition, ev, open, base, key, until, page, click });
 }
 
+// What End did, for a check that times out on it: whether the page got the key and stopped it, where the focus was, and how far
+// `s` scrolled at most. It only listens. watchEnd right before the key, endSaw after.
+const watchEnd = (ev, s) => ev((s) => {
+  const d = document.querySelector(s), saw = window.__end = { key: null, before: d.scrollTop, highest: d.scrollTop };
+  window.addEventListener('keydown', (e) => { if (e.key === 'End') saw.key ??= e; }, { capture: true });
+  d.addEventListener('scroll', () => { saw.highest = Math.max(saw.highest, d.scrollTop); }, { passive: true });
+}, s);
+const endSaw = (ev, s) => ev((s) => {
+  const { key, before, highest } = window.__end, d = document.querySelector(s), a = document.activeElement;
+  return { got: !!key, prevented: key?.defaultPrevented ?? null, windowFocus: document.hasFocus(),
+    focused: a ? `${a.tagName.toLowerCase()}${[...a.classList].map((c) => `.${c}`).join('')} ${a.getAttribute('aria-label') ?? ''}`.trim() : null,
+    before, highest, after: d?.scrollTop ?? null };
+}, s);
+
 // A dialog can fit and still cut the code in two, or put the whole range above the page.
 async function veryLow({ check, precondition, ev, open, base, key, until, page, click }) {
+  // innerWidth has the new size before the page is drawn in it. End is pressed only after that.
+  const painted = () => ev(() => new Promise((ok) => requestAnimationFrame(() => requestAnimationFrame(() => ok()))));
   const size = async (width, height) => {
     await page.send('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 0, mobile: false });
     await until(() => ev((w, h) => innerWidth === w && innerHeight === h, width, height), 5000, `${width} x ${height}`);
+    await painted();
   };
   const has = (s) => ev((s) => !!document.querySelector(s), s);
   const see = (s) => until(() => has(s), 5000, s);
@@ -242,8 +260,11 @@ async function veryLow({ check, precondition, ev, open, base, key, until, page, 
       if (before.scrolls) {
         precondition('End starts on the focused dialog with the foot still below it',
           await has('.mobile:focus') && before.left > 1 && !(await read('.mobile-foot button:last-child')).whole, before);
+        await watchEnd(ev, mobile);
+        await painted();
         await key('End');
-        await until(async () => (await scroll(mobile)).left <= 1, 5000, 'End to reach the buttons');
+        await until(async () => (await scroll(mobile)).left <= 1, 5000, 'End to reach the buttons')
+          .catch(async (e) => { throw new Error(`${e.message} at ${w} x ${h}: ${JSON.stringify({ left: before.left, ...await endSaw(ev, mobile).catch((x) => ({ unread: x.message })) })}`); });
       }
       const copy = await read('.mobile-foot button:first-child'), done = await read('.mobile-foot button:last-child');
       check(`${w} x ${h}: Copy link and Done are both wholly in reach at the foot`,
