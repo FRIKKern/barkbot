@@ -77,13 +77,15 @@ export function caretOf(el: HTMLElement): Caret {
 const BOX = `document.querySelector('.convo > .composer-wrap .prompt')`
 // At each change, not only as the page goes: a browser may say no pagehide of a page that has not loaded, and an iPhone knows no beforeunload. If
 // nothing was said, a reload is this tab still: one made from another does not begin with that.
+// An Enter on words there is noted on the box, and does what it did: which Enter sends is a setting, and the live page knows it (Composer.tsx).
 const EARLY_SCRIPT = `try{(function(){
 var b=${BOX},k='barkbot'+${PLACE_SCRIPT}+'.early.'+b.dataset.bot,went,w,d;
 function keep(e){try{
 if(e&&e.type!=='input')went=true;
 if(!b.isConnected||b.barkbotTaken)return;
-if(b.innerText.trim())sessionStorage.setItem(k,JSON.stringify({text:b.innerText,went:went}));else sessionStorage.removeItem(k)
+if(b.innerText.trim())sessionStorage.setItem(k,JSON.stringify({text:b.innerText,went:went}));else{delete b.barkbotEnter;sessionStorage.removeItem(k)}
 }catch(e){}}
+b.addEventListener('keydown',function(e){if(e.key==='Enter'&&!e.shiftKey&&!e.isComposing&&!e.repeat&&!b.barkbotTaken&&b.innerText.trim())b.barkbotEnter=e.metaKey||b.barkbotEnter==='command'?'command':'plain'});
 if(!b.dataset.bot)return;
 b.addEventListener('input',keep);['beforeunload','pagehide','popstate'].forEach(function(x){addEventListener(x,keep)});
 w=JSON.parse(sessionStorage.getItem(k));

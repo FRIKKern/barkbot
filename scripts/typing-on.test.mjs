@@ -21,7 +21,7 @@ class El extends EventTarget {
   prepend(...x) { this.put(0, x); }
   replaceChildren(...x) { for (const n of [...this.childNodes]) this.take(n); this.append(...x); }
   normalize() { for (const n of [...this.childNodes]) { const was = this.childNodes[this.childNodes.indexOf(n) - 1]; if (n instanceof Words && !n.data) this.take(n); else if (n instanceof Words && was instanceof Words) { was.data += n.data; this.take(n); } } }
-  querySelectorAll(q) { return q === '*' ? this.children.flatMap((c) => [c, ...c.querySelectorAll('*')]) : []; }
+  querySelectorAll(q) { const all = this.children.flatMap((c) => [c, ...c.querySelectorAll('*')]); return q === '*' ? all : all.filter((c) => c.nodeName === q.toUpperCase()); }
   closest() { return null; }
   contains(n) { for (; n; n = n.parentNode) if (n === this) return true; return false; }
   focus() { if (document.activeElement !== this) { document.activeElement = this; Object.assign(caret, {node: this, at: 0}); } }
@@ -111,6 +111,15 @@ async function browser(t) {
     type: async (text) => { for (const x of text) { if (live()) press(x); if (b.on === 'the box') { letter(x, editor); editor.dispatchEvent(new Event('input')); if (live()) prompt().onInput({currentTarget: editor, nativeEvent: {}}); } } if (live()) await draw(); },
     empties: async () => { editor.replaceChildren(new El('BR')); editor.dispatchEvent(new Event('input')); if (live()) { prompt().onInput({currentTarget: editor, nativeEvent: {}}); await draw(); } },
     enter: async () => { prompt().onKeyDown({key: 'Enter', nativeEvent: {}, preventDefault() {}, currentTarget: editor}); await draw(); },
+    /** Enter while the page is not live: the browser makes a line, but not with Command or for a word being composed. */
+    enterEarly: (more = {}) => { editor.dispatchEvent(Object.assign(new Event('keydown', {cancelable: true}), {key: 'Enter', ...more})); if (!more.metaKey && !more.isComposing) { letter('\n', editor); editor.dispatchEvent(new Event('input')); } },
+    /** The quiet line over the box, as it is drawn. */
+    get quiet() { return v.all.find((x) => x.props?.className === 'composer-quiet').props.children ?? null; },
+    /** The pictures and files that wait in the box, as it draws them, and what a press on Remove or Undo does. */
+    get waits() { const {pictures = [], files = []} = v.part('Attachments') ?? {}; return [...pictures, ...files].map((x) => x.name); },
+    adds: async (...files) => { v.all.find((x) => x.props?.type === 'file').props.onChange({target: {files}}); await draw(); },
+    takesOut: async () => { const a = v.part('Attachments'), file = a.files[0]; a.onRemoveFile(0); a.onUndoable({file, at: 0}); await draw(); },
+    putsBack: async () => { v.all.find((x) => x.type === 'button' && x.props.children === 'Undo').props.onClick(); await draw(); },
     /** The page goes, and its browser says it so. */
     go: (says = ['beforeunload', 'pagehide']) => { for (const x of says) window.dispatchEvent(new Event(x, {cancelable: true})); },
     front: async (yes) => { at.front = yes; window.dispatchEvent(new Event(yes ? 'focus' : 'blur')); await draw(); },
@@ -387,4 +396,143 @@ test('… drawn anew in another box as it goes live: the box that went keeps not
   const b = await early(t, 'hello'), old = b.editor, fresh = new El('DIV');
   await b.lives({onSend: () => {}}, fresh); assert.equal(fresh.innerText, 'hello');
   old.append('hello'); old.isConnected = false; b.go(); assert.doesNotMatch([...b.kept.values()].join(), /hello/);
+});
+
+// ── Enter before the box can send ──
+const NOT_SENT = 'This message was not sent: it is still here.';
+const NOT_TO_SEND = [['Shift+Enter', {shiftKey: true}], ['an Enter that ends a composed word', {isComposing: true}], ['an Enter held since before', {repeat: true}], ['a plain Enter when Command+Enter sends', {}, {sendWithCmd: true}]];
+/** Enter as the live box gets it. */
+const press = async (b, {isComposing, ...more} = {}) => { b.prompt().onKeyDown({key: 'Enter', nativeEvent: {isComposing}, preventDefault() {}, currentTarget: b.editor, ...more}); await b.draw(); };
+
+for (const [what, anew] of [['the server\'s box', false], ['a box drawn anew', true]]) test(`Enter before the page is live: ${what} says that the message was not sent, and has every word and line of it`, async (t) => {
+  clock(t, 1_800_000_000_000);
+  const b = await early(t, 'hello'); b.enterEarly(); await b.type('you');
+  await b.lives({}, anew ? new El('DIV') : undefined);
+  assert.deepEqual([b.quiet, b.text, b.sent], [NOT_SENT, 'hello\nyou', []]);
+  if (anew) return;
+  await b.type('!'); assert.equal(b.quiet, null, 'it goes as they write on');
+  await b.enter(); assert.deepEqual([b.quiet, b.sent], [null, ['hello\nyou!']]);
+});
+test('… it is gone when the box is emptied', async (t) => {
+  clock(t, 1_800_000_000_000);
+  const b = await early(t, 'hello'); b.enterEarly(); await b.lives(); assert.equal(b.quiet, NOT_SENT);
+  await b.empties(); assert.equal(b.quiet, null);
+});
+test('… also Command+Enter when that sends, whatever Enter was pressed after it', async (t) => {
+  clock(t, 1_800_000_000_000);
+  for (const after of [false, true]) {
+    const b = await early(t, 'hello'); b.enterEarly({metaKey: true}); if (after) b.enterEarly();
+    await b.lives({sendWithCmd: true}); assert.equal(b.quiet, NOT_SENT, after ? 'then a line' : 'alone');
+  }
+});
+test('… and who left the box before the page is live is left where they are', async (t) => {
+  clock(t, 1_800_000_000_000);
+  const b = await early(t, 'hello'); b.enterEarly(); document.activeElement = document.body;
+  await b.lives(); assert.deepEqual([b.quiet, b.on], [NOT_SENT, 'the page']);
+});
+for (const [what, key, more] of NOT_TO_SEND) test(`… control: ${what} says nothing`, async (t) => {
+  clock(t, 1_800_000_000_000);
+  const b = await early(t, 'hello'); b.enterEarly(key); await b.lives(more); assert.deepEqual([b.quiet, b.text.trim()], [null, 'hello']);
+});
+test('… control: an Enter in the empty box, one whose words were taken out again, also with others written since, and no Enter say nothing', async (t) => {
+  clock(t, 1_800_000_000_000);
+  for (const what of ['empty', 'taken out', 'others since', 'none']) {
+    const b = await early(t, what === 'empty' ? '' : 'hello');
+    if (what !== 'none') b.enterEarly();
+    if (what === 'empty') await b.type('hello'); else if (what !== 'none') await b.empties();
+    if (what === 'others since') { Object.assign(caret, {node: b.editor, at: 0}); b.editor.replaceChildren(); await b.type('bye'); }
+    await b.lives(); assert.equal(b.quiet, null, what);
+  }
+});
+
+/** The page is loaded again as `hel` was written in its box, and is live before that draft is read. `typed` came since. */
+async function awaiting(t, typed, more) {
+  const b = await wrote(t, 'hel');
+  await b.comes(); await b.type(typed); await b.lives(more);
+  return b;
+}
+test('Enter before the kept draft is read: the box says at once that the message was not sent, and still when all of it is there', async (t) => {
+  clock(t, 1_800_000_000_000);
+  const b = await awaiting(t, 'lo'); assert.equal(b.quiet, null);
+  await b.enter(); assert.deepEqual([b.quiet, b.text, b.sent], [NOT_SENT, 'lo', []]);
+  await b.reads('hel'); assert.deepEqual([b.quiet, b.text, b.sent, b.on], [NOT_SENT, 'hello', [], 'the box']);
+  await b.enter(); assert.deepEqual([b.quiet, b.sent], [null, ['hello']]);
+});
+test('… and if no draft ever comes, it stands there till the next Enter, which sends', async (t) => {
+  const pass = clock(t, 1_800_000_000_000), b = await awaiting(t, 'new');
+  await b.enter(); pass(2000); await b.draw(); assert.deepEqual([b.quiet, b.sent], [NOT_SENT, []]);
+  await b.enter(); assert.deepEqual([b.quiet, b.sent], [null, ['new']]);
+});
+for (const [what, key, more] of NOT_TO_SEND) test(`… control: ${what} says nothing before the draft is read`, async (t) => {
+  clock(t, 1_800_000_000_000);
+  const b = await awaiting(t, 'lo', more); await press(b, key); assert.deepEqual([b.quiet, b.text, b.sent], [null, 'lo', []]);
+});
+test('… control: an Enter in the empty box says nothing before the draft is read', async (t) => {
+  clock(t, 1_800_000_000_000);
+  const b = await awaiting(t, ''); await b.enter(); assert.deepEqual([b.quiet, b.sent], [null, []]);
+});
+test('… control: a line that stands there already stays', async (t) => {
+  clock(t, 1_800_000_000_000);
+  let page; const b = await awaiting(t, 'lo', {onBox: (box) => { page = box ?? page; }});
+  page.say(() => 'Another line.'); await b.draw(); assert.equal(b.quiet, 'Another line.');
+  await b.enter(); assert.equal(b.quiet, 'Another line.');
+});
+for (const when of ['the page is live', 'the draft is read']) test(`Enter before ${when}, and the draft comes with the word that it may have gone: the quiet line speaks of this time only`, async (t) => {
+  clock(t, 1_800_000_000_000);
+  const b = await wrote(t, 'hel'), live = when === 'the draft is read';
+  await b.comes(); await b.type('lo'); if (!live) b.enterEarly(); await b.lives(); if (live) await b.enter();
+  await b.reads('hel', {line: 'This message may have been sent. Look in the conversation before sending it again.'});
+  assert.deepEqual([b.quiet, b.sent], ['This time it was not sent: it is still here.', []]);
+});
+
+// ── The line goes as the person changes the message, and not by what the page does ──
+/** The box says that `hello` was not sent: Enter came before the page was live, or before the kept draft was read. */
+const SAID = [['the page is live', async (t) => { const b = await early(t, 'hello'); b.enterEarly(); return b; }, (b, more) => b.lives(more)], ['the draft is read', (t) => awaiting(t, 'hello'), (b) => b.enter()]];
+/** Files are read at once, and a picture that was pasted is there to fetch. */
+function reads(t) {
+  globalThis.FileReader = class { readAsDataURL(f) { this.result = `data:;base64,${btoa(f.name)}`; queueMicrotask(() => this.onload()); } };
+  t.after(() => delete globalThis.FileReader);
+  t.mock.method(globalThis, 'fetch', async () => ({blob: async () => new Blob(['x'], {type: 'image/png'})}));
+}
+const note = (name) => new File([name], name, {type: 'text/plain'});
+for (const [when, before, says] of SAID) {
+  test(`Enter before ${when}: one letter more takes the line away, and sends nothing`, async (t) => {
+    clock(t, 1_800_000_000_000);
+    const b = await before(t); await says(b); assert.equal(b.quiet, NOT_SENT);
+    await b.type('!'); assert.deepEqual([b.quiet, b.sent], [null, []]);
+  });
+  test(`Enter before ${when}: a file added takes the line away, and one that cannot be sent does not`, async (t) => {
+    clock(t, 1_800_000_000_000); reads(t);
+    const b = await before(t); await says(b); assert.equal(b.quiet, NOT_SENT);
+    await b.adds(new File(['x'], 'a.zip', {type: 'application/zip'})); assert.deepEqual([b.quiet, b.waits], [NOT_SENT, []]);
+    await b.adds(note('a.txt')); assert.deepEqual([b.quiet, b.waits, b.sent], [null, ['a.txt'], []]);
+  });
+  test(`Enter before ${when}: control: the draft read back, with a file of its own, does not take the line away`, async (t) => {
+    clock(t, 1_800_000_000_000);
+    const b = await before(t); await says(b); assert.equal(b.quiet, NOT_SENT);
+    await b.reads('hel', {files: [{id: 'kept', name: 'kept.txt', size: '1 KB', data: 'eA=='}]});
+    assert.deepEqual([b.quiet, b.waits, b.sent], [NOT_SENT, ['kept.txt'], []]);
+  });
+}
+test('Enter before the draft is read: a file taken out takes the line away, and so does Undo; the next Enter on the same message says it again', async (t) => {
+  clock(t, 1_800_000_000_000); reads(t);
+  const b = await awaiting(t, 'lo'); await b.adds(note('a.txt'));
+  await b.enter(); assert.equal(b.quiet, NOT_SENT);
+  await b.enter(); assert.equal(b.quiet, NOT_SENT, 'Enter again, with nothing changed');
+  await b.takesOut(); assert.deepEqual([b.quiet, b.waits], [null, []], 'taken out');
+  await b.enter(); assert.equal(b.quiet, NOT_SENT);
+  await b.putsBack(); assert.deepEqual([b.quiet, b.waits, b.sent], [null, ['a.txt'], []], 'put back');
+});
+test('Enter before the page is live: control: a picture pasted before that, and read after, does not take the line away', async (t) => {
+  clock(t, 1_800_000_000_000); reads(t);
+  const b = await early(t, 'hello'), img = new El('IMG'); img.src = 'data:image/png;base64,eA=='; b.editor.append(img);
+  b.enterEarly(); await b.lives();
+  assert.deepEqual([b.quiet, b.waits, b.sent], [NOT_SENT, ['image.png'], []]);
+});
+test('control: another quiet line stays while they write and as they add a file', async (t) => {
+  clock(t, 1_800_000_000_000); reads(t);
+  let page; const b = await early(t, 'hello'); await b.lives({onBox: (box) => { page = box ?? page; }});
+  page.say(() => 'Another line.'); await b.draw(); assert.equal(b.quiet, 'Another line.');
+  await b.type('!'); assert.equal(b.quiet, 'Another line.');
+  await b.adds(note('a.txt')); assert.deepEqual([b.quiet, b.waits], ['Another line.', ['a.txt']]);
 });
