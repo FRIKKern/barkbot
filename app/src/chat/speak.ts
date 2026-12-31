@@ -88,7 +88,20 @@ const MARKS = emphasis(String.raw`[\s\S]*`)
 // ends it, as there. So does a mark an address seldom holds, the same as there: a long dash, an ellipsis, “ ” „ « », the Arabic
 // comma, semicolon, question mark and full stop, and the Chinese and Japanese marks and brackets. Before, the words behind one went
 // with the address: "https://example.com/docs—read it" lost "read", and a Chinese sentence all its rest. One in <...> is taken whole.
-const ADDRESS = /<https?:\/\/[^\s<>]+>|<?\b(?:https?:\/\/|www\.)(?:[^\s<>`()\u2014\u2026\u201c-\u201e\u00ab\u00bb\u060c\u061b\u061f\u06d4\u3001\u3002\u3008-\u3011\uff01\uff08\uff09\uff0c\uff1a\uff1b\uff1f]|\([^\s<>`()]*\))*(?:[^\s<>`().,;:!?\]'"\u2018\u2019\u2014\u2026\u201c-\u201e\u00ab\u00bb\u060c\u061b\u061f\u06d4\u3001\u3002\u3008-\u3011\uff01\uff08\uff09\uff0c\uff1a\uff1b\uff1f]|\([^\s<>`()]*\))>?/gi
+// REST is all behind its start (\x60 is a backtick), with a (...) inside a (...) too. WWW starts one without a scheme, but not inside a
+// site already said ("a link to dev.www.example.com"). In ADDRESS a www. behind an @, a www. or a / in the same word (also one hidden by
+// hideEscapes) starts none: it may be inside a longer address, so it is left to FINISHED.
+const REST = String.raw`(?:[^\s<>\x60()\u2014\u2026\u201c-\u201e\u00ab\u00bb\u060c\u061b\u061f\u06d4\u3001\u3002\u3008-\u3011\uff01\uff08\uff09\uff0c\uff1a\uff1b\uff1f]|\((?:[^\s<>\x60()]|\([^\s<>\x60()]*\))*\))*(?:[^\s<>\x60().,;:!?\]'"\u2018\u2019\u2014\u2026\u201c-\u201e\u00ab\u00bb\u060c\u061b\u061f\u06d4\u3001\u3002\u3008-\u3011\uff01\uff08\uff09\uff0c\uff1a\uff1b\uff1f]|\((?:[^\s<>\x60()]|\([^\s<>\x60()]*\))*\))>?`
+const WWW = String.raw`(?<!a link to [\w.-]{1,253}(?=www\.[\w.-]{0,253}(?![\w.-]|[/?#:]+\w)))www\.`
+const ADDRESS = new RegExp(String.raw`<https?:\/\/[^\s<>]+>|<?\b(?:https?:\/\/|(?=www\.)(?<![@\ue040]|www\.|[/\ue02f][^\s/<>]{0,253})${WWW})${REST}`, 'gi')
+// Words are finished before they are spoken: marks around an address are off, and an escaped or parted one is whole again. This finds the
+// addresses left in them, also right behind a letter or a _, and some written as in JSON (https:\/\/) or of another kind (ssh://). One of
+// another kind ends at a Chinese, Japanese or Korean letter.
+const FINISHED = new RegExp(String.raw`<?(?:(?:https?:(?:\/\/|\\\/\\\/(?=[^\s/?#[(]*@))|(?:\b|(?<=_))${WWW})${REST}|(?:\b|(?<=_))[a-z][a-z\d+.-]{0,24}(?<!https?):\/\/(?=www\.|[^\s/?#]*@)${REST.replace(/\\uff1f/g, String.raw`\uff1f\u3040-\u9fff\uac00-\ud7a3`)})`, 'gi')
+// A bracket, quote, dash or table bar between the : and the @ of an address does not end it, so this runs before any mark is read. It goes
+// to the last @, as site() does, but not past a ], a backtick or a table bar behind the first. A number behind the : is a port, and
+// Chinese or Japanese words are words: those stay.
+const BEFORE_SITE = /([a-z][a-z\d+.-]{0,24}:\\?\/\\?\/)[\w.%+~\\@-]*:(?!\d{1,5}\b)[^\s/?#\u3001-\uffef]*?@(?:[^\s/?#|\]\x60\u3001-\uffef]*@)?/gi
 // Bold or italic words that end in a bare address ("**Open http://localhost:3000**"): the transcript reads the emphasis first. Read
 // after the address, its closing marks went with it and the opening ones were left to be read aloud: "**a link to localhost".
 const STARRED = /(?<![\w*])(\*{1,3})(?=[^\s*])((?:[^*`\n]|`[^`\n]*`)*(?:https?:\/\/|www\.)[^\s<>`*]*)\1(?![\w*])/gi
@@ -100,7 +113,7 @@ const UNDERLINED = /(?<!\w)(_)(?=[^\s_])((?:[^_`\n]|`[^`\n]*`)*(?:https?:\/\/|ww
  *  an escaped mark (\*) as the mark alone (link-address.ts hideEscapes), a heading without its closing run of #
  *  ("## Setup ##" says "Setup"), a fence inside a quote as the code block it is ("> ```python" says "Python code block"). */
 export function plainWords(markdown: string) {
-  const marked = dropQuoteMarks(hideEscapes(sayFences(markdown)))
+  const marked = dropQuoteMarks(hideEscapes(sayFences(markdown.replace(BEFORE_SITE, '$1@'))))
     .replace(/^[ \t]*\|?[ \t:-]*-[ \t:-]*\|[ \t:|-]*$/gm, '')
     .replace(/^[ \t]*\|(.*)$/gm, (_, row: string) => tableRow(row))
     .replace(/^([ \t]*(?:[-*+]|\d+[.)])[ \t]+)\[[ xX]\][ \t]+/gm, '$1')
@@ -108,7 +121,9 @@ export function plainWords(markdown: string) {
     .replace(STARRED, '$2')
     .replace(UNDERLINED, '$2')
     .replace(ADDRESS, (url) => `a link to ${site(url)}`)
-    .replace(/`([^`]*)`/g, (_, code: string) => codeWords(code))
+    // An address in code, or in __...__ right before Chinese, Japanese or Korean words, is said while its marks still part it from the words.
+    .replace(/(?<=__)(?:(?!__)[^\s\x60])+(?=__[\u3040-\u9fff\uac00-\ud7a3])/g, (words) => sitesOnly(words))
+    .replace(/`([^`]*)`/g, (_, code: string) => codeWords(sitesOnly(code)))
     .replace(/^\s*([-*_]\s*){3,}$/gm, '')
     .replace(/^\s{0,3}(#{1,6}\s+|[-*+]\s+|\d+[.)]\s+)/gm, '')
   const words = unwrapMarks(unmarked, MARKS)
@@ -141,13 +156,18 @@ function fenceLanguage(lang: string) {
 /** A bare address's site, without its scheme, path or a leading www: "https://www.github.com/a/b" is "github.com".
  *  Its host only, as a browser reads the address: a sign-in before an @ is left out (https://bob:pw@example.com
  *  is "example.com", never "bob"), a backslash ends the host as / does, and an IPv6 host is its address without the
- *  brackets (http://[::1]:3000 is "::1", not "["). Its port is left out. */
+ *  brackets (http://[::1]:3000 is "::1", not "["). Its port is left out. An escaped mark is hidden here
+ *  (link-address.ts hideEscapes: U+E000 plus its code) and ends the site as the mark itself does, but not before an @. */
 function site(url: string) {
-  const authority = url.replace(/^<?(?:https?:\/\/)?/i, '').split(/[/?#\\>]/)[0]
-  const host = authority.slice(authority.lastIndexOf('@') + 1)
-  const name = host.startsWith('[') ? host.slice(1).split(']')[0] : host.split(':')[0]
-  return name.replace(/^www\./i, '').toLowerCase()
+  const authority = url.replace(/^<?(?:[a-z][a-z\d+.-]*:\\?\/\\?\/)?/i, '').split(/[/?#\\>]/)[0]
+  const host = authority.replace(/^.*[@\ue040]/, '').split(/[\ue02f\ue03f\ue023\ue05c\ue03e]/)[0]
+  const name = host.startsWith('[') ? host.slice(1).split(']')[0] : host.split(/[:\ue03a]/)[0]
+  return name.replace(/^(?:www\.)+/i, '').toLowerCase()
 }
+
+/** `words` with each address FINISHED finds in them said as its site. */
+const sitesOnly = (words: string) =>
+  words.replace(BEFORE_SITE, '$1@').replace(FINISHED, (url: string, at: number, all: string) => `${/\w/.test(all[at - 1] ?? '') ? ' ' : ''}a link to ${site(url)}`)
 
 /** What voice chat says for an ask the bot halts on: a question card as "<bot> asks: <question>. A, <choice>. B, <choice>.",
  *  an Allow/Deny ask as "<bot> asks to <what>." Each part is taken as plainWords. */
@@ -295,7 +315,7 @@ export function listens() {
 export function speak(text: string, rate: number, lang?: string, voice?: string) {
   const s = api()
   if (!s) return
-  const plain = plainWords(text)
+  const plain = sitesOnly(plainWords(text))
   const told = lang || scriptTag(plain)
   const said: SpeechSynthesisUtterance[] = []
   for (const words of sentences(plain)) {
