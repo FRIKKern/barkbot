@@ -4,6 +4,7 @@
 // could not be enlarged at all before.) Run on the live page against the stand-in Barkpark
 // (behaviour.mjs, right after zoomMiddle).
 import { createHash } from 'node:crypto';
+import { viewerHyphen } from './viewer-hyphen.mjs';
 import { png } from './zoom-middle.mjs';
 
 const KEY = { '+': ['Equal', 187, 8], '0': ['Digit0', 48, 0] };
@@ -54,4 +55,5 @@ export async function viewerZoomSteps({ check, precondition, ev, open, base, unt
     stub.rows = [];
     stub.pictures.delete(`${session}/${id}`);
   }
+  await viewerHyphen({ check, precondition, ev, open, base, until, key, stub, click, session, page });
 }
