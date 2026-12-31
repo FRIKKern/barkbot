@@ -43,7 +43,7 @@ import {keepWords, readWords} from '../chat/drafts'
 import type {Draft, Held} from '../chat/outbox'
 import {prune, putIn, takenIn, took, tookJust} from '../chat/sent-notes'
 import {pruneTries} from '../chat/waiting-kept'
-import {useKeptUnread} from '../chat/unread-kept'
+import {botSeenAt, markBotSeen, useKeptUnread} from '../chat/unread-kept'
 import {focusAfterVoiceSaved, voiceSavers, voiceWords, type VoiceNote} from '../chat/voice-again'
 import {languageTags} from '../components/overlays/data'
 import {barkpark, besideOthers, key, MAY_HAVE_GONE, MAYBE_NOT_GOT, useConversation, type BotState, type Bubble, type Outgoing, type Shown, type Transport} from '../chat/useConversation'
@@ -91,7 +91,7 @@ export const Route = createFileRoute('/')({
     // Only after the next pick does the router cache the page we left. Forget a
     // failed read there, before a return can put its substitute in the address.
     // A conversation may have started since we read a page with no session.
-    // On a cached return storedRows would take its id for a first send and skip the wait for its rows.
+    // Forget that empty page so a return starts with the current conversation.
     useLayoutEffect(() => {
       router.clearCache({filter: (m) => m.routeId === '/' && !!m.loaderData &&
         (('requestedUnread' in m.loaderData && !!m.loaderData.requestedUnread) || ('sessionId' in m.loaderData && m.loaderData.sessionId === null))})
@@ -236,8 +236,12 @@ function ReadyPage({data, next, setSwitches, notes: [{notes: flipNotes, shown: f
   const navigate = useNavigate()
   const fleet = useFleet()
   useFront(chat.botId)
-  // The conversation a first message created or found, by bot id, until a reload reads it back.
-  const [opened, setOpened] = useState<Record<string, string>>({})
+  // A pick can read the bot before an earlier visit finishes saving its first conversation.
+  // A read begun after the save wins, even when the conversation is gone.
+  const [openings, setOpenings] = useState<Record<string, Started & {savedAt: number | null}>>({})
+  const opened = useMemo(() => Object.fromEntries(Object.entries(openings)
+    .filter(([, o]) => o.savedAt === null || readAt === null || readAt <= o.savedAt)
+    .map(([id, o]) => [id, o.sessionId])), [openings, readAt])
   // Words that came with a new bot's Create, for its box to open with, unsent.
   const [kept, setKept] = useState<Record<string, ComposerStart>>({})
   // What each bot's box held when the page left it (Composer's onDraft): it waits there on return.
@@ -247,7 +251,12 @@ function ReadyPage({data, next, setSwitches, notes: [{notes: flipNotes, shown: f
   // false): picking away and back opens it again, for this page's life, unless the bot's record
   // names a conversation of its own (another tab saved one): the record wins. Only a reload,
   // which reads the record, may not open it (the line said so).
-  const [unsaved, setUnsaved] = useState<Record<string, Started>>({})
+  const first = openings[chat.botId]
+  const unsaved = first?.savedAt === null ? first : undefined
+  if (first && !unsaved && opened[chat.botId] && !chat.sessionId && !('existing' in first)) {
+    chat.sessionId = first.sessionId
+    chat.startedAt = first.startedAt
+  }
   // Voice chat values picked on this page, by bot id: picking away and back shows them, saved or not.
   const [voices, setVoices] = useState<Record<string, Voice>>({})
   // Why a pick is not saved, by bot id, kept here as the picks are: said also when another bot was opened before the answer
@@ -394,7 +403,10 @@ function ReadyPage({data, next, setSwitches, notes: [{notes: flipNotes, shown: f
   const awayReads = useRef(new Map<string, AwayRead>())
   // A bot whose newest reply came after it was last seen in this browser keeps its dot after a
   // reload (chat/unread-kept.ts), beside the dots this page marks itself.
-  const keptUnread = useKeptUnread(botId, previewRows, liveUnread)
+  // A newer read can confirm this page's opening. Its first preview is still live.
+  const liveOpenings = useMemo(() => Object.fromEntries(Object.entries(fleetSessions)
+    .filter(([id, session]) => openings[id]?.sessionId === session)), [fleetSessions, openings])
+  const keptUnread = useKeptUnread(botId, previewRows, liveUnread, liveOpenings)
   const unread = [...new Set([...liveUnread, ...keptUnread])]
   const previewReads = useRef<Record<string, number>>({})
   const toldBeforePause = useRef<Record<string, number>>({})
@@ -514,10 +526,12 @@ function ReadyPage({data, next, setSwitches, notes: [{notes: flipNotes, shown: f
         waitingBots={waitingBots}
         unread={unread}
         onOpened={(made) => {
-          setOpened((o) => ({...o, [botId]: made.sessionId}))
-          if (!made.kept) setUnsaved((u) => ({...u, [botId]: {sessionId: made.sessionId, startedAt: made.startedAt}}))
+          // A new conversation had no preview on load. Its server time precedes the first send.
+          if (!('existing' in made) && botSeenAt(botId) === null) markBotSeen(botId, Date.parse(made.startedAt))
+          const savedAt = made.kept ? performance.now() : null
+          setOpenings((o) => ({...o, [botId]: {...made, savedAt}}))
         }}
-        unsaved={unsaved[botId]}
+        unsaved={unsaved}
         openBox={openBox}
         onReturn={giveBack}
         kept={kept[botId]}
@@ -858,12 +872,19 @@ function Home({newer, opened, onPause, openBox, onReturn, chat, avatar, describe
   // `started`: the conversation a first message created or found. Then the record's (the loader
   // reads it again after a cached page shows), and only when it names none, this bot's unsaved one.
   const [started, setStarted] = useState<Started | null>(null)
+  // The parent can echo the id and clear started before the new session commits.
+  const justMade = useRef<string | null>(null)
+  // Once the page above has it, this visit's copy must not hide a later read.
+  if (started && started.sessionId === chat.sessionId) setStarted(null)
   // A cached page can refresh while the first message waits. Its new stream must not
   // take that message before startChat has said whose conversation it is.
   const [opening, setOpening] = useState(false)
   const sessionId = opening ? null : started?.sessionId ?? chat.sessionId ?? unsaved?.sessionId ?? null
   const startedAt = started?.startedAt ?? (chat.sessionId ? chat.startedAt : (unsaved?.startedAt ?? chat.startedAt))
-  const convo = useConversation(sessionId, live, state)
+  // Even one created here on an earlier visit can have rows to read when found again.
+  const existing = !!sessionId && sessionId !== justMade.current
+  useLayoutEffect(() => { if (sessionId) justMade.current = null }, [sessionId])
+  const convo = useConversation(sessionId, live, state, existing)
   const [waiting, setWaiting] = useState<Parked | null>(null)
   // Your messages from Enter until they are over. One is the same bubble all the way, by its key: it stands here while its files
   // are stored or its stream is waited for, then in the conversation: `resting` while the bot finishes, and among the bubbles
@@ -888,6 +909,14 @@ function Home({newer, opened, onPause, openBox, onReturn, chat, avatar, describe
     window.addEventListener('beforeunload', stay)
     return () => window.removeEventListener('beforeunload', stay)
   }, [])
+  const retryId = JSON.stringify([chat.botId, sessionId])
+  const retry = useSyncExternalStore(outbox.listen, () => outbox.retryOf(retryId), () => undefined)
+  // Once this conversation is shown, its own line takes over, even while reconnecting.
+  useLayoutEffect(() => {
+    if (!retry?.line || !chat.host || leaving) return
+    convo.setError(retry.line)
+    outbox.setRetry(retryId)
+  }, [retry, retryId, chat.host, leaving, convo.setError])
   // A first message that failed to send, with no pick held: said until the next send, as convo.error is.
   const [failedLine, setFailedLine] = useState<string | null>(null)
   // Why a message did not go, as the conversation says it. Where it may have gone all the same, the line over the box says to look first, and this
@@ -944,7 +973,8 @@ function Home({newer, opened, onPause, openBox, onReturn, chat, avatar, describe
   // One note per answer, so the transcript's pin does not run again on every render.
   const voiceNote = useMemo(() => voiceLine(ownVoice) ?? voiceUnreadNote, [ownVoice, voiceUnreadNote])
   const voiceOf = voiceElsewhere && chat.bots.find((b) => b.id === voiceElsewhere.id)?.name
-  const [unsavedNote, setUnsavedNote] = useState<string | null>(unsaved && !chat.sessionId ? NOT_SAVED : null)
+  const [localNote, setUnsavedNote] = useState<string | null>(null)
+  const unsavedNote = localNote ?? (unsaved && !chat.sessionId ? NOT_SAVED : null)
   // A name is saved only to the bot it was typed for: `id` is the bot whose name the panel shows.
   // While a pick loads that is the picked bot, not this page's, and nothing is written.
   // Renames can be in flight together: each is numbered, and only the newest one's answer sets or
@@ -996,7 +1026,7 @@ function Home({newer, opened, onPause, openBox, onReturn, chat, avatar, describe
     const its = heldBy({...convo.turn(), going: false})
     // (Called unknown, its turn may be over for good, and nobody says so: then it holds as a bot at work does.)
     if (card.current && !card.current.answering && (convo.botState !== 'unknown' || its)) return `${name} is waiting for your answer in the conversation.${after === 'Press Send again after.' ? '' : ' Your message stays here.'}`
-    const by = heldBy({...convo.turn(), ...(outbox.going(chat.botId, outbox.mark()) > 0 && {going: true})})
+    const by = heldBy({...convo.turn(), ...((outbox.going(chat.botId, outbox.mark()) > 0 || outbox.retryOf(retryId)?.line === '') && {going: true})})
     return by && `${by === 'bot' ? `${name} is still answering.` : 'Your last message is on its way.'} ${after}`
   }
   // '': nothing holds it, but the conversation has stopped listening, so a send would only come back.
@@ -1012,7 +1042,12 @@ function Home({newer, opened, onPause, openBox, onReturn, chat, avatar, describe
     setFailedLine(null)
     without.current.clear()
     maybeGot.current = convo.error === MAYBE_NOT_GOT
-    void convo.retry?.().then((stopped) => { if (stopped) openBox.current?.box.say(why) })
+    if (!convo.retry) return
+    outbox.setRetry(retryId, '')
+    // The box it was pressed at. Another bot's may be open by the time it is stopped, and this reason is not for that one.
+    const owner = openBox.current
+    let line: string | undefined
+    void convo.retry((reason) => { line = reason }).finally(() => outbox.setRetry(retryId, line)).then((stopped) => { if (stopped && owner === openBox.current) owner?.box.say(why) })
   }
   // Answers why nothing was sent, if so (the composer then keeps the draft).
   // The message is kept for this bot from here (chat/outbox.ts) until Barkpark has taken it, so it is in no moment in no
@@ -1115,8 +1150,10 @@ function Home({newer, opened, onPause, openBox, onReturn, chat, avatar, describe
             now.done(why)
             settle(now, why)
           }
+          justMade.current = 'existing' in made ? null : made.sessionId
           setStarted(made)
-          onOpened(made)
+          // Publish the result before another Enter can ask with a fresh key.
+          flushSync(() => onOpened(made))
           if (!made.kept) {
             setUnsavedNote(NOT_SAVED)
             // With words for the next bot, keep the hold until the message settles or the six seconds run out.

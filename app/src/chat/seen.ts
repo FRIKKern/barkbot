@@ -48,14 +48,19 @@ export function markSeen(place: string, bubbles: Bubble[]) {
   try {
     if (document.visibilityState !== 'visible') return
     const was = seenSeq(place)
-    if (was === null || top > was) window.localStorage.setItem(seenKey(place), String(top))
+    if (was !== null && top <= was) return
+    window.localStorage.setItem(seenKey(place), String(top))
+    if (!heardLive(bubbles)) window.localStorage.removeItem(seenAtKey(place))
   } catch {}
 }
 
-/** The first reply stored after `seen` and after `watched` (it was read live), and written before
- *  `openedAt` (a reply arriving while the conversation is open is not one you missed): the New line goes above it. */
+/** Only opening history without a pending live read can use sequence alone. */
 export function firstUnseen(bubbles: Bubble[], seen: number | null, openedAt: number, watched: number | null = null): string | null {
   if (seen === null) return null
-  const b = bubbles.find((x) => x.role === 'assistant' && !x.answered && x.seq !== undefined && x.seq > seen && !(x.at && Date.parse(x.at) >= openedAt) && !(watched !== null && x.at && Date.parse(x.at) <= watched))
+  const b = bubbles.find((x) => {
+    if (x.role !== 'assistant' || x.answered || x.seq === undefined || x.seq <= seen) return false
+    if (watched !== null && x.at && Date.parse(x.at) <= watched) return false
+    return x.replay !== undefined && ((x.replay === 'opening' && watched === null) || !(x.at && Date.parse(x.at) >= openedAt))
+  })
   return b?.key ?? null
 }

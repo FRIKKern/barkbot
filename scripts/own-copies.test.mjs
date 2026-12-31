@@ -54,7 +54,9 @@ for (const [how, done] of Object.entries(HOW)) {
   });
   test(`${how}: a file more in the other tab, and it stays; the same file in both goes with it, if it was sent`, async () => {
     const { A, B } = await two('see this', undefined, [FILE('one.txt')]);
-    await write(A, 'see this', [...A.m.box.files, FILE('two.txt')]); await done(B); await shut(A);
+    await stored('two.txt', false);
+    A.write('see this', [...A.m.box.files, FILE('two.txt')]); await stored('two.txt');
+    await done(B); await shut(A);
     const c = await open(); assert.deepEqual([c.m.box.text, c.m.box.files.map((f) => f.name), c.m.box.line || undefined], ['see this', ['one.txt', 'two.txt'], undefined]);
     const less = await two('see this', undefined, [FILE('one.txt')]); await write(less.B, 'see this', []); await done(less.B); await sleep(20); await shut(less.A, less.B);
     const l = await open(); assert.deepEqual([l.m.box.text, l.m.box.files.map((f) => f.name), l.m.box.line], ['see this', ['one.txt'], how === 'sent' ? LATER : OTHER], 'a file less in what was sent');

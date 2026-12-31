@@ -33,11 +33,12 @@ export async function askGoneAfterDrop({ check, ev, open, base, say, until, wait
   await until(() => ev(() => document.querySelector('.bubble-user .bubble-text')?.textContent === 'Pick fruit'), 8000, 'the fruit request');
   const original = stub.streams[0], before = stub.opened.length, sent = stub.choices.length;
   say('turn_started');
+  await until(() => stub.opened.length === before + 1, 8000, 'the opening question lookup');
   asks('live-q', 'AskUserQuestion', QUESTION);
   await until(async () => (await card()).choices === 2, 5000, 'the live fruit question');
   say('control_completed', { native: { operation: 'answer_approval' } });
   await until(async () => !(await card()).shown, 5000, 'the unanswered card to leave');
-  const quiet = !(await kept()).length && stub.opened.length === before;
+  const quiet = !(await kept()).length && stub.opened.length === before + 1;
   stub.rows.push({ seq: 2, role: 'question', source_markdown: 'AskUserQuestion', metadata: { request_id: 'live-q', tool_name: 'AskUserQuestion', input: QUESTION, approval_status: 'allowed', answers: { 'Which fruit?': 'pear' } } });
   say('text_delta', { native: { delta: 'Fruit chosen.' } });
   say('turn_completed');
@@ -46,7 +47,7 @@ export async function askGoneAfterDrop({ check, ev, open, base, say, until, wait
   const order = await ev(() => [...document.querySelectorAll('.turn-card [aria-label="Your answer"] .ask-label, .bubble-assistant .bubble-text')].map((x) => x.textContent.trim()));
   const same = stub.streams.includes(original);
   check('a choice on another device appears once above the live reply without reopening the conversation',
-    quiet && same && stub.opened.length === before + 1 && stub.choices.length === sent && JSON.stringify(order) === '["pear","Fruit chosen."]' && !(await card()).shown,
+    quiet && same && stub.opened.length === before + 2 && stub.choices.length === sent && JSON.stringify(order) === '["pear","Fruit chosen."]' && !(await card()).shown,
     { quiet, same, reads: stub.opened.length - before, sent: stub.choices.length - sent, order });
 
   stub.rows = [{ seq: 1, role: 'user', source_markdown: 'tidy up', metadata: {} }];

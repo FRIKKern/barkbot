@@ -161,21 +161,68 @@ export async function railCard({ check, precondition, ev, open, base, page, mous
     await key('Tab');
     const pointedAt = await ups(point([main[0] + 3, main[1]])), keyed = await ups(backTab), stays = await ups(point(GONE));
     check('the pointer rests on a bot, and the keys reach another: only the one the keys reached has its card, also when the pointer leaves', pointedAt.focus === 'New Bot' && only(pointedAt, 'Grookie') && only(keyed, 'Oracle') && beside(keyed) && only(stays, 'Oracle'), { pointedAt, keyed, stays });
-    // Passing over New Bot in less than its 0.3 s; a runner that took longer tries again. `least`: the fewest cards on any frame.
+    // Chrome can deliver two moves together as just the last one (hints.mjs). Hear New Bot itself before moving away.
+    const brush = async () => {
+      await ev((sel, at, away) => {
+        const b = document.querySelector(sel), listeners = new AbortController();
+        const watch = (type, [x, y]) => {
+          if (!b) return () => null;
+          const seen = new Promise((resolve) => b.addEventListener(type, (e) => {
+            if (e.isTrusted && e.pointerType === 'mouse' && Math.abs(e.clientX - x) < 1 && Math.abs(e.clientY - y) < 1) resolve(performance.now());
+          }, { signal: listeners.signal }));
+          return async () => {
+            let timer;
+            try { return await Promise.race([seen, new Promise((resolve) => { timer = setTimeout(() => resolve(null), 3000); })]); }
+            finally { clearTimeout(timer); }
+          };
+        };
+        const frames = { least: null, oracleOnly: true };
+        const frame = () => {
+          const cards = document.querySelectorAll('.preview');
+          frames.least = Math.min(frames.least ?? cards.length, cards.length);
+          if (cards.length !== 1 || cards[0].querySelector('.preview-name')?.textContent.trim() !== 'Oracle' || document.querySelector('[role=tooltip]')) frames.oracleOnly = false;
+          id = requestAnimationFrame(frame);
+        };
+        const entered = watch('pointerenter', at);
+        let id = requestAnimationFrame(frame);
+        window.__brush = {
+          async enter() {
+            const time = await entered();
+            if (time !== null) this.leave = watch('pointerleave', away);
+            return time;
+          },
+          stop() { listeners.abort(); cancelAnimationFrame(id); delete window.__brush; return frames; },
+        };
+      }, NEW, newBot, GONE);
+      let entered = null, left = null, l, frames;
+      try {
+        // Keep watching through ups, past the time a hint would have appeared.
+        l = await ups(async () => {
+          await mouse('mouseMoved', ...newBot);
+          entered = await ev(() => window.__brush.enter());
+          if (entered === null) return;
+          await mouse('mouseMoved', ...GONE);
+          left = await ev(() => window.__brush.leave());
+        });
+      } finally {
+        frames = await ev(() => window.__brush.stop());
+        if (left === null) await mouse('mouseMoved', ...GONE);
+      }
+      const problem = !Number.isFinite(entered) ? 'the pointer never entered New Bot' : !Number.isFinite(left) ? 'the pointer never left New Bot' : null;
+      return { ...l, ...frames, in: entered, out: left, ms: problem ? null : left - entered, problem };
+    };
     let brushed;
-    for (let n = 0; n < 5; n++) {
-      await ev((sel) => {
-        const w = window.__brush = { in: null, out: null, least: 9, on: true }, b = document.querySelector(sel);
-        b.addEventListener('pointerenter', () => { w.in = performance.now(); }, { once: true }); b.addEventListener('pointerleave', () => { w.out = performance.now(); }, { once: true });
-        const frame = () => { w.least = Math.min(w.least, document.querySelectorAll('.preview').length); if (w.on) requestAnimationFrame(frame); };
-        requestAnimationFrame(frame);
-      }, '.rail-foot button[aria-label="New Bot"]');
-      const l = await ups(() => Promise.all([mouse('mouseMoved', ...newBot), mouse('mouseMoved', ...GONE)]));
-      brushed = { ...l, ...(await ev(() => { window.__brush.on = false; return window.__brush; })) };
-      if (brushed.in !== null && brushed.out - brushed.in < 220) break;
-      await key('Tab'); await ups(backTab);
+    for (let n = 1; n <= 5; n++) {
+      brushed = await brush();
+      const { in: entered, out: left, ms, least, oracleOnly, up, problem } = brushed;
+      console.log(`  · New Bot try ${n} ${JSON.stringify({ in: entered, out: left, ms, least, oracleOnly, up, problem })}`);
+      if (ms !== null && ms < 220) break;
+      try { await key('Tab'); } finally { await backTab(); }
+      await until(async () => { const l = await look(); return l.focus?.startsWith('Oracle') && l.of === 'Oracle'; }, 5000, 'the focus and card back on Oracle');
+      if (ms === null) break;
     }
-    check('a pointer that only passes New Bot takes nothing away: Oracle\'s card stands on every frame', brushed.in !== null && brushed.out - brushed.in < 220 && only(brushed, 'Oracle') && brushed.least === 1, brushed);
+    const quick = brushed.ms !== null && brushed.ms >= 0 && brushed.ms < 220;
+    check('a pointer that only passes New Bot takes nothing away: Oracle\'s card stands on every frame', quick && brushed.least === 1 && brushed.oracleOnly && only(brushed, 'Oracle'), brushed);
     // Back on the bot that has the focus, its card is the pointer's, and still the keyboard's to close.
     await ups(point(main));
     const again = await ups(point(await middle(TILE)));

@@ -1,5 +1,5 @@
 // Same tab, same request id and identical questions. Only the session differs.
-// The app reads these picks when mounting a card and clears them on Send.
+// The app reads these picks when mounting a card and clears them when the question closes.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { keepPicks, readPicks } from '../app/src/chat/askPicks.ts';
@@ -162,3 +162,333 @@ test('the answered card as drawn: a lettered row for each pick, own words with n
   assert.deepEqual(card([{ letter: null, label: 'Any **day**' }]), ['qcard-rows several', ['qcard-row', ['ask-choice-text', ['ask-label as-written', 'Any **day**']]]]);
   assert.deepEqual(rowsOf({ question: 'When?', letter: 'B', label: 'Evening' }), ['qcard-rows', lettered('B', 'Evening')]);
 });
+
+const day = (header, multi = false, question = 'Which day?', labels = ['Monday', 'Friday']) =>
+  ({ header, question, multi, options: labels.map(label => ({ label })) });
+const twoLeft = '2 questions still need a choice', oneLeft = '1 question still needs a choice';
+const mismatch = 'Questions with the same wording need the same answer here.';
+
+// Each read checks the whole card before handing back the controls for the next press.
+async function withCard(t, questions, draft, run) {
+  let reads = 0;
+  const page = await pages(t, { readPicks: (...args) => { reads++; return readPicks(...args); }, keepPicks });
+  const { reset } = await import('react');
+  const card = await page.mount('components/Cards.tsx'), sent = [];
+  const props = { id: 'trip', sessionId: 's', bot: 'Ada', questions, locked: false, onChoose: a => sent.push(a) };
+  const read = (marks, lines, enabled = false) => {
+    const { all } = card.draw(props);
+    const byClass = name => all.filter(x => x.props?.className === name);
+    const fields = byClass('ask-question'), choices = byClass('ask-choice'), send = byClass('ask-allow');
+    assert.deepEqual(fields.map(x => x.props.disabled), [false, false]);
+    assert.deepEqual(fields.map(x => x.props['aria-label']), questions.map(q => q.question));
+    assert.deepEqual(all.filter(x => x.props && 'tag' in x.props).map(x => x.props.tag), questions.map(q => q.header));
+    assert.deepEqual(choices.map(x => x.props.children.props.label), questions.flatMap(q => q.options.map(o => o.label)));
+    assert.deepEqual(choices.map(x => x.props['aria-keyshortcuts']), ['A', 'B', 'A', 'B']);
+    assert.deepEqual(choices.map(x => x.props['aria-pressed']), [...marks].map(c => c === '+'));
+    assert.deepEqual(choices.map(x => x.props.children.props.picked), [...marks].map(c => c === '+'));
+    assert.deepEqual(byClass('ask-missing').map(x => x.props.children), lines);
+    assert.deepEqual(send.map(x => x.props.disabled), [!enabled]);
+    assert.deepEqual(sent, []);
+    return {
+      pick: i => choices[i].props.onClick({ detail: 1 }),
+      secondB: () => fields[1].props.onKeyDown({ key: 'b', nativeEvent: {}, preventDefault() {},
+        currentTarget: { querySelectorAll: () => choices.slice(2) }, target: choices[2] }),
+      send: () => send[0].props.onClick({ detail: 1 }),
+    };
+  };
+  window.sessionStorage = window.localStorage;
+  try {
+    if (draft) {
+      keepPicks('trip', draft, 's');
+      assert.deepEqual(readPicks('trip', 's'), draft);
+    }
+    run(read, sent, reset, () => reads);
+  } finally {
+    reset();
+    delete window.sessionStorage;
+  }
+}
+
+test('same words: Pickup alone leaves Return blank, different days cannot go, matching days go once', t =>
+  withCard(t, [day('Pickup'), day('Return')], null, (read, sent, reset) => {
+    read('----', [twoLeft]).pick(0);
+    read('+---', [oneLeft]);
+    reset();
+    read('+---', [oneLeft]).secondB();
+    read('+--+', [mismatch]);
+    reset();
+    read('+--+', [mismatch]).pick(2);
+    read('+-+-', [], true).send();
+    assert.deepEqual(sent, [{ 'Which day?': 'Monday' }]);
+  }));
+
+test('same words: several picks must agree even when made in opposite orders', t =>
+  withCard(t, [day('Pickup', true), day('Return', true)], null, (read, sent) => {
+    read('----', [twoLeft]).pick(0);
+    read('+---', [oneLeft]).pick(1);
+    read('++--', [oneLeft]).pick(3);
+    read('++-+', [mismatch]).pick(2);
+    read('++++', [], true).pick(0);
+    read('-+++', [mismatch]).pick(0);
+    read('++++', [], true).send();
+    assert.equal(sent.length, 1);
+    assert.deepEqual(Object.keys(sent[0]), ['Which day?']);
+    assert.deepEqual([...sent[0]['Which day?']].sort(), ['Friday', 'Monday']);
+  }));
+
+test('same words: a shared old pick cannot identify either heading', t =>
+  withCard(t, [day('Pickup'), day('Return')], { 'Which day?': ['Friday'] }, read => read('----', [twoLeft])));
+
+test('same words: an old pick offered only under Return leaves Pickup unanswered', t =>
+  withCard(t, [day('Pickup'), day('Return', false, 'Which day?', ['Monday', 'Sunday'])],
+    { 'Which day?': ['Sunday'] }, read => read('---+', [oneLeft])));
+
+test('same words: one matching pick fits both a single choice and a pick-several', t =>
+  withCard(t, [day('Pickup'), day('Return', true)], null, (read, sent) => {
+    read('----', [twoLeft]).pick(3);
+    read('---+', [oneLeft]).pick(1);
+    read('-+-+', [], true).send();
+    assert.deepEqual(sent, [{ 'Which day?': 'Friday' }]);
+  }));
+
+test('control: distinct questions keep old picks and send separate answers', t =>
+  withCard(t, [day('Pickup'), day('Return', false, 'Return when?')], { 'Which day?': ['Monday'] }, (read, sent) => {
+    read('+---', [oneLeft]).pick(3);
+    read('+--+', [], true).send();
+    assert.deepEqual(sent, [{ 'Which day?': 'Monday', 'Return when?': 'Friday' }]);
+  }));
+
+test('control: a stored typed answer to repeated pick-several questions stays as written', async t => {
+  const q = several(['Monday', 'Friday'], 'Which day?');
+  const h = await loaded(t, [{ ...q, header: 'Pickup' }, { ...q, header: 'Return' }], { 'Which day?': 'After lunch' });
+  assert.deepEqual(cards(h), [['Which day?', '"After lunch"'], ['Which day?', '"After lunch"']]);
+});
+
+const train = 'Which train?';
+const trains = [{label: 'Express', description: '08:00'}, {label: 'Express', description: '18:00'}, {label: 'Local', description: '12:00'}];
+const notice = 'The bot only gets “Express”. Say which one in your next message.';
+
+const services = multi => ['Pickup', 'Return'].map(header => ({
+  header, question: 'Which service?', multi, options: trains.slice(0, 2),
+}));
+test('Pickup A and Return B keep separate Express marks through remount and send one name', t =>
+  withCard(t, services(false), null, (read, sent, reset, reads) => {
+    read('----', [twoLeft]).pick(0);
+    read('+---', [oneLeft]).secondB();
+    read('+--+', [], true);
+    const before = reads();
+    reset();
+    const restored = read('+--+', [], true);
+    assert.equal(reads(), before + 1);
+    restored.send();
+    assert.deepEqual(sent, [{ 'Which service?': 'Express' }]);
+  }));
+
+test('several: Return B first, then moving or clearing Pickup leaves Return alone', t =>
+  withCard(t, services(true), null, (read, sent, reset, reads) => {
+    read('----', [twoLeft]).secondB();
+    read('---+', [oneLeft]).pick(0);
+    read('+--+', [], true).pick(1);
+    read('-+-+', [], true).pick(1);
+    read('---+', [oneLeft]).pick(0);
+    read('+--+', [], true);
+    const before = reads();
+    reset();
+    const restored = read('+--+', [], true);
+    assert.equal(reads(), before + 1);
+    restored.send();
+    assert.deepEqual(sent, [{ 'Which service?': ['Express'] }]);
+  }));
+
+// Read the text actually drawn, including letters and notes. Inline stands in for formatted text.
+function words(el) {
+  if (el == null || el === false) return [];
+  if (Array.isArray(el)) return el.flatMap(words);
+  if (typeof el !== 'object') return [String(el)];
+  if (el.type?.part) return [el.props.text];
+  return words(typeof el.type === 'function' ? el.type(el.props) : el.props.children);
+}
+
+async function trainCard(t, multi, options = trains, draft = {}) {
+  let reads = 0;
+  const p = await pages(t, {readPicks: () => { reads++; return structuredClone(draft); }, keepPicks: (_, picks) => { draft = structuredClone(picks ?? {}); }});
+  const sent = [], props = {id: 'trains', sessionId: 's', bot: 'Ada', questions: [{question: train, multi, options}], locked: false, onChoose: a => sent.push(a)};
+  const card = await p.mount('components/Cards.tsx');
+  const open = (pressed) => {
+    const {all} = card.draw(props);
+    const buttons = all.filter(x => x.props?.className === 'ask-choice');
+    const field = all.find(x => x.type === 'fieldset');
+    const send = all.find(x => x.props?.className === 'ask-allow');
+    assert.deepEqual(sent, []);
+    assert.equal(field.props.disabled, false);
+    assert.deepEqual(buttons.map(b => b.props['aria-keyshortcuts']), ['A', 'B', 'C']);
+    assert.deepEqual(buttons.map(b => words(b)[1]), options.map(o => o.label));
+    assert.deepEqual(buttons.map(b => b.props['aria-pressed']), pressed);
+    const letters = buttons.map(b => {
+      const choice = b.props.children;
+      const letter = choice.type(choice.props).props.children[0];
+      return [letter.props.children, letter.props.className];
+    });
+    assert.deepEqual(letters, pressed.map((on, i) => ['ABC'[i], on ? 'ask-letter picked' : 'ask-letter']));
+    assert.equal(!!send, multi);
+    assert.equal(send?.props.disabled, multi ? !pressed.includes(true) : undefined);
+    return {buttons, send, letter(key) {
+      let prevented = false;
+      field.props.onKeyDown({key, nativeEvent: {}, currentTarget: {querySelectorAll: () => buttons}, target: buttons[0], preventDefault: () => { prevented = true; }});
+      assert.equal(prevented, true);
+    }};
+  };
+  return {open, sent, reads: () => reads, locked: () => words(card.draw({locked: true}).all[0])};
+}
+
+const direct = [undefined, undefined, undefined];
+test('before choosing, each shared name explains what reaches the bot and each button has its own key', async t => {
+  const {buttons} = (await trainCard(t, false)).open(direct);
+  assert.deepEqual(buttons.map(words), [['A', 'Express', '08:00 — ' + notice], ['B', 'Express', '18:00 — ' + notice], ['C', 'Local', '12:00']]);
+  assert.ok(buttons.every(b => b.key != null));
+  assert.equal(new Set(buttons.map(b => b.key)).size, 3);
+});
+
+for (const by of ['click', 'letter']) test(`B by ${by} sends the name and immediately shows it without A or either time`, async t => {
+  const c = await trainCard(t, false);
+  const start = c.open(direct);
+  assert.deepEqual(words(start.buttons[1]).slice(0, 2), ['B', 'Express']);
+  if (by === 'click') start.buttons[1].props.onClick({detail: 1});
+  else start.letter('b');
+  assert.deepEqual(c.sent, [{[train]: 'Express'}]);
+  assert.deepEqual(c.locked(), [train, 'Express']);
+});
+
+test('a unique name beside shared names still answers as C', async t => {
+  const c = await trainCard(t, false);
+  const {buttons} = c.open(direct);
+  assert.deepEqual(words(buttons[2]), ['C', 'Local', '12:00']);
+  buttons[2].props.onClick({detail: 1});
+  assert.deepEqual(c.sent, [{[train]: 'Local'}]);
+  assert.deepEqual(c.locked(), [train, 'C', 'Local']);
+});
+
+test('three distinct names keep their notes, shortcuts and chosen letter', async t => {
+  const c = await trainCard(t, false, [trains[0], {...trains[1], label: 'Sleeper'}, trains[2]]);
+  const start = c.open(direct);
+  assert.deepEqual(start.buttons.map(words), [['A', 'Express', '08:00'], ['B', 'Sleeper', '18:00'], ['C', 'Local', '12:00']]);
+  start.letter('b');
+  assert.deepEqual(c.sent, [{[train]: 'Sleeper'}]);
+  assert.deepEqual(c.locked(), [train, 'B', 'Sleeper']);
+});
+
+// Send from a fresh card at each stopping point. C keeps Send available even when Express is off.
+const local = [false, false, true], withA = [true, false, true], withB = [false, true, true];
+const both = ['Local', 'Express'];
+function sendPicks(c, pressed, labels) {
+  c.open(pressed).send.props.onClick({detail: 1});
+  assert.deepEqual(c.sent, [{[train]: labels}]);
+}
+async function pickLocal(t, options) {
+  const c = await trainCard(t, true, options);
+  c.open([false, false, false]).buttons[2].props.onClick({detail: 1});
+  return c;
+}
+async function pickA(t) {
+  const c = await pickLocal(t);
+  c.open(local).buttons[0].props.onClick({detail: 1});
+  return c;
+}
+async function moveToB(t) {
+  const c = await pickA(t);
+  c.open(withA).letter('b');
+  return c;
+}
+test('several: C then A sends Local and Express once', async t => {
+  sendPicks(await pickA(t), withA, both);
+});
+test('several: A then B moves the mark and still sends Express once', async t => {
+  sendPicks(await moveToB(t), withB, both);
+});
+test('several: with no other pick, A then B keeps Send available for Express', async t => {
+  const c = await trainCard(t, true);
+  c.open([false, false, false]).buttons[0].props.onClick({detail: 1});
+  c.open([true, false, false]).buttons[1].props.onClick({detail: 1});
+  sendPicks(c, [false, true, false], ['Express']);
+});
+test('several: A then B then B clears Express and still sends Local', async t => {
+  const c = await moveToB(t);
+  c.open(withB).buttons[1].props.onClick({detail: 1});
+  sendPicks(c, local, ['Local']);
+});
+test('several: A twice clears Express and still sends Local', async t => {
+  const c = await pickA(t);
+  c.open(withA).buttons[0].props.onClick({detail: 1});
+  sendPicks(c, local, ['Local']);
+});
+test('several: moving to B keeps Express ahead of a later pick', async t => {
+  const c = await trainCard(t, true);
+  c.open([false, false, false]).buttons[0].props.onClick({detail: 1});
+  c.open([true, false, false]).letter('c');
+  c.open(withA).buttons[1].props.onClick({detail: 1});
+  sendPicks(c, withB, ['Express', 'Local']);
+});
+test('several: only B is marked after remount, then A moves the mark and B moves it back', async t => {
+  const c = await pickLocal(t);
+  const {reset} = await import('react');
+  try {
+    c.open(local).letter('b');
+    c.open(withB);
+    const before = c.reads();
+    reset();
+    const restored = c.open(withB);
+    assert.equal(c.reads(), before + 1);
+    restored.buttons[0].props.onClick({detail: 1});
+    c.open(withA).buttons[1].props.onClick({detail: 1});
+    sendPicks(c, withB, both);
+  } finally {
+    reset();
+  }
+});
+
+test('several: an old draft lights both rows and sends the shared name once', async t => {
+  const c = await trainCard(t, true, trains, {[train]: [...both]});
+  sendPicks(c, [true, true, true], both);
+});
+test('several: A clears both lit rows in an old draft', async t => {
+  const c = await trainCard(t, true, trains, {[train]: [...both]});
+  c.open([true, true, true]).buttons[0].props.onClick({detail: 1});
+  sendPicks(c, local, ['Local']);
+});
+test('several: B clears both lit rows in an old draft', async t => {
+  const c = await trainCard(t, true, trains, {[train]: [...both]});
+  c.open([true, true, true]).letter('b');
+  sendPicks(c, local, ['Local']);
+});
+test('several: distinct names stay independent and send in press order', async t => {
+  const c = await pickLocal(t, [trains[0], {...trains[1], label: 'Sleeper'}, trains[2]]);
+  c.open(local).letter('a');
+  c.open(withA).buttons[1].props.onClick({detail: 1});
+  c.open([true, true, true]).letter('a');
+  sendPicks(c, withB, ['Local', 'Sleeper']);
+});
+
+for (const multiSelect of [false, true]) {
+  const questions = [{question: train, options: trains, multiSelect}];
+  const expected = [[train, '"Express"', ...(multiSelect ? ['C Local'] : [])]];
+  test(`shared name after confirmation, multiSelect=${multiSelect}`, async t => {
+    const sent = [], h = await harness(t, {choose: async (session, id, a) => { sent.push([session, id, structuredClone(a)]); }});
+    h.say('approval_requested', {approval_id: 'q-1', native: {tool_name: 'AskUserQuestion', input: {questions}}});
+    const v = h.view(), answers = {[train]: multiSelect ? ['Local', 'Express'] : 'Express'};
+    assert.deepEqual([v.ask.id, v.ask.answering, v.ask.questions[0].options, cards(h), sent], ['q-1', null, trains, [], []]);
+    await v.choose(structuredClone(answers));
+    assert.deepEqual(sent, [['session', 'q-1', answers]]);
+    assert.deepEqual([h.view().ask.answering, cards(h)], ['choice', []]);
+    h.say('control_completed', {native: {operation: 'answer_approval'}});
+    h.view(); h.view();
+    assert.deepEqual(cards(h), expected);
+    assert.deepEqual(sent, [['session', 'q-1', answers]]);
+  });
+  test(`shared name on a fresh page, multiSelect=${multiSelect}`, async t => {
+    const h = await harness(t);
+    assert.deepEqual(cards(h), []);
+    h.stored(row(questions, {[train]: multiSelect ? 'Local, Express' : 'Express'}));
+    h.view();
+    assert.deepEqual(cards(h), expected);
+  });
+}

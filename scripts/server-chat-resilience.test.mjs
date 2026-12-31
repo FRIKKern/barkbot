@@ -1675,6 +1675,33 @@ test('a message with no acknowledgment by the deadline stays uncertain', async (
   assert.deepEqual(await sending, {unsure: reason.message, again: 'look', key: 'test-key'});
 });
 
+for (const pick of ['choice', 'allow', 'deny']) {
+  const ask = {id: SESSION, requestId: 'r1'};
+  const answer = () => pick === 'choice' ? answerQuestion({data: {...ask, answers: {q: 'a'}}}) : answerApproval({data: {...ask, decision: pick}});
+  const message = 'the answer did not reach the agent';
+  for (const [status, code, expected] of [
+    [503, null, {unsure: 'Service Unavailable'}],
+    [503, 'runtime_capacity', {unsure: message}],
+    [502, 'runtime_unavailable', {unsure: message}],
+    [503, 'runtime_unavailable', {notDelivered: true}],
+  ]) test(`${pick}: answer delivery on ${status} ${code ?? 'without a code'}`, async (t) => {
+    const posts = [];
+    chatMutationUpstream(t, (path, {method, body}) => {
+      posts.push([method, path, body]);
+      return code ? Response.json({error: {code, message}}, {status}) : new Response(null, {status, statusText: 'Service Unavailable'});
+    });
+    assert.equal(await knownSession(), true);
+    assert.deepEqual(posts, []);
+    const result = await answer();
+    const payload = pick === 'choice' ? {answers: {q: 'a'}} : {decision: pick};
+    assert.equal(posts.length, 1);
+    const [method, path, body] = posts[0];
+    assert.deepEqual([method, path], ['POST', `/v1/chat/sessions/${SESSION}/${pick === 'choice' ? 'answer' : 'approval'}`]);
+    assert.deepEqual(JSON.parse(body), {request_id: 'r1', ...payload});
+    assert.deepEqual(result, expected);
+  });
+}
+
 test('unconfirmed approvals and choices reuse the existing unsure copy', async (t) => {
   chatMutationUpstream(t, (path, {method}) => {
     assert.match(path, /\/(approval|answer)$/);

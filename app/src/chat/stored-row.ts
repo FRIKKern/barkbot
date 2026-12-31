@@ -63,9 +63,9 @@ export function begun(all: Bubble[], turn: number): Bubble[] {
 
 /** Turn `turn` is over, and was heard from its start to its end: its row says what was heard, no more. One that said
  *  nothing has no row, and its question waits for none. */
-export function closed(all: Bubble[], turn: number): Bubble[] {
-  const said = all.some((x) => answer(x) && x.turn === turn)
-  return all.map((x) => (x.turn !== turn ? x : said ? {...x, whole: true} : {...x, turn: 0}))
+export function closed(all: Bubble[], turn: number, interrupted = false): Bubble[] {
+  const last = all.filter((x) => answer(x) && x.turn === turn).at(-1)
+  return all.map((x) => (x.turn !== turn ? x : last ? {...x, whole: true, ...(interrupted && x === last && {interrupted: true as const})} : {...x, turn: 0}))
 }
 
 /** The bubble `key` of the conversation as it stood (`was`), in the same one read anew from its rows (`now`, those read so far). What was
@@ -146,7 +146,7 @@ function under(all: Bubble[], i: number): Bubble[] {
 
 /** What the stored words hold after the messages `said`, if they begin with exactly them, each a whole number of paragraphs. */
 function rest(said: string[], stored: string): string | null {
-  const ends = [...stored.matchAll(/\n[^\S\n]*\n\s*/g)].map((m) => ({to: m.index, next: m.index + m[0].length}))
+  const ends = [...stored.matchAll(/\n(?:[^\S\n]*\n)+/g)].map((m) => ({to: m.index, next: m.index + m[0].length}))
   let at = 0
   for (const w of said.map(flat)) {
     const end = w ? ends.find((e) => flat(stored.slice(at, e.to)) === w) : undefined
@@ -223,6 +223,7 @@ export function withRow(all: Bubble[], b: Row, running?: number): Bubble[] {
       if (b.files) first.files = b.files
       if (b.images) first.images = b.images
       if (b.imageNames) first.imageNames = b.imageNames
+      if (b.interrupted) now[at.at(-1)!].interrupted = true
       return now
     }
     let end = at.at(-1)! + 1

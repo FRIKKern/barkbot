@@ -43,7 +43,9 @@ for (const [name, what] of Object.entries(WHAT)) for (const [how, lock] of Objec
     const { A, B } = await two(what, { lock }); await shut(A); await empty(B); if (what[1].length) await until(() => !kept().length, 'the store lets go'); await last([B], NONE, 'closed');
   });
   test(`${name}, ${how}: one tab only: emptied, also as it is killed right after, it stays away`, async () => {
-    reset(); off = 0; W.nolocks = lock; const A = await open(); A.write(...what); await sleep(20); await shut(A); const again = await open(A.ses); is(again, what, 'loaded'); await empty(again); close(again, true); off += 61_000; await last([], NONE, 'killed');
+    reset(); off = 0; W.nolocks = lock; const A = await open(); A.write(...what);
+    if (what[1].length) await until(() => kept().includes('f'), 'in the store');
+    await shut(A); const again = await open(A.ses); is(again, what, 'loaded'); await empty(again); close(again, true); off += 61_000; await last([], NONE, 'killed');
   });
   test(`${name}, ${how}: three tabs: emptied in B and then in C, A has it; emptied in A too, none has`, async () => {
     const { A, B } = await two(what, { lock }), C = await open(); is(C, what, 'C'); await empty(B); await empty(C); await shut(A); const again = await open(A.ses); is(again, what, 'A'); await empty(again); await last([again, B, C], NONE, 'emptied in all');

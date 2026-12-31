@@ -270,6 +270,7 @@ test('the real hook: after reconnect the live reply gets its PDF once', async (t
 const REACT = `
   const slots = []
   let index = 0, effects = []
+  export function reset() { for (const s of slots) s?.cleanup?.(); slots.length = 0 }
   const same = (a, b) => !!a && !!b && a.length === b.length && a.every((x, i) => Object.is(x, b[i]))
   export function render(f) { index = 0; effects = []; const out = f(); for (const run of effects) run(); return out }
   export function useState(initial) {
@@ -304,6 +305,7 @@ test('the real hook: a reply around an Allow is shown once after the stream open
     },
   });
   t.after(() => hooks.deregister());
+  const {render, reset} = await import('react');
   const frames = new Map();
   let frame = 0;
   const streams = [];
@@ -319,8 +321,10 @@ test('the real hook: a reply around an Allow is shown once after the stream open
       close() { this.readyState = 2; }
     },
   });
-  t.after(() => { for (const k of ['window', 'document', 'requestAnimationFrame', 'cancelAnimationFrame', 'EventSource']) delete globalThis[k]; });
-  const {render} = await import('react');
+  t.after(() => {
+    try { reset(); }
+    finally { for (const k of ['window', 'document', 'requestAnimationFrame', 'cancelAnimationFrame', 'EventSource']) delete globalThis[k]; }
+  });
   // This test has its own React, so it needs a separate module from the shared harness above.
   const {useConversation} = await import('../app/src/chat/useConversation.ts?allow');
   const answers = [];
@@ -329,7 +333,7 @@ test('the real hook: a reply around an Allow is shown once after the stream open
     for (let n = 0; frames.size && n < 50; n++) { const due = [...frames.values()]; frames.clear(); due.forEach((f) => f(0)); }
     return render(() => useConversation('session', transport));
   };
-  const stream = () => streams.at(-1);
+  const stream = () => streams[0]; // only the original stream carries live events
   const say = (kind, more = {}) => stream().dispatchEvent(new MessageEvent('runtime', {data: JSON.stringify({kind, ...more})}));
   const stored = (r) => stream().dispatchEvent(new MessageEvent('message', {data: JSON.stringify(r)}));
   const textEnds = () => say('item_completed', {native: {params: {item: {type: 'text'}}}});
@@ -344,17 +348,22 @@ test('the real hook: a reply around an Allow is shown once after the stream open
   stream().onopen();
   stored(ROWS[0]);
   assert.deepEqual(shown(view()), ['user:Tidy the folder@1']);
+  assert.equal(streams.length, 1);
   say('turn_started');
+  assert.equal(streams.length, 2, 'the opening row alone calls for one question lookup');
+  streams[1].onerror(); // no help from that read
+  assert.equal(streams[1].readyState, EventSource.CLOSED);
   say('text_delta', {native: {delta: 'I will look first.'}});
   textEnds();
   say('approval_requested', {approval_id: 'ap-1', native: {tool_name: 'Bash', input: {command: 'ls'}}});
   const asking = view();
   assert.equal(asking.ask?.id, 'ap-1');
+  assert.deepEqual([asking.ask.answering, answers, shown(asking)], [null, [], ['user:Tidy the folder@1', 'assistant:I will look first.']]);
   await asking.answer('allow');
   assert.deepEqual(answers, [['session', 'ap-1', 'allow']]);
-  view();
+  assert.equal(view().ask?.answering, 'allow');
   say('control_completed', {native: {operation: 'answer_approval'}});
-  view();
+  assert.equal(view().ask, null);
   say('text_delta', {native: {delta: 'Done: three files.'}});
   textEnds();
   say('turn_completed');
@@ -364,10 +373,13 @@ test('the real hook: a reply around an Allow is shown once after the stream open
   // The stream drops and the browser opens it again; Barkpark replays the stored rows.
   stream().readyState = 0;
   stream().onerror();
+  assert.equal(view().ready, false);
+  stream().readyState = 1;
   stream().onopen();
   ROWS.forEach(stored);
   const after = view();
+  assert.equal(after.ready, true);
   assert.deepEqual(shown(after), ['user:Tidy the folder@1', 'assistant:I will look first.@3', 'card:allow', 'assistant:Done: three files.@3']);
   assert.equal(after.bubbles.filter((b) => b.key === 'seq-3').length, 0, 'the reply is not added a second time');
-  assert.equal(streams.length, 1, 'no second stream was needed');
+  assert.equal(streams.length, 2, 'neither the Allow nor the reconnect needed another read');
 });
