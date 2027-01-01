@@ -67,6 +67,30 @@ test('the page draws itself twelve times and nothing in the rail has changed: no
   for (let n = 0; n < 12; n++) assert.deepEqual(draw(page()), []);
 });
 
+for (const active of ['main', 'ada']) test(`the computer goes offline: ${active}'s preview drops a turn known only from the fleet`, async (t) => {
+  t.mock.timers.enable({ apis: ['Date'], now: NOW });
+  const { draw, given } = await rail(t), p = page();
+  p.scene.active = active;
+  p.working = [active, 'bea'];
+  p.scene.computer = 'Working';
+  draw(p);
+  assert.equal(given(active).working, true);
+  p.scene.computer = 'Unreachable';
+  const changed = draw(p);
+  assert.equal(given(active).working, false);
+  assert.deepEqual(changed, [active]);
+  assert.equal(given('bea').working, true, 'another bot still works');
+  p.openWorking = true;
+  draw(p);
+  assert.equal(given(active).working, true, 'the conversation heard the turn itself');
+  p.openWorking = false;
+  draw(p);
+  assert.equal(given(active).working, false);
+  p.scene.computer = 'Working';
+  draw(p);
+  assert.equal(given(active).working, true, 'the computer is back');
+});
+
 for (const [what, change, tiles] of [
   ['a bot has a new last line', (p) => { p.scene.previews.ada = 'Deploy is red'; }, ['ada']],
   ['a bot starts to work', (p) => { p.working = ['bea']; }, ['bea']],
