@@ -254,6 +254,29 @@ test('one live region on the body: made once, polite and atomic, each event one 
   assert.equal(dom.body.children.length, 1, 'still one region');
 });
 
+test('a quick answer leaves the start of the check in the live region for a frame', async (t) => {
+  const dom = standInDocument(), frames = [];
+  globalThis.document = dom.document;
+  globalThis.requestAnimationFrame = (f) => frames.push(f);
+  t.after(() => { delete globalThis.document; delete globalThis.requestAnimationFrame; });
+
+  const region = sayReady();
+  void say('Checking for updates');
+  const done = say("You're up to date");
+  // Read after all the promise callbacks for each frame, as a mutation alone can vanish before paint.
+  const seen = [];
+  const settle = () => new Promise((resolve) => setImmediate(resolve));
+  await settle();
+  while (frames.length && seen.length < 8) {
+    for (const f of frames.splice(0)) f();
+    await settle();
+    seen.push(region.textContent);
+  }
+  assert.deepEqual(seen.filter((line, i) => line !== seen[i - 1]), ['', 'Checking for updates', '', "You're up to date"]);
+  await done;
+  assert.equal(region.dataset.said, '2');
+});
+
 // macOS takes everything outside an aria-modal dialog out of the accessibility tree, so a region on the
 // body is never heard while Settings is open: there the message goes into the dialog, and only there.
 test('with a modal dialog open, each message is said in a region inside it and not on the body; once it closes, on the body', async (t) => {
@@ -301,7 +324,7 @@ test('Escape while a check runs: where the start is said hangs only on whether i
     sayReady();
 
     const start = say('Checking for updates');
-    await asked(); // say() has emptied the dialog's region and waits for its first frame
+    await asked(); // say() has found the dialog's region and waits for its first frame
     if (closeInsideFrames) dialog.remove();
     await pass();
     await start;

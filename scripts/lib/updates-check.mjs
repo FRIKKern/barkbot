@@ -212,6 +212,24 @@ async function sayingChecks({ check, precondition, ev, wait, until, page, update
     check('Settings left open shows the new build and Reload on return, then clears the offer when current again',
       twice.status === UP && changed.requests === 1 && changed.status === offer && changed.button === 'Reload' &&
       current.requests === 1 && current.status === UP && !current.button, { changed, current });
+    // A reply before the first frame. Count what survives to a frame, since LISTEN sees even a line removed immediately.
+    const quick = await ev(async () => {
+      const dialog = document.querySelector('.overlay [role=dialog]');
+      const region = dialog.querySelector(':scope > [data-said]');
+      const pill = [...dialog.querySelectorAll('.set-pill')].find((b) => b.textContent.trim() === 'Check for updates');
+      const get = window.fetch, frames = [];
+      const before = Number(region.dataset.said);
+      window.fetch = (url, init) => url === '/api/version' ? Promise.resolve(new Response(null, { status: 503 })) : get(url, init);
+      try { pill.click(); } finally { window.fetch = get; }
+      for (let i = 0; i < 6; i++) {
+        await new Promise((resolve) => requestAnimationFrame(resolve));
+        frames.push(region.textContent);
+      }
+      return { frames, count: Number(region.dataset.said) - before, answer: dialog.querySelector('.set-uptodate').textContent.trim() };
+    });
+    const start = quick.frames.indexOf(CHECKING);
+    check('a quick failure leaves Checking for updates in the dialog’s live region for a frame before the full error replaces it',
+      quick.count === 2 && start >= 0 && /did not answer/.test(quick.answer) && quick.frames.at(-1) === quick.answer, quick);
 
     // 3. Each failure says whether pressing again can help; 401 asks to sign in again. Focus stays on the button.
     const CASES = [
@@ -242,7 +260,7 @@ async function sayingChecks({ check, precondition, ev, wait, until, page, update
 
     // 4. Settings closed while the check runs: the answer is still said, in the same region.
     //    Escape waits for "Checking for updates" to be said in the dialog, not only for the held request:
-    //    say() empties the region and says its line two frames later, wherever it is heard then (said.ts),
+    //    say() clears the region in one frame and says its line in the next, wherever it is heard then (said.ts),
     //    so an Escape inside those frames has the start said on the body too, by design
     //    (update-check.test.mjs). On a slow runner the request was held before the frames had passed.
     await ev(LISTEN, SAID);
