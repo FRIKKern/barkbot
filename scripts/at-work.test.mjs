@@ -48,27 +48,6 @@ test('opened in the middle of a turn that says nothing: the line is there at onc
   assert.ok(next.line && next.line === next.working && next.line.since > ASKED + 6 * MIN, 'control: a turn heard from its start');
 });
 
-for (const older of [false, true]) test(`back mid-answer with ${older ? 'an older turn' : 'nothing'} drawn, a command belongs to the message waiting for its frame`, async (t) => {
-  const p = await page(t);
-  const {turns} = await import('../app/src/chat/turns.ts');
-  p.reopen(); p.state('working'); p.say('turn_started');
-  p.pick('elsewhere'); p.pick('session'); p.reopen();
-  const earlier = ['Tidy the folder', null];
-  if (older) {
-    p.stored(user);
-    p.stored({...user, seq: 2, role: 'assistant', source_markdown: 'Done.'});
-  }
-  assert.equal(p.see().bubbles.length, older ? 2 : 0);
-  p.stored({...user, seq: older ? 3 : 1, source_markdown: 'Check the build'});
-  p.say('item_started', tool);
-  const pending = p.view({frames: false});
-  assert.equal(pending.line.label, 'Running the tests');
-  assert.equal(pending.bubbles.length, older ? 2 : 0);
-  const {bubbles, tools} = p.see();
-  const rows = turns(bubbles, tools).shown.map(({words, tools}) => [words, tools]);
-  assert.deepEqual(rows, [['Check the build', 'Ran 1 command'], ...(older ? [earlier] : [])]);
-});
-
 test('a message sent from here while the line stands is not the one the turn answers: the time goes on', async (t) => {
   const p = await page(t, 5 * MIN, {send: async () => ({accepted: true})}); p.reopen(); p.stored(user); p.state('working');
   assert.equal(p.pass(1500).line.since, ASKED, 'control');

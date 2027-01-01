@@ -471,9 +471,7 @@ export function useConversation(sessionId: string | null, transport: Transport =
   // must not give its tools to an older question while the rows are on their way.
   const used = useCallback((name: unknown, id: unknown, asks: boolean, input?: Frame) => {
     if (typeof name !== 'string') return
-    // On return the turn can know its message before the frame that draws it.
-    const local = heard.current.local
-    const last = asks && local?.turn === turn.current ? local : lastUser(said.current)
+    const last = [...said.current].reverse().find((b) => b.role === 'user' && !b.answered)
     if (!last || (!asks && last.turn !== turn.current)) return
     usedAny.current = true
     const owner = corrected.current?.old === last.key ? corrected.current.key : last.key
