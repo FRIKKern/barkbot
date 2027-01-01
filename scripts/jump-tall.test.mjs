@@ -104,6 +104,20 @@ for (const [what, want, given] of [
   ['with lines that reach the middle a short one stands 4 over them', 196, { heights: [900, 100, 900], at: 0, lines: 300 }],
 ]) test(`control, as before: a message with room for it. ${what}`, (t) => { assert.equal(shown(t, 1, want, given), want); });
 
+test('showing a second message moves the outline and gives it the full time', (t) => {
+  const c = conversation(t, { heights: [900, 40, 40, 900], at: 'end', still: false });
+  const marked = () => [1, 2].filter((i) => 'revealed' in c.row(i).dataset);
+  c.go((over) => showRow(c.box, c.row(1), over));
+  assert.deepEqual(marked(), [1]);
+  t.mock.timers.tick(500);
+  c.go((over) => showRow(c.box, c.row(2), over));
+  assert.deepEqual(marked(), [2]);
+  t.mock.timers.tick(1000);
+  assert.deepEqual(marked(), [2], 'the first deadline does not clear the new outline');
+  t.mock.timers.tick(500);
+  assert.deepEqual(marked(), []);
+});
+
 // Row 1 is a picture 182 high with 2 above and below it, and row 2 its words. Alone it has room in each of these.
 const SENT = { 1: 'pictures', 2: 'words' };
 for (const [what, want, given] of [
