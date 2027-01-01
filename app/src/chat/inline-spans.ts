@@ -28,8 +28,8 @@ export function inlineSpans(text: string, mark: RegExp): string[] {
 
   // A run wins only at its own start. A mark starting earlier (an escape, a
   // link, **strong**) keeps its turn. A suffix left by an escape has no entry.
-  const scan = new RegExp('`+|\\*\\*(?=\\S)(?!\\*\\*)|!?\\[|' + mark.source, 'g')
-  const link = new RegExp(mark.source, 'y')
+  const scan = new RegExp('`+|\\*\\*(?=\\S)(?!\\*\\*)|!?\\[|' + mark.source, mark.flags + 'g')
+  const link = new RegExp(mark.source, mark.flags + 'y')
   const dead = new Set<number>() // where a ** that never closed has been: a later ** that comes here never closes either
   let read = 0 // a link's words were read to here: if no address followed them, no [ before this has one
   const parts: string[] = []
