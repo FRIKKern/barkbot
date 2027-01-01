@@ -92,7 +92,11 @@ function inline(text: string, inLink = false, br = false): string {
 type Block = ReturnType<typeof blocks>[number]
 type List = Extract<Block, {kind: 'ul' | 'ol'}>
 const list = (l: List): string => {
-  const items = l.items.map((t) => `<li>${t.done === undefined ? '' : t.done ? '\u2611 ' : '\u2610 '}${inline(t.text)}${t.lists.map((c) => (c.kind === 'pre' ? `<pre><code>${esc(c.text)}</code></pre>` : c.kind === 'p' ? `<p>${inline(c.text)}</p>` : list(c))).join('')}</li>`).join('')
+  const items = l.items.map((t) => {
+    // The task box replaces the bullet. A paste has no transcript.css to hide it.
+    const start = t.done === undefined ? '<li>' : `<li style="list-style-type: none">${t.done ? '\u2611' : '\u2610'} `
+    return `${start}${inline(t.text)}${t.lists.map((c) => (c.kind === 'pre' ? `<pre><code>${esc(c.text)}</code></pre>` : c.kind === 'p' ? `<p>${inline(c.text)}</p>` : list(c))).join('')}</li>`
+  }).join('')
   return l.kind === 'ul' ? `<ul>${items}</ul>` : `<ol start="${l.start}">${items}</ol>`
 }
 // A centred or right column keeps its side in the pasted table.

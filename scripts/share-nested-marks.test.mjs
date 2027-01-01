@@ -140,6 +140,15 @@ test('control: plain marks, a bare link, a picture with no words and escaping re
   assert.equal(reply('**<script>x</script>**'), '<p><strong>&lt;script&gt;x&lt;/script&gt;</strong></p>');
 });
 
+test('a task box replaces its bullet in a rich paste, even inside an ordinary list item', () => {
+  const text = '- Pack\n  - [x] **Map**\n  - [ ] Water\n  - Spare bag\n- Leave';
+  assert.equal(reply(text), '<ul><li>Pack<ul>'
+    + '<li style="list-style-type: none">☑ <strong>Map</strong></li>'
+    + '<li style="list-style-type: none">☐ Water</li>'
+    + '<li>Spare bag</li></ul></li><li>Leave</li></ul>');
+  assert.equal(shareText([{ key: 'r', role: 'assistant', text }], 'Rex'), 'Rex:\n' + text);
+});
+
 const indented = '    ~~~sh\necho ok\n    ~~~\n**Stop here.**';
 
 test('a reply starting with an indented fence keeps the warning outside the code', () => {
