@@ -130,6 +130,10 @@ const block = (b: Block): string =>
 const ownHtml = (text: string) =>
   ownParts(text).map((p) => p.kind === 'pre' ? block(p) : `<p style="white-space: pre-wrap">${lines(p.text)}</p>`).join('')
 
+// One reply's words alone, drawn as above: what Share puts under the bot's name, and what Copy on that reply
+// puts beside its markdown (components/MessageActions.tsx).
+export const replyHtml = (text: string): string => blocks(text).map(block).join('')
+
 export function shareHtml(bubbles: Bubble[], bot: string): string {
   return bubbles
     .map((b) => {
@@ -141,7 +145,7 @@ export function shareHtml(bubbles: Bubble[], bot: string): string {
       const text = b.text.trim()
       const you = q ? `<p><strong>${esc(head('You', t))}</strong></p><p>${lines(chose(q))}</p>` : ''
       if (!top.length && !text) return you
-      const words = !text ? '' : b.role === 'user' ? ownHtml(b.text) : blocks(b.text).map(block).join('')
+      const words = !text ? '' : b.role === 'user' ? ownHtml(b.text) : replyHtml(b.text)
       return `<p><strong>${esc(head(who, t))}</strong></p>${top.length ? `<p>${lines(top.join('\n'))}</p>` : ''}${words}${you}`
     })
     .join('')

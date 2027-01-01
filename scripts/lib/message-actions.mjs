@@ -147,7 +147,7 @@ export async function messageActions({ check, precondition, ev, open, base, unti
     check('they fade in about 0.15 s, and leave with the pointer', fade?.of === 'opacity' && parseFloat(fade.for) >= 0.1 && parseFloat(fade.for) <= 0.2 && gone.length === 0, { fade, gone });
 
     // More, on the bot's message.
-    await ev(() => { window.__copied = []; Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText: async (t) => { window.__copied.push(t); }, write: async (i) => { window.__copied.push((await i[0].getType('image/png')).type); } } }); });
+    await ev(() => { window.__copied = []; Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText: async (t) => { window.__copied.push(t); }, write: async ([i]) => { window.__copied.push(i.types.includes('text/plain') ? await (await i.getType('text/plain')).text() : (await i.getType('image/png')).type); } } }); });
     const more = { x: rest.bot.r + 44, y: rest.bot.y };
     const openMenu = async () => { await move(rest.bot.x, rest.bot.y); await move(more.x, more.y); await press(more.x, more.y); return menu(); };
     const m = await openMenu();

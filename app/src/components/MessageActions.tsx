@@ -10,6 +10,7 @@ import {useEffect, useRef, useState, type RefObject} from 'react'
 import {answerLines} from '../chat/answer-lines'
 import {copyText} from '../chat/copy-text'
 import {keyOf} from '../chat/scroll-kept'
+import {replyHtml} from '../chat/share'
 import type {Bubble} from '../chat/useConversation'
 import {copyIcon, downloadIcon} from './menu-icons'
 import {QUOTE_EVENT} from './QuoteSelection'
@@ -39,6 +40,9 @@ function wordsOf(b: Bubble, picture?: number): string {
   if (b.text.trim()) return b.text
   return [...(b.files ?? []).map((f) => f.name), ...(b.images ?? []).map((_, i) => wordsOf(b, i))].join('\n')
 }
+
+/** The same words of a bot's answer as Share draws them, for Copy to put beside the plain text. Your own words, a card and a name have none. */
+const drawnOf = (b: Bubble) => (b.role === 'assistant' && !b.answered && b.text.trim() ? replyHtml(b.text) : undefined)
 
 /** A picture's own bytes on the clipboard, as a PNG (the one kind a clipboard takes), as the viewer's Copy does. */
 async function copyPicture(img: HTMLImageElement | null | undefined): Promise<boolean> {
@@ -176,7 +180,7 @@ export function MessageMenu({within, bubbles}: {within: RefObject<HTMLElement | 
       if (src && t.picture !== undefined) savePicture(src, saveName(t.bubble.imageNames?.[t.picture] || 'image', t.bubble.imageKinds?.[t.picture]))
       return
     }
-    const done = a === 'id' ? copyText(keyOf(t.bubble)) : t.picture === undefined ? copyText(wordsOf(t.bubble)) : copyPicture(b.closest('.tile')?.querySelector('img'))
+    const done = a === 'id' ? copyText(keyOf(t.bubble)) : t.picture === undefined ? copyText(wordsOf(t.bubble), drawnOf(t.bubble)) : copyPicture(b.closest('.tile')?.querySelector('img'))
     void done.then((ok) => tell(b, ok ? 'Copied' : 'Could not copy'))
   }
   return (
