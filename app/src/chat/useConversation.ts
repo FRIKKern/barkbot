@@ -745,9 +745,9 @@ export function useConversation(sessionId: string | null, transport: Transport =
         // one behind it would never be seen.
         const single = waiting.current[0]
         if (waiting.current.length > 1 || uncertainCard()) rows(0, -1)
-        // A lone card can miss its confirmation too. Its pending row is behind the reconnect cursor.
+        // A lone card's pending row is behind the reconnect cursor, even when another device answered it.
         // Read only its final state, so a late pending copy cannot reopen it after live confirmation.
-        else if (single?.answering && single.seq !== undefined) rows(0, -1, true, new Map([[single.id, {}]]))
+        else if (single?.seq !== undefined) rows(0, -1, true, new Map([[single.id, {}]]))
         if (cutting) cutShort()
         clearTimeout(down), (down = undefined)
         setReady(true)

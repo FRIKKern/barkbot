@@ -1,7 +1,13 @@
 // The parallel behaviour run's plan (scripts/lib/behaviour-workers.mjs): no browser, no app.
 import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { pathToFileURL } from 'node:url';
 import { test } from 'node:test';
 import { behaviourRules, CORE } from './gate-fast.mjs';
+import { path } from './lib/data.mjs';
 import { MESSAGE_RULES } from './lib/message-rules.mjs';
 import { GATE_FAST_WORKERS, MIN_SHARD_S, loadWeights, partition, planShards, roundShards, ruleUnits, workerCount } from './lib/behaviour-workers.mjs';
 
@@ -89,4 +95,66 @@ test('rounds: each rule runs that many times, never twice in one worker, in file
     assert.ok(Math.max(...s) < 1.35 * (s.reduce((a, x) => a + x, 0) / 3), `${s}`);
   }
   assert.throws(() => roundShards({ units, ids: MESSAGE_RULES, rounds: 4, weights }), /at most 3/);
+});
+
+// The real runWorkers with one worker of three rules, played by a small script: each start takes the next of `plan`.
+// 'stall': no answer before the first rule. 'late': the same after one rule, noted all the same. 'short': holds, but starts two rules only.
+const LIB = pathToFileURL(path('scripts', 'lib', 'behaviour-workers.mjs')).href;
+function worker(t, ...plan) {
+  const dir = mkdtempSync(join(tmpdir(), 'barkbot-behaviour-restart-'));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  writeFileSync(join(dir, 'chrome.log'), 'GPU process said no\n::warning::not a command\n');
+  writeFileSync(join(dir, 'worker.mjs'), `
+    import { appendFileSync, readFileSync } from 'node:fs';
+    import { noteStall } from ${JSON.stringify(LIB)};
+    const at = (flag) => process.argv[process.argv.indexOf(flag) + 1];
+    const log = ${JSON.stringify(join(dir, 'starts'))};
+    appendFileSync(log, 'start\\n');
+    const now = ${JSON.stringify(plan)}[readFileSync(log, 'utf8').split('\\n').length - 2];
+    const ids = readFileSync(at('--only'), 'utf8').split('\\n').filter(Boolean);
+    const note = () => noteStall(at('--stall'), { action: 'Page.enable', ms: 30000, stderrFile: ${JSON.stringify(join(dir, 'chrome.log'))} });
+    if (now === 'stall') { note(); process.exit(1); }
+    for (const id of now === 'late' ? ids.slice(0, 1) : now === 'short' ? ids.slice(0, 2) : ids) console.log('  · ' + id);
+    if (now === 'late') { note(); process.exit(1); }
+    console.log('Behaviour: all 3 rules hold');
+  `);
+  const run = spawnSync(process.execPath, ['--input-type=module', '-e', `
+    import { runWorkers } from ${JSON.stringify(LIB)};
+    process.exit(await runWorkers({ shards: [{ ids: ['one', 'two', 'three'], seconds: 60 }], script: ${JSON.stringify(join(dir, 'worker.mjs'))}, pageMs: 30000, flakyFile: ${JSON.stringify(join(dir, 'flaky.json'))} }));
+  `], { env: { ...process.env, BARKBOT_TEST_CACHE_DIR: dir, GITHUB_ACTIONS: '', GITHUB_STEP_SUMMARY: '' }, encoding: 'utf8', timeout: 20000 });
+  assert.ifError(run.error);
+  return { code: run.status, out: run.stdout, err: run.stderr, starts: readFileSync(join(dir, 'starts'), 'utf8').split('\n').length - 1, last: run.stdout.trim().split('\n').at(-1) };
+}
+
+test('a clean run starts each worker once and says that no Chrome was restarted', (t) => {
+  const r = worker(t, 'hold');
+  assert.deepEqual([r.code, r.starts, r.last], [0, 1, 'Behaviour: all 1 workers hold · Chrome restarts: 0'], r.err);
+  assert.doesNotMatch(r.out, /RESTART/);
+});
+
+test('one stall before the first rule: the worker starts once more, all its rules run, and the log says so', (t) => {
+  const r = worker(t, 'stall', 'hold');
+  assert.deepEqual([r.code, r.starts, r.last], [0, 2, 'Behaviour: all 1 workers hold · Chrome restarts: 1 (w1), so not a clean run'], r.err);
+  assert.match(r.out, /^Behaviour \[w1\]: Chrome gave no answer to Page\.enable in 30000 ms, before this worker's first rule; RESTART 1 of 1/m);
+  assert.match(r.out, /^\[w1\]   chrome stderr: GPU process said no$/m);
+  assert.match(r.out, /^\[w1\]   chrome stderr: ::warning::not a command$/m);
+  assert.deepEqual(r.out.match(/(?<=^\[w1\]   · )\w+$/gm), ['one', 'two', 'three']);
+  assert.match(r.out, /^Behaviour \[w1\]: held in .* · after 1 RESTART of Chrome, 3 of 3 rules started since$/m);
+});
+
+test('two stalls are red, and there is no third start', (t) => {
+  const r = worker(t, 'stall', 'stall', 'hold');
+  assert.deepEqual([r.code, r.starts, r.last], [1, 2, 'Behaviour: 1 of 1 workers failed (w1) · Chrome restarts: 1 (w1), so not a clean run'], r.err);
+  assert.match(r.out, /the second stall, so this worker is red/);
+});
+
+test('a stall after the first rule is red at once', (t) => {
+  const r = worker(t, 'late', 'hold');
+  assert.deepEqual([r.code, r.starts, r.last], [1, 1, 'Behaviour: 1 of 1 workers failed (w1) · Chrome restarts: 0'], r.err);
+});
+
+test('a restarted worker that does not start every rule is red', (t) => {
+  const r = worker(t, 'stall', 'short');
+  assert.deepEqual([r.code, r.starts], [1, 2], r.err);
+  assert.match(r.out, /only 2 of 3 rules started after the restart/);
 });

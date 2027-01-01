@@ -157,6 +157,17 @@
 /* In Light the yellow pen read 1.3:1 on the bar, 240: it has a thin edge there, a darker shade of itself, 4.7:1. Red and blue read 3.1:1 and 3.2:1. WCAG 1.4.11. */
 :root[data-theme='light'] .markup-pen[aria-label='Yellow pen'] > span { border: 1px solid rgb(140 100 0); }
 .markup-word { height: 28px; padding: 0 12px; border-radius: 9999px; font-size: 13px; color: var(--ink-90); }
+/* With at most 164 for the stage plus 61 for the strip, the pens can hide a whole icon.
+   Put the 43 above the picture and the 12 below it, keeping the same fit. The strip lends
+   the caption 8 more. Measure the room left by the panel, which can grow with the draft. */
+.viewer-media:has(> .markup-canvas) { container: marking / size; }
+@container marking (max-height: 225px) {
+  .markup-tools { top: 65px; padding-block: 2px; }
+  .viewer-stage:not(.zoomed):not(.scaled):has(> img) { grid-template-rows: minmax(43px, 1fr) auto minmax(0, 1fr); }
+  .viewer-caption { bottom: calc(var(--under) + 40px); }
+  .viewer-strip { margin-top: 21px; }
+  .viewer-thumb { width: 40px; height: 40px; }
+}
 /* Off: the word alone at 0.4, by its colour, so the keyboard's ring round it stays whole. */
 .markup-word[aria-disabled='true'] { color: color-mix(in srgb, var(--ink-90) 40%, transparent); }
 /* Under the bar: why Done kept the drawing (a message already holding four). One too long for the window takes two lines, 16 in. */

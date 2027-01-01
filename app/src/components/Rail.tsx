@@ -29,9 +29,12 @@ import {arrange, setRailOrder, useRailOrder} from '../chat/railOrder'
 // Rename (TileMenu.tsx), by the bot's id. A bot whose desktop alerts are off in this browser
 // (chat/mute.ts: its Activity tab or its tile menu) ends its label ', Alerts off' and shows a
 // struck-out bell at its face's top-left. Not captured on the oracle.
-export function Rail({scene, onPick, onRename, working = [], waiting = [], unread = [], names = {}}: {scene: Scene; onPick?: (id: string) => void; onRename?: (id: string) => void; working?: string[]; waiting?: string[]; unread?: string[]; names?: Record<string, string>}) {
+export function Rail({scene, onPick, onRename, working = [], openWorking = false, waiting = [], unread = [], names = {}}: {scene: Scene; onPick?: (id: string) => void; onRename?: (id: string) => void; working?: string[]; openWorking?: boolean; waiting?: string[]; unread?: string[]; names?: Record<string, string>}) {
   const shown = (b: {id: string; name: string}) => names[b.id] ?? b.name
   const active = scene.active ?? ''
+  // An unreachable computer leaves the fleet's last state behind. Keep Working in the open
+  // bot's preview only for a turn the conversation itself still shows.
+  const previewWorking = (id: string) => working.includes(id) && (id !== active || scene.computer !== 'Unreachable' || openWorking)
   const asking = (id: string) => waiting.includes(id) && id !== active
   const muted = useMuted()
   const busy = (id: string, label: string) => [label, unread.includes(id) && 'Unread activity', working.includes(id) && id !== active && 'Working', asking(id) && 'Waiting for you', muted.includes(id) && 'Alerts off'].filter(Boolean).join(', ')
@@ -138,7 +141,7 @@ export function Rail({scene, onPick, onRename, working = [], waiting = [], unrea
       <div className="rail-main">
         {/* Grok 1.11.1 draws no mark of its own on the main bot; the tile's name still says Main Bot. */}
         {main && (
-          <Tile id={main.id} shown={shown(main)} label={busy(main.id, `${shown(main)}, Main Bot`)} current={main.id === active} line={scene.previews?.[main.id]} when={scene.previewTimes?.[main.id]} working={working.includes(main.id)} ago={ago(main.id)} onPick={pick} onRename={onRename && rename} unread={unread.includes(main.id)} waiting={asking(main.id)} muted={muted.includes(main.id)} notify={notify} hint={hint(0)} stop={main.id === stop} shape={main.shape} colour={main.colour} main />
+          <Tile id={main.id} shown={shown(main)} label={busy(main.id, `${shown(main)}, Main Bot`)} current={main.id === active} line={scene.previews?.[main.id]} when={scene.previewTimes?.[main.id]} working={previewWorking(main.id)} ago={ago(main.id)} onPick={pick} onRename={onRename && rename} unread={unread.includes(main.id)} waiting={asking(main.id)} muted={muted.includes(main.id)} notify={notify} hint={hint(0)} stop={main.id === stop} shape={main.shape} colour={main.colour} main />
         )}
       </div>
       <div className="rail-rule" />
@@ -171,7 +174,7 @@ export function Rail({scene, onPick, onRename, working = [], waiting = [], unrea
             }}
             onDragEnd={() => setDrag(null)}
           >
-            <Tile id={b.id} shown={shown(b)} label={busy(b.id, off ? `${shown(b)}, Hidden` : shown(b))} current={b.id === active} line={scene.previews?.[b.id]} when={scene.previewTimes?.[b.id]} working={working.includes(b.id)} ago={ago(b.id)} onPick={pick} onRename={onRename && rename} unread={unread.includes(b.id)} waiting={asking(b.id)} muted={muted.includes(b.id)} notify={notify} hint={off ? undefined : hint(order.indexOf(b.id))} stop={b.id === stop} off={off} shape={b.shape} colour={b.colour} />
+            <Tile id={b.id} shown={shown(b)} label={busy(b.id, off ? `${shown(b)}, Hidden` : shown(b))} current={b.id === active} line={scene.previews?.[b.id]} when={scene.previewTimes?.[b.id]} working={previewWorking(b.id)} ago={ago(b.id)} onPick={pick} onRename={onRename && rename} unread={unread.includes(b.id)} waiting={asking(b.id)} muted={muted.includes(b.id)} notify={notify} hint={off ? undefined : hint(order.indexOf(b.id))} stop={b.id === stop} off={off} shape={b.shape} colour={b.colour} />
           </div>
           )
         })}

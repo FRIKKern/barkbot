@@ -180,6 +180,12 @@ export function AccountMenu({usage, onPick, onSettings, onMobile, onShortcuts}: 
   // Beside the menu, a second click on Support puts focus back on the row while its submenu
   // stays open. Take Escape and Left from either menu until the submenu closes.
   const onKeyDown = (e: KeyboardEvent<HTMLDivElement>) => {
+    // Opening Support moves focus to Report a problem. A held key must not pick it too.
+    if (sub && e.repeat && (e.key === 'Enter' || e.key === ' ')) {
+      e.preventDefault()
+      e.stopPropagation()
+      return
+    }
     if (!sub || (e.key !== 'Escape' && e.key !== 'ArrowLeft') || e.nativeEvent.isComposing) return
     e.preventDefault()
     e.stopPropagation()

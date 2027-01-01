@@ -52,11 +52,6 @@ export async function accountSupport({ check, precondition, ev, open, base, unti
   check('control: before a key, Support says aria-haspopup="menu" and aria-expanded="false", and no Support menu shows',
     before.support?.popup === 'menu' && before.support?.expanded === 'false' && !before.sub, before);
 
-  // Enter opens it, its first row focused; Report a problem opens a prefilled issue and closes the menu.
-  await key('Enter');
-  const byEnter = await settle((l) => !!l.sub, 'the Support menu');
-  check('Enter on Support opens a Support menu with Report a problem, Copy version and Keyboard shortcuts, Report a problem focused; Support says aria-expanded="true" and controls it',
-    byEnter.menu && JSON.stringify(byEnter.sub?.rows) === '["Report a problem","Copy version","Keyboard shortcuts"]' && byEnter.focus === 'menuitem Report a problem' && byEnter.support?.expanded === 'true' && !!byEnter.sub?.id && byEnter.support?.controls === byEnter.sub.id, byEnter);
   // Catch the issue address and the copy in the page. Freeze the clock within each run
   // of letters so a slow runner cannot turn two quick letters into two separate searches.
   const at = (focus) => until(async () => (await look()).focus === focus, 5000, 'focus on ' + focus);
@@ -80,7 +75,29 @@ export async function accountSupport({ check, precondition, ev, open, base, unti
       Date.now = () => s.clock;
       Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText: async (text) => { s.copied.push(text); } } });
     });
-    await key('Enter');
+    // The same press that opened Support can repeat on its first row.
+    const enter = (type, autoRepeat = false) => page.send('Input.dispatchKeyEvent', {
+      type, key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13, autoRepeat,
+    });
+    try {
+      await enter('rawKeyDown');
+      const byEnter = await settle((l) => !!l.sub, 'the Support menu');
+      check('Enter on Support opens a Support menu with Report a problem, Copy version and Keyboard shortcuts, Report a problem focused; Support says aria-expanded="true" and controls it',
+        byEnter.menu && JSON.stringify(byEnter.sub?.rows) === '["Report a problem","Copy version","Keyboard shortcuts"]' && byEnter.focus === 'menuitem Report a problem' && byEnter.support?.expanded === 'true' && !!byEnter.sub?.id && byEnter.support?.controls === byEnter.sub.id, byEnter);
+      await ev(() => window.addEventListener('keydown', (e) => {
+        window.__support.repeat = e.isTrusted && e.repeat && e.key === 'Enter' &&
+          e.target.matches('.support-menu [role=menuitem]') && e.target.textContent.trim() === 'Report a problem';
+      }, { capture: true, once: true }));
+      await enter('rawKeyDown', true);
+    } finally {
+      await enter('keyUp');
+    }
+    const held = await look();
+    precondition('a real Enter repeat reached Report a problem', await ev(() => window.__support.repeat), held);
+    check('holding Enter on Support leaves Report a problem focused without opening the issue form',
+      held.opened === null && !!held.sub && held.focus === 'menuitem Report a problem', held);
+
+    if (held.sub) await key('Enter');
     const reported = await settle((l) => !!l.opened && !l.menu, 'the issue address and the closed menu');
     let url = null;
     try { url = new URL(reported.opened); } catch {}

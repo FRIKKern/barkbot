@@ -12,6 +12,8 @@
 //   --strict         the rules for sending and keeping messages (lib/message-rules.mjs) get no second try: one red is a red
 //   --rounds <n>     those rules only, 1 to 3 whole rounds spread over three workers, and strict
 //   --red <file>     on a red, the names of the rules that failed, one per line
+//   --stall <file>   for a worker: where it says that Chrome gave no answer before its first section or rule. The run
+//                    that started it may then start it once more (lib/behaviour-workers.mjs)
 //
 // Exits 1 if any rule fails. A precondition that does not hold (then nothing was measured) is a red too: in a rule file
 // that rule's own, and the rules after it still run (retry); anywhere else it ends the run.
@@ -21,7 +23,7 @@
 import { spawn, spawnSync } from 'node:child_process';
 import { createServer } from 'node:net';
 import { createServer as httpServer } from 'node:http';
-import { mkdirSync, rmSync, writeFileSync, existsSync, readFileSync, writeSync } from 'node:fs';
+import { mkdirSync, rmSync, writeFileSync, existsSync, openSync, readFileSync, writeSync } from 'node:fs';
 import { dirname } from 'node:path';
 import { createHash } from 'node:crypto';
 import { connect as connectCDP } from './oracle/cdp.mjs';
@@ -509,11 +511,11 @@ import { askDiff } from './lib/ask-diff.mjs';
 import { askAnsweredCard } from './lib/ask-answered-card.mjs';
 import { assertBrowserAllowed } from './lib/no-browser.mjs';
 import { startTestApp } from './lib/start-test-app.mjs';
-import { workerCount, ruleUnits, planShards, roundShards, loadWeights, runWorkers } from './lib/behaviour-workers.mjs';
+import { workerCount, ruleUnits, planShards, roundShards, loadWeights, runWorkers, noteStall } from './lib/behaviour-workers.mjs';
 import { MESSAGE_RULES } from './lib/message-rules.mjs';
 
 const { has, opt } = gateArgs(process.argv.slice(2), {
-  name: 'node scripts/behaviour.mjs', flags: ['strict', 'prove-open'], values: ['only', 'url', 'flaky', 'times', 'red'], numbers: ['page-ms', 'workers', 'rounds'],
+  name: 'node scripts/behaviour.mjs', flags: ['strict', 'prove-open'], values: ['only', 'url', 'flaky', 'times', 'red', 'stall'], numbers: ['page-ms', 'workers', 'rounds'],
 });
 if (has('prove-open') && process.argv.length !== 3) {
   console.error('Behaviour: --prove-open runs alone');
@@ -584,6 +586,7 @@ const want = (id) => {
 const freePort = () => new Promise((ok, no) => { const s = createServer().once('error', no).listen(0, '127.0.0.1', () => { const { port } = s.address(); s.close(() => ok(port)); }); });
 const APP_PORT = await freePort(), CHROME_PORT = await freePort();
 const PROFILE = path('.cache', `behaviour-chrome-${CHROME_PORT}`);
+const CHROME_STDERR = `${PROFILE}/behaviour-stderr.log`; // in the profile, so it goes with it
 // The ids the app's Create tries first, one per line (app/src/chat/api.ts minter); absent: random.
 const MINT = path('.cache', `behaviour-mint-${CHROME_PORT}`);
 const wait = (ms) => new Promise((ok) => setTimeout(ok, ms));
@@ -607,7 +610,7 @@ const browserConnections = new Set();
 let pageTimedOut = false;
 const ownProcessGroup = process.platform !== 'win32';
 const start = (command, args, options = {}) => {
-  kids.push(spawn(command, args, { ...options, detached: ownProcessGroup, stdio: 'ignore' }));
+  kids.push(spawn(command, args, { stdio: 'ignore', ...options, detached: ownProcessGroup }));
 };
 process.on('exit', () => {
   for (const connection of browserConnections) {
@@ -634,13 +637,20 @@ process.on('SIGTERM', () => process.exit(143));
 // A live CDP socket can leave an operation pending forever, even inside until(). End the
 // run through its exit handler so a retry or an optional probe cannot swallow this failure.
 async function withPageDeadline(action, run) {
-  const where = wanted ? `${wanted} · ${action}` : action;
-  const timer = setTimeout(() => {
+  const where = wanted ? `${wanted} · ${action}` : action, began = Date.now();
+  const stalled = (ms, line) => {
     pageTimedOut = true;
-    writeSync(2, `Behaviour: page deadline exceeded after ${pageMs} ms (${where})\n`);
+    writeSync(2, `Behaviour: ${line} (${where})\n`);
+    if (opt('stall') && wanted === null) noteStall(opt('stall'), { action, ms, stderrFile: CHROME_STDERR });
     process.exit(1);
-  }, pageMs);
+  };
+  const timer = setTimeout(() => stalled(pageMs, `page deadline exceeded after ${pageMs} ms`), pageMs);
   try { return await run(); }
+  catch (e) {
+    // The client has shorter limits of its own (oracle/cdp.mjs). Before anything has run, one of them is the same stall.
+    if (opt('stall') && wanted === null && (e.cause?.name === 'TimeoutError' || /^timed out (connecting|waiting) /.test(e.message))) stalled(Date.now() - began, e.message);
+    throw e;
+  }
   finally { clearTimeout(timer); }
 }
 
@@ -982,7 +992,8 @@ if (!base) {
 }
 mkdirSync(PROFILE, { recursive: true });
 // At 2x, as the oracle's screen: on a 1x screen Chrome snaps a 0.5 px border to 1 px (cmd-hints.mjs).
-start(CHROME, chromeArgs({ port: CHROME_PORT, profile: PROFILE }, '--window-size=1040,760', '--force-device-scale-factor=2', 'about:blank'));
+start(CHROME, chromeArgs({ port: CHROME_PORT, profile: PROFILE }, '--window-size=1040,760', '--force-device-scale-factor=2', 'about:blank'),
+  { stdio: ['ignore', 'ignore', openSync(CHROME_STDERR, 'w')] });
 // Let the watchdog report and clean up a startup timeout.
 await withPageDeadline('waiting for Chrome', () =>
   until(async () => (await fetch(`http://127.0.0.1:${CHROME_PORT}/json/version`)).ok, Infinity, 'Chrome'));

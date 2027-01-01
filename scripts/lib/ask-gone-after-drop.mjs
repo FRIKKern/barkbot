@@ -106,6 +106,35 @@ export async function askGoneAfterDrop({ check, ev, open, base, say, until, wait
     stub.rows = history;
     stub.answers.splice(n);
   }
+
+  // A brief interruption brings the pending row. On the next one the phone answers
+  // that same row, so only a fresh history read can see the choice.
+  const day = { questions: [{ question: 'Which day?', options: ['Monday', 'Tuesday'] }] };
+  const row = { seq: 5, role: 'question', source_markdown: 'AskUserQuestion', metadata: { request_id: 'day', tool_name: 'AskUserQuestion', input: day, approval_status: 'pending' } };
+  const state = (agent_state) => stub.fleets.forEach(s => s.write(`event: state\ndata: ${JSON.stringify({ session_id: stream.sid, agent_state })}\n\n`));
+  state('blocked');
+  asks('day', 'AskUserQuestion', day);
+  await until(async () => (await card()).choices === 2, 5000, 'the live day question');
+  await drop(row);
+  const pending = await card(), cursor = stub.lastIds.length, choices = stub.choices.length;
+  stub.rows = [];
+  try {
+    stub.streams[0].destroy();
+    await until(() => !stub.streams.length, 5000, 'the break before the phone answers');
+    Object.assign(row.metadata, { approval_status: 'allowed', answers: { 'Which day?': 'Tuesday' } });
+    state('working');
+    await until(() => stub.lastIds.length >= cursor + 2, 8000, 'the resumed stream and a fresh read').catch(() => {});
+    const ids = stub.lastIds.slice(cursor);
+    if (ids[1] === '0') stub.streams[1]?.write(`id: 5\nevent: message\ndata: ${JSON.stringify(row)}\n\n`);
+    await until(async () => (await kept()).includes('Tuesday'), 4000, 'the phone’s answer').catch(() => {});
+    const left = await card(), labels = await kept();
+    check('a question answered on the phone behind the reconnect cursor shows Tuesday once and no longer offers choices',
+      pending.choices === 2 && ids[0] === '5' && !left.shown && labels.filter(x => x === 'Tuesday').length === 1 && stub.choices.length === choices,
+      { pending, ids, left, labels, sent: stub.choices.length - choices });
+  } finally {
+    stub.rows = history;
+    state('idle');
+  }
   say('turn_completed');
   await wait(300);
 }

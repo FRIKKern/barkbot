@@ -37,12 +37,31 @@ export async function computerWorking({ check, precondition, ev, open, base, unt
   flip(SID, 'working');
   await until(async () => (await word()) === 'Working', 5000, 'Working again').catch(() => {});
   const before = await word();
+  // With Bot settings covering the conversation, follow the open bot's preview as the computer goes away.
+  await ev(() => document.querySelector('aside.details .bot-gear').click());
+  await until(() => ev(() => document.activeElement.matches('.bot-page')), 5000, 'Bot settings to take focus');
+  await ev(() => {
+    document.querySelector('.bot-page-line').focus();
+    document.querySelector('.rail-tile[aria-current="page"]').focus();
+  });
+  const preview = () => ev(() => {
+    const card = document.querySelector('.preview[role=dialog]');
+    if (!document.activeElement.matches('.rail-tile[aria-current="page"]') || !document.querySelector('.bot-page')) return null;
+    if (!card?.getBoundingClientRect().height || getComputedStyle(card).visibility !== 'visible') return null;
+    return card.querySelector('.preview-line')?.textContent;
+  });
+  await until(async () => (await preview()) === 'Working...', 5000, 'the focused tile to show the running turn');
+  const busy = await preview();
   stub.hosts = host(false);
   await until(async () => (await word()) === 'Unreachable', 10000, 'the page to notice the computer is gone').catch(() => {});
   await wait(300);
+  const last = await preview();
+  await ev(() => document.querySelector('.bot-page-close').click());
   const offline = await word(), gone = await said();
   check('control: an offline computer reads Unreachable while working (it read Working while on)', before === 'Working' && offline === 'Unreachable', { before, offline });
   check('with the computer offline nothing says that a turn nothing was heard of still runs', !gone.line && !/ is working$/.test(gone.status ?? '') && !!gone.turn && !/ · Working$/.test(gone.turn), gone);
+  check('with Bot settings open the focused preview returns to the last message when the computer becomes unreachable',
+    busy === 'Working...' && offline === 'Unreachable' && last === 'tidy the folder', { busy, offline, last });
   stub.hosts = host(true); flip(SID, 'idle');
   // The conversation can be answering the stored question before the first fleet snapshot arrives.
   const prior = new Set(stub.streams);

@@ -68,7 +68,10 @@ export async function railHide({ check, precondition, ev, wait, until, page, sho
     // tells it: a reload would lose the count.
     const stands = () => ev(() => { const a = document.activeElement; return { name: a?.getAttribute('aria-label')?.split(', ')[0] ?? null, ring: !!a?.matches('.rail-tile:focus-visible'), open: !!a?.matches('.rail-tile[aria-current="page"]'), nowhere: a === document.body }; });
     await ev(() => document.querySelector('.rail .rail-tile[aria-current="page"]')?.focus());
-    for (const type of ['rawKeyDown', 'keyUp']) await send(type, { key: 'ArrowDown', code: 'ArrowDown', windowsVirtualKeyCode: 40 }, 0);
+    const down = async () => {
+      for (const type of ['rawKeyDown', 'keyUp']) await send(type, { key: 'ArrowDown', code: 'ArrowDown', windowsVirtualKeyCode: 40 }, 0);
+    };
+    await down();
     await wait(100);
     const was = await stands();
     const ids = await ev(() => [...document.querySelectorAll('.rail-list [data-bot]')].map((d) => d.dataset.bot));
@@ -83,7 +86,7 @@ export async function railHide({ check, precondition, ev, wait, until, page, sho
     }, [KEY, ids.slice(0, 1)]);
     await until(async () => (await ev(() => window.__hiddenHeard)) > 0, 3000, 'the storage event').catch(() => {});
     await wait(200);
-    const heard = { ids, times: await ev(() => { window.__hiddenOther?.remove(); return window.__hiddenHeard ?? null; }), kept: await kept() };
+    const heard = { ids, times: await ev(() => window.__hiddenHeard ?? null), kept: await kept() };
     precondition('the browser told this page once that another window hid Bot 0', ids.length === 2 && heard.times === 1 && heard.kept.join() === ids[0], heard);
     const told = await tiles();
     check('Bot 0 hidden in another window goes from the rail here too, at once, and Bot 1 stays', told.join() === 'Bot 1', { told });
@@ -97,7 +100,24 @@ export async function railHide({ check, precondition, ev, wait, until, page, sho
     const both = { there, tiles: await tiles(), kept: await kept(), times: await ev(() => window.__hiddenHeard ?? null) };
     check('Settings here then shows Bot 0 off, and Bot 1 hidden here is kept beside Bot 0: neither choice is lost',
       there === 'false' && both.tiles.length === 0 && both.kept.join() === ids.join() && both.times === 1, both);
+    // Restore both, then hide Bot 0 with the keyboard one step further into its menu.
+    await ev((k) => window.__hiddenOther.contentWindow.localStorage.removeItem(k), KEY);
+    await until(async () => (await tiles()).join() === 'Bot 0,Bot 1', 3000, 'both tiles back');
+    await ev(() => document.querySelector('.rail-main .rail-tile')?.focus());
+    await down();
+    for (const type of ['keyDown', 'keyUp']) await send(type, { key: 'F10', code: 'F10', windowsVirtualKeyCode: 121 }, 8);
+    const menu = () => ev(() => document.activeElement?.closest('.tile-menu')?.getAttribute('aria-label') ?? null);
+    await until(async () => (await menu()) === 'Bot 0 actions', 3000, 'focus inside Bot 0’s menu');
+    precondition('Bot 0’s menu has focus while the Main Bot is open', (await menu()) === 'Bot 0 actions' && (await current())?.includes('Main Bot'));
+    await ev(([k, id]) => window.__hiddenOther.contentWindow.localStorage.setItem(k, JSON.stringify([id])), [KEY, ids[0]]);
+    await until(async () => (await tiles()).join() === 'Bot 1', 3000, 'Bot 0 to leave the rail');
+    const returned = await stands();
+    const closed = await ev(() => !document.querySelector('.tile-menu'));
+    await down();
+    const next = await stands();
+    check('hiding Bot 0 closes its menu, returns focus to the open bot and lets Down reach Bot 1',
+      closed && returned.open && next.name === 'Bot 1' && !next.open, { closed, returned, next });
   } finally {
-    await ev(() => localStorage.removeItem('barkbot.hiddenBots')).catch(() => {});
+    await ev(() => { window.__hiddenOther?.remove(); localStorage.removeItem('barkbot.hiddenBots'); }).catch(() => {});
   }
 }

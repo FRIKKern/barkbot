@@ -477,7 +477,7 @@ export function Shell({scene: start, transcript, composer, onSendAbout, onAboutL
   return (
     <OpenViewer.Provider value={setViewing}>
       <div className="app" data-panel={panelOpen ? 'open' : 'closed'} data-narrow-open={narrow && narrowOpen ? '' : undefined} data-viewing={viewing ? '' : undefined} data-sizing={sizing ? '' : undefined} data-rail-open={railOpen ? '' : undefined} style={width === PANEL_WIDTH.start ? undefined : ({'--details': `${width}px`} as CSSProperties)}>
-        <Rail scene={scene} onPick={pick} onRename={renameFrom} working={workingBots} waiting={waitingBots} unread={allUnread} names={names} />
+        <Rail scene={scene} onPick={pick} onRename={renameFrom} working={workingBots} openWorking={library?.working === true} waiting={waitingBots} unread={allUnread} names={names} />
         <div className="rail-scrim" onClick={closeRail} />
 
         {/* The transcript (Transcript.tsx) is the oracle's role=log, named "Conversation transcript" and

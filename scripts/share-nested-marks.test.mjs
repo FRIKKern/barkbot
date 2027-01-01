@@ -27,7 +27,7 @@ registerHooks({
   },
 });
 
-const { shareHtml, shareText, shareMarkdown } = await import('../app/src/chat/share.ts');
+const { replyHtml, shareHtml, shareText, shareMarkdown } = await import('../app/src/chat/share.ts');
 const reply = (text) => shareHtml([{ key: 'r', role: 'assistant', text }], 'Rex').replace('<p><strong>Rex:</strong></p>', '');
 
 test('each warning keeps its own strong run including italic, escaped and code stars', () => {
@@ -65,10 +65,23 @@ test('operators, padded or unfinished marks and long runs in prose keep their st
   }
 });
 
+test('Copy and Share keep the two spaces in a formula distinct from the one that replaces them', () => {
+  const text = 'Use `=SUBSTITUTE(A1,"  "," ")`.';
+  const html = '<p>Use <code style="white-space: pre-wrap">=SUBSTITUTE(A1,&quot;  &quot;,&quot; &quot;)</code>.</p>';
+  assert.equal(replyHtml(text), html);
+  assert.equal(reply(text), html);
+  assert.equal(shareText([{ key: 'r', role: 'assistant', text }], 'Rex'), `Rex:\n${text}`);
+});
+
+test('inline code keeps tabs and any spaces left at its edges after paired padding comes off', () => {
+  for (const [text, body] of [
+    ['` a`', ' a'], ['`b `', 'b '], ['`   `', '   '], ['`  a  `', ' a '], ['`a\tb`', 'a\tb'],
+  ]) assert.equal(reply(text), `<p><code style="white-space: pre-wrap">${body}</code></p>`, text);
+});
+
 test('only whole matching runs make a code chip, with literal content and paired padding', () => {
   for (const [text, body] of [
-    ['` ``` `', '```'], ['`` ` ``', '`'], ['`npm test`', 'npm test'], ['` a`', ' a'], ['`b `', 'b '],
-    ['`   `', '   '], ['`  a  `', ' a '], ['` a\r\nb `', 'a b'], ['``a`b\nc``', 'a`b c'],
+    ['` ``` `', '```'], ['`` ` ``', '`'], ['`npm test`', 'npm test'], ['` a\r\nb `', 'a b'], ['``a`b\nc``', 'a`b c'],
     ['`` **hi** [x](https://example.com) <b>"& ` ``', '**hi** [x](https://example.com) &lt;b&gt;&quot;&amp; `'],
   ]) assert.equal(reply(text), `<p><code>${body}</code></p>`, text);
   assert.equal(reply('```npm test``` runs.'), '<p><code>npm test</code> runs.</p>');

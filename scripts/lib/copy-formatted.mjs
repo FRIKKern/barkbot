@@ -7,7 +7,9 @@
 // Run on the live page against the stand-in Barkpark (behaviour.mjs, after message-copy-focus).
 import { waitForStored } from './share-status.mjs';
 
-const ANSWER = ['## Tide times', '', 'The **spring** tide, see [the table](https://example.com/tides).', '', '- flood', '- ebb', '', '| Day | High |', '| --- | --- |', '| Monday | **06:12** |'].join('\n');
+const FORMULA = '=SUBSTITUTE(A1,"  "," ")';
+const ANSWER = ['## Tide times', '', 'The **spring** tide, see [the table](https://example.com/tides).', '', '- flood', '- ebb', '', '| Day | High |', '| --- | --- |', '| Monday | **06:12** |',
+  '', 'Clean up the day names with `' + FORMULA + '`.'].join('\n');
 const OWN = 'Is **spring** | neap right?';
 
 export async function copyFormatted({ check, precondition, ev, open, base, until, key, stub, page, windowFocus }) {
@@ -62,6 +64,8 @@ export async function copyFormatted({ check, precondition, ev, open, base, until
     const shown = () => ev((all) => !!document.querySelector('.bubble[data-role="assistant"] .bubble-text table') && all.every((c) => document.querySelector(c)), [more('user'), more('assistant')]);
     await until(shown, 30000, 'the stored messages and their More').catch(() => {});
     precondition('the live page shows both messages and their More', await shown(), {});
+    const formula = await ev(() => document.querySelector('.bubble-assistant p code')?.innerText);
+    precondition('the reply shows two spaces to replace with one', formula === FORMULA, { formula });
     await mayCopy('granted');
     // Two fields of the check's own: one takes formatted text, the other plain text only.
     await ev(() => {
@@ -97,6 +101,9 @@ export async function copyFormatted({ check, precondition, ev, open, base, until
     check("More > Copy on a bot's answer puts text/html beside text/plain on the clipboard", got.types.includes('text/plain') && got.types.includes('text/html') && !!got.html, { types: got.types, html: got.html });
     check('pasted in a formatted field it has its heading, list, table, bold and link, and no ** or |', drawn(got) && !/\*\*|\||##/.test(got.words), got);
     check('control: the same copy pasted in a plain field is the exact markdown, and the note says Copied', got.plain === ANSWER && said === 'Copied', { said, plain: got.plain });
+    // innerText sees what the reader sees. The underlying HTML can hold two spaces while showing only one.
+    check('Share and More > Copy both show the formula with two spaces followed by one in a formatted paste',
+      shared.words.includes(FORMULA) && got.words.includes(FORMULA), { share: shared.words, copy: got.words });
 
     await empty();
     const saidOwn = await copy('user');

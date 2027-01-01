@@ -87,5 +87,33 @@ export async function renameEverywhere({ check, precondition, ev, open, live, un
     check(want === 'Birch' ? 'returning from Quin keeps the name saved here in the heading and title' : 'returning from Quin shows Pine, saved in another tab after Birch, in the heading and title',
       away.clicked && named(away, 'Quin') && back.clicked && named(back, want), { away, back });
   }
+  // Only a bot with a conversation keeps its page in the router cache. Hold the
+  // return read until the cached name is in the editable field, as on a slow link.
+  const session = '2c3d4e5f-6a7b-4d8e-9f01-2a3b4c5d6e7f';
+  const pine = stub.prefs.get(record), sessions = stub.sessions, pause = stub.pauseRead;
+  const held = { key: record };
+  try {
+    stub.sessions = [{ id: session, execution_target: 'registered_host', execution_host_id: HOST_ID, inserted_at: pine.created_at, status: 'active' }];
+    stub.prefs.set(record, { ...pine, session_id: session });
+    await open(`${base}/?bot=${PIA}`);
+    await until(async () => named(await shown(), 'Pine'), 15000, 'Pine with a conversation');
+    const away = await pick(['Quin'], 'Quin');
+    precondition('Quin is open before returning to Pine', away.clicked && named(away, 'Quin'), away);
+    stub.prefs.set(record, { ...stub.prefs.get(record), name: 'Cedar' });
+    stub.pauseRead = held;
+    await clickOn('.rail-tile[aria-label^="Pine"]');
+    await until(async () => !!held.pass && named(await shown(), 'Pine') &&
+      await ev(() => document.querySelector('.who-name:not([readonly])')?.value === 'Pine'), 6000, 'cached Pine in Bot name');
+    stub.pauseRead = pause;
+    held.pass();
+    await until(async () => named(await shown(), 'Cedar'), 10000, 'the rename from another tab');
+    const fresh = await live();
+    check('after a cached return, Bot name agrees with the refreshed heading', fresh.header === 'Cedar' && fresh.value === 'Cedar', fresh);
+  } finally {
+    if (stub.pauseRead === held) held.pass?.();
+    stub.pauseRead = pause;
+    stub.sessions = sessions;
+    stub.prefs.set(record, pine);
+  }
   await open(`${base}/?bot=${PIA}`);
 }

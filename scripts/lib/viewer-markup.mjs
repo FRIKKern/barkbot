@@ -17,11 +17,16 @@ export async function viewerMarkup({ check, precondition, ev, open, base, until,
   try {
     stub.rows = [];
     await open(`${base}/`);
-    // A plain white 120x80 PNG, drawn in the page.
-    const data = await ev(() => { const c = document.createElement('canvas'); c.width = 120; c.height = 80; const g = c.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, 120, 80); return c.toDataURL('image/png').split(',')[1]; });
-    const bytes = Buffer.from(data, 'base64');
-    stub.pictures.set(`${session}/${id}`, { data, media_type: 'image/png' });
-    stub.rows = [{ seq: 1, role: 'user', source_markdown: 'a picture to mark up', attachments: [{ id, media_type: 'image/png', byte_size: bytes.length, url: `/v1/chat/sessions/${session}/attachments/${id}`, name: NAME }] }];
+    const picture = async (id, width, height) => {
+      const data = await ev((w, h) => {
+        const c = document.createElement('canvas'); c.width = w; c.height = h;
+        const g = c.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, w, h);
+        return c.toDataURL('image/png').split(',')[1];
+      }, width, height);
+      stub.pictures.set(`${session}/${id}`, { data, media_type: 'image/png' });
+      stub.rows = [{ seq: 1, role: 'user', source_markdown: 'a picture to mark up', attachments: [{ id, media_type: 'image/png', byte_size: Buffer.from(data, 'base64').length, url: `/v1/chat/sessions/${session}/attachments/${id}`, name: NAME }] }];
+    };
+    await picture(id, 120, 80);
     await open(`${base}/`);
     const sent0 = stub.sent.length, up0 = stub.uploads.length;
     const tile = () => ev(() => { const r = document.querySelector('.turn-attached .picture-tiles .tile-open')?.getBoundingClientRect(); return r ? [r.x + r.width / 2, r.y + r.height / 2] : null; });
@@ -73,10 +78,10 @@ export async function viewerMarkup({ check, precondition, ev, open, base, until,
       const empty = await seen();
       precondition('Mark up opens again', empty.canvas?.h > 0 && empty.done?.disabled === true, empty);
     };
-    const drag = async () => {
+    const drag = async (fraction = 0.5) => {
       const { canvas: c, done } = await seen();
       precondition('the drag starts on a blank picture', c?.w > 0 && c.h > 0 && done?.disabled === true, { c, done });
-      const y = c.y + c.h / 2;
+      const y = c.y + c.h * fraction;
       await button('mouseMoved', c.x + c.w * 0.2, y);
       await button('mousePressed', c.x + c.w * 0.2, y);
       try {
@@ -112,6 +117,66 @@ export async function viewerMarkup({ check, precondition, ev, open, base, until,
     precondition('one marked copy to remove', after.waiting.length === 1 && copy.name === 'mark marked.png', { name: copy?.name });
     await ev(() => document.querySelector('.convo > .composer-wrap .attach-pic-remove').click());
     await until(async () => !(await seen()).waiting.length, 5000, 'the marked copy removed');
+
+    // In a short window the tools used to take every press on a small icon.
+    const icon = createHash('sha256').update('viewer markup icon').digest('hex');
+    const original = stub.rows;
+    precondition('the icon belongs to this run', !stub.pictures.has(`${session}/${icon}`), { icon });
+    try {
+      await picture(icon, 32, 32);
+      await open(`${base}/`);
+      await until(tile, 30000, 'the icon tile');
+      const here = await tile();
+      await click(...here);
+      await until(async () => (await seen()).loaded, 5000, 'the icon');
+      await begin(await seen());
+      await drag(0.25);
+      await page.send('Emulation.setDeviceMetricsOverride', { width: 640, height: 300, deviceScaleFactor: 1, mobile: false });
+      const layout = () => ev(() => {
+        const canvas = document.querySelector('.markup-canvas');
+        const box = (q) => document.querySelector(q).getBoundingClientRect();
+        const c = canvas.getBoundingClientRect(), img = box('.viewer-stage img');
+        return {
+          aligned: innerHeight === 300 && c.width === 32 && c.height === 32 && canvas.width === 32 && canvas.height === 32
+            && ['top', 'left', 'width', 'height'].every((k) => Math.abs(img[k] - c[k]) <= 0.5),
+          hit: document.elementFromPoint(c.x + 16, c.y + 16) === canvas,
+          edges: [box('.viewer-top').bottom, box('.markup-tools').top, box('.markup-tools').bottom, c.top, c.bottom,
+            box('.viewer-caption').top, box('.viewer-caption').bottom, box('.viewer-strip').top],
+        };
+      });
+      await until(async () => (await layout()).aligned, 5000, 'the canvas to follow the icon on resize');
+      const short = await layout();
+      const clear = short.hit && short.edges.every((y, i, a) => !i || y >= a[i - 1]);
+      check('after a resize to 640 by 300 the whole icon is between the pens and caption and takes the pointer', clear, short);
+      if (clear) {
+        const undo = await ev(() => {
+          const r = [...document.querySelectorAll('.markup-word')].find((b) => b.textContent === 'Undo').getBoundingClientRect();
+          return [r.x + r.width / 2, r.y + r.height / 2];
+        });
+        await click(...undo);
+        await until(async () => (await seen()).done?.disabled === true, 5000, 'Undo to lift the first stroke');
+        await drag();
+        await click(...(await seen()).done.at);
+        await until(async () => { const s = await seen(); return !s.open && s.waiting.length === 1; }, 10000, 'one marked icon');
+        const marked = await ev(async () => {
+          const img = document.querySelector('.convo > .composer-wrap .attach-pic img');
+          await img.decode();
+          const c = document.createElement('canvas'), g = c.getContext('2d');
+          g.drawImage(img, 0, 0);
+          const pixel = (y) => [...g.getImageData(16, y, 1, 1).data];
+          return { size: [img.naturalWidth, img.naturalHeight], undone: pixel(8), drawn: pixel(16) };
+        });
+        check('Done keeps only the second stroke on the 32px icon after a resize and Undo, without sending it',
+          marked.size.join() === '32,32' && marked.undone.join() === '255,255,255,255' && marked.drawn.join() === '255,59,48,255'
+            && stub.sent.length === sent0 && stub.uploads.length === up0, { marked });
+        await ev(() => document.querySelector('.convo > .composer-wrap .attach-pic-remove').click());
+        await until(async () => !(await seen()).waiting.length, 5000, 'the marked icon removed');
+      }
+    } finally {
+      stub.rows = original;
+      stub.pictures.delete(`${session}/${icon}`);
+      await page.send('Emulation.clearDeviceMetricsOverride');
+    }
 
     // Catch the detached link that savePicture clicks. Count fresh changes to the polite status
     // and to the draft itself, so clearing and putting back the words cannot pass for keeping them.

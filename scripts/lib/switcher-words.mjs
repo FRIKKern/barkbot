@@ -278,6 +278,22 @@ export async function switcherWords({ check, precondition, ev, open, base, until
     await panel(second);
     check('Enter opens the marked Ada Review with the extra space', (await state()).bot === second.id, await state());
 
+    await rename('Cafe\u0301');
+    await open(`${base}/?bot=${first.id}`);
+    await panel(first);
+    await rename('Café');
+    await show();
+    const cafes = await type('Café');
+    precondition('both spellings of Café match', cafes.rows.length === 2, cafes);
+    await press('ArrowDown', 'ArrowDown', 40);
+    const accented = await options();
+    check('both Cafés have visible numbers and distinct spoken names, with the second selected',
+      accented.length === 2 && accented.every((o, i) => o.visible && o.number === `${i + 1} of 2`
+        && o.label?.normalize('NFC') === `Café, ${o.number}`) && accented[1].active, accented);
+    await press('Enter', 'Enter', 13);
+    await panel(second);
+    check('Enter opens the Café with the separate accent by id', (await state()).bot === second.id, await state());
+
     await rename(long);
     await describe(line);
     await face(true);

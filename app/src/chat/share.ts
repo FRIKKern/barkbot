@@ -79,7 +79,12 @@ function inline(text: string, inLink = false, br = false): string {
       const auto = ANGLE_URL.exec(part)
       if (auto && !inLink) return a(auto[1], auto[1])
       if (j % 2 && part.startsWith('**')) return `<strong>${inline(part.slice(2, -2), inLink, br)}</strong>`
-      if (j % 2 && part.startsWith('`')) return `<code>${esc(codeText(part))}</code>`
+      if (j % 2 && part.startsWith('`')) {
+        const code = codeText(part)
+        // A pasted code span has no bubble to preserve repeated spaces, edge spaces or tabs.
+        const style = /^ | $| {2}|\t/.test(code) ? ' style="white-space: pre-wrap"' : ''
+        return `<code${style}>${esc(code)}</code>`
+      }
       if (j % 2 && /^~~.+~~$/.test(part)) return `<del>${inline(part.slice(2, -2), inLink, br)}</del>`
       if (j % 2 && /^([*_]).+\1$/.test(part)) return `<em>${inline(part.slice(1, -1), inLink, br)}</em>`
       if (inLink) return lines(part, br)

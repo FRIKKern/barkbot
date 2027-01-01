@@ -20,6 +20,10 @@
 // the rules picked would give a worker less than MIN_SHARD_S of rules: each pays the setup again.
 // Back to one run, one rule after another: BEHAVIOUR_WORKERS=1 (or --workers 1), or GATE_FAST_WORKERS = 1 here.
 //
+// A worker whose Chrome gives no answer before the worker's first section or rule has measured nothing. It is started once
+// more, whole, with a new Chrome, and never twice. A second stall is red, and so is a stall after that point. The log says
+// each restart, and the last line counts them. After a restart every rule of the worker must be seen to start, or it is red.
+//
 // The times printed at the end of a parallel run (the "Behaviour times" group of the log, also
 // .cache/behaviour-times.json) are the table to paste into behaviour-times.json when the shards drift apart.
 import { spawn } from 'node:child_process';
@@ -35,6 +39,13 @@ export const MIN_SHARD_S = 240;
 export const STAGGER_MS = 5000;
 // A worker told to stop (the job cancelled) has this long to stop its app and Chrome before it is killed.
 const STOP_MS = 15000;
+
+// In the worker, as it ends: the DevTools step that got no answer, how long it waited and what Chrome wrote to stderr (its end).
+export function noteStall(file, { action, ms, stderrFile }) {
+  let stderr = '';
+  try { stderr = readFileSync(stderrFile, 'utf8').slice(-4000); } catch {}
+  try { writeFileSync(file, JSON.stringify({ action, ms, stderr })); } catch {}
+}
 
 // The worker count asked for: the flag, else BEHAVIOUR_WORKERS, else the default for where it runs.
 export function workerCount(flag, env = process.env) {
@@ -139,21 +150,46 @@ export async function runWorkers({ shards, script, pageMs, flakyFile, strict = f
     if (i) await new Promise((ok) => setTimeout(ok, i * STAGGER_MS));
     if (stopping !== null) return { i, code: stopping, last: 'not started (stopped)', ms: 0 };
     const t0 = Date.now();
-    const child = spawn(process.execPath, [script, '--only', file('only'), '--flaky', file('flaky'), '--times', file('times'), '--red', file('red'), '--page-ms', String(pageMs), ...(strict ? ['--strict'] : [])], {
-      env: { ...process.env, BEHAVIOUR_WORKERS: '1', BEHAVIOUR_WORKER: `${i + 1}/${n}`, BARKBOT_VITE_CACHE_DIR: viteDirs[i] },
-      stdio: ['ignore', 'pipe', 'pipe'],
-    });
-    children.add(child);
-    let last = '';
-    // A GitHub workflow command (::warning, ::group) must start its line, so it goes out as it is.
-    const pipe = (from, to) => createInterface({ input: from }).on('line', (l) => {
-      if (/^Behaviour: (all \d+ rules hold|\d+ of \d+ rules fail)/.test(l)) last = l;
-      to.write(l.startsWith('::') ? `${l}\n` : `${tag} ${l}\n`);
-    });
-    pipe(child.stdout, process.stdout); pipe(child.stderr, process.stderr);
-    const [code, signal] = await new Promise((ok) => child.once('close', (c, sig) => ok([c, sig])));
-    children.delete(child);
-    return { i, code: code ?? 1, signal, last: last || `ended without a verdict (${signal ?? `exit ${code}`})`, ms: Date.now() - t0 };
+    // One start of the worker. `began`: its rules that said they start ("  · <id>").
+    const attempt = async () => {
+      for (const x of ['flaky', 'times', 'red', 'stall']) rmSync(file(x), { force: true });
+      const child = spawn(process.execPath, [script, '--only', file('only'), '--stall', file('stall'), '--flaky', file('flaky'), '--times', file('times'), '--red', file('red'), '--page-ms', String(pageMs), ...(strict ? ['--strict'] : [])], {
+        env: { ...process.env, BEHAVIOUR_WORKERS: '1', BEHAVIOUR_WORKER: `${i + 1}/${n}`, BARKBOT_VITE_CACHE_DIR: viteDirs[i] },
+        stdio: ['ignore', 'pipe', 'pipe'],
+      });
+      children.add(child);
+      let last = '';
+      const ids = new Set(s.ids), began = new Set();
+      // A GitHub workflow command (::warning, ::group) must start its line, so it goes out as it is.
+      const pipe = (from, to) => createInterface({ input: from }).on('line', (l) => {
+        if (/^Behaviour: (all \d+ rules hold|\d+ of \d+ rules fail)/.test(l)) last = l;
+        if (l.startsWith('  · ') && ids.has(l.slice(4).trim())) began.add(l.slice(4).trim());
+        to.write(l.startsWith('::') ? `${l}\n` : `${tag} ${l}\n`);
+      });
+      pipe(child.stdout, process.stdout); pipe(child.stderr, process.stderr);
+      const [code, signal] = await new Promise((ok) => child.once('close', (c, sig) => ok([c, sig])));
+      children.delete(child);
+      let stall = null;
+      if (code === 1 && !began.size) { try { stall = JSON.parse(readFileSync(file('stall'), 'utf8')); } catch {} }
+      return { code: code ?? 1, signal, last: last || `ended without a verdict (${signal ?? `exit ${code}`})`, stall, began: began.size, of: ids.size };
+    };
+    const tell = ({ action, ms, stderr }, then) => {
+      const said = `Behaviour ${tag}: Chrome gave no answer to ${action} in ${ms} ms, before this worker's first rule; ${then}`;
+      console.log(said);
+      if (process.env.GITHUB_ACTIONS) console.log(`::warning title=Behaviour Chrome stall::${said}`);
+      const lines = stderr.split(/\r?\n/).filter((l) => l.trim());
+      if (!lines.length) console.log(`${tag}   Chrome wrote nothing to stderr`);
+      for (const l of lines) console.log(`${tag}   chrome stderr: ${l}`);
+    };
+    let r = await attempt(), restarts = 0;
+    if (r.stall && stopping === null) {
+      tell(r.stall, 'RESTART 1 of 1: the worker starts once more, with a new Chrome');
+      restarts = 1;
+      r = await attempt();
+      if (r.stall) tell(r.stall, 'the second stall, so this worker is red');
+      else if (r.code === 0 && r.began !== r.of) r = { ...r, code: 1, last: `only ${r.began} of ${r.of} rules started after the restart; ${r.last}` };
+    }
+    return { i, ...r, restarts, ms: Date.now() - t0 };
   }));
 
   // The flaky lists into one file, as one run writes it; the times into one table.
@@ -172,9 +208,9 @@ export async function runWorkers({ shards, script, pageMs, flakyFile, strict = f
   }
 
   const min = (ms) => `${(ms / 60000).toFixed(1)} min`;
-  for (const r of results) console.log(`Behaviour [w${r.i + 1}]: ${r.code === 0 ? 'held' : `FAILED (${r.signal ?? `exit ${r.code}`})`} in ${min(r.ms)}, ${shards[r.i].ids.length} rules: ${r.last}`);
+  for (const r of results) console.log(`Behaviour [w${r.i + 1}]: ${r.code === 0 ? 'held' : `FAILED (${r.signal ?? `exit ${r.code}`})`} in ${min(r.ms)}, ${shards[r.i].ids.length} rules: ${r.last}${r.restarts ? ` · after 1 RESTART of Chrome, ${r.began} of ${r.of} rules started since` : ''}`);
   if (process.env.GITHUB_STEP_SUMMARY) {
-    appendFileSync(process.env.GITHUB_STEP_SUMMARY, `## Behaviour workers\n\n| worker | rules | estimated | took | result |\n|---|---|---|---|---|\n${results.map((r) => `| ${r.i + 1} | ${shards[r.i].ids.length} | ${min(shards[r.i].seconds * 1000)} | ${min(r.ms)} | ${r.code === 0 ? 'held' : 'FAILED'}: ${r.last} |`).join('\n')}\n`);
+    appendFileSync(process.env.GITHUB_STEP_SUMMARY, `## Behaviour workers\n\n| worker | rules | estimated | took | result |\n|---|---|---|---|---|\n${results.map((r) => `| ${r.i + 1} | ${shards[r.i].ids.length} | ${min(shards[r.i].seconds * 1000)} | ${min(r.ms)} | ${r.code === 0 ? 'held' : 'FAILED'}: ${r.last}${r.restarts ? ' · after 1 RESTART of Chrome' : ''} |`).join('\n')}\n`);
   }
   const bad = results.filter((r) => r.code !== 0);
   if (redFile && bad.length) {
@@ -182,6 +218,8 @@ export async function runWorkers({ shards, script, pageMs, flakyFile, strict = f
     mkdirSync(dirname(redFile), { recursive: true });
     writeFileSync(redFile, [...new Set(bad.flatMap((r) => names(r.i)))].map((id) => `${id}\n`).join(''));
   }
-  console.log(bad.length ? `Behaviour: ${bad.length} of ${n} workers failed (${bad.map((r) => `w${r.i + 1}`).join(', ')})` : `Behaviour: all ${n} workers hold`);
+  const again = results.filter((r) => r.restarts).map((r) => `w${r.i + 1}`);
+  const restarts = `Chrome restarts: ${again.length}${again.length ? ` (${again.join(', ')}), so not a clean run` : ''}`;
+  console.log(bad.length ? `Behaviour: ${bad.length} of ${n} workers failed (${bad.map((r) => `w${r.i + 1}`).join(', ')}) · ${restarts}` : `Behaviour: all ${n} workers hold · ${restarts}`);
   return stopping ?? (bad.length ? 1 : 0);
 }
