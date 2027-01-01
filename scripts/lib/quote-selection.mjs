@@ -191,6 +191,26 @@ async function selections({ check, precondition, ev, open, base, until, wait, cl
       return innerWidth === w && block?.textContent === text && !!document.querySelector('.prompt') && document.fonts.status === 'loaded'
         && !block.closest('.bubble').getAnimations().length && document.querySelector('.app').dataset.panel === (w === 390 ? 'closed' : 'open');
     }, [width, code]), 30000, `the wide code at ${width}`);
+    // Only the code moves. The selection stays on the first word even at the far end.
+    await clear();
+    await ev(() => {
+      const text = document.querySelector('.bubble-assistant pre code').firstChild;
+      window.getSelection().setBaseAndExtent(text, 0, text, 5);
+    });
+    await until(async () => (await button())?.selected === 'start', 3000, 'Quote over start');
+    const slide = (far) => ev(async (end) => {
+      const pre = document.querySelector('.bubble-assistant pre');
+      pre.scrollLeft = end ? pre.scrollWidth : 0;
+      await new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)));
+      const sel = window.getSelection(), word = sel.getRangeAt(0).getBoundingClientRect();
+      return { selected: sel.toString(), hidden: word.right <= pre.getBoundingClientRect().left };
+    }, far);
+    const away = await slide(true), stale = await button();
+    const back = await slide(false), restored = await button();
+    precondition(`at ${width} start stays selected as it scrolls out of the code box and back`,
+      away.selected === 'start' && away.hidden && back.selected === 'start' && !back.hidden, { away, back });
+    check(`at ${width} Quote disappears with start and returns above it on scrolling back`,
+      stale === null && restored?.selected === 'start' && restored.hit && Math.abs(restored.gap - 6) < 1, { stale, restored });
     for (const far of [false, true]) {
       await clear();
       await until(async () => !(await button()), 3000, 'the previous Quote button gone');
