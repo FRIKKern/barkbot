@@ -136,3 +136,21 @@ test('control: an item that only shows the mark keeps its words, and takes no bl
   }
   assert.deepEqual(blocks('- ```npm test``` runs.'), [{ kind: 'ul', start: 1, items: [{ text: '```npm test``` runs.', lists: [] }] }]);
 });
+
+test('Copy code under a step keeps Python indentation when the code starts flush left', () => {
+  const python = 'def total(items):\n  return sum(items)';
+  const reply = ['1. Add this function:', '   ```python', python, '   ```', '2. Run it.'].join('\n');
+  assert.deepEqual(blocks(reply), [
+    { kind: 'ol', start: 1, items: [
+      { text: 'Add this function:', lists: [code(python, 'python')] },
+      { text: 'Run it.', lists: [] },
+    ] },
+  ]);
+});
+
+test('a blank first line does not decide how much of the step’s indent to remove', () => {
+  for (const pad of ['', '  ']) {
+    const reply = ['- Settings:', '  ~~~yaml', '', pad + 'server:', pad + '  port: 8080', '  ~~~'].join('\r\n');
+    assert.deepEqual(blocks(reply)[0].items[0].lists, [code('\nserver:\n  port: 8080', 'yaml')]);
+  }
+});

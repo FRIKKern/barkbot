@@ -164,9 +164,13 @@ export function blocks(text: string): Block[] {
       let stop = i + 1
       while (stop < lines.length && !closes(mark, lines[stop], line)) stop++
       const lang = LANG.exec(line)?.[1]
-      // Under an item, its lines lose the fence's indent, so Copy gives "npm i", not "   npm i".
+      // Under a step, remove the fence's indent unless the code starts flush left.
+      // Then, as in itemCode, the spaces on later lines belong to the code itself.
+      const body = lines.slice(i + 1, stop)
+      const loose = nest && /^\S/.test(body.find((l) => !blank(l)) ?? '')
       const lead = new RegExp(`^[ \\t]{0,${fence}}`)
-      const pre: Pre = {kind: 'pre', text: lines.slice(i + 1, stop).map((l) => (nest ? l.replace(lead, '') : l)).join('\n'), ...(lang ? {lang} : {})}
+      const text = (nest && !loose ? body.map((l) => l.replace(lead, '')) : body).join('\n')
+      const pre: Pre = {kind: 'pre', text, ...(lang ? {lang} : {})}
       if (nest) nest.list.items.at(-1)!.lists.push(pre)
       else out.push(pre)
       i = stop
