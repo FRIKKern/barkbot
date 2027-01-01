@@ -231,15 +231,31 @@ function UpdatesPage({live}: PageProps) {
   // a check runs is ignored (aria-busy says so).
   const [update, setUpdate] = useState<Update | 'checking' | null>(null)
   const running = useRef(false)
+  // An automatic check and a button press can overlap. Keep the answer to the newer request.
+  const latest = useRef(-1)
   useEffect(() => {
-    if (live) sayReady()
+    if (!live) return
+    sayReady()
+    const automatic = (e: Event) => {
+      const {at, update} = (e as CustomEvent<{at: number; update: Update}>).detail
+      if (at < latest.current) return
+      latest.current = at
+      if (running.current) void say(updateWords(update))
+      running.current = false
+      setUpdate(update)
+    }
+    document.addEventListener('barkbot:version', automatic)
+    return () => document.removeEventListener('barkbot:version', automatic)
   }, [live])
   const check = () => {
     if (running.current) return
     running.current = true
+    const at = performance.now()
+    latest.current = at
     setUpdate('checking')
     void say('Checking for updates')
     void checkForUpdate().then((u) => {
+      if (at !== latest.current) return
       running.current = false
       setUpdate(u)
       void say(updateWords(u))

@@ -193,11 +193,13 @@ function ReadyPage({data, next, setSwitches, notes: [{notes: flipNotes, shown: f
     let started = 0, applied = 0
     const shown = () => {
       if (document.hidden) return
-      const check = ++started
+      const check = ++started, at = performance.now()
       void checkForUpdate().then((u) => {
         if (!live || u.state === 'failed' || check < applied) return
         applied = check
         setNewer(u.state === 'newer' ? updateWords(u) : null)
+        // An open Updates dialog covers the conversation and its Reload button.
+        document.dispatchEvent(new CustomEvent('barkbot:version', {detail: {at, update: u}}))
       })
     }
     document.addEventListener('visibilitychange', shown)
