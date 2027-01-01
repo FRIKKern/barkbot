@@ -19,7 +19,7 @@ import {MessageActions, MessageMenu} from './MessageActions'
 import {QuoteSelection} from './QuoteSelection'
 import {followEnd, goesUp} from '../chat/scroll-end'
 import {backIn, keep, keptAt, keyOf, rowOf, topIn, topOf, type Kept} from '../chat/scroll-kept'
-import {firstUnseen, heardLive, markSeen, markSeenAt, seenAt, seenSeq} from '../chat/seen'
+import {firstHidden, firstUnseen, heardLive, markSeen, markSeenAt, seenAt, seenSeq} from '../chat/seen'
 import {once, remember, statusLine, type Memory} from '../chat/status-line'
 import {cancelCentering, onMatch, onReveal, showRow, watchCentering} from './reveal'
 import {toBox} from './toFind'
@@ -530,14 +530,23 @@ export function Transcript({bot, startedAt, bubbles, working, awaited, error, pr
   // over the first reply stored after that and stays there, until you send (a user bubble of this
   // page's own) or another conversation opens. `placed`: the opening scroll is settled.
   const own = bubbles.filter((b) => b.role === 'user' && b.key.startsWith('local-')).length
+  // `away`: the tab was hidden. `had` was on the page then; the first reply to land after it gets the line (`key`), once for each
+  // time away (`marked`), and keeps it until the next send (`own`). A message that waited and goes meanwhile is no such send.
   // `turned`: this page saw a turn of this conversation (Working or a question): the status line's reply is then news (status-line.ts).
-  const mark = useRef<Memory & {place?: string; seen: number | null; watched: number | null; own: number; key: string | null; placed: boolean; openingSettled?: boolean} | null>(null)
+  const mark = useRef<Memory & {place?: string; seen: number | null; watched: number | null; own: number; key: string | null; placed: boolean; openingSettled?: boolean; away?: {had: Set<string>; key: string | null; marked: boolean; own: number}} | null>(null)
   if (!mark.current || mark.current.place !== place) mark.current = {place, seen: live && place ? seenSeq(place) : null, watched: live && place ? seenAt(place) : null, at: Date.now(), own, key: null, placed: false, turned: false}
   const m = mark.current
   remember(m, {ask, working, bubbles})
   if (own > m.own) m.seen = null
+  const away = m.away
+  if (away && document.hidden) {
+    const first = away.marked ? null : firstHidden(bubbles, away.had)
+    if (first) (away.key = first), (away.marked = true), (m.placed = false)
+    away.own = own
+  } else if (away && own > away.own) m.away = undefined
   if (!atEnd) m.placed = true // the end is let go of, by whatever way: the opening is over, and keepLine takes nobody who asks for the end after it back up
   m.key = m.seen === null ? null : (m.key ?? firstUnseen(bubbles, m.seen, m.at, m.watched))
+  const lineOver = m.away?.key ?? m.key
   const latest = useRef(bubbles)
   latest.current = bubbles
   // Each bubble by its key, so a scroll event names its top bubble without searching them all.
@@ -556,13 +565,15 @@ export function Transcript({bot, startedAt, bubbles, working, awaited, error, pr
   // the window, the line sits at the top (where the first row sits scrolled to the top) instead.
   const keepLine = (el: HTMLDivElement) => {
     const now = mark.current! // the ResizeObserver's callback is the first render's: read the mark now
-    if (!now.key || now.placed || restore.current || !end.following) return
+    const hidden = now.away?.key
+    if (!(hidden ?? now.key) || now.placed || restore.current || !end.following) return
     const line = el.querySelector<HTMLElement>('.new-line')
     if (!line) return
     const room = line.getBoundingClientRect().top - el.getBoundingClientRect().top - (parseFloat(getComputedStyle(el).paddingTop) || 0)
     if (room >= 0) {
       // Another batch of stored replies may yet put New above the top. Once they are in, later replies follow the end.
-      if (now.openingSettled) now.placed = true
+      // In a hidden tab the first piece may be short and the next one long: that is over when the tab is shown.
+      if (hidden ? !document.hidden : now.openingSettled) now.placed = true
       return
     }
     now.placed = true
@@ -593,6 +604,9 @@ export function Transcript({bot, startedAt, bubbles, working, awaited, error, pr
     const shown = () => {
       markSeen(place, latest.current)
       if (heard.current) markSeenAt(place) // shown: watched now; hidden: watched until now
+      const now = mark.current!
+      if (document.hidden) now.away = {had: new Set(latest.current.map((b) => b.key)), key: now.away?.key ?? null, marked: false, own: wrote.current.own}
+      else if (box.current && now.away?.key) keepLine(box.current)
     }
     document.addEventListener('visibilitychange', shown)
     return () => {
@@ -605,7 +619,8 @@ export function Transcript({bot, startedAt, bubbles, working, awaited, error, pr
   useLayoutEffect(() => {
     const el = box.current
     if (!el) return
-    const sent = live && wrote.current.place === place && own > wrote.current.own
+    // One that goes in a hidden tab, under the New line of this time away, is not seen as it goes: the place stays.
+    const sent = live && wrote.current.place === place && own > wrote.current.own && !(document.hidden && m.away?.marked)
     wrote.current = {place, own}
     if (sent) {
       cancelCentering(el)
@@ -833,7 +848,7 @@ export function Transcript({bot, startedAt, bubbles, working, awaited, error, pr
     const prev = bubbles[i - 1]
     const next = bubbles[i + 1]
     const before = timedBefore[i]
-    const fresh = b.key === m.key
+    const fresh = b.key === lineOver
     const far = i < bubbles.length - NEAR
     const had = made.current.get(b)
     const prior = had?.props
