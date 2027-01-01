@@ -71,3 +71,14 @@ test('a ```js line inside a ```` fence is code: its backticks stay, so js does n
   assert.equal(blocks(reply)[0].text, '```js\nlet a = 1\n```');
   assert.equal(plainLine(reply), '```js let a = 1 ```');
 });
+
+test('a live notification and preview keep the filename in inline code just as in a fence', () => {
+  const reply = '**Updated** `__init__.py`\n```py\n__init__.py\n```';
+  assert.equal(plainText(reply).split('\n')[0], 'Updated __init__.py');
+  assert.equal(plainLine(reply), 'Updated __init__.py __init__.py');
+});
+
+test('emphasis comes off the words around code only', () => {
+  assert.equal(plainLine('__Run__ `**/*.ts` and `~~x~~` in **`__tests__`**'), 'Run **/*.ts and ~~x~~ in __tests__');
+  assert.equal(plainLine('Use `_name_` beside _name_ and `a\\*b`'), 'Use _name_ beside name and a\\*b');
+});
