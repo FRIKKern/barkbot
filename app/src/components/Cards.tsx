@@ -10,7 +10,7 @@ import {whenBack} from './pictureFailure'
 import {Inline} from './Transcript'
 import {toBox} from './toFind'
 import {moveFrom, PANEL} from './boxMoves'
-import type {Answers, PickedRow, Question} from '../chat/useConversation'
+import type {Answers, Bubble, Question} from '../chat/useConversation'
 import {keepPicks, readPicks} from '../chat/askPicks'
 
 const LETTERS = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'
@@ -57,7 +57,7 @@ function Choice({letter, label, note, picked}: {letter: string; label: string; n
  *  same card); a row with no letter is words, shown as written.
  *  With `decision`, an Allow or Deny answered: one row, "You allowed: run a command", the first line of
  *  its detail muted under it (not read on the oracle: its ask card leaves once answered). */
-export function AnsweredCard({question, letter, label, picks, decision, detail}: {question: string; letter: string; label: string; picks?: PickedRow[]; decision?: 'allow' | 'deny'; detail?: string | null}) {
+export function AnsweredCard({question, header, letter, label, picks, decision, detail}: NonNullable<Bubble['answered']>) {
   if (decision) {
     const said = `You ${decision === 'allow' ? 'allowed' : 'denied'}: ${question}`
     return (
@@ -72,7 +72,7 @@ export function AnsweredCard({question, letter, label, picks, decision, detail}:
   return (
     <div className="qcard" role="group" aria-label={question}>
       <section className="qcard-box">
-        <Head question={question} answered />
+        <Head question={question} tag={header} answered />
         <div className={`qcard-rows${picks ? ' several' : ''}`} role="group" aria-label="Your answer">
           {(picks ?? [{letter, label}]).map((p) => (
             <div className="qcard-row" key={p.label}>
@@ -209,9 +209,10 @@ export function QuestionCard({id, sessionId, bot, questions, locked, onChoose}: 
     open.current = null
   }, [chosen])
   if (chosen) {
-    if (shared(questions[0], chosen)) return <AnsweredCard question={questions[0].question} letter="·" label={chosen} picks={[{letter: null, label: chosen}]} />
+    const {question, header} = questions[0]
+    if (shared(questions[0], chosen)) return <AnsweredCard question={question} header={header} letter="·" label={chosen} picks={[{letter: null, label: chosen}]} />
     const i = questions[0].options.findIndex((o) => o.label === chosen)
-    return <AnsweredCard question={questions[0].question} letter={LETTERS[i] ?? '·'} label={chosen} />
+    return <AnsweredCard question={question} header={header} letter={LETTERS[i] ?? '·'} label={chosen} />
   }
   return (
     <div ref={box} className="ask qcard" role="group" aria-label={`${bot} asks you something`}>
