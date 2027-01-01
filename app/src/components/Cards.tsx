@@ -2,7 +2,7 @@
 // sent, the pictures sent. Read on the oracle 1.0.3 (fixtures/states/oracle-ask-choice,
 // -choice-answered, -file-sent, -pictures-sent; Gate A card cases, scripts/lib/cards.mjs).
 // Numbers in styles/cards.css.
-import {useContext, useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode} from 'react'
+import {useContext, useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode} from 'react'
 import {OpenViewer} from './Viewer'
 import {TextFile} from './TextFile'
 import {useCloseCut} from './closeCut'
@@ -99,6 +99,8 @@ export function AnsweredCard({question, header, letter, label, picks, decision, 
 // (chat/askPicks.ts) until the conversation confirms the question is closed, even if Send outlives this card.
 export function QuestionCard({id, sessionId, bot, questions, locked, onChoose}: {id: string; sessionId: string | undefined; bot: string; questions: Question[]; locked: boolean; onChoose?: (answers: Answers) => void}) {
   const direct = questions.length === 1 && !questions[0].multi
+  const hintId = useId()
+  const showHint = !direct && !locked
   const group = (q: Question) => questions.filter((x) => x.question === q.question)
   const slots = new Map(questions.filter((q) => group(q).length > 1 || Object.hasOwn(Object.prototype, q.question)).map((q) => {
     let key = JSON.stringify([q.question, q.header, group(q).filter((x) => x.header === q.header).indexOf(q)])
@@ -217,9 +219,11 @@ export function QuestionCard({id, sessionId, bot, questions, locked, onChoose}: 
   return (
     <div ref={box} className="ask qcard" role="group" aria-label={`${bot} asks you something`}>
       <section className="qcard-box">
-        {questions.map((q) => (
-          <fieldset className="ask-question" key={slot(q)} disabled={locked} aria-label={q.question} onKeyDown={letterKey(q)}>
+        {questions.map((q, index) => (
+          <fieldset className="ask-question" key={slot(q)} disabled={locked} aria-label={q.question}
+            aria-describedby={showHint ? `${hintId}-${index}` : undefined} onKeyDown={letterKey(q)}>
             <Head question={q.question} tag={q.header} />
+            {showHint && <p className="ask-how-many" id={`${hintId}-${index}`}>{q.multi ? 'Choose one or more' : 'Choose one'}</p>}
             <form className="qcard-rows" aria-label={q.question} onSubmit={(e) => e.preventDefault()}>
               {q.options.map((o, i) => {
                 const group = shared(q, o.label)

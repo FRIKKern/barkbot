@@ -11,7 +11,7 @@ import { REACT } from './lib/conversation-hook.mjs';
 
 const app = new URL('../app/', import.meta.url), PANEL = new URL('src/components/Details.tsx', app).href;
 const asData = (js) => 'data:text/javascript,' + encodeURIComponent(js);
-const react = asData(`${REACT}\nexport const useId = () => 'panel'`);
+const react = asData(REACT);
 const { transformWithOxc } = await import(pathToFileURL(createRequire(new URL('package.json', app)).resolve('vite')).href);
 const { code } = await transformWithOxc(readFileSync(new URL(PANEL), 'utf8'), 'Details.tsx', { jsx: { runtime: 'automatic', development: false } });
 
