@@ -82,6 +82,34 @@ export async function tabsPrefs({ check, precondition, connect, chromeJson, ev, 
     const back = { both, a: await stands.a(), b: await stands.b(), saved: stub.prefs.get('barkbot.settings')?.sendWithCmdEnter ?? null };
     check("turning Send with ⌘↵ off in tab B's Settings turns the switch off in tab A's Settings, open all the while (control: both said on before)",
       both.a === 'true' && both.b === 'true' && back.b === 'false' && back.a === 'false', back);
+
+    // A turns spelling off. B sees it and turns it back on before A's write lands.
+    const key = 'barkbot.settings', spell = '.overlay [role=switch][aria-label="Check spelling while typing"]';
+    const checked = (s) => document.querySelector(s)?.getAttribute('aria-checked');
+    const held = { key, field: 'spellCheck', max: 3000 }, previous = stub.holdPut;
+    await until(() => stub.prefs.get(key)?.sendWithCmdEnter === false, 5000, 'the preceding switch saved');
+    const start = stub.writes.length;
+    const writes = () => stub.writes.slice(start).filter((w) => w.key === key && w.body.field === held.field).map((w) => w.body.item);
+    try {
+      stub.holdPut = held;
+      await ev((s) => document.querySelector(s).click(), spell);
+      await until(async () => held.pending && await b.evaluate(checked, spell) === 'false', 5000, 'B to see spelling off while A is saving');
+      await press(spell);
+      await until(async () => await ev(checked, spell) === 'true' && await b.evaluate(checked, spell) === 'true', 5000, 'both tabs to show spelling on');
+      await until(() => held.done && writes().length >= 2, 8000, 'both spelling writes to land');
+    } finally {
+      held.pending?.();
+      stub.holdPut = previous;
+    }
+    const saved = stub.prefs.get(key)?.spellCheck, reads = stub.readKeys.length;
+    await open(`${base}/`);
+    const enabled = await ev((s) => {
+      const prompt = document.querySelector(s);
+      return !!prompt && prompt.getAttribute('spellcheck') !== 'false';
+    }, PROMPT);
+    check('turning spelling back on in B while A saves off leaves spelling on after a reload',
+      JSON.stringify(writes()) === '[false,true]' && saved === true && stub.readKeys.slice(reads).includes(key) && enabled,
+      { writes: writes(), saved, enabled });
   } finally {
     stub.prefs.delete('barkbot.settings');
     await browser.send('Target.closeTarget', { targetId }).catch(() => {});

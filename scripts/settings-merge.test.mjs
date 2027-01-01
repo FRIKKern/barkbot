@@ -2,6 +2,7 @@
 // The old page has no merge import. It still runs and fails on the stale props it passes to Home.
 import assert from 'node:assert/strict';
 import { existsSync } from 'node:fs';
+import { registerHooks } from 'node:module';
 import test from 'node:test';
 import { setImmediate as drain } from 'node:timers/promises';
 import { inOrder } from '../app/src/chat/in-order.ts';
@@ -408,3 +409,46 @@ test('a heard switch survives older and newer reads and superseded local success
     await answer(1, 5);
     begin(6, quiet)(quiet);
   }));
+
+// Two tabs have separate inOrder queues. Exercise the save and the next load where they meet.
+for (const refused of [false, true]) test(`spelling stays on after a reload when the other tab’s earlier save ${refused ? 'fails' : 'lands'} late`, async (t) => {
+  const settings = new URL('../app/src/chat/settings.ts', import.meta.url).href;
+  const stand = 'data:text/javascript,' + encodeURIComponent(`
+    export const createServerFn = () => ({ validator() { return this; }, handler: fn => fn });
+    export const prefs = key => key, write = save => save();
+    export let bp;
+    export const answer = fn => { bp = fn; };
+  `);
+  const hooks = registerHooks({
+    resolve(name, context, next) {
+      const mock = context.parentURL === settings && ['@tanstack/react-start', '../server/barkpark', '../server/bots'].includes(name);
+      return next(mock ? stand : name, context);
+    },
+  });
+  t.after(() => hooks.deregister());
+  const { answer } = await import(stand);
+  const { saveSetting, loadSettings } = await import(settings);
+  const held = Promise.withResolvers(), kept = {}, writes = [];
+  answer(async (key, init) => {
+    assert.equal(key, 'barkbot.settings');
+    if (!init) return { value: kept };
+    const { field, item } = init.json;
+    if (field === 'spellCheck' && !item) {
+      await held.promise;
+      if (refused) throw new Error('refused');
+    }
+    writes.push([field, item]);
+    kept[field] = item;
+  });
+  const flip = (field, on) => saveSetting({ data: { field, on } });
+  const first = flip('spellCheck', false);
+  await drain();
+  const last = flip('spellCheck', true), other = flip('sendWithCmdEnter', true);
+  await drain();
+  const independent = kept.sendWithCmdEnter;
+  held.resolve();
+  await Promise.all([refused ? assert.rejects(first, /refused/) : first, last, other]);
+  assert.equal((await loadSettings()).spellCheck, true, 'a reload keeps the second tab’s choice');
+  assert.equal(independent, true, 'a different switch did not wait');
+  assert.deepEqual(writes.filter(([field]) => field === 'spellCheck').map(([, on]) => on), refused ? [true] : [false, true]);
+});
