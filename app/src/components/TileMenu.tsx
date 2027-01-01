@@ -19,7 +19,7 @@ import {copyText} from '../chat/share'
 import {setMuted} from '../chat/mute'
 import type {Kept} from '../chat/kept-list'
 import {useLitRow} from './litRow'
-import {Tooltip} from './tips'
+import {focusQuietly, Tooltip} from './tips'
 
 export const MUTE_NOT_SAVED = "Not saved in this browser. The bot's Notifications card says why"
 export const MUTE_MAY_NOT = 'May not have been saved in this browser; reload to see what was kept'
@@ -129,12 +129,16 @@ export function Menu<A extends string>({at, tile, name, items, icon, className, 
     const down = (e: PointerEvent) => {
       if (!box.current?.contains(e.target as Node)) shut.current(false)
     }
-    const off = () => shut.current(false)
+    const off = () => {
+      // The menu row is going away. Keep the arrows on this bot without undoing the scroll or opening its preview.
+      if (tile.current?.matches('.rail-tile') && box.current?.contains(document.activeElement)) focusQuietly(tile.current, {preventScroll: true})
+      shut.current(false)
+    }
     // Scroll does not bubble; caught on the way down, it closes only when the tile has moved.
     const was = tile.current?.getBoundingClientRect()
     const checkPosition = () => {
       const now = tile.current?.getBoundingClientRect()
-      if (!was || !now || Math.abs(now.top - was.top) > 0.5 || Math.abs(now.left - was.left) > 0.5) shut.current(false)
+      if (!was || !now || Math.abs(now.top - was.top) > 0.5 || Math.abs(now.left - was.left) > 0.5) off()
     }
     // Another window can reorder the pinned bots without scrolling this list.
     const list = tile.current?.closest('.rail-list')
