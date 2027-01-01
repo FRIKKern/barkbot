@@ -56,12 +56,22 @@ export function bringIn(box: HTMLElement, row: HTMLElement) {
   const by = tall ? (top > from ? (start ? 0 : top - from) : bottom < to ? (end ? 0 : bottom - to) : 0) : top < from ? top - from : bottom > to ? bottom - to : 0
   if (Math.abs(by) >= 1) box.scrollTop += by
 }
-/** A link or a button Tab went to, that lies under the lines over the message box: up above them, though never so far that its top goes
- *  under the header. The browser takes it only to the conversation's own foot, which lies behind the lines. */
+/** The browser can leave a focused control behind a header button or the lines over the message box.
+ *  A link beside the buttons can stay where it is: the header's fade lets presses through. */
 export function bringOut(box: HTMLElement, control: Element) {
   const view = box.getBoundingClientRect(), foot = footOf(box, view), at = control.getBoundingClientRect()
+  const from = view.top + HEAD
+  if (at.top < from && at.bottom - at.top <= foot - FOOT - from) {
+    for (const button of box.parentElement?.querySelectorAll(':scope > .convo-head > button') ?? []) {
+      const r = button.getBoundingClientRect()
+      if (at.top < r.bottom && at.bottom > r.top && at.left < r.right && at.right > r.left) {
+        box.scrollTop += at.top - from
+        return
+      }
+    }
+  }
   if (foot >= view.bottom || at.bottom <= foot - FOOT) return
-  const by = Math.min(at.bottom - (foot - FOOT), at.top - (view.top + HEAD))
+  const by = Math.min(at.bottom - (foot - FOOT), at.top - from)
   if (by >= 1) box.scrollTop += by
 }
 /** The same once more when the row has been drawn: a row far off has a guessed height until then (transcript.css .far). */
@@ -219,7 +229,7 @@ export function oneMessage(box: HTMLElement): () => void {
     else left()
     // The browser brings only the row it goes to into sight, after this: a message's words may be left outside.
     if (row && tabbed && e.target === row) bringInDrawn(box, row)
-    // Nor does it know of the lines over the box: a link, a button or a question's choice may be left behind them.
+    // The header buttons and the lines over the box can cover a control inside the scroll port.
     else if (tabbed && e.target instanceof Element && e.target !== box && box.contains(e.target)) {
       const control = e.target
       requestAnimationFrame(() => {
