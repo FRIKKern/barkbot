@@ -8,7 +8,7 @@ export async function shareRich({ check, precondition, ev, open, base, until, st
   const own = ['**words** <b>literal</b>', '```python', code, '```', '  end'].join('\n');
   stub.rows = [
     { seq: 1, role: 'user', source_markdown: 'rich question', inserted_at: '2026-11-30T10:00:00Z' },
-    { seq: 2, role: 'assistant', source_markdown: 'a **b** word\n\n- one\n- two\n\nrun `c` now\n\nnot a <script>alert(1)</script> tag', inserted_at: '2026-11-30T10:01:00Z' },
+    { seq: 2, role: 'assistant', source_markdown: 'a **b** word\n\n- one\n- two\n- [ ] Pack\n- [x] Leave\n\nrun `c` now\n\nnot a <script>alert(1)</script> tag', inserted_at: '2026-11-30T10:01:00Z' },
     { seq: 3, role: 'user', source_markdown: own, inserted_at: '2026-11-30T10:02:00Z' },
   ];
   // A stub clipboard: write() records each item's types and their text; writeText() records the text.
@@ -58,12 +58,16 @@ export async function shareRich({ check, precondition, ev, open, base, until, st
     const blocks = [...doc.querySelectorAll('pre > code')];
     const pre = blocks[0]?.parentElement;
     return {
+      items: [...doc.querySelectorAll('li')].map((li) => [li.textContent, li.style.listStyleType]),
       code: blocks.map((b) => b.textContent),
       before: pre?.previousElementSibling?.textContent,
       after: pre?.nextElementSibling?.textContent,
       fences: doc.body.textContent.includes('```'),
     };
   }, html);
+  check('a rich paste turns off the bullet only on rows with a task box',
+    JSON.stringify(pasted.items) === JSON.stringify([['one', ''], ['two', ''], ['☐ Pack', 'none'], ['☑ Leave', 'none']]),
+    { items: pasted.items });
   check('your rich paste has one Python code block with all four spaces, literal prose and no fence marks',
     pasted.code.length === 1 && pasted.code[0] === code && pasted.before === '**words** <b>literal</b>'
       && pasted.after === '  end' && !pasted.fences && html.includes('return a &lt; b'), { pasted, html });
