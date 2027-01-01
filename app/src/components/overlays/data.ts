@@ -253,7 +253,8 @@ export function filterSections(sections: AppSection[], query: string, category: 
 // A Greek final sigma (ς) reads as σ: toLowerCase picks one or the other from the letters around a Σ, so
 // "ΟΔΟΣ" typed alone lowered to "οδος" but the same word in ΟΔΟΣ.txt to "οδοσ.txt", and typing the
 // name as shown found nothing. Go to bot (Switcher.tsx) matches bot names by this rule too.
-const fold = (t: string) => t.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase().replace(/ς/g, 'σ')
+// Straße uppercases to STRASSE. Match both in the wider search, leaving the typed spelling first.
+const fold = (t: string) => t.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase().replace(/ς/g, 'σ').replace(/ß/g, 'ss')
 export function matchWords(query: string): (texts: string[]) => boolean {
   const words = fold(query).split(/\s+/).filter(Boolean)
   return (texts) => {
