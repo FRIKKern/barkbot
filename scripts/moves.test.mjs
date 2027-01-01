@@ -281,7 +281,7 @@ test('a shorter window keeps the line being edited in sight in the middle of a l
   const { box, heights } = stand(t), node = { nodeType: 3 };
   // 50 lines, caret on line 32. The prompt takes 40% of the window less 56 for the buttons and padding.
   const words = { firstChild: node, contains: (n) => n === node, scrollTop: 393,
-    getBoundingClientRect: () => ({ top: 0, bottom: box.tall - 56 }) };
+    getBoundingClientRect: () => ({ top: 0, bottom: box.tall - 56, height: box.tall - 56 }) };
   const selection = { focusNode: node, focusOffset: 0, isCollapsed: true };
   const line = () => ({ top: 622 - words.scrollTop, bottom: 638 - words.scrollTop, height: 16 });
   const plain = box.getBoundingClientRect;
@@ -303,6 +303,38 @@ test('a shorter window keeps the line being edited in sight in the middle of a l
   assert.equal(lower(100), 100, 'scrolled up to read earlier lines');
   assert.equal(lower(393, false), 393, 'focus elsewhere');
   assert.equal(lower(393, true, false), 393, 'a selection');
+  assert.deepEqual(heights(), []);
+});
+
+test('when a second row of files shortens only Prompt, it scrolls once to keep the caret in sight', (t) => {
+  const { box, heights, pass } = stand(t), node = { nodeType: 3 };
+  globalThis.innerHeight = 400;
+  box.tall = 256;
+  box.getBoundingClientRect = () => ({ width: box.width, height: box.tall, bottom: 384 });
+  // Eight 23 px lines. Prompt ends 45.5 px above the foot of the box on either draw.
+  const bottom = 384 - 45.5;
+  let room, scroll;
+  const writes = [], selection = { focusNode: node, focusOffset: 0, isCollapsed: true };
+  const words = { firstChild: node, contains: (n) => n === node,
+    getBoundingClientRect: () => ({ top: bottom - room, bottom, height: room }),
+    get scrollTop() { return scroll; }, set scrollTop(to) { scroll = Math.min(to, 184 - room); writes.push(scroll); } };
+  const line = () => ({ top: bottom - room + 163 - scroll, bottom: bottom - room + 182 - scroll, height: 19 });
+  globalThis.getComputedStyle = (e) => e === words ? { lineHeight: '23px' } : { borderTopLeftRadius: '18px', paddingTop: '8px', borderTopWidth: '0.5px' };
+  globalThis.getSelection = () => selection;
+  globalThis.document = { activeElement: words, createRange: () => ({ setStart() {}, collapse() {}, getBoundingClientRect: line }) };
+  t.after(() => { delete globalThis.document; delete globalThis.getSelection; delete globalThis.innerHeight; });
+  const add = (from, focused = true, collapsed = true) => {
+    const moves = boxMoves();
+    scroll = from; document.activeElement = focused ? words : null; selection.isCollapsed = collapsed;
+    room = 140; moves(box, words); pass(2000);
+    room = 76; moves(box, words); moves(box, words); // arriving, then read
+    room = 140; scroll = Math.min(scroll, 44); moves(box, words); // taken out
+    return writes.splice(0);
+  };
+  assert.deepEqual(add(44), [108], 'one scroll to keep the caret at the end in sight');
+  assert.deepEqual(add(0), [], 'scrolled up to read');
+  assert.deepEqual(add(44, false), [], 'focus elsewhere');
+  assert.deepEqual(add(44, true, false), [], 'a selection');
   assert.deepEqual(heights(), []);
 });
 
