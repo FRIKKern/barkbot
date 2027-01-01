@@ -214,8 +214,8 @@ export async function awayCardStale({ check, precondition, ev, open, base, until
     const still = (a, b) => b.visible && b.jump && Math.abs(b.reading - a.reading) < 1;
     try {
       await ev(() => window.__away.restore());
-      await page.send('Emulation.setDeviceMetricsOverride', { width: 960, height: 720, deviceScaleFactor: 0, mobile: false });
-      for (const count of [2, 1, 3]) {
+      for (const [count, height] of [[2, 440], [2, 720], [1, 720], [3, 720]]) {
+        await page.send('Emulation.setDeviceMetricsOverride', { width: 960, height, deviceScaleFactor: 0, mobile: false });
         const twoReplies = count >= 2, asking = count === 3;
         if (asking) {
           stub.sessions = [...sessions, { ...sessions.find((s) => s.id === sid), id: third }];
@@ -247,14 +247,34 @@ export async function awayCardStale({ check, precondition, ev, open, base, until
         const expected = [first.name + ' replied', ...(twoReplies ? [second.name + ' replied'] : []), ...(asking ? [waiting('Cy')] : [])].join(', ');
         await until(async () => (await status()).rows.join(', ') === expected, 8000, expected);
         const scene = await ev(() => [innerWidth, innerHeight, document.querySelector('.app').dataset.panel]);
-        precondition('960 x 720 with details open', scene.join() === '960,720,open', scene);
+        precondition(`960 x ${height} with details open`, scene.join() === `960,${height},open`, scene);
         await ev(() => document.querySelector('.away-bot').click());
         await until(async () => (await live()).header === first.name &&
           await ev(() => document.querySelector('.transcript .bubble-assistant .bubble-text')?.textContent.includes('Apple line 60')), 15000, 'the long answer');
         await wait(350); // let the bubble finish entering
         const shown = await measure();
         check('the last line is still below the transcript window', shown.last > shown.bottom, shown);
-        if (twoReplies) {
+        if (height === 440) {
+          // Wait for the card to stand below Find before asking for a line far down the answer.
+          const modifiers = await ev(() => /Mac|iPhone|iPad/.test(navigator.platform) ? 4 : 2);
+          for (const type of ['rawKeyDown', 'keyUp']) await page.send('Input.dispatchKeyEvent', { type, key: 'f', code: 'KeyF', windowsVirtualKeyCode: 70, modifiers });
+          await until(() => ev(() => document.activeElement?.matches('.find-field') &&
+            document.querySelector('.away')?.getBoundingClientRect().top > document.querySelector('.find-bar').getBoundingClientRect().bottom), 5000, 'card below Find');
+          await page.send('Input.insertText', { text: 'Apple line 30' });
+          await until(() => ev(() => document.querySelector('.find-count')?.textContent === '1 of 1'), 5000, 'one match in the long reply');
+          await wait(300);
+          const found = await ev(() => {
+            const current = [...(CSS.highlights?.get('find-current') ?? [])][0] ?? document.querySelector('.find-current');
+            const r = current.getBoundingClientRect(), c = document.querySelector('.away').getBoundingClientRect();
+            const box = document.querySelector('.transcript').getBoundingClientRect();
+            const hit = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+            return { top: r.top, bottom: r.bottom, card: c.bottom, foot: box.bottom,
+              coveredMiddle: r.left < c.right && r.right > c.left && c.top < box.y + box.height / 2 && c.bottom > box.y + box.height / 2,
+              readable: !!hit?.closest('.bubble-assistant .bubble-text') };
+          });
+          precondition('the remaining card covers the middle of the reply column', found.coveredMiddle, found);
+          check('Find shows Apple line 30 below the remaining card', found.top >= found.card && found.bottom <= found.foot && found.readable, found);
+        } else if (twoReplies) {
           check('the remaining reply can still be pressed', shown.count === count - 1 && shown.other === second.name, shown);
           check('New and the first line of the answer are below the remaining card and take a hit',
             shown.card !== null && shown.top >= shown.card && shown.first >= shown.card && shown.newHit && shown.firstHit, shown);
