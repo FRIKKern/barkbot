@@ -2,7 +2,8 @@
 // puts the block's inner text on the clipboard (no fences, newlines kept) and its status reads Copied.
 // The fence's language word (```ts) is a .code-lang caption on its box and never copied; a bare fence
 // has no caption. Control: a paragraph has none. Run inside the stand-in's open conversation (behaviour.mjs, after replyMarkdown).
-export async function copyCode({ check, precondition, ev, open, base, until, stub, key }) {
+export async function copyCode(ctx) {
+  const { check, precondition, ev, open, base, until, stub, key } = ctx;
   stub.rows = [
     { seq: 1, role: 'user', source_markdown: 'show me' },
     { seq: 2, role: 'assistant', source_markdown: ['Here it is:', '', '```ts', 'const a = 1', '  return a', '```', '', 'And a `chip` too.', '', '```', 'plain', '```'].join('\n') },
@@ -61,6 +62,7 @@ export async function copyCode({ check, precondition, ev, open, base, until, stu
   check("a 300-character code line: its pre takes the focus (tabindex 0, labelled 'Code') and ArrowRight scrolls it sideways",
     wide[0].tab === '0' && wide[0].label === 'Code' && moved.focused && moved.left > 0, { wide, moved });
   check('control: a code block that fits has no tabindex and no label', wide[1].tab === null && wide[1].label === null, { wide });
+  await longCopy(ctx);
   const script = ['P = """', '    ```json', '    {}', '    ```', 'https://example.com/inside', '"""'].join('\n');
   const reply = ['```py', script, '```', 'Done. https://example.com/out'].join('\n');
   const html = await landedReplies({ check, precondition, ev, open, base, until, stub }, reply, '```py\nx\n    ```\n<b>&');
@@ -78,6 +80,98 @@ export async function copyCode({ check, precondition, ev, open, base, until, stu
     template.blocks === 1 && template.lang === 'py' && template.copied === script && template.code === script
       && template.links.join() === 'https://example.com/out' && template.paragraphs.join() === 'Done. https://example.com/out'
       && html === '<pre><code>' + script.replaceAll('"', '&quot;') + '</code></pre><p>Done. <a href="https://example.com/out">https://example.com/out</a></p>', { template, html });
+}
+
+// A real pointer at the last line. Enough prose follows to scroll the whole box out of sight.
+async function longCopy({ check, precondition, ev, open, base, until, stub, page, mouse, click }) {
+  const code = Array.from({ length: 80 }, (_, i) => `line ${i + 1}`).join('\n');
+  const reply = ['```', code, '```', '', 'Below the long block.', '', '```', 'short', '```',
+    ...Array.from({ length: 32 }, (_, i) => `\nParagraph ${i + 1}.`)].join('\n');
+  const rows = stub.rows;
+  try {
+    await page.send('Emulation.setDeviceMetricsOverride', { width: 1040, height: 760, deviceScaleFactor: 0, mobile: false });
+    stub.rows = [{ seq: 1, role: 'user', source_markdown: 'show both' }, { seq: 2, role: 'assistant', source_markdown: reply }];
+    await open(`${base}/`);
+    const ready = () => ev((text) => {
+      const blocks = document.querySelectorAll('.convo > .transcript .bubble-assistant .code-box pre code');
+      return blocks.length === 2 && blocks[0].textContent === text && blocks[1].textContent === 'short';
+    }, code);
+    await until(ready, 30000, 'both fences at desktop size').catch(() => {});
+    const screen = await ev(() => ({ width: innerWidth, height: innerHeight, hover: matchMedia('(hover: hover)').matches }));
+    precondition('a mouse and the two stored blocks at 1040 × 760', await ready() && screen.width === 1040 && screen.height === 760 && screen.hover, screen);
+    await ev(async () => {
+      window.__copied = [];
+      Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText: async (s) => { window.__copied.push(s); } } });
+      await document.fonts.ready;
+      await Promise.allSettled(document.querySelector('.bubble-assistant').getAnimations().map((a) => a.finished));
+    });
+    const place = (i, offset) => ev(async (index, dy) => {
+      const t = document.querySelector('.convo > .transcript');
+      const box = t.querySelectorAll('.bubble-assistant .code-box')[index];
+      const r = box.getBoundingClientRect();
+      t.scrollTop += (dy === null ? r.bottom - t.getBoundingClientRect().bottom + 160 : r.top - document.querySelector('.convo-head').getBoundingClientRect().bottom - dy);
+      await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+    }, i, offset);
+    const read = () => ev(() => {
+      const t = document.querySelector('.convo > .transcript');
+      const [box, short] = t.querySelectorAll('.bubble-assistant .code-box');
+      const head = document.querySelector('.convo-head').getBoundingClientRect().bottom;
+      const foot = t.getBoundingClientRect().bottom;
+      const range = document.createRange();
+      range.selectNodeContents(box.querySelector('pre code'));
+      const lines = [...range.getClientRects()];
+      const first = lines[0], last = lines.at(-1);
+      const button = box.querySelector('.code-copy');
+      const b = button.getBoundingClientRect(), x = b.left + b.width / 2, y = b.top + b.height / 2;
+      const toolbar = box.querySelector('.code-toolbar');
+      const bar = toolbar.getBoundingClientRect();
+      const style = getComputedStyle(toolbar);
+      const status = box.querySelector('.code-status');
+      const s = status.getBoundingClientRect();
+      const small = short.getBoundingClientRect(), smallBar = short.querySelector('.code-toolbar').getBoundingClientRect();
+      return {
+        head, foot, scroll: t.scrollTop, top: bar.top, bottom: bar.bottom, end: box.getBoundingClientRect().bottom,
+        corners: [style.borderTopLeftRadius, style.borderTopRightRadius],
+        first: first.top, firstEnd: first.bottom, last: last.top, lastEnd: last.bottom,
+        over: [last.left + last.width / 2, last.top + last.height / 2], x, y,
+        hit: document.elementFromPoint(x, y) === button && getComputedStyle(button).opacity === '1',
+        copied: window.__copied, said: status.textContent === 'Copied' && s.top >= head && s.bottom <= foot
+          && document.elementFromPoint(s.left + s.width / 2, s.top + s.height / 2) === status,
+        shortTop: small.top, shortEnd: small.bottom, shortBar: smallBar.top, shortBottom: smallBar.bottom,
+        shortPre: short.querySelector('pre').getBoundingClientRect().top,
+        shortRadius: getComputedStyle(short.querySelector('.code-toolbar')).borderTopLeftRadius,
+      };
+    });
+    await place(0, 24);
+    const start = await read();
+    check('the first line is clear below its own bar', start.top >= start.head && start.first >= start.bottom && start.firstEnd <= start.foot, start);
+    await place(0, null);
+    const end = await read();
+    precondition('line 80 is in view and line 1 is above the window', end.last >= end.head && end.lastEnd <= end.foot && end.firstEnd < 0, end);
+    await mouse('mouseMoved', ...end.over);
+    const before = await read();
+    precondition('the pointer is over the last code line', await ev(() => !!document.querySelector('.bubble-assistant pre:hover')), before);
+    const reachable = Math.abs(before.top - before.head) <= 1 && before.y > before.head && before.bottom <= before.last && before.hit;
+    check('pointing at line 80 exposes Copy just below the header, hittable at its centre', reachable, before);
+    if (reachable) {
+      await click(before.x, before.y);
+      const after = await read();
+      check('one press copies all 80 lines once, shows Copied and keeps the reading position',
+        after.copied.length === 1 && after.copied[0] === code && after.said && after.scroll === before.scroll, after);
+    }
+    await place(1, 20);
+    const past = await read();
+    precondition('the long block has passed the header and the short block fits', past.end <= past.head && past.shortTop >= past.head && past.shortEnd <= past.foot, past);
+    await place(1, -42);
+    const leaving = await read();
+    precondition('the whole long block has scrolled out of the window', leaving.end < 0, leaving);
+    check('the long bar leaves with its block', past.bottom <= past.end + 1 && leaving.bottom < 0, { past, leaving });
+    check('control: the bar of a short block in view stays flush with its box and its code',
+      [before, past].every((r) => r.shortBar === r.shortTop && r.shortBottom === r.shortPre && r.shortRadius === '8px'), { before, past });
+  } finally {
+    stub.rows = rows;
+    await page.send('Emulation.clearDeviceMetricsOverride');
+  }
 }
 
 // The two live protocols in useConversation.ts. Give each punctuation mark its own delta,

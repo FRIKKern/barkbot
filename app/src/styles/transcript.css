@@ -129,6 +129,10 @@
 .bubble-text .code-box { --ground: color-mix(in srgb, var(--ink) 8%, var(--bg)); background: var(--wash-04); border-radius: 8px; }
 .bubble-text .code-box pre { background: none; }
 .bubble-text .code-toolbar { --ground: var(--bg-raised); display: flex; align-items: center; gap: 6px; padding: 4px 6px 4px 10px; border-radius: 8px 8px 0 0; background: var(--bg-raised); }
+/* In a block taller than the window the bar stays under the 60px header, 16 up into the transcript's 76px padding. Find lies there when open. */
+@media screen and (hover: hover) {
+  .convo:not(:has(> .find-bar)) > .transcript .bubble-assistant .code-toolbar { position: sticky; top: -16px; }
+}
 .bubble-text .code-lang { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 11px; line-height: 14px; -webkit-user-select: none; user-select: none; }
 .bubble-text .code-status { min-width: 0; margin-inline-start: auto; font-size: 12px; line-height: 16px; -webkit-user-select: none; user-select: none; }
 .bubble-text .code-copy { flex: none; min-height: 24px; padding: 2px 8px; border: 1px solid currentColor; border-radius: 6px; font: inherit; font-size: 12px; line-height: 18px; color: var(--ink); background: var(--wash-08); cursor: pointer; opacity: 0; pointer-events: none; }
