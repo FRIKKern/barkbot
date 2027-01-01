@@ -5,7 +5,7 @@
 import {appOf, type Bubble} from './useConversation'
 import {fenceEnd} from '../components/ownParts.ts'
 import {firstGraphemes} from './cut'
-import {clockOf, dayWord} from './when'
+import {clockOf, dayWord, localZone} from './when'
 
 /** A tool call heard on the live stream: its tool's name, the person's message it answered, and the path of the file it read or edited. */
 export type ToolUse = {id: string; name: string; turn: string; file?: string}
@@ -92,7 +92,7 @@ const oncePerFile = (calls: ToolUse[]) => {
  *  card and the bot's tile do. */
 export function turns(bubbles: Bubble[], tools: ToolUse[] = [], now = new Date(), working: AtWork = false, limit = Infinity): {shown: Turn[]; total: number} {
   const out: Turn[] = []
-  const day = now.toDateString()
+  const day = `${now.toDateString()} ${localZone()}`
   let total = 0
   let end = bubbles.length
   for (let i = bubbles.length - 1; i >= 0; i--) {

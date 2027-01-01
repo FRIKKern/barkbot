@@ -12,22 +12,29 @@ export const daysBack = (d: Date, now: Date): number => {
   return Math.round((b - a) / DAY_MS) // round: a day across a clock change is 23 or 25 h
 }
 
-// Each format is made once: a toLocale*String call makes a new one every time, and the Turns card
+// Each format is made once per zone: a toLocale*String call makes a new one every time, and the Turns card
 // reads a day and a clock for every message on each change (2,000 rows; its rule comes back with task-181819113d8ac05f).
 // The same words as toLocale*String with these options; a time that cannot be read is "Invalid Date" as there.
 const said = (f: Intl.DateTimeFormat) => (d: Date) => (Number.isFinite(d.getTime()) ? f.format(d) : 'Invalid Date')
-const weekday = said(new Intl.DateTimeFormat('en-US', {weekday: 'long'}))
-const monthDay = said(new Intl.DateTimeFormat('en-US', {month: 'short', day: 'numeric'}))
-const monthDayYear = said(new Intl.DateTimeFormat('en-US', {month: 'short', day: 'numeric', year: 'numeric'}))
+const currentZone = () => new Intl.DateTimeFormat().resolvedOptions().timeZone
+const formats = (zone: string) => ({
+  zone,
+  weekday: said(new Intl.DateTimeFormat('en-US', {weekday: 'long'})),
+  monthDay: said(new Intl.DateTimeFormat('en-US', {month: 'short', day: 'numeric'})),
+  monthDayYear: said(new Intl.DateTimeFormat('en-US', {month: 'short', day: 'numeric', year: 'numeric'})),
+  clock: said(new Intl.DateTimeFormat('en-US', {hour: 'numeric', minute: '2-digit'})),
+})
+let local = formats(currentZone())
+export const localZone = () => local.zone
 /** The clock of a time, "9:05 AM" (toLocaleTimeString('en-US', {hour: 'numeric', minute: '2-digit'})). */
-export const clockOf = said(new Intl.DateTimeFormat('en-US', {hour: 'numeric', minute: '2-digit'}))
+export const clockOf = (d: Date) => local.clock(d)
 
 export const dayWord = (d: Date, now: Date): string => {
   const back = daysBack(d, now)
   if (back === 0) return 'Today'
   if (back === 1) return 'Yesterday'
-  if (back > 1 && back <= 6) return weekday(d)
-  return d.getFullYear() !== now.getFullYear() ? monthDayYear(d) : monthDay(d)
+  if (back > 1 && back <= 6) return local.weekday(d)
+  return d.getFullYear() !== now.getFullYear() ? local.monthDayYear(d) : local.monthDay(d)
 }
 
 // How long ago a bot's last message was written, for its hover preview: "now" under a minute,
@@ -70,22 +77,28 @@ const pageClock = (): DayClock => ({
   },
 })
 
-/** Calls `onDay` with the local day (Date.toDateString) each time it is no longer `since`, the day the
- *  view was drawn for: once per new day, so a same-day return draws nothing. The day is read from the
+/** Calls `onDay` when the local date or zone changes. A move on the same day adds the zone to the
+ *  date so the view redraws even when both places still call it Monday. The day is read from the
  *  clock when a timer or a return comes, never worked out from when it was set, so a timer that comes a
  *  day late says the day it is. Returns a stop: after it nothing is called, not even by a timer or a
  *  return already on its way, so an unmounted view writes no state. */
 export function watchDay(onDay: (day: string) => void, since: string, clock: DayClock = pageClock()): () => void {
   let day = since
+  let zone = local.zone
   let timer: unknown
   let stopped = false
   const look = () => {
     if (stopped) return
     const now = clock.now()
     const today = now.toDateString()
-    if (today !== day) {
+    // Intl keeps the zone it was made in. Refresh it once, but tell each open view of the move.
+    const here = currentZone()
+    if (here !== local.zone) local = formats(here)
+    if (today !== day || here !== zone) {
+      const key = today === day ? `${today} ${here}` : today
       day = today
-      onDay(today)
+      zone = here
+      onDay(key)
     }
     clock.cancel(timer)
     const next = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1)
