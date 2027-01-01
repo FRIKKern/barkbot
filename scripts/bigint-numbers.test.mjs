@@ -45,3 +45,15 @@ test('control: the text is kept as written', () => {
   const out = highlight(text, 'ts');
   assert.equal(out.map((p) => (typeof p === 'string' ? p : p.text)).join(''), text);
 });
+
+test('an escaped slash in a JS or TS pattern does not turn the following code into a comment', () => {
+  for (const lang of ['js', 'ts']) {
+    for (const [pattern, comment] of [[String.raw`/^https?:\/\//`, '// web'], [String.raw`/^\/*home/`, '/* home */']]) {
+      const text = `if (${pattern}.test(url)) return 1n ${comment}`;
+      const out = highlight(text, lang);
+      assert.equal(out.map((p) => typeof p === 'string' ? p : p.text).join(''), text);
+      assert.deepEqual(out.filter((p) => typeof p !== 'string').map((p) => [p.className, p.text]),
+        [['tok-kw', 'if'], ['tok-kw', 'return'], ['tok-num', '1n'], ['tok-com', comment]]);
+    }
+  }
+});

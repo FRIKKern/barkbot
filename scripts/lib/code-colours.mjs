@@ -6,10 +6,12 @@
 // words were drawn as keywords); control (passes before and after): a closed one-line /* */ is one span and the next line's
 // keyword is coloured, so the end-of-text fallback only ever applies to a comment that never closes. Run inside the stand-in's open conversation (behaviour.mjs, after copyCode).
 export async function codeColours({ check, precondition, ev, open, base, until, stub }) {
+  const urlCheck = String.raw`if (/^https?:\/\//.test(url)) return 1n // web`;
   stub.rows = [
     { seq: 1, role: 'user', source_markdown: 'show me' },
     { seq: 2, role: 'assistant', source_markdown: ['```ts', 'const a = "x" // note', '```', '', '```py', 'n = 42  # if', '```', '', '```', 'const b = "y"', '```', '', '```rust', 'let c = 1', '```', '',
-      '```ts', '/**', ' * if this returns', ' */', '```', '', '```py', '"""', 'return x', '"""', '```', '', '```ts', '/* a */', 'return x', '```'].join('\n') },
+      '```ts', '/**', ' * if this returns', ' */', '```', '', '```py', '"""', 'return x', '"""', '```', '', '```ts', '/* a */', 'return x', '```', '',
+      '```js', urlCheck, '```'].join('\n') },
   ];
   await open(`${base}/`);
   const read = () => ev(() => [...document.querySelectorAll('.bubble[data-role="assistant"] .bubble-text pre code')].map((c) => ({
@@ -17,9 +19,9 @@ export async function codeColours({ check, precondition, ev, open, base, until, 
     spans: [...c.querySelectorAll('span')].map((s) => [s.className, s.textContent]),
     colour: (() => { const k = c.querySelector('.tok-kw'); return k ? getComputedStyle(k).color !== getComputedStyle(c).color : null; })(),
   })));
-  await until(async () => (await read()).length === 7, 30000, 'the stored reply with seven code blocks').catch(() => {});
+  await until(async () => (await read()).length === 8, 30000, 'the stored reply with eight code blocks').catch(() => {});
   const blocks = await read();
-  precondition('the live page shows the stored reply with seven code blocks', blocks.length === 7 && blocks[0].text === 'const a = "x" // note', { blocks });
+  precondition('the live page shows the stored reply with eight code blocks', blocks.length === 8 && blocks[0].text === 'const a = "x" // note', { blocks });
   const ts = blocks[0] ?? { spans: [] };
   check('a ```ts block holding const a = "x" // note: const in a keyword span, "x" in a string span, // note in a comment span, and the keyword drawn in its own colour',
     JSON.stringify(ts.spans) === JSON.stringify([['tok-kw', 'const'], ['tok-str', '"x"'], ['tok-com', '// note']]) && ts.colour === true, { ts });
@@ -37,6 +39,9 @@ export async function codeColours({ check, precondition, ev, open, base, until, 
   const after = blocks[6] ?? { spans: [] };
   check('control: in a ```ts block, a closed /* a */ is one comment span and the next line is code, its return a keyword',
     JSON.stringify(after.spans) === JSON.stringify([['tok-com', '/* a */'], ['tok-kw', 'return']]), { after });
+  const url = blocks[7];
+  check('after a URL pattern, return and 1n are code and only // web is a comment',
+    url?.text === urlCheck && JSON.stringify(url.spans) === JSON.stringify([['tok-kw', 'if'], ['tok-kw', 'return'], ['tok-num', '1n'], ['tok-com', '// web']]), { url });
   await ev(() => {
     window.__copied = [];
     Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText: async (t) => { window.__copied.push(t); } } });
