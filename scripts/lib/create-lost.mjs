@@ -33,7 +33,7 @@ export async function createLost({ check, ev, stub, ids, live, until, wait, key,
 
   // The page's first call for this bot is held here until it is let go, so nothing hangs on how fast the machine is; a second call would go at once.
   const hold = (name) => ev((name) => {
-    const real = (window.__fetch = window.fetch); window.__asked = 0;
+    const real = (window.__fetch = window.fetch); window.__asked = 0; window.__letGo = null;
     window.fetch = (u, init) => {
       if (typeof init?.body !== 'string' || !init.body.includes(name)) return real(u, init);
       return window.__asked++ ? real(u, init) : new Promise((ok, no) => { window.__letGo = () => real(u, init).then(ok, no); });
@@ -82,4 +82,23 @@ export async function createLost({ check, ev, stub, ids, live, until, wait, key,
     before.placeholder === 'Message Lost' && before.bot === lost && before.focus && before.made === 0 && before.inRail === 0 && before.line === null &&
     after.placeholder === 'Message Lost' && after.bot === lost && after.focus && after.made === 1 && after.inRail === 1 && /^“Quill” was made\./.test(after.line ?? '') && after.reach &&
     opened.placeholder === 'Message Quill' && opened.bot === named('Quill')[0] && opened.inRail === 1 && opened.line === null, { before, after, opened });
+
+  // The live page replaces its whole window on a bot change, even if the old dialog's close handler does nothing.
+  await hold('Maple');
+  await openDialog(); await typeName('Maple'); await press('Create');
+  await until(() => ev(() => !!window.__letGo), 3000, 'Maple to be on its way');
+  await key('Escape'); await until(async () => !(await dialog()), 3000, 'New Bot to close');
+  await ev(() => document.querySelector('button[aria-label="Connect apps"]').click());
+  const inApps = () => ev(() => !!document.activeElement?.closest('.overlay .connect-apps'));
+  await until(inApps, 3000, 'focus in Connect apps');
+  const waiting = { bot: (await at()).bot, records: named('Maple').length, focus: await inApps() };
+  await ev(() => { window.__letGo(); window.fetch = window.__fetch; });
+  await until(async () => { const s = await at(); return !!s.line || s.bot !== waiting.bot; }, 10000, 'Maple to be announced or opened');
+  const landed = { ...(await at()), apps: await inApps(), listed: ids().filter((id) => named('Maple').includes(id)).length };
+  if (landed.apps) await key('Escape');
+  await until(() => ev(() => !document.querySelector('.overlay .connect-apps') && !document.querySelector('.transcript')?.closest('[inert]')), 3000, 'Connect apps to close');
+  const back = await at();
+  check('Opening Connect apps while Maple is being made keeps focus there until Escape, then Quill shows that Maple was made',
+    waiting.focus && waiting.bot === named('Quill')[0] && waiting.records === 0 &&
+    landed.apps && landed.bot === waiting.bot && landed.listed === 1 && back.bot === waiting.bot && back.reach && /^“Maple” was made\./.test(back.line ?? ''), { waiting, landed, back });
 }
