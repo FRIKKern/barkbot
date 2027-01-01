@@ -65,7 +65,9 @@ async function number({ check, precondition, ev, open, base, until, stub, page, 
           return { whole: r.width > 0 && r.left >= left - 0.5 && r.right <= right + 0.5, words: [r1(r.left - row.left), r1(r.right - row.left)], room: [r1(left - row.left), r1(right - row.left)] };
         };
         const sign = text.search(/[#@]\w+$/), repo = label.firstElementChild, icon = a.querySelector('.row-icon').getBoundingClientRect(), arrow = a.querySelector('.row-chevron').getBoundingClientRect(), box = label.getBoundingClientRect();
+        const show = a.nextElementSibling;
         return {
+          show: show?.matches('button.library-show') && show.checkVisibility() && show.offsetWidth === 28 && show.offsetHeight === 28 ? show.getAttribute('aria-label') : null,
           text, href: a.getAttribute('href'),
           number: sign < 0 ? null : shown(sign), digits: sign < 0 ? null : shown(sign + 1),
           repository: repo.clientWidth,
@@ -96,6 +98,7 @@ async function number({ check, precondition, ev, open, base, until, stub, page, 
     e.scrollIntoView({ block: 'center' });
     // Use the first and last device pixel addresses. At 2x, bottom - 0.25 is halfway to the next address.
     const r = e.getBoundingClientRect(), scale = devicePixelRatio;
+    if (!r.width || !r.height) return 'no room for the pointer';
     const y = fy === 'first' ? Math.round(r.top * scale) / scale
       : fy === 'last' ? (Math.round(r.bottom * scale) - 1) / scale : r.top + r.height * fy;
     const hit = document.elementFromPoint(r.left + r.width * fx, y);
@@ -214,6 +217,7 @@ async function number({ check, precondition, ev, open, base, until, stub, page, 
   const narrow = await look();
   precondition('the panel stands at 208 with the same rows', narrow.window === 720 && Math.abs(narrow.panel - 208) < 0.01 && long(narrow).length === 3, narrow);
   check('panel 208: every digit of the three numbers is drawn', long(narrow).every((r) => r.digits?.whole === true), long(narrow));
+  check('control: at 720 each link keeps its icon, insets, arrow and height', narrow.rows.every((r) => r.places === '12,38,38,12,36'), narrow);
   await page.send('Emulation.clearDeviceMetricsOverride');
 
   // Library, from a fresh page at the usual width.
@@ -229,5 +233,26 @@ async function number({ check, precondition, ev, open, base, until, stub, page, 
   const titles = [];
   for (let n = 0; n < library.length; n++) titles.push({ name: library[n].name, title: await titleAt('aside.details .library-items .library-name', n, 0.5, 0.5) });
   check('resting on a cut name in Library gives the whole name, of a page and of a file', titles.length === WANT.length && titles.slice(1).every((t) => t.title === t.name), titles);
+
+  // At 640 the panel is only 148 wide. Two pull requests for the same project must be distinguishable.
+  stub.rows = [
+    { seq: 1, role: 'user', source_markdown: 'what is open?' },
+    { seq: 2, role: 'assistant', source_markdown: 'Opened https://github.com/acme/app/pull/7 and https://github.com/acme/app/pull/9 today.' },
+  ];
+  await page.send('Emulation.setDeviceMetricsOverride', { width: 640, height: 760, deviceScaleFactor: 1, mobile: false });
+  await open(`${base}/`);
+  await comes(() => ev((s) => document.querySelector(s)?.getAttribute('aria-expanded') === 'false', PILL), 'the panel closed at 640');
+  await press(PILL);
+  await comes(async () => { const l = await look(); return l.panel === 148 && l.rows.length === 2; }, 'both rows at 148');
+  const small = await look(), viewport = await ev(() => [innerWidth, innerHeight, devicePixelRatio]);
+  const pulls = [9, 7];
+  precondition('at 640 × 760, 1×, Activity has #9 and #7 from the same project in a 148 px panel',
+    viewport.join() === '640,760,1' && small.panel === 148 && small.tab === 'Activity' && small.rows.length === 2 &&
+    small.rows.every((r, i) => r.text === `acme/app #${pulls[i]}` && r.href === `https://github.com/acme/app/pull/${pulls[i]}`), { viewport, small });
+  check('control: each link still has its own 28 × 28 Show button', small.rows.every((r) => r.show === `Show ${r.text} in conversation`), small.rows);
+  check('at 640 both #9 and #7 are drawn whole', small.rows.every((r) => r.number?.whole === true), small.rows);
+  const centres = [];
+  for (const { text, href } of small.rows) centres.push({ text, title: await titleAt(`aside.details a.row[href="${href}"] > .row-label`, 0, 0.5, 0.5) });
+  check('at 640 the middle of each label gives its own full title', centres.length === 2 && centres.every((c) => c.title === c.text), centres);
   check('every step came in time', late.length === 0, late);
 }
