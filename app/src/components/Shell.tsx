@@ -197,12 +197,13 @@ export function Shell({scene: start, transcript, composer, onSendAbout, onAboutL
     if (!railOpen || !matchMedia(PHONE).matches) return
     // The drawer is drawn now (its visibility flips at once on open), so its tiles take the focus.
     drawerStart(botsRef.current?.closest('.app')?.querySelector('aside.rail'))?.focus()
+    // A press on empty rail space can blur the tile before typing moves focus to Prompt.
+    // Watch where focus arrives, even when it comes from no control at all.
     const shut = (e: FocusEvent) => {
-      if (!matchMedia(PHONE).matches || !(e.target as Element | null)?.closest?.('aside.rail')) return
-      if (leftDrawer(e.relatedTarget as Element | null)) setRailOpen(false)
+      if (matchMedia(PHONE).matches && leftDrawer(e.target as Element | null)) setRailOpen(false)
     }
-    document.addEventListener('focusout', shut)
-    return () => document.removeEventListener('focusout', shut)
+    document.addEventListener('focusin', shut)
+    return () => document.removeEventListener('focusin', shut)
   }, [railOpen])
   const closePanel = useCallback(() => {
     const inPanel = !!document.activeElement?.closest('aside.details')
