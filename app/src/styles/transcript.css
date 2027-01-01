@@ -26,6 +26,7 @@
 @media (forced-colors: active) { .convo-bar { background: GrayText; forced-color-adjust: none; } }
 @media print { .convo-bar { display: none; } }
 .column { position: relative; /* holds its words for a screen reader alone: .sr-only */ max-width: var(--column); margin: 0 auto; display: flex; flex-direction: column; }
+@media screen { .transcript > .column { margin-top: var(--reading-gap, 0px); } }
 /* The day and time line: the oracle's <time> is the whole 28-tall row, 10 above the row under it
    (1.2.3: oracle-file-sent, -pictures-sent, -pictures-waiting; Gate A's "time" case). The oracle's
    12/16 on 0.12px, unfitted. The captures show two times, and the stand-in face (F6) sets both
