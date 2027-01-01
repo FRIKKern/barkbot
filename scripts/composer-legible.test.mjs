@@ -241,6 +241,12 @@ test('Settings, Bots in the rail: a name stands 10 from its picture, as a row\'s
   assert.equal(says(".set-label:has(> [class*='face'])").gap, '10px');
 });
 
+test('Settings: in a short window the last section scrolls into reach without squeezing the buttons below 24px', () => {
+  const nav = says('.set-nav', true), tab = says('.set-tab', true);
+  assert.equal(nav['overflow-y'], 'auto', 'the section list must scroll inside the clipped dialog');
+  assert.ok(parseFloat(tab['min-height']) >= 24, 'each section keeps a full pointer target');
+});
+
 test('Settings: the sections give way to the matches, but never where the search field is not drawn', () => {
   const tab = '.set-nav[data-searching] .set-tab';
   assert.equal(says(tab).display, 'none');

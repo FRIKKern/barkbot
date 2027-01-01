@@ -50,6 +50,22 @@ export async function viewsSmall({ check, precondition, ev, open, base, until, w
     check("at 640x520 Settings' sidebar keeps only its icons and each tab keeps its name as its label",
       set.tabs.length > 0 && set.tabs.every((t) => t.text.length > 0 && t.seen === false && t.w <= 40), set.tabs);
 
+    // Shrink the open window to the space left by 400% zoom on a 1280 x 480 page.
+    await size(320, 120);
+    const short = await ev(() => {
+      const nav = document.querySelector('.settings .set-nav');
+      const updates = [...nav.querySelectorAll('.set-tab')].find((b) => b.textContent.trim() === 'Updates');
+      if (!updates) return null;
+      nav.scrollTop = nav.scrollHeight;
+      const r = updates.getBoundingClientRect();
+      const hit = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+      return { width: innerWidth, height: innerHeight, scroll: getComputedStyle(nav).overflowY,
+        inReach: updates.contains(hit), target: r.height, dialogScroll: nav.closest('.view').scrollTop };
+    });
+    precondition('the open Settings dialog still has Updates at 320x120', short?.width === 320 && short.height === 120, short);
+    check('scrolling the sections brings Updates under the pointer without moving the dialog',
+      ['auto', 'scroll'].includes(short.scroll) && short.inReach && short.target >= 24 && short.dialogScroll === 0, short);
+
     const apps = await at('apps', 640, 520);
     precondition('Connect apps is up at 640x520', !!apps && apps.vw === 640, apps);
     check('at 640x520 the Connect apps dialog and its Close button lie inside the viewport', apps.dialogIn && apps.closeIn, apps);
