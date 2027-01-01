@@ -471,7 +471,10 @@ export function useConversation(sessionId: string | null, transport: Transport =
   // must not give its tools to an older question while the rows are on their way.
   const used = useCallback((name: unknown, id: unknown, asks: boolean, input?: Frame) => {
     if (typeof name !== 'string') return
-    const last = [...said.current].reverse().find((b) => b.role === 'user' && !b.answered)
+    // On return the question may be waiting for its frame. After a drop the
+    // same turn number can survive even though a newer question has arrived.
+    const local = heard.current.local
+    const last = lastUser(asks && local?.turn === turn.current ? includingRows() : said.current)
     if (!last || (!asks && last.turn !== turn.current)) return
     usedAny.current = true
     const owner = corrected.current?.old === last.key ? corrected.current.key : last.key
@@ -481,7 +484,7 @@ export function useConversation(sessionId: string | null, transport: Transport =
       if (at < 0) return [...all, {id: typeof id === 'string' ? id : newId(), name, turn: owner, file}]
       return file && !all[at].file ? all.map((t, i) => (i === at ? {...t, file} : t)) : all
     })
-  }, [])
+  }, [includingRows])
   const [working, setWorking] = useState<Working>(null)
   // The turn that runs began where this page could not hear it: before it opened, or while the stream was away. `silent`: nothing
   // of it is heard yet, only that the bot works. `since`: when it was said to begin, if that was heard. `heard`: when this page first knew of it.
