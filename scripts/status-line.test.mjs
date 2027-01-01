@@ -232,3 +232,22 @@ test('a waiting ask takes first place on Jump to latest and leaves a new reply m
   assert.equal(h.jump(), 'dot');
   assert.equal(h.description(), 'New reply below');
 });
+
+test('a second drop clears the screen reader’s earlier Listen again confirmation', async (t) => {
+  const page = await pages(t);
+  const transcript = await page.mount('components/Transcript.tsx');
+  const props = { bot: 'Ada', of: { botId: 'ada', hostId: 'h' }, bubbles: [], working: null };
+  const read = (relistened, error = null) => {
+    const { all } = transcript.draw({ ...props, relistened, error });
+    const alert = all.find((x) => x.props?.className === 'chat-error');
+    const status = all.find((x) => x.props?.className === 'sr-only chat-listen-said');
+    assert.equal(status.props.role, 'status');
+    return [alert?.props.children[0] ?? null, status.props.children];
+  };
+  const down = 'Reconnecting to the conversation… replies will show once it is back';
+  assert.deepEqual(read(0), [null, '']);
+  assert.deepEqual(read(1), [null, 'Listening for replies again']);
+  assert.deepEqual(read(1, down), [down, '']);
+  assert.deepEqual(read(1), [null, ''], 'an automatic reconnect does not repeat the confirmation');
+  assert.deepEqual(read(2), [null, 'Listening for replies again'], 'a new successful press is news');
+});

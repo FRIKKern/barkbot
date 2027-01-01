@@ -486,6 +486,8 @@ export function Transcript({bot, startedAt, bubbles, working, awaited, error, pr
   const listenHeld = useRef(false)
   const [listenSaid, setListenSaid] = useState('')
   const relistenedAt = useRef(relistened)
+  // A later alert supersedes the confirmation. Otherwise a second drop still reads as a successful reconnect below it.
+  useLayoutEffect(() => { if (error) setListenSaid('') }, [error])
   useEffect(() => {
     if (relistened === relistenedAt.current) return
     relistenedAt.current = relistened
