@@ -69,3 +69,11 @@ test('composed and decomposed accents tie, and ø, æ and dotless ı stay distin
     assert.deepEqual(library([app(other), app(query)], query), [app(query)]);
   }
 });
+
+test('Library finds Straße by its capitals and ranks the typed spelling first', () => {
+  const street = app('Straße'), capitals = app('STRASSE'), other = app('Strand');
+  const rows = [street, other, capitals];
+  assert.deepEqual(library(rows, street.name.toUpperCase()), [capitals, street]);
+  assert.deepEqual(library(rows, 'Straße'), [street, capitals]);
+  assert.deepEqual(library([app('GROẞE Straße.pdf')], 'strasse grosse'), [app('GROẞE Straße.pdf')]);
+});
