@@ -288,10 +288,11 @@ export function FindBar({stored, between}: {stored?: StoredWord; between?: boole
     cancelJump.current?.()
     const back = before.current
     before.current = null
-    const resumed = finishFind(document.querySelector<HTMLElement>('.transcript'), counted === query && count === 0)
+    // An empty field is a miss at once: its count is drawn a moment after the marks are gone, and Escape can come between.
+    const missed = searching && (query === '' || counted === query) && count === 0
+    const resumed = finishFind(document.querySelector<HTMLElement>('.transcript'), missed)
     // A match in a card that waits for an answer is in no message.
     if (goTo(match.current)) return
-    const missed = query !== '' && counted === query && count === 0
     const returned = resumed || (missed && reading.current?.restore())
     if (back?.isConnected) back.focus({preventScroll: !!returned})
   }

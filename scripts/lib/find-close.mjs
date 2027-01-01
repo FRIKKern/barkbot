@@ -177,6 +177,49 @@ export async function findClose({ check, precondition, ev, open, base, until, wa
   const back = await miss('Escape');
   check('reopening on acorn, then replacing it with a miss, returns to the place of this opening',
     reopened.word === 'acorn' && reopened.count === '1 of 1' && reopened.top < start.top && sameRow(start, back), { start, reopened, back });
+  // Reopened on the old hit, then cleared: closing goes back to the reading place, but not past a scroll by hand.
+  for (const by of ['Escape', 'Close find']) for (const scrolled of [false, true]) {
+    await search('Prompt', 'acorn');
+    await close('Escape');
+    const from = await place(false);
+    await find();
+    await until(async () => (await read()).tenInView, 3000, 'reopening on acorn brought message 10 into view');
+    const opened = await read();
+    precondition('Find reopened on acorn, in message 10, away from the reading place', opened.word === 'acorn' && opened.count === '1 of 1' && opened.tenInView && !sameRow(from, opened), { from, opened });
+    if (scrolled) {
+      await until(async () => { const top = (await read()).top; await frames(3); return (await read()).top === top; }, 3000, 'message 10 to stay in place');
+      await ev(() => { document.querySelector('.transcript').scrollTop = 321; });
+      await until(async () => (await read()).top === 321, 3000, 'scrolled by hand');
+      await frames(2);
+    }
+    await press('Backspace', 'Backspace', 8);
+    await until(async () => { const s = await read(); return s.word === '' && s.marked === 0; }, 3000, 'the field cleared');
+    const cleared = await read(), closed = await close(by);
+    precondition('the field was empty and focus went back to Prompt', cleared.word === '' && cleared.current === 0 && !closed.bar && closed.on === 'Prompt', { cleared, closed });
+    check(scrolled ? `control: reopening on acorn, a scroll by hand, clearing it, ${by}: the chat stays where it was scrolled` : `reopening on acorn, clearing it, ${by}: back to the reading place`,
+      scrolled ? closed.top === 321 : sameRow(from, closed), { from, opened, cleared, closed });
+  }
+  // Escape in the same moment as the clearing, before the page has drawn the new count: no wait in between, so no luck either.
+  await search('Prompt', 'acorn');
+  await close('Escape');
+  const before = await place(false);
+  await find();
+  await until(async () => (await read()).tenInView, 3000, 'reopening on acorn brought message 10 into view');
+  const onHit = await read();
+  precondition('Find reopened on acorn once more, in message 10, away from the reading place', onHit.word === 'acorn' && onHit.tenInView && !sameRow(before, onHit), { before, onHit });
+  const atOnce = await ev(async () => {
+    const field = document.querySelector('.find-field');
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(field, '');
+    field.dispatchEvent(new Event('input', { bubbles: true }));
+    for (let i = 0; i < 10; i++) await null; // React draws the empty field here; its count comes in a task of its own
+    field.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', code: 'Escape', bubbles: true, cancelable: true }));
+    return field.value;
+  });
+  await until(async () => !(await read()).bar, 3000, 'the bar closed').catch(() => {});
+  await wait(200);
+  const gone = await read();
+  check('reopening on acorn, clearing it and Escape in the same moment: back to the reading place',
+    atOnce === '' && !gone.bar && gone.on === 'Prompt' && sameRow(before, gone), { before, onHit, atOnce, gone });
   await ev(() => document.activeElement?.blur?.());
   stub.rows = [];
 }
