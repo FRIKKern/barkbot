@@ -46,6 +46,7 @@ const fits = (selector) => {
   return (el) => (!tag || el.type === tag) && (!cls || (el.props.className ?? '').split(' ').includes(cls.slice(1))) && has.every(([, k, v]) => String(el.props[k]) === v);
 };
 const node = (el) => ({
+  offsetHeight: fits('.who')(el) ? 129 : 0,
   scrollTop: 0, focus: () => { document.activeElement = { el, name: el.props['aria-label'] ?? words(el) }; },
   querySelector: (s) => under(el).filter(fits(s)).map(node)[0] ?? null, querySelectorAll: (s) => under(el).filter(fits(s)).map(node), closest: () => null,
 });
@@ -61,13 +62,26 @@ function panel(t, given = {}) {
   globalThis.document = { body, activeElement: body, querySelector: () => null };
   t.after(() => { reset(); delete globalThis.document; });
   let props = { scene: { active: 'ada', bots: [{ id: 'ada', name: 'Ada' }], panelOpen: true, tab: 'library' }, name: 'Ada', bubbles: TALK, stored: 'known', ...given };
-  let all = [], held = [];
+  let all = [], held = [], list, pane;
   const once = () => render(() => {
     const top = Details(props);
     for (const el of under(top)) if (el.type?.name === 'KindFilter') el.props = { ...el.props, children: el.type(el.props) };
     all = under(top);
     for (const ref of held) ref.current = null;
     held = all.filter((el) => el.props.ref && typeof el.props.ref === 'object').map((el) => (el.props.ref.current = node(el), el.props.ref));
+    // A new set of rows keeps both scroll positions while the panel and list stay mounted.
+    const next = all.find(fits('.details-body')).props.ref.current;
+    next.scrollTop = pane?.scrollTop ?? 0;
+    pane = next;
+    const ul = all.find(fits('.library-items'));
+    if (ul && !list) {
+      list = node(ul);
+      list.detach = () => ul.props.ref(null);
+      ul.props.ref(list);
+    } else if (!ul && list) {
+      list.detach();
+      list = null;
+    }
     // A control that is drawn no more takes the focus with it, as in a browser.
     const on = document.activeElement;
     if (on !== body && !all.some((el) => el.type === on.el.type && (el.props['aria-label'] ?? words(el)) === on.name)) document.activeElement = body;
@@ -86,11 +100,43 @@ function panel(t, given = {}) {
   look();
   return {
     look, given: (more) => { props = { ...props, ...more }; return look(); },
+    scroll: (y, short) => { (short ? pane : list).scrollTop = y; },
+    offset: (short) => (short ? pane : list).scrollTop,
     choose: (label) => press(find('[role=radio]').find((r) => words(r) === label)),
     type(text) { if (!find('.lib-search-field').length) press(find('.lib-search-hit')[0]); const field = find('.lib-search-field')[0]; node(field).focus(); field.props.onChange({ target: { value: text } }); return look(); },
     show: () => press(find('.ca-elsewhere')[0]),
   };
 }
+
+const many = Array.from({ length: 40 }, (_, i) => ({
+  key: String(i), role: 'user', text: '', files: ['plan', 'notes'].map((word) => ({ id: word + i, name: `${word}-${i}.txt`, size: 14 })),
+  images: ['p' + i], imageNames: [`plan-${i}.png`],
+}));
+
+for (const short of [false, true]) {
+  test(`a new Library search starts at its first match when the ${short ? 'panel' : 'list'} scrolls`, (t) => {
+    const p = panel(t, { bubbles: many });
+    p.choose('Files');
+    assert.equal(p.type('notes').rows.length, 40);
+    p.scroll(720, short);
+    const result = p.type('plan');
+    assert.deepEqual([result.rows.length, result.rows[0], result.focus], [40, 'plan-39.txt', 'Search']);
+    assert.equal(p.offset(short), short ? 129 : 0, 'the newest match is above the old scroll position');
+  });
+}
+
+test('a different kind starts at the first match, while a redraw or the same kind keeps the place', (t) => {
+  const p = panel(t, { bubbles: many });
+  p.type('plan');
+  p.choose('Pictures');
+  p.scroll(720);
+  p.given({ bubbles: [...many] });
+  p.choose('Pictures');
+  assert.equal(p.offset(), 720);
+  const files = p.choose('Files');
+  assert.deepEqual([files.rows.length, files.rows[0], files.field, files.focus], [40, 'plan-39.txt', 'plan', 'Files']);
+  assert.equal(p.offset(), 0, 'Files inherited the scroll position of Pictures');
+});
 
 test('Pictures chosen, a search only a file fits: it says so of the pictures, and offers the one in All', (t) => {
   const p = panel(t);
