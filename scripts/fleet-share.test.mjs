@@ -125,3 +125,134 @@ test('control: with working locks a tab that comes later is told how things stan
   assert.equal(later.told.length, 1);
   assert.match(later.told[0], /^snapshot .*"bea".*working/);
 });
+
+// Let the real useFleet open a stream per page and read the very flag FleetNote reads.
+// Each import gets its own page's flag. The clock and the interruption are ours.
+const hooks = 'data:text/javascript,' + encodeURIComponent(`
+  export const stops = [];
+  export const useEffect = start => stops.push(start());
+  export const states = [];
+  export const useState = initial => {
+    const i = states.push(initial) - 1;
+    return [initial, change => { states[i] = change(states[i]); }];
+  };
+  export const useCallback = f => f;
+  export const useSyncExternalStore = (_, get) => get();
+`);
+registerHooks({ resolve: (name, context, next) => next(name === 'react' && context.parentURL?.includes('/useFleet.ts?') ? hooks : name, context) });
+
+async function fleetPages(t, locks) {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const b = browser(t, locks), { stops, states } = await import(hooks);
+  Object.assign(EventSource, { CONNECTING: 0, OPEN: 1, CLOSED: 2 });
+  globalThis.window = new EventTarget();
+  globalThis.document = new EventTarget();
+  t.after(() => {
+    for (const stop of stops.splice(0)) stop();
+    states.length = 0;
+    delete globalThis.window;
+    delete globalThis.document;
+  });
+  const pages = [];
+  const join = async () => {
+    const page = await import(`../app/src/chat/useFleet.ts?${encodeURIComponent(t.name)}-${pages.length}`);
+    page.useFleet();
+    pages.push(page.useFleetDown);
+    await settle();
+  };
+  const line = (expected, why) => assert.deepEqual(pages.map((down) => down()), expected, why);
+  await join();
+  const snapshot = async (row = WORKING) => {
+    for (const s of b.open()) s.readyState = EventSource.OPEN;
+    await b.say('snapshot', { sessions: [row] });
+  };
+  const drop = async () => {
+    for (const s of b.open()) {
+      s.readyState = EventSource.CONNECTING;
+      s.onerror(new Event('error'));
+    }
+    await settle();
+  };
+  const resume = async () => {
+    for (const s of b.open()) {
+      s.readyState = EventSource.OPEN;
+      s.dispatchEvent(new Event('open'));
+    }
+    await settle();
+  };
+  return { b, states, stops, pages, join, line, snapshot, drop, resume };
+}
+
+for (const locks of ['missing', 'work']) test(`a browser retry lasting three seconds warns every tab until a fresh snapshot (locks: ${locks})`, async (t) => {
+  const { b, states, pages, join, line, snapshot, drop } = await fleetPages(t, locks);
+  if (locks === 'work') await join();
+  const yes = pages.map(() => true), no = pages.map(() => false);
+  await snapshot();
+  await drop();
+  t.mock.timers.tick(2500);
+  await snapshot();
+  t.mock.timers.tick(3000);
+  line(no, 'a short drop stays quiet');
+  await drop();
+  t.mock.timers.tick(2000);
+  await drop();
+  t.mock.timers.tick(999);
+  line(no, 'not yet three seconds');
+  t.mock.timers.tick(1);
+  line(yes, 'Working can be stale while the browser reconnects');
+  if (locks === 'work') {
+    await join();
+    line([true, true, false], 'the last known snapshot is no proof of recovery');
+    t.mock.timers.tick(3000);
+    line([true, true, true], 'a tab joining during the drop hears about it too');
+  }
+  assert.deepEqual(b.open(), [b.streams[0]], 'the browser still owns the one retry');
+  const bea = () => states.map((state) => state?.rows.get('bea'));
+  assert.deepEqual(bea(), pages.map(() => 'working'), 'all tabs have the last known state');
+  await snapshot({ ...WORKING, agent_state: 'idle' });
+  line(pages.map(() => false), 'the next snapshot clears every line');
+  assert.deepEqual(bea(), pages.map(() => 'idle'), 'all tabs see the new state');
+});
+
+// A current Last-Event-ID can leave the resumed stream silent, or bring only a later state.
+for (const locks of ['missing', 'work']) {
+  for (const how of ['short', 'long', 'state only']) {
+    test(`browser retry without a snapshot: ${how} (locks: ${locks})`, async (t) => {
+      const { b, states, pages, join, line, snapshot, drop, resume } = await fleetPages(t, locks);
+      await join();
+      await snapshot();
+      assert.equal(b.open().length, locks === 'work' ? 1 : 2);
+      await drop();
+      if (locks === 'work') await join();
+      const short = how === 'short';
+      t.mock.timers.tick(short ? 1000 : 3100);
+      line(pages.map(() => !short), 'only a long drop shows the line');
+      await resume();
+      if (how === 'state only') await b.say('state', { ...WORKING, agent_state: 'idle' });
+      line(pages.map(() => false), 'the resumed stream clears every line without a snapshot');
+      assert.deepEqual(states.map((s) => s?.rows.get('bea')), pages.map(() => how === 'state only' ? 'idle' : 'working'));
+      if (locks === 'work') await join();
+      t.mock.timers.tick(3000);
+      line(pages.map(() => false), 'no stale timer or retry notice after recovery');
+    });
+  }
+}
+
+test('a new lock holder carries the drop until its own stream opens', async (t) => {
+  const { b, stops, join, line, snapshot, drop, resume } = await fleetPages(t, 'work');
+  await join();
+  await join();
+  await snapshot();
+  await drop();
+  t.mock.timers.tick(2000);
+  stops.shift()();
+  await settle();
+  assert.deepEqual(b.open(), [b.streams[1]], 'the second tab took over');
+  await join();
+  t.mock.timers.tick(1000);
+  line([false, true, true, false], 'the waiting tabs keep their original timers');
+  t.mock.timers.tick(2000);
+  line([false, true, true, true], 'the new holder tells a late tab about the drop');
+  await resume();
+  line([false, false, false, false], 'the first open after handover clears every line');
+});
