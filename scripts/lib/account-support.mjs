@@ -203,6 +203,39 @@ export async function accountSupport({ check, precondition, ev, open, base, unti
     await forced(true); await focusRow('Support'); await key('Enter'); await settle((l) => !!l.sub, 'the Support menu');
     const drawn = await where();
     check('at 390 in forced colours it has a line of 1 px round it (control: none without them)', drawn?.line === 'solid 1px' && !!narrow && !narrow.line.startsWith('solid'), { drawn, narrow });
+
+    // With Support near the middle, the first submenu action used to take the second press.
+    await forced(false);
+    await page.send('Emulation.setDeviceMetricsOverride', { width: 390, height: 204, deviceScaleFactor: 1, mobile: false });
+    await open(`${base}/gate/oracle-turn-1040`);
+    await until(() => ev(() => innerHeight === 204 && !!document.querySelector('button[aria-label^="Open account menu"]')), 15000, 'the short scene');
+    await openMenu();
+    const point = await ev(() => {
+      const row = document.querySelector('.account-menu [aria-haspopup=menu]'), list = row.closest('[role=menu]');
+      list.scrollTop = 36;
+      const r = row.getBoundingClientRect();
+      return { x: r.left + r.width / 2, y: r.top + r.height / 2, scroll: list.scrollTop };
+    });
+    const pressSupport = () => ev(({ x, y }) => {
+      const hit = document.elementFromPoint(x, y)?.closest('[role=menuitem]');
+      if (hit?.matches('.account-menu [aria-haspopup=menu]')) hit.click();
+      return hit?.textContent.trim();
+    }, point);
+    precondition('the scrolled row takes the first press', point.scroll === 36 && await pressSupport() === 'Support', point);
+    const seen = [];
+    for (const label of ['Report a problem', 'Copy version', 'Keyboard shortcuts']) {
+      if (seen.length) await key('ArrowDown');
+      await at('menuitem ' + label);
+      seen.push(await ev(() => {
+        const row = document.activeElement, r = row.getBoundingClientRect(), b = row.closest('[role=menu]').getBoundingClientRect();
+        return r.top >= b.top && r.bottom <= b.bottom && row.contains(document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2));
+      }));
+    }
+    const short = await where();
+    const hit = await pressSupport();
+    const after = hit === 'Support' ? await settle((l) => !l.sub, 'Support to close') : await look();
+    check('after scrolling Account at 390 x 204, each action is reachable and pressing the same spot closes Support',
+      short?.whole && short.clear && seen.every(Boolean) && hit === 'Support' && after.menu && !after.sub && after.focus === 'menuitem Support', { point, short, seen, hit, after });
   } finally {
     try { await forced(false); } finally { await page.send('Emulation.clearDeviceMetricsOverride'); }
   }

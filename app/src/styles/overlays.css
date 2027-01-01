@@ -53,6 +53,11 @@
 /* Support's submenu (ours, no capture): 4 pt right of the account menu, its first row level with
    Support (6 + 66 + 12.5 + 34 = 118.5 from the menu's top, less its own 6 inset). */
 .support-menu { --ground: var(--bg-raised); position: absolute; left: calc(100% + 4px); top: 112.5px; width: 200px; background: var(--bg-raised); border-radius: 16px; }
+/* Below 17 + 228 + 4 + 200 there is no room beside Account. Even if Support scrolls to the middle,
+   leave half its row (16), the gap (2) and the edge (8) free on either side before submenu.ts measures. */
+@media (max-width: 448.98px) {
+  .support-menu { max-height: max(44px, 50dvh - 26px); overflow: hidden auto; scroll-padding-block: 6px; scrollbar-width: thin; }
+}
 /* With no room to the right (submenu.ts) it lies on the account menu's rows, of its own ground: the preview card's edge and
    shade (base.css) part the two. Light has them always (light.css). */
 .support-menu[data-over] { z-index: 1; box-shadow: inset 0 0 0 1px var(--wash-10), 0 0 0 1px var(--wash-10), 0 10px 20px -3px rgb(0 0 0 / 0.45), 0 4px 6px -4px rgb(0 0 0 / 0.45); }
