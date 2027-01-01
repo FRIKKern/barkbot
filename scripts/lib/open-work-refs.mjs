@@ -53,5 +53,21 @@ export async function openWorkRefs({ check, precondition, ev, open, base, until,
   const opened = await ev(() => window.__opened);
   check('a press on the cited acme/app #12 opens https://github.com/acme/app/issues/12 in a new tab', opened.length === 1 && opened[0][0] === 'https://github.com/acme/app/issues/12' && opened[0][1] === '_blank', { opened });
 
+  // The transcript splits a compact table at the pipe even when there is no space after a link.
+  stub.rows = [
+    { seq: 1, role: 'user', source_markdown: 'Which issue does the pull fix?' },
+    { seq: 2, role: 'assistant', source_markdown: '|Pull|Issue|\n|---|---|\n|https://github.com/acme/app/pull/12|acme/app#34|' },
+  ];
+  await open(`${base}/`);
+  const cells = () => ev(() => [...document.querySelectorAll('.bubble[data-role="assistant"] td')].map((c) => c.textContent));
+  await until(async () => (await cells()).length === 2, 30000, 'the two table cells').catch(() => {});
+  await toActivity();
+  await until(async () => (await look()).card, 5000, 'the pull in Open work').catch(() => {});
+  const table = await look(), words = await cells();
+  precondition('the reply shows the issue beside the pull and Activity lists the pull',
+    words.length === 2 && words[1] === 'acme/app#34' && table.tab === 'Activity' && table.rows.includes('acme/app #12'), { words, table });
+  check('Open work lists the issue in the next cell ahead of the pull',
+    JSON.stringify(table.rows) === JSON.stringify(['acme/app #34', 'acme/app #12']), table);
+
   stub.rows = [];
 }
