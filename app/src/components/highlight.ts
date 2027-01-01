@@ -13,7 +13,8 @@ const END = String.raw`(?![\s\S])`
 const lang = (com: string, str: string, num: string, word: string, kw: string): Lang => ({re: new RegExp(`(${com})|(${str})|(${num})|(${word})`, 'gm'), kw: words(kw)})
 
 const JS = lang(
-  String.raw`\/\/[^\n]*|\/\*[\s\S]*?(?:\*\/|${END})`,
+  // In a URL pattern an escaped slash can sit just before the closing slash or a * without starting a comment.
+  String.raw`(?<!\\)\/(?:\/[^\n]*|\*[\s\S]*?(?:\*\/|${END}))`,
   String.raw`"(?:\\.|[^"\\\n])*"?|'(?:\\.|[^'\\\n])*'?|` + '`' + String.raw`(?:\\[\s\S]|[^\\` + '`' + String.raw`])*` + '`?',
   // A BigInt's n follows any base: 0xFFn, 0b1010n and 0o17n as well as 255n.
   String.raw`\b(?:0[xXbBoO][\da-fA-F_]+n?|\d[\d_]*(?:\.\d+)?(?:[eE][+-]?\d+)?n?)\b`,
