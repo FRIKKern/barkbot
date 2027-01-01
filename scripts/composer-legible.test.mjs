@@ -400,6 +400,19 @@ test("a sent file's name has the empty room at its card's end under 720; from th
   assert.ok(220 - 32 - 40 - 10 >= 111);
 });
 
+test('Find in file leaves the first match clear, even at the right edge of line one', () => {
+  for (const w of [1040, 390, 389, 320]) {
+    const at = (part) => inWidth('cards.css', part, w);
+    const bar = at('.reader-find'), text = at('.reader-text');
+    const bottom = parseFloat(bar.top) + parseFloat(bar.height);
+    const top = parseFloat(at('.reader-top').height) + parseFloat(at('.reader-find + .reader-text')['margin-top'] ?? 0);
+    const first = top + parseFloat(text.padding);
+    assert.ok(first >= bottom, `${w}: line one starts at ${first}px under Find ending at ${bottom}px`);
+    assert.ok(top >= bottom, `${w}: a scrolled line also clears Find`);
+    assert.equal(parseFloat(text['margin-top'] ?? 0), 0, `${w}: no gap with Find closed`);
+  }
+});
+
 test('the file reader under 390: the name has a row with Close alone, and Copy and Download stand under it as large as before', () => {
   const at = (part, w) => inWidth('cards.css', part, w), px = (v) => parseFloat(v);
   for (const w of [320, 360, 389]) {

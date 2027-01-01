@@ -7,7 +7,7 @@ import { createHash } from 'node:crypto';
 import { findWaits } from './find-across.mjs';
 import { readerFindNext } from './reader-find-next.mjs';
 
-const special = { 3: 'row 3 acorn', 40000: 'row 40000 needle İx Oak\r', 40001: 'floor!', 48000: 'OÅK\u00a0floor.' };
+const special = { 1: 'row 1 ' + 'log '.repeat(150) + 'finished loading', 3: 'row 3 acorn', 40000: 'row 40000 needle İx Oak\r', 40001: 'floor!', 48000: 'OÅK\u00a0floor.' };
 const FILE = Buffer.from(Array.from({ length: 50000 }, (_, i) => (special[i + 1] ?? `row ${i + 1}`) + '\n').join(''));
 
 export async function readerFind(given) {
@@ -208,4 +208,15 @@ async function inReader({ check, precondition, ev, open, base, until, stub, page
   const backOnCard = () => ev(() => !document.querySelector('.text-reader') && document.activeElement?.matches('.turn-attached .file-card'));
   await until(backOnCard, 10000, 'the reader closed and its card focused');
   check('Escape closes the reader and returns focus to its card', await backOnCard(), { at: await at() });
+
+  // The end of a long first line scrolls to the right edge, where Find used to cover the mark.
+  await openReader();
+  await reopen();
+  await expect('finished loading', '1 of 1', [[1, 'finished loading']]);
+  const clear = await ev(() => {
+    const mark = document.querySelector('.reader-text .find-current'), r = mark.getBoundingClientRect();
+    const hit = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+    return { visible: mark.contains(hit), over: hit?.className, left: mark.closest('.reader-text').scrollLeft };
+  });
+  check('Find leaves the match at the end of line one uncovered after scrolling sideways', clear.left > 0 && clear.visible, clear);
 }
