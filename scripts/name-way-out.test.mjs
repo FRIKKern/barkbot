@@ -60,6 +60,8 @@ function field(t, account, server = { mark: account }) {
     reads: (account) => { now.account = account; draw(); }, // the page's bots were read again
     asks: () => { const e = new Event('beforeunload', { cancelable: true }); window.dispatchEvent(e); return e.defaultPrevented; },
     enter: () => draw().onKeyDown({ key: 'Enter', nativeEvent: {}, currentTarget: box }),
+    escape: () => draw().onKeyDown({ key: 'Escape', nativeEvent: {}, currentTarget: box, preventDefault() {} }),
+    title: () => draw().title,
     leave: () => box.blur(), // a click elsewhere
     reload: () => assert.equal(f.asks(), true, 'the browser asks first, as the name is on its way'),
     back: () => { draw(); window.dispatchEvent(new Event('popstate')); draw(); },
@@ -68,6 +70,21 @@ function field(t, account, server = { mark: account }) {
   };
   return f;
 }
+
+test('Bot name gives the whole name on hover, including the end that changes during a rename', async (t) => {
+  const f = field(t, 'mark-a');
+  const prefix = 'Quarterly planning and delivery for the northern region — ';
+  const old = prefix + 'April', next = prefix + 'May';
+  f.type(old);
+  f.enter();
+  await tick();
+  assert.equal(f.title(), old, 'the full name is available without entering the field');
+  f.type(next);
+  assert.equal(f.title(), next);
+  f.escape();
+  assert.equal(f.title(), old);
+  assert.deepEqual(f.wrote, [old]);
+});
 
 for (const [way, what] of [['enter', 'Enter'], ['leave', 'a click elsewhere'], ['reload', 'a page that is asked to go']]) {
   test(`${what}: a name typed on a page with another mark than the server's, or while the server does not know its own, is not written; the line says so, and it stays in the field`, async (t) => {

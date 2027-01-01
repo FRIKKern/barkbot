@@ -867,6 +867,7 @@ function BotName({id, name, readOnly, onRename, picked, typedAs}: {id: string; n
       data-pressed={pressed ? '' : undefined}
       onPointerDown={() => setPressed(true)}
       aria-label="Bot name"
+      title={draft || undefined}
       readOnly={readOnly}
       maxLength={200}
       value={draft}
