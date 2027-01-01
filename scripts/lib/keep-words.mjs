@@ -220,7 +220,7 @@ export async function keepWords(rule) {
       letGo(false);
       const mine = await settle((s) => s.prompt !== '');
       const theirs = await inTwo();
-      check('two tabs with the same draft: sent from the first, it leaves the second, also after a reload there; failed, it is back in the first with a line, and not in the second (control: both had it)', both.prompt === 'one draft, two tabs' && away6 && gone6.prompt === '' && anew.header === first.name && anew.prompt === '' && mine.prompt === 'one draft, two tabs' && !!mine.line && theirs.prompt === '' && stub.sent.length === s6, { both, gone6, anew, mine, theirs });
+      check('two tabs with the same draft: sent from the first, it leaves the second, also after a reload there; failed, it is back in the first with a line, and not in the second (control: both had it)', both.prompt === 'one draft, two tabs' && away6 && gone6.prompt === '' && anew.header === first.name && anew.prompt === '' && mine.prompt === 'one draft, two tabs' && !!mine.line && theirs.prompt === '' && stub.sent.length === s6, { away6, ...(!away6 && { wait: 'ran out after 8 s' }), sent6: stub.sent.length - s6, both, gone6, anew, mine, theirs });
     } finally {
       await browser.send('Target.closeTarget', { targetId }).catch(() => {});
       two.close(); browser.close();
