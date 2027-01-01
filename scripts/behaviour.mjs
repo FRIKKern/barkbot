@@ -3324,7 +3324,7 @@ else {
   // Command+F over the open text reader: the reader's own find, no bar behind it (find-modal.mjs).
   if (want('find-modal')) await retry(() => findModal({ check, precondition, ev, open, base, until, stub, page, click, session: SESSION }));
   if (want('message-keys')) await retry(() => messageKeys({ check, precondition, ev, open, base, until, stub, page }));
-  if (want('copy-code')) await retry(() => copyCode({ check, precondition, ev, open, base, until, stub, key }));
+  if (want('copy-code')) await retry(() => copyCode({ check, precondition, ev, open, base, until, stub, key, page, mouse, click }));
   if (want('code-copy-status')) await retry(() => codeCopyStatus({ check, precondition, ev, open, base, until, stub }));
   // A wide reply table: Tab reaches its box and ArrowRight scrolls it; a narrow one stays out of the tab order (table-keys.mjs).
   if (want('table-keys')) await retry(() => tableKeys({ check, precondition, ev, open, base, until, wait, key, stub, page }));
