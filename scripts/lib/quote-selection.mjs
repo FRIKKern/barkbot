@@ -222,4 +222,46 @@ async function selections({ check, precondition, ev, open, base, until, wait, cl
     }
   }
   check('Quote was pressed at both edges on both screens', pressed.join() === '390-right,390-left,1042-right,1042-left', { pressed });
+
+  // The whole reply fits either way. Close details by keyboard so the selection stays put in the text.
+  stub.rows = [
+    { seq: 1, role: 'user', source_markdown: 'When is high water?' },
+    { seq: 2, role: 'assistant', source_markdown: 'The tide comes in twice a day. '.repeat(12) + 'Check the harbour tables.' },
+  ];
+  await page.send('Emulation.setDeviceMetricsOverride', { width: 960, height: 1000, deviceScaleFactor: 1, mobile: false });
+  await open(`${base}/`);
+  await until(() => ev(() => {
+    const reply = document.querySelector('.bubble-assistant');
+    return reply?.textContent.includes('harbour') && !reply.getAnimations().length && document.fonts.status === 'loaded'
+      && document.querySelector('.app').dataset.panel === 'open' && !!document.querySelector('.prompt');
+  }), 30000, 'the harbour reply beside details');
+  await clear();
+  const marked = await select('harbour', false);
+  await until(async () => !!(await button()), 3000, 'Quote above harbour');
+  const narrow = await button();
+  precondition('the whole conversation fits beside details', await ev(() => {
+    const box = document.querySelector('.transcript');
+    return innerWidth === 960 && box.scrollHeight <= box.clientHeight;
+  }), { narrow });
+  const slash = { key: '\\', code: 'Backslash', windowsVirtualKeyCode: 220, modifiers: await ev(() => /Mac|iPhone|iPad/.test(navigator.platform) ? 4 : 2) };
+  const toggle = async () => {
+    for (const type of ['rawKeyDown', 'keyUp']) await page.send('Input.dispatchKeyEvent', { type, ...slash });
+  };
+  try {
+    await toggle();
+    await until(() => ev(() => document.querySelector('.details').getBoundingClientRect().width === 0), 3000, 'details closed');
+    await ev(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(() => done(true)))));
+    const wide = await button();
+    const moved = await ev(() => {
+      const box = document.querySelector('.transcript'), sel = window.getSelection();
+      return { word: sel.toString(), top: sel.rangeCount && sel.getRangeAt(0).getBoundingClientRect().top,
+        fits: box.scrollHeight <= box.clientHeight, width: innerWidth };
+    });
+    precondition('harbour stays selected and moves up a line or more without scrolling or resizing the window',
+      narrow?.selected === 'harbour' && Math.abs(narrow.gap - 6) < 1 && moved.word === 'harbour' && moved.fits
+      && moved.width === 960 && marked.top - moved.top >= 20, { marked, narrow, moved });
+    check('Quote follows harbour when details closes', wide?.hit && Math.abs(wide.gap - 6) < 1 && Math.abs(wide.x - wide.centre) < 1, { narrow, moved, wide });
+  } finally {
+    if (await ev(() => document.querySelector('.app').dataset.panel === 'closed')) await toggle();
+  }
 }
