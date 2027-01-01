@@ -34,7 +34,14 @@ export async function tabsMute({ check, precondition, connect, chromeJson, ev, o
     const inFront = await b.evaluate(() => (window.dispatchEvent(new Event('focus')), document.hasFocus() && !document.hidden)).catch(() => null);
     const behind = await ev(() => {
       window.__notes = [];
-      class Note { constructor(title, o = {}) { window.__notes.push({ title, body: o.body ?? null }); } close() {} }
+      class Note {
+        constructor(title, o = {}) {
+          for (const note of window.__notes) if (o.tag && note.tag === o.tag) note.replaced = true;
+          this.record = { title, body: o.body ?? null, tag: o.tag, closes: 0, replaced: false };
+          window.__notes.push(this.record);
+        }
+        close() { this.record.closes++; }
+      }
       Note.permission = 'granted';
       Object.defineProperty(window, 'Notification', { configurable: true, writable: true, value: Note });
       document.hasFocus = () => false;
@@ -49,6 +56,61 @@ export async function tabsMute({ check, precondition, connect, chromeJson, ev, o
       await new Promise((ok) => setTimeout(ok, 300));
       return window.__notes.map((x) => x.body);
     }, [to, name, words]);
+    // The Ada/Bea pair from behaviour.mjs. Cal only needs a distinct notification tag.
+    const bea = 'b2c3d4e5-f6a7-4b8c-9d0e-1f2a3b4c5d6e';
+    const front = (who, bot) => b.evaluate(async ([n, i]) => {
+      const held = (await navigator.locks.query()).held.filter((l) => l.name.startsWith('barkbot.front '));
+      return document.hasFocus() && !document.hidden && document.querySelector('.convo-head [role=heading]')?.textContent.trim() === n &&
+        new URLSearchParams(location.search).get('bot') === i && held.length === 1 && held[0].name.endsWith(' ' + i);
+    }, [who, bot]);
+    const ready = async (who, bot) => {
+      await until(() => front(who, bot), 10000, who + ' in front').catch(() => {});
+      precondition('B shows ' + who + ' and holds the front lock', await front(who, bot));
+    };
+    const pick = async (who, bot) => {
+      await b.evaluate((n) => [...document.querySelectorAll('.rail-tile')].find((t) => t.getAttribute('aria-label')?.split(', ')[0] === n)?.click(), who);
+      await ready(who, bot);
+    };
+    const notes = () => ev(() => ({ behind: !document.hasFocus(), alerts: window.__notes }));
+    const openNote = (note) => note?.closes === 0 && !note.replaced;
+    await ready(name, id);
+    await ev(async (i) => {
+      const { notifyReply } = await import('/src/chat/notify.ts');
+      notifyReply(i, 'Bea', 'Ready.', () => {});
+      notifyReply('cal', 'Cal', 'Done.', () => {});
+    }, bea);
+    await until(async () => (await notes()).alerts.length === 2, 5000, 'both replies in A').catch(() => {});
+    const shown = await notes();
+    precondition('A is behind with open replies for Bea and Cal', shown.behind && shown.alerts.length === 2 &&
+      shown.alerts.every(openNote) && shown.alerts.some((n) => n.tag === 'barkbot:' + bea && n.body === 'Ready.') &&
+      shown.alerts.some((n) => n.tag === 'barkbot:cal' && n.body === 'Done.'), shown);
+
+    await pick('Bea', bea);
+    await until(async () => (await notes()).alerts.some((n) => n.title === 'Bea' && n.closes), 5000, 'Bea’s reply to close').catch(() => {});
+    const seen = await notes();
+    check('picking Bea in B closes her reply once in A while Cal stays open and A stays behind',
+      seen.behind && seen.alerts.length === 2 && seen.alerts.find((n) => n.title === 'Bea')?.closes === 1 &&
+      openNote(seen.alerts.find((n) => n.title === 'Cal')), seen);
+
+    await pick(name, id);
+    await ev(async (i) => (await import('/src/chat/notify.ts')).notifyReply(i, 'Bea', 'More.', () => {}), bea);
+    await until(async () => (await notes()).alerts.length === 3, 5000, 'a fresh reply').catch(() => {});
+    const fresh = await notes();
+    check('a new Bea reply alerts again after B leaves Bea', fresh.behind && fresh.alerts.length === 3 &&
+      fresh.alerts[2].body === 'More.' && openNote(fresh.alerts[2]), fresh);
+
+    await ev(async (i) => (await import('/src/chat/notify.ts')).notifyAsk(i, 'Bea', { what: 'Continue?' }, () => {}), bea);
+    await until(async () => (await notes()).alerts.at(-1)?.title === 'Bea is waiting for you', 5000, 'Bea’s ask').catch(() => {});
+    const ask = await notes();
+    precondition('Bea has an open ask in A', ask.alerts.at(-1)?.title === 'Bea is waiting for you' && openNote(ask.alerts.at(-1)), ask);
+    await pick('Bea', bea);
+    await wait(300);
+    const kept = await notes();
+    check('reading Bea leaves her ask and Cal’s reply open in A', kept.behind && kept.alerts.length === ask.alerts.length &&
+      openNote(kept.alerts.at(-1)) && openNote(kept.alerts.find((n) => n.title === 'Cal')), kept);
+    await pick(name, id);
+    await ev(() => { window.__notes = []; });
+
     const read = await reply(id, 'Read in the other tab.');
     const other = await reply('made-up', 'In a bot nobody looks at.');
     await browser.send('Target.closeTarget', { targetId });

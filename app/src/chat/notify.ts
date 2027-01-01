@@ -1,7 +1,7 @@
 // A reply that lands while BarkBot is in the background shows a desktop notification: the bot's
 // name over the reply's first line (an ask the bot halts on: '<bot> is waiting for you'); a click
 // brings the tab forward on that bot. Permission is asked once, on the person's first send or on switching Desktop notifications on in Settings (never on load). Denied, or no Notification API: nothing happens, and Settings and the bot's own row say which.
-import {useEffect, useState} from 'react'
+import {useEffect, useRef, useState} from 'react'
 import {oneLine, plainLine, plainText} from './previews'
 
 // Read when called, not at load: the API may be missing (an older browser, a server render).
@@ -117,6 +117,30 @@ const locks = () => (typeof navigator === 'undefined' ? undefined : navigator.lo
 
 /** Says to the other tabs that this one has the focus and shows bot `botId`, for as long as it does. */
 export function useFront(botId: string) {
+  // One channel across bot picks. A pick hints that an open reply may have been read.
+  // Check the lock again, and leave a replacement that arrived during the check alone.
+  const front = useRef<BroadcastChannel | null>(null)
+  useEffect(() => {
+    let channel: BroadcastChannel
+    try {
+      if (typeof window === 'undefined' || !locks() || typeof BroadcastChannel === 'undefined') return
+      channel = new BroadcastChannel('barkbot.reply-read')
+    } catch { return }
+    front.current = channel
+    channel.onmessage = async ({data: id}) => {
+      if (typeof id !== 'string') return
+      const tag = `barkbot:${id}`
+      const note = openNotes.get(tag)
+      if (note?.kind !== 'reply' || !(await otherInFront(id)) || openNotes.get(tag) !== note) return
+      openNotes.delete(tag)
+      try { note.n.close() } catch {}
+    }
+    return () => {
+      front.current = null
+      channel.close()
+    }
+  }, [])
+
   useEffect(() => {
     let leave: (() => void) | null = null
     const back = () => {
@@ -127,7 +151,14 @@ export function useFront(botId: string) {
       if (document.hidden || !document.hasFocus()) return back()
       if (leave) return
       const held = new Promise<void>((ok) => (leave = ok))
-      locks()?.request(own + botId, () => held).catch(() => {})
+      const release = leave
+      locks()?.request(own + botId, () => {
+        // The tab may have left and come back while the request was queued.
+        if (leave === release && !document.hidden && document.hasFocus()) {
+          try { front.current?.postMessage(botId) } catch {}
+        }
+        return held
+      }).catch(() => {})
     }
     look()
     window.addEventListener('focus', look)
