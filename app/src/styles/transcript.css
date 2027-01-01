@@ -91,6 +91,7 @@
 /* A wide table's box takes the keyboard focus to scroll (Transcript.tsx TableBox): a visible ring when it has it. */
 .bubble-text .table-box:focus-visible { outline: 2px solid var(--ink-66); outline-offset: 2px; }
 .bubble-text table { border-collapse: collapse; white-space: normal; overflow-wrap: normal; }
+.bubble-text table code { white-space: pre-wrap; }
 .bubble-text :is(th, td) { padding: 4px 10px; border: 0.5px solid rgb(245 245 245 / 0.16); text-align: start; vertical-align: top; }
 /* `start`: the side its own words begin on (dir=auto, Transcript.tsx), the left in English and the right in Arabic, also in a built app, whose
    minifier may ask for the page's language where a rule asks for a direction. A side the reply sets for a column is the cell's own style, and wins. */
