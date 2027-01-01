@@ -114,6 +114,19 @@ export async function farTranscriptJump({ check, precondition, ev, open, base, u
     check('a smooth reveal also stays centered after the skipped neighbors lay out',
       smooth.focused && !smooth.skipped && Math.abs(smooth.center) <= 2, smooth);
 
+    // Both destinations are in view. Ask in one task so the first outline cannot time out between presses.
+    const pair = await ev((target) => {
+      const box = document.querySelector('.transcript');
+      const show = (seq) => {
+        window.dispatchEvent(new CustomEvent('barkbot:reveal', { detail: `seq-${seq}` }));
+        return [...box.querySelectorAll('[data-revealed]')].map((row) => row.dataset.key);
+      };
+      const first = show(target), second = show(target + 1);
+      return { first, second, focused: document.activeElement?.dataset.key };
+    }, TARGET);
+    check('showing a nearby message moves the outline with the focus, leaving only the new destination marked',
+      pair.first.length === 1 && pair.first[0] === `seq-${TARGET}` && pair.second.length === 1 && pair.second[0] === `seq-${TARGET + 1}` && pair.focused === pair.second[0], pair);
+
     // The same row, 50 paragraphs long. fresh() holds that it is out of sight before each jump.
     const short = stub.rows;
     const long = Array.from({ length: 50 }, (_, j) => `Paragraph ${j + 1} of the long reply.`).join('\n\n');

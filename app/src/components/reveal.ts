@@ -46,7 +46,8 @@ export function onMatch(fn: (moved: boolean) => boolean, keptPlace = false): () 
   }
 }
 
-const marks = new WeakMap<HTMLElement, ReturnType<typeof setTimeout>>()
+// A second jump in the same transcript takes the outline with it, even while the first timer is running.
+const unmark = new WeakMap<HTMLElement, () => void>()
 const centering = new WeakMap<HTMLElement, () => boolean>()
 /** How long after the press `late` may still move the conversation, in ms: later its person is reading. */
 const LATE_MS = 1500
@@ -222,14 +223,16 @@ export function showRow(box: HTMLElement, row: HTMLElement, over?: () => void) {
   if (!row.hasAttribute('tabindex')) row.tabIndex = -1
   row.focus({preventScroll: true})
   standOn(row) // also where the window has no focus to give
+  unmark.get(box)?.()
   if (still) return
-  clearTimeout(marks.get(row))
   row.dataset.revealed = ''
-  marks.set(
-    row,
-    setTimeout(() => {
-      delete row.dataset.revealed
-      marks.delete(row)
-    }, MARK_MS),
-  )
+  const clear = () => {
+    delete row.dataset.revealed
+    unmark.delete(box)
+  }
+  const timer = setTimeout(clear, MARK_MS)
+  unmark.set(box, () => {
+    clearTimeout(timer)
+    clear()
+  })
 }
