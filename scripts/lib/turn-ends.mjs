@@ -26,6 +26,8 @@ export async function turnEnds({ check, ev, say, until, wait, line, replies }) {
   check('a turn_interrupted takes the working line away within 1 s and lands the text before it', cut.shown && cut.ms !== null && cut.landed === 'stopped part way', cut);
   const failed = { ...(await turn('half a reply', 'turn_failed', { error: 'The model gave up on purpose' })), line: await errLine() };
   check('a turn_failed takes the working line away within 1 s, lands the text before it and shows its error line', failed.shown && failed.ms !== null && failed.landed === 'half a reply' && /gave up on purpose/.test(failed.line ?? ''), failed);
+  const status = await ev(() => document.querySelector('.transcript .sr-status')?.textContent);
+  check('a failed fragment is announced as stopped', failed.landed === 'half a reply' && status?.endsWith(' stopped'), { status, failed });
   say('turn_started');
   await until(async () => (await errLine()) === null, 3000, 'the error line to go').catch(() => {});
   const after = await errLine();

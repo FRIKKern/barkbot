@@ -52,7 +52,7 @@ export type Bubble = {
   turn?: number
   /** An answer heard live, of a turn heard from its start to its end. */
   whole?: true
-  /** Last words of an answer stopped on another client. */
+  /** Last words of an answer cut short by a stop or a run failure. */
   interrupted?: true
   /** The page's own message, shown from Enter and before Barkpark has answered the send. */
   sending?: true
@@ -1426,7 +1426,7 @@ export function useConversation(sessionId: string | null, transport: Transport =
       const key = numbered && local?.turn === numbered && lastUser(includingRows())?.key === local.key ? local.key : undefined
       const run = {line: why, key, turn: numbered, lastQuestion: person}
       whole()
-      ends(false)
+      ends(false, true) // The last fragment stays marked Stopped even after Send again clears the error.
       failure.current = run
       reportFailure(why)
       setFailed(run)
