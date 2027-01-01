@@ -54,3 +54,52 @@ for (const decision of ['allow', 'deny']) test(`${decision} stays locked across 
   assert.equal(h.view().ask, null);
   assert.deepEqual(h.view().bubbles.map(b => b.answered?.decision), ['allow']);
 });
+
+for (const late of [false, true]) test(`after a bot switch live confirmation beats a pending row with ${late ? 'a late failure' : 'a successful call'}`, async t => {
+  t.mock.timers.enable({apis: ['Date', 'setTimeout'], now: Date.parse(AT)});
+  const calls = [], id = 'slow-row', held = Promise.withResolvers();
+  const h = await harness(t, {auto: false, answer: async (...args) => {
+    calls.push(args);
+    return late ? held.promise : {answered: true};
+  }});
+  const {reset} = await import('react');
+  const row = (status, seq = 2) => h.row({seq, role: 'approval', inserted_at: AT, metadata: {
+    request_id: id, approval_status: status, tool_name: 'Bash', input: {command: 'ls'},
+  }});
+  const visit = (session, status = 'pending') => {
+    reset();
+    h.pick(session);
+    h.reopen();
+    h.fleet('blocked');
+    h.main().dispatchEvent(row(status));
+    return h.view();
+  };
+  const sent = visit('Ada').answer('allow');
+  if (!late) await sent;
+  assert.equal(visit('Bea').ask.answering, null);
+  assert.equal(visit('Ada').ask.answering, 'allow');
+  const reads = h.streams.length;
+  h.say('control_completed', {native: {operation: 'answer_approval'}});
+  assert.equal(h.view().ask, null);
+  assert.equal(h.streams.length, reads + 1);
+  if (late) {
+    held.resolve({notDelivered: true});
+    await sent;
+  }
+  h.streams[reads].dispatchEvent(row('pending'));
+  t.mock.timers.tick(500);
+  const back = h.view();
+  if (back.ask && !back.ask.answering) await back.answer('deny');
+  assert.deepEqual(calls, [['Ada', id, 'allow']], 'a stale row must not offer a second answer');
+  assert.equal(back.ask, null);
+  assert.equal(back.bubbles.length, 0, 'only the final row can name the answer');
+
+  assert.equal(visit('Bea').ask.answering, null, 'the same row in another conversation still waits');
+  assert.equal(visit('Ada').ask, null, 'a second switch must not revive the pending copy');
+  visit('Bea');
+  const final = visit('Ada', 'allowed');
+  assert.equal(final.ask, null);
+  assert.deepEqual(final.bubbles.map(b => b.answered?.decision), ['allow']);
+  h.main().dispatchEvent(row('pending', 3));
+  assert.equal(h.view().ask?.seq, 3, 'a different row can ask again');
+});
