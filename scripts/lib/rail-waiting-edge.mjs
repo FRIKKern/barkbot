@@ -167,6 +167,32 @@ export async function railWaitingEdge({ check, precondition, ev, open, base, unt
     await click();
     const close = await look('Bot 5');
     check('control: in the short list Bot 5 still lands at the top', Math.abs(close.tile.top - close.list.top) <= 0.5, close);
+
+    // The mark fits, but a few pixels of the tile do not. Enter again must reach the next wait.
+    await page.send('Emulation.setDeviceMetricsOverride', { width: 667, height: 314, deviceScaleFactor: 0, mobile: false });
+    await until(async () => (await look()).h === 314, 5000, 'the short window');
+    await end(true);
+    await until(async () => (await look()).pills.join() === 'Waiting below', 3000, 'two waits below');
+    const shortStart = await look('Bot 2');
+    precondition('the list fits the mark but not a whole tile, with Bot 2 below it',
+      shortStart.list.bottom - shortStart.list.top > 43 && shortStart.list.bottom - shortStart.list.top < 53 && shortStart.tile.top >= shortStart.list.bottom, shortStart);
+    await ev(() => document.querySelector('.rail-edge').focus());
+    await enter('keyDown', { text: '\r' }); await enter('keyUp');
+    const firstWait = await look('Bot 2');
+    check('the first Enter shows Bot 2 and keeps Waiting below for Bot 5',
+      Math.abs(firstWait.tile.top - firstWait.list.top) <= 0.5 && firstWait.onPill && firstWait.pills.join() === 'Waiting below', firstWait);
+    await enter('keyDown', { text: '\r' }); await enter('keyUp');
+    await until(async () => (await look()).pills.join() === 'Waiting above', 3000, 'only the earlier wait above').catch(() => {});
+    const nextWait = await look('Bot 5');
+    check('the second Enter reaches Bot 5, hands it focus and leaves only Waiting above',
+      Math.abs(nextWait.tile.top - nextWait.list.top) <= 0.5 && nextWait.onTile && nextWait.pills.join() === 'Waiting above' &&
+      nextWait.bot === first.id, { firstWait, nextWait });
+
+    // Moving four pixels here leaves Bot 5 partly visible both ways. No other tile enters the list.
+    await ev(() => { document.querySelector('.rail-list').scrollTop -= 4; });
+    await until(async () => (await look()).pills.includes('Waiting below'), 3000, 'Bot 5 just below its landing place');
+    await ev(() => { document.querySelector('.rail-list').scrollTop += 4; });
+    await until(async () => (await look()).pills.join() === 'Waiting above', 3000, 'only the earlier wait after scrolling back');
   } finally {
     await focus(true);
     stub.sessions = sessions;

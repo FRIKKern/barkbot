@@ -23,8 +23,10 @@ const past = (list: HTMLElement) => {
   return [...list.querySelectorAll<HTMLElement>('.rail-tile')]
     .filter((t) => t.querySelector('.unread, .rail-waiting'))
     .map((t) => {
-      const r = t.getBoundingClientRect()
-      return {t, r, waiting: !!t.querySelector('.rail-waiting'), by: r.top < box.top - 0.5 ? r.top - box.top : r.bottom > box.bottom + 0.5 ? r.bottom - box.bottom : 0}
+      const r = t.getBoundingClientRect(), top = r.top - box.top
+      // A tile taller than the list lands at its top. Its clipped foot must not take the next press too.
+      const below = Math.min(r.bottom - box.bottom, top)
+      return {t, r, waiting: !!t.querySelector('.rail-waiting'), by: top < -0.5 ? top : below > 0.5 ? below : 0}
     })
 }
 const side = (out: ReturnType<typeof past>): Side => (out.some((x) => x.waiting) ? 'Waiting' : out.length ? 'Unread' : '')
@@ -46,12 +48,19 @@ export function RailEdges({list, unread, waiting, bots}: {list: RefObject<HTMLDi
     // A tile crossing the list's edge, the list's own size, and a dot or a wait coming or going (this effect's keys).
     const seen = new IntersectionObserver(look, {root: l, threshold: [0, 1]})
     l.querySelectorAll('.rail-tile').forEach((t) => seen.observe(t))
-    const sized = new ResizeObserver(look)
+    const sized = new ResizeObserver(() => {
+      // A tall tile can reach the top without ever crossing the fully visible threshold.
+      const tile = l.querySelector('.rail-tile')
+      if (tile && tile.getBoundingClientRect().height > l.getBoundingClientRect().height) l.addEventListener('scroll', look)
+      else l.removeEventListener('scroll', look)
+      look()
+    })
     sized.observe(l)
     look()
     return () => {
       seen.disconnect()
       sized.disconnect()
+      l.removeEventListener('scroll', look)
     }
   }, [list, key, bots])
 

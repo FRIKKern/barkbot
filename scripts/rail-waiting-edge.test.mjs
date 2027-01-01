@@ -60,6 +60,15 @@ test('control: a short list keeps the top of the tile in view', () => {
   assert.equal(below(true)[0].top, 0);
 });
 
+for (const mark of ['.rail-waiting', '.unread']) {
+  test(`a second press below reaches the next ${mark} when a tile is taller than the list`, () => {
+    const press = rail(49.5, 0, [[62, mark], [248, mark]]);
+    assert.equal(press(true)[0].top, 0, 'the first press aligns the nearer tile');
+    assert.equal(press(true)[1].top, 0, 'the clipped foot of that tile cannot take the second press');
+    assert.equal(press(false)[0].top, 0, 'back up to the first tile');
+  });
+}
+
 test('control: the allowance never pushes the tile out past half a pixel', () => {
   for (const h of [54, 54.5, 62.25, 70.5, 79.75, 80]) {
     const above = rail(h, 343, [[62, '.rail-waiting'], [248, '.rail-waiting']]);
