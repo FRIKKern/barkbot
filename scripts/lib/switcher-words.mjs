@@ -262,12 +262,27 @@ export async function switcherWords({ check, precondition, ev, open, base, until
     check('Enter opens the second Ada by id', (await state()).bot === second.id, await state());
 
     changedSecond = true;
+    await rename('Ada  Review');
+    await open(`${base}/?bot=${first.id}`);
+    await panel(first);
+    changedFirst = true;
+    await rename('Ada Review');
+    await show();
+    const spaced = await type('REVIEW ada');
+    precondition('both spellings of Ada Review match', spaced.rows.length === 2, spaced);
+    await press('ArrowDown', 'ArrowDown', 40);
+    const choices = await options();
+    check('Go to bot numbers both Ada Reviews even though the extra space disappears on screen',
+      choices.every((o, i) => o.visible && o.number === `${i + 1} of 2`) && choices[1]?.active, choices);
+    await press('Enter', 'Enter', 13);
+    await panel(second);
+    check('Enter opens the marked Ada Review with the extra space', (await state()).bot === second.id, await state());
+
     await rename(long);
     await describe(line);
     await face(true);
     await open(`${base}/?bot=${first.id}`);
     await panel(first);
-    changedFirst = true;
     await rename(long + ' East');
     await show();
     const distinct = await type('research');
