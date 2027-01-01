@@ -47,15 +47,15 @@ Barkpark routes each message to the agent on the bot’s computer. Three gates m
 ## News
 
 <!-- news:start -->
+**Thursday 31 December.** Messages, answers and retries stay in the right conversation in BarkBot, also when you switch bots in the middle. You can paste from anywhere in the conversation, search in the Library says when the file is under another filter, and Command+G steps through the matches in an open file. If you press Enter before the page is ready, a line says that the message was not sent. All of it is on main. [The full day](docs/news/2026-12-31.md)
+- **Conversations:** Choices on a question card stay when you visit another bot, a question from your phone stands above its reply, and a stopped answer says Stopped. ([#1413](https://github.com/FRIKKern/barkbot/pull/1413))
+- **Writing and files:** Paste without clicking in the box first, keep what you type while the next bot loads, and step through the words you search for in an open file. ([#1447](https://github.com/FRIKKern/barkbot/pull/1447), [#1415](https://github.com/FRIKKern/barkbot/pull/1415), [#1430](https://github.com/FRIKKern/barkbot/pull/1430))
+- **Voice chat, not released yet:** On main, it reads more ways of writing a web address as a link to the site. ([#1416](https://github.com/FRIKKern/barkbot/pull/1416), [#1440](https://github.com/FRIKKern/barkbot/pull/1440))
+
 **Wednesday 30 December.** Words and files stay together in BarkBot’s message box: the same file goes once per message, pictures keep their names, and a message you change while it waits asks you to press Send again. Find keeps your match while older messages load. A bot you pick during loading opens once, and changes in Settings stay when the page has to try again. All of it is on main. [The full day](docs/news/2026-12-30.md)
 - **The message box:** Go on typing while a file loads, send the same file only once, and see how much to cut when a message is too long. ([#1412](https://github.com/FRIKKern/barkbot/pull/1412))
 - **Finding and reading:** Find keeps its match, you come back to the line you were reading, and long replies take less work to show. ([#1403](https://github.com/FRIKKern/barkbot/pull/1403), [#1405](https://github.com/FRIKKern/barkbot/pull/1405))
 - **Bots and Settings:** Early picks, switches and new bot names stay as you chose them, and a link too long for a QR code can be copied. ([#1408](https://github.com/FRIKKern/barkbot/pull/1408), [#1406](https://github.com/FRIKKern/barkbot/pull/1406), [#1411](https://github.com/FRIKKern/barkbot/pull/1411))
-
-**Tuesday 29 December.** Drafts are safer in BarkBot: a closed tab’s draft comes back even if you have switched bots, and a new bot name is saved when you leave with the keys. The first message to a bot asks first if there is already a conversation. Pictures, files and the Library got many small fixes, and the conversation stays still while a bot answers. All of it is on main. [The full day](docs/news/2026-12-29.md)
-- **Your words:** Drafts come back, sent words stay out of the box, bot names are saved, and a first message does not start a second conversation. ([#1395](https://github.com/FRIKKern/barkbot/pull/1395), [#1398](https://github.com/FRIKKern/barkbot/pull/1398), [#1396](https://github.com/FRIKKern/barkbot/pull/1396), [#1394](https://github.com/FRIKKern/barkbot/pull/1394), [#1393](https://github.com/FRIKKern/barkbot/pull/1393))
-- **Pictures, files and Library:** You can copy text across hundreds of lines, keep a drawing in place, and see which files are new or missing. ([#1402](https://github.com/FRIKKern/barkbot/pull/1402))
-- **Reading and tests:** The conversation keeps still, Find waits for all of it, long replies take less work to show, and the night’s tests have more time. ([#1391](https://github.com/FRIKKern/barkbot/pull/1391), [#1400](https://github.com/FRIKKern/barkbot/pull/1400), [#1404](https://github.com/FRIKKern/barkbot/pull/1404), [#1399](https://github.com/FRIKKern/barkbot/pull/1399))
 <!-- news:end -->
 
 ## Where things live
