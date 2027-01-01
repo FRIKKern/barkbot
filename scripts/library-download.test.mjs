@@ -35,6 +35,18 @@ test('a pending attachment keeps the result pending and successes keep their Lib
   assert.deepEqual(libraryDownloadMessage(completed, 2), { text: 'Download started for 2 files.', visible: false });
 });
 
+test('a picture redrawn as PNG keeps its sent name but ends in .png in the ZIP', async (t) => {
+  const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==', 'base64');
+  t.mock.method(globalThis, 'fetch', async () => new Response(png, { headers: { 'Content-Type': 'image/png' } }));
+  const name = 'map.webp';
+  const result = await gatherLibraryFiles([{ id: 'map', name, saveAs: saveName(name, 'image/png') }], urlFor, () => {});
+  assert.deepEqual(await contents(result), [{ name: 'map.webp.png', bytes: png }]);
+  assert.equal(saveName('map.JPEG', 'image/jpeg'), 'map.JPEG');
+  assert.equal(saveName('map.jpg', 'image/jpeg'), 'map.jpg');
+  assert.equal(saveName('map.WEBP', 'image/webp'), 'map.WEBP');
+  assert.equal(saveName(name), name);
+});
+
 test('only saved files take ZIP names, while both reports keep the missing file’s numbered label', async (t) => {
   const files = [
     { id: 'second', name: 'note.txt (2)', saveAs: 'note.txt' },

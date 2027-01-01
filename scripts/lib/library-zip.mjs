@@ -120,6 +120,16 @@ export async function libraryZip({ check, precondition, ev, open, base, until, s
       && JSON.stringify(kept) === JSON.stringify(['second.png', 'first.png', 'notes.txt', 'MISSING.txt']) && /"gone\.txt".*no longer available/.test(report),
     { note: part.note, kept, report });
 
+  // a browser that cannot encode WebP can return PNG when shrinking map.webp.
+  stub.rows = [{ seq: 1, role: 'user', source_markdown: 'map', attachments: [ref(firstId, 'image/png', PNG, 'map.webp')] }];
+  await open(`${base}/`);
+  await toLibrary(1);
+  const map = await downloadAll();
+  check('a picture sent as map.webp and stored as PNG still reads map.webp in Library and saves with the PNG extension',
+    map.names.length === 1 && map.names[0] === 'map.webp' && map.entries?.length === 1
+      && map.entries[0].name === 'map.webp.png' && map.entries[0].bytes.equals(PNG),
+    { shown: map.names, saved: map.entries?.map((e) => e.name) });
+
   // One stored message. The second note comes first in the Library, so it gets the unsuffixed name.
   const jpeg = await ev(() => document.createElement('canvas').toDataURL('image/jpeg').split(',')[1]);
   const JPG = Buffer.from(jpeg, 'base64'), other = Buffer.from('second note\n');
