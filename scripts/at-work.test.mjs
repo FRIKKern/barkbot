@@ -237,6 +237,17 @@ test('the bot asks something: Turns is told that it waits, whether the turn was 
   assert.deepEqual(await of({line: RUNS, working: RUNS}, 'working'), {line: RUNS, turns: true, card: 'Working'}, 'control: answered, it works again');
 });
 
+test('before the first fleet state, the Computer card follows the live turn and its end', async (t) => {
+  const of = await home(t);
+  const running = {line: RUNS, working: RUNS};
+  assert.equal((await of({}, null)).card, 'Asleep');
+  assert.equal((await of(running, null)).card, 'Working');
+  assert.equal((await of({...running, ask: ASK}, null)).card, 'Waiting for you');
+  assert.equal((await of(running, null, false)).card, 'Unreachable');
+  const ended = {...RUNS, ended: true};
+  assert.equal((await of({line: ended, working: ended}, null)).card, 'Asleep');
+});
+
 test('a working bot called unknown, for a message that got no turn of its own, is not asleep: the card says what the conversation does', async (t) => {
   const of = await home(t), card = async (...x) => (await of(...x)).card;
   assert.equal(await card({line: RUNS, working: RUNS}, 'unknown'), 'Working');

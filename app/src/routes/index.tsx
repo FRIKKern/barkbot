@@ -1416,9 +1416,9 @@ function Home({newer, opened, onPause, openBox, onReturn, chat, avatar, describe
   // reads Unreachable whatever the stream last said.
   // A turn nothing was heard of is only the stream's word, so with the computer unreachable its line is not drawn either.
   const line = convo.working || online ? convo.line : null
-  // A bot is called unknown when its turn failed, but also when a message came while it worked and got no turn: that turn goes on
-  // (bot-busy.ts). So then the card goes by the conversation, as Turns does: its card, or its line, says that the bot is not asleep.
-  const does = state !== 'unknown' ? state : convo.ask ? 'blocked' : line && !line.ended ? 'working' : null
+  // Until the fleet reports a state, use the open conversation. Do the same for unknown: a message may have
+  // arrived while the bot worked and got no turn of its own (bot-busy.ts), while the first turn goes on.
+  const does = state !== null && state !== 'unknown' ? state : convo.ask ? 'blocked' : line && !line.ended ? 'working' : null
   const computer = leaving ? '' : !online ? 'Unreachable' : does === 'working' ? 'Working' : does === 'blocked' ? 'Waiting for you' : 'Asleep'
   // The picture viewer's box: its words go as one message with the open picture, by its id, through
   // the same send (and its lines); not while the main box could not send either.
