@@ -89,6 +89,11 @@
 .ca-note { position: absolute; left: 62px; right: 12px; bottom: 1px; margin: 0; font-size: 11px; line-height: 13px; color: var(--ink-54); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; pointer-events: none; }
 /* Your plugins, More or View all pressed: the same line on the title row, between the title and Your plugins. */
 .ca-note-view { left: 130px; right: 180px; top: 0; bottom: auto; line-height: 24px; text-align: right; }
+/* The title can scroll away before More and View all. The transformed dialog anchors the reply
+   in the empty strip above the list, clear of Close, without moving the button under the pointer. */
+@media (min-width: 600px) {
+  .ca-note-view[data-scrolled] { position: fixed; top: 12px; right: 56px; }
+}
 /* On a phone there is no room between them, so the line is drawn by what was pressed instead (below), and the one above is for a screen reader. */
 .ca-note-near { display: none; }
 .ca-connect { height: 26px; padding: 4px 10px; border: 1px solid transparent; border-radius: 13px; background: var(--wash-04); font-size: 12px; line-height: 16px; letter-spacing: 0.18px; }

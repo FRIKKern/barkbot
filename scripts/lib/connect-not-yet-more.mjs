@@ -41,4 +41,34 @@ export async function connectNotYetMore({ check, precondition, ev, open, base, u
   const slack = await look();
   check("control: Connect on Slack still shows its own line in Slack's row, and the title row's line is gone",
     slack.rows.length === 1 && slack.rows[0].app === 'Slack' && /Slack can.t be connected from BarkBot yet/.test(slack.rows[0].text) && slack.title.length === 0, slack);
+
+  // The title can leave the scrollport while both buttons are still in reach.
+  await ev(() => { document.querySelector('.connect-apps .view-scroll').scrollTop = 64; });
+  for (const [name, selector] of [['View all', '.ca-viewall'], ['More', '.ca-cats button:last-of-type']]) {
+    const before = await ev((s) => {
+      const box = document.querySelector('.connect-apps .view-scroll'), button = box.querySelector(s);
+      const r = button.getBoundingClientRect(), hit = document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2);
+      return { reachable: button.contains(hit), titleGone: box.querySelector('.ca-title').getBoundingClientRect().bottom <= box.getBoundingClientRect().top };
+    }, selector);
+    precondition(`${name} is in reach with the title scrolled away`, before.reachable && before.titleGone, before);
+    await press(selector, name);
+    const reply = () => ev(() => {
+      const box = document.querySelector('.connect-apps .view-scroll'), note = box.querySelector('.ca-title [role="status"]');
+      if (!note || !note.clientHeight || note.scrollWidth > note.clientWidth) return null;
+      return new Promise((resolve) => {
+        const observer = new IntersectionObserver(([entry]) => {
+          observer.disconnect();
+          resolve({ text: note.textContent, visible: entry.intersectionRatio, scroll: box.scrollTop });
+        });
+        observer.observe(note);
+      });
+    });
+    const visible = (line) => line?.text === `${name} is not in BarkBot yet` && line.visible === 1;
+    let seen;
+    await until(async () => {
+      seen = await reply();
+      return visible(seen);
+    }, 3000, `visible reply to ${name}`).catch(() => {});
+    check(`${name} answers in sight without moving the list`, visible(seen) && seen.scroll === 64, seen);
+  }
 }
