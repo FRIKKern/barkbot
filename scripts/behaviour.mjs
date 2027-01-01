@@ -3241,7 +3241,7 @@ else {
   if (want('paste-long')) await retry(() => pasteLong({ check, precondition, ev, open, base, until, stub }));
   if (want('paste-long-full')) await retry(() => pasteLongFull({ check, precondition, ev, open, base, until, stub }));
   if (want('source-files')) await retry(() => sourceFiles({ check, precondition, ev, open, base, until, stub }));
-  if (want('waiting-rows')) await retry(() => waitingRows({ check, precondition, ev, open, base, until, stub }));
+  if (want('waiting-rows')) await retry(() => waitingRows({ check, precondition, ev, open, base, until, stub, page, wait }));
   if (want('library-items')) await retry(() => libraryItems({ check, precondition, ev, open, base, until, stub, click, page, session: SESSION }));
   if (want('library-count')) await retry(() => libraryCount({ check, precondition, ev, open, base, until, stub, session: SESSION }));
   if (want('library-seen-reload')) await retry(() => librarySeenReload({ check, precondition, ev, open, reload: reloadPage, base, until, stub, session: SESSION }));

@@ -130,7 +130,7 @@ function stand(t, { reduce = false } = {}) {
   let now = 5000;
   t.mock.method(performance, 'now', () => now);
   globalThis.matchMedia = () => ({ matches: reduce });
-  globalThis.getComputedStyle = (e) => ({ borderTopLeftRadius: e.corner });
+  globalThis.getComputedStyle = (e) => ({ borderTopLeftRadius: e.corner, gridTemplateRows: e.rows });
   t.after(() => { delete globalThis.matchMedia; delete globalThis.getComputedStyle; });
   const box = {
     tall: 44, width: 600, corner: '22px', shown: null, runs: [], heard: [],
@@ -151,11 +151,21 @@ test('the message box moves to its new height in 300 ms on the recorded spring, 
   assert.deepEqual([SPRING, MS], [real.timing.easing, 300]);
   assert.deepEqual(heights(), [real.keyframes.map((k) => k.height)]);
   assert.deepEqual(box.runs[0].frames.map((f) => [f.borderRadius, f.overflow, f.alignContent, f.gridAutoRows]), [['22px', 'clip', 'end', 'max-content'], ['18px', 'clip', 'end', 'max-content']]);
-  // That holds only while each row of the box is one gridAutoRows sets: a height of its own in a stylesheet would win.
-  assert.deepEqual(rules.filter((r) => /\.composer(?![\w-])/.test(r.head) && /(?:^|[;\s])grid(?:-template|-template-rows|-auto-rows)?\s*:/.test(r.body)).map((r) => r.head), []);
+  // No stylesheet may say the same for the box in another way: grid-template-rows is let be, for the movement holds the rows measured (below).
+  assert.deepEqual(rules.filter((r) => /\.composer(?![\w-])/.test(r.head) && /(?:^|[;\s])grid(?:-template|-auto-rows)?\s*:/.test(r.body)).map((r) => r.head), []);
   box.runs[0].playState = 'finished';
   Object.assign(box, { tall: 44, corner: '22px' }); moves(box);
   assert.deepEqual(heights()[1], ['136px', '44px']);
+});
+
+test('on its way the message box keeps its rows as high as they end, also a row that takes what is left over', (t) => {
+  const { box, pass, heights } = stand(t), moves = boxMoves(), rows = () => box.runs.at(-1).frames.map((f) => f.gridTemplateRows);
+  Object.assign(box, { tall: 96, rows: '40px 28px' }); moves(box); pass(2000);
+  Object.assign(box, { tall: 356, rows: '192px 75px 31px' }); moves(box);
+  assert.deepEqual(rows(), ['192px 75px 31px', '192px 75px 31px']);
+  // One more row of files in a box that is as high as it may be: the words' row gives way, and the box holds the new ones.
+  Object.assign(box, { shown: 200, rows: '220px 47px 31px' }); moves(box);
+  assert.deepEqual([rows(), heights().at(-1)], [['220px 47px 31px', '220px 47px 31px'], ['200px', '356px']]);
 });
 
 test('drawn again on its way it goes on; another line on its way starts from where it is drawn', (t) => {

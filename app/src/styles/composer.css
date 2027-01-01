@@ -78,6 +78,20 @@
 .composer.waiting { height: auto; border-radius: 18px; padding: calc(8.5px - var(--edge)) calc(8px - var(--edge)); row-gap: 6px; grid-template-areas: 'list list list list' 'prompt prompt prompt prompt' 'act . mic send'; }
 .composer.waiting .prompt { margin: 0 4px; }
 .composer.waiting .round { margin-top: 3px; }
+/* Leave the log its 76 + 52 and the wrap its 16 plus the home bar. Even on a very low screen
+   keep one whole card (56), one line and the 60 for edges, gaps and buttons. */
+main.convo > .composer-wrap:not(.composer-aside) > .composer.waiting {
+  --waiting-line: calc(var(--text) + 5px);
+  --waiting-limit: max(116px + var(--waiting-line), 100dvh - 144px - env(safe-area-inset-bottom, 0px));
+  max-height: var(--waiting-limit);
+  grid-template-rows: min-content minmax(var(--waiting-line), 1fr) max-content;
+}
+main.convo > .composer-wrap:not(.composer-aside) > .composer.waiting > .prompt { align-self: stretch; }
+/* Only when the rows leave less than a line do they scroll. The 4 at each end are outside the row, for focus. */
+main.convo > .composer-wrap:not(.composer-aside) > .composer.waiting > .composer-attachments {
+  max-height: calc(var(--waiting-limit) - 60px - var(--waiting-line) + 8px);
+  scroll-padding: 4px;
+}
 /* Words that do not fit beside the buttons on one line stand over them, across the box (components/boxWords.ts). Recorded: 76 high with
    one long line (1.0.3), 96 with two (1.2.3), and with a file waiting words 9 over buttons that stand 8.5 over the foot. So 10.5 is left over
    the words. The corners, 18, and the words 12 in are as with a file; how high it may grow is not recorded: as before, 40% of the window. */

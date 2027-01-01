@@ -106,6 +106,7 @@ export const OTHER_RULES = Object.freeze({
   'markup-full': 'keeping a drawing when the message box cannot take its copy',
   'waiting-viewer': 'a waiting picture opened in the viewer',
   'waiting-file-open': 'a waiting file opened',
+  'waiting-rows': 'where Send and the waiting files fit after a paste in a short window',
   'remove-focus': 'the focus after a file is taken out',
   'picture-shrink': 'a picture made smaller',
   'svg-picture': 'a drawing made a picture',
