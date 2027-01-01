@@ -268,6 +268,18 @@ export async function switcherWords({ check, precondition, ev, open, base, until
     await open(`${base}/?bot=${first.id}`);
     await panel(first);
     changedFirst = true;
+    await rename(long + ' East');
+    await show();
+    const distinct = await type('research');
+    precondition('only the ending distinguishes the two names', same(distinct.rows, [long + ' East', long]), distinct);
+    const whole = await ev(() => [...document.querySelectorAll('.switcher [role=option]')].map((row) => {
+      const name = document.createRange();
+      name.selectNodeContents(row);
+      return { lines: name.getClientRects().length, fits: row.scrollWidth <= row.clientWidth && row.scrollHeight <= row.clientHeight };
+    }));
+    check('Go to bot shows both long names through the last word before a pick',
+      whole.length === 2 && whole.every((row) => row.fits && row.lines >= 2), whole);
+    await press('Escape', 'Escape', 27);
     await rename(long);
     await describe(line);
     await size(700);
