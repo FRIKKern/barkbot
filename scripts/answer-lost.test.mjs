@@ -119,6 +119,7 @@ for (const pick of ['choice', 'allow', 'deny']) {
     assert.deepEqual([back.stopped, back.ready, back.relistened], [false, true, 1]);
     assert.deepEqual(state(p), [['ask-1', pick], null, 2]);
     assert.deepEqual(cards(p), []);
+    p.over(); // Close the outstanding retry before the next test reuses this session and ask id.
   });
   test(`${pick}: without a second press the line returns on reconnect and goes with the card`, async (t) => {
     const p = await unconfirmed(t);
@@ -618,6 +619,32 @@ test('Pickup and Return keep their own Express marks across a failed Send and a 
     visit('session', 'next');
     see('session', 'next', empty, false, true, 2);
   }, questions);
+});
+
+test('a direct choice stays locked across a bot switch until the call fails or the question closes', async t => {
+  await withCard(t, async ({h, visit, replay, calls, held, sent}) => {
+    const pick = {'Which stone?': 'slate'}, post = ['session', 'stone', pick];
+    replay('stone');
+    sent.push(h.view().choose(pick));
+    assert.deepEqual([h.view().ask.answering, calls], ['choice', [post]]);
+    visit('Bea', 'stone');
+    assert.equal(h.view().ask.answering, null, 'same question id, different session');
+    visit('session', 'stone');
+    const back = h.view();
+    await back.choose({'Which stone?': 'flint'});
+    assert.deepEqual(calls, [post], 'no second answer while slate is on its way');
+    assert.equal(back.ask.answering, 'choice');
+    held.reject(new TypeError('Failed to fetch'));
+    await sent[0];
+    assert.deepEqual([h.view().ask.answering, calls], [null, [post]]);
+    await h.view().choose(pick);
+    assert.deepEqual(calls, [post, post], 'one explicit retry');
+    visit('Bea', 'stone');
+    visit('session', 'stone');
+    assert.equal(h.view().ask.answering, 'choice', 'the call succeeded but the question has not closed yet');
+    confirm(h);
+    assert.equal(h.view().ask, null);
+  }, STONE.questions);
 });
 
 for (const early of [false, true]) test(`switch during Send, return ${early ? 'before' : 'after'} failure: only another press sends both picks again`, async t => {

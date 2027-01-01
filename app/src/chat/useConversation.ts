@@ -387,7 +387,7 @@ const within = <T,>(ms: number, call: (signal: AbortSignal) => Promise<T>): Prom
 
 // The messages on their way now, from before their uploads: the page's, not one bot's, so leaving asks whichever is open.
 const flying = new Set<object>()
-// Keep Send locked across bot switches until the call fails or the question closes.
+// Keep direct choices and Send locked across bot switches until the call fails or the question closes.
 const sendingPicks = new Map<string, Promise<boolean | undefined>>()
 
 const PER_FRAME = 200 // stored rows drawn in one frame (useConversation's later)
@@ -1968,7 +1968,7 @@ export function useConversation(sessionId: string | null, transport: Transport =
       // Once the bot takes the answer the card stays in the conversation, answered (oracle 1.0.3,
       // oracle-choice-answered): one per question, its chosen rows alone.
       const sending = submit({id, seq: ask.seq, cards: answeredCards(ask.questions ?? [], answers)}, post.bind(transport, sessionId, id, answers))
-      if (ask.questions && (ask.questions.length > 1 || ask.questions[0]?.multi)) sendingPicks.set(key, sending)
+      if (ask.questions) sendingPicks.set(key, sending)
       if (!(await sending) && sendingPicks.get(key) === sending) sendingPicks.delete(key)
     },
     [sessionId, transport, ask, submit],
