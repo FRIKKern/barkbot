@@ -1,6 +1,6 @@
 // Why the picture viewer could not show a picture, and what the person can do about it (Viewer.tsx).
 // An <img> that fails says only that it failed, so the viewer asks the same address once more with
-// fetch (no cache) and reads the status. A lasting answer (gone, no access, not a picture) offers
+// fetch (no cache) and checks the answer. A lasting answer (gone, no access, not a picture) offers
 // nothing to press, since pressing would only fail again; a passing one (the link dropped, Barkpark
 // failing just now: our route's 502, a 5xx, 429, 408) offers Try again. Our route passes Barkpark's own
 // 401 and 403 through as they are (routes/api/chat.$id.attachments.$aid.ts). There is no sign-in to send
@@ -18,8 +18,7 @@ export const FAILURE: Record<PictureFailure, {line: string; retry: boolean}> = {
   unreadable: {line: 'This picture cannot be shown', retry: false},
 }
 
-/** The failure a status means; 'offline' is a fetch that got no answer at all. A 2xx means the bytes
- *  came but the browser could not draw them: that is the picture itself, and lasts. */
+/** The failure a status means. A successful answer only falls through here if it cannot be drawn. */
 export function failureOf(status: number | 'offline'): PictureFailure {
   if (status === 'offline') return 'later'
   if (status === 401 || status === 403) return 'denied'
@@ -45,7 +44,18 @@ export async function probe(src: string, get: typeof fetch = fetch): Promise<Pic
   if (local(src)) return 'unreadable'
   try {
     const r = await get(src, {cache: 'no-store', credentials: 'same-origin'})
-    // Only the status is wanted: let the body go.
+    // The link may already be back. Only blame the picture if these new bytes also fail to draw.
+    if (r.ok && r.headers.get('content-type')?.startsWith('image/')) {
+      const bytes = await r.blob() // a dropped transfer still goes to the outer catch
+      try {
+        const bitmap = await createImageBitmap(bytes)
+        bitmap.close()
+        return 'later'
+      } catch {
+        return 'unreadable'
+      }
+    }
+    // For an error or a different kind of file the status is enough.
     void r.body?.cancel().catch(() => {})
     return failureOf(r.status)
   } catch {

@@ -106,8 +106,17 @@ export async function viewerBroken({ check, precondition, ev, open, base, until,
       onLost === 'View media 3 of 3' && onLeft === 'View media 2 of 3', { onLost, onLeft });
     check('Right from Download keeps the focus on Download, which saves nothing while the picture is lost (control: Enter on it saved the second picture)',
       onDownload === 'Download media' && savedWell === NAMES[1] && savedLost === NAMES[1] && still3.line === LATER && still3.download?.disabled === true, { onDownload, savedWell, savedLost, still3 });
-    // Barkpark answers again: Enter on the focused Try again loads it where it is.
-    stub.pictures.set(`${session}/${ids[2]}`, held);
+    // The retry's image request still fails, but the very next request (the viewer's check) gets a good PNG.
+    const path = `${session}/${ids[2]}`;
+    let served = 0;
+    const recovered = { data: drawn([70, 130, 110]).toString('base64'), media_type: 'image/png', wait: async () => { served++; } };
+    stub.pictures.set(path, { get status() { stub.pictures.set(path, recovered); return 500; } });
+    await ev(() => document.querySelector('.viewer-retry')?.click());
+    await until(async () => served && (await seen()).buttons?.[0] !== 'Trying again…', 8000, 'the check after the failed retry').catch(() => {});
+    const again = await seen();
+    check('a good picture fetched just after a failed load leaves Try again available, with the same line spoken',
+      served === 1 && again.line === LATER && again.said === LATER && again.buttons.join('|') === 'Try again', { served, again });
+    // Enter on the focused Try again loads it where it is.
     await ev(() => document.querySelector('.viewer-broken button')?.focus());
     await key('Enter');
     await until(async () => (await seen()).img?.loaded, 8000, 'the third picture after Try again').catch(() => {});
