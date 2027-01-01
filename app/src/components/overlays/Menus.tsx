@@ -122,7 +122,7 @@ function problemUrl(version: string | null, agent: string, width: number, height
 // list, the way to it with no key, as a browser may keep the key for itself. On open its first row has focus;
 // Left or Escape closes it and gives focus back to Support (the overlay's Escape is left alone:
 // defaultPrevented).
-function SupportMenu({id, onBack, onPick, onKeys}: {id: string; onBack: () => void; onPick?: () => void; onKeys?: () => void}) {
+function SupportMenu({id, onPick, onKeys}: {id: string; onPick?: () => void; onKeys?: () => void}) {
   const box = useBeside<HTMLDivElement>('.account-menu [aria-haspopup=menu]', (row, el) => {
     const root = el.parentElement!.getBoundingClientRect()
     el.style.left = el.style.top = ''
@@ -132,15 +132,9 @@ function SupportMenu({id, onBack, onPick, onKeys}: {id: string; onBack: () => vo
   })
   const [said, copy] = useCopy()
   useEffect(() => box.current?.querySelector<HTMLElement>('[role=menuitem]')?.focus(), [])
-  const onKeyDown = (e: KeyboardEvent<HTMLDivElement>) => {
-    if ((e.key !== 'Escape' && e.key !== 'ArrowLeft') || e.nativeEvent.isComposing) return
-    e.preventDefault()
-    e.stopPropagation()
-    onBack()
-  }
   const version = __BARKBOT_VERSION__
   return (
-    <div ref={box} id={id} role="menu" tabIndex={-1} aria-label="Support" className="menu support-menu" onKeyDown={onKeyDown}>
+    <div ref={box} id={id} role="menu" tabIndex={-1} aria-label="Support" className="menu support-menu">
       <Item
         icon={<Icon d="M8 2.5a5.5 5.5 0 1 1 0 11 5.5 5.5 0 0 1 0-11zM8 5v3.5M8 10.75v.25" />}
         label="Report a problem"
@@ -180,8 +174,16 @@ export function AccountMenu({usage, onPick, onSettings, onMobile, onShortcuts}: 
     setSub(false)
     support.current?.focus()
   }
+  // Beside the menu, a second click on Support puts focus back on the row while its submenu
+  // stays open. Take Escape and Left from either menu until the submenu closes.
+  const onKeyDown = (e: KeyboardEvent<HTMLDivElement>) => {
+    if (!sub || (e.key !== 'Escape' && e.key !== 'ArrowLeft') || e.nativeEvent.isComposing) return
+    e.preventDefault()
+    e.stopPropagation()
+    back()
+  }
   return (
-    <div role="presentation" className="pop menu-pop account-menu">
+    <div role="presentation" className="pop menu-pop account-menu" onKeyDown={onKeyDown}>
       <div role="menu" tabIndex={-1} aria-label="Account" className="menu" onFocus={(e) => e.target !== support.current && setSub(false)}>
         <div role="group" className="menu-group">
           <Item
@@ -244,7 +246,7 @@ export function AccountMenu({usage, onPick, onSettings, onMobile, onShortcuts}: 
           <Item icon={<Icon d="M6.5 13.5h-3v-11h3M10.5 11L13.5 8l-3-3M13.5 8h-7" />} {...dead('Log out')} />
         </div>
       </div>
-      {sub && <SupportMenu id={subId} onBack={back} onPick={onPick} onKeys={onShortcuts} />}
+      {sub && <SupportMenu id={subId} onPick={onPick} onKeys={onShortcuts} />}
     </div>
   )
 }

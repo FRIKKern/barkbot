@@ -77,6 +77,18 @@ test("the account menu's own rows say so as before; Support takes the line away"
   assert.deepEqual([page.lines(), !!page.find('Copy version', 'menuitem'), o.acts], [[], true, []]);
 });
 
+test('Escape on Support after a second press closes just its submenu', async (t) => {
+  const page = await open(await overlays(t), 'account-menu');
+  const support = () => page.find('Support', 'menuitem');
+  page.press(support());
+  page.press(support());
+  assert.equal(support().props['aria-expanded'], true);
+  assert.ok(page.find('Copy version', 'menuitem'));
+  page.press(support(), 'Escape');
+  assert.equal(support().props['aria-expanded'], false);
+  assert.equal(page.find('Copy version', 'menuitem'), undefined);
+});
+
 test('Automatic updates steers something: it flips, is saved, and stands so when its page is opened again', async (t) => {
   const o = await overlays(t), page = await open(o, 'settings');
   const on = () => page.find('Automatic updates', 'switch').props['aria-checked'];
