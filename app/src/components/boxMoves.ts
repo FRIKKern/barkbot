@@ -10,21 +10,23 @@ export const SPRING = 'linear(0 0%, 0.01588 2%, 0.05618 4%, 0.11201 6%, 0.1768 8
 export const PANEL = 'cubic-bezier(0.2, 0, 0, 1)'
 export const MS = 300
 
-type Look = {height: number; width: number; corner: string; window: number}
+type Look = {height: number; width: number; corner: string; rows: string; window: number}
 const still = () => typeof matchMedia !== 'function' || matchMedia('(prefers-reduced-motion: reduce)').matches
 const look = (el: HTMLElement): Look => {
   const {height, width} = el.getBoundingClientRect()
-  return {height, width, corner: getComputedStyle(el).borderTopLeftRadius, window: globalThis.innerHeight}
+  const {borderTopLeftRadius: corner, gridTemplateRows: rows} = getComputedStyle(el)
+  return {height, width, corner, rows, window: globalThis.innerHeight}
 }
 
 /** Moves `el` from `from` to the height it has now; null where nothing moves. What does not fit is cut meanwhile, at the
  *  bottom, or with `foot` at the top: the last line and the buttons then stand where they will stand. For that its rows keep
- *  their own height: words and waiting files that scroll by themselves let a row shrink with the box, and lay half out of it. */
+ *  the height they end with, also where the stylesheet gives one what is left over: words and waiting files that scroll by
+ *  themselves let a row shrink with the box, and lay half out of it. */
 export function moveFrom(el: HTMLElement | null | undefined, from: {height: number; corner?: string}, easing: string, foot = false): Animation | null {
   if (!el || typeof el.animate !== 'function' || still()) return null
   const to = look(el)
   if (Math.abs(to.height - from.height) < 1) return null
-  const cut = {overflow: 'clip', ...(foot && {alignContent: 'end', gridAutoRows: 'max-content'})}
+  const cut = {overflow: 'clip', ...(foot && {alignContent: 'end', gridAutoRows: 'max-content', ...(to.rows && {gridTemplateRows: to.rows})})}
   try {
     return el.animate([
       {height: `${from.height}px`, ...(from.corner && {borderRadius: from.corner}), ...cut},
@@ -67,7 +69,7 @@ export function boxMoves(): (el: HTMLElement | null, words?: HTMLElement | null)
       caretInSight(words, aim.height - was.height)
     }
     const least = Math.min(was.height, wordsNeed(el, words)), hidden = !!from && from.height < least - 1 // a rounded height is no reason to begin anew
-    if (going && !hidden && aim?.height === was.height && aim.width === was.width) { // drawn again on its way there: it goes on
+    if (going && !hidden && aim?.height === was.height && aim.width === was.width && aim.rows === was.rows) { // drawn again on its way there: it goes on
       going.play()
       // Set to where it was, it would wait for the next frame to go on, and a page drawn in every frame (a fast answer) would
       // hold it still. Set to when it began, it loses nothing.
