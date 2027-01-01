@@ -1,3 +1,5 @@
+import { pageFocus } from './page-focus.mjs';
+
 // A bot stopped on a question (the fleet stream says blocked) marks its tile with .rail-waiting, never an
 // unread dot, so scrolled out of the rail's list nothing at the edge said so. Now a waiting tile past the
 // list's foot raises a Waiting below pill (components/railEdges.tsx), which outranks Unread; a press
@@ -7,17 +9,27 @@
 // no pill. Run on the picking-a-bot stand-in (behaviour.mjs): fourteen tiles (Main Bot, `first`, eleven
 // stand-in bots, `last`) at 1040x720, `first` open; the crowd and the pinned list are put back after.
 export async function railWaitingEdge({ check, precondition, ev, open, base, until, wait, live, flip, page, stub, rec, host, crowd, first, last }) {
-  const look = () => ev((name) => {
+  const look = (name = last.name) => ev((name) => {
     const list = document.querySelector('.rail-list'), l = list?.getBoundingClientRect();
     const tile = [...document.querySelectorAll('.rail-list .rail-tile')].find((t) => t.getAttribute('aria-label').split(', ')[0] === name);
     const r = tile?.getBoundingClientRect();
-    return { h: innerHeight, tiles: document.querySelectorAll('.rail-main .rail-tile, .rail-list .rail-tile').length, label: tile?.getAttribute('aria-label') ?? null,
+    const mark = tile?.querySelector('.rail-waiting, .unread')?.getBoundingClientRect();
+    const edge = document.querySelector('.rail-edge')?.getBoundingClientRect();
+    return { w: innerWidth, focus: document.hasFocus(), mark: mark && { top: mark.top, bottom: mark.bottom },
+      edge: edge && { top: edge.top, bottom: edge.bottom }, h: innerHeight, tiles: document.querySelectorAll('.rail-main .rail-tile, .rail-list .rail-tile').length, label: tile?.getAttribute('aria-label') ?? null,
       list: l ? { top: l.top, bottom: l.bottom } : null, tile: r ? { top: r.top, bottom: r.bottom } : null, pills: [...document.querySelectorAll('.rail-edge')].map((p) => p.textContent),
       bot: new URLSearchParams(location.search).get('bot'), onPill: !!document.activeElement?.matches('.rail-edge:focus-visible'), onTile: !!tile && document.activeElement === tile, nowhere: document.activeElement === document.body };
-  }, last.name);
+  }, name);
   const inside = (s) => !!s.tile && !!s.list && s.tile.top >= s.list.top - 0.5 && s.tile.bottom <= s.list.bottom + 0.5;
   const kept = stub.prefs.get('barkbot.bots');
-  crowd.forEach((id, i) => stub.prefs.set(`barkbot.bot.${id}`, rec(`Bot ${i}`, host, null)));
+  // Number the scrolling tiles from 1 (Ada). Give the three bots that will reply their own sessions.
+  const focus = pageFocus(page);
+  const sessions = stub.sessions;
+  const [two, five, ten] = [2, 5, 10].map((n) => `00000000-0000-4000-8000-000000000c${String(n).padStart(2, '0')}`);
+  const replies = new Map([[2, two], [5, five], [10, ten]]);
+  const sample = sessions.find((s) => s.id === last.session);
+  stub.sessions = [...sessions, ...[...replies.values()].map((id) => ({ ...sample, id }))];
+  crowd.forEach((id, i) => stub.prefs.set(`barkbot.bot.${id}`, rec(`Bot ${i + 2}`, host, replies.get(i + 2) ?? null)));
   stub.prefs.set('barkbot.bots', { ids: [first.id, ...crowd, last.id, ...kept.ids.filter((x) => x !== first.id && x !== last.id)] });
   try {
     await page.send('Emulation.setDeviceMetricsOverride', { width: 1040, height: 720, deviceScaleFactor: 0, mobile: false });
@@ -55,8 +67,8 @@ export async function railWaitingEdge({ check, precondition, ev, open, base, unt
     await enter('keyUp');
     await wait(400); // a bot opened by a repeat has its address by now
     const keyed = await look();
-    check(`Enter held down on Waiting below brings ${last.name}'s tile inside the list's box and puts the focus on it; ${first.name} stays open`,
-      keyed.pills.length === 0 && inside(keyed) && keyed.onTile && !keyed.nowhere && keyed.bot === first.id, { on, keyed });
+    check(`control: Enter held down on Waiting below brings ${last.name}'s tile inside the list's box and puts the focus on it; ${first.name} stays open`,
+      keyed.pills.length === 0 && inside(keyed) && Math.abs(keyed.tile.bottom - keyed.list.bottom) <= 0.5 && keyed.onTile && !keyed.nowhere && keyed.bot === first.id, { on, keyed });
 
     // The keyboard on the pill once more, and nothing pressed: the bot goes on by itself, and the pill goes.
     const at = () => ev(() => { const a = document.activeElement; return { name: a?.matches('.rail-list .rail-tile') ? a.getAttribute('aria-label').split(', ')[0] : null, open: a?.getAttribute('aria-current') === 'page', card: !!document.querySelector('.preview'), nowhere: a === document.body, top: document.querySelector('.rail-list').scrollTop }; });
@@ -75,8 +87,90 @@ export async function railWaitingEdge({ check, precondition, ev, open, base, unt
     for (const type of ['rawKeyDown', 'keyUp']) await page.send('Input.dispatchKeyEvent', { type, key: 'ArrowDown', code: 'ArrowDown', windowsVirtualKeyCode: 40 });
     await wait(100);
     const next = await at();
-    check('Down then goes on to the next bot in the list', next.name === 'Bot 0' && !next.open, next);
+    check('Down then goes on to the next bot in the list', next.name === 'Bot 2' && !next.open, next);
+
+    // Put the last bot on screen. Only two marked tiles, three steps apart, are above.
+    const end = (down) => ev((down) => {
+      const list = document.querySelector('.rail-list');
+      list.scrollTop = down ? 0 : list.scrollHeight;
+    }, down);
+    const click = () => ev(() => document.querySelector('.rail-edge')?.click());
+    const pair = async (down, label, remains, near, far) => {
+      const marked = (s, pill) => s.mark && s.mark.bottom > s.mark.top &&
+        s.label.endsWith(pill.startsWith('Waiting') ? ', Waiting for you' : ', Unread activity');
+      await until(async () => {
+        const a = await look(near);
+        return a.pills.join() === label && marked(a, label) && marked(await look(far), remains);
+      }, 5000, label);
+      const a = await look(near), b = await look(far), start = await look();
+      const beyond = (s) => down ? s.tile.top >= s.list.bottom : s.tile.bottom <= s.list.top;
+      precondition(`14 bots at 1040x720, ${near} and ${far} beyond the same edge, ${label}`,
+        a.w === 1040 && a.h === 720 && a.tiles === 14 && (down ? !a.focus : inside(start)) &&
+        marked(a, label) && marked(b, remains) && beyond(a) && beyond(b) && a.pills.join() === label, { a, b, start });
+      const keyed = remains === 'Waiting above';
+      const press = async () => {
+        if (!keyed) return click();
+        await enter('keyDown', { text: '\r' });
+        await enter('keyUp');
+      };
+      if (keyed) await ev(() => document.querySelector('.rail-edge')?.focus());
+      await press();
+      await until(async () => (await look(near)).pills.join() === remains, 3000, remains).catch(() => {});
+      const found = await look(near), other = await look(far);
+      check(`${label} brings all of ${near} into view and leaves its mark clear of ${remains}`,
+        inside(found) && marked(found, label) && found.pills.join() === remains && (!keyed || found.onPill) &&
+        !inside(other) && marked(other, remains) && found.edge.bottom > found.edge.top &&
+        (down ? found.mark.bottom <= found.edge.top : found.mark.top >= found.edge.bottom), { found, other });
+      await press();
+      await until(async () => !(await look(far)).pills.length, 3000, 'no pill left').catch(() => {});
+      const final = await look(far);
+      check(`the next press on ${remains} reaches ${far} and the button goes`,
+        inside(final) && marked(final, remains) && !final.pills.length && (!keyed || final.onTile) && final.bot === first.id, final);
+    };
+    await end(false);
+    flip(two, 'blocked');
+    flip(five, 'blocked');
+    await pair(false, 'Waiting above', 'Waiting above', 'Bot 5', 'Bot 2');
+
+    // A reply while away leaves a dot. A DOM click keeps the window away, as in rail-unread-edge.
+    await focus(false);
+    const reply = async (session, name) => {
+      flip(session, 'working');
+      await until(async () => (await look(name)).label === name + ', Working', 5000, name + ' working');
+      flip(session, 'idle');
+      await until(async () => (await look(name)).label === name + ', Unread activity', 5000, name + ' unread');
+    };
+    await reply(two, 'Bot 2');
+    await end(false);
+    await pair(false, 'Waiting above', 'Unread above', 'Bot 5', 'Bot 2');
+    flip(five, 'idle');
+    await focus(true);
+    await until(async () => !(await look('Bot 2')).mark && !(await look('Bot 5')).mark, 5000, 'both marks gone');
+    await end(true);
+    await focus(false);
+    await reply(ten, 'Bot 10');
+    await reply(last.session, last.name);
+    await pair(true, 'Unread below', 'Unread below', 'Bot 10', last.name);
+    await focus(true);
+
+    // Less room than one tile. As before, bring its top to the top of the list.
+    await page.send('Emulation.setDeviceMetricsOverride', { width: 667, height: 240, deviceScaleFactor: 0, mobile: false });
+    await until(async () => (await look()).h === 240 && !(await look()).mark, 5000, 'short rail without dots');
+    await wait(200);
+    await end(false);
+    flip(two, 'blocked');
+    flip(five, 'blocked');
+    await until(async () => (await look('Bot 5')).mark && (await look('Bot 2')).mark && (await look()).pills.join() === 'Waiting above', 5000, 'two waits above');
+    const short = await look('Bot 5');
+    precondition('667x240, less room than a tile, Bot 5 above', short.w === 667 && short.h === 240 &&
+      short.list.bottom - short.list.top < short.tile.bottom - short.tile.top && short.tile.bottom <= short.list.top, short);
+    await click();
+    const close = await look('Bot 5');
+    check('control: in the short list Bot 5 still lands at the top', Math.abs(close.tile.top - close.list.top) <= 0.5, close);
   } finally {
+    await focus(true);
+    stub.sessions = sessions;
+    for (const id of replies.values()) stub.stateBy.delete(id);
     flip(last.session, 'idle');
     await page.send('Emulation.clearDeviceMetricsOverride');
     crowd.forEach((id) => stub.prefs.delete(`barkbot.bot.${id}`));

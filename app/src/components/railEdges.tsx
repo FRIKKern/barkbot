@@ -84,8 +84,13 @@ export function RailEdges({list, unread, waiting, bots}: {list: RefObject<HTMLDi
     const out = all.some((x) => x.waiting) ? all.filter((x) => x.waiting) : all
     const near = out.sort((a, b) => Math.abs(a.by) - Math.abs(b.by))[0]
     if (!near) return
-    if (down) l.scrollTop += Math.min(near.r.bottom - box.bottom, near.r.top - box.top)
-    else l.scrollTop -= box.top - near.r.top
+    // Even an unread tile beyond a wait keeps a pill here. Leave its 6px inset, 18px face and 2px ring.
+    const farther = all.some((x) => Math.abs(x.by) > Math.abs(near.by))
+    // Round the spare room down so the opposite edge still fits after scrollTop rounds.
+    const spare = Math.max(0, Math.floor(box.height - near.r.height))
+    const room = farther ? Math.min(26, spare) : 0
+    if (down) l.scrollTop += Math.min(near.by + room, near.r.top - box.top)
+    else l.scrollTop += near.by - room
     if (document.activeElement === pill && pill.matches(':focus-visible') && !that().length) near.t.focus({preventScroll: true})
   }
 
