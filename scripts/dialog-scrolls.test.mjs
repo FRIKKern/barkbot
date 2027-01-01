@@ -61,6 +61,21 @@ for (const [file, name, box, called] of [['Shortcuts.tsx', 'Shortcuts', 'shortcu
   });
 }
 
+test('Get mobile shows the copy result on the button when the status can scroll out of sight', async (t) => {
+  for (const result of ['Could not copy', 'Copied']) {
+    const view = await overlays(t, {
+      ...SCROLLS,
+      'copied.ts': (source) => source.replace('useState<Said>(null)', `useState<Said>('${result}')`),
+    });
+    const page = await view.mount('GetMobile.tsx', 'GetMobile', { address: 'https://example.org' });
+    assert.ok(page.find('The code and how to use it', 'region'));
+    assert.ok(page.find(result, 'status'));
+    const button = page.find('Copy link', 'button');
+    assert.ok(button);
+    assert.equal(page.words(button), result);
+  }
+});
+
 test('Connect apps: each Connect says which app it is for, by its label or beside it, and what is seen and the captured labels are as before', async (t) => {
   const page = await (await overlays(t)).mount('ConnectApps.tsx', 'ConnectApps'), rows = page.all().filter((n) => n.props.className === 'ca-app');
   assert.ok(rows.length >= 8, `${rows.length} apps`);

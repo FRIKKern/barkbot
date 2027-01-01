@@ -74,8 +74,9 @@ export function GetMobile({onClose, address}: {onClose?: () => void; address?: s
         </div>
         <div className="mobile-foot">
           {address ? (
-            <button className="mobile-pill" onClick={() => void copy(address)}>
-              <span>Copy link</span>
+            <button className="mobile-pill" aria-label="Copy link" onClick={() => void copy(address)}>
+              {/* The status can be below the fold for the whole two seconds. */}
+              <span>{scrolls && said ? said : 'Copy link'}</span>
             </button>
           ) : (
             <button className="mobile-pill" onClick={() => setNoted(true)}>

@@ -271,7 +271,24 @@ async function veryLow({ check, precondition, ev, open, base, key, until, page, 
         copy.text === 'Copy link' && done.text === 'Done' && copy.whole && done.whole, { copy, done });
     }
     await size(1040, 600);
-    precondition('Escape starts inside Get mobile', await has('.mobile:focus'));
+    precondition('Get mobile keeps focus after resizing', await has('.mobile:focus'));
+
+    // At 400 high the buttons stay put below the scrolling middle. A refusal must be visible there.
+    await size(1040, 400);
+    const pill = '.mobile-foot button:first-child', ready = await read(pill), note = await read('.mobile-note');
+    precondition('Copy link is in view with its status clipped away', ready.whole && ready.text === 'Copy link' && !note.whole, { ready, note });
+    await ev(() => {
+      Object.defineProperty(navigator, 'clipboard', { configurable: true, value: undefined });
+      document.execCommand = () => false;
+    });
+    await click(ready.x, ready.y);
+    await until(async () => (await read('.mobile-note')).text === 'Could not copy', 3000, 'the refusal');
+    const refused = await read(pill);
+    check('Get mobile shows Could not copy on the visible button while the status is out of sight',
+      refused.whole && refused.text === 'Could not copy' && await has(`${pill}:focus`), refused);
+    await until(async () => (await read(pill)).text === 'Copy link', 4000, 'Copy link to return');
+    await size(1040, 600);
+    precondition('Escape starts inside Get mobile', await has(`${pill}:focus`));
     await key('Escape');
     await until(async () => !(await has(mobile)) && await has(`${account}:focus`), 5000, 'focus back on the account button');
 
