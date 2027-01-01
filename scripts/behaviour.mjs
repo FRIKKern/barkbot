@@ -2295,7 +2295,7 @@ else {
   // Bea's fleet flips to blocked while Ada is open: her tile reads 'Bea, Waiting for you', one alert with no focus, idle clears it; Ada blocked on her own page adds nothing (rail-waiting.mjs).
   if (want('rail-waiting')) await retry(() => railWaiting({ check, precondition, ev, open, base, until, wait, live, flip, first: { name: 'Ada', id: ADA, session: SA }, second: { name: 'Bea', id: BEA, session: SB } }));
   // Bea hidden from the rail and blocked: the account button shows the waiting mark, 'Waiting for you in a hidden bot', idle takes it away; Bea shown marks her own tile instead (rail-hidden-waiting.mjs).
-  if (want('rail-hidden-waiting')) await retry(() => railHiddenWaiting({ check, precondition, ev, open, base, until, wait, live, flip, first: { name: 'Ada', id: ADA }, second: { name: 'Bea', id: BEA, session: SB } }));
+  if (want('rail-hidden-waiting')) await retry(() => railHiddenWaiting({ check, precondition, ev, open, base, until, wait, live, flip, page, first: { name: 'Ada', id: ADA }, second: { name: 'Bea', id: BEA, session: SB } }));
   // On a phone, Bea blocked while Ada is open: the Bots button reads 'Bots, Waiting for you' with a ringed mark, on the bot's page too; idle or working, 'Bots'; unread alone, its dot as before (bots-button-waiting.mjs).
   if (want('bots-button-waiting')) await retry(() => botsButtonWaiting({ check, precondition, ev, open, base, until, click, windowFocus, flip, page, first: { name: 'Ada', id: ADA, session: SA }, second: { name: 'Bea', id: BEA, session: SB } }));
   // Bea hidden from the rail works then goes idle with no focus: the account button's dot, 'Unread activity in a hidden bot'; opening her with ⌘K takes it away; Bea shown marks her own tile instead (hidden-unread-dot.mjs).

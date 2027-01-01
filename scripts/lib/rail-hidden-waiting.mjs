@@ -3,7 +3,8 @@
 // account button, labelled 'Waiting for you in a hidden bot', as its unread replies put a dot there
 // (Rail.tsx hiddenWaiting). Before, a hidden bot has no tile, so its waiting mark was drawn nowhere.
 // Control: Bea not hidden and blocked marks her own tile, not the account button. Idle takes it away.
-export async function railHiddenWaiting({ check, precondition, ev, open, base, until, wait, live, flip, first, second }) {
+export async function railHiddenWaiting(args) {
+  const { check, precondition, ev, open, base, until, wait, live, flip, first, second } = args;
   const tileMark = (n) => ev((n) => { const t = [...document.querySelectorAll('.rail-tile[aria-label]:not(.rail-me)')].find((t) => t.getAttribute('aria-label').split(', ')[0] === n); return t ? !!t.querySelector('.rail-waiting') : null; }, n);
   const account = () => ev(() => document.querySelector('.rail-me .rail-waiting')?.getAttribute('aria-label') ?? null);
   const list = () => ev(() => {
@@ -30,6 +31,7 @@ export async function railHiddenWaiting({ check, precondition, ev, open, base, u
   };
   try {
     await open(`${base}/?bot=${first.id}`);
+    await accountFocus(args);
     await load(false);
     const before = { header: (await live()).header, tile: await tileMark(second.name), account: await account() };
     precondition(`${first.name}'s page is open with ${second.name}'s tile in the rail, no waiting mark anywhere`, before.header === first.name && before.tile === false && before.account === null, before);
@@ -95,4 +97,50 @@ export async function railHiddenWaiting({ check, precondition, ev, open, base, u
     flip(second.session, 'idle');
     await ev(() => localStorage.removeItem('barkbot.hiddenBots')).catch(() => {});
   }
+}
+
+// A separate visit with Go to bot closed. The mark is already there when Tab reaches the button.
+async function accountFocus({ check, precondition, page, ev, open, base, until, live, flip, first, second }) {
+  const waiting = 'Waiting for you in a hidden bot';
+  const press = async (key, windowsVirtualKeyCode) => {
+    const event = { key, code: key, windowsVirtualKeyCode };
+    await page.send('Input.dispatchKeyEvent', { ...event, type: 'keyDown', text: key === 'Enter' ? '\r' : '' });
+    await page.send('Input.dispatchKeyEvent', { ...event, type: 'keyUp' });
+  };
+  const read = async (when, expected) => {
+    const { root } = await page.send('DOM.getDocument', { depth: 0 });
+    const { nodeId } = await page.send('DOM.querySelector', { nodeId: root.nodeId, selector: 'button.rail-me:focus' });
+    precondition(`${when}: the account button has focus`, !!nodeId, nodeId);
+    const { nodes } = await page.send('Accessibility.getPartialAXTree', { nodeId, fetchRelatives: false });
+    const [button] = nodes;
+    precondition(`${when}: the accessibility tree has the focused button`, button?.role?.value === 'button' && button.properties?.some((p) => p.name === 'focused' && p.value.value), button?.role);
+    const name = button.name?.value, description = button.description?.value ?? '';
+    check(`${when}: Open account menu ${expected ? 'describes the hidden bot waiting' : 'has no description'}`,
+      name === 'Open account menu' && description === expected, { name, description });
+  };
+
+  await ev((id) => localStorage.setItem('barkbot.hiddenBots', JSON.stringify([id])), second.id);
+  await open(`${base}/?bot=${first.id}`);
+  await page.send('Page.bringToFront');
+  await until(async () => (await live()).header === first.name, 15000, `${first.name}'s page`);
+  const mark = () => ev(() => document.querySelector('.rail-me .rail-waiting')?.getAttribute('aria-label'));
+  precondition('Bea is hidden and the account button starts unmarked', await ev((id) =>
+    !document.querySelector(`[data-pick-bot="${id}"], .rail-me .rail-waiting, .rail-me .unread, .switcher-field`), second.id));
+  flip(second.session, 'blocked');
+  await until(async () => (await mark()) === waiting, 5000, 'the waiting mark before Tab');
+  precondition('Connect apps has focus before Tab', await ev(() => {
+    const start = document.querySelector('.rail-foot button[aria-label="Connect apps"]');
+    start?.focus();
+    return document.hasFocus() && document.activeElement === start;
+  }));
+  await press('Tab', 9);
+  await read('after Tab', waiting);
+  await press('Enter', 13);
+  await until(() => ev(() => !!document.activeElement.closest('[data-overlay="account-menu"]')), 5000, 'focus inside the account menu');
+  await press('Escape', 27);
+  await until(() => ev(() => !document.querySelector('[data-overlay="account-menu"]') && document.activeElement.matches('.rail-me')), 5000, 'focus back on the account button');
+  await read('after Escape', waiting);
+  flip(second.session, 'idle');
+  await until(async () => !(await mark()), 5000, 'the waiting mark to go');
+  await read('after Bea becomes idle', '');
 }

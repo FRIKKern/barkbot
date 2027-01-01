@@ -42,7 +42,7 @@ export function Rail({scene, onPick, onRename, working = [], waiting = [], unrea
   // another bot is picked, so the rail's current tile and Tab stop stay on the open bot, and its unread
   // dot is on that tile, no longer on the account button (hidden-unread-dot.mjs). A hidden bot
   // that is not open and halts to ask puts the waiting mark on the account button in the same way,
-  // labelled 'Waiting for you in a hidden bot', until it is idle or working again. Not captured on the oracle.
+  // until it is idle or working again. The button describes both marks, waiting first. Not captured on the oracle.
   const hidden = useHidden()
   // The pinned bots in the order kept in this browser (chat/railOrder.ts); ⌘ digits, Up and Down follow it.
   const pinned = arrange(scene.bots.filter((b) => !b.main), useRailOrder())
@@ -65,6 +65,9 @@ export function Rail({scene, onPick, onRename, working = [], waiting = [], unrea
   const others = pinned.filter((b) => !hidden.includes(b.id) || b.id === active)
   const hiddenUnread = scene.bots.some((b) => !b.main && hidden.includes(b.id) && b.id !== active && unread.includes(b.id))
   const hiddenWaiting = scene.bots.some((b) => !b.main && hidden.includes(b.id) && asking(b.id))
+  const waitingLabel = hiddenWaiting ? 'Waiting for you in a hidden bot' : undefined
+  const unreadLabel = hiddenUnread ? 'Unread activity in a hidden bot' : undefined
+  const accountDescription = [waitingLabel, unreadLabel].filter(Boolean).join(', ') || undefined
   const held = useCommandHeld()
   const listRef = useRef<HTMLDivElement>(null)
   // ⌘1 on the main bot, ⌘2 on the first pinned bot, and so on (trace say-hi; only two bots captured).
@@ -186,10 +189,10 @@ export function Rail({scene, onPick, onRename, working = [], waiting = [], unrea
           </IconTip>
         </div>
         <div className="rail-account">
-          <button className="rail-tile rail-me" aria-label="Open account menu" aria-haspopup="menu">
+          <button className="rail-tile rail-me" aria-label="Open account menu" aria-description={accountDescription} aria-haspopup="menu">
             <span className="me person" />
-            {hiddenUnread && <span className="unread" role="status" aria-label="Unread activity in a hidden bot" />}
-            {hiddenWaiting && <span className="rail-waiting" role="status" aria-label="Waiting for you in a hidden bot" />}
+            {hiddenUnread && <span className="unread" role="status" aria-label={unreadLabel} />}
+            {hiddenWaiting && <span className="rail-waiting" role="status" aria-label={waitingLabel} />}
           </button>
         </div>
       </div>
