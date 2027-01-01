@@ -107,6 +107,21 @@ for (const [broken, kept, position] of [['newer', 'older', 1], ['older', 'newer'
   });
 }
 
+test('both reports place a missing Årsplan.csv even when its ring is stored separately', async (t) => {
+  const older = 'A\u030arsplan.csv';
+  const files = ['Årsplan.csv', 'Arsplan.csv', 'årsplan.csv', older].map((name, i) => ({ id: String(i), name }));
+  t.mock.method(globalThis, 'fetch', async (url) =>
+    url === urlFor('3') ? new Response(null, { status: 404 }) : new Response(url));
+  const result = await gatherLibraryFiles(files, urlFor, () => {});
+  const entries = await contents(result);
+  assert.equal(entries.at(-1).name, 'MISSING.txt');
+  assert.deepEqual(libraryDownloadMessage(result, files.length), {
+    text: `Download started for 3 of 4 files. “${older}” (2 of 2 in Library order) is no longer available. See MISSING.txt in the ZIP for details.`,
+    visible: true,
+  });
+  assert.ok(entries.at(-1).bytes.toString().includes(`"${older}" (2 of 2 in Library order): This file is no longer available.`));
+});
+
 test('a different label between two copies does not count towards the missing copy’s place', async (t) => {
   const files = ['note.txt', 'other.txt', 'note.txt'].map((name, i) => ({ id: String(i), name }));
   const standIn = t.mock.method(globalThis, 'fetch', async (url) =>

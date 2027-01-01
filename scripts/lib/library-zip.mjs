@@ -169,6 +169,22 @@ export async function libraryZip({ check, precondition, ev, open, base, until, s
       && one.entries[0].bytes.equals(TXT) && one.entries[1].bytes.equals(JPG) && /"note\.txt \(2\)".*no longer available/.test(missing),
     { names: oneNames, note: one.note, missing });
 
+  // Separate messages keep their own labels. Only the position tells which copy is missing.
+  stub.rows = [
+    { seq: 1, role: 'user', source_markdown: 'older plan', attachments: [ref(fileId, 'text/plain', TXT, 'A\u030arsplan.csv')] },
+    { seq: 2, role: 'user', source_markdown: 'newer plan', attachments: [ref(goneId, 'text/plain', TXT, 'Årsplan.csv')] },
+  ];
+  await open(`${base}/`);
+  await toLibrary(2);
+  const plans = await downloadAll();
+  const planReport = plans.entries?.find((e) => e.name === 'MISSING.txt')?.bytes.toString();
+  check('both reports identify the newer Årsplan.csv when the older copy has a separate ring',
+    JSON.stringify(plans.names) === JSON.stringify(['Årsplan.csv', 'A\u030arsplan.csv'])
+      && plans.note === 'Download started for 1 of 2 files. “Årsplan.csv” (1 of 2 in Library order) is no longer available. See MISSING.txt in the ZIP for details.'
+      && plans.entries?.length === 2 && plans.entries[0].name === 'Årsplan.csv' && plans.entries[0].bytes.equals(TXT)
+      && planReport?.includes('"Årsplan.csv" (1 of 2 in Library order): This file is no longer available.'),
+    { names: plans.names, note: plans.note, planReport });
+
   // Twelve pictures. The page's fetch is wrapped: each item fetch counts as in flight until it
   // answers (held 40 ms, so fetches started together overlap), and `claim`, when given, is the
   // Content-Length each answer says.

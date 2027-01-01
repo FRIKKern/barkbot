@@ -160,17 +160,20 @@ export async function gatherLibraryFiles(
   const missed: Missed[] = []
   const kept: ZipEntry[] = []
   // Count equal Library labels across the whole selection, including copies that made it into the ZIP.
+  // A separate accent reads like one built into the letter. Keep the original spelling in both reports.
+  const labels = files.map(({name}) => name.normalize('NFC'))
   const totals = new Map<string, number>()
-  for (const {name} of files) totals.set(name, (totals.get(name) ?? 0) + 1)
+  for (const label of labels) totals.set(label, (totals.get(label) ?? 0) + 1)
   const seen = new Map<string, number>()
   files.forEach(({name, saveAs}, i) => {
-    const at = (seen.get(name) ?? 0) + 1
-    seen.set(name, at)
+    const label = labels[i]
+    const at = (seen.get(label) ?? 0) + 1
+    seen.set(label, at)
     const failed = why[i]
     const bytes = got[i]
     if (failed) {
       const miss: Missed = {name, why: failed}
-      const total = totals.get(name)!
+      const total = totals.get(label)!
       if (total > 1) miss.place = ` (${at} of ${total} in Library order)`
       missed.push(miss)
     } else if (bytes) kept.push({name: saveAs ?? name, bytes})
