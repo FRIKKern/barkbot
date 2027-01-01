@@ -92,6 +92,11 @@ export async function tileMenuScroll({ check, precondition, ev, open, base, unti
     const rolled = await look();
     check(`in a 14-bot rail, ${first.name}'s menu open, a wheel of 120 over the list scrolls it and leaves no role=menu`,
       opened.menus === 1 && opened.label === `${first.name} actions` && rolled.scrollTop > 0 && rolled.menus === 0, { opened, rolled });
+    precondition('the first pinned bot has a neighbour below it', rolled.ids[0] === first.id && rolled.ids.length > 1, rolled);
+    await key('ArrowDown');
+    const next = await look();
+    check(`the wheel leaves focus on ${first.name} without reversing the scroll, and Down reaches the next bot`,
+      rolled.scrollTop > 0 && rolled.focused === first.id && next.focused === rolled.ids[1], { rolled, next });
 
     // Reopened, r moves to Rename; o from Rename wraps to Open.
     await menuOn();
@@ -154,6 +159,7 @@ export async function tileMenuScroll({ check, precondition, ev, open, base, unti
       const interrupted = await ev(() => document.getElementById('menu-order-frame').interrupted);
       check(`moving ${last.name} above ${first.name} in another window swaps their positions without scrolling and closes the menu`,
         interrupted === false && ordered(swapped, above) && swapped.tops[0] === ready.tops[0] && swapped.tops[1] === ready.tops[1] && swapped.scrollTop === 0 && swapped.menus === 0, { ready, swapped, interrupted });
+      check(`the closed menu returns focus to ${first.name} at its new position`, swapped.focused === first.id, swapped);
     } finally {
       try {
         await write(saved);
