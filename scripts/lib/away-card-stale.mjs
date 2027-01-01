@@ -1,3 +1,4 @@
+// the two waiting names must be readable through North and South.
 // While you were away (components/Away.tsx) forgets a bot once it is opened any way, not only by a
 // press on its own row, and stops saying waiting once that bot is no longer blocked. Before, opening
 // a bot from the rail only hid its entry while it was open; moving on brought it back as replied, and
@@ -124,6 +125,28 @@ export async function awayCardStale({ check, precondition, ev, open, base, until
     await until(async () => (await status()).text === words, 5000, 'the two waiting bots announced');
     const both = await status();
     check('one announcement for the two new rows', both.rows.join(', ') === pair && both.changes === empty.changes + 1, both);
+
+    // Measure both real waiting buttons with the same long prefix. Restore their text before the next flip.
+    const ends = await ev(() => {
+      const names = [...document.querySelectorAll('.away-bot .away-name')];
+      const original = names.map((el) => el.firstChild.data);
+      try {
+        names.forEach((el, i) => { el.firstChild.data = 'QuarterlyWarehouseInventoryReview' + (i ? 'South' : 'North'); });
+        return names.map((el) => {
+          const tail = document.createRange(), text = el.firstChild;
+          tail.setStart(text, text.length - 5);
+          tail.setEnd(text, text.length);
+          const box = el.getBoundingClientRect(), rects = [...tail.getClientRects()];
+          return { end: tail.toString(), visible: rects.length > 0 && rects.every((r) =>
+            r.width > 0 && r.left >= box.left - 1 && r.right <= box.right + 1 &&
+            el.contains(document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2))) };
+        });
+      } finally {
+        names.forEach((el, i) => { el.firstChild.data = original[i]; });
+      }
+    });
+    check('both waiting bots can be told apart by the end of their names before a press',
+      ends.length === 2 && ends.every((e) => e.visible), ends);
 
     flip(sid, 'idle');
     const alone = (s) => s.rows.length === 1 && s.rows[0] === waiting(second.name);
