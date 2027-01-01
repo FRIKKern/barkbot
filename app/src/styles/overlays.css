@@ -136,6 +136,7 @@
 .new-bot-same { margin-top: -8px; font-size: 12px; line-height: 16px; color: var(--ink-64); }
 /* The computer the bot will run on, and whether it is unreachable now: a quiet line above Create (ours). */
 .new-bot-computer { font-size: 12px; line-height: 16px; color: var(--ink-64); }
+.new-bot-same, .new-bot-computer { overflow-wrap: anywhere; }
 /* The looks. The avatar editor as captured: 48 squares, 8 apart, 5 to a row; dots in squares of 32, 8 apart, 6 to a row.
    New Bot as Grok 1.11.1 has it (film-newbot, ±1): a card of its own, 380 inside: 7 shapes to a row and 12 dots, sharing its
    width, a line between them. On a phone (ours, not recorded) the shapes' squares narrow and what they hold with them, so
