@@ -177,6 +177,9 @@
 /* Distinct names can differ only at the end. Namesakes have a separate number to tell them apart. */
 .switcher-row { padding: 8px 10px; border-radius: 8px; white-space: normal; overflow-wrap: anywhere; cursor: pointer; }
 .switcher-row[aria-selected='true'] { background: var(--wash-08); outline: 2px solid var(--ink-66); outline-offset: -2px; }
+.switcher-asking { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 10px; }
+.switcher-name { min-width: 0; }
+.switcher-waiting { font-size: 12px; color: var(--ink-66); }
 .switcher-pair { display: grid; grid-template-columns: 24px minmax(0, 1fr) auto; align-items: center; gap: 10px; white-space: nowrap; }
 .switcher-words > span { display: block; overflow: hidden; text-overflow: ellipsis; }
 .switcher-clue { font-size: 12px; line-height: 16px; color: var(--ink-66); }
