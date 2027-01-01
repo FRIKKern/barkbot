@@ -249,9 +249,19 @@ async function drawn(t, bot) {
   });
   t.after(() => hooks.deregister());
   const [{ BotPage }, { createElement }, { renderToStaticMarkup }] = [await import(`${here}BotPage.tsx`), (await import(at('react'))).default, (await import(at('react-dom/server'))).default];
-  const html = renderToStaticMarkup(createElement(BotPage, { name: 'A bot', bot: { id: 'a', name: 'A bot', ...bot } }));
+  const html = renderToStaticMarkup(createElement(BotPage, { name: bot.name ?? 'A bot', bot: { id: 'a', name: 'A bot', ...bot } }));
   return { html, page: /<section[^>]*>/.exec(html)[0], band: /<div class="bot-page-band"[^>]*>/.exec(html)[0], picture: /data-picture="(\w+)"/.exec(html)[1] };
 }
+
+test('the bot page lets the end of a long name wrap, even without spaces', async (t) => {
+  const name = 'WestHarbourMaintenanceScheduleNorth';
+  const { html } = await drawn(t, { name });
+  assert.equal(/<h1 class="bot-page-name"[^>]*>([^<]*)<\/h1>/.exec(html)?.[1], name);
+  const rule = /\.bot-page-name\s*\{([^}]*)\}/.exec(css('bot-page.css'))[1];
+  assert.doesNotMatch(rule, /white-space:\s*nowrap|text-overflow:\s*ellipsis/, 'the heading hides the end of the bot name');
+  assert.match(rule, /overflow-wrap:\s*anywhere/);
+});
+
 test('Amber\'s and Yellow\'s tones go to the bots in those colours, and to no other', async (t) => {
   for (const main of [false, true]) for (const [word] of colours) {
     const { band: box } = await drawn(t, { main, colour: word });

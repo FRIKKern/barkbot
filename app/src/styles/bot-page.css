@@ -47,7 +47,7 @@ body:has(.bot-page) .away { z-index: 12; }
 .bot-page-face .mark > :first-child { fill: color-mix(in srgb, var(--dog) 22%, var(--bg)) !important; }
 /* The picture stands over the band's edge with 3 of the page's ground around it, whatever its shape. */
 .bot-page-face { width: 68px; height: 62px; margin: -32px 0 0 9px; display: grid; place-items: center; filter: drop-shadow(2px 0 0 var(--bg)) drop-shadow(-2px 0 0 var(--bg)) drop-shadow(0 2px 0 var(--bg)) drop-shadow(0 -2px 0 var(--bg)); }
-.bot-page-name { margin: 5px 12px 0; font-size: 27px; font-weight: 425; line-height: 32px; letter-spacing: 0.52px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.bot-page-name { margin: 5px 12px 0; font-size: 27px; font-weight: 425; line-height: 32px; letter-spacing: 0.52px; overflow-wrap: anywhere; }
 /* The description's words are centred at y 207, 149 from the left: 24 high with 6 around them for the ground it gets
    when it is pointed at or typed in, as the Bot name does (details.css .who-name). Its look filled in, pointed at and
    open were not recorded on 1.11.1, so they are ours. */
