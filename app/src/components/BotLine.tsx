@@ -5,6 +5,14 @@
 // stay, and the note under the field says so.
 import {useId, useLayoutEffect, useRef, useState, type ReactNode} from 'react'
 import {blankName} from './blankName'
+import {lineOf} from './oneLine'
+import {lineRefused, lineWords} from '../chat/describe-again'
+
+// A pasted tab or control character is a space here, both when counting and when saving.
+function cleaned(value: string) {
+  const next = value.replace(/[\p{Cc}\p{Zl}\p{Zp}]+/gu, ' ').trim()
+  return blankName(next) ? '' : next
+}
 
 // `line`: as it is shown now, saved or not. `onLine` is given what it became. `note`: why it is not saved.
 export function BotLine({line, onLine, note}: {line: string; onLine?: (line: string) => void; note?: ReactNode}) {
@@ -21,9 +29,7 @@ export function BotLine({line, onLine, note}: {line: string; onLine?: (line: str
     setDraft(text)
   }
   const keep = (el: HTMLInputElement) => {
-    // A pasted tab or control character is a space here, so it does not stop the save.
-    const next = el.value.replace(/[\p{Cc}\p{Zl}\p{Zp}]+/gu, ' ').trim()
-    const text = blankName(next) ? '' : next
+    const text = cleaned(el.value)
     if (text === given.current) return text
     given.current = text
     told.current?.(text)
@@ -41,14 +47,22 @@ export function BotLine({line, onLine, note}: {line: string; onLine?: (line: str
     const el = field.current
     return () => void (el && keep(el))
   }, [])
+  // Only a local refusal describes the text itself. Keep a failed save and its Try again button intact.
+  const correcting = !!note && draft !== line && lineOf(line) === null
+  let warning = note
+  if (correcting) {
+    const name = cleaned(draft)
+    const why = lineRefused(name)
+    warning = why && lineWords({name, why, tries: 0, trying: false})
+  }
   return (
     <>
       <input
         ref={field}
         className="bot-page-line"
         aria-label="Description"
-        aria-describedby={note ? id : undefined}
-        aria-invalid={note ? true : undefined}
+        aria-describedby={warning ? id : undefined}
+        aria-invalid={warning ? true : undefined}
         placeholder="Add a one-line description"
         title={draft || undefined}
         autoComplete="off"
@@ -64,9 +78,9 @@ export function BotLine({line, onLine, note}: {line: string; onLine?: (line: str
         }}
         onBlur={(e) => put(keep(e.currentTarget))}
       />
-      {note && (
-        <p id={id} role="alert" className="chat-error bot-page-line-note">
-          {note}
+      {warning && (
+        <p id={id} role={correcting ? 'status' : 'alert'} className="chat-error bot-page-line-note">
+          {warning}
         </p>
       )}
     </>
