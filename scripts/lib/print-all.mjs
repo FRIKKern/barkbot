@@ -1,3 +1,4 @@
+// NOT RUN: printing a checklist from Dark, alongside the thirty stored rows below.
 // The second of five pictures, open over its own message. A press grows it from 256 to 640 (viewer-1111.mjs).
 async function printWithViewer({ check, precondition, ev, open, base, until, media }) {
   await open(`${base}/gate/oracle-picture-viewer`);
@@ -56,9 +57,15 @@ export async function printAll({ check, precondition, ev, open, base, until, stu
     const lum = ([r, g, bl]) => (0.2126 * r + 0.7152 * g + 0.0722 * bl) / 255;
     const page = rgba(getComputedStyle(document.body).backgroundColor);
     const fill = rgba(getComputedStyle(b).backgroundColor);
+    // An open task has no tick or bullet. Its outline alone must stand out on paper.
+    const tasks = [...el.querySelectorAll('.bubble-assistant .task-box')].map((box) => {
+      const edge = getComputedStyle(box), colour = rgba(edge.borderTopColor);
+      return { label: box.getAttribute('aria-label'), width: parseFloat(edge.borderTopWidth),
+        onWhite: lum(colour) * colour[3] + 1 - colour[3] };
+    });
     const under = page.slice(0, 3).map((v, i) => fill[i] * fill[3] + v * (1 - fill[3]));
     return {
-      print: matchMedia('print').matches, bubbles: document.querySelectorAll('.bubble').length,
+      tasks, print: matchMedia('print').matches, bubbles: document.querySelectorAll('.bubble').length,
       height: el.clientHeight, scroll: el.scrollHeight, window: innerHeight,
       rail: none('.rail'), composer: none('.convo > .composer-wrap'), header: none('.convo-head'),
       ink: lum(rgba(getComputedStyle(b).color)), paper: lum(page), behind: lum(under),
@@ -69,6 +76,7 @@ export async function printAll({ check, precondition, ev, open, base, until, stu
   try {
     await media('');
     stub.rows = Array.from({ length: 30 }, (_, i) => ({ seq: i + 1, role: i % 2 ? 'assistant' : 'user', source_markdown: `Printed row ${i + 1}: words enough to wrap the column at least once, so thirty of them overflow the transcript by far.` }));
+    stub.rows.at(-1).source_markdown += '\n\n- [ ] Pack\n- [x] Book tickets';
     try {
       await printWithViewer({ check, precondition, ev, open, base, until, media });
     } finally {
@@ -80,6 +88,8 @@ export async function printAll({ check, precondition, ev, open, base, until, stu
     check('control: on screen the transcript is a scroll box within the window, its rows overflowing it',
       !!screen && screen.height <= screen.window && screen.scroll > screen.height + 400 && !screen.rail && !screen.composer, screen);
 
+    precondition('Dark shows one unfinished task and one finished task before printing',
+      screen.paper < 0.2 && screen.tasks.length === 2 && screen.tasks[0].label === 'Not done' && screen.tasks[1].label === 'Done', screen);
     await media('print');
     const printed = await read();
     precondition('print media is emulated', !!printed && printed.print, printed);
@@ -87,6 +97,8 @@ export async function printAll({ check, precondition, ev, open, base, until, stu
       !!printed && printed.bubbles >= 30 && printed.height > printed.window && printed.height >= printed.scroll - 1
         && printed.rail && printed.composer && printed.header
         && printed.ink < 0.3 && printed.paper > 0.8 && printed.behind > 0.8, printed);
+    check('printing from Dark keeps both task outlines dark against white paper',
+      printed.tasks.length === 2 && printed.tasks.every((t) => t.width >= 1 && t.onWhite < 0.6), printed.tasks);
   } finally {
     stub.rows = rows;
     await media('');
