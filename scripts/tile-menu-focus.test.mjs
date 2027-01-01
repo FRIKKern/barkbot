@@ -121,3 +121,31 @@ test('holding Enter on More picture actions does not choose Download', () => {
   assert.equal(enter(more, false), false);
   assert.equal(enter(new Item(), true), false, 'the viewer has a separate menu');
 });
+
+test('hiding a bot in another window while its menu has focus returns the arrows to the open bot', () => {
+  const edges = readFileSync(new URL('../app/src/components/railEdges.tsx', import.meta.url), 'utf8');
+  const draw = new Function('document', 'list', 'focusQuietly', 'bots', `
+    const keyed = {current: true};
+    const useRef = () => ({current: 2});
+    let layout;
+    const useLayoutEffect = fn => { layout = fn; };
+    ${stripTypeScriptTypes(between('  const at = typeof document', '  const go = ', edges))}
+    return layout;
+  `);
+  const open = {}, rail = {querySelector: () => open};
+  const list = {current: {closest: () => rail}};
+  for (const cause of ['hidden', 'still open', 'focus moved', 'message menu', 'ordinary close']) {
+    const row = {
+      isConnected: true,
+      matches: () => false, // The menu row is neither a tile nor a rail edge button.
+      closest: selector => selector === '.tile-menu:not(.msg-menu)' && cause !== 'message menu' ? {} : null,
+    };
+    const document = {activeElement: row, body: {}};
+    const focused = [];
+    const layout = draw(document, list, (tile, options) => focused.push([tile, options]), cause === 'ordinary close' ? 2 : 1);
+    row.isConnected = cause === 'still open';
+    if (!row.isConnected) document.activeElement = cause === 'focus moved' ? {} : document.body;
+    layout();
+    assert.deepEqual(focused, cause === 'hidden' ? [[open, {preventScroll: true}]] : [], cause);
+  }
+});

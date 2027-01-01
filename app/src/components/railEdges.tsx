@@ -77,8 +77,14 @@ export function RailEdges({list, unread, waiting, bots}: {list: RefObject<HTMLDi
   // Read as this is drawn, so before what goes is taken out of the page.
   const at = typeof document === 'undefined' ? null : document.activeElement
   const stood = keyed.current && at?.matches('.rail-edge, .rail-list .rail-tile') ? at : null
+  // A hidden bot takes its menu with it. The menu lives outside the rail and can also
+  // close on its own (Rename, for example), when it must leave focus to its action.
+  const menu = at?.closest('.tile-menu:not(.msg-menu)')
+  const count = useRef(bots)
   useLayoutEffect(() => {
-    if (!stood || stood.isConnected || document.activeElement !== document.body) return
+    const lost = bots < count.current && menu ? at : stood
+    count.current = bots
+    if (!lost || lost.isConnected || document.activeElement !== document.body) return
     const open = list.current?.closest('.rail')?.querySelector<HTMLElement>('.rail-tile[tabindex="0"]:not(.rail-me)')
     if (open) focusQuietly(open, {preventScroll: true})
   })
