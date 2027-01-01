@@ -32,6 +32,7 @@ export async function oneMessage({ check, precondition, ev, open, base, until, w
   const focus = (sel) => ev((s) => document.querySelector(s)?.focus(), sel);
   stub.fleet = null;
   stub.rows = Array.from({ length: N }, (_, i) => ({ seq: i + 1, role: i % 2 ? 'assistant' : 'user', source_markdown: i % 2 ? `Answer ${i + 1}, with [a link](https://example.com/${i + 1}).${i === 39 ? ' An acorn.' : ''}` : `Question ${i + 1}, in words of its own.` }));
+  stub.rows[50].source_markdown = 'https://example.com/start\nFollow the path along the river until it crosses the railway.\nhttps://example.com/end';
   try {
     await open(`${base}/`); await windowFocus(true);
     await until(async () => (await look()).rows >= N && stub.streams.length > 0, 30000, 'the hundred messages').catch(() => {});
@@ -124,6 +125,27 @@ export async function oneMessage({ check, precondition, ev, open, base, until, w
     }
     const narrow = await look();
     check('at 390 px Tab goes through one message to Prompt too, and every stop is shown inside the window', seen[0] === `${narrow.rows - 1} message` && seen.at(-1) === 'Prompt' && seen.length <= 8 && seen.filter((s) => s.endsWith('More message actions')).length === 1 && outside.length === 0, { seen, outside });
+
+    // Both links are inside the scroll port, but the bot's name covers the middle of the first.
+    const links = (place) => ev((place) => {
+      const box = document.querySelector('.transcript'), first = box.querySelector('.turn-user a[href="https://example.com/start"]');
+      const last = box.querySelector('.turn-user a[href="https://example.com/end"]');
+      if (!first || !last) return {};
+      const top = box.getBoundingClientRect().top;
+      if (place) {
+        last.focus({ preventScroll: true });
+        const r = first.getBoundingClientRect();
+        box.scrollTop += r.top + r.height / 2 - top - 30;
+      }
+      const r = first.getBoundingClientRect(), hit = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+      return { first: document.activeElement === first, last: document.activeElement === last, top: r.top - top, covered: !!hit?.closest('.bot-pill'), clear: hit === first };
+    }, place);
+    await links(true); await wait(300);
+    const before = await links(false);
+    precondition('the second link in your message has focus and the bot name covers the first', before.last && before.covered && before.top > 4, before);
+    await press('Tab', SHIFT);
+    const after = await links(false);
+    check('Shift+Tab brings your first link into view below the bot name', after.first && after.clear && after.top >= 59.5, after);
   } finally {
     await ev(() => document.activeElement?.blur?.());
     await page.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: 520, y: 380 });

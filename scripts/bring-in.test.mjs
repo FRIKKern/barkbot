@@ -47,3 +47,18 @@ test('a link Tab leaves behind the lines over the message box comes up 4 above t
   assert.deepEqual([out(570, 596, 600), out(20, 40, 600), out(670, 690)], [0, 0, 0]);
 });
 test('something taller than the room goes no further than to the header', () => { assert.equal(out(300, 1200, 600), 240); assert.equal(out(60, 1200, 600), 0); });
+
+test('Shift+Tab brings a link out from behind the bot name and leaves a link beside it in place', () => {
+  const pill = { getBoundingClientRect: () => ({ top: 10, bottom: 50, left: 260, right: 360 }) };
+  const box = {
+    scrollTop: 400,
+    getBoundingClientRect: () => ({ top: 0, bottom: HIGH }),
+    closest: () => ({ querySelector: () => null }),
+    parentElement: { querySelectorAll: () => [pill] },
+  };
+  const link = (left) => ({ getBoundingClientRect: () => ({ top: 20, bottom: 40, left, right: left + 160 }) });
+  bringOut(box, link(40));
+  assert.equal(box.scrollTop, 400, 'clear of the name');
+  bringOut(box, link(230));
+  assert.equal(box.scrollTop, 360, 'the focused link starts below the 60 px header');
+});
