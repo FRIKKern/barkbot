@@ -43,6 +43,26 @@ export async function computerWorking({ check, precondition, ev, open, base, unt
   const offline = await word(), gone = await said();
   check('control: an offline computer reads Unreachable while working (it read Working while on)', before === 'Working' && offline === 'Unreachable', { before, offline });
   check('with the computer offline nothing says that a turn nothing was heard of still runs', !gone.line && !/ is working$/.test(gone.status ?? '') && !!gone.turn && !/ · Working$/.test(gone.turn), gone);
-  stub.hosts = host(true); flip(SID, 'idle'); stub.rows = [];
-  stub.sessions = []; stub.stateBy.clear(); stub.fleet = null; freshStore();
+  stub.hosts = host(true); flip(SID, 'idle');
+  // The conversation can be answering the stored question before the first fleet snapshot arrives.
+  const prior = new Set(stub.streams);
+  const live = () => stub.streams.find((s) => s.sid === SID && !prior.has(s) && !s.destroyed);
+  stub.fleet = null;
+  try {
+    await open(`${base}/`);
+    await until(async () => live() && (await word()) === 'Asleep', 15000, 'the conversation before the first fleet state');
+    const stream = live();
+    const tell = (event) => stream.write(`event: runtime\ndata: ${JSON.stringify(event)}\n\n`);
+    tell({kind: 'turn_started'});
+    tell({kind: 'status', native: {label: 'Checking the garden'}});
+    await until(() => ev(() => document.querySelector('.working .work-label')?.textContent === 'Checking the garden'), 5000, 'the live working line');
+    const during = await word();
+    tell({kind: 'turn_completed'});
+    await until(() => ev(() => !document.querySelector('.working')), 5000, 'the working line to leave');
+    const ended = await word();
+    check('before the first fleet state the card reads Working with the live line, then Asleep when the turn ends',
+      during === 'Working' && ended === 'Asleep', { during, ended });
+  } finally {
+    stub.rows = []; stub.sessions = []; stub.stateBy.clear(); stub.fleet = null; freshStore();
+  }
 }
