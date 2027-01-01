@@ -92,11 +92,18 @@ export function cancelCentering(box: HTMLElement) {
 /** The bar's foot, 96 down (convo.css .find-bar: 60 and 36), and a little air: a match higher up can lie behind it, which until now was
  *  taken for in sight. The first message starts lower than this when the conversation is at its top, so every match can be shown. */
 const UNDER_BAR = 100
+
+// While you were away may still list other bots. A match beside it needs no extra room.
+function cardAcross(box: HTMLElement, match: DOMRect) {
+  const card = box.ownerDocument?.querySelector('.away')?.getBoundingClientRect()
+  return card && match.left < card.right && match.right > card.left ? card : null
+}
+
 /** Whether a match stands in sight as far as the page knows, with room for the bar over it and the composer under it, and above the
  *  lines over the message box while any lie there. */
 export function inSight(box: HTMLElement, target: HTMLElement | Range) {
   const r = target.getBoundingClientRect(), view = box.getBoundingClientRect()
-  return r.top >= view.top + UNDER_BAR && r.bottom <= Math.min(view.bottom - 80, footOf(box, view) - FOOT)
+  return r.top >= Math.max(view.top + UNDER_BAR, cardAcross(box, r)?.bottom ?? 0) && r.bottom <= Math.min(view.bottom - 80, footOf(box, view) - FOOT)
 }
 
 /** Center a row or match in the transcript, then let its newly visible neighbors lay out.
@@ -118,6 +125,11 @@ export function centerInTranscript(box: HTMLElement, target: HTMLElement | Range
     // In a low window the middle can lie behind the lines over the message box: then it stands just above them, but never under the
     // header, nor under Find's bar while that is open. Measured with Jump to latest there: it comes and goes with the end, and takes the lines with it.
     if (foot < view.bottom) down = Math.min(down, Math.max(head, foot - view.top - FOOT - r.height))
+    // The middle itself can be behind the card. Move a Find match below it when the whole match fits.
+    if (!message) {
+      const card = cardAcross(box, r)
+      if (card && card.bottom + FOOT + r.height <= foot - FOOT) down = Math.max(down, card.bottom + FOOT - view.top)
+    }
     // A message higher than the room between the two shows its start: its middle says neither which one it is nor where it begins.
     // Sent with pictures or files, its words are a row of their own under them, and count.
     if (message && rowsOf(message).reduce((high, row) => high + row.getBoundingClientRect().height, 0) > foot - view.top - FOOT - head) down = head

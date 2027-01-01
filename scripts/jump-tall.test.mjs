@@ -13,7 +13,7 @@ globalThis.Element ??= class {};
 globalThis.HTMLElement ??= class extends globalThis.Element {};
 globalThis.Range ??= class {};
 const hooks = registerHooks({ resolve: (name, context, next) => next(name === './oneMessage' ? './oneMessage.ts' : name, context) });
-const { centerInTranscript, showRow } = await import('../app/src/components/reveal.ts').finally(() => hooks.deregister());
+const { centerInTranscript, inSight, showRow } = await import('../app/src/components/reveal.ts').finally(() => hooks.deregister());
 
 // The conversation has 76 of its own above the first message and 52 below the last.
 const HIGH = 700, ABOVE = 76, BELOW = 52;
@@ -149,4 +149,21 @@ for (const mark of [false, true]) for (const [what, want, given] of [
   assert.ok(Math.abs(match.getBoundingClientRect().top - want) > 1, 'control: it does not stand there already');
   c.go((over) => centerInTranscript(c.box, match, false, undefined, over));
   assert.equal(match.getBoundingClientRect().top, want);
+});
+
+for (const mark of [false, true]) test(`Find keeps the only match (${mark ? 'mark' : 'Range'}) clear of the remaining away card`, (t) => {
+  const c = conversation(t, { heights: [1500], at: 0, high: 380, find: true });
+  const card = { left: 104, right: 504, top: 104, bottom: 238 };
+  c.box.ownerDocument = { querySelector: (q) => q === '.away' ? { getBoundingClientRect: () => card } : null };
+  const hit = c.match(0, 900, mark), rect = hit.getBoundingClientRect;
+  hit.getBoundingClientRect = () => ({ ...rect(), left: 116, right: 208 });
+  assert.equal(inSight(c.box, hit), false, 'far below the window');
+  c.go((over) => centerInTranscript(c.box, hit, false, undefined, over));
+  const shown = hit.getBoundingClientRect();
+  assert.ok(shown.top >= card.bottom && shown.bottom <= c.box.clientHeight, 'the card covers the middle of the window');
+  assert.equal(inSight(c.box, hit), true);
+  c.box.scrollTo({ top: c.box.scrollTop + shown.top - 180 });
+  assert.equal(inSight(c.box, hit), false, 'Enter must bring the match back after a scroll under the card');
+  hit.getBoundingClientRect = () => ({ ...rect(), left: 510, right: 600 });
+  assert.equal(inSight(c.box, hit), true, 'a match beside the card can stay');
 });
