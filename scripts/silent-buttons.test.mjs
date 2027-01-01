@@ -89,6 +89,21 @@ test('Escape on Support after a second press closes just its submenu', async (t)
   assert.equal(page.find('Copy version', 'menuitem'), undefined);
 });
 
+for (const [by, key] of KEYS.slice(1)) test(`holding ${by} on Support leaves Report a problem for a new press`, async (t) => {
+  const o = await overlays(t), page = await open(o, 'account-menu');
+  page.press(page.find('Support', 'menuitem'), key);
+  const report = () => page.find('Report a problem', 'menuitem');
+  assert.equal(page.find('Support', 'menuitem').props['aria-expanded'], true);
+  assert.ok(report());
+  // The stand-in sends a fresh key. Mark it as a repeat before it bubbles to the menus.
+  const down = report().props.onKeyDown;
+  report().props.onKeyDown = (e) => { e.repeat = true; down?.(e); };
+  page.press(report(), key);
+  assert.deepEqual(o.acts, [], 'the opening press must not open an issue form');
+  page.press(report(), key);
+  assert.deepEqual(o.acts, ['window'], 'a fresh press opens the form once');
+});
+
 test('Automatic updates steers something: it flips, is saved, and stands so when its page is opened again', async (t) => {
   const o = await overlays(t), page = await open(o, 'settings');
   const on = () => page.find('Automatic updates', 'switch').props['aria-checked'];
