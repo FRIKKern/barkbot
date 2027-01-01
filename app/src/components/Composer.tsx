@@ -1163,7 +1163,7 @@ export function Composer({placeholder, onSend, disabled, aside, waits, wordsOnly
   const onPaste = useRef<OnPaste['current']>(null)
   // When Shift+Command+V was pressed (the paste it makes follows its keydown), else null.
   const plainPaste = useRef<number | null>(null)
-  useTypeToBox(box, !!onSend && !disabled && !wordsOnly, onPaste, plainPaste)
+  useTypeToBox(box, !!onSend && (!disabled || onlyWaits) && !wordsOnly, onPaste, plainPaste)
   // A Quote press on a reply's words (QuoteSelection.tsx): they go after what is typed as a paragraph
   // of '> ' lines, then an empty paragraph with the caret in it, and the focus comes here to answer.
   // Only the box that sends takes them (never the picture viewer's), also while the last message waits to go, as it takes letters then.
