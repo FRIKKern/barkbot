@@ -54,6 +54,10 @@ export function markSeen(place: string, bubbles: Bubble[]) {
   } catch {}
 }
 
+/** The first reply that landed while the tab was hidden: not on the page as it hid (`had`), and no row of the opening history. */
+export const firstHidden = (bubbles: Bubble[], had: Set<string>): string | null =>
+  bubbles.find((b) => b.role === 'assistant' && !b.answered && b.replay !== 'opening' && !had.has(b.key))?.key ?? null
+
 /** Only opening history without a pending live read can use sequence alone. */
 export function firstUnseen(bubbles: Bubble[], seen: number | null, openedAt: number, watched: number | null = null): string | null {
   if (seen === null) return null

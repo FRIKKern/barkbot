@@ -56,6 +56,7 @@ export const OTHER_RULES = Object.freeze({
   // What stands on the page around a message.
   'new-line-read-live': 'where the New line stands',
   'new-line': 'where the New line stands',
+  'away-answer-start': 'where the New line and the start of a reply stand on return to the tab',
   'unread-reload': "a bot's unread dot after a reload",
   'status-replied-open': 'what a screen reader hears of a reply',
   'turns-working': 'the Turns card in Activity',
