@@ -1,3 +1,4 @@
+// A second drop after Listen again, below.
 // Listen again: a conversation stream that gave up (refused six times, lib/stream-reopen.mjs) used to leave
 // one way back, a reload. Its line now has a Listen again button that tries the stream once more, in place.
 // Pressed, the button keeps the focus and is marked busy while the try is under way, and the line says so;
@@ -45,4 +46,22 @@ export async function streamListenAgain({ check, stub, ev, open, base, until, wa
   await until(() => said('Heard you again.'), 10000, 'the reply after Listen again').catch(() => {}); await wait(500);
   const back = { ...before, ...(await look()), after: await said('Heard you again.'), refused: stub.streamRefusals - r0 };
   check('Listen again whose try opens: a stored reply lands without a reload, the line and button go, the page says "Listening for replies again" once and the focus is in Prompt (control: the reply was not there before the press)', !back.reply && back.after && back.line === null && back.button === null && back.said === 'Listening for replies again' && back.prompt && back.refused === 6, back);
+
+  // After the next drop the reconnect alert and an earlier success stood together in reading order.
+  const stream = stub.streams.at(-1);
+  const opened = stub.opened.length;
+  stub.slow.add(stream.sid);
+  try {
+    stream.destroy();
+    await until(async () => /^Reconnecting to the conversation/.test((await look()).line ?? ''), 6000, 'the next drop').catch(() => {});
+    const down = await look();
+    check('during a new drop the screen reader has the reconnect alert without the old Listen again confirmation',
+      /^Reconnecting to the conversation/.test(down.line ?? '') && down.said === '', down);
+  } finally {
+    stub.slow.delete(stream.sid);
+  }
+  await until(async () => stub.opened.length > opened && !(await look()).line, 12000, 'the automatic reconnect').catch(() => {});
+  const restored = await look();
+  check('the automatic reconnect leaves the earlier confirmation quiet',
+    stub.opened.length > opened && restored.line === null && restored.said === '', restored);
 }
