@@ -126,6 +126,17 @@ export async function botDescription({ check, precondition, ev, open, base, unti
     const over = await settle((s) => !!s.note, 'the note');
     await shot('5-too-long');
     const notSent = writes().length === w1;
+    // NOT RUN on Studio. A correction before the next Enter, then Escape back to the refused line.
+    await type(long + 'a');
+    const longer = await settle((s) => s.line === long + 'a');
+    await type('👍🏽'.repeat(160));
+    const corrected = await settle((s) => s.line === '👍🏽'.repeat(160));
+    await key('Escape');
+    const restored = await settle((s) => s.line === long);
+    check('while editing, 162 replaces 161, 160 clears the error and Escape restores 161 without a write',
+      longer.on && /162 characters/.test(longer.note ?? '') && longer.bad === 'true' &&
+      corrected.on && !corrected.note && !corrected.bad && restored.on && restored.line === long &&
+      restored.note === over.note && restored.bad === 'true' && writes().length === w1, { longer, corrected, restored });
     await type('👍🏽'.repeat(160));
     await key('Enter');
     await keptIs('👍🏽'.repeat(160));
