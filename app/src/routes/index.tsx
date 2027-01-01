@@ -18,7 +18,7 @@ import {saveLook, type LookField} from '../chat/looks'
 import {focusAfterSaved as focusAfterLookSaved, lineFor, lookSaver, lookWords} from '../chat/look-again'
 import {holds as lineHolds, lineWords} from '../chat/describe-again'
 import {shownLine, useDescribe, type HeldLine} from '../chat/useDescribe'
-import {lastMessage, plainLine} from '../chat/previews'
+import {lastMessage, plainLine, previewCut} from '../chat/previews'
 import {askToNotify, closeWaiting, heardLive, hearsLive, hearsNoMore, notifyAsk, notifyReply, notifyWaiting, useFront} from '../chat/notify'
 import {isMuted} from '../chat/mute'
 import {RUN_FAILED} from '../chat/run-failure'
@@ -1407,7 +1407,7 @@ function Home({newer, opened, onPause, openBox, onReturn, chat, avatar, describe
     </>
   ), [newer])
   const openLast = [...convo.bubbles].reverse().find((b) => plainLine(b.text))
-  const openLine = plainLine(openLast?.text ?? '')
+  const openLine = useMemo(() => previewCut(plainLine(openLast?.text ?? '')), [openLast?.text])
   const offline = chat.host && !online ? `${name}'s computer is unreachable. Only accepted messages wait until it is back. Start it with: npm run host` : null
   // While a pick loads, this page still holds the bot it is leaving, but the panel already names the
   // picked one: say nothing about a computer until the picked bot's own page knows its own.
