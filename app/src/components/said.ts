@@ -45,15 +45,17 @@ export function sayReady(): HTMLElement | null {
   return ([...modal.children].find((c) => (c as HTMLElement).dataset?.said !== undefined) as HTMLElement | undefined) ?? make(modal)
 }
 
-const frame = () => new Promise<void>((ok) => (typeof requestAnimationFrame === 'function' ? requestAnimationFrame(() => requestAnimationFrame(() => ok())) : setTimeout(ok, 32)))
+const frame = () => new Promise<void>((ok) => (typeof requestAnimationFrame === 'function' ? requestAnimationFrame(() => ok()) : setTimeout(ok, 16)))
 
 /** Say `text` once, in the region a screen reader can hear now. */
 export function say(text: string): Promise<void> {
   queue = queue
     .then(async () => {
-      const region = sayReady()
-      if (!region) return
-      region.replaceChildren()
+      if (!sayReady()) return
+      // A queued message can start in the same frame that wrote the last one.
+      // Let that line reach the screen reader before clearing it for the next.
+      await frame()
+      sayReady()?.replaceChildren()
       await frame()
       // Where it is heard may have changed in the frame (Settings closed): say it where it is heard now.
       const now = sayReady()
