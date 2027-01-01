@@ -93,6 +93,23 @@ export async function awayAnswerStart({ check, precondition, ev, open, base, unt
     await answer(long('Watched'));
     r = await look();
     check('control: the tab visible all the time has no New line, and the end is followed', r.rows.includes('assistant Watched paragraph 1') && r.lines === 0 && r.gap < 2, { lines: r.lines, gap: r.gap });
+
+    // A background tab starts hidden. Its first visibilitychange is the return.
+    const { identifier } = await page.send('Page.addScriptToEvaluateOnNewDocument', {
+      source: "Object.defineProperties(document, { hidden: { configurable: true, value: true }, visibilityState: { configurable: true, value: 'hidden' } });",
+    });
+    try {
+      r = await start();
+    } finally {
+      await page.send('Page.removeScriptToEvaluateOnNewDocument', { identifier });
+    }
+    precondition('the conversation opened hidden with only its history', await ev(() => document.hidden) && r.rows.length === 30 && !r.lines && stub.streams.length > 0, r);
+    await answer('Start here.', long('Background'));
+    await tab(false);
+    r = await look();
+    check('first showing a background tab puts New at the start of the live reply, above both pieces',
+      r.lines === 1 && r.under === 'assistant Start here.' && r.rows.includes('assistant Background paragraph 1') &&
+      r.room !== null && Math.abs(r.room) < 2 && r.gap > 100 && r.jump, r);
   } finally {
     await tab(false).catch(() => {});
     stub.rows = [];
