@@ -71,6 +71,7 @@ export const OTHER_RULES = Object.freeze({
   'file-numbers': 'the names on file cards',
   'tile-names': 'the names of picture tiles',
   'long-draft': "the message box's height",
+  'phone-height': "Send's place above a phone's keyboard",
   'viewer-1111': 'where the viewer stands',
   'library-seen-reload': 'which files count as new in the Library',
   'library-items': "the Library's rows and what a press on one opens",
