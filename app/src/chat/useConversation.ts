@@ -743,7 +743,11 @@ export function useConversation(sessionId: string | null, transport: Transport =
         unseen()
         // With more than one waiting, the first may have had its answer in the drop: its row does not come again by itself, and the
         // one behind it would never be seen.
-        waiting.current.length > 1 ? rows(0, -1) : reask()
+        const single = waiting.current[0]
+        if (waiting.current.length > 1 || uncertainCard()) rows(0, -1)
+        // A lone card can miss its confirmation too. Its pending row is behind the reconnect cursor.
+        // Read only its final state, so a late pending copy cannot reopen it after live confirmation.
+        else if (single?.answering && single.seq !== undefined) rows(0, -1, true, new Map([[single.id, {}]]))
         if (cutting) cutShort()
         clearTimeout(down), (down = undefined)
         setReady(true)
@@ -1337,7 +1341,7 @@ export function useConversation(sessionId: string | null, transport: Transport =
       if (lost) clearTimeout(late), (late = undefined), unseen()
     }
     // The bot is called unknown and a card read from its row stands: that row alone knows whether it waits still, so it is read again.
-    const reask = () => { if (up && bot.current === 'unknown' && card.current?.stored) rows(0, -1) }
+    const uncertainCard = () => bot.current === 'unknown' && card.current?.stored
     let parked = false, across = false
     stateHeard.current = (s, was) => {
       // The fleet may hear the whole turn while the new stream opens, or
@@ -1376,7 +1380,7 @@ export function useConversation(sessionId: string | null, transport: Transport =
         if (s === 'idle') unsure ? reread() : cutting && rows(0, cutAt), alive()
         unheard()
         if (was === 'working' && waiting.current.some((a) => a.stored)) setWaiting((all) => all.filter((a) => !a.stored)) // it had its answer; if it waits all the same, its row says so
-        reask()
+        if (up && uncertainCard()) rows(0, -1)
       }
       unseen()
     }
