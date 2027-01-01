@@ -6,6 +6,7 @@ import {Icon} from './Composer'
 import {Face} from './parts'
 import {Preview, Tooltip, useHover} from './tips'
 import {agoWord} from '../chat/when'
+import {useLocalDay} from './useLocalDay'
 import {RailEdges} from './railEdges'
 import {useTileMenu} from './TileMenu'
 import {useHidden} from '../chat/hidden'
@@ -56,7 +57,9 @@ export function Rail({scene, onPick, onRename, working = [], waiting = [], unrea
     if (id && id !== active && scene.bots.some((b) => b.id === id)) queueMicrotask(() => pick(id))
   }, [])
   const rename = useCallback((id: string) => acts.current.onRename?.(id), [])
-  // How long ago each bot's line came, as the clock says at this drawing: a new word draws its tile again.
+  // The transcript's day change leaves the rail untouched. Refresh even on an idle page,
+  // so a new age draws its tile and any open preview again.
+  useLocalDay()
   const now = new Date()
   const ago = (id: string) => {
     const when = scene.previewTimes?.[id]
