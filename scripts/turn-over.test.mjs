@@ -194,6 +194,36 @@ test('the rows are read again while a card waits, an old card that was never ans
   }
   ok({});
 });
+for (const [source, status] of [['live', 'allowed'], ['stored', 'allowed'], ['live', 'pending'], ['live', 'confirmed before the read']]) {
+  test(`Allow while reconnecting on a ${source} card after reading its row: ${status}`, async (t) => {
+    const calls = [];
+    const p = await page(t, {answer: async (...args) => { calls.push(args); return {answered: true}; }});
+    if (source === 'live') { waits(p); p.drop(); p.pass(1000); }
+    else { p.ask('pending'); p.h.fleet('blocked'); }
+    p.open();
+    const card = p.pass(1000).ask;
+    assert.equal(card.seq, 2);
+    assert.equal(!!card.stored, source === 'stored');
+    p.drop();
+    await p.h.view().answer('allow');
+    assert.equal(p.h.view().ask.answering, 'allow');
+    // A decision stored during the drop changes the row in place, behind the cursor.
+    if (status === 'allowed') { p.ask('allowed'); p.h.fleet('working'); }
+    p.pass(1000); p.open();
+    // The live event can also beat a lookup that still carries the old pending row.
+    if (status === 'confirmed before the read') p.say('control_completed', allowed);
+    const v = p.pass(60_000);
+    if (status !== 'pending') {
+      assert.equal(v.ask, null, 'no disabled buttons while the bot works');
+      assert.deepEqual(v.bubbles.filter(b => b.answered).map(b => b.answered.decision), ['allow']);
+    } else {
+      assert.equal(v.ask?.answering, 'allow');
+      assert.ok(!v.bubbles.some(b => b.answered));
+      await v.answer('deny');
+    }
+    assert.deepEqual(calls, [['session', 'ap', 'allow']]);
+  });
+}
 test('a card is answered on the phone in a drop, and the bot asks again in it: the new card takes the place of the old', async (t) => {
   const p = await page(t); waits(p); p.drop(); p.pass(200); p.open(); p.pass(1000); p.drop(); // its row has been read, and does not come again
   p.ask('allowed'); p.rows.push({...p.rows[1], seq: 3, metadata: {...p.rows[1].metadata, request_id: 'two', approval_status: 'pending'}}); p.pass(500); p.open();

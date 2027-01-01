@@ -78,6 +78,34 @@ export async function askGoneAfterDrop({ check, ev, open, base, say, until, wait
   await drop({ seq: 4, role: 'approval', source_markdown: 'Bash', metadata: { request_id: 'gone-c', tool_name: 'Bash', input: { command: 'pwd' }, approval_status: 'pending' } });
   const control = await card();
   check('control: an ask with no stored answer keeps its Allow/Deny card after the stream drops and opens again', control.shown && control.detail === 'pwd', { control });
+  // Row 4 is already behind the cursor. Allow goes through while the conversation stream is away.
+  // The stand-in normally replays everything, so give the changed row only to a read from zero.
+  await until(() => stub.streams.length === 1, 6000, 'only the conversation stream');
+  const [stream] = stub.streams, history = stub.rows, start = stub.lastIds.length, n = stub.answers.length;
+  stub.slow.add(stream.sid);
+  try {
+    stream.destroy();
+    await until(() => !stub.streams.length, 5000, 'the drop before Allow');
+    await ev(() => document.querySelector('.ask-leave .ask-allow').click());
+    await until(() => stub.answers.length > n, 5000, 'Allow to reach the bot');
+    const locked = await ev(() => document.querySelectorAll('.ask-leave button:disabled').length);
+    history.at(-1).metadata.approval_status = 'allowed';
+    stub.rows = [];
+    stub.slow.delete(stream.sid);
+    await until(() => stub.lastIds.length >= start + 2, 8000, 'a fresh read of the answered card').catch(() => {});
+    const ids = stub.lastIds.slice(start);
+    if (ids[1] === '0') stub.streams[1]?.write(`id: 4\nevent: message\ndata: ${JSON.stringify(history.at(-1))}\n\n`);
+    const confirmed = () => ev(() => [...document.querySelectorAll('.decided')].filter(c => c.querySelector('.decided-detail')?.textContent === 'pwd').map(c => c.querySelector('.decided-what').textContent));
+    await until(async () => (await confirmed()).length, 4000, 'the decision before the turn ends').catch(() => {});
+    const after = await confirmed(), sent = stub.answers.slice(n), left = await card();
+    check('Allow during a drop replaces the disabled buttons with the decision while the bot still works',
+      ids[0] === '4' && locked === 2 && sent.length === 1 && sent[0].request_id === 'gone-c' && sent[0].decision === 'allow' &&
+      !left.shown && after.length === 1 && after[0] === 'You allowed: run a command', { ids, locked, sent, left, after });
+  } finally {
+    stub.slow.delete(stream.sid);
+    stub.rows = history;
+    stub.answers.splice(n);
+  }
   say('turn_completed');
   await wait(300);
 }
