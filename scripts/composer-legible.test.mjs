@@ -288,6 +288,27 @@ test('small words and switches take a press of 24 at least, and look as before',
   assert.ok(parseFloat(block(composer, '.composer-undo').padding) >= -parseFloat(block(composer, '.composer-undo button::after').inset));
 });
 
+test('Mark up leaves a 32px icon clear of the pens in a 300px window', () => {
+  const sheet = css('viewer.css');
+  // 60 above the stage, the box and its gaps below, then the 61 for the strip.
+  const room = 300 - parseFloat(block(sheet, '.viewer-media').padding) - 53 - 22;
+  const all = rules(sheet, (head) => {
+    const limit = head.match(/^@container marking \(max-height: ([\d.]+)px\)$/);
+    return !!limit && room <= Number(limit[1]);
+  });
+  const style = (selector) => Object.assign({}, ...all.filter(([s]) => s === selector).map(([, d]) => d));
+  const tools = style('.markup-tools'), thumb = style('.viewer-thumb');
+  const stage = room - parseFloat(style('.viewer-strip')['margin-top']) - parseFloat(thumb.height);
+  const fit = style('.viewer-stage:not(.zoomed):not(.scaled):has(> img)');
+  const rows = fit['grid-template-rows'] ?? fit['grid-template'];
+  const [above, below] = [...rows.matchAll(/minmax\(([\d.]+)(?:px)?, 1fr\)/g)].map((m) => Number(m[1]));
+  const top = 60 + Math.max(above, Math.min((stage - 32) / 2, stage - 32 - below));
+  const bottom = parseFloat(tools.top) + parseFloat(style('.markup-word').height) + 2 * (parseFloat(tools['padding-block'] ?? tools.padding) + 1);
+  assert.ok(bottom <= top, `the pens reach ${bottom}, the icon starts at ${top}`);
+  assert.equal(style('.viewer-media:has(> .markup-canvas)').container, 'marking / size');
+  assert.equal(stage, 104, 'the picture keeps its fitted size');
+});
+
 test("the line under Mark up's bar stays 16 inside the window whatever its length", () => {
   const said = block(css('viewer.css'), '.markup-said');
   assert.deepEqual([said.left, said.transform, said.width, said['max-width'], said['overflow-wrap']], ['50%', 'translateX(-50%)', 'max-content', 'calc(100% - 32px)', 'anywhere']); // without max-content it would be half the window wide
