@@ -10,7 +10,10 @@ import { REACT } from './lib/conversation-hook.mjs';
 
 const app = new URL('../app/', import.meta.url), file = new URL('src/components/Rail.tsx', app).href;
 const asData = (js) => 'data:text/javascript,' + encodeURIComponent(js);
-const REACTS = asData(REACT.replace('memo = (f) => f', 'memo = (f) => ({drawn: f})') + '\nexport function apart(f) { const was = slots; slots = []; try { return render(f) } finally { slots = was } }');
+const REACTS = asData(REACT.replace('memo = (f) => f', 'memo = (f) => ({drawn: f})') + `
+  export function apart(f) { const was = slots; slots = []; try { return render(f) } finally { slots = was } }
+  export const pending = () => slots.some((s) => s && 'drawn' in s && !Object.is(s.value, s.drawn));
+`);
 const nothing = () => null;
 
 async function rail(t) {
@@ -24,14 +27,15 @@ async function rail(t) {
     resolve(from, context, next) {
       if (from === 'react') return next(REACTS, context);
       if (from === 'react/jsx-runtime') return next(asData('export const jsx = (type, props, key) => ({type, props, key}), jsxs = jsx, Fragment = "fragment"'), context);
-      if (!context.parentURL?.startsWith(file)) return next(from, context);
-      if (from.endsWith('/when')) return next(`${from}.ts`, context);
+      if (!context.parentURL?.startsWith(file) && !context.parentURL?.endsWith('/useLocalDay.ts')) return next(from, context);
+      if (from === '../chat/when' || from === './useLocalDay') return next(`${from}.ts`, context);
       return next(asData(asks.get(from).map((n) => `export const ${n} = globalThis.__rail.${n} ?? (() => null)`).join('\n') + `\n// ${Math.random()}`), context);
     },
     load: (url, context, next) => (url.startsWith(file) ? { format: 'module', shortCircuit: true, source: code } : next(url, context)),
   });
-  const { Rail } = await import(`${file}?${Math.random()}`), { render, reset, apart } = await import(REACTS);
-  t.after(() => { reset(); hooks.deregister(); delete globalThis.__rail; delete globalThis.window; delete globalThis.cancelAnimationFrame; });
+  const { Rail } = await import(`${file}?${Math.random()}`), { render, reset, apart, pending } = await import(REACTS);
+  globalThis.document = Object.assign(new EventTarget(), { visibilityState: 'visible' });
+  t.after(() => { reset(); hooks.deregister(); delete globalThis.__rail; delete globalThis.window; delete globalThis.document; delete globalThis.cancelAnimationFrame; });
   const flat = (el) => (!el || typeof el !== 'object' ? [] : Array.isArray(el) ? el.flatMap(flat) : [el, ...flat(el.props?.children)]);
   const had = new Map();
   /** The rail drawn: the bots whose tiles React draws again. */
@@ -47,7 +51,7 @@ async function rail(t) {
   /** What a screen reader hears of the bot's last line, from a tile drawn now with what the rail gave it last. */
   const says = (id) => { const { type, given } = had.get(id); return flat(apart(() => (type.drawn ?? type)(given))).find((x) => x.type === 'button').props['aria-description']; };
   const account = (props) => flat(render(() => Rail(props))).find((x) => x.type === 'button' && x.props.className?.split(' ').includes('rail-me')).props;
-  return { now, draw, says, account, given: (id) => had.get(id).given };
+  return { now, draw, says, account, pending, given: (id) => had.get(id).given };
 }
 const NOW = new Date(2026, 10, 20, 14, 30, 0).getTime(), ago = (min) => new Date(NOW - min * 60000).toISOString();
 /** All of it made anew at each call, as the page does at each drawing. */
@@ -91,6 +95,27 @@ test('"5 min ago" goes by the clock at each drawing of the page, and so does the
   assert.deepEqual(at(23, 59), ['main', 'ada', 'bea']); assert.deepEqual(['ada', 'bea'].map(says), ['Deploy is green, 9 h ago', 'Done., 12 h ago']);
   assert.deepEqual(at(24, 1), ['main', 'ada', 'bea']); assert.deepEqual(['ada', 'bea'].map(says), ['Deploy is green, Yesterday', 'Done., Yesterday']);
   assert.deepEqual(at(48, 1), ['main', 'ada', 'bea']); assert.equal(says('ada'), 'Deploy is green, Nov 20');
+});
+
+test('an idle rail turns the same reply to Yesterday at midnight and to last year’s date on return', async (t) => {
+  const { draw, pending, given, says } = await rail(t);
+  t.mock.timers.enable({ apis: ['Date', 'setTimeout'], now: new Date(2026, 11, 31, 23, 59, 52).getTime() });
+  const p = page();
+  p.scene.previewTimes = { ada: new Date(2026, 11, 31, 20, 30).toISOString() };
+  draw(p);
+  assert.equal(says('ada'), 'Deploy is green, 3 h ago');
+  const back = () => document.dispatchEvent(new Event('visibilitychange'));
+  back();
+  assert.equal(pending(), false, 'returning the same day leaves the rail alone');
+  // No parent update. Draw only if the rail itself asked React to do so.
+  t.mock.timers.tick(9000);
+  assert.deepEqual(pending() ? draw(p) : [], ['ada']);
+  assert.equal(given('ada').ago, 'Yesterday');
+  assert.equal(says('ada'), 'Deploy is green, Yesterday');
+  t.mock.timers.setTime(new Date(2027, 0, 2, 8).getTime());
+  back();
+  assert.deepEqual(pending() ? draw(p) : [], ['ada']);
+  assert.equal(says('ada'), 'Deploy is green, Dec 31, 2026');
 });
 
 test('a tile that is not drawn again still picks and renames by what the page says now', async (t) => {
