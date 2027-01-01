@@ -2369,8 +2369,8 @@ else {
   // 199 letters, then a flag or a family emoji, then 500 more: the preview ends in the whole of it or none before the ellipsis; a 200-character line comes back whole (preview-cut-graphemes.mjs).
   if (want('preview-cut-graphemes')) await previewCutGraphemes({ check, precondition, ev, stub, session: SB });
   stub.rowsBy.set(SB, beaRows);
-  // Bea's last row Deploy is green, written 5 min ago: her tile's description reads it and 5 min ago, for a screen reader; BarkBot, with no conversation, has none (tile-description.mjs).
-  if (want('tile-description')) await retry(() => tileDescription({ check, precondition, ev, open, base, until, live, stub, first: { name: 'Ada', id: ADA }, second: { name: 'Bea', session: SB }, none: 'BarkBot' }));
+  // Tab to Ada after opening her long reply: her tile keeps the same short description and age (tile-description.mjs).
+  if (want('tile-description')) await retry(() => tileDescription({ check, precondition, ev, open, base, until, live, stub, pickTile, key, first: { name: 'Ada', session: SA }, second: { name: 'Bea', id: BEA, session: SB }, none: 'BarkBot' }));
   stub.rowsBy.set(SB, beaRows);
   // Bea's last reply a table, then a task list: her card shows their plain words, no | --- or [x] (preview-table.mjs).
   if (want('preview-table')) await retry(() => previewTable({ check, precondition, ev, open, base, mouse, wait, until, tileOf, live, stub, first: { name: 'Ada', id: ADA }, second: { name: 'Bea', session: SB } }));
