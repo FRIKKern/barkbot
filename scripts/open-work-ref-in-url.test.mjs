@@ -29,3 +29,16 @@ test('control: a ref in the words, in a link\'s words or in brackets is still li
   assert.deepEqual(labels('Opened https://github.com/acme/app/pull/3, then acme/app#7.'), ['acme/app #7', 'acme/app #3']);
   assert.deepEqual(labels('see https://example.com/acme/app#4'), []);
 });
+
+test('a URL in one table cell leaves the issue in the next cell in Open work', () => {
+  const table = '|Pull|Issue|\n|---|---|\n|https://github.com/acme/app/pull/12|acme/app#34|';
+  assert.deepEqual(openWork([reply(table)]).map(({label, href}) => [label, href]), [
+    ['acme/app #34', 'https://github.com/acme/app/issues/34'],
+    ['acme/app #12', 'https://github.com/acme/app/pull/12'],
+  ]);
+});
+
+test('a pipe inside a URL does not turn part of its query into an issue', () => {
+  assert.deepEqual(labels('See https://example.com/?filter=a|acme/app#4'), []);
+  assert.deepEqual(labels('|Docs|Issue|\n|---|---|\n|https://example.com/?filter=a\\|acme/app#4|acme/app#5|'), ['acme/app #5']);
+});

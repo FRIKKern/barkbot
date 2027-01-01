@@ -23,9 +23,25 @@ const REF = /(?<![A-Za-z0-9./:@#-]_*)([A-Za-z0-9-]+)\/([A-Za-z0-9._-]+)#(\d+)(?!
 // A URL's own text, blanked before REF reads a reply (same length, so every find keeps its place): its
 // look-behind keeps a ref out of a URL's path, but not out of a query or a ~ folder, so
 // https://example.com/?repo=acme/app#4 or https://example.edu/~acme/app#4 listed acme/app #4, an
-// issue the reply never named. A URL runs to white space or < >, as the transcript links a bare one.
+// issue the reply never named. A URL runs to white space or < > within its own table cell.
 const URL_TEXT = /https?:\/\/[^\s<>]+/gi
-const outsideUrls = (text: string) => text.replace(URL_TEXT, (url) => ' '.repeat(url.length))
+// As in blocks.ts, a header and rule start a table. Give each divider one space so a URL in the
+// first cell cannot hide a ref in the next. Pipes in code, escaped pipes and ordinary URLs stay put.
+const ROW = /^\s*\|.*\|\s*$/
+const RULE = /^\s*\|(\s*:?-+:?\s*\|)+\s*$/
+const PIECE = /(`+).+?\1(?!`)|\\.|\|/g
+function outsideUrls(text: string) {
+  if (text.includes('|') && /https?:\/\//i.test(text)) {
+    const lines = text.split(/(\r\n?|\n)/) // keep the line ends so offsets still match the full links
+    let table = false
+    for (let i = 0; i < lines.length; i += 2) {
+      table = ROW.test(lines[i]) && (table || RULE.test(lines[i + 2] ?? ''))
+      if (table) lines[i] = lines[i].replace(PIECE, (part) => part === '|' ? ' ' : part)
+    }
+    text = lines.join('')
+  }
+  return text.replace(URL_TEXT, (url) => ' '.repeat(url.length))
+}
 
 // Whether a link is one Open work lists (a pull request, issue or commit), so Library (links.ts)
 // does not list it again.
