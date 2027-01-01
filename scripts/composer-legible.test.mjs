@@ -293,6 +293,20 @@ test("a window is no higher than the screen that is seen: a phone's toolbars tak
   assert.match(block(css('voice.css'), '.voice-picker')['--foot'], /100dvh/);
 });
 
+test('a phone with 144px above the keyboard has room for Prompt and Send', () => {
+  // The scroll box can shrink to its padding, even with min-height: 0. The composer needs one row and its bottom inset.
+  const [top, , bottom] = block(css('transcript.css'), '.transcript').padding.split(' ').map(parseFloat);
+  const box = parseFloat(block(composer, '.composer')['min-height']);
+  const inset = parseFloat(block(composer, '.composer-wrap').padding.split(' ')[2]);
+  const least = (height) => {
+    const small = rules(css('phone.css'), (m) => height <= parseFloat(/max-height: ([\d.]+)px/.exec(m)?.[1]));
+    const foot = small.find(([s]) => s === '.convo > .transcript')?.[1]['padding-bottom'];
+    return top + (foot === undefined ? bottom : parseFloat(foot)) + box + inset;
+  };
+  assert.ok(least(144) <= 144, `Prompt and Send need ${least(144)}px with only 144px above the keyboard`);
+  assert.equal(least(700), 188, 'the tall phone keeps both transcript insets');
+});
+
 test('a phone, which has no Command+F, opens Find from the panel: beside the gear, where Library has Search; so does a tablet held upright, and nothing wider', () => {
   const at = (w) => inWidth('phone.css', '.close.convo-find', w);
   const touch = rules(css('phone.css'), (m) => /hover: none/.test(m)).filter(([s]) => s === '.close.convo-find').at(-1)[1];
