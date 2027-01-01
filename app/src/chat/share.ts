@@ -69,13 +69,14 @@ export const shareMarkdown = (bubbles: Bubble[], bot: string): string =>
 const esc = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;')
 const BR = /<br\s*\/?>/i
 const lines = (s: string, br = false) => (br ? s.split(BR) : [s]).map((x) => esc(x).replace(/\n/g, '<br>')).join('<br>')
+const ANGLE_URL = /^<(https?:\/\/[^\s<>]+)>$/i
 const web = (url: string) => /^https?:\/\//i.test(url)
 const a = (href: string, words: string) => `<a href="${esc(href)}">${esc(words)}</a>`
 function inline(text: string, inLink = false, br = false): string {
   return inlineSpans(text, MARK)
     .map((part, j) => {
       if (/^\\[!-\/:-@\[-`{-~]$/.test(part)) return esc(part.slice(1))
-      const auto = /^<(https?:\/\/[^\s<>]+)>$/i.exec(part)
+      const auto = ANGLE_URL.exec(part)
       if (auto && !inLink) return a(auto[1], auto[1])
       if (j % 2 && part.startsWith('**')) return `<strong>${inline(part.slice(2, -2), inLink, br)}</strong>`
       if (j % 2 && part.startsWith('`')) return `<code>${esc(codeText(part))}</code>`
@@ -83,7 +84,10 @@ function inline(text: string, inLink = false, br = false): string {
       if (j % 2 && /^([*_]).+\1$/.test(part)) return `<em>${inline(part.slice(1, -1), inLink, br)}</em>`
       if (inLink) return lines(part, br)
       const md = j % 2 ? MD_LINK.exec(part) : null
-      if (md && web(md[2])) return `<a href="${esc(markdownHref(md[2]))}">${md[1] ? inline(md[1], true, br) : 'image'}</a>`
+      if (md) {
+        const href = ANGLE_URL.exec(md[2])?.[1] ?? md[2]
+        if (web(href)) return `<a href="${esc(markdownHref(href))}">${md[1] ? inline(md[1], true, br) : 'image'}</a>`
+      }
       if (j % 2 && !md && web(part)) return a(part, part)
       return lines(part, br)
     })

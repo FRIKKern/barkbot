@@ -3,12 +3,15 @@
 // Docs keeps its bold, lists and code. A reply holding '<script>' pastes as words, never a tag.
 // Control: with no ClipboardItem in the page, Share writes the text alone, the same text.
 // Run on the live page against the stand-in Barkpark (behaviour.mjs, right after shareCopy).
+import { waitForStored } from './share-status.mjs';
+
 export async function shareRich({ check, precondition, ev, open, base, until, stub }) {
+  const guide = '[Guide](<https://example.com/a%20b>)';
   const code = 'def f():\n    return a < b';
   const own = ['**words** <b>literal</b>', '```python', code, '```', '  end'].join('\n');
   stub.rows = [
     { seq: 1, role: 'user', source_markdown: 'rich question', inserted_at: '2026-11-30T10:00:00Z' },
-    { seq: 2, role: 'assistant', source_markdown: 'a **b** word\n\n- one\n- two\n- [ ] Pack\n- [x] Leave\n\nrun `c` now\n\nnot a <script>alert(1)</script> tag', inserted_at: '2026-11-30T10:01:00Z' },
+    { seq: 2, role: 'assistant', source_markdown: 'a **b** word\n\n- one\n- two\n- [ ] Pack\n- [x] Leave\n\nrun `c` now\n\nnot a <script>alert(1)</script> tag\n\n' + guide, inserted_at: '2026-11-30T10:01:00Z' },
     { seq: 3, role: 'user', source_markdown: own, inserted_at: '2026-11-30T10:02:00Z' },
   ];
   // A stub clipboard: write() records each item's types and their text; writeText() records the text.
@@ -30,11 +33,12 @@ export async function shareRich({ check, precondition, ev, open, base, until, st
       && document.querySelector('.bubble-user pre')?.textContent === expected, code);
     await until(drawn, 30000, 'the stored rows').catch(() => {});
     precondition('the stored reply and your Python block are on the page', await drawn(), {});
-    // This conversation has no files or links. Its Library says so only once the initial read is complete.
-    await ev(() => [...document.querySelectorAll('aside.details [role=tab]')].find((t) => t.textContent.trim().startsWith('Library'))?.click());
-    const ready = () => ev(() => !!document.querySelector('.library-empty p'));
-    await until(ready, 10000, 'the complete conversation').catch(() => {});
-    precondition('the initial read is complete', await ready(), {});
+    await waitForStored(ev, until);
+    const link = await ev(() => {
+      const a = document.querySelector('.bubble[data-role="assistant"] .bubble-text a');
+      return [a?.textContent, a?.getAttribute('href')];
+    });
+    precondition('the reply shows Guide as a link', link[0] === 'Guide' && link[1] === 'https://example.com/a%20b', { link });
     const kind = await stubClipboard(rich);
     if (rich) precondition('the page has ClipboardItem', kind === 'function', { kind });
     await press();
@@ -58,6 +62,7 @@ export async function shareRich({ check, precondition, ev, open, base, until, st
     const blocks = [...doc.querySelectorAll('pre > code')];
     const pre = blocks[0]?.parentElement;
     return {
+      links: [...doc.querySelectorAll('a')].map((a) => [a.textContent, a.getAttribute('href')]),
       items: [...doc.querySelectorAll('li')].map((li) => [li.textContent, li.style.listStyleType]),
       code: blocks.map((b) => b.textContent),
       before: pre?.previousElementSibling?.textContent,
@@ -65,6 +70,9 @@ export async function shareRich({ check, precondition, ev, open, base, until, st
       fences: doc.body.textContent.includes('```'),
     };
   }, html);
+  check('a rich paste keeps the Guide link and the plain copy keeps its Markdown',
+    pasted.links.length === 1 && pasted.links[0][0] === 'Guide' && pasted.links[0][1] === 'https://example.com/a%20b'
+      && item['text/plain']?.includes(guide), { links: pasted.links, text });
   check('a rich paste turns off the bullet only on rows with a task box',
     JSON.stringify(pasted.items) === JSON.stringify([['one', ''], ['two', ''], ['☐ Pack', 'none'], ['☑ Leave', 'none']]),
     { items: pasted.items });

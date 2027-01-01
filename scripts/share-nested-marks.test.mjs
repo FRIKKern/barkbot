@@ -107,6 +107,16 @@ test('a citation or code path is one label, and no inner address becomes a neste
   }
 });
 
+test('Share draws a named link only for the angle addresses the reply accepts', () => {
+  assert.equal(reply('[Guide](<https://example.com/a%20b>)'), '<p><a href="https://example.com/a%20b">Guide</a></p>');
+  assert.equal(reply('[**Guide**](<http://example.com/F_(b)?a=1&b=2> "Read")'),
+    '<p><a href="http://example.com/F_(b)?a=1&amp;b=2"><strong>Guide</strong></a></p>');
+  for (const dest of ['<./file>', '<mailto:a@example.com>', '<javascript:alert(1)>', '<https://example.com/a', '<<https://example.com/a>>']) {
+    assert.equal(reply(`[Guide](${dest})`), `<p>[Guide](${dest.replaceAll('<', '&lt;').replaceAll('>', '&gt;')})</p>`);
+  }
+  assert.doesNotMatch(reply('[Guide](<https://example.com/a b>)'), />Guide<\/a>/);
+});
+
 test('only paired single escapes in the path of a Markdown web link come off', () => {
   const raw = String.raw`https://example.com/F_\(b\)`;
   const clean = 'https://example.com/F_(b)';
