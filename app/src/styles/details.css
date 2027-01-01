@@ -100,6 +100,13 @@ a.row { color: inherit; text-decoration: none; }
 .more-row > .row-label { display: flex; flex-wrap: wrap; justify-content: space-between; column-gap: 10px; }
 .more-quiet { color: var(--ink-66); }
 .more-row[aria-expanded='true'] .icon { transform: rotate(180deg); }
+@media (min-width: 600px) and (max-width: 719.98px) {
+  /* Keep the chevron beside More. Only that first line gives up its 16, the 10 gap and 8 of right padding. */
+  .more-row:has(.more-quiet) { position: relative; padding: 8px 4px 6px 12px; }
+  .more-row:has(.more-quiet) > .row-chevron { position: absolute; top: 10px; right: 12px; }
+  .more-row > .row-label:has(> .more-quiet) { display: grid; grid-template-columns: minmax(0, 1fr) 24px; row-gap: 2px; white-space: normal; overflow-wrap: anywhere; }
+  .more-row .more-quiet { grid-column: 1 / -1; }
+}
 .computer-text > span { display: block; }
 .computer { width: 100%; height: 52px; display: flex; align-items: center; justify-content: space-between; padding: 0 8px; border-radius: 8px; text-align: left; }
 /* The picture keeps its 64 by 40 and the words give way (1.2.3 had 81 for the words and 64 there in a panel of 208, span 215 and
