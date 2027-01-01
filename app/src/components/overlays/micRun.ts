@@ -97,10 +97,15 @@ export function micRun(onView: (v: MicView) => void, onSay: (s: MicSaid) => void
   }
 
   const finish = () => {
+    // A muted track is still live. An earlier peak cannot tell us it is supplying audio now.
+    const muted = stream?.getAudioTracks()[0]?.muted
     const heard = peak >= HEARD
     letGo()
     const on = view.name
-    const line = heard ? (on ? `${HEARS} on ${on}` : HEARS) : on ? SILENT.replace('came in', `came in from ${on}`) : SILENT
+    let line: string
+    if (muted) line = `${on ?? 'The microphone'} is muted. Check the input and press Test again.`
+    else if (heard) line = on ? `${HEARS} on ${on}` : HEARS
+    else line = on ? SILENT.replace('came in', `came in from ${on}`) : SILENT
     show({phase: 'idle', level: 0, line})
     say(line)
   }
