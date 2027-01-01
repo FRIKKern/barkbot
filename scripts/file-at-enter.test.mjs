@@ -1846,6 +1846,19 @@ test('a copy was refused, and the one that waited is taken out: the line of the 
   remove(me, 'a.txt'); await me.draw(); me.is([], '', [], ZIP);
   await me.has(same('b.txt')); me.is([], '', ['b.txt']);
 });
+for (const at of [0, 1]) test(`two note.txt with a copy each: removing number ${at + 1} keeps the reason the other copy is missing`, async (t) => {
+  const me = await box(t);
+  const notes = ['first', 'second'].map((words) => file('note.txt', 'text/plain', words));
+  await me.has(...notes);
+  await me.pick(file('first.txt', 'text/plain', 'first'), file('second.txt', 'text/plain', 'second'));
+  await me.lands(); await me.lands(); await me.draw();
+  me.is([], '', ['note.txt', 'note.txt'], 'first.txt and second.txt are in this message already');
+  const left = me.waits.files[1 - at];
+  await me.out(at);
+  me.is([], '', ['note.txt'], `${at ? 'first' : 'second'}.txt is in this message already`);
+  assert.equal(me.waits.files[0].id, left.id);
+  await me.out(0); me.is([]);
+});
 test('control: two different files of one name are both added and both go', async (t) => {
   const me = await box(t);
   await me.type('two'); await me.has(file('a.txt', 'text/plain', 'one'), file('a.txt', 'text/plain', 'two')); me.is([], 'two', ['a.txt', 'a.txt']);

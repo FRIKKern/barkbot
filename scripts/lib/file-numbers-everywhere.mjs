@@ -43,13 +43,13 @@ export async function fileNumbersEverywhere({ check, precondition, ev, open, bas
   stub.rows = [];
   await open(`${base}/`);
   await until(() => ev(() => !!document.querySelector('.composer-wrap input[type=file]')), 15000, 'the composer').catch(() => {});
-  const pick = (n, words) => ev(([name, words]) => {
+  const pick = (...files) => ev((files) => {
     const input = document.querySelector('.composer-wrap input[type=file]');
     const dt = new DataTransfer();
-    dt.items.add(new File([words], name, { type: 'text/plain' }));
+    for (const [name, words] of files) dt.items.add(new File([words], name, { type: 'text/plain' }));
     input.files = dt.files;
     input.dispatchEvent(new Event('change', { bubbles: true }));
-  }, [n, words]);
+  }, files);
   const waiting = () => ev(() => [...document.querySelectorAll('.composer-attachments .attach-file:not([data-read=reading])')].map((x) => ({
     item: x.getAttribute('aria-label'),
     open: x.querySelector('.attach-file-open')?.getAttribute('aria-label') ?? null,
@@ -58,10 +58,10 @@ export async function fileNumbersEverywhere({ check, precondition, ev, open, bas
   })));
   const empty = (await waiting()).length === 0;
   precondition('nothing waits in the composer', empty, { empty });
-  await pick('note.txt', 'the first\n');
+  await pick(['note.txt', 'the first\n']);
   await until(async () => (await waiting()).length === 1, 5000, 'the first card').catch(() => {});
   const one = await waiting();
-  await pick('note.txt', 'the second\n');
+  await pick(['note.txt', 'the second\n']);
   await until(async () => (await waiting()).length === 2, 5000, 'the second card').catch(() => {});
   const two = await waiting();
   check('two note.txt picked into the composer read note.txt (1) and (2), their Remove buttons keep the name as picked; control: one note.txt reads note.txt',
@@ -71,7 +71,21 @@ export async function fileNumbersEverywhere({ check, precondition, ev, open, bas
         { item: 'note.txt (2)', open: 'Open note.txt (2)', shown: 'note.txt (2)', remove: 'Remove note.txt' },
       ]), { one, two });
 
-  // Leave the box empty for what runs next.
-  for (let i = 0; i < 2; i++) await ev(() => document.querySelector('.composer-attachments .attach-file-remove')?.click());
+  // Each note has a copy under another name. Remove just the first numbered card.
+  const line = () => ev(() => document.querySelector('.composer-wrap .picture-refused')?.textContent ?? null);
+  const remove = () => ev(() => document.querySelector('.composer-attachments .attach-file-remove')?.click());
+  await pick(['first.txt', 'the first\n'], ['second.txt', 'the second\n']);
+  const both = 'first.txt and second.txt are in this message already';
+  await until(async () => (await line()) === both, 5000, 'both copies refused').catch(() => {});
+  const before = await line();
+  precondition('each numbered note has a refused copy', before === both && (await waiting()).length === 2, { before });
+  await remove();
+  await until(async () => (await waiting()).length === 1, 3000, 'one note left').catch(() => {});
+  const left = await waiting(), after = await line();
+  check('removing note.txt (1) leaves the reason second.txt has no card beside the remaining note.txt',
+    left.length === 1 && left[0].item === 'note.txt' && after === 'second.txt is in this message already', { left, after });
+  await remove();
   await until(async () => (await waiting()).length === 0, 3000, 'the box to empty').catch(() => {});
+  const last = await line();
+  check('removing the last note clears the last copy warning', !(await waiting()).length && last === null, { last });
 }

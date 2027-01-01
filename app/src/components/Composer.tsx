@@ -115,7 +115,7 @@ const REASONS = {
 type Reason = keyof typeof REASONS | 'four' | 'pasted'
 const listed = (n: readonly string[]) => (n.length > 1 ? `${n.slice(0, -1).join(', ')} and ${n.at(-1)}` : n[0])
 /** One refused: as the line names it (each name once), and the file as it was picked. */
-type Refused = {name: string; of: File}
+type Refused = {name: string; of: File; duplicateData?: string}
 const sameFile = (a: File, b: File) => a.name === b.name && a.size === b.size && a.lastModified === b.lastModified
 const noteOf = (refused: Map<Reason, Refused[]>) => [...refused].map(([r, all]) => [r, [...new Set(all.map((x) => x.name))]] as const).map(([r, n]) => (r === 'four' ? FOUR_AT_MOST : r === 'pasted' ? PASTED : `${listed(n)} ${REASONS[r][n.length > 1 ? 1 : 0]}`)).join('. ')
 
@@ -619,9 +619,19 @@ export function Composer({placeholder, onSend, disabled, aside, waits, wordsOnly
     clearEarly()
     typedSince.current = false
     lessOne.current = enter.current
-    // The one a second copy was refused for may be this one: that line goes, and what else was refused stays.
-    const was = noteOf(refusals.current), twice = refusals.current.delete('twice'), now = noteOf(refusals.current) || null
-    if (twice) setNote((line) => (line === was ? now : line))
+    // A copy can have another name, and two different files can have the same name.
+    // Keep the reason for each refused copy whose bytes still wait in the box.
+    const copies = refusals.current.get('twice')
+    if (copies && !('pasted' in r)) {
+      const gone = 'picture' in r ? r.picture : r.file
+      const left = [...(holding.current.pictures ?? []), ...(holding.current.files ?? [])].filter((x) => x !== gone)
+      const rest = copies.filter((copy) => left.some((x) => x.data === copy.duplicateData))
+      const was = noteOf(refusals.current)
+      if (rest.length) refusals.current.set('twice', rest)
+      else refusals.current.delete('twice')
+      const now = noteOf(refusals.current) || null
+      setNote((line) => (line === was ? now : line))
+    }
     setRemoved(r)
   }
   const undoRemove = () => {
@@ -991,14 +1001,14 @@ export function Composer({placeholder, onSend, disabled, aside, waits, wordsOnly
     const known = new Set([...refusals.current.values()].flat())
     let of: File
     // `tried`: it was read, and refused all the same.
-    const refuse = (r: Reason, name: string, tried = false) => {
+    const refuse = (r: Reason, name: string, tried = false, duplicateData?: string) => {
       // The very same file refused before for another reason: this one takes the place of that. But "four at most" is said before a file
       // is read: what was found in reading it, or its name, is then as true as it was. And it stays itself while the box is full.
       const still = (was: Reason) => was === r || was === 'smaller' || was === 'pasted' || (was === 'four' ? held.current >= MAX_ATTACHMENTS : r === 'four' && !tried && (was === 'unread' || was === 'name' || was === 'picture' || was === 'big'))
       if (r !== 'smaller' && r !== 'pasted') refusals.current = new Map([...refusals.current].map(([was, n]) => [was, still(was) ? n : n.filter((x) => !sameFile(x.of, of))] as const).filter(([, n]) => n.length))
       if (tile && r !== 'smaller' && r !== 'pasted') failed.current = enter.current
       // The same file picked again while the first pick is still read is named once (task-efe912c50389b7a0): noteOf.
-      refusals.current.set(r, [...(refusals.current.get(r) ?? []), {name, of}])
+      refusals.current.set(r, [...(refusals.current.get(r) ?? []), {name, of, duplicateData}])
       undrawn.current = true // the line is not there to be read yet
       setNote(noteOf(refusals.current))
     }
@@ -1072,13 +1082,13 @@ export function Composer({placeholder, onSend, disabled, aside, waits, wordsOnly
         const alike = [...(holding.current.pictures ?? []), ...(holding.current.files ?? [])].filter((x) => x.data === data)
         const at = order.current.indexOf(tile?.id ?? '')
         if (alike.some((x) => at < 0 || order.current.indexOf(x.id ?? '') <= at || !pickedAs.current.has(x))) {
-          refuse('twice', f.name, true)
+          refuse('twice', f.name, true, alike[0].data)
           continue
         }
         for (const copy of alike) {
           removeHeld((x) => x === copy)
           of = pickedAs.current.get(copy)!
-          refuse('twice', copy.name, true)
+          refuse('twice', copy.name, true, data)
           of = picked[i]
         }
         over.current = null
