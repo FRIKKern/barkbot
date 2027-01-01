@@ -102,6 +102,14 @@ async function links({ check, precondition, ev, open, base, until, stub, click, 
       full.names.join() === [name, 'Calendar'].join() && full.links.map((l) => l.href).join() === [href, other].join(), full);
   }
 
+  // Two distinct file links used to have the same name in Library.
+  stub.rows = [reply(1, `[sales_q1.csv](${href}) [salesq1.csv](${other})`)];
+  await library();
+  await until(async () => (await look()).links.length === 2, 5000, 'both file links');
+  const files = await look();
+  check('Library keeps the underscore on the right file link',
+    files.names.join() === 'salesq1.csv,sales_q1.csv' && files.links[0].href === other && files.links[1].href === href, files);
+
   // Start the search before the stream opens. Read the first drawing with a kind filter:
   // now there really is an item, but the quiet second has not gone by yet.
   const held = stub.headersHeld;
