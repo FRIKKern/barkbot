@@ -1,11 +1,9 @@
-// far-transcript-jump's wheel case (scripts/lib/far-transcript-jump.mjs) reveals only once the transcript
-// is quiet: settled() reads the frames before the reveal. Node only: the rule itself runs in CI, so these
-// tests cover the quiet test and the page's copy of it. They start no browser.
+// Exercise the wheel setup as it is sent to the page, without starting a browser.
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { path } from './lib/data.mjs';
-import { QUIET, settled } from './lib/far-transcript-jump.mjs';
+import { QUIET, settled, splitReveal } from './lib/far-transcript-jump.mjs';
 
 // Frames `every` ms apart from t = 0, each at the scroll position and height given.
 const frames = (every, ...at) => at.map(([top, height], i) => ({ t: i * every, top, height }));
@@ -50,3 +48,49 @@ test('quiet frames come faster than the pause reveal.ts reads as a stopped scrol
   assert.ok(pause > 0, 'reveal.ts still has its pause');
   assert.ok(QUIET.gap < pause, `QUIET.gap ${QUIET.gap} ms is under the ${pause} ms pause`);
 });
+
+for (const cancels of [true, false]) {
+  test(`a reveal with no intermediate frame: the app ${cancels ? 'cancels on the wheel' : 'ignores the wheel'}`, () => {
+    // eslint-disable-next-line no-new-func
+    const split = new Function(`return ${splitReveal}`)();
+    const calls = [], frames = [];
+    const win = { requestAnimationFrame: (fn) => frames.push(fn), cancelAnimationFrame: () => assert.fail('unexpected frame') };
+    const original = { ...win };
+    class Box extends EventTarget {
+      scrollTop = 5000;
+      scrollTo(options) { calls.push(options); }
+    }
+    const box = new Box();
+    const settle = () => {};
+    let frame, ends = 0;
+    const jump = split(win, box, () => {
+      box.addEventListener('scrollend', () => ends++);
+      box.scrollTo({ top: 1000, behavior: 'smooth' });
+      frame = win.requestAnimationFrame(settle);
+    });
+    assert.equal(win.requestAnimationFrame, original.requestAnimationFrame);
+    assert.deepEqual(calls, [{ top: 3000, behavior: 'smooth' }]);
+    box.scrollTop = 3000;
+    box.dispatchEvent(new Event('scrollend'));
+    assert.equal(jump.halfway, true);
+    assert.equal(ends, 0);
+    assert.deepEqual(frames, []);
+
+    const wheel = { eventPhase: 1 };
+    jump.resume(wheel);
+    assert.deepEqual(calls[1], { top: 1000, behavior: 'smooth' });
+    if (cancels) {
+      win.cancelAnimationFrame(frame);
+      box.scrollTo({ top: box.scrollTop, behavior: 'instant' });
+    }
+    wheel.eventPhase = 0;
+    box.scrollTo({ top: box.scrollTop, behavior: 'instant' }); // a late stop cannot count
+    jump.release();
+    assert.deepEqual(jump.scrolls, cancels ? [{ from: 3000, top: 3000, behavior: 'instant' }] : []);
+    assert.deepEqual(frames, cancels ? [] : [settle]);
+    assert.equal(win.cancelAnimationFrame, original.cancelAnimationFrame);
+    assert.equal(box.scrollTo, Box.prototype.scrollTo);
+    box.dispatchEvent(new Event('scrollend'));
+    assert.equal(ends, 1);
+  });
+}
