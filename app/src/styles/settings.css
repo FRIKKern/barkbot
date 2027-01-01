@@ -2,8 +2,9 @@
    fixtures/states/oracle-settings{,-computer,-permissions,-updates}.json (1040 x 760 pt). */
 .settings { --ground: var(--bg); background: var(--bg); }
 .set-wrap { flex: 1; min-height: 0; display: flex; }
-.set-nav { width: 198px; flex: none; padding: 16px 12.5px 0 12px; display: flex; flex-direction: column; gap: 2px; }
-.set-tab { height: 32px; display: flex; align-items: center; gap: 9px; padding: 0 9px; border-radius: 8px; text-align: left; }
+/* In a short window the sections scroll beside the page so Updates stays within reach. */
+.set-nav { width: 198px; flex: none; overflow-y: auto; scrollbar-width: thin; padding: 16px 12.5px 0 12px; display: flex; flex-direction: column; gap: 2px; }
+.set-tab { height: 32px; min-height: 24px; display: flex; align-items: center; gap: 9px; padding: 0 9px; border-radius: 8px; text-align: left; }
 .set-tab[aria-current='page'] { background: var(--wash-08); }
 .set-tab .icon { width: 15px; height: 15px; flex: none; }
 .set-tab > span { display: block; }
