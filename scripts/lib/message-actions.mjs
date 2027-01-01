@@ -198,10 +198,36 @@ export async function messageActions({ check, precondition, ev, open, base, unti
     await clear();
     if (inPill.length === 2) { await move(rest.pic1.x, rest.pic1.y); await move(inPill[1].x, inPill[1].y); await press(inPill[1].x, inPill[1].y); await till(menu); }
     const picMenu = inPill.length === 2 ? await menu() : null;
-    // Download is first, so Enter saves it; opened again, Down and Enter copy it.
+    // A held Enter opens the picture menu. Only a fresh press chooses Download.
     await ev(() => { window.__saved = []; window.__anchorClick = HTMLAnchorElement.prototype.click; HTMLAnchorElement.prototype.click = function () { window.__saved.push([this.getAttribute('href'), this.download]); }; });
-    if (picMenu) { await key('Enter'); await till(() => ev(() => window.__saved.length === 1)); await press(inPill[1].x, inPill[1].y); await till(menu); await key('ArrowDown'); await key('Enter'); await till(() => ev(() => window.__copied.length === 3)); }
-    const picSaved = await ev(() => { HTMLAnchorElement.prototype.click = window.__anchorClick; const s = document.querySelector('.tile img').getAttribute('src'); return window.__saved.map(([href, name]) => [href === s, name]); });
+    const enter = (type, autoRepeat = false) => page.send('Input.dispatchKeyEvent', { type, key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13, ...(type === 'keyDown' && { text: '\r', autoRepeat }) });
+    const downloadReady = () => ev(() => document.activeElement.matches('.msg-menu [role=menuitem]') && document.activeElement.textContent.trim() === 'Download'
+      && document.querySelector('.pic-actions [data-act=more]')?.getAttribute('aria-expanded') === 'true');
+    let picSaved;
+    try {
+      await until(downloadReady, 3000, 'the picture menu to open on Download');
+      await key('Escape');
+      await until(() => ev(() => document.activeElement === document.querySelector('.pic-actions [data-act=more]')), 3000, 'More on the first picture');
+      try {
+        await enter('keyDown');
+        await until(downloadReady, 3000, 'Enter to open the menu on Download');
+        await ev(() => {
+          window.__pictureRepeat = false;
+          window.addEventListener('keydown', (e) => {
+            window.__pictureRepeat = e.isTrusted && e.key === 'Enter' && e.repeat && e.target.matches('.msg-menu [role=menuitem]');
+          }, { capture: true, once: true });
+        });
+        await enter('keyDown', true);
+        await settled();
+      } finally { await enter('keyUp'); }
+      precondition('a real Enter repeat reached the picture menu', await ev(() => window.__pictureRepeat), {});
+      const held = { ready: await downloadReady(), saves: await ev(() => window.__saved.length) };
+      check('holding Enter on More leaves Download waiting for its own press', held.ready && held.saves === 0, held);
+      if (held.ready) await key('Enter');
+      await till(() => ev(() => window.__saved.length === 1));
+      await press(inPill[1].x, inPill[1].y); await till(menu); await key('ArrowDown'); await key('Enter'); await till(() => ev(() => window.__copied.length === 3));
+      picSaved = await ev(() => { const s = document.querySelector('.tile img').getAttribute('src'); return window.__saved.map(([href, name]) => [href === s, name]); });
+    } finally { await ev(() => { HTMLAnchorElement.prototype.click = window.__anchorClick; delete window.__pictureRepeat; }); }
     const picCopy = await ev(() => window.__copied.at(-1));
     const viewer = await ev(() => !!document.querySelector('.viewer'));
     check("a picture's own menu is Download, then Copy, just under its button and as wide as a message's; Download saves that picture under its name (Copy and the message's Copy request ID before)",

@@ -121,8 +121,21 @@ export function MessageMenu({within, bubbles}: {within: RefObject<HTMLElement | 
       const b = e.target instanceof Element && e.target.closest<HTMLButtonElement>('.msg-action')
       if (b) pressed.current(b)
     }
+    // Enter moves focus from More to the first item and back. A repeat must neither
+    // choose that item (Download for a picture) nor reopen More after the choice.
+    // The menu lives on document.body, outside the transcript.
+    const held = (e: KeyboardEvent) => {
+      const b = button.current
+      if (!b || !e.repeat || e.key !== 'Enter') return
+      const inMenu = b.hasAttribute('aria-expanded') && e.target instanceof Element && e.target.closest('.msg-menu')
+      if (!inMenu && e.target !== b) return
+      e.preventDefault()
+      e.stopPropagation()
+    }
     box?.addEventListener('click', click)
+    document.addEventListener('keydown', held, true)
     return () => {
+      document.removeEventListener('keydown', held, true)
       box?.removeEventListener('click', click)
       clearTimeout(timer.current)
     }
