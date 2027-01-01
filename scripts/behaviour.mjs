@@ -315,6 +315,7 @@ import { quoteSelection } from './lib/quote-selection.mjs';
 import { quoteKey } from './lib/quote-key.mjs';
 import { messageActions } from './lib/message-actions.mjs';
 import { messageCopyFocus } from './lib/message-copy-focus.mjs';
+import { copyFormatted } from './lib/copy-formatted.mjs';
 import { messageMenuFollow } from './lib/message-menu-follow.mjs';
 import { jumpLatest } from './lib/jump-latest.mjs';
 import { jumpLatestNew } from './lib/jump-latest-new.mjs';
@@ -3339,6 +3340,8 @@ else {
   if (want('page-still')) await retry(() => pageStill({ check, precondition, ev, open, base, until, wait, windowFocus, stub, page }));
   if (want('message-actions')) await retry(() => messageActions({ check, precondition, ev, open, base, until, wait, key, stub, page, windowFocus, session: SESSION }));
   if (want('message-copy-focus')) await retry(() => messageCopyFocus({ check, precondition, ev, open, base, until, wait, key, stub, windowFocus }));
+  // More > Copy on a bot's answer pastes as headings, lists, tables, bold and links, and as its exact markdown in a plain field (copy-formatted.mjs).
+  if (want('copy-formatted')) await retry(() => copyFormatted({ check, precondition, ev, open, base, until, key, stub, page, windowFocus }));
   // When following a reply shuts a message's menu, focus returns to its More. Typing still goes to Prompt (message-menu-follow.mjs).
   if (want('message-menu-follow')) await retry(() => messageMenuFollow({ check, precondition, ev, open, base, until, key, stub, page, windowFocus, session: SESSION }));
   if (want('reply-notify')) await retry(() => replyNotify({ check, precondition, ev, open, base, until, wait, stub, say, page }));
