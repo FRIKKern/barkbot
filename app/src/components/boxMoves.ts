@@ -38,9 +38,8 @@ export function moveFrom(el: HTMLElement | null | undefined, from: {height: numb
 }
 
 /** The least height of the box, its foot where it is, that shows the last line of the words, and the caret where that stands higher up. */
-function wordsNeed(el: HTMLElement, words?: HTMLElement | null): number {
-  if (!words?.firstChild) return 0
-  const css = getComputedStyle(el), its = words.getBoundingClientRect(), last = its.bottom - parseFloat(getComputedStyle(words).lineHeight)
+function wordsNeed(el: HTMLElement, words: HTMLElement, its: DOMRect): number {
+  const css = getComputedStyle(el), last = its.bottom - parseFloat(getComputedStyle(words).lineHeight)
   const top = Math.min(last, Math.max(its.top, caretIn(words)?.top ?? last))
   return el.getBoundingClientRect().bottom - top + parseFloat(css.paddingTop) + parseFloat(css.borderTopWidth)
 }
@@ -53,6 +52,7 @@ const SETTLED = 1000
  *  sight till it was high enough, so a person who wrote saw them blink. A window made wider, narrower, higher or lower (a long draft's box is part of its height) is followed at once. */
 export function boxMoves(): (el: HTMLElement | null, words?: HTMLElement | null) => void {
   let was: Look | null = null
+  let room = 0
   let run: Animation | null = null
   const began = performance.now()
   return (el, words) => {
@@ -64,11 +64,15 @@ export function boxMoves(): (el: HTMLElement | null, words?: HTMLElement | null)
     const start = going?.startTime ?? (now === null || at === null ? null : Number(now) - Number(at))
     run?.cancel()
     was = look(el)
-    // A shorter window can cut the caret off even when the words stay over the buttons.
-    if (aim && was.window < aim.window && was.height < aim.height && words && document.activeElement === words && getSelection()?.isCollapsed) {
-      caretInSight(words, aim.height - was.height)
-    }
-    const least = Math.min(was.height, wordsNeed(el, words)), hidden = !!from && from.height < least - 1 // a rounded height is no reason to begin anew
+    // Another row of files can shorten Prompt even when the window and the box stay the same height.
+    let least = 0
+    if (words?.firstChild) {
+      const its = words.getBoundingClientRect()
+      if (its.height < room && document.activeElement === words && getSelection()?.isCollapsed) caretInSight(words, room - its.height)
+      room = its.height
+      least = Math.min(was.height, wordsNeed(el, words, its))
+    } else room = 0
+    const hidden = !!from && from.height < least - 1 // a rounded height is no reason to begin anew
     if (going && !hidden && aim?.height === was.height && aim.width === was.width && aim.rows === was.rows) { // drawn again on its way there: it goes on
       going.play()
       // Set to where it was, it would wait for the next frame to go on, and a page drawn in every frame (a fast answer) would

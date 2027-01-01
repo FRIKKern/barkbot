@@ -38,7 +38,7 @@ export async function waitingRows({ check, precondition, ev, open, base, until, 
   const names = ['where every bed of beans and marigolds goes this year and the next.txt', 'marigolds by the old mill wall and the water butt behind it.md', 'water and shade for the seedlings in week twelve and after.csv'];
   const lines = Array.from({ length: 8 }, (_, i) => `line ${i + 1}`);
   try {
-    for (const height of [500, 800]) {
+    for (const height of [500, 800, 400]) {
       await page.send('Emulation.setDeviceMetricsOverride', { width: 700, height, deviceScaleFactor: 2, mobile: false });
       await open(`${base}/`);
       await until(() => ev(() => !!document.querySelector('main .prompt') && !!document.querySelector('.bot-pill[aria-expanded=false]')), 15000, 'the narrow conversation');
@@ -63,6 +63,31 @@ export async function waitingRows({ check, precondition, ev, open, base, until, 
         const box = document.querySelector('main .composer[data-over]');
         return box && !box.getAnimations().length;
       }), 5000, 'the pasted lines at rest above the buttons');
+      if (height === 400) {
+        // Once a file already waits, adding a row takes room from Prompt without moving the box.
+        const another = async (count) => {
+          await pick(names[count - 1]);
+          await until(() => ev((n) => {
+            const box = document.querySelector('main .composer.waiting');
+            return box?.querySelectorAll('.attach-file:not([data-read=reading])').length === n && !box.getAnimations().length;
+          }, count), 5000, `file ${count} read and the box at rest`);
+          return ev((last) => {
+            const p = document.querySelector('main .prompt'), frame = p.getBoundingClientRect(), s = getSelection();
+            const r = s.rangeCount ? s.getRangeAt(0).getBoundingClientRect() : null;
+            return { window: innerHeight, box: p.closest('.composer').getBoundingClientRect().height, room: frame.height, scroll: p.scrollTop,
+              editing: document.activeElement === p && s.isCollapsed && p.contains(s.focusNode) && s.focusNode.data?.slice(0, s.focusOffset).endsWith(last),
+              seen: r?.height > 0 && r.top >= frame.top - 0.5 && r.bottom <= frame.bottom + 0.5,
+              page: scrollY, log: document.querySelector('main .transcript').scrollTop };
+          }, lines.at(-1));
+        };
+        const one = await another(1);
+        precondition('one file and the caret in sight at the end of line eight', one.window === 400 && one.box === 256 && one.room === 140 && one.editing && one.seen, one);
+        const two = await another(2);
+        check('a second row keeps the same caret in sight without a key press or scrolling the conversation',
+          two.window === one.window && two.box === one.box && two.room === 76 && two.editing && two.seen && two.scroll > one.scroll
+            && two.page === one.page && two.log === one.log, { one, two });
+        continue;
+      }
       await ev((names) => {
         const data = new DataTransfer();
         names.forEach((name, i) => data.items.add(new File([`report ${i}\n`], name, { type: 'text/plain' })));
