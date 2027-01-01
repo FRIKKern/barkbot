@@ -2,8 +2,9 @@
 // the rail's account button). Measured on fixtures/states/oracle-{composer,account}-menu.json.
 // Attach files opens the sending composer's file chooser. The rows BarkBot has nothing behind yet (Teach
 // a task, and four of the account menu's) say so under the row (useNotYet).
-import {useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode, type Ref} from 'react'
+import {useContext, useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode, type Ref} from 'react'
 import {ATTACH_EVENT, Icon} from '../Composer'
+import {ComposerSettings} from '../Viewer'
 import {weeklyUsage} from './data'
 import {useCopy} from './copied'
 import {useBeside} from './beside'
@@ -78,7 +79,9 @@ function usePlusAnchor() {
   return ref
 }
 
-export function ComposerMenu({onPick}: {onPick?: () => void}) {
+// `onAttach`: closes the menu with the focus going on to Prompt. While the last message waits no file is taken: then as any row.
+export function ComposerMenu({onPick, onAttach = onPick}: {onPick?: () => void; onAttach?: () => void}) {
+  const {waits} = useContext(ComposerSettings)
   const root = usePlusAnchor()
   const {dead} = useNotYet()
   return (
@@ -88,7 +91,7 @@ export function ComposerMenu({onPick}: {onPick?: () => void}) {
           icon={<Icon d="M10.5 5.5l-4.25 4.25a1.25 1.25 0 0 0 1.77 1.77l4.6-4.6a2.5 2.5 0 0 0-3.54-3.54L4.5 8a3.75 3.75 0 0 0 5.3 5.3l3.7-3.7" />}
           label="Attach files"
           onPick={() => {
-            onPick?.()
+            ;(waits ? onPick : onAttach)?.()
             window.dispatchEvent(new Event(ATTACH_EVENT))
           }}
         />

@@ -29,7 +29,7 @@ const jsx = (file) => asData(`export const jsx = (type, props, key) => ({type, p
 const REAL = /\/chat\/(theme|text-size)$/, AWAY = /^\.\/(VoiceDialog|NewBotDialog|ConnectApps|GetMobile|Shortcuts)$/;
 const GIVEN = {
   arrange: (bots) => bots, useNotifyPermission: () => ['granted', () => {}], useHidden: () => [], useHiddenNotes: () => [], filler: (n) => 'x'.repeat(n),
-  ATTACH_EVENT: 'attach', copyText: async () => (globalThis.__drawing.acts.push('clipboard'), true), askToNotify: async () => {},
+  ATTACH_EVENT: 'attach', ComposerSettings: {held: [{}]}, copyText: async () => (globalThis.__drawing.acts.push('clipboard'), true), askToNotify: async () => {},
   checkForUpdate: async () => (globalThis.__drawing.acts.push('asked for the build'), {state: 'current'}),
 };
 let graphs = 0;

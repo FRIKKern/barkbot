@@ -387,6 +387,7 @@ import { markupFull } from './lib/markup-full.mjs';
 import { markupOtherBot } from './lib/markup-other-bot.mjs';
 import { viewerAnnounce } from './lib/viewer-announce.mjs';
 import { waitingFileOpen } from './lib/waiting-file-open.mjs';
+import { attachFocus } from './lib/attach-focus.mjs';
 import { dropAnywhere } from './lib/drop-anywhere.mjs';
 import { sendWhileReading } from './lib/send-while-reading.mjs';
 import { pictureShrink } from './lib/picture-shrink.mjs';
@@ -3226,6 +3227,8 @@ else {
   if (want('waiting-viewer')) await retry(() => waitingViewer({ check, precondition, ev, open, base, until, key, stub, click }));
   if (want('remove-focus')) await retry(() => removeFocus({ check, precondition, ev, open, base, until, key, stub, page }));
   if (want('remove-undo')) await retry(() => removeUndo({ check, precondition, ev, open, base, until, wait, stub }));
+  // Attach files from the + menu, a pick, and Enter sends (lib/attach-focus.mjs).
+  if (want('attach-focus')) await retry(() => attachFocus({ check, precondition, ev, open, base, until, wait, stub, key, click, page }));
   if (want('waiting-file-open')) await retry(() => waitingFileOpen({ check, precondition, ev, open, base, until, wait, stub, click, page }));
   if (want('drop-anywhere')) await retry(() => dropAnywhere({ check, precondition, ev, open, base, until, stub }));
   if (want('picture-shrink')) await retry(() => pictureShrink({ check, precondition, ev, open, base, until, key, page, stub }));
