@@ -187,9 +187,23 @@ export async function tileMenu({ check, precondition, ev, open, base, until, wai
     up === 'Rename' && named.bot === second.id && named.header === second.name && named.panel === 'open' && named.menus === 0
       && named.field?.value === second.name && named.field.from === 0 && named.field.to === second.name.length, { up, named });
 
+  // Pass over the next tile on the way to the lower rows of the first bot's menu.
+  const preview = () => ev(() => document.querySelector('.preview-name')?.textContent ?? null);
+  await mouse(400, 300);
+  const beside = await tileAt(second.name);
+  if (beside) await mouse(...beside);
+  await until(async () => (await preview()) === second.name, 3000, 'the neighbouring preview').catch(() => {});
+  const normal = await preview();
+  precondition(`${second.name} shows a preview without a menu`, normal === second.name, { normal });
+
   // Open, from the second bot's page, on the first bot's tile.
   await right(await tileAt(first.name));
   await menuUp();
+  if (beside) await mouse(...beside);
+  await wait(300);
+  const crossed = { ...await look(), preview: await preview(), over: await ev(() => document.querySelector('.rail-list .rail-tile:hover')?.dataset.pickBot) };
+  check(`crossing ${second.name} leaves ${first.name}'s menu visible with Open focused`,
+    crossed.over === second.id && crossed.label === `${first.name} actions` && crossed.on === 'Open' && !crossed.preview, crossed);
   await key('Enter');
   await until(async () => (await look()).header === first.name, 15000, `${first.name}'s page`);
   await wait(300);

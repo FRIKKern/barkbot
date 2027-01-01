@@ -162,6 +162,8 @@ export function useHover({focus = false, after = TIP_AFTER, touch = true}: {focu
   const on = {
     onPointerEnter: (e: ReactPointerEvent) => {
       if (e.pointerType === 'touch' || !document.hasFocus() || still(e) || !inSight(e.currentTarget)) return
+      // A neighbouring bot's preview would cover the rows of the open bot menu.
+      if (e.currentTarget.matches('.rail-tile') && document.querySelector('.tile-menu:not(.msg-menu)')) return
       show(e.currentTarget, after)
     },
     // The page moving the control from under a still pointer (Option+Up on the bot it rests on) leaves the keyboard's box.
