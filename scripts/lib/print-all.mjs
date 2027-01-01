@@ -1,4 +1,31 @@
-// NOT RUN: printing a checklist from Dark, alongside the thirty stored rows below.
+// Printing with background graphics keeps the file card's own fill behind its name and size.
+async function printFile({ check, precondition, ev, open, base, until, media }) {
+  await open(`${base}/gate/oracle-file-sent`);
+  await until(() => ev(() => !!document.querySelector('.transcript .file-box')), 15000, 'the sent file');
+  const read = (theme) => ev((theme) => {
+    document.documentElement.dataset.theme = theme;
+    const box = document.querySelector('.transcript .file-box');
+    const name = box.querySelector('.file-name'), size = box.querySelector('.file-size');
+    return {
+      name: name.textContent, size: size.textContent, drawn: name.clientWidth > 0 && size.clientWidth > 0,
+      fill: getComputedStyle(box).backgroundColor, ink: getComputedStyle(name).color, muted: getComputedStyle(size).color,
+    };
+  }, theme);
+  const screen = await read('dark');
+  precondition('a named file with its size on a dark card', screen.drawn && screen.name === 'oracle-note.txt' && !!screen.size && screen.fill === 'rgb(37, 37, 37)', screen);
+  try {
+    await media('print');
+    for (const theme of ['dark', 'light']) {
+      const file = await read(theme);
+      check(`from ${theme}, the file name and size print in dark ink on a light card`,
+        file.drawn && file.name === screen.name && file.size === screen.size && file.ink === 'rgb(17, 17, 17)' &&
+        file.muted === 'rgba(17, 17, 17, 0.66)' && ['rgb(255, 255, 255)', 'rgb(250, 250, 250)'].includes(file.fill), file);
+    }
+  } finally {
+    await media('');
+  }
+}
+
 // The second of five pictures, open over its own message. A press grows it from 256 to 640 (viewer-1111.mjs).
 async function printWithViewer({ check, precondition, ev, open, base, until, media }) {
   await open(`${base}/gate/oracle-picture-viewer`);
@@ -78,6 +105,7 @@ export async function printAll({ check, precondition, ev, open, base, until, stu
     stub.rows = Array.from({ length: 30 }, (_, i) => ({ seq: i + 1, role: i % 2 ? 'assistant' : 'user', source_markdown: `Printed row ${i + 1}: words enough to wrap the column at least once, so thirty of them overflow the transcript by far.` }));
     stub.rows.at(-1).source_markdown += '\n\n- [ ] Pack\n- [x] Book tickets';
     try {
+      await printFile({ check, precondition, ev, open, base, until, media });
       await printWithViewer({ check, precondition, ev, open, base, until, media });
     } finally {
       await open(`${base}/`);
