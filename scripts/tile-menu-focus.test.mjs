@@ -5,10 +5,10 @@ import { stripTypeScriptTypes } from 'node:module';
 import { test } from 'node:test';
 
 const source = readFileSync(new URL('../app/src/components/TileMenu.tsx', import.meta.url), 'utf8');
-function between(start, end) {
-  const a = source.indexOf(start), b = source.indexOf(end, a);
+function between(start, end, sourceText = source) {
+  const a = sourceText.indexOf(start), b = sourceText.indexOf(end, a);
   assert.ok(a >= 0 && b > a, start);
-  return source.slice(a, b);
+  return sourceText.slice(a, b);
 }
 const mount = new Function('env', `
   const {tile, box, document, window, setAt, useEffect, MutationObserver, focusQuietly} = env;
@@ -78,4 +78,46 @@ test('the shared menu leaves other controls to their own close callbacks', () =>
   assert.equal(state.open, false);
   assert.deepEqual(state.focused, []);
   state.cleanup();
+});
+
+test('holding Enter on More picture actions does not choose Download', () => {
+  const actions = readFileSync(new URL('../app/src/components/MessageActions.tsx', import.meta.url), 'utf8');
+  // Run the transcript's listeners before the shared menu's own key handler.
+  const mountActions = new Function('document', 'Element', 'button', 'onAct', `
+    const within = {current: new EventTarget()}, timer = {}, sayReady = () => {};
+    const useEffect = run => run();
+    ${stripTypeScriptTypes(between('  useEffect(() => {\n    sayReady()', '  // While the menu', actions))}
+    ${stripTypeScriptTypes(between('const PICTURE_ITEMS', 'const WIDTH', actions))}
+    const items = PICTURE_ITEMS;
+    ${stripTypeScriptTypes(between('  const keys = ', '  return createPortal('))}
+    return keys;
+  `);
+  class Item {
+    closest(selector) { return selector === '.msg-menu' ? this : null; }
+  }
+  let expanded = true;
+  const download = new Item(), more = {hasAttribute: name => expanded && name === 'aria-expanded'};
+  const picked = [];
+  let capture;
+  const doc = {
+    activeElement: download,
+    addEventListener(type, f, before) { if (type === 'keydown' && before) capture = f; },
+  };
+  const keys = mountActions(doc, Item, {current: more}, action => picked.push(action));
+  function enter(target, repeat) {
+    let stopped = false, prevented = false;
+    const event = {key: 'Enter', target, repeat, currentTarget: {querySelectorAll: () => [download]},
+      stopPropagation() { stopped = true; }, preventDefault() { prevented = true; }};
+    capture?.(event);
+    if (!stopped && target === download) keys(event);
+    return prevented;
+  }
+  enter(download, true);
+  assert.deepEqual(picked, [], 'the opening press must leave Download waiting');
+  enter(download, false);
+  assert.deepEqual(picked, ['save']);
+  expanded = false;
+  assert.equal(enter(more, true), true, 'holding the selection must not reopen More');
+  assert.equal(enter(more, false), false);
+  assert.equal(enter(new Item(), true), false, 'the viewer has a separate menu');
 });
