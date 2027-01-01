@@ -155,6 +155,31 @@ async function run({ check, precondition, ev, open, base, until, click, stub, sa
   const later = await fresh('not told of');
   check(`after that switch too, a reply landing while scrolled up lights Jump to latest's dot`, later.gap > 100 && later.button && later.dot, { later });
 
+  // Two live updates become one list above the report when the turn comes back as one row.
+  await start(AT);
+  const updates = ['- Watered the roses.', '- Pruned the apple tree.'];
+  say('turn_started');
+  for (const delta of updates) {
+    say('text_delta', { native: { delta } });
+    say('item_completed', textItem);
+  }
+  say('text_delta', { native: { delta: GARDEN } });
+  say('turn_completed');
+  const report = await waitFor(AT, (s) => s.bubbles === 43 && s.words === GARDEN && !s.working && atEnd(s), 'two updates and the report');
+  const third = await words(AT);
+  precondition('the report starts in its own bubble with its third paragraph above the window', third.first === 'Garden part 1:' && third.top < 0, third);
+  await scroll(third.top - 12);
+  await until(async () => (await words(AT)).button && await lastKept() === report.key, 10000, 'the report saved above the end');
+  const reading = await words(AT);
+  precondition('reading the third paragraph below two updates', Math.abs(reading.top - 12) < 2 && reading.gap > 400, reading);
+  await pick(second, 2, AT);
+  stub.rowsBy.set(first.session, [...stored(), { seq: 41, role: 'assistant', source_markdown: [...updates, GARDEN].join('\n\n') }]);
+  await pick(first, 41, AT);
+  const returned = await words(AT);
+  const items = await ev(() => document.querySelectorAll('.transcript [data-key="seq-41"] .bubble-text > ul:first-child > li').length);
+  check('back after two updates join into one list, the same report paragraph is still at the top',
+    items === 2 && returned.top !== null && Math.abs(returned.top - reading.top) <= 4 && returned.button, { reading, returned, items });
+
   // Control: only stored rows (the 10th at the top, 12 px down): the dot already shows.
   await start('Stored row 10:');
   const s = await read('Stored row 10:');

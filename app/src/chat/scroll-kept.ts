@@ -16,7 +16,12 @@ export const keyOf = (b: {key: string; seq?: number}) => (b.seq !== undefined ? 
 /** Where the bubble at the kept top, or the newest one seen then, stands among the rows read so far; null while it is not there.
  *  `over`: the words that stand above it in its row (stored-row.ts). */
 export function backIn(at: Kept, which: 'key' | 'last', now: Bubble[]): ReturnType<typeof foundAgain> {
-  if (at.left) return foundAgain(at.left.bubbles, at.left[which], now)
+  if (at.left) {
+    const hit = foundAgain(at.left.bubbles, at.left[which], now)
+    // Count blocks as replay draws them in one row. Two live bullet updates can become a single list.
+    if (which === 'key' && hit && hit.over.length > 1) hit.over = [hit.over.join('\n\n')]
+    return hit
+  }
   const b = now.find((b) => keyOf(b) === at[which])
   return b ? {at: b, over: [], more: false} : null
 }

@@ -10,6 +10,7 @@ import {readFileSync} from 'node:fs';
 import {registerHooks, stripTypeScriptTypes} from 'node:module';
 import {test} from 'node:test';
 import {flat, foundAgain, withRow} from '../app/src/chat/stored-row.ts';
+import {blocks} from '../app/src/components/blocks.ts';
 import {harness} from './lib/conversation-hook.mjs';
 
 const AT = '2026-12-21T10:00:00Z';
@@ -62,6 +63,27 @@ test('a conversation read anew: what was heard or sent here has no number and an
   assert.equal(again(was, 'local-3', now.slice(0, 3)), null, 'its row has not come yet');
   assert.equal(again(was, 'local-9', now), null);
   assert.equal(again(was, undefined, now), null);
+});
+
+test('back after two live bullet updates, the saved message starts at the first paragraph below their one list', async (t) => {
+  const h = await harness(t);
+  const {backIn} = await import('../app/src/chat/scroll-kept.ts');
+  const parts = ['- Sorted the notes.', '- Filed the receipts.', 'Here is the summary.\n\nHere are the details.'];
+  h.say('turn_started');
+  for (const delta of parts) {
+    h.say('text_delta', {native: {delta}});
+    h.textEnds();
+  }
+  h.say('turn_completed');
+  const live = h.view();
+  assert.deepEqual(h.replies(live), parts);
+  const key = live.bubbles.at(-1).key;
+  const replay = anew(row(2, 'assistant', parts.join('\n\n')));
+  const hit = backIn({key, offset: -80, left: {key, bubbles: live.bubbles}}, 'key', replay);
+  const drawn = blocks(hit.at.text);
+  assert.deepEqual(drawn.map((b) => b.kind), ['ul', 'p', 'p']);
+  const over = hit.over.reduce((n, words) => n + blocks(words).length, 0);
+  assert.equal(drawn[over].text, 'Here is the summary.');
 });
 
 test('read anew, the same words said more than once: each is found where it stood, and never among those that had a number already', () => {
