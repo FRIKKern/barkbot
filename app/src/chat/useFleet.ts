@@ -2,7 +2,7 @@ import {useCallback, useEffect, useState, useSyncExternalStore} from 'react'
 import {shareFleet} from './fleet-share'
 import {applySnapshot, applyState, fleetStatus, readSnapshot, readState, type FleetLookup, type FleetStates} from './fleet-state'
 
-// Whether the fleet stream has been closed 3 s or more and has not brought a snapshot since
+// Whether the fleet stream has been disconnected for at least 3 s
 // (FleetNote, Shell.tsx). A blip under 3 s says nothing. Gate scenes open no stream, so it stays false.
 let down = false
 const heard = new Set<() => void>()
@@ -35,7 +35,7 @@ export function useFleet(url = '/api/chat/events'): FleetLookup {
     let timer: ReturnType<typeof setTimeout> | undefined
     let tries = 0
     let done = false
-    // Started when the stream closes; at 3 s the page says it is down, until a snapshot comes.
+    // Repeated errors during one interruption share the same three-second timer.
     let slow: ReturnType<typeof setTimeout> | undefined
     const back = () => {
       clearTimeout(slow)
@@ -52,6 +52,14 @@ export function useFleet(url = '/api/chat/events'): FleetLookup {
     const open = () => {
       const s = shareFleet(url)
       es = s
+      const warn = () => { slow ??= setTimeout(() => setDown(true), 3000) }
+      s.addEventListener('retrying', (e) => {
+        warn()
+        const data = (e as MessageEvent<string>).data
+        const last = data && readSnapshot(data)
+        if (last) setStates((m) => applySnapshot(m, last))
+      })
+      s.addEventListener('open', back)
       s.addEventListener('snapshot', (e) => {
         tries = 0
         back()
@@ -66,9 +74,9 @@ export function useFleet(url = '/api/chat/events'): FleetLookup {
         setStates((m) => applyState(m, f))
       })
       s.onerror = () => {
+        if (!done) warn() // including the browser's own retries
         if (done || s.readyState !== EventSource.CLOSED) return
         s.close()
-        slow ??= setTimeout(() => setDown(true), 3000)
         timer = setTimeout(open, Math.min(1000 * 2 ** tries++, 15000))
       }
     }
