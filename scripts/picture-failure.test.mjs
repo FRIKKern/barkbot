@@ -33,7 +33,7 @@ test('lasting answers offer nothing to press; passing ones offer Try again; 401 
   assert.ok(!lines.includes('This picture could not be loaded'));
 });
 
-test('probe asks the address once more without the cache, reads only its status, and never throws', async () => {
+test('probe skips the cache, releases error bodies and never throws', async () => {
   const asked = [];
   let cancelled = 0;
   const answer = (status) => async (url, init) => {
@@ -51,6 +51,25 @@ test('probe asks the address once more without the cache, reads only its status,
   let fetched = false;
   assert.equal(await probe('blob:http://localhost/1', async () => { fetched = true; return { status: 200 }; }), 'unreadable');
   assert.equal(fetched, false);
+});
+
+test('when the follow-up fetch already has a readable picture, the failed load still offers Try again', async (t) => {
+  const original = Object.getOwnPropertyDescriptor(globalThis, 'createImageBitmap');
+  t.after(() => {
+    if (original) Object.defineProperty(globalThis, 'createImageBitmap', original);
+    else delete globalThis.createImageBitmap;
+  });
+  let closed = 0;
+  globalThis.createImageBitmap = async (blob) => {
+    if (await blob.text() !== 'readable') throw new Error('bad image');
+    return { close() { closed++; } };
+  };
+  const check = (body, type = 'image/png') => probe('/p', async () => new Response(body, { headers: { 'Content-Type': type } }));
+  assert.equal(await check('readable'), 'later');
+  assert.equal(closed, 1);
+  assert.equal(await check('broken'), 'unreadable');
+  assert.equal(await check('readable', 'text/plain'), 'unreadable');
+  assert.equal(await check(new ReadableStream({ start(c) { c.error(new Error('connection dropped')); } })), 'later');
 });
 
 test('Try again loads a fresh address that keeps the name and changes nothing else', () => {
