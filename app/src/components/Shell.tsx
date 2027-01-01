@@ -189,8 +189,10 @@ export function Shell({scene: start, transcript, composer, onSendAbout, onAboutL
   const pageBots = useRef<HTMLButtonElement>(null) // the same button on the bot's page, while that is open
   const closeRail = useCallback(() => {
     setRailOpen(false)
-    if (document.activeElement?.closest('aside.rail')) (pageBots.current ?? botsRef.current)?.focus()
-  }, [])
+    // A backdrop press can blur the tile before click. Crossing the phone width also calls this with the drawer shut.
+    const at = document.activeElement
+    if (at?.closest('aside.rail') || (railOpen && at === document.body)) (pageBots.current ?? botsRef.current)?.focus()
+  }, [railOpen])
   useEffect(() => {
     if (!railOpen || !matchMedia(PHONE).matches) return
     // The drawer is drawn now (its visibility flips at once on open), so its tiles take the focus.

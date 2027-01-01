@@ -64,6 +64,7 @@ export async function railPhone({ check, precondition, ev, wait, until, page, cl
     await click(again.w - 40, 400);
     const backdrop = await settle(shut, 'the backdrop press to close the rail');
     check('a press on the backdrop closes the rail', out(again) && shut(backdrop), { again, backdrop });
+    check('a press on the backdrop returns focus to Bots', again.focus === 'tile Bot 0 (open)' && backdrop.focus === 'Bots', { again, backdrop });
 
     const third = await openRail();
     await escape();
