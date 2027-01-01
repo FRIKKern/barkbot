@@ -93,6 +93,9 @@
    the unread dot, so both can show. Not captured on the oracle. Its own name: .waiting alone is the
    composer's with pictures or files waiting (composer.css), and a bare rule here drew that as this dot. */
 .rail-waiting { position: absolute; left: 35px; top: 11px; width: 8px; height: 8px; border-radius: 9999px; background: var(--badge); box-shadow: 0 0 0 1.5px var(--bg-rail); animation: unread-in 130ms cubic-bezier(0.22, 1, 0.36, 1); pointer-events: none; }
+/* While the number shows, put Waiting below its left end, between the pencil and Unread.
+   Even with a 2px square edge it spans x 19–31, y 29–41. The number's ring ends at y 26. */
+.rail-tile:has(> .rail-hint) > .rail-waiting { left: 21px; top: 31px; }
 /* Forced colours drop both marks' ground and ring: they take the system's, and Waiting is a square with an edge, so the two are told
    apart by more than their place. !important: the account's and the open tile's rings. */
 @media (forced-colors: active) {
