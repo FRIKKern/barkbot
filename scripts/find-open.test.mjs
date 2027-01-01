@@ -279,6 +279,28 @@ for (const [value, names, expected] of [
   assert.deepEqual(hits.map((x) => x.props.children.join('')), expected);
 });
 
+test('changing Settings sections starts at the top even after scrolling down General', async (t) => {
+  page(t, { find: false });
+  const draw = await mount(t, 'overlays/Settings'), live = { page: 'General', onPref() {} };
+  const view = new El({ scrollTop: 360 });
+  const start = draw(live);
+  start('set-body').ref.current = new El({ parentElement: view });
+  const press = (name) => {
+    const tabs = draw(live)('set-nav').children.flat().filter((x) => x?.props?.className === 'set-tab');
+    tabs.find((x) => x.props.children[1].props.children === name).props.onClick();
+    assert.equal(draw(live)('h2').children, name);
+  };
+  press('General');
+  assert.equal(view.scrollTop, 360, 'staying in General keeps the place');
+  press('Computer');
+  assert.equal(view.scrollTop, 0, 'Computer inherited the scroll from General');
+  view.scrollTop = 120;
+  draw(live);
+  assert.equal(view.scrollTop, 120, 'a redraw keeps the place in Computer');
+  press('General');
+  assert.equal(view.scrollTop, 0, 'General inherited the scroll from Computer');
+});
+
 test('Down in Search settings scrolls just far enough to show the picked match and leaves one in view alone', async (t) => {
   page(t, { find: false });
   const draw = await mount(t, 'overlays/Settings'), live = { onPref() {} };
