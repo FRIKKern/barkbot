@@ -6,7 +6,8 @@ function foldUnit(unit: string) {
   if (stroke.test(parts) && /^[\p{Sm}\u2190-\u21ff]/u.test(parts)) {
     return parts.replace(/\p{M}/gu, (mark) => stroke.test(mark) ? mark : '').normalize('NFC')
   }
-  return parts.replace(/\p{M}/gu, '').replace(/[‘’]/g, "'").replace(/[“”]/g, '"')
+  // A hyphen can also keep a word on one line. Leave dashes and the minus sign distinct.
+  return parts.replace(/\p{M}/gu, '').replace(/[‘’]/g, "'").replace(/[“”]/g, '"').replace(/[\u2010\u2011]/g, '-')
 }
 
 // Offsets on both sides are UTF-16, as in Range and slice. Only a change of length needs a map.

@@ -144,7 +144,7 @@ async function phrases(rule, marks) {
   const files = ['first.pdf', 'last.pdf'].map((name, i) => ({ id: String(i + 1).repeat(64), name, media_type: 'application/pdf', byte_size: 100 }));
   stub.rows = [
     { seq: 1, role: 'user', source_markdown: 'Choose', attachments: files },
-    { seq: 2, role: 'assistant', source_markdown: '**Oak**\nfloor\n\n**Cafe**\u0301 and İx\n\n| A | B |\n|---|---|\n| ash<br>beam | post |' },
+    { seq: 2, role: 'assistant', source_markdown: '**Oak**\nfloor\n\n**Cafe**\u0301 and İx\n\n**Wi**\u2011Fi and Wi-Fi\n\n| A | B |\n|---|---|\n| ash<br>beam | post |' },
     { seq: 3, role: 'assistant', source_markdown: 'Pine' },
   ];
   await open(`${base}/`);
@@ -184,6 +184,8 @@ async function phrases(rule, marks) {
     await until(() => ev(() => document.activeElement?.matches('.find-field')), 10000, 'Find open');
     await type('x'); await expect('1 of 1', ['x']);
     await type('cafe'); await expect('1 of 1', marks ? ['Cafe', '\u0301'] : ['Cafe\u0301']);
+    const wifi = marks ? ['Wi', '\u2011Fi'] : ['Wi\u2011Fi'];
+    await type('wi-fi'); await expect('1 of 2', wifi, [...wifi, 'Wi-Fi']);
     await type('ash beam'); await expect('1 of 1', marks ? ['ash', 'beam'] : ['ashbeam']);
     for (const q of ['floor cafe', 'beam post', 'first.pdf last.pdf']) { await type(q); await expect('No matches', []); }
     await type('oak floor'); await expect('1 of 1', oak);
