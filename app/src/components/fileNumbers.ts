@@ -9,17 +9,18 @@
 // note.txt and a file sent as "note.txt (1)" read "note.txt (2)", "note.txt (3)" and "note.txt (1)",
 // so no two cards share a label or an Open name.
 export function numberSame<T extends {name: string}>(files: T[]): T[] {
+  // A separate accent and one built into the letter read alike. Compare in NFC, but keep each spelling on its card.
+  const keys = files.map((f) => f.name.normalize('NFC'))
   const count = new Map<string, number>()
-  for (const f of files) count.set(f.name, (count.get(f.name) ?? 0) + 1)
-  const taken = new Set(files.map((f) => f.name))
+  for (const key of keys) count.set(key, (count.get(key) ?? 0) + 1)
+  const taken = new Set(keys)
   const seen = new Map<string, number>()
-  return files.map((f) => {
-    if ((count.get(f.name) ?? 0) < 2) return f
-    let k = (seen.get(f.name) ?? 0) + 1
-    while (taken.has(`${f.name} (${k})`)) k++
-    seen.set(f.name, k)
-    const name = `${f.name} (${k})`
-    taken.add(name)
-    return {...f, name}
+  return files.map((f, i) => {
+    const key = keys[i]
+    if ((count.get(key) ?? 0) < 2) return f
+    let k = (seen.get(key) ?? 0) + 1
+    while (taken.has(`${key} (${k})`)) k++
+    seen.set(key, k)
+    return {...f, name: `${f.name} (${k})`}
   })
 }

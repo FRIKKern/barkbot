@@ -4,10 +4,22 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
+import { numberSame } from '../app/src/components/fileNumbers.ts';
 import { pages } from './lib/home-page.mjs';
 
 const read = (name) => readFileSync(new URL(`../app/src/${name}`, import.meta.url), 'utf8');
 const NAME = 'where every bed of beans and marigolds goes this year and the next.txt';
+
+test('two Café.txt cards share a numbering sequence even when one accent is stored separately', () => {
+  const names = ['Café.txt', 'Cafe\u0301.txt', 'Cafe.txt'];
+  const files = names.map((name, id) => ({ name, id }));
+  assert.deepEqual(numberSame(files).map((f) => f.name), ['Café.txt (1)', 'Cafe\u0301.txt (2)', 'Cafe.txt']);
+  const taken = { name: 'Cafe\u0301.txt (1)', id: 3 };
+  assert.deepEqual(numberSame([...files, taken]), [
+    { name: 'Café.txt (2)', id: 0 }, { name: 'Cafe\u0301.txt (3)', id: 1 }, files[2], taken,
+  ]);
+  assert.deepEqual(files.map((f) => f.name), names, 'the names used to open the files stay as sent');
+});
 
 test("a waiting file's cut name is closed up to its ending, while it is read and after, and is whole for a screen reader; a gate scene's stands as captured", async (t) => {
   const p = await pages(t, { numberSame: (all) => all }), row = await p.mount('components/Attachments.tsx');
