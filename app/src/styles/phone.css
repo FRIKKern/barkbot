@@ -65,3 +65,13 @@
 /* The same for the waiting mark (rail.css) where Bots carries one with an edge of its own: that edge in the system's text colour, against
    its ground. Where Bots has no such mark this meets nothing. !important: over the mark's own rule, whichever stands first. */
 @media (forced-colors: active) { .rail-toggle > .rail-waiting { border-color: CanvasText !important; box-shadow: 0 0 0 1.5px Canvas !important; } }
+/* A phone turned sideways with the keyboard up: the transcript's padding alone took 76 + 52,
+   leaving Send below the screen. Let the 52 scroll with the extra room for notices (linesRoom.ts).
+   With no notice or working line, give the last line of text room before the gap. */
+@media screen and (max-height: 279.98px) {
+  .convo > .transcript { padding-bottom: 0; }
+  .convo > .transcript::after { height: calc(52px + var(--over, 0px)); }
+  .convo:not(:has(.working, .composer-lines > :not(:empty))) > .transcript::after { max-height: max(0px, 100% - 24px); }
+  /* Both sticky action rows in transcript.css count from inside that padding (52 - 40). */
+  .convo > .transcript .turn > .msg-actions { bottom: 12px !important; }
+}

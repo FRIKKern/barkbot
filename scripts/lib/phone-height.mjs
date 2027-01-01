@@ -1,3 +1,4 @@
+// The short landscape viewport with the keyboard up.
 // On a phone the app is as tall as the visible screen (styles/base.css .app: 100dvh, 100vh the
 // fallback), the composer keeps the home bar's inset under it (styles/composer.css), and the viewport
 // meta lets the page reach under the bars and the keyboard resize it (routes/__root.tsx).
@@ -46,6 +47,26 @@ export async function phoneHeight({ check, precondition, ev, open, base, until, 
     check('the app follows the visible screen: .app height is 100dvh', r.app.includes('100dvh'), r);
     check("the composer keeps the home bar's inset under it: .composer-wrap names env(safe-area-inset-bottom)", r.wrap, r);
     check('the viewport meta has viewport-fit=cover and interactive-widget=resizes-content', r.meta.includes('viewport-fit=cover') && r.meta.includes('interactive-widget=resizes-content'), r);
+
+    // The keyboard resizes the page. Keep the same short message while the phone turns.
+    await ev(() => document.querySelector('main.convo .prompt').focus());
+    await page.send('Input.insertText', { text: 'Hello' });
+    const send = () => ev(() => {
+      const button = document.querySelector('main.convo .composer [aria-label="Send message"]');
+      if (!button) return null;
+      const r = button.getBoundingClientRect(), app = document.querySelector('.app').getBoundingClientRect();
+      const hit = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+      return { height: innerHeight, bottom: r.bottom, inApp: r.bottom <= app.bottom, hit: button.contains(hit) };
+    });
+    await until(async () => (await send())?.hit, 3000, 'Send before turning the phone');
+    const before = await send();
+    precondition('Send is within reach on the upright phone', before?.height === 700 && before.hit, before);
+    await size(568, 144, true);
+    await until(async () => (await send())?.height === 144, 3000, 'the space above the keyboard');
+    await wait(350);
+    const short = await send();
+    check('with 144px above the keyboard Send stays in the app and a tap reaches it',
+      short?.inApp && short.bottom <= short.height && short.hit, short);
   } finally {
     await page.send('Emulation.clearDeviceMetricsOverride');
   }
