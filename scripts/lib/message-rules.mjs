@@ -23,7 +23,7 @@ export const MESSAGE_RULES = Object.freeze([
   'keep-words', 'keep-words-same', 'keep-words-focus', 'keep-words-back', 'unload-guard', 'prompt-lines', 'paste-long-full', 'bot-page-live', 'type-early', 'bot-address',
   // Sending: once, in order, to the right bot, while a reply is read or on its way, when the connection goes.
   'send-order', 'shown-at-once', 'send-while-reading', 'reconnect-mid-reply', 'drop-mid-answer', 'busy-keeps-words', 'stream-reopen', 'stream-reconnecting', 'own-session', 'picture-viewer',
-  'turn-ends', 'send-again', 'send-again-focus', 'cmd-switch', 'conversation-tabs', 'remove-undo',
+  'turn-ends', 'send-again', 'send-again-focus', 'cmd-switch', 'conversation-tabs', 'remove-undo', 'attach-focus',
   'voice-chat', // A double click sends once and leaves voice chat alone.
   'viewer-markup',
   // Not sent by an Enter meant for Find, Jump to latest or a new line after Check again.

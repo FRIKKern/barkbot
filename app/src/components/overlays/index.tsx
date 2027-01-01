@@ -21,11 +21,14 @@
 //             The Language list inside the Voice window closes first, back to its own box (VoiceDialog.tsx).
 //             A view opened from a menu's row (account menu > Settings): what had it before the
 //             menu opened (the trace: Connect apps, not the account menu's button)
+//             Attach files: on to Prompt (toBox), so Enter sends the message with the file: ours
 //   outside   a click outside closes it and leaves focus on the page (body)
 // Enter or Space on a highlighted row clicks it; Home, End and typeahead (a letter, or a quick run of
 // letters as a prefix) move focus as a listbox's do. The oracle probe pressed none of these: ours.
 import {useEffect, useRef, useState, type CSSProperties, type FocusEvent, type KeyboardEvent, type ReactNode} from 'react'
 import type {Scene} from '../Shell'
+import {promptHere} from '../Composer'
+import {toBox} from '../toFind'
 import {AccountMenu, ComposerMenu} from './Menus'
 import {VoiceDialog} from './VoiceDialog'
 import {NewBotDialog, startFrom} from './NewBotDialog'
@@ -48,7 +51,7 @@ export type Choose = (overlay: string, value: string | number) => void
 // `change` hands a value on and leaves the overlay open (the Voice window).
 // `go` gives way to another overlay; `turn` is the same window with its list open or closed, so what gets the
 // focus back when it closes stays as it was.
-type Render = (o: {scene?: Scene; close: () => void; away: () => void; change: (overlay: string, value: string | number) => void; go: (name: string) => void; turn: (name: string) => void; create?: CreateBot; look?: Look}) => ReactNode
+type Render = (o: {scene?: Scene; close: () => void; attach: () => void; away: () => void; change: (overlay: string, value: string | number) => void; go: (name: string) => void; turn: (name: string) => void; create?: CreateBot; look?: Look}) => ReactNode
 /** The avatar editor's pick for the open bot (Shell), and why its last one was not kept. */
 export type Look = {pick: PickLook; note: LookLine | null}
 
@@ -64,7 +67,7 @@ const voiceWindow = (scene: Scene | undefined, change: (overlay: string, value: 
 })
 
 const overlays: Record<string, Render> = {
-  'composer-menu': ({close}) => <ComposerMenu onPick={close} />,
+  'composer-menu': ({close, attach}) => <ComposerMenu onPick={close} onAttach={attach} />,
   'account-menu': ({close, go, scene}) => <AccountMenu usage={scene?.usage} onPick={close} onSettings={() => go('settings')} onMobile={() => go('get-mobile')} onShortcuts={() => go('shortcuts')} />,
   // One window, and the same one with its Language list open: the element is kept between the two.
   'voice-picker': ({scene, change, turn, away}) => <VoiceDialog {...voiceWindow(scene, change)} onGone={away} onList={() => turn('language-picker')} />,
@@ -146,6 +149,7 @@ export function Overlay({name, scene, onOpenChange, onCreateBot, onChoose, look}
   const prior = useRef<Element | null>(null)
   const returnFocus = useRef(true)
   const stay = useRef(false) // the focus goes back without a scroll
+  const toPrompt = useRef(false) // Attach files closed the menu
   const close = (focusBack: boolean) => {
     returnFocus.current = focusBack
     setOpen(null)
@@ -283,7 +287,15 @@ export function Overlay({name, scene, onOpenChange, onCreateBot, onChoose, look}
       typed.current = null
       const to = back.current
       back.current = null
-      if (returnFocus.current && to?.isConnected) to.focus({preventScroll: stay.current})
+      const box = toPrompt.current ? promptHere() : null
+      toPrompt.current = false
+      // The picture viewer lies over Prompt: its own + gets the focus back.
+      if (box && !box.closest('[inert]')) {
+        const kept = box.contains(window.getSelection()?.focusNode ?? null) // asked before the focus moves it
+        toBox(box)
+        // A mouse's press on the row took the caret out of Prompt: it goes last, as for a letter typed elsewhere (Composer.tsx).
+        if (!kept && document.activeElement === box) window.getSelection()?.selectAllChildren(box), window.getSelection()?.collapseToEnd()
+      } else if (returnFocus.current && to?.isConnected) to.focus({preventScroll: stay.current})
       stay.current = false
     }
   }, [open, modal, held])
@@ -377,6 +389,11 @@ export function Overlay({name, scene, onOpenChange, onCreateBot, onChoose, look}
         // Bound to the overlay it was rendered for: a Create that lands after its dialog was closed
         // (Escape or Cancel while it read Creating…) leaves whatever opened since alone.
         close: () => !held && openNow.current === shown && close(true),
+        attach: () => {
+          if (held || openNow.current !== shown) return
+          toPrompt.current = true
+          close(true)
+        },
         // Its trigger was scrolled out of sight: the focus goes back to it, and the scroll stays where the person took it.
         away: () => {
           if (held || openNow.current !== shown) return
