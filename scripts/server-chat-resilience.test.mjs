@@ -318,6 +318,32 @@ test('a slow file that still comes is never cut off, and one that has gone silen
   });
 });
 
+test('a PDF with no bytes is a temporary failure and the same card can download it on retry', async (t) => {
+  let data = '';
+  chatMutationUpstream(t, (path) => {
+    if (path.endsWith('/barkbot.bots')) return pref('barkbot.bots', {ids: [BOT]});
+    if (path.endsWith(`/barkbot.bot.${BOT}`)) return pref(`barkbot.bot.${BOT}`, bot());
+    assert.equal(path, ATTACHMENT_PATH);
+    return Response.json({attachment: {media_type: 'application/pdf', data}});
+  });
+  const open = () => attachmentHandlers.GET({
+    request: new Request(`https://barkbot.invalid/api/chat/${SESSION}/attachments/${ATTACHMENT}?name=report.pdf`),
+    params: {id: SESSION, aid: ATTACHMENT},
+  });
+  const empty = await open();
+  assert.equal(empty.status, 502);
+  assert.equal(empty.headers.get('cache-control'), 'no-store');
+  assert.equal(empty.headers.get('content-disposition'), null);
+  assert.equal(await empty.text(), 'Barkpark could not give this file just now');
+
+  const pdf = Buffer.from('%PDF-1.4\n%%EOF\n');
+  data = pdf.toString('base64');
+  const retry = await open();
+  assert.equal(retry.status, 200);
+  assert.equal(retry.headers.get('content-disposition'), 'attachment; filename="report.pdf"');
+  assert.deepEqual(Buffer.from(await retry.arrayBuffer()), pdf);
+});
+
 test('attachment route lets the browser keep a file but never a refusal or a failure', async (t) => {
   let answer;
   t.mock.method(console, 'warn', () => {});

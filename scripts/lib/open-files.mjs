@@ -49,6 +49,14 @@ export async function openFiles({ check, precondition, ev, open, base, until, st
   const get = (u) => ev(async (x) => { const r = await fetch(x); const b = new Uint8Array(await r.arrayBuffer()); const h = (k) => r.headers.get(k); return { status: r.status, type: h('content-type'), sniff: h('x-content-type-options'), disposition: h('content-disposition'), csp: h('content-security-policy'), size: b.length, text: new TextDecoder().decode(b) }; }, u);
   const txt = await get(url(noteId, 'note.txt'));
   check('a text file opens as a download, never drawn here: text/plain; charset=utf-8, nosniff, attachment by its name, a CSP sandbox, and its own bytes', txt.status === 200 && txt.type === 'text/plain; charset=utf-8' && txt.sniff === 'nosniff' && txt.disposition === 'attachment; filename="note.txt"' && txt.csp === 'sandbox' && txt.text === note.toString(), { txt });
+  // The card still names the full report. The first read gets its type but none of its bytes.
+  put(pdfId, Buffer.alloc(0), 'application/pdf');
+  const empty = await ev(async (x) => {
+    const r = await fetch(x, { cache: 'reload' });
+    return { status: r.status, cache: r.headers.get('cache-control'), disposition: r.headers.get('content-disposition') };
+  }, url(pdfId, 'report.pdf'));
+  put(pdfId, PDF, 'application/pdf');
+  check('an empty PDF reply offers no download and cannot be cached before a retry at the same address', empty.status === 502 && empty.cache === 'no-store' && empty.disposition === null, { empty });
   const pdf = await get(url(pdfId, 'report.pdf'));
   check('a PDF downloads, never drawn here: application/pdf, nosniff, attachment by its name, a CSP sandbox, and its own bytes', pdf.status === 200 && pdf.type === 'application/pdf' && pdf.sniff === 'nosniff' && pdf.disposition === 'attachment; filename="report.pdf"' && pdf.csp === 'sandbox' && pdf.size === PDF.length, { pdf: { ...pdf, text: undefined } });
   // Barkpark stored an HTML file as text/plain: it stays text, a sandboxed download. A name that is not

@@ -21,6 +21,7 @@ const utf8Name = (name: string) => encodeURIComponent(name).replace(/['()*]/g, (
 // and may be kept a year. A refusal or a failure is never kept, or a retry, or a later read once
 // Barkpark answers again, would get the old failure back from the browser's cache.
 const failed = (body: string, status: number) => new Response(body, {status, headers: {'cache-control': 'no-store'}})
+const unavailable = () => failed('Barkpark could not give this file just now', 502)
 const disposition = (kind: string, sent: string | null) => {
   const name = sent && cleanName(sent)
   if (!name) return kind
@@ -56,6 +57,8 @@ export const Route = createFileRoute('/api/chat/$id/attachments/$aid')({
           const name = new URL(request.url).searchParams.get('name')
           const named = (kind: string) => disposition(kind, name)
           const bytes = Buffer.from(attachment.data, 'base64')
+          // Unlike a text file, a PDF cannot be empty. Let the next click fetch it again.
+          if (type === 'application/pdf' && bytes.length === 0) return unavailable()
           const common = {'x-content-type-options': 'nosniff', 'cache-control': 'private, max-age=31536000, immutable'}
           // A picture still draws inline; its sent name, when the header may carry it, is what a
           // Save Image As in its own tab offers, never the 64-hex id. No name: no disposition, as before.
@@ -72,7 +75,7 @@ export const Route = createFileRoute('/api/chat/$id/attachments/$aid')({
           if (e instanceof BarkparkError && (e.status === 401 || e.status === 403)) {
             return failed('You don’t have access to this file', e.status)
           }
-          return failed('Barkpark could not give this file just now', 502)
+          return unavailable()
         }
       },
     },
