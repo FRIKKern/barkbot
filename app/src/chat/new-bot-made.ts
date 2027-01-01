@@ -1,5 +1,5 @@
-// A bot whose Create is answered when its person has closed New Bot and gone on to another bot. It is not opened: the page and the
-// focus stay where the person is. It is in the rail at once, and a line in the conversation there says that it was made.
+// After closing New Bot and moving to another bot or opening a different modal, the person stays there when Create answers.
+// The new bot is in the rail at once, and a line in the conversation says that it was made.
 // Whoever is at the same place still, or has New Bot open on that Create, is taken to the new bot.
 // Kept here, above the part of the page that is made anew for each bot, for the page's life. Nothing is written on the server.
 import {say} from '../components/said'
@@ -46,7 +46,9 @@ export const answered = (press: Press) => void presses.delete(press)
 /** The bot is made: has its person gone on? Then it is said, and it is not to be opened. */
 export function wentOn(press: Press, first: string, bot: ChatBot): boolean {
   const at = here(first)
-  if (at === press.at || (sentNow() === press.sent && document.querySelector('.dialog.new-bot'))) {
+  // Switching bots replaces the whole page, including any dialog opened since Create.
+  const waiting = sentNow() === press.sent && document.querySelector('.dialog.new-bot')
+  if (waiting || (at === press.at && !document.querySelector('.overlay [aria-modal=true]'))) {
     // The page takes them to it, they do not go: for another Create that is on its way they are where they were.
     for (const p of presses) if (p.at === at) p.at = bot.id
     return false

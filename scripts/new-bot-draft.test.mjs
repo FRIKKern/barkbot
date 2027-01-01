@@ -341,10 +341,14 @@ test('blocked storage keeps the half-made bot for the page\'s life, as before', 
 // `at`: the bot the address names. The New Bot window and the conversation behind it are stood in for by what is asked of them.
 const place = async (at) => {
   browser();
-  const spoken = [], seen = { window: false, inert: false };
+  const spoken = [], seen = { window: false, apps: false, inert: false };
   const region = () => ({ dataset: { said: '0' }, setAttribute() {}, append() {}, replaceChildren(x) { if (x) spoken.push(x.textContent); } });
   const body = region();
-  globalThis.document = { body, activeElement: null, getElementById: () => body, createElement: () => ({}), querySelectorAll: () => [], querySelector: (s) => (s === '.dialog.new-bot' ? seen.window || null : s === '.transcript' ? { closest: () => seen.inert || null } : null) };
+  globalThis.document = { body, activeElement: null, getElementById: () => body, createElement: () => ({}), querySelectorAll: () => [], querySelector(s) {
+    if (s === '.dialog.new-bot') return seen.window || null;
+    if (s === '.overlay [aria-modal=true]') return seen.window || seen.apps || null;
+    return s === '.transcript' ? { closest: () => seen.inert || null } : null;
+  } };
   const go = (bot) => { window.location = { search: bot ? `?bot=${bot}` : '' }; };
   go(at);
   const m = await import(`${new URL('chat/new-bot-made.ts', source).href}?page=${++pages}`), draft = await import(MODULE);
@@ -395,6 +399,16 @@ test('a pick that waits for a first message counts as gone on, though the addres
   done(); assert.equal(m.wentOn(m.pressed('uma'), 'uma', bot('bo')), false);
 });
 
+test('opening Connect apps while Create waits keeps that window on the same bot and reports the new bot there', async () => {
+  const { m, seen } = await place('uma');
+  const press = m.pressed('uma');
+  seen.apps = true;
+  m.answered(press);
+  assert.equal(m.wentOn(press, 'uma', bot('pip', 'Pip')), true, 'stay with Connect apps');
+  assert.equal(plain(m.madeLine('uma')), '“Pip” was made. It is with your other bots.');
+  assert.deepEqual(m.madeHere().map(({ bot }) => bot.id), ['pip']);
+});
+
 test('New Bot open at another bot on that Create goes to it as it is made; open on another half-made bot it does not', async () => {
   const { m, draft, go, seen } = await place('uma');
   draft.keepDraft({ name: 'Pip' }, live); draft.sendDraft();
@@ -403,6 +417,9 @@ test('New Bot open at another bot on that Create goes to it as it is made; open 
   go('uma'); draft.sendDraft(); const next = m.pressed('uma'); go('val');
   draft.setDraft(ROBO);
   assert.equal(m.wentOn(next, 'uma', bot('bo')), true);
+  go('uma'); draft.sendDraft(); const third = m.pressed('uma');
+  draft.setDraft(PLANNER);
+  assert.equal(m.wentOn(third, 'uma', bot('robo')), true, 'the next template stays open even on the original bot');
   draft.setDraft(draft.BLANK);
 });
 
