@@ -1,4 +1,4 @@
-import {createFileRoute, useNavigate, useRouter} from '@tanstack/react-router'
+import {createFileRoute, redirect, useNavigate, useRouter} from '@tanstack/react-router'
 import {flushSync} from 'react-dom'
 import {useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode} from 'react'
 import {Shell, useUnread, type Avatar} from '../components/Shell'
@@ -73,6 +73,22 @@ export const Route = createFileRoute('/')({
   },
   component: function Page() {
     const loaded = Route.useLoaderData()
+    // Use the read itself. A failed refresh can leave a good cached page on screen.
+    const lastOpen = !('loadFailure' in loaded) && loaded.host && !loaded.requestedUnread &&
+      (!loaded.asked || loaded.asked === loaded.botId) ? loaded.botId : null
+    const account = 'loadFailure' in loaded ? undefined : loaded.account
+    useEffect(() => {
+      if (!lastOpen || !account) return
+      const keep = () => {
+        try {
+          // Not once another account is here: this page is about to be loaded anew, and `place` may already be the other's (Back).
+          if (JSON.parse(window.localStorage.getItem('barkbot.account') ?? 'null')?.now === account) window.localStorage.setItem(`barkbot${place}.lastBot`, lastOpen)
+        } catch {}
+      }
+      keep()
+      window.addEventListener('focus', keep)
+      return () => window.removeEventListener('focus', keep)
+    }, [lastOpen, account])
     // A cached page can already be accepting words when the refresh answers. Do not let
     // a failed read choose another recipient or run LoadedPage's URL repair for that bot.
     const committed = useRef<PageData | null>(null)
@@ -135,6 +151,13 @@ async function loadPage(asked: string | null) {
   if (typeof window !== 'undefined' && otherAccount(chat.account)) await new Promise(() => {})
   const settings = await settingsRead
   if (!settings) return {loadFailure: 'unavailable' as const}
+  // Check again can bring the first account mark. Open its last bot before keeping the first, without losing focus to a reload.
+  if (typeof window !== 'undefined' && asked === null && chat.account && chat.host && !document.querySelector(`meta[name=${ACCOUNT_META}]`) &&
+      document.querySelector('.load-failed button, .load-empty-check') && !new URLSearchParams(window.location.search).has('bot')) {
+    let id = ''
+    try { id = window.localStorage.getItem(`barkbot${place}.lastBot`) ?? '' } catch {}
+    if (id && id !== chat.botId) throw redirect({to: '/', search: (prev) => ({...prev, bot: id}), hash: true, replace: true})
+  }
   const {readFailed: voiceReadFailed, ...voice} = voiceRead && chat.botId === asked ? await voiceRead : await loadVoice({data: chat.botId}).catch(unread)
   return {...chat, settings, voice, voiceReadFailed, asked, readAt}
 }
@@ -491,8 +514,10 @@ function ReadyPage({data, next, setSwitches, notes: [{notes: flipNotes, shown: f
   // A ?bot= naming no bot in the rail opened the first one: the address is put right, in place
   // (no new history entry), so a reload or a copied link names the bot that is open.
   useEffect(() => {
-    if (asked && chat.host && asked !== botId) navigate({to: '/', search: {bot: botId}, replace: true})
-  }, [asked, botId])
+    if (asked && chat.host && !chat.requestedUnread && asked !== botId) {
+      navigate({to: '/', search: (prev) => ({...prev, bot: botId}), hash: true, replace: true})
+    }
+  }, [asked, botId, chat.host, chat.requestedUnread])
   // The open bot's page made anew (Home's onAnew): taken away first, so what its box held is kept as when another bot is picked.
   const [between, setBetween] = useState(false)
   useLayoutEffect(() => {

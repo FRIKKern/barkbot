@@ -6,6 +6,7 @@ import {THEME_SCRIPT, applyTheme, followTheme, readTheme} from '../chat/theme'
 import {TEXT_SCRIPT, followTextSize} from '../chat/text-size'
 import {TYPING_SCRIPT} from '../chat/typing-on'
 import {COMPOSED_SCRIPT} from '../chat/composed-keys'
+import {ACCOUNT_META, PLACE_SCRIPT} from '../chat/account'
 import {HIDDEN_KEY} from '../chat/hidden'
 import {TAB_ICON} from '../chat/tab-icon'
 import inter from '@fontsource-variable/inter/files/inter-latin-wght-normal.woff2?url'
@@ -30,6 +31,17 @@ export const Route = createRootRouteWithContext<{queryClient: QueryClient}>()({
     </Document>
   ),
 })
+
+// Only a plain start needs the last bot, and only that of the account this document came with. With no mark of one, or in an older document that
+// Back brings (chat/account.ts loads it anew), it could be another account's: nothing is read. Keep the rest of the address byte for byte.
+const LAST_OPEN_SCRIPT = `try{
+if(location.pathname==='/'&&!new URLSearchParams(location.search).has('bot')){
+  const mark=document.querySelector('meta[name=${ACCOUNT_META}]')?.content
+  const old=performance.getEntriesByType('navigation')[0]?.type==='back_forward'&&JSON.parse(localStorage.getItem('barkbot.account'))?.now!==mark
+  const id=mark&&!old&&localStorage.getItem('barkbot'+${PLACE_SCRIPT}+'.lastBot')
+  if(id)location.replace('/'+(location.search?location.search+'&':'?')+'bot='+encodeURIComponent(id)+location.hash)
+}
+}catch{}`
 
 // The frame of that window is the app's own ground (--bg, styles/base.css and light.css) in the theme now on <html data-theme>,
 // also when it is picked anew or the computer's mode turns. The manifest holds one colour only, the dark one.
@@ -87,6 +99,7 @@ function Document({children}: {children: ReactNode}) {
         <script dangerouslySetInnerHTML={{__html: COMPOSED_SCRIPT}} />
         <script dangerouslySetInnerHTML={{__html: PICK_SCRIPT}} />
         <HeadContent />
+        <script dangerouslySetInnerHTML={{__html: LAST_OPEN_SCRIPT}} />
       </head>
       <body>
         {children}

@@ -82,13 +82,14 @@ export async function botAddress({ check, precondition, ev, open, base, until, w
   }, 15000, 'the missing page and its styled link');
   const nowhere = await lost();
   await ev(() => { const a = document.querySelector('main a'); setTimeout(() => a.click(), 0); });
-  await until(async () => (await live()).header === first.name, 15000, `${first.name}'s page from there`);
+  await until(async () => (await live()).header === other.name && (await at()) === other.id, 15000, `${other.name}'s page from there`).catch(() => {});
   const home = await lost();
   home.header = (await live()).header;
-  check(`a missing page says so, with a link a finger can hit that opens ${first.name}`,
+  home.bot = await at();
+  check(`a missing page says so, with a link a finger can hit that reopens ${other.name}`,
     nowhere.path === '/no-such-page' && !nowhere.app && nowhere.says === 'There is no page here' &&
     nowhere.link === '/' && nowhere.label === 'Open BarkBot' && nowhere.tall >= 44 &&
-    home.path === '/' && home.app && home.header === first.name, { nowhere, home });
+    home.path === '/' && home.app && home.header === other.name && home.bot === other.id, { nowhere, home });
 
   // A pick can show its cached conversation while loadChat refreshes it. The heading
   // alone also changes on a cold pick, before the new editor can take a single word.

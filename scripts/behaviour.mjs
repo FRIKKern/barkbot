@@ -476,6 +476,7 @@ import { speakTable } from './lib/speak-table.mjs';
 import { speakLinks } from './lib/speak-links.mjs';
 import { speakScriptMore } from './lib/speak-script-more.mjs';
 import { botAddress } from './lib/bot-address.mjs';
+import { lastBot } from './lib/last-bot.mjs';
 import { fleetFrames } from './lib/fleet-frames.mjs';
 import { fleetRetry } from './lib/fleet-retry.mjs';
 import { fleetNotEvents } from './lib/fleet-not-events.mjs';
@@ -1124,7 +1125,7 @@ const notLive = async (stamp, went) => {
 // needs the outgoing page's pagehide receipt. Never silently accept the reverse order.
 // The first open (also after about:blank) has no previous app document to hear from.
 let opening = 0;
-function clearScene(stamp, origin, needsReceipt) {
+function clearScene(stamp, origin, needsReceipt, keepLastBot) {
   if (window !== top || location.origin !== origin) return;
   try {
     const receipt = sessionStorage.getItem(stamp);
@@ -1133,6 +1134,7 @@ function clearScene(stamp, origin, needsReceipt) {
     sessionStorage.setItem(stamp, 'used');
     for (const k of Object.keys(localStorage)) {
       if (/^barkbot\.(draft|draftid|own|out|went|waiting|sent|seen|librarySeen|botSeen)\./.test(k)) localStorage.removeItem(k);
+      if (!keepLastBot && /^barkbot(@[^.]+)?\.lastBot$/.test(k)) localStorage.removeItem(k);
     }
     indexedDB.deleteDatabase('barkbot-waiting');
     indexedDB.deleteDatabase('barkbot-tries');
@@ -1142,7 +1144,7 @@ function clearScene(stamp, origin, needsReceipt) {
     window[stamp] = error.message;
   }
 }
-async function open(url, beforeNavigate) {
+async function open(url, beforeNavigate, { keepLastBot = false } = {}) {
   const stamp = '__behaviourOpen' + ++opening, origin = new URL(url).origin;
   let identifier, went;
   try {
@@ -1153,7 +1155,7 @@ async function open(url, beforeNavigate) {
       window.addEventListener('pagehide', window[stamp], { once: true });
       return true;
     }, stamp, origin);
-    const source = '(' + clearScene + ')(...' + JSON.stringify([stamp, origin, needsReceipt]) + ')';
+    const source = '(' + clearScene + ')(...' + JSON.stringify([stamp, origin, needsReceipt, keepLastBot]) + ')';
     ({ identifier } = await page.send('Page.addScriptToEvaluateOnNewDocument', { source }));
     if (beforeNavigate) await beforeNavigate();
     await leave(() => page.send('Page.navigate', { url }).then((answer) => { went = answer; }));
@@ -2501,6 +2503,7 @@ else {
   if (want('voice-unread')) await retry(() => voiceUnread({ check, precondition, ev, open, base, until, wait, stub, bot: { name: 'Ada', id: ADA } }));
   // At 1040x420 the Voice dialog ends inside the window and its grid scrolls to Zenith; at 1040x760 the grid is 322 and the foot 4 above its row (voice-short.mjs).
   if (want('voice-short')) await retry(() => voiceShort({ check, precondition, ev, open, base, wait, until, page, click }));
+  if (want('last-bot')) await retry(() => lastBot({ check, precondition, ev, open, base, until, page, key, stub, first: { name: 'Ada', id: ADA }, other: { name: 'Bea', id: BEA } }));
   // A ?bot= naming no listed bot opens Ada, the rail's first, and the address becomes Ada's ?bot=, in place (bot-address.mjs).
   if (want('bot-address')) await retry(() => botAddress({ check, precondition, ev, open, base, until, wait, live, stub, page, key, first: { name: 'Ada', id: ADA, session: SA }, other: { name: 'Bea', id: BEA, session: SB } }));
   wanted = pickSection;
