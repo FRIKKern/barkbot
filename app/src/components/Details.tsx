@@ -808,6 +808,10 @@ function BotName({id, name, readOnly, onRename, picked, typedAs}: {id: string; n
   // The mark of the page on which something was typed that is not saved yet; null: it was not known, or a newer read brought another.
   // undefined: nothing was typed. The way out never saves what an untouched field showed before over a newer name.
   const typed = useRef<string | null | undefined>(undefined)
+  // A cached conversation can refresh with a new name for the same bot. Leave an edit in progress alone.
+  useLayoutEffect(() => {
+    if (typed.current === undefined) setDraft(name)
+  }, [name])
   // The mark of the page the field came with, for what was put in it with no change heard, as before the page's code ran.
   const first = useRef(typedAs?.account ?? null)
   const wentBack = useRef(false)

@@ -57,7 +57,7 @@ function field(t, account, server = { mark: account }) {
     asked, wrote, server, shows: () => draw().value, line: () => note && renameWords(note), again: () => of('uma').again(),
     type: (text) => { const p = draw(); document.activeElement = box; box.value = text; p.onChange({ target: box }); assert.equal(draw().value, text, 'the field holds what was typed'); },
     unheard: (text) => { const p = draw(); box.value = text; p.onBlur({ currentTarget: box }); draw(); }, // words put in with no change heard
-    reads: (account) => { now.account = account; draw(); }, // the page's bots were read again
+    reads: (account, name = now.name) => { now.account = account; now.name = name; draw(); }, // the page's bots were read again
     asks: () => { const e = new Event('beforeunload', { cancelable: true }); window.dispatchEvent(e); return e.defaultPrevented; },
     enter: () => draw().onKeyDown({ key: 'Enter', nativeEvent: {}, currentTarget: box }),
     escape: () => draw().onKeyDown({ key: 'Escape', nativeEvent: {}, currentTarget: box, preventDefault() {} }),
@@ -70,6 +70,22 @@ function field(t, account, server = { mark: account }) {
   };
   return f;
 }
+
+test('Bot name follows a fresh read of the same bot unless a rename is in progress', (t) => {
+  const f = field(t, 'mark-a');
+  assert.equal(f.shows(), 'Uma');
+  f.reads('mark-a', 'Pine');
+  assert.deepEqual([f.shows(), f.title()], ['Pine', 'Pine']);
+  f.leave();
+  assert.deepEqual(f.asked, [], 'leaving the refreshed field is not a rename');
+
+  f.type('Cedar');
+  f.reads('mark-a', 'Oak');
+  assert.deepEqual([f.shows(), f.title()], ['Cedar', 'Cedar']);
+  f.escape();
+  assert.equal(f.shows(), 'Oak');
+  assert.deepEqual(f.asked, []);
+});
 
 test('Bot name gives the whole name on hover, including the end that changes during a rename', async (t) => {
   const f = field(t, 'mark-a');
