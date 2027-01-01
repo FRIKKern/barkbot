@@ -532,20 +532,21 @@ export function Transcript({bot, startedAt, bubbles, working, awaited, error, pr
   const own = bubbles.filter((b) => b.role === 'user' && b.key.startsWith('local-')).length
   // `away`: the tab was hidden. `had` was on the page then; the first reply to land after it gets the line (`key`), once for each
   // time away (`marked`), and keeps it until the next send (`own`). A message that waited and goes meanwhile is no such send.
+  // `opening`: the tab was hidden from the start, so a stored reply nobody has seen keeps the line from a live one after it.
   // `turned`: this page saw a turn of this conversation (Working or a question): the status line's reply is then news (status-line.ts).
-  const mark = useRef<Memory & {place?: string; seen: number | null; watched: number | null; own: number; key: string | null; placed: boolean; openingSettled?: boolean; away?: {had: Set<string>; key: string | null; marked: boolean; own: number}} | null>(null)
+  const mark = useRef<Memory & {place?: string; seen: number | null; watched: number | null; own: number; key: string | null; placed: boolean; openingSettled?: boolean; away?: {had: Set<string>; key: string | null; marked: boolean; own: number; opening: boolean}} | null>(null)
   if (!mark.current || mark.current.place !== place) mark.current = {place, seen: live && place ? seenSeq(place) : null, watched: live && place ? seenAt(place) : null, at: Date.now(), own, key: null, placed: false, turned: false}
   const m = mark.current
   remember(m, {ask, working, bubbles})
   if (own > m.own) m.seen = null
+  m.key = m.seen === null ? null : (m.key ?? firstUnseen(bubbles, m.seen, m.at, m.watched))
   const away = m.away
   if (away && document.hidden) {
     const first = away.marked ? null : firstHidden(bubbles, away.had)
-    if (first) (away.key = first), (away.marked = true), (m.placed = false)
+    if (first) (away.key = (away.opening ? m.key : null) ?? first), (away.marked = true), (m.placed = false)
     away.own = own
   } else if (away && own > away.own) m.away = undefined
   if (!atEnd) m.placed = true // the end is let go of, by whatever way: the opening is over, and keepLine takes nobody who asks for the end after it back up
-  m.key = m.seen === null ? null : (m.key ?? firstUnseen(bubbles, m.seen, m.at, m.watched))
   const lineOver = m.away?.key ?? m.key
   const latest = useRef(bubbles)
   latest.current = bubbles
@@ -614,12 +615,17 @@ export function Transcript({bot, startedAt, bubbles, working, awaited, error, pr
   const day = useLocalDay()
   useEffect(() => {
     if (!live || !place) return
+    const startAway = (opening: boolean) => {
+      const now = mark.current!
+      now.away = {had: new Set(latest.current.map((b) => b.key)), key: now.away?.key ?? null, marked: false, own: wrote.current.own, opening}
+    }
+    // A tab opened in the background has no hide event and no time watched yet.
+    if (document.hidden) startAway(true)
     const shown = () => {
       markSeen(place, latest.current)
       if (heard.current) markSeenAt(place) // shown: watched now; hidden: watched until now
-      const now = mark.current!
-      if (document.hidden) now.away = {had: new Set(latest.current.map((b) => b.key)), key: now.away?.key ?? null, marked: false, own: wrote.current.own}
-      else if (box.current && now.away?.key) keepLine(box.current)
+      if (document.hidden) startAway(false)
+      else if (box.current && mark.current?.away?.key) keepLine(box.current)
     }
     document.addEventListener('visibilitychange', shown)
     return () => {

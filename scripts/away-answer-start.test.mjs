@@ -14,7 +14,7 @@ const LONG = 2400, SHORT = 60;
 let turn = 0;
 
 /** Ten stored messages 100 px tall, all seen: more than the window holds, and the page stands at their end. */
-async function conversation(t, { unseen = 0 } = {}) {
+async function conversation(t, { unseen = 0, startHidden = false } = {}) {
   const p = await pages(t, { ...seen, useLocalDay: () => 'today', keptAt: () => null, topOf: () => null });
   // What each row was last drawn with, told as it is drawn: the box is measured before the drawing is given back.
   const fresh = new Map();
@@ -39,6 +39,7 @@ async function conversation(t, { unseen = 0 } = {}) {
     getBoundingClientRect: () => ({ top: HEAD, bottom: HEAD + ROOM }), querySelector: (s) => (s === '.new-line' && lineAt() !== null ? line : null), closest: () => null,
   };
   seen.markSeen('ada', bubbles.slice(0, 10 - unseen));
+  if (startHidden) Object.assign(document, { hidden: true, visibilityState: 'hidden' });
   const page = await p.mount('components/Transcript.tsx'), { effectsAgain } = await import('react');
   let v = page.draw({ bot: 'Ada', of: { botId: 'ada', hostId: 'host' }, place: 'ada', startedAt: null, bubbles, working: null, error: null, openingSettled: true });
   const box = () => v.all.find((x) => x.props?.className === 'transcript').props;
@@ -71,6 +72,32 @@ test('a long answer that landed while the tab was hidden: New over it, and the p
   assert.deepEqual(h.marked(), [key]);
   assert.equal(h.room(), 0, 'the line is at the top');
   assert.ok(h.gap() > 1000 && h.jump(), 'the rest is below, and Jump to latest is drawn');
+});
+
+test('opened in a background tab: the first live reply gets New without a hide event', async (t) => {
+  const h = await conversation(t, { startHidden: true });
+  assert.deepEqual(h.marked(), [], 'the opening history was already read');
+  const first = h.reply(SHORT);
+  h.reply(LONG);
+  assert.equal(seen.seenAt('ada'), null, 'the tab has never been visible');
+  h.show();
+  assert.deepEqual(h.marked(), [first]);
+  assert.equal(h.room(), 0);
+  assert.ok(h.gap() > 1000 && h.jump());
+});
+
+test('opened in a background tab with a stored reply unread: New stays over it when a live reply follows', async (t) => {
+  const h = await conversation(t, { unseen: 1, startHidden: true });
+  assert.deepEqual(h.marked(), ['seq-10'], 'the stored reply is unread');
+  h.reply(LONG);
+  assert.deepEqual(h.marked(), ['seq-10']);
+  h.show();
+  assert.deepEqual(h.marked(), ['seq-10']);
+  assert.equal(h.room(), 0);
+  // Another time away is no opening: the first reply to land then gets the line, as before.
+  h.hide();
+  const next = h.reply(SHORT);
+  assert.deepEqual(h.marked(), [next]);
 });
 
 test('two pieces, the first short: New over the first, and the page stands there', async (t) => {
