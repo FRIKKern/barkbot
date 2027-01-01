@@ -244,14 +244,19 @@ export function Details({scene, name, between, onRename, onClose, covered, viewe
   // A tab opens at its top, not where the other one was scrolled to: right under the tabs, which stay where they were
   // pressed. What the oracle does here was not recorded.
   const body = useRef<HTMLDivElement>(null)
+  const list = useRef<HTMLUListElement | null>(null)
   useLayoutEffect(() => {
     const seen = body.current && barWidth(body.current, '--bar')
     return () => seen?.disconnect()
   }, [])
   useLayoutEffect(() => {
+    // A new query or kind starts at the first match. In short windows the panel scrolls instead
+    // of the list. Closing Search keeps the reader's place (closeSearch).
+    if (back.current) return
+    if (list.current) list.current.scrollTop = 0
     const b = body.current
     if (b) b.scrollTop = Math.min(b.scrollTop, b.querySelector<HTMLElement>('.who')?.offsetHeight ?? 0)
-  }, [library])
+  }, [library, query, kind])
   const [routineNoted, setRoutineNoted] = useState(false)
   const tabKey = (e: KeyboardEvent<HTMLDivElement>) => {
     const order = ['activity', 'library'] as const
@@ -264,7 +269,6 @@ export function Details({scene, name, between, onRename, onClose, covered, viewe
   }
   // Library's arrows: Down in the search field moves to the first match; Up and Down walk the items
   // (a disabled one is skipped), and Up from the first goes back to the field, its words kept.
-  const list = useRef<HTMLUListElement | null>(null)
   // The list scrolls in itself in an ordinary window, so its bar is measured too. It is there only while it has an item.
   const listBar = useRef<ResizeObserver | null>(null)
   const listRef = useCallback((el: HTMLUListElement | null) => {
