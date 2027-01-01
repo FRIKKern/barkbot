@@ -90,12 +90,12 @@ async function checkCards({ check, precondition, ev, open, reload, base, until, 
     await ev(id => {
       const original = window.fetch;
       const hold = window.__decision = { calls: 0 };
-      const paused = new Promise(resolve => { hold.release = resolve; });
-      hold.restore = () => { window.fetch = original; hold.release(); delete window.__decision; };
+      hold.restore = () => { window.fetch = original; hold.release?.(); delete window.__decision; };
       window.fetch = async (url, init) => {
         if (typeof init?.body !== 'string' || !init.body.includes(id)) return original(url, init);
         hold.calls++;
-        await paused;
+        hold.paused ??= new Promise(resolve => { hold.release = () => { delete hold.paused; resolve(); }; });
+        await hold.paused;
         throw new TypeError('Failed to fetch');
       };
       document.querySelector('.ask-leave .ask-deny').click();
@@ -111,6 +111,26 @@ async function checkCards({ check, precondition, ev, open, reload, base, until, 
     await until(async () => (await buttons()).join() === 'false,false', 5000, 'the failed call to unlock the buttons');
     check('switching bots during Deny keeps both buttons disabled until failure and sends only once',
       here.join() === 'true,true' && calls === 1, { here, calls });
+
+    // This time the bot confirms the answer before the call returns or its row changes.
+    await ev(() => document.querySelector('.ask-leave .ask-allow').click());
+    await until(() => ev(() => window.__decision.calls === 2), 5000, 'the held Allow');
+    const awayAgain = await pick(second), backAgain = await pick(first);
+    precondition('Allow was sent before switching away and back',
+      awayAgain.header === second.name && backAgain.header === first.name, { awayAgain, backAgain });
+    await until(async () => (await buttons()).join() === 'true,true', 5000, 'the locked card on return');
+    const streams = () => stub.streams.filter(r => r.sid === first.session);
+    await until(() => streams().length === 1, 5000, 'the returned conversation stream');
+    const [main] = streams();
+    main.write('event: runtime\ndata: {"kind":"control_completed","native":{"operation":"answer_approval"}}\n\n');
+    await until(() => streams().some(r => r !== main), 5000, 'the read of the still pending row');
+    await until(() => streams().length === 1 && streams()[0] === main, 8000, 'the history read to finish');
+    const after = await buttons();
+    await ev(() => document.querySelector('.ask-leave .ask-deny')?.click());
+    await wait(200);
+    const count = await ev(() => window.__decision.calls);
+    check('a confirmed Allow stays closed when history still says pending after a bot switch',
+      after.length === 0 && count === 2, { after, count });
   } finally {
     await ev(() => window.__decision?.restore());
   }

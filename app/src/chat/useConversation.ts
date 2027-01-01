@@ -388,7 +388,7 @@ const within = <T,>(ms: number, call: (signal: AbortSignal) => Promise<T>): Prom
 // The messages on their way now, from before their uploads: the page's, not one bot's, so leaving asks whichever is open.
 const flying = new Set<object>()
 // Home remounts on a bot switch. Its transport stays, as does a decision until it fails or the card closes.
-type Decision = {word: 'allow' | 'deny'; sent: Promise<boolean | undefined>}
+type Decision = {word: 'allow' | 'deny'; sent: Promise<boolean | undefined>} | {confirmed: number}
 const decisions = new WeakMap<Transport, Map<string, Decision>>()
 // Keep direct choices and Send locked across bot switches until the call fails or the question closes.
 const sendingPicks = new WeakMap<Transport, Map<string, Promise<boolean | undefined>>>()
@@ -813,7 +813,15 @@ export function useConversation(sessionId: string | null, transport: Transport =
     decisions.set(transport, deciding)
     const sendingHere = sendingPicks.get(transport) ?? new Map<string, Promise<boolean | undefined>>()
     sendingPicks.set(transport, sendingHere)
-    const closeDecision = (id: string) => deciding.delete(picksKey(id, sessionId))
+    const closeDecision = (id: string, seq?: number) => {
+      const key = picksKey(id, sessionId)
+      if (seq === undefined) return deciding.delete(key)
+      if (!deciding.has(key)) return false
+      // Live confirmation can beat storage. Keep just the row number across bot switches
+      // until history shows the result, so a pending copy cannot offer both buttons again.
+      deciding.set(key, {confirmed: seq})
+      return true
+    }
     const closedQuestions = new Set<string>()
     const ahead = new Map<string, string>() // only a separate history read can overtake a live ask
     const closeQuestion = (id: string) => {
@@ -842,7 +850,10 @@ export function useConversation(sessionId: string | null, transport: Transport =
       }
       const key = picksKey(its.id, sessionId)
       const decision = !its.questions && deciding.get(key)
-      if (decision) {
+      if (decision && 'confirmed' in decision) {
+        if (its.seq === decision.confirmed) return
+        deciding.delete(key) // a new live ask or a different row
+      } else if (decision) {
         its.answering = decision.word
         void decision.sent.then((ok) => {
           if (ok || gone || deciding.has(key) || !waiting.current.some((a) => a.id === its.id && a.answering === decision.word)) return
@@ -1561,7 +1572,7 @@ export function useConversation(sessionId: string | null, transport: Transport =
           if (own && doubt.current?.id !== own.id && waiting.current.some((a) => a.id === own.id && a.answering)) {
             own.sure = true
             if (!own.decided) closeQuestion(own.id)
-            else closeDecision(own.id)
+            else closeDecision(own.id, own.seq)
             settled(own.id)
             const local = own.decided ? [own.decided] : answeredBubbles(own.id, own.cards, '')
             if (local.length) beside(local[0].key, local[local.length - 1].key)
@@ -1569,7 +1580,7 @@ export function useConversation(sessionId: string | null, transport: Transport =
           else {
             // Without a try here, a stale pending row would put back an ask answered elsewhere.
             const first = waiting.current[0]
-            const tried = (first && !first.questions && closeDecision(first.id)) || own || waiting.current.some((a) => a.id === doubt.current?.id)
+            const tried = (first && !first.questions && closeDecision(first.id, first.seq)) || own || waiting.current.some((a) => a.id === doubt.current?.id)
             if (waiting.current[0]?.questions) closeQuestion(waiting.current[0].id)
             if (!tried && started && !tail && waiting.current.length === 1) remote.set(waiting.current[0].id, {after: previous})
             answered.current = null
@@ -1978,8 +1989,9 @@ export function useConversation(sessionId: string | null, transport: Transport =
       if (deciding.has(key)) return
       change(id, {answering: decision})
       const sent = submit({id, seq: ask.seq, cards: [], decided: decidedBubble(ask, decision, '')}, post.bind(transport, sessionId, id, decision))
-      deciding.set(key, {word: decision, sent})
-      if (!(await sent) && deciding.get(key)?.sent === sent) deciding.delete(key)
+      const attempt = {word: decision, sent}
+      deciding.set(key, attempt)
+      if (!(await sent) && deciding.get(key) === attempt) deciding.delete(key)
     },
     [sessionId, transport, ask, submit],
   )
