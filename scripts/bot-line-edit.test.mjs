@@ -13,7 +13,7 @@ const { transformWithOxc } = await import(pathToFileURL(vite).href);
 const file = new URL('src/components/BotLine.tsx', app);
 const { code } = await transformWithOxc(readFileSync(file, 'utf8'), 'BotLine.tsx', { jsx: { runtime: 'automatic', development: false } });
 const stubs = {
-  react: REACT + '\nexport const useId = () => "description-note"',
+  react: REACT,
   'react/jsx-runtime': 'export const Fragment = "fragment", jsx = (type, props) => ({type, props}), jsxs = jsx',
 };
 const hooks = registerHooks({

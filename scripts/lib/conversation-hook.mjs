@@ -23,6 +23,8 @@ export const REACT = `
     if (!early || !('drawn' in box)) box.drawn = box.value
     return [box.drawn, box.set]
   }
+  let nextId = 0
+  export function useId() { return useState(() => 'id-' + ++nextId)[0] }
   export function useRef(v) { const i = index++; if (!(i in slots)) slots[i] = {current: v}; return slots[i] }
   export function useCallback(f, deps) { const i = index++; if (!(i in slots) || !same(slots[i].deps, deps)) slots[i] = {f, deps}; return slots[i].f }
   export function useMemo(f, deps) { const i = index++; if (!(i in slots) || !same(slots[i].deps, deps)) slots[i] = {value: f(), deps}; return slots[i].value }

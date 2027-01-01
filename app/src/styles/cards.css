@@ -70,7 +70,8 @@
 /* Not read on the oracle: several rows answered. A long word breaks inside the card; own words keep their lines. */
 .qcard-rows.several { overflow-wrap: anywhere; }
 .ask-label.as-written { white-space: pre-wrap; }
-.ask-note { display: block; font-size: max(12px, var(--text) - 2px); line-height: max(18px, var(--text) + 3px); color: var(--ink-66); }
+.ask-how-many { margin: 0 16px; }
+.ask-how-many, .ask-note { display: block; font-size: max(12px, var(--text) - 2px); line-height: max(18px, var(--text) + 3px); color: var(--ink-66); }
 .ask-question:disabled .ask-choice { opacity: 0.5; }
 .qcard .ask-buttons { margin: 0; padding: 0 16px 14px; align-items: center; }
 /* The card lets a long word break anywhere, and Send broke too, "Sen / d", beside the line that says a choice is missing. */
