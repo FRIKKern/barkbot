@@ -146,9 +146,11 @@ async function phrases(rule, marks) {
     { seq: 1, role: 'user', source_markdown: 'Choose', attachments: files },
     { seq: 2, role: 'assistant', source_markdown: '**Oak**\nfloor\n\n**Cafe**\u0301 and İx\n\n**Wi**\u2011Fi and Wi-Fi\n\n| A | B |\n|---|---|\n| ash<br>beam | post |' },
     { seq: 3, role: 'assistant', source_markdown: 'Pine' },
+    { seq: 4, role: 'assistant', source_markdown: ['const boardThickness', '', '```ts', 'noop(); '.repeat(60) + 'const boardThickness = 32;', '```'].join('\n') },
   ];
   await open(`${base}/`);
   await until(() => ev(() => document.querySelector('[data-key="seq-3"] .bubble-text p')?.textContent === 'Pine'
+    && document.querySelector('[data-key="seq-4"] pre .tok-kw')?.textContent === 'const'
     && [...document.querySelectorAll('.transcript .file-label')].map((e) => e.textContent).join(' ') === 'first.pdf last.pdf'
     && document.querySelector('.bubble-text td + td')?.textContent === 'post' && !!document.querySelector('.bubble-text td br')), 30000, 'both cards, the table and the last reply');
   const mode = marks ? 'marks' : 'highlights';
@@ -188,6 +190,28 @@ async function phrases(rule, marks) {
     await type('wi-fi'); await expect('1 of 2', wifi, [...wifi, 'Wi-Fi']);
     await type('ash beam'); await expect('1 of 1', marks ? ['ash', 'beam'] : ['ashbeam']);
     for (const q of ['floor cafe', 'beam post', 'first.pdf last.pdf']) { await type(q); await expect('No matches', []); }
+    const phrase = 'const boardThickness';
+    const bounds = () => ev(() => {
+      const code = document.querySelector('[data-key="seq-4"] pre'), keyword = code?.querySelector('.tok-kw');
+      if (!keyword || keyword.textContent !== 'const') return null;
+      const r = document.createRange();
+      r.setStartBefore(keyword);
+      const walk = document.createTreeWalker(code, NodeFilter.SHOW_TEXT), name = 'boardThickness';
+      let end = walk.nextNode();
+      while (end && !end.data.includes(name)) end = walk.nextNode();
+      if (!end) return null;
+      r.setEnd(end, end.data.indexOf(name) + name.length);
+      const view = code.getBoundingClientRect(), hit = r.getBoundingClientRect();
+      return { left: hit.left - view.left, right: view.right - hit.right, width: hit.width, room: code.clientWidth };
+    });
+    await type(phrase);
+    const far = await bounds();
+    precondition('the second phrase fits but stands beyond the code box', far && far.left > far.room && far.width < far.room, far);
+    await ev(() => document.querySelector('.find-bar [aria-label="Next match"]').click());
+    await until(async () => (await read()).count === '2 of 2', 10000, 'second code phrase');
+    const hit = await bounds(), next = await read();
+    check(`${mode}: Next shows both the coloured keyword and its name inside the code box`,
+      next.current.join('') === phrase && hit && hit.left >= 0 && hit.right >= 0, { far, hit, next });
     await type('oak floor'); await expect('1 of 1', oak);
     await ev((text) => { window.__phrase.node.data = text; }, second[0]);
     const two = async (n) => {

@@ -424,6 +424,48 @@ for (const rows of [[], ['Pine is soft.']]) test(`Find with ${rows.length} unrel
   assert.deepEqual(b.says(), [undefined, undefined]);
 });
 
+test('Next shows the whole match across a coloured keyword and its name in wide code without CSS highlights', async (t) => {
+  const b = await bar(t, ['const'], { reveal: { inSight: () => true } });
+  const area = document.querySelectorAll('.bubble-text')[0], keyword = area.childNodes[0], name = new Text(' boardThickness');
+  area.childNodes.push(name);
+  const box = new El({ clientLeft: 0, clientTop: 0, clientWidth: 240, scrollWidth: 800, scrollLeft: 0,
+    getBoundingClientRect: () => ({ left: 0, top: 0 }) });
+  const pieces = [];
+  for (const [node, x] of [[keyword, 480], [name, 520]]) {
+    node.parentElement = area;
+    node.after = ({ mark }) => {
+      mark.parentElement = box;
+      mark.getBoundingClientRect = () => ({ left: x - box.scrollLeft, right: x + 8 * mark.textContent.length - box.scrollLeft });
+      pieces.push(mark);
+    };
+  }
+  document.createElement = () => new El({ classList: { add() {}, remove() {} } });
+  document.createDocumentFragment = () => ({ appendChild(mark) { this.mark = mark; } });
+  document.createTreeWalker = () => ({ nextNode: () => name });
+  document.createRange = () => ({
+    setStart(node, offset) { this.startContainer = node; this.startOffset = offset; },
+    setEnd(node, offset) { this.endContainer = node; this.endOffset = offset; },
+    setStartBefore(mark) { this.first = mark; }, setEndAfter(mark) { this.last = mark; },
+    getBoundingClientRect() { return { left: this.first.getBoundingClientRect().left, right: this.last.getBoundingClientRect().right }; },
+  });
+  const { Highlight, getComputedStyle } = globalThis;
+  globalThis.Highlight = undefined;
+  globalThis.getComputedStyle = () => ({ overflowX: 'auto', overflowY: 'visible' });
+  try {
+    b.open(); b.type('const boardThickness'); b.settle();
+    assert.deepEqual(b.says(), ['const boardThickness', '1 of 1']);
+    assert.deepEqual(pieces.map((m) => m.textContent), ['const', ' boardThickness']);
+    box.scrollLeft = 0;
+    b.enter();
+    assert.ok(pieces[0].getBoundingClientRect().left >= 0, 'keyword visible');
+    assert.ok(pieces[1].getBoundingClientRect().right <= box.clientWidth, 'name visible after Next');
+  } finally {
+    globalThis.Highlight = Highlight;
+    if (getComputedStyle) globalThis.getComputedStyle = getComputedStyle; else delete globalThis.getComputedStyle;
+    b.close();
+  }
+});
+
 test('Find follows the same oak as earlier hits arrive, without another scroll, then steps from it', async (t) => {
   const b = await bar(t, ['Which tree?', 'Red oak.']);
   const [question, reply] = document.querySelectorAll('.bubble-text').map((area) => area.childNodes[0]);

@@ -134,10 +134,9 @@ function bringOutOfBoxes(transcript: HTMLElement, match: HTMLElement | Range, no
   }
 }
 
-// Wrapping cuts the original Range. A file hit can span the stem, extension and number:
-// measure from the first marked letter to the last, even if the first piece alone fits.
-function fileRange(line: HTMLElement) {
-  const marks = line.querySelectorAll('.find-current')
+// Wrapping cuts the original Range. A match can span a coloured keyword and its name,
+// or a file's stem and extension. Measure from the first marked letter to the last.
+function markedRange(marks: HTMLElement[]) {
   const r = document.createRange()
   r.setStartBefore(marks[0])
   r.setEndAfter(marks[marks.length - 1])
@@ -438,7 +437,7 @@ export function FindBar({stored, between}: {stored?: StoredWord; between?: boole
     file.current = line instanceof HTMLElement ? line : null
     let clearName: (() => void) | undefined
     // Measure all pieces across the name. Center on the first mark so removing it stops the scroll.
-    if (file.current && cur) clearName = revealName(file.current, cur instanceof Range ? cur : fileRange(file.current))
+    if (file.current && cur) clearName = revealName(file.current, cur instanceof Range ? cur : markedRange(marks[i]))
     const which = `${query}\n${i}`
     if (same >= 0) shown.current = which
     if (cur && shown.current === which && previous === file.current) return clearName
@@ -448,7 +447,7 @@ export function FindBar({stored, between}: {stored?: StoredWord; between?: boole
     const transcript = document.querySelector<HTMLElement>('.transcript')
     if (!cur || !transcript || (carried.current && !mayShowCarriedMatch())) return clearName
     standOn(match.current)
-    if (!file.current) bringOutOfBoxes(transcript, cur, match.current)
+    if (!file.current) bringOutOfBoxes(transcript, marks[i]?.length > 1 ? markedRange(marks[i]) : cur, match.current)
     const away = !inSight(transcript, cur)
     if (away) cancelJump.current = centerInTranscript(transcript, cur)
     const stopped = matchShown(away)
