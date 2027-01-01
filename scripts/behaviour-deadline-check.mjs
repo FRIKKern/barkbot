@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
@@ -89,10 +89,11 @@ function cache(t) {
   return dir;
 }
 
-const run = (cacheDir, stall, ...args) => spawnSync(process.execPath, [
+const run = (cacheDir, stall, ...args) => runWith({}, cacheDir, stall, ...args);
+const runWith = ({ CHROME = 'true', timeout = 4000 }, cacheDir, stall, ...args) => spawnSync(process.execPath, [
   '--import', preload, path('scripts', 'behaviour.mjs'), '--url', 'http://127.0.0.1', ...args,
 ], {
-  env: { ...process.env, BARKBOT_TEST_CACHE_DIR: cacheDir, CHROME: 'true', STALL: stall }, encoding: 'utf8', timeout: 4000,
+  env: { ...process.env, BARKBOT_TEST_CACHE_DIR: cacheDir, CHROME, STALL: stall }, encoding: 'utf8', timeout,
 });
 
 for (const [stall, action] of [
@@ -117,6 +118,59 @@ for (const [stall, action] of [
     if (stall !== 'startup' && stall !== 'connection') assert.match(result.stdout, /Browser socket closed/);
   });
 }
+
+// A worker says where it stalled only while nothing has run yet: then it may be started once more (lib/behaviour-workers.mjs).
+for (const [stall, action] of [
+  ['startup', 'waiting for Chrome'],
+  ['connection', 'connecting to Chrome'],
+  ['Page.addScriptToEvaluateOnNewDocument', 'Page.addScriptToEvaluateOnNewDocument'],
+  ['Page.navigate', null],
+]) {
+  test(`a worker ${action ? 'notes' : 'does not note'} a stall in ${stall}`, (t) => {
+    const cacheDir = cache(t), file = join(cacheDir, 'stall');
+    const result = run(cacheDir, stall, '--page-ms', '100', '--stall', file);
+    assert.ifError(result.error);
+    assert.equal(result.status, 1);
+    assert.match(result.stderr, /page deadline exceeded after 100 ms/);
+    if (action) assert.deepEqual(JSON.parse(readFileSync(file, 'utf8')), { action, ms: 100, stderr: '' });
+    else assert.equal(existsSync(file), false);
+  });
+}
+
+// A stand-in for Chrome that only complains.
+function loudChrome(dir) {
+  const file = join(dir, 'chrome.sh');
+  writeFileSync(file, '#!/bin/sh\necho "GPU process said no" >&2\n', { mode: 0o755 });
+  return file;
+}
+
+test('a connection that stalls is noted at the usual deadline too, with what Chrome wrote to stderr', (t) => {
+  const cacheDir = cache(t), file = join(cacheDir, 'stall');
+  const result = runWith({ CHROME: loudChrome(cacheDir), timeout: 15000 }, cacheDir, 'connection', '--stall', file);
+  assert.ifError(result.error);
+  assert.equal(result.status, 1);
+  assert.match(result.stderr, /^Behaviour: timed out connecting to the browser on port \d+ \(connecting to Chrome\)$/m);
+  const note = JSON.parse(readFileSync(file, 'utf8'));
+  assert.deepEqual([note.action, note.stderr], ['connecting to Chrome', 'GPU process said no\n']);
+  assert.ok(note.ms >= 4900 && note.ms < 15000, String(note.ms));
+});
+
+test('the real harness is started once more by the run with workers, and a second stall is red', (t) => {
+  const dir = cache(t), script = join(dir, 'worker.mjs');
+  const url = (...p) => JSON.stringify(pathToFileURL(path(...p)).href);
+  writeFileSync(script, `process.argv.push('--url', 'http://127.0.0.1'); await import(${JSON.stringify(preload)}); await import(${url('scripts', 'behaviour.mjs')});`);
+  const result = spawnSync(process.execPath, ['--input-type=module', '-e', `
+    import { runWorkers } from ${url('scripts', 'lib', 'behaviour-workers.mjs')};
+    process.exit(await runWorkers({ shards: [{ ids: ['prefs-shape'], seconds: 60 }], script: ${JSON.stringify(script)}, pageMs: 2000, flakyFile: ${JSON.stringify(join(dir, 'flaky.json'))} }));
+  `], { env: { ...process.env, BARKBOT_TEST_CACHE_DIR: dir, CHROME: loudChrome(dir), STALL: 'Page.addScriptToEvaluateOnNewDocument', GITHUB_ACTIONS: '', GITHUB_STEP_SUMMARY: '' }, encoding: 'utf8', timeout: 30000 });
+  assert.ifError(result.error);
+  assert.equal(result.status, 1, result.stderr);
+  assert.equal([...result.stdout.matchAll(/Browser port /g)].length, 2, 'two starts, no third');
+  assert.match(result.stdout, /no answer to Page\.addScriptToEvaluateOnNewDocument in 2000 ms.*RESTART 1 of 1/);
+  assert.match(result.stdout, /the second stall, so this worker is red/);
+  assert.match(result.stdout, /^\[w1\]   chrome stderr: GPU process said no$/m);
+  assert.equal(result.stdout.trim().split('\n').at(-1), 'Behaviour: 1 of 1 workers failed (w1) · Chrome restarts: 1 (w1), so not a clean run');
+});
 
 test('behaviour rejects out-of-range deadlines before starting Chrome', (t) => {
   const cacheDir = cache(t);
