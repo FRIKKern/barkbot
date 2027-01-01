@@ -46,7 +46,8 @@ async function rail(t) {
   };
   /** What a screen reader hears of the bot's last line, from a tile drawn now with what the rail gave it last. */
   const says = (id) => { const { type, given } = had.get(id); return flat(apart(() => (type.drawn ?? type)(given))).find((x) => x.type === 'button').props['aria-description']; };
-  return { now, draw, says, given: (id) => had.get(id).given };
+  const account = (props) => flat(render(() => Rail(props))).find((x) => x.type === 'button' && x.props.className?.split(' ').includes('rail-me')).props;
+  return { now, draw, says, account, given: (id) => had.get(id).given };
 }
 const NOW = new Date(2026, 10, 20, 14, 30, 0).getTime(), ago = (min) => new Date(NOW - min * 60000).toISOString();
 /** All of it made anew at each call, as the page does at each drawing. */
@@ -98,4 +99,29 @@ test('a tile that is not drawn again still picks and renames by what the page sa
   draw(one); const kept = given('ada'); draw(two);
   kept.onPick('ada'); kept.onRename('ada');
   assert.deepEqual(did, ['pick ada', 'rename ada']);
+});
+
+test('the account button describes hidden bots waiting or unread, waiting first', async (t) => {
+  const { account, now } = await rail(t), p = page();
+  const waiting = 'Waiting for you in a hidden bot', unread = 'Unread activity in a hidden bot';
+  const expect = (description) => {
+    const button = account(p);
+    assert.equal(button['aria-label'], 'Open account menu');
+    assert.equal(button['aria-description'], description);
+  };
+  p.scene.active = 'ada';
+  now.hidden = ['bea'];
+  p.waiting = ['bea'];
+  expect(waiting);
+  now.hidden = [];
+  expect(undefined);
+  now.hidden = ['bea'];
+  p.waiting = [];
+  expect(undefined);
+  p.unread = ['bea'];
+  expect(unread);
+  p.waiting = ['bea'];
+  expect(`${waiting}, ${unread}`);
+  p.scene.active = 'bea';
+  expect(undefined);
 });
