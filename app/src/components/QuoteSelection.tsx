@@ -34,7 +34,6 @@ export function QuoteSelection({within}: {within: RefObject<HTMLElement | null>}
     place()
     if (typeof ResizeObserver === 'undefined') return
     const watch = new ResizeObserver(place)
-    watch.observe(box)
     watch.observe(el)
     return () => watch.disconnect()
   }, [shown, within])
@@ -67,11 +66,16 @@ export function QuoteSelection({within}: {within: RefObject<HTMLElement | null>}
       e.preventDefault()
       window.dispatchEvent(new CustomEvent(QUOTE_EVENT, {detail: h.words}))
     }
+    // Toggling details can rewrap the reply without a scroll or a window resize.
+    // Watch even while Quote is hidden: the same words can come back into view.
+    const watch = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(read)
+    if (box) watch?.observe(box)
     document.addEventListener('selectionchange', read)
     box?.addEventListener('scroll', read)
     window.addEventListener('resize', read)
     window.addEventListener('keydown', quoteKey)
     return () => {
+      watch?.disconnect()
       document.removeEventListener('selectionchange', read)
       box?.removeEventListener('scroll', read)
       window.removeEventListener('resize', read)
