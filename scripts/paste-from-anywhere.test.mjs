@@ -63,6 +63,17 @@ async function box(t, {draft = '', open = '', find = false} = {}) {
   };
   return {
     prompt, body,
+    draw: look,
+    letter(key) {
+      const e = event('keydown', document.activeElement, {key});
+      window.dispatchEvent(e);
+      // The browser inserts an unclaimed letter wherever the keydown left the caret.
+      if (!e.defaultPrevented) document.execCommand('insertText', false, key);
+    },
+    async enter() {
+      props().onKeyDown({key: 'Enter', nativeEvent: {}, preventDefault() {}});
+      await rest();
+    },
     /** The focus goes to `on`; in Prompt the caret is after its words. */
     at(on) { on.focus(); caret = on === prompt ? 'last' : null; },
     /** A paste as the browser hands it over: to Prompt's own handler if it is made there, then to the window. */
@@ -84,6 +95,65 @@ async function box(t, {draft = '', open = '', find = false} = {}) {
   };
 }
 const button = () => new El('button');
+const waiting = {disabled: true, waits: 'Your last message has not gone yet. Press Enter again when it has.'};
+const ADD_LATER = 'The file was not added. Try again when your last message has gone';
+
+test('while the last message waits, a paste on the page appends words and Enter sends nothing', async (t) => {
+  const me = await box(t, {draft: 'mine, '}), sent = [];
+  me.draw({...waiting, onSend: async (words) => { sent.push(words); return null; }});
+  me.at(me.body);
+  assert.equal(await me.paste({words: 'theirs'}), true, 'the paste is taken while waiting');
+  assert.deepEqual(me.seen, {words: 'mine, theirs', waiting: [], focus: true});
+  await me.enter();
+  assert.equal(me.line, waiting.waits);
+  me.draw({disabled: false, waits: undefined});
+  assert.deepEqual(sent, []);
+  assert.equal(me.seen.words, 'mine, theirs');
+  await me.enter();
+  assert.deepEqual(sent, ['mine, theirs']);
+});
+
+test('while the last message waits, a picture pasted on a button says when to try again', async (t) => {
+  const me = await box(t, {draft: 'mine'});
+  me.draw(waiting);
+  me.at(button());
+  await me.paste({files: [PNG()]});
+  assert.equal(me.line, ADD_LATER);
+  assert.deepEqual(me.seen, {words: 'mine', waiting: [], focus: true});
+});
+
+test('while the last message waits, a letter typed on a button goes last in Prompt', async (t) => {
+  const me = await box(t, {draft: 'min'});
+  me.draw(waiting);
+  me.at(button());
+  me.letter('e');
+  assert.deepEqual(me.seen, {words: 'mine', waiting: [], focus: true});
+});
+
+test('while the last message waits, long words copied with a picture stay words', async (t) => {
+  const me = await box(t), words = 'x'.repeat(5000);
+  me.draw(waiting);
+  me.at(me.body);
+  assert.equal(await me.paste({words, files: [PNG()]}), true, 'the long paste is taken');
+  assert.deepEqual(me.seen, {words, waiting: [], focus: true});
+  assert.equal(me.line, null);
+});
+
+for (const [why, props] of [
+  ['disabled without a wait', {disabled: true}],
+  ['put aside while waiting', {...waiting, aside: true}],
+  ['the picture viewer', {...waiting, wordsOnly: true}],
+  ['without a sender', {...waiting, onSend: undefined}],
+]) test(`control: ${why} takes no paste or letter from the page`, async (t) => {
+  const me = await box(t, {draft: 'mine'});
+  me.draw(props);
+  me.at(me.body);
+  assert.equal(await me.paste({words: 'theirs'}), false);
+  assert.equal(await me.paste({files: [PNG()]}), false);
+  me.letter('e');
+  assert.deepEqual(me.seen, {words: 'mine', waiting: [], focus: false});
+  assert.equal(me.line, null);
+});
 
 test('words pasted with the focus on a button in the conversation stand last in Prompt, which has the focus', async (t) => {
   const me = await box(t, {draft: 'mine, '});
