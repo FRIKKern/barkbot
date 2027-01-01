@@ -153,6 +153,29 @@ test('a microphone already ended at grant says so without starting to listen', a
   }
 });
 
+for (const end of ['Stop', 'timeout']) test(`${end} reports a muted microphone even after sound`, async () => {
+  const r = rig();
+  try {
+    firstPress(r);
+    const name = end === 'Stop' ? 'Desk Mic' : null;
+    const track = await r.grant(0, name ?? '');
+    r.hear(0.1);
+    assert.ok(r.view().level > 0.4);
+    track.muted = true;
+    track.dispatchEvent(new Event('mute'));
+    r.hear(0);
+    assert.equal(track.readyState, 'live');
+    if (end === 'Stop') r.run.press('stop');
+    else r.tenSeconds();
+    const line = `${name ?? 'The microphone'} is muted. Check the input and press Test again.`;
+    assert.deepEqual(r.view(), { ...MIC_IDLE, name, line });
+    assert.deepEqual(r.words(), [LISTENING, line]);
+    released(r, track, 1);
+  } finally {
+    r.run.dispose();
+  }
+});
+
 for (const end of ['Stop', 'timeout']) test(`a live microphone still reports sound on ${end}`, async () => {
   const r = rig();
   try {
@@ -163,6 +186,7 @@ for (const end of ['Stop', 'timeout']) test(`a live microphone still reports sou
     assert.equal(r.after.size, 1);
     assert.deepEqual(r.words(), [LISTENING]);
     assert.equal(r.view().phase, 'listening');
+    r.hear(0); // A pause after speaking is not a muted track.
     if (end === 'Stop') r.run.press('stop');
     else r.tenSeconds();
     assert.equal(r.view().phase, 'idle');

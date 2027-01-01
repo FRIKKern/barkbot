@@ -20,6 +20,15 @@ const fake = (mode) => {
     const out = ctx.createMediaStreamDestination();
     osc.connect(gain).connect(out);
     osc.start();
+    if (window.__mic.mode === 'mute') {
+      const [track] = out.stream.getAudioTracks();
+      Object.defineProperty(track, 'label', { value: 'Desk Mic' });
+      window.__mic.mute = () => {
+        gain.gain.value = 0;
+        Object.defineProperty(track, 'muted', { value: true });
+        track.dispatchEvent(new Event('mute'));
+      };
+    }
     window.__mic.streams.push(out.stream);
     return out.stream;
   };
@@ -41,6 +50,7 @@ export async function micTest({ check, precondition, ev, open, base, click, wait
       button: d?.querySelector('.set-mic-controls > button.set-pill')?.textContent.trim() ?? null,
       level: m ? Number(m.getAttribute('aria-valuenow')) : null,
       line: d?.querySelector('.set-mic-line')?.textContent ?? null,
+      said: d?.querySelector('.set-mic-said')?.textContent ?? null,
       asked: window.__mic?.asked ?? 0,
       tracks: (window.__mic?.streams ?? []).flatMap((s) => s.getTracks()).map((t) => t.readyState),
     };
@@ -77,6 +87,19 @@ export async function micTest({ check, precondition, ev, open, base, click, wait
   const quiet = await listen('quiet');
   check("control: the same stream at gain 0 keeps the bar at 0 and ends on 'No sound came in', never hears you",
     quiet.top === 0 && /^No sound came in/.test(quiet.after.line ?? '') && quiet.after.tracks.every((t) => t === 'ended'), quiet);
+
+  await ev(fake, 'mute');
+  await clickOn(TEST);
+  await until(async () => (await read()).level > 20, 3000, 'sound before mute');
+  await ev(() => window.__mic.mute());
+  await until(async () => (await read()).level === 0, 3000, 'a quiet meter after mute');
+  const muted = await read();
+  precondition('the muted track is still live with Stop available', muted.tracks.at(-1) === 'live' && muted.button === 'Stop', muted);
+  await clickOn(TEST);
+  const stopped = await read();
+  check('Stop shows and announces that the microphone is muted even after sound, then releases the track',
+    stopped.line === 'Desk Mic is muted. Check the input and press Test again.' && stopped.said === stopped.line &&
+    stopped.button === 'Test' && stopped.level === null && stopped.tracks.at(-1) === 'ended', stopped);
 
   await ev(fake, 'refuse');
   const asked = (await read()).asked;
