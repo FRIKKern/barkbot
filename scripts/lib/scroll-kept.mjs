@@ -52,5 +52,29 @@ export async function scrollKept({ check, precondition, ev, open, base, until, w
   const again = await pick(first, 40);
   check(`control: ${first.name} left at its end opens at its end after ${second.name}, with no Jump to latest`,
     end.gap < 2 && again.header === first.name && again.gap < 2 && !again.button, { end, again });
+
+  // Change bots on a frame of Jump to latest. Hold the animation halfway so the test
+  // does not have to race the browser, then let the real scroll handler and bot picker run.
+  await scroll(again.top - 12);
+  await until(async () => (await read()).button, 10000, 'Jump to latest after scrolling back up');
+  const midway = await ev((name) => {
+    const el = document.querySelector('.transcript');
+    const tile = [...document.querySelectorAll('.rail-tile')].find((x) => x.getAttribute('aria-label').split(', ')[0] === name);
+    const jump = document.querySelector('.jump-latest');
+    if (!el || !tile || !jump) return null;
+    const start = el.scrollTop;
+    el.scrollTo = ({ top }) => { el.scrollTop = (start + top) / 2; };
+    try { jump.click(); } finally { delete el.scrollTo; }
+    el.dispatchEvent(new Event('scroll'));
+    const frame = { moved: el.scrollTop - start, gap: el.scrollHeight - el.clientHeight - el.scrollTop };
+    tile.click();
+    return frame;
+  }, second.name);
+  precondition('Jump to latest has left the tenth row and has yet to reach the end', midway?.moved > 100 && midway.gap > 100, midway);
+  await until(async () => { const s = await read(); return s.bot === second.id && s.header === second.name && s.bubbles === 2; }, 10000, `${second.name}'s two rows`);
+  const returned = await pick(first, 40);
+  check('switching bots during Jump to latest returns to the end, clear of the rows passed on the way',
+    returned.header === first.name && returned.bubbles === 40 && returned.gap < 2 && !returned.button, { midway, returned });
+
   stub.rowsBy.set(first.session, kept);
 }

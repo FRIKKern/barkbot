@@ -503,6 +503,12 @@ export function Transcript({bot, startedAt, bubbles, working, awaited, error, pr
   // `place`: the conversation (scroll-kept.ts). Left scrolled up, it opens at the same bubble and
   // offset once that bubble has replayed and its neighbors have laid out. Left at its end, it pins as before.
   const restore = useRef<Kept | null>(place ? keptAt(place) : null)
+  // Leaving mid-jump means opening at the end. Only a reader who stopped the jump chose a row on the way.
+  useLayoutEffect(() => () => {
+    if (!place || !end.jumping) return
+    keep(place, null)
+    end.letGo()
+  }, [place, end])
   const [retryPlace, setRetryPlace] = useState(0)
   const leftAt = useRef(restore.current).current // the same for good: the place may be back before the newest bubble seen then is
   // Restored, the dot waits for the newest bubble seen when it was left, so the replay is not news.

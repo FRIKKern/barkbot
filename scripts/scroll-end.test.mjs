@@ -326,3 +326,35 @@ test('a reader scrolls up just before the opening settles: neither quiet nor lat
   h.word(); h.grow();
   assert.equal(h.el.scrollTop, left);
 });
+
+for (const stopped of [false, true]) test(`leave during Jump to latest: keep ${stopped ? 'the place where the reader stopped it' : 'the destination'}`, async (t) => {
+  const { pages } = await import('./lib/home-page.mjs');
+  let saved = null;
+  const p = await pages(t, {
+    firstUnseen: () => null, seenSeq: () => null, seenAt: () => null, useLocalDay: () => 'today',
+    keptAt: () => saved, keep: (_, place) => { saved = place; }, keyOf: (b) => b.key,
+    topOf: (el) => ({ key: `seq-${1 + el.scrollTop / 100}`, offset: 0 }),
+  });
+  const page = await p.mount('components/Transcript.tsx'), { effectsAgain, reset } = await import('react');
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const el = {
+    scrollTop: 0, scrollHeight: 4000, clientHeight: 600, clientWidth: 632, closest: () => null,
+    scrollTo({ top, behavior }) { if (behavior === 'smooth') assert.equal(top, 3400); else this.scrollTop = top; },
+  };
+  const bubbles = Array.from({ length: 40 }, (_, i) => ({ key: `seq-${i + 1}`, seq: i + 1, role: 'assistant', text: `Reply ${i + 1}` }));
+  let v = page.draw({ bot: 'Ada', of: { botId: 'ada', hostId: 'host' }, place: 'ada', startedAt: null, bubbles, working: null, error: null });
+  const box = () => v.all.find((x) => x.props?.className === 'transcript').props;
+  box().ref.current = el; effectsAgain();
+  const scroll = (top) => { el.scrollTop = top; box().onScroll({ currentTarget: el }); v = page.draw(); };
+  scroll(900);
+  assert.equal(saved?.key, 'seq-10');
+  v.all.find((x) => x.props?.className === 'jump-latest').props.onClick({ currentTarget: { closest: () => null } });
+  scroll(1900); // A frame on the way down.
+  if (stopped) {
+    box().onWheel({ currentTarget: el, target: el, deltaX: 0, deltaY: -100 });
+    scroll(1800);
+  }
+  reset(); // Picking another bot unmounts this transcript.
+  if (stopped) assert.equal(saved?.key, 'seq-19');
+  else assert.equal(saved, null, 'a row passed during the jump became the return address');
+});
