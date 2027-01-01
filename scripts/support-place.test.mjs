@@ -41,6 +41,21 @@ test('in a window lower than all of it, it stays inside, and at its side', () =>
   assert.equal(p.to.left, 249); assert.ok(whole(p.box, 600, 180), JSON.stringify(p.to));
 });
 
+test('scrolling Support to the middle leaves the same spot free for a second press', () => {
+  const css = read('app/src/styles/overlays.css').replace(/\/\*[\s\S]*?\*\//g, '');
+  const small = /@media \(max-width: ([\d.]+)px\)\s*\{\s*\.support-menu\s*\{([^}]+)\}/.exec(css);
+  const cap = /max-height: max\((\d+)px, (\d+)dvh - (\d+)px\)/.exec(small?.[2] ?? '');
+  for (const [width, height, scroll] of [[390, 204, 36], [320, 180, 52], [448, 240, 22]]) {
+    const menu = box(17, 8, MENU[0], height - 16), row = box(23, menu.top + 118.5 - scroll, 216, 32);
+    const limit = cap && width <= Number(small[1]) ? Math.max(+cap[1], height * cap[2] / 100 - cap[3]) : Infinity;
+    const at = box(menu.right + 4, menu.top + 112.5, SUB[0], Math.min(SUB[1], limit));
+    const to = submenuPlace(at, menu, row, width, height), placed = box(to.left, to.top, at.width, at.height);
+    assert.ok(whole(placed, width, height) && apart(placed, row), JSON.stringify({ row, placed }));
+    assert.ok(placed.height >= 44, 'room for a row and its padding');
+  }
+  assert.match(small[2], /overflow: hidden auto/, 'the other actions scroll into view');
+});
+
 test('the menu places it by that, parts it from the rows it lies on, and lets a second press take it away', () => {
   const menus = read('app/src/components/overlays/Menus.tsx'), css = read('app/src/styles/overlays.css');
   assert.match(menus, /submenuPlace\(el\.getBoundingClientRect\(\), root, row, innerWidth, innerHeight\)/);
