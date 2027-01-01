@@ -37,6 +37,10 @@ export const loadSettings = createServerFn({method: 'GET'}).handler(async (): Pr
   }
 })
 
+// Each tab has its own save queue. On this server a slow write must finish before
+// another tab writes the same switch, even if the first write fails.
+const saving = new Map<keyof Prefs, Promise<unknown>>()
+
 /** One switch saved for the account. Throws if the write fails. */
 export const saveSetting = createServerFn({method: 'POST'})
   .validator((d: {field: unknown; on: unknown}) => {
@@ -44,5 +48,13 @@ export const saveSetting = createServerFn({method: 'POST'})
     return {field: d.field as keyof Prefs, on: d.on}
   })
   .handler(async ({data}): Promise<void> => {
-    await write((signal) => bp(prefs(SETTINGS_KEY), {method: 'PATCH', json: {op: 'set', field: data.field, item: data.on}, signal}))
+    const {field, on} = data
+    const save = () => write((signal) => bp(prefs(SETTINGS_KEY), {method: 'PATCH', json: {op: 'set', field, item: on}, signal}))
+    const run = (saving.get(field) ?? Promise.resolve()).then(save, save)
+    saving.set(field, run)
+    try {
+      await run
+    } finally {
+      if (saving.get(field) === run) saving.delete(field)
+    }
   })
