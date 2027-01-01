@@ -25,10 +25,12 @@ export function caretIn(box: HTMLElement) {
   return at?.focusNode && box.contains(at.focusNode) ? caret(at, box) : null
 }
 
-export function caretInSight(box: HTMLElement) {
+/** After a resize, follow only a caret in the strip just cut away. Someone may have scrolled up to read. */
+export function caretInSight(box: HTMLElement, cut?: number) {
   const line = caretIn(box)
   if (!line) return
   const {top, bottom} = box.getBoundingClientRect()
+  if (cut !== undefined && (line.bottom <= bottom || line.bottom > bottom + cut)) return
   if (line.bottom + ROOM > bottom) box.scrollTop += line.bottom + ROOM - bottom
   else if (line.top - ROOM < top) box.scrollTop -= top - (line.top - ROOM)
 }

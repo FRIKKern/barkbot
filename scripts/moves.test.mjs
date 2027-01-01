@@ -267,6 +267,35 @@ test('a long draft in a window made lower or higher: the next letter does not se
   assert.deepEqual(heights(), [['200px', '218px']], 'control: a line after it moves');
 });
 
+test('a shorter window keeps the line being edited in sight in the middle of a long draft', (t) => {
+  const { box, heights } = stand(t), node = { nodeType: 3 };
+  // 50 lines, caret on line 32. The prompt takes 40% of the window less 56 for the buttons and padding.
+  const words = { firstChild: node, contains: (n) => n === node, scrollTop: 393,
+    getBoundingClientRect: () => ({ top: 0, bottom: box.tall - 56 }) };
+  const selection = { focusNode: node, focusOffset: 0, isCollapsed: true };
+  const line = () => ({ top: 622 - words.scrollTop, bottom: 638 - words.scrollTop, height: 16 });
+  const plain = box.getBoundingClientRect;
+  box.getBoundingClientRect = () => ({ ...plain(), bottom: box.tall - 10 });
+  globalThis.getComputedStyle = (e) => e === words ? { lineHeight: '20px' } : { borderTopLeftRadius: box.corner, paddingTop: '10px', borderTopWidth: '0px' };
+  globalThis.getSelection = () => selection;
+  globalThis.document = { activeElement: words, createRange: () => ({ setStart() {}, collapse() {}, getBoundingClientRect: line }) };
+  t.after(() => { delete globalThis.document; delete globalThis.getSelection; delete globalThis.innerHeight; });
+  const lower = (from, focused = true, collapsed = true) => {
+    const moves = boxMoves();
+    words.scrollTop = from; document.activeElement = focused ? words : null; selection.isCollapsed = collapsed;
+    for (const height of [760, 500]) {
+      globalThis.innerHeight = height; box.tall = height * 0.4; moves(box, words);
+    }
+    return words.scrollTop;
+  };
+  assert.equal(lower(393), 497, 'only far enough to see the caret, with three pixels to spare');
+  assert.equal(lower(550), 550, 'already in sight');
+  assert.equal(lower(100), 100, 'scrolled up to read earlier lines');
+  assert.equal(lower(393, false), 393, 'focus elsewhere');
+  assert.equal(lower(393, true, false), 393, 'a selection');
+  assert.deepEqual(heights(), []);
+});
+
 test('after a paste the caret is in sight: the box scrolls as far as the caret needs and no further, up or down, and nothing else does', async (t) => {
   const { caretInSight } = await import('../app/src/components/caretInSight.ts');
   // A box of 100 on the screen, 20 to a line, its caret on line `n`; `empty`: a line with no letters, whose break has the place.
