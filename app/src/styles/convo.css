@@ -85,13 +85,15 @@
 @media (max-width: 719.98px) { .drop-zone > span { --ground: var(--bg-raised); max-width: calc(100% - 24px); padding: 8px 14px; border-radius: 12px; background: var(--bg-raised); text-align: center; } }
 
 /* While you were away (Away.tsx): a card over the top of the conversation naming each other bot that
-   replied or is waiting, one press each; Dismiss or Escape closes it. */
-.away { --ground: var(--bg-raised); position: fixed; z-index: 4; top: 60px; left: calc(var(--rail) + 16px); width: min(400px, calc(100vw - var(--rail) - 32px)); padding: 12px; border-radius: 16px; background: var(--bg-raised); box-shadow: inset 0 0 0 0.5px var(--wash-10), 0 8px 24px rgb(0 0 0 / 0.4); color: var(--ink); }
+   replied or is waiting, one press each. Dismiss or Escape closes it. Only the end of a name
+   may tell two bots apart. Let wrapped rows scroll even below Find (60 + 36 + 8, Away.tsx), with 8 more below. */
+.away { --ground: var(--bg-raised); position: fixed; z-index: 4; top: 60px; left: calc(var(--rail) + 16px); width: min(400px, calc(100vw - var(--rail) - 32px));
+  max-height: calc(100dvh - 112px); overflow-y: auto; padding: 12px; border-radius: 16px; background: var(--bg-raised); box-shadow: inset 0 0 0 0.5px var(--wash-10), 0 8px 24px rgb(0 0 0 / 0.4); color: var(--ink); }
 .away-title { margin: 0 4px 8px; font-size: 13px; line-height: 18px; font-weight: 500; color: var(--ink-66); }
 .away-list { margin: 0; padding: 0; list-style: none; }
 .away-bot { display: grid; grid-template-columns: 20px auto 1fr; column-gap: 8px; align-items: center; width: 100%; padding: 6px 4px; border: 0; border-radius: 10px; background: none; color: inherit; font: inherit; font-size: 14px; line-height: 20px; text-align: left; cursor: pointer; }
 .away-bot:hover, .away-bot:focus-visible { background: var(--wash-06); }
-.away-name { font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 160px; }
+.away-name { font-weight: 500; white-space: normal; overflow-wrap: anywhere; max-width: 160px; }
 .away-did { color: var(--ink-54); }
 .away-line { grid-column: 2 / -1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--ink-66); font-size: 13px; line-height: 18px; }
 .away-dismiss { margin: 8px 4px 0; padding: 4px 10px; border: 0; border-radius: 8px; background: var(--wash-08); color: var(--ink-90); font: inherit; font-size: 13px; line-height: 18px; cursor: pointer; }
