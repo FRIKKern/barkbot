@@ -161,6 +161,28 @@ export async function accountSupport({ check, precondition, ev, open, base, unti
   await key('Escape');
   await settle((l) => !l.settings, 'Settings to close');
 
+  // Beside Account, a second click leaves the submenu open with focus back on its parent row.
+  await openMenu();
+  const point = await ev((menu) => {
+    const r = document.querySelector(menu + ' [aria-haspopup=menu]').getBoundingClientRect();
+    return { x: r.left + r.width / 2, y: r.top + r.height / 2 };
+  }, MENU);
+  const pressSupport = async () => {
+    for (const type of ['mousePressed', 'mouseReleased']) await page.send('Input.dispatchMouseEvent', { type, ...point, button: 'left', clickCount: 1 });
+  };
+  await pressSupport();
+  await at('menuitem Report a problem');
+  await pressSupport();
+  const twice = await settle((l) => l.focus === 'menuitem Support', 'focus back on Support');
+  precondition('the second click leaves Support open beside Account', !!twice.sub && twice.support?.expanded === 'true', twice);
+  await key('Escape');
+  const one = await settle((l) => !l.sub, 'Support to close');
+  check('after a second click on Support, Escape closes just the submenu and keeps Support focused',
+    one.menu && one.focus === 'menuitem Support' && one.support?.expanded === 'false', one);
+  if (one.menu) await key('Escape');
+  const two = await settle((l) => !l.menu, 'Account to close');
+  check('the next Escape closes Account', one.menu && !two.menu, { one, two });
+
   const forced = (on) => page.send('Emulation.setEmulatedMedia', { media: '', features: [{ name: 'forced-colors', value: on ? 'active' : 'none' }] });
   try {
     await page.send('Emulation.setDeviceMetricsOverride', { width: 390, height: 844, deviceScaleFactor: 1, mobile: false });
