@@ -7,8 +7,8 @@
 export type Part = {kind: 'p'; text: string} | {kind: 'pre'; text: string; lang?: string}
 
 // A bare address as in Transcript.tsx MARK, including balanced (...) and [...] in a path. In your
-// own words a backtick stays visible too, but outside the link. Only prose goes through here.
-const ADDRESS = /(https?:\/\/)((?:[^\s<>()[\]`\u2014\u2026\u201c-\u201e\u00ab\u00bb\u060c\u061b\u061f\u06d4\u3001\u3002\u3008-\u3011\uff01\uff08\uff09\uff0c\uff1a\uff1b\uff1f]|\([^\s<>()`]*\)|\[(?:[^\s<>[\]`]|\[[^\s<>[\]`]*\])*\])+)/gi
+// own words backticks and double quotes stay outside the link, even between two CSV fields.
+const ADDRESS = /(https?:\/\/)((?:[^\s<>"()[\]`\u2014\u2026\u201c-\u201e\u00ab\u00bb\u060c\u061b\u061f\u06d4\u3001\u3002\u3008-\u3011\uff01\uff08\uff09\uff0c\uff1a\uff1b\uff1f]|\([^\s<>()`]*\)|\[(?:[^\s<>[\]`]|\[[^\s<>[\]`]*\])*\])+)/gi
 const SENTENCE = /[.,;:!?'"\u2018\u2019]+$/
 type Span = {kind: 'text' | 'link'; text: string}
 

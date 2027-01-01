@@ -3,12 +3,15 @@
 // Run inside the stand-in's open conversation (behaviour.mjs, the stored-rows section).
 export async function ownMessageLinks({ check, precondition, ev, open, base, until, stub }) {
   const mine = ['see https://example.com/a', '```', 'line one', '  line two', '```', '**not bold**'].join('\n');
+  const ada = `${base}/?bot=ada`, bo = `${base}/?bot=bo`;
   const prose = [
+    `"${ada}","${bo}"`,
     'See `https://example.com/a` “https://example.com/b” https://example.com/c。下一句 https://example.com/d—more **https://example.com/e**.',
     '- HTTP://example.com/app/[id]/page.tsx (https://example.com/Bash_(Unix_shell))',
     "https://example.com/Murphy's_law https://example.com/snake_case https://example.com/end_ https://example.com/a?b=1&c=2#d",
   ].join('\n');
   const urls = [
+    ada, bo,
     ...['a', 'b', 'c', 'd', 'e'].map((p) => `https://example.com/${p}`),
     'HTTP://example.com/app/[id]/page.tsx', 'https://example.com/Bash_(Unix_shell)', "https://example.com/Murphy's_law",
     'https://example.com/snake_case', 'https://example.com/end_', 'https://example.com/a?b=1&c=2#d',
