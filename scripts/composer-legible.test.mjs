@@ -509,6 +509,21 @@ test('Connect apps on a phone: the first app is met above the middle, the filter
   assert.deepEqual([at('.ca-head', 720).height, at('.ca-body', 720).padding, at('.ca-title', 720).position, at('.ca-tools', 720).gap, at('.ca-cats', 720).gap], ['48px', '4px 32px 32px', 'relative', '12px', '8px']);
 });
 
+test('Connect apps: after a scroll the answer to View all fits above the list, clear of Close', () => {
+  const tsx = source('ConnectApps.tsx'), sheet = css('views.css');
+  const head = block(sheet, '.ca-head'), close = block(sheet, '.ca-close');
+  const note = block(sheet, '.ca-note-view');
+  const wide = rules(sheet, (m) => m === '@media (min-width: 600px)');
+  const pinned = wide.find(([s]) => s === '.ca-note-view[data-scrolled]')?.[1];
+  assert.ok(pinned, 'the desktop reply needs a place outside the scrolling list');
+  assert.match(tsx, /className="view-scroll" onScroll=\{\(e\) => setScrolled\(e\.currentTarget\.scrollTop > 0\)\}/);
+  assert.match(tsx, /className="ca-note ca-note-view" data-scrolled=\{scrolled \|\| undefined\}/);
+  assert.equal(pinned.position, 'fixed');
+  assert.match(block(sheet, '.view').transform, /translate/, 'the dialog anchors the fixed reply');
+  assert.ok(parseFloat(pinned.top) >= 0 && parseFloat(pinned.top) + parseFloat(note['line-height']) <= parseFloat(head.height));
+  assert.ok(parseFloat(pinned.right) >= parseFloat(close.right) + parseFloat(close.width));
+});
+
 test('Connect apps on a phone: Your plugins, More and View all answer under what was pressed, in room that is there, and are read aloud once', () => {
   const tsx = source('ConnectApps.tsx'), at = (selector, w) => inWidth('views.css', selector, w);
   assert.match(tsx, /const Near = [^\n]*aria-hidden="true" className="ca-note ca-note-near">\{`\$\{name\} is not in BarkBot yet`\}/);

@@ -2,7 +2,7 @@
 // outside the page (0005): Open and Connect act on nothing yet; a press on either says so in one quiet line under
 // the app's name (a polite status, gone after a few seconds or the next press), and Close and Escape close the view (an Escape in a
 // search with words empties it first, the view open). Your plugins, More and View all act on nothing yet either; a press on one says
-// so in one quiet line on the title row, naming it, gone the same way; on a phone, where that row has no room, the line is drawn
+// so in one quiet line on the title row (above the list once scrolled), gone the same way; on a phone the line is drawn
 // under what was pressed (Near). The search and a category narrow the apps shown (All with an empty query is the capture), with one
 // line when none is left (a search with matches in All offers them there: Show 2 in All picks All); a hidden polite status says how many apps are left (or that none is) about 400 ms after the
 // search or category last changed, so each letter is not read, and says nothing on open. The connected count is a length only in the fixture (O2), so a placeholder bar.
@@ -132,6 +132,7 @@ export function ConnectApps({onClose, today, onTemplate}: {onClose?: () => void;
   }, [templates])
   const [category, setCategory] = useState('All')
   const [query, setQuery] = useState('')
+  const [scrolled, setScrolled] = useState(false)
   // The app whose Connect or Open was pressed last, or the control (Your plugins, More, View all) that
   // was (a fresh object each press, so the timer restarts). Any press in the view clears it first, so a
   // press elsewhere takes it away.
@@ -185,7 +186,7 @@ export function ConnectApps({onClose, today, onTemplate}: {onClose?: () => void;
           <span>{x}</span>
         </button>
         <div className="ca-head" />
-        <div className="view-scroll">
+        <div className="view-scroll" onScroll={(e) => setScrolled(e.currentTarget.scrollTop > 0)}>
           <div className="ca-body">
             <div className="ca-title">
               <h2>Connect apps</h2>
@@ -205,7 +206,7 @@ export function ConnectApps({onClose, today, onTemplate}: {onClose?: () => void;
                   <Icon d="M6 4l4 4-4 4" />
                 </button>
               </div>
-              {note?.control && <p role="status" aria-live="polite" className="ca-note ca-note-view">{`${note.name} is not in BarkBot yet`}</p>}
+              {note?.control && <p role="status" aria-live="polite" className="ca-note ca-note-view" data-scrolled={scrolled || undefined}>{`${note.name} is not in BarkBot yet`}</p>}
               {near('Your plugins')}
             </div>
             <div className="ca-tools">
