@@ -3361,7 +3361,7 @@ else {
   if (want('open-work-one')) await retry(() => openWorkOne({ check, precondition, ev, open, base, until, stub }));
   if (want('open-work-more')) await retry(() => openWorkMore({ check, precondition, ev, open, base, until, stub }));
   if (want('activity-turns')) await retry(() => activityTurns({ check, precondition, ev, open, base, until, stub }));
-  if (want('activity-turns-more')) await retry(() => activityTurnsMore({ check, precondition, ev, open, base, until, stub }));
+  if (want('activity-turns-more')) await retry(() => activityTurnsMore({ check, precondition, ev, open, base, until, stub, key }));
   if (want('turns-whole')) await retry(() => turnsWhole({ check, precondition, ev, open, base, until, stub }));
   if (want('turns-tool-names')) await retry(() => turnsToolNames({ check, precondition, ev, open, base, until, wait, stub, say }));
   if (want('turns-working')) await retry(() => turnsWorking({ check, precondition, ev, open, base, page, key, until, wait, stub, say }));

@@ -1,9 +1,10 @@
+// NOT RUN — keyboard expansion and the jump from a newly shown turn.
 // Activity's Turns card (Turns.tsx, chat/turns.ts) shows the five newest turns; past five a last row,
 // "Show N more turns", opens every turn in place and reads "Show less". A message's first words are
 // cut at 60 code points, so an emoji at the edge stays whole (a UTF-16 cut leaves half a pair).
 // Control: three turns show three rows and no such row.
 // Run on the live page against the stand-in Barkpark (behaviour.mjs, the stored-rows section).
-export async function activityTurnsMore({ check, precondition, ev, open, base, until, stub }) {
+export async function activityTurnsMore({ check, precondition, ev, open, base, until, stub, key }) {
   const look = () => ev(() => {
     const sections = [...document.querySelectorAll('aside.details .tabpanel .section')];
     const card = sections.find((s) => s.querySelector('.section-title span')?.textContent === 'Turns');
@@ -55,5 +56,24 @@ export async function activityTurnsMore({ check, precondition, ev, open, base, u
   const full = await look();
   check('a press on Show 3 more turns shows all eight turns, newest first, and the row reads Show less', full.rows.length === 8 && full.rows[7] === 'question 1' && full.more === 'Show less' && full.expanded === 'true', full);
 
+  // With the toggle below every turn, Tab from Show less used to pass all three new rows.
+  await ev(() => document.querySelector('aside.details button.turns-more')?.click());
+  await until(async () => (await look()).expanded === 'false', 5000, 'five rows again');
+  const ready = await ev(() => {
+    const more = document.querySelector('aside.details button.turns-more');
+    more?.focus();
+    return !!more && document.activeElement === more;
+  });
+  precondition('Show 3 more turns has focus', ready, await look());
+  await key('Enter');
+  await until(async () => (await look()).expanded === 'true', 5000, 'the older turns from Enter');
+  const focused = () => ev(() => document.activeElement?.querySelector('.turn-words')?.textContent ?? null);
+  const first = await focused();
+  await key('Tab');
+  const next = await focused();
+  check('Enter puts focus on question 3 and Tab continues to question 2', first === 'question 3' && next === 'question 2', { first, next });
+  if (next === 'question 2') await key('Enter');
+  const row = await ev(() => document.activeElement?.getAttribute('data-key'));
+  check('Enter on question 2 reaches its own transcript message', row === 'seq-3', { row });
   stub.rows = [];
 }

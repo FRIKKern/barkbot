@@ -113,7 +113,7 @@ test('control: one file edited in two turns is one file in each', async (t) => {
 
 // ── The last row ──
 /** The card as drawn with `n` turns: how many it shows, and its last row (null: none), with its press. */
-async function card(t, n) {
+async function card(t, n, focus = () => {}) {
   const {transformWithOxc} = await import(pathToFileURL(createRequire(new URL('package.json', app)).resolve('vite')).href);
   const url = new URL('src/components/Turns.tsx', app);
   const {code} = await transformWithOxc(readFileSync(url, 'utf8'), 'Turns.tsx', {jsx: {runtime: 'automatic', development: false}});
@@ -135,9 +135,16 @@ async function card(t, n) {
   const all = (el) => (Array.isArray(el) ? el.flatMap(all) : el?.props ? [el, ...all(el.props.children)] : []);
   const words = (el) => (Array.isArray(el) ? el.map(words).join('') : typeof el === 'string' ? el : words(el?.props?.children ?? ''));
   return () => {
-    const buttons = all(render(() => Turns({bubbles}))).filter((x) => x.type === 'button');
+    const buttons = render(() => {
+      const rows = all(Turns({bubbles})).filter((x) => x.type === 'button');
+      // Attach the button refs before layout effects, in tab order (the first row is 0).
+      rows.forEach(({props}, i) => {
+        if (props.ref) props.ref.current = {focus: () => focus(i)};
+      });
+      return rows;
+    });
     const more = buttons.find((x) => x.props.className === 'row turns-more');
-    return {rows: buttons.filter((x) => x.props.className === 'row turn').length, more: more ? words(more) : null, open: more?.props['aria-expanded'], press: more?.props.onClick};
+    return {rows: buttons.filter((x) => x.props.className === 'row turn').length, more: more ? words(more) : null, open: more?.props['aria-expanded'], press: more && ((detail = 0) => more.props.onClick({detail}))};
   };
 }
 
@@ -158,4 +165,24 @@ test('control: seven turns say "Show 2 more turns"', async (t) => {
 test('control: five turns have no such row', async (t) => {
   const five = (await card(t, 5))();
   assert.deepEqual([five.rows, five.more], [5, null]);
+});
+
+test('opening 995 older turns from the keyboard puts the first newly shown message in reach', async (t) => {
+  const focused = [];
+  const draw = await card(t, 1000, (i) => focused.push(i));
+  const folded = draw();
+  assert.equal(folded.more, 'Show 995 more turns');
+  assert.deepEqual(focused, []);
+  folded.press();
+  const open = draw();
+  assert.equal(open.rows, 1000);
+  assert.deepEqual(focused, [5], 'focus the sixth turn, before the other 994 and Show less');
+  draw();
+  open.press();
+  const again = draw();
+  assert.equal(again.rows, 5);
+  assert.deepEqual(focused, [5], 'a redraw and folding back take no focus');
+  again.press(1);
+  assert.equal(draw().rows, 1000);
+  assert.deepEqual(focused, [5], 'a pointer press leaves focus alone');
 });
