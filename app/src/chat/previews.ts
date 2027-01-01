@@ -18,7 +18,7 @@ const TABLE_RULE = /^(?=[^\n]*\|)(?=[^\n]*-)[ \t|:-]+\r?$/
 // (that reply previewed as nothing) and the rest of the reply read as code.
 const FENCE_OPEN = /^\s{0,3}(`{3,}(?=[^`\n]*$)|~{3,})/
 
-// Stands in for one line of fenced code while plainText takes the marks off the words around it:
+// Stands in for a fenced code line or literal marks in inline code while plainText removes formatting:
 // U+F8F0, the line's place in `code`, U+F8F1. Private use, and outside hideEscapes' U+E000 range, so
 // no step reads it as a mark or an escape. A U+F8F0 the message itself holds (an icon font's glyph)
 // is stood in the same way and comes back as itself. Before, each U+F8F0 took the next code line:
@@ -111,7 +111,8 @@ const LINE_MARKS = emphasis(String.raw`[^\n]*`)
 export function plainText(markdown: string) {
   const {text, code} = tableWords(markdown)
   const unmarked = linkWords(dropClosingHashes(dropQuoteMarks(text)))
-    .replace(/`([^`]*)`/g, '$1')
+    // Keep emphasis marks in code literal until after unwrapMarks, so `__init__.py` stays __init__.py.
+    .replace(/`([^`]*)`/g, (_, span: string) => span.replace(/[*_~]+/g, (marks) => standIn(code, marks)))
     .replace(/^\s*([-*_]\s*){3,}$/gm, '')
     .replace(/^(\s{0,3}(?:[-*+]|\d+[.)])\s+)\[[ xX]\]\s+/gm, '$1')
     .replace(/^\s{0,3}(#{1,6}\s+|[-*+]\s+|\d+[.)]\s+)/gm, '')

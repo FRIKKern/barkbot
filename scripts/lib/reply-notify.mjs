@@ -73,6 +73,12 @@ export async function replyNotify({ check, precondition, ev, open, base, until, 
   check('a hidden page: a reply opening with a ```ts fence notifies its first code line, and a **Ready** reply notifies its words without marks',
     fenced.notes?.length === 1 && fenced.notes[0].body === 'const ready = true' && bold.notes?.length === 1 && bold.notes[0].body === 'Ready to ship.', { fenced, bold });
 
+  await stubs(true);
+  await reply('**Updated** `__init__.py`\nMore below.');
+  const inline = await notes();
+  check('a hidden page keeps the inline filename in the notification just as the bot wrote it',
+    inline?.length === 1 && inline[0].title === bot && inline[0].body === 'Updated __init__.py', { bot, inline });
+
   // Two replies while hidden: the second, tagged with the bot, replaces the first; showing the page closes it.
   await stubs(true);
   await reply('First of two.');
