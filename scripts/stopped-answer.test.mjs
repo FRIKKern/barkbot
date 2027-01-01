@@ -104,3 +104,42 @@ test('control: a stop before the first word adds nothing', async (t) => {
   const read = await reader(t);
   assert.deepEqual(read(empty), {rows: [[question.source_markdown]], status: [''], took: ['no reply yet']});
 });
+
+test('a live failure stops the fragment, and only the successful retry counts as a reply', async (t) => {
+  t.mock.timers.enable({apis: ['Date', 'setTimeout'], now: Date.parse(AT)});
+  const sent = [];
+  const h = await harness(t, {auto: false, send: async (_, text) => { sent.push(text); return {accepted: true}; }});
+  h.reopen();
+  h.fleet('idle');
+  assert.equal(await h.view().send(question.source_markdown), null);
+  h.fleet('working');
+  h.say('turn_started');
+  h.say('text_delta', {native: {delta: first}});
+  h.textEnds();
+  h.say('text_delta', {native: {delta: fragment}});
+  t.mock.timers.tick(5000);
+  const writing = h.view();
+  h.say('error', {error: 'Usage limit reached'});
+  h.fleet('unknown');
+  t.mock.timers.tick(4000);
+  const failed = h.view();
+  assert.deepEqual([sent.length, failed.error, typeof failed.retry], [1, 'Usage limit reached', 'function']);
+  await failed.retry();
+  assert.deepEqual(sent, [question.source_markdown, question.source_markdown]);
+  h.fleet('working');
+  h.say('turn_started');
+  h.say('text_delta', {native: {delta: 'All done.'}});
+  t.mock.timers.tick(5000);
+  h.say('turn_completed');
+  h.fleet('idle');
+  const done = h.view();
+  assert.deepEqual([done.error, done.retry], [null, undefined]);
+
+  const read = await reader(t);
+  assert.deepEqual(read(writing).status, ['Ada is working']);
+  assert.deepEqual(read(failed), expected(true));
+  assert.deepEqual(read(done), {
+    rows: [...expected(true).rows, [question.source_markdown], ['All done.']],
+    status: ['Ada replied'], took: ['replied in 5s', 'Stopped'],
+  });
+});
