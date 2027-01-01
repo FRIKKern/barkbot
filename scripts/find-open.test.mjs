@@ -105,6 +105,22 @@ test('Go to bot distinguishes names that display alike after spaces collapse', a
   assert.deepEqual(rows.map((row) => row.props['aria-label']), ['Ada Review, 1 of 2, North', 'Ada  Review, 2 of 2, South']);
 });
 
+test('Go to bot tells two waiting Cafés apart without numbering Cafe', async (t) => {
+  const { win } = page(t);
+  const draw = await mount(t, 'Switcher', { arrange: (bots) => bots, searchRows: overlayData.searchRows });
+  const bots = [{ id: 'a', name: 'Café', description: 'North' }, { id: 'b', name: 'Cafe\u0301', description: 'South' }, { id: 'c', name: 'Cafe' }];
+  const props = { bots, names: {}, waiting: ['a', 'b', 'c'] };
+  draw(props);
+  win.dispatchEvent(Object.assign(new Event('keydown'), { key: 'k', metaKey: true }));
+  draw(props)('switcher-field').onChange({ target: { value: 'Café' } });
+  const rows = draw(props)('switcher-list').children;
+  assert.deepEqual(rows.map((row) => row.props['aria-label']), [
+    'Café, 1 of 2, North, Waiting for you',
+    'Cafe\u0301, 2 of 2, South, Waiting for you',
+    'Cafe, Waiting for you',
+  ]);
+});
+
 // ── Jump to latest ──
 for (const [what, find, from, to] of [
   ['with Find open', {}, 'a message', 'Find'],

@@ -82,12 +82,12 @@ export function Switcher({bots, names, waiting, last, onPick}: {bots: SceneBot[]
     else if (row.offsetTop + row.offsetHeight > l.scrollTop + l.clientHeight) l.scrollTop = row.offsetTop + row.offsetHeight - l.clientHeight
   })
   if (!open) return null
-  // Count namesakes before filtering. The rows show a run of spaces as one, so count it as one too.
+  // Count namesakes before filtering. A run of spaces shows as one, and a separate accent looks the same as a joined one.
   // Even different descriptions can look alike when shortened, so the number always has its own room.
   const groups = new Map<string, number>()
   const ordered = [...bots.filter((b) => b.main), ...arrange(bots.filter((b) => !b.main), kept)].map((b) => {
     const name = names[b.id] ?? b.name
-    const group = name.trim().replace(/[ \t\r\n]+/g, ' ').toLowerCase()
+    const group = name.trim().replace(/[ \t\r\n]+/g, ' ').toLowerCase().normalize('NFC')
     const place = (groups.get(group) ?? 0) + 1
     groups.set(group, place)
     return {...b, name, group, place}
