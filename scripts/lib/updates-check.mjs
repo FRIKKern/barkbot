@@ -149,6 +149,10 @@ async function sayingChecks({ check, precondition, ev, wait, until, page, update
     if (!route.on || responseStatusCode !== undefined || !/\/api\/version(?:$|\?)/.test(new URL(request.url).pathname + new URL(request.url).search)) return;
     route.asked++;
     if (route.mode === 'hold') return void route.held.push(requestId);
+    if (route.mode === 'newer') return void page.send('Fetch.fulfillRequest', {
+      requestId, responseCode: 200, responseHeaders: [{ name: 'content-type', value: 'application/json' }],
+      body: Buffer.from(JSON.stringify({ build: 'def5678' })).toString('base64'),
+    }).catch(() => {});
     if (route.mode === 'drop') return void page.send('Fetch.failRequest', { requestId, errorReason: 'ConnectionRefused' }).catch(() => {});
     if (typeof route.mode === 'number') return void page.send('Fetch.fulfillRequest', { requestId, responseCode: route.mode, responseHeaders: [{ name: 'content-type', value: 'text/plain' }], body: Buffer.from('refused').toString('base64') }).catch(() => {});
     page.send('Fetch.continueRequest', { requestId }).catch(() => {});
@@ -193,6 +197,21 @@ async function sayingChecks({ check, precondition, ev, wait, until, page, update
     const twice = await read();
     check(`a second press with the same answer is said again in the same region: ${CHECKING}, ${UP}, ${CHECKING}, ${UP}`,
       JSON.stringify(twice.said) === JSON.stringify([CHECKING, UP, CHECKING, UP]) && twice.where?.every((w) => w === 'dialog') && twice.region?.count === 1 && twice.bodyRegion?.count === 1 && twice.focused, twice);
+
+    // Leave the dialog on the answer above. On returning to the tab the page checks once on its own.
+    const shown = async (mode, status) => {
+      route.mode = mode;
+      const before = route.asked;
+      await ev(() => document.dispatchEvent(new Event('visibilitychange')));
+      await until(async () => route.asked > before && (await read()).status === status, 5000, 'Updates to follow the tab').catch(() => {});
+      return { ...await read(), requests: route.asked - before };
+    };
+    const offer = 'A newer BarkBot is running (def5678) Reload';
+    const changed = await shown('newer', offer);
+    const current = await shown('pass', UP);
+    check('Settings left open shows the new build and Reload on return, then clears the offer when current again',
+      twice.status === UP && changed.requests === 1 && changed.status === offer && changed.button === 'Reload' &&
+      current.requests === 1 && current.status === UP && !current.button, { changed, current });
 
     // 3. Each failure says whether pressing again can help; 401 asks to sign in again. Focus stays on the button.
     const CASES = [

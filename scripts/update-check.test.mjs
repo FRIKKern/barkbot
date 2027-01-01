@@ -43,7 +43,7 @@ async function automatic(run) {
   const document = Object.assign(new EventTarget(), { hidden: false });
   const requests = [], writes = [];
   const mount = (autoUpdates) => runInNewContext(effect[0], {
-    document, prefs: { autoUpdates }, useEffect: (start) => start(), updateWords,
+    document, CustomEvent, performance, prefs: { autoUpdates }, useEffect: (start) => start(), updateWords,
     setNewer: (line) => writes.push(line),
     checkForUpdate: () => {
       const { promise, resolve } = Promise.withResolvers();
@@ -75,6 +75,32 @@ async function automatic(run) {
 }
 
 const notice = 'A newer BarkBot is running (def5678)';
+// Run the live Updates page up to its JSX, with the same document as the tab's check.
+// Its manual check sees this build. Leave the dialog mounted as the tab is shown again.
+test('a tab shown again replaces the open Settings answer and clears Reload when current again', (t) => {
+  quiet(t);
+  return automatic(async ({ show, writes, document }) => {
+    const pages = readFileSync(new URL('components/overlays/SettingsPages.tsx', source), 'utf8');
+    const body = pages.match(/function UpdatesPage\([^]*?\n  return \(/)[0].split('\n  return (')[0];
+    let answer;
+    const check = runInNewContext(stripTypeScriptTypes(body + '\n  return check\n}\nUpdatesPage({live: true})'), {
+      document, performance, updateWords, sayReady() {}, say() {},
+      useState: (initial) => [initial, (u) => { answer = u; }],
+      useRef: (current) => ({ current }), useEffect: (start) => { const stop = start(); if (stop) t.after(stop); },
+      checkForUpdate: async () => ({ state: 'current' }),
+    });
+    await check();
+    assert.equal(updateWords(answer), "You're up to date");
+    await show([])('def5678');
+    assert.deepEqual(writes, [notice]);
+    assert.equal(updateWords(answer), notice, 'the open Updates page must show the same build as the conversation');
+    await show([notice])(null, 503);
+    assert.equal(updateWords(answer), notice);
+    await show([notice])('abc1234');
+    assert.equal(updateWords(answer), "You're up to date");
+  });
+});
+
 test('an older automatic check cannot take away a newer notice and Reload', () =>
   automatic(async ({ show, writes }) => {
     const first = show([]), second = show([]);
