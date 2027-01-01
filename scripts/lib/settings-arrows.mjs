@@ -56,6 +56,28 @@ export async function settingsArrows({ check, precondition, ev, open, base, unti
   check('End shows and focuses Updates and Home General',
     end.current === 'Updates' && end.focus === 'Updates' && end.heading === 'Updates' && home.current === 'General' && home.focus === 'General', { end, home });
 
+  // Two long sections on a phone. The second has room to scroll too, so a stale offset can hide its first group.
+  try {
+    await page.send('Emulation.setDeviceMetricsOverride', { width: 390, height: 568, deviceScaleFactor: 1, mobile: false });
+    const position = () => ev(() => {
+      const box = document.querySelector('.settings .view-scroll');
+      const title = box.querySelector('.set-group-head h3');
+      return { top: box.scrollTop, room: box.scrollHeight - box.clientHeight, first: title.textContent.trim(),
+        visible: title.getBoundingClientRect().top >= box.getBoundingClientRect().top && title.getBoundingClientRect().bottom <= box.getBoundingClientRect().bottom };
+    });
+    await ev(() => { const box = document.querySelector('.settings .view-scroll'); box.scrollTop = box.scrollHeight; });
+    const general = await position();
+    precondition('General has been scrolled past its first group', general.top > 100 && !general.visible, general);
+    await key('ArrowDown');
+    const section = await settle((l) => l.current === 'Computer');
+    const computer = await position();
+    precondition('Computer is open and tall enough to scroll', section.focus === 'Computer' && computer.first === 'Your computer' && computer.room > 100, { section, computer });
+    check('after scrolling down General, Computer starts at the top with Your computer in view',
+      computer.top === 0 && computer.visible, { general, computer });
+  } finally {
+    await page.send('Emulation.clearDeviceMetricsOverride');
+  }
+
   await key('Escape');
   await settle((l) => !l.open);
 }

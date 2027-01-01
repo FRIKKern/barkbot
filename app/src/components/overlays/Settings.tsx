@@ -3,7 +3,7 @@
 // The owner's name, e-mail, photo and promo copy are lengths only in the fixtures, so they show as
 // plain placeholders of the captured size, never text. Vault and Usage & billing are never captured
 // (O2): their tabs show their own heading and one plain line that they are not in BarkBot yet.
-import {useContext, useEffect, useId, useRef, useState, type KeyboardEvent} from 'react'
+import {useContext, useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent} from 'react'
 import {Icon} from '../Composer'
 import {searchRows, settingsSections} from './data'
 import {SETTINGS, fit} from './fit'
@@ -376,6 +376,11 @@ export function Settings({page, seen, computerName, computer, online, bots, pref
   const [found, setFound] = useState<string | null>(null)
   const field = useRef<HTMLInputElement>(null)
   const body = useRef<HTMLDivElement>(null)
+  // Sections share one scrolling pane. Start each at the top before a search pick goes to its row.
+  useLayoutEffect(() => {
+    const pane = body.current?.parentElement
+    if (pane) pane.scrollTop = 0
+  }, [shown])
   const listId = useId()
   const live = !!onPref
   const order = useRailOrder()
