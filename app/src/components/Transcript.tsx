@@ -561,23 +561,36 @@ export function Transcript({bot, startedAt, bubbles, working, awaited, error, pr
       return before
     })
   }, [bubbles])
-  // Opening pinned to the end, but never past the New line: when the new replies are taller than
-  // the window, the line sits at the top (where the first row sits scrolled to the top) instead.
+  const readingGap = useRef(0)
+  const setGap = (el: HTMLDivElement, px: number) => {
+    readingGap.current = px
+    el.style.setProperty('--reading-gap', `${px}px`)
+  }
+  // Only the opening placement of New takes the remaining away card into account.
+  // Once the reader has a place, a card coming, changing size or going must not move it.
   const keepLine = (el: HTMLDivElement) => {
     const now = mark.current! // the ResizeObserver's callback is the first render's: read the mark now
     const hidden = now.away?.key
     if (!(hidden ?? now.key) || now.placed || restore.current || !end.following) return
     const line = el.querySelector<HTMLElement>('.new-line')
     if (!line) return
-    const room = line.getBoundingClientRect().top - el.getBoundingClientRect().top - (parseFloat(getComputedStyle(el).paddingTop) || 0)
-    if (room >= 0) {
+    const box = el.getBoundingClientRect()
+    const top = box.top + (parseFloat(getComputedStyle(el).paddingTop) || 0)
+    const card = document.querySelector('.away')?.getBoundingClientRect()
+    // Leave room for the first line even in a short window.
+    const under = card ? Math.min(Math.ceil(card.bottom) + 8, box.bottom - 64) : top
+    const room = line.getBoundingClientRect().top - Math.max(top, under)
+    const target = el.scrollTop + room
+    // Near the start we cannot scroll far enough up. Supply only the missing space.
+    if (card && target < 0) setGap(el, readingGap.current - target)
+    if (room >= 0 || (target < 0 && el.scrollHeight <= el.clientHeight)) {
       // Another batch of stored replies may yet put New above the top. Once they are in, later replies follow the end.
       // In a hidden tab the first piece may be short and the next one long: that is over when the tab is shown.
       if (hidden ? !document.hidden : now.openingSettled) now.placed = true
       return
     }
     now.placed = true
-    el.scrollTop += room
+    el.scrollTop = Math.max(0, target)
     end.letGo()
     setAtEnd(false)
   }
@@ -622,6 +635,7 @@ export function Transcript({bot, startedAt, bubbles, working, awaited, error, pr
     // One that goes in a hidden tab, under the New line of this time away, is not seen as it goes: the place stays.
     const sent = live && wrote.current.place === place && own > wrote.current.own && !(document.hidden && m.away?.marked)
     wrote.current = {place, own}
+    if (!lineOver && readingGap.current) setGap(el, 0)
     if (sent) {
       cancelCentering(el)
       restore.current = null
@@ -906,6 +920,13 @@ export function Transcript({bot, startedAt, bubbles, working, awaited, error, pr
       end.fingerDown(e.targetTouches[0].clientY)
       restore.current = null
       m.placed = true
+    }} onScrollEnd={(e) => {
+      // Retire the gap once it has scrolled away, without interrupting a smooth jump.
+      const el = e.currentTarget
+      if (!readingGap.current || el.scrollTop < readingGap.current) return
+      const y = el.scrollTop - readingGap.current
+      setGap(el, 0)
+      el.scrollTop = y
     }} onScroll={(e) => {
       if (restore.current) return
       const el = e.currentTarget

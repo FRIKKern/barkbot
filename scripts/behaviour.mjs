@@ -2393,7 +2393,7 @@ else {
   // Away one minute: silence. Two longer absences: Bea replied, then Bea is waiting for you (away-announce.mjs).
   if (want('away-announce')) await retry(() => awayAnnounce({ check, precondition, ev, open, base, until, live, flip, stub, first: { name: 'Ada', id: ADA }, second: { name: 'Bea', session: SB } }));
   // Bea replies while away, opened from the rail, then Ada: the card no longer lists her; BarkBot opened keeps her on it; Bea blocked then idle stops reading waiting (away-card-stale.mjs).
-  if (want('away-card-stale')) await retry(() => awayCardStale({ check, precondition, ev, open, base, until, wait, live, flip, stub, main: { name: 'BarkBot' }, first: { name: 'Ada', id: ADA }, second: { name: 'Bea', id: BEA, session: SB } }));
+  if (want('away-card-stale')) await retry(() => awayCardStale({ check, precondition, ev, open, base, until, wait, live, flip, say, page, stub, main: { name: 'BarkBot' }, first: { name: 'Ada', id: ADA }, second: { name: 'Bea', id: BEA, session: SB } }));
   // Bea replies while away, reload: the card still names her; Dismiss, reload: no card; control: opened from the rail, she stays off it over a reload (away-card-reload.mjs).
   if (want('away-card-reload')) await retry(() => awayCardReload({ check, precondition, ev, open, reload: reloadPage, base, until, wait, live, flip, stub, first: { name: 'Ada', id: ADA }, second: { name: 'Bea', id: BEA, session: SB } }));
   // Bea replies while away, Tab to Dismiss and Enter, then the same with Escape: the card goes and the focus is in Prompt (away-dismiss-focus.mjs).
