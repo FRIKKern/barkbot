@@ -8,6 +8,7 @@ import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { path, readState } from './lib/data.mjs';
 import { pages } from './lib/home-page.mjs';
+import { firstUnseen } from '../app/src/chat/seen.ts';
 import { newReply, once, statusLine } from '../app/src/chat/status-line.ts';
 
 const OPENED = Date.parse('2026-12-12T10:00:00Z');
@@ -82,8 +83,8 @@ test('the transcript\'s status says statusLine, timed from when the conversation
 });
 
 // The transcript as it is drawn (Transcript.tsx), alone: what is said out of sight, and Jump to latest's dot.
-async function drawn(t) {
-  const p = await pages(t, {firstUnseen: () => null, seenSeq: () => null, seenAt: () => null, useLocalDay: () => 'today', keptAt: () => null, keyOf: (b) => b.key, topOf: () => null, laterRow: () => null});
+async function drawn(t, seen = null) {
+  const p = await pages(t, {firstUnseen, seenSeq: () => seen, seenAt: () => null, useLocalDay: () => 'today', keptAt: () => null, keyOf: (b) => b.key, topOf: () => null, laterRow: () => null});
   const page = await p.mount('components/Transcript.tsx');
   const el = { scrollTop: 500, scrollHeight: 1000, clientHeight: 500, dataset: {}, querySelector: () => null, querySelectorAll: () => [], getBoundingClientRect: () => ({ top: 0, bottom: 500 }), contains: () => false, closest: () => null, addEventListener() {}, removeEventListener() {} };
   let v;
@@ -182,6 +183,28 @@ test('scrolled up as a message does not go: Jump to latest has no dot; a reply g
   h.up(); assert.equal(h.jump(), 'no dot');
   h.draw(old); assert.equal(h.jump(), 'no dot');
   h.draw([...old, { key: 'local-6', role: 'assistant', text: 'Plums too.' }]); assert.equal(h.jump(), 'dot');
+});
+const opening = (seq) => ({key: `seq-${seq}`, seq, role: seq % 2 ? 'user' : 'assistant', text: `Stored row ${seq}`, replay: 'opening', at: before});
+test('reading up during a reload: a later batch already seen before opening is not a new reply below', async (t) => {
+  const h = await drawn(t, 4);
+  const first = [opening(1), opening(2)], all = [...first, opening(3), opening(4)];
+  h.draw(first);
+  h.up();
+  assert.equal(h.jump(), 'no dot');
+  h.draw(all);
+  assert.equal(h.status(), '');
+  assert.deepEqual([h.jump(), h.description()], ['no dot', undefined]);
+  h.draw([...all, {key: 'local-5', role: 'assistant', text: 'A live reply.'}]);
+  assert.deepEqual([h.jump(), h.description()], ['dot', 'New reply below']);
+});
+test('reading up during a reload: an opening reply beyond the last seen row still gets its dot', async (t) => {
+  const h = await drawn(t, 2);
+  const first = [opening(1), opening(2)];
+  h.draw(first);
+  h.up();
+  assert.equal(h.jump(), 'no dot');
+  h.draw([...first, opening(3), opening(4)]);
+  assert.deepEqual([h.jump(), h.description()], ['dot', 'New reply below']);
 });
 test('an ask alone marks Jump to latest while it waits, even if answering it fails and it unlocks', async (t) => {
   const h = await drawn(t), ask = { id: 'run', what: 'run a command', detail: 'echo apples', answering: null };

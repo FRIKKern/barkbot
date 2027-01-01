@@ -649,7 +649,12 @@ export function Transcript({bot, startedAt, bubbles, working, awaited, error, pr
       if (at && !backIn(at, 'key', bubbles)) restore.current = null
     }
     if (end.following) seen.current = last?.key
-    else if (last?.role === 'assistant' && last.key !== seen.current) setFresh(true)
+    else if (last?.role === 'assistant' && last.key !== seen.current) {
+      // Scrolling up between batches on reload does not make already seen history new.
+      // A saved reading place has its own last reply, matched above.
+      if (!leftAt?.last && last.replay && last.seq !== undefined && m.seen !== null && last.seq <= m.seen) return
+      setFresh(true)
+    }
   }, [bubbles])
   // At the end the button goes, so a jump from the keyboard (the button had the focus) would drop the
   // focus to the page: it goes to Prompt instead, as Send again does. With Find open it goes back there (toFind.ts), but for

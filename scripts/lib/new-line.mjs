@@ -43,5 +43,30 @@ export async function newLine({ check, precondition, ev, open, reload, base, unt
       below: box.scrollHeight - box.scrollTop - box.clientHeight };
   });
   check('new replies taller than the window: it opens with the New line at the top, not scrolled to the end', place.top !== null && Math.abs(place.top) < 2 && place.below > 100, { place });
+  // A reader can scroll before the last batch of the opening history arrives.
+  const first = await opened(4, [four[0], at(2, 'assistant', tall('two'))]);
+  const stream = stub.streams.findLast((s) => s.sid === session && !s.destroyed);
+  const jump = () => ev(() => {
+    const b = document.querySelector('.jump-latest');
+    return {top: document.querySelector('.transcript').scrollTop, button: !!b, dot: !!b?.querySelector('.jump-dot'), description: b?.getAttribute('aria-description')};
+  });
+  precondition('two rows with a long reply are loaded on the opening stream', !!stream && first.length === 2 && first[1].startsWith('assistant two line 1'), {first});
+  await ev(() => { document.querySelector('.transcript').scrollTop = 0; });
+  await until(async () => (await jump()).button, 5000, 'Jump to latest above the loaded end');
+  const up = await jump();
+  precondition('no new reply before the last batch', up.top === 0 && !up.dot && up.description === null, up);
+  const row = (r) => stream.write(`id: ${r.seq}\nevent: message\ndata: ${JSON.stringify(r)}\n\n`);
+  row(at(3, 'user', 'three'));
+  row(four[3]);
+  await until(async () => (await rows()).includes('assistant four'), 5000, 'the old answer');
+  await ev(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(() => done(true)))));
+  const seen = await jump();
+  check('already seen through row four: its late arrival leaves Jump to latest plain and the reader in place',
+    seen.button && seen.top === up.top && !seen.dot && seen.description === null && (await rows()).length === 4, seen);
+  row(at(5, 'user', 'five'));
+  row(at(6, 'assistant', 'six'));
+  await until(async () => (await rows()).includes('assistant six') && (await jump()).dot, 5000, 'the unseen answer and dot');
+  const fresh = await jump();
+  check('row six is new below the reader and lights the dot', fresh.top === up.top && fresh.description === 'New reply below', fresh);
   stub.rows = [];
 }
