@@ -140,6 +140,20 @@ export async function botPage({ check, precondition, ev, open, base, until, wait
     const phone = await openPage();
     const wide = await ev((p) => { const e = document.querySelector(p); if (!e) return null; const r = e.getBoundingClientRect(); const s = e.querySelector('.bot-page-scroll'); return { box: [r.x, r.y, r.width, r.height], over: s.scrollWidth - s.clientWidth, out: [...e.querySelectorAll('button, h1, h2, p')].filter((x) => { const b = x.getBoundingClientRect(); return b.width > 1 && (b.left < 0 || b.right > innerWidth); }).map((x) => x.textContent.trim()) }; }, PAGE);
     check('at 390 the page covers the window, nothing on it is cut or runs past the side', phone.page && near(wide?.box, [0, 0, 390, 800], 0.5) && wide.over === 0 && wide.out.length === 0, wide);
+    // The box above fits even when the last word inside it is clipped. Try both kinds of long name in the same heading.
+    const names = await ev(() => {
+      const heading = document.querySelector('.bot-page-name'), text = heading.firstChild, original = text.data;
+      const scroll = heading.closest('.bot-page-scroll');
+      try {
+        return [original, 'West Harbour Maintenance Schedule North', 'WestHarbourMaintenanceScheduleSouth'].map((name) => {
+          text.data = name;
+          return { name, lines: heading.clientHeight / parseFloat(getComputedStyle(heading).lineHeight),
+            fits: heading.scrollWidth <= heading.clientWidth && heading.scrollHeight <= heading.clientHeight && scroll.scrollWidth <= scroll.clientWidth };
+        });
+      } finally { text.data = original; }
+    });
+    check('at 390 the full bot name fits above the description, even without spaces, and a short name stays on one line',
+      names[0].lines === 1 && names.slice(1).every((n) => n.lines > 1) && names.every((n) => n.fits), names);
     // Bots, with the keyboard's ring and an unread dot (put in here: the scene has none), is painted over the band and not only
     // pressed through it: the same pixels stand there with the band as without (control: beside the button they are others).
     await key('Tab');
