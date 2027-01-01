@@ -61,6 +61,16 @@ test('control: an ASCII path, a trailing slash and a link with words are named a
   assert.equal(only('[Blåbær](https://no.wikipedia.org/wiki/Bl%C3%A5b%C3%A6r)').name, 'Blåbær');
 });
 
+test('Library keeps an underscore inside a linked filename, even inside emphasis', () => {
+  const a = 'https://example.org/d/1', b = 'https://example.org/d/2';
+  assert.deepEqual(named(`[sales_q1.csv](${a}) [salesq1.csv](${b})`), [
+    ['sales_q1.csv', a], ['salesq1.csv', b],
+  ]);
+  assert.equal(only(`[**sales_q1_final.csv**](${a})`).name, 'sales_q1_final.csv');
+  assert.equal(only(`[_blå_1.csv_](${a})`).name, 'blå_1.csv');
+  assert.equal(only(`[__Report__ and _notes_](${a})`).name, 'Report and notes');
+});
+
 // ── Long replies ──
 // The most milliseconds one reading of a long reply may take, with room for a slow machine.
 const LIMIT = 2000;
