@@ -36,7 +36,10 @@ for (const [end, line] of [['lost', MAY], ['500', MAY], ['refuse', NOT]]) for (c
 
 test('closed while it is on its way: once, and the line says that it may have been sent; sent again its person has read that', async () => {
   reset(); const one = await open(); await write(one, 'w4.'); const three = await open(); await write(three, 'so w4. w5.');
-  void one.send(() => new Promise(() => {})); await sleep(20); await shut(one, three);
+  void one.send(() => new Promise(() => {}));
+  // Closed before the request has left, it is rightly «not sent»: so wait for the request, not for a time.
+  for (let i = 0; i < 5000 && !server.asked.length; i++) await sleep(1);
+  assert.equal(server.asked.length, 1, 'control: on its way'); await shut(one, three);
   const t = await open(); assert.equal(t.m.box.text, 'so w4. w5.'); assert.match(t.m.box.line, MAY);
   await t.send('ok'); await quiet(); assert.deepEqual([server.asked.length, server.ran.map((x) => x.content)], [2, ['so w4. w5.']]); assert.match(server.ran[0].by.line, MAY);
 });
