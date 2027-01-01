@@ -67,6 +67,26 @@ export async function longDraft({ check, precondition, ev, open, base, page, wai
   const middle = await pasted('one more line, by Luna\n'.repeat(20) + 'and the last of them ');
   check('20 lines pasted in the middle of a long draft: the caret is in sight after the last of them, and the box does not go to the end of the draft',
     middle.lines === 50 && middle.first.seen && middle.rest.seen && middle.rest.toEnd > 60 && middle.still, middle);
+
+  // Keep editing at the same place, with more of the draft below it, as the window gets shorter.
+  const editing = () => ev(async () => {
+    await new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)));
+    const p = document.querySelector('main .prompt'), s = getSelection(), b = p.getBoundingClientRect();
+    const r = s.getRangeAt(0).getBoundingClientRect();
+    return { width: innerWidth, height: innerHeight, room: p.clientHeight, top: p.scrollTop, left: p.scrollHeight - p.clientHeight - p.scrollTop,
+      typing: document.activeElement === p && s.isCollapsed && p.contains(s.focusNode), before: s.focusNode.data?.slice(0, s.focusOffset),
+      seen: r.height > 0 && r.top >= b.top - 0.5 && r.bottom <= b.bottom + 0.5, spare: b.bottom - r.bottom };
+  });
+  const tall = await editing();
+  precondition('the caret is near the foot of Prompt with more lines below it', tall.typing && tall.seen && tall.spare < 20 && tall.left > 60 && tall.height > 520, tall);
+  try {
+    await page.send('Emulation.setDeviceMetricsOverride', { width: tall.width, height: 460, deviceScaleFactor: 0, mobile: false });
+    const low = await editing();
+    check('a shorter window keeps the same caret in sight in the middle of the draft, without a keystroke',
+      low.height === 460 && low.room < tall.room - 20 && low.typing && low.seen && low.before === tall.before && low.top > tall.top && low.left > 60, { tall, low });
+  } finally {
+    await page.send('Emulation.clearDeviceMetricsOverride');
+  }
   await clearPrompt();
   stub.sessions = []; freshStore();
 }

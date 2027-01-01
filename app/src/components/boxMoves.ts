@@ -4,7 +4,7 @@
 //   a question        178 -> 96 as it is answered: 300 ms on the panel's curve (2026-11-19-choose-b.json)
 // Only the drawing moves: the words, the caret and what a press does are there from the first frame. With reduced motion the
 // box is at its new height at once.
-import {caretIn} from './caretInSight.ts'
+import {caretIn, caretInSight} from './caretInSight.ts'
 
 export const SPRING = 'linear(0 0%, 0.01588 2%, 0.05618 4%, 0.11201 6%, 0.1768 8%, 0.2458 10%, 0.31562 12%, 0.38392 14%, 0.44914 16%, 0.51029 18%, 0.56683 20%, 0.61852 22%, 0.66534 24%, 0.70743 26%, 0.74501 28%, 0.77838 30%, 0.80788 32%, 0.83383 34%, 0.85658 36%, 0.87645 38%, 0.89376 40%, 0.92183 44%, 0.94282 48%, 0.95838 52%, 0.96984 56%, 0.97823 60%, 0.98435 64%, 0.98878 68%, 0.99198 72%, 0.99594 80%, 0.99829 90%, 1 100%)'
 export const PANEL = 'cubic-bezier(0.2, 0, 0, 1)'
@@ -62,6 +62,10 @@ export function boxMoves(): (el: HTMLElement | null, words?: HTMLElement | null)
     const start = going?.startTime ?? (now === null || at === null ? null : Number(now) - Number(at))
     run?.cancel()
     was = look(el)
+    // A shorter window can cut the caret off even when the words stay over the buttons.
+    if (aim && was.window < aim.window && was.height < aim.height && words && document.activeElement === words && getSelection()?.isCollapsed) {
+      caretInSight(words, aim.height - was.height)
+    }
     const least = Math.min(was.height, wordsNeed(el, words)), hidden = !!from && from.height < least - 1 // a rounded height is no reason to begin anew
     if (going && !hidden && aim?.height === was.height && aim.width === was.width) { // drawn again on its way there: it goes on
       going.play()
