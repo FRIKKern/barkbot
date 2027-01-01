@@ -7,7 +7,9 @@
 const STEP = ['Install:', 'npm i', 'Then wait.', 'one thing', 'Go on.'];
 
 export async function replyListCode({ check, precondition, ev, open, base, until, stub }) {
-  const reply = ['Steps:', '1. Install:', '   ```sh', '   npm i', '   ```', '   Then wait.', '   - one thing', '', '   Go on.', '2. Run', '3. ```sh', '   npm test', '   ```', '', '```', 'done', '```'].join('\n');
+  const python = 'def total(items):\n  return sum(items)';
+  const reply = ['Steps:', '1. Install:', '   ```sh', '   npm i', '   ```', '   Then wait.', '   - one thing', '', '   Go on.', '2. Run', '3. ```sh', '   npm test', '   ```',
+    '4. Add this function:', '   ```python', python, '   ```', '', '```', 'done', '```'].join('\n');
   stub.rows = [
     { seq: 1, role: 'user', source_markdown: 'how?' },
     { seq: 2, role: 'assistant', source_markdown: reply },
@@ -54,13 +56,21 @@ export async function replyListCode({ check, precondition, ev, open, base, until
   await ev(() => document.querySelector('.bubble[data-role="assistant"] .bubble-text li .code-box button[aria-label="Copy code"]')?.click());
   await until(async () => (await ev(() => window.__copied.length)) > 0, 3000, 'copied').catch(() => {});
   const copied = await ev(() => window.__copied);
-  check('a reply with "1. Install:", an indented ```sh fence, "2. Run" and "3. ```sh" draws one ol of 3 items with the .code-box inside the first li and none in the second',
-    JSON.stringify(r.tops) === '["ol"]' && r.items === 3 && r.inFirst === 1 && r.inSecond === 0 && r.second === 'Run', { r });
+  check('four steps draw one ol with the .code-box inside the first li and none in the second',
+    JSON.stringify(r.tops) === '["ol"]' && r.items === 4 && r.inFirst === 1 && r.inSecond === 0 && r.second === 'Run', { r });
   check('"3. ```sh" is a step with its code box and no words of the fence, the box at the step\'s own top',
     r.third?.boxes === 1 && r.third.code === 'npm test' && !r.third.words && Math.abs(r.third.under) <= 2, { third: r.third });
   check("the step's words after its code and after its list are drawn below those, each part under the one before it",
     r.places.length === STEP.length && r.places.every((p, i) => p?.high && (i === 0 || (!!r.places[i - 1] && p.top >= r.places[i - 1].bottom - 1))), { step: STEP, places: r.places });
   check("Copy on the step's code block gives exactly npm i, without the step's indent", JSON.stringify(copied) === '["npm i"]', { copied });
-  check('control: an unindented fence after the list is still its own block, outside the list', r.boxes === 3 && r.lastOut, { r });
+  const shown = await ev(() => {
+    const box = document.querySelector('.bubble[data-role="assistant"] .bubble-text ol > li:nth-child(4) .code-box');
+    box?.querySelector('button[aria-label="Copy code"]')?.click();
+    return box?.querySelector('pre')?.textContent;
+  });
+  const pasted = await ev(() => window.__copied.slice(1));
+  check('when def starts flush left under a step, the code box and Copy both keep the two spaces before return',
+    shown === python && pasted.length === 1 && pasted[0] === python, { shown, pasted });
+  check('control: an unindented fence after the list is still its own block, outside the list', r.boxes === 4 && r.lastOut, { r });
   stub.rows = [];
 }
