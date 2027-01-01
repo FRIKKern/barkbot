@@ -77,4 +77,41 @@ async function checkCards({ check, precondition, ev, open, reload, base, until, 
   await open(`${base}/?bot=${first.id}`);
   const other = await cardUp(`${first.name}'s other card`);
   check('control: a different ask id starts blank, nothing pressed, 2 questions still need a choice', other.header === first.name && other.pressed === 'A- B- A- B-' && other.line === '2 questions still need a choice', other);
+
+  // The same switch with a decision still on its way. Hold just this request in the page.
+  const request = `decision-${run}`;
+  for (const bot of [first, second]) stub.rowsBy.set(bot.session, [ask(KEPT)[0], {
+    seq: 2, role: 'approval', metadata: { request_id: request, approval_status: 'pending', tool_name: 'Bash', input: { command: 'ls' } },
+  }]);
+  await open(`${base}/?bot=${first.id}`);
+  const buttons = () => ev(() => [...document.querySelectorAll('.ask-leave .ask-buttons button')].map(b => b.disabled));
+  await until(async () => (await buttons()).length === 2, 5000, 'Allow and Deny');
+  try {
+    await ev(id => {
+      const original = window.fetch;
+      const hold = window.__decision = { calls: 0 };
+      const paused = new Promise(resolve => { hold.release = resolve; });
+      hold.restore = () => { window.fetch = original; hold.release(); delete window.__decision; };
+      window.fetch = async (url, init) => {
+        if (typeof init?.body !== 'string' || !init.body.includes(id)) return original(url, init);
+        hold.calls++;
+        await paused;
+        throw new TypeError('Failed to fetch');
+      };
+      document.querySelector('.ask-leave .ask-deny').click();
+    }, request);
+    await until(() => ev(() => window.__decision.calls === 1), 5000, 'the held Deny');
+    const away = await pick(second), there = await buttons();
+    const returned = await pick(first), here = await buttons();
+    precondition('the other bot has two active buttons and the first bot opens again',
+      away.header === second.name && there.join() === 'false,false' && returned.header === first.name, { away, there, returned });
+    await ev(() => document.querySelector('.ask-leave .ask-allow')?.click());
+    await wait(200);
+    const calls = await ev(() => { window.__decision.release(); return window.__decision.calls; });
+    await until(async () => (await buttons()).join() === 'false,false', 5000, 'the failed call to unlock the buttons');
+    check('switching bots during Deny keeps both buttons disabled until failure and sends only once',
+      here.join() === 'true,true' && calls === 1, { here, calls });
+  } finally {
+    await ev(() => window.__decision?.restore());
+  }
 }

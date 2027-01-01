@@ -387,8 +387,11 @@ const within = <T,>(ms: number, call: (signal: AbortSignal) => Promise<T>): Prom
 
 // The messages on their way now, from before their uploads: the page's, not one bot's, so leaving asks whichever is open.
 const flying = new Set<object>()
+// Home remounts on a bot switch. Its transport stays, as does a decision until it fails or the card closes.
+type Decision = {word: 'allow' | 'deny'; sent: Promise<boolean | undefined>}
+const decisions = new WeakMap<Transport, Map<string, Decision>>()
 // Keep direct choices and Send locked across bot switches until the call fails or the question closes.
-const sendingPicks = new Map<string, Promise<boolean | undefined>>()
+const sendingPicks = new WeakMap<Transport, Map<string, Promise<boolean | undefined>>>()
 
 const PER_FRAME = 200 // stored rows drawn in one frame (useConversation's later)
 /** Runs f on the next frame (a hidden tab draws none: a short timer stands in); gives back its stop. */
@@ -802,12 +805,17 @@ export function useConversation(sessionId: string | null, transport: Transport =
     }
     window.addEventListener('online', wake)
     document.addEventListener('visibilitychange', shown)
+    const deciding = decisions.get(transport) ?? new Map<string, Decision>()
+    decisions.set(transport, deciding)
+    const sendingHere = sendingPicks.get(transport) ?? new Map<string, Promise<boolean | undefined>>()
+    sendingPicks.set(transport, sendingHere)
+    const closeDecision = (id: string) => deciding.delete(picksKey(id, sessionId))
     const closedQuestions = new Set<string>()
     const ahead = new Map<string, string>() // only a separate history read can overtake a live ask
     const closeQuestion = (id: string) => {
       if (closedQuestions.has(id)) return // a final row can follow live confirmation
       closedQuestions.add(id)
-      sendingPicks.delete(picksKey(id, sessionId))
+      sendingHere.delete(picksKey(id, sessionId))
       keepPicks(id, null, sessionId)
     }
     // One more ask. Heard live, it comes after the card that stands, so a press on its way to that one never lands on another. Read
@@ -823,10 +831,20 @@ export function useConversation(sessionId: string | null, transport: Transport =
         closedQuestions.delete(its.id)
         for (const q of its.questions ?? []) q.reasked = true
       }
-      const sending = its.questions && sendingPicks.get(picksKey(its.id, sessionId))
+      const sending = its.questions && sendingHere.get(picksKey(its.id, sessionId))
       if (sending) {
         its.answering = 'choice'
         void sending.then((ok) => { if (!ok && !gone && waiting.current.some((a) => a.questions === its.questions)) change(its.id, {answering: null}) })
+      }
+      const key = picksKey(its.id, sessionId)
+      const decision = !its.questions && deciding.get(key)
+      if (decision) {
+        its.answering = decision.word
+        void decision.sent.then((ok) => {
+          if (ok || gone || deciding.has(key) || !waiting.current.some((a) => a.id === its.id && a.answering === decision.word)) return
+          change(its.id, {answering: null})
+          inDoubt(its.id, retryLine)
+        })
       }
       const since = Math.max(person, replied, from), had = waiting.current
       if (!had.length) several = lapsed = false
@@ -878,7 +896,7 @@ export function useConversation(sessionId: string | null, transport: Transport =
         if (m.role === 'question') {
           if (e.currentTarget !== es && !closedQuestions.has(id) && !waiting.current.some((a) => a.id === id && !a.stored)) ahead.set(id, JSON.stringify(questionsOf(meta?.input)))
           closeQuestion(id)
-        }
+        } else closeDecision(id)
         settled(id)
         remote.delete(id)
         reading.delete(id)
@@ -1274,7 +1292,7 @@ export function useConversation(sessionId: string | null, transport: Transport =
       const cards = remote
       finish()
       // A stopped turn can close a question before its canceled row arrives.
-      for (const a of waiting.current) if (a.questions) closeQuestion(a.id)
+      for (const a of waiting.current) a.questions ? closeQuestion(a.id) : closeDecision(a.id)
       setWaiting(() => NO_ASKS)
       turned().endedAt = Date.now()
       if (!well) owedOf(sessionId).began = 0
@@ -1539,13 +1557,15 @@ export function useConversation(sessionId: string | null, transport: Transport =
           if (own && doubt.current?.id !== own.id && waiting.current.some((a) => a.id === own.id && a.answering)) {
             own.sure = true
             if (!own.decided) closeQuestion(own.id)
+            else closeDecision(own.id)
             settled(own.id)
             const local = own.decided ? [own.decided] : answeredBubbles(own.id, own.cards, '')
             if (local.length) beside(local[0].key, local[local.length - 1].key)
           } else if (several) rows(0, -1)
           else {
             // Without a try here, a stale pending row would put back an ask answered elsewhere.
-            const tried = own || waiting.current.some((a) => a.id === doubt.current?.id)
+            const first = waiting.current[0]
+            const tried = (first && !first.questions && closeDecision(first.id)) || own || waiting.current.some((a) => a.id === doubt.current?.id)
             if (waiting.current[0]?.questions) closeQuestion(waiting.current[0].id)
             if (!tried && started && !tail && waiting.current.length === 1) remote.set(waiting.current[0].id, {after: previous})
             answered.current = null
@@ -1950,8 +1970,12 @@ export function useConversation(sessionId: string | null, transport: Transport =
       const post = transport.answer
       if (!sessionId || !ask || ask.answering || !post || justCame()) return
       const id = ask.id
+      const key = picksKey(id, sessionId), deciding = decisions.get(transport)!
+      if (deciding.has(key)) return
       change(id, {answering: decision})
-      await submit({id, seq: ask.seq, cards: [], decided: decidedBubble(ask, decision, '')}, post.bind(transport, sessionId, id, decision))
+      const sent = submit({id, seq: ask.seq, cards: [], decided: decidedBubble(ask, decision, '')}, post.bind(transport, sessionId, id, decision))
+      deciding.set(key, {word: decision, sent})
+      if (!(await sent) && deciding.get(key)?.sent === sent) deciding.delete(key)
     },
     [sessionId, transport, ask, submit],
   )
@@ -1962,14 +1986,14 @@ export function useConversation(sessionId: string | null, transport: Transport =
       const post = transport.choose
       if (!sessionId || !ask || ask.answering || !post || justCame()) return
       const id = ask.id
-      const key = picksKey(id, sessionId)
-      if (sendingPicks.has(key)) return
+      const key = picksKey(id, sessionId), sendingHere = sendingPicks.get(transport)!
+      if (sendingHere.has(key)) return
       change(id, {answering: 'choice'})
       // Once the bot takes the answer the card stays in the conversation, answered (oracle 1.0.3,
       // oracle-choice-answered): one per question, its chosen rows alone.
       const sending = submit({id, seq: ask.seq, cards: answeredCards(ask.questions ?? [], answers)}, post.bind(transport, sessionId, id, answers))
-      if (ask.questions) sendingPicks.set(key, sending)
-      if (!(await sending) && sendingPicks.get(key) === sending) sendingPicks.delete(key)
+      if (ask.questions) sendingHere.set(key, sending)
+      if (!(await sending) && sendingHere.get(key) === sending) sendingHere.delete(key)
     },
     [sessionId, transport, ask, submit],
   )
