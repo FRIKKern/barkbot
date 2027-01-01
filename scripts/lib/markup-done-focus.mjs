@@ -5,6 +5,7 @@
 // the picture tile. Before, Done's close handed the focus to the tile too, away from the copy.
 // Run on the live page against the stand-in Barkpark (behaviour.mjs, after markupKept).
 import { createHash } from 'node:crypto';
+import { afterDone } from './markup-full.mjs';
 
 const NAME = 'focus.png';
 
@@ -38,6 +39,7 @@ export async function markupDoneFocus({ check, precondition, ev, open, base, unt
         back: mid(d?.querySelector('[aria-label="Back to chat"]')),
         canvas: r ? { x: r.x, y: r.y, w: r.width, h: r.height } : null,
         done: done ? { at: mid(done), disabled: done.disabled || done.getAttribute('aria-disabled') === 'true' } : null,
+        said: d?.querySelector('.markup-said')?.textContent ?? null,
         waiting: [...document.querySelectorAll('.convo > .composer-wrap .attach-pic:not([data-read=reading])')].map((x) => x.getAttribute('aria-label')),
         inPrompt: !!a?.matches('.convo > .composer-wrap .prompt'),
         onTile: !!a?.matches('.turn-attached .picture-tiles .tile-open'),
@@ -74,7 +76,11 @@ export async function markupDoneFocus({ check, precondition, ev, open, base, unt
     const drawn = await seen();
     precondition('after the drag Done is enabled', !!drawn.done && !drawn.done.disabled, { drawn });
     await click(...drawn.done.at);
-    await until(async () => { const s = await seen(); return !s.open && s.waiting.length === 1; }, 5000, 'the marked copy to wait').catch(() => {});
+    // Give Done time to make the PNG. The composer can still be reading it when the viewer closes.
+    const answer = await afterDone(seen, until);
+    if (answer && !answer.open && !answer.waiting.length) {
+      await until(async () => (await seen()).waiting.length > 0, 5000, 'the marked copy to wait').catch(() => {});
+    }
     const after = await seen();
     check('Mark up, a drag across the picture, Done: the viewer is gone, the marked copy waits in the composer and the focus is in .prompt (it was on the picture tile before)',
       !after.open && after.waiting.length === 1 && after.waiting[0] === 'focus marked.png' && after.inPrompt && !after.onTile, { after });

@@ -1,8 +1,9 @@
-// How the rule markup-full (scripts/lib/markup-full.mjs) waits for mark-up's Done: for its answer, not for a time. Node only: what the
+// How markup-full and markup-done-focus wait for mark-up's Done. Node only: what the
 // page shows is played here, one reading at a time.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { afterDone } from './lib/markup-full.mjs';
+import { markupDoneFocus } from './lib/markup-done-focus.mjs';
 
 const PRESSED = { open: true, done: { disabled: false }, said: '' }, AT_WORK = { ...PRESSED, done: { disabled: true } };
 const LINE = { ...PRESSED, said: 'The message holds four' }, GONE = { open: false, done: null, said: null };
@@ -23,4 +24,37 @@ test('Done is there to press again and no line came: read at once, and there is 
 test('Done that never answers is read as it stands, after 15 s', async () => {
   const { found, ms } = await read(AT_WORK);
   assert.deepEqual([found, ms >= 14000 && ms <= 15000], [AT_WORK, true]);
+});
+
+// Play the whole focus rule, including Back and the second visit. Only the wait after Done costs time.
+async function focusRule(answer) {
+  const tile = [1, 0], back = [2, 0], mark = [3, 0], done = [4, 0];
+  const viewer = { open: true, loaded: true, back, mark, waiting: [] };
+  let screen = tile, ms = 0;
+  const checks = [], stub = { pictures: new Map() };
+  const click = async (x) => {
+    if (x === tile[0]) screen = viewer;
+    if (x === back[0]) screen = { ...GONE, onTile: true, waiting: [] };
+    if (x === mark[0]) screen = { ...viewer, canvas: { x: 0, y: 0, w: 120, h: 80 }, done: { at: done, disabled: false } };
+    if (x === done[0]) screen = null;
+  };
+  const ev = async () => !stub.rows.length ? 'eA==' : screen ?? answer(ms);
+  const until = async (ok, limit) => {
+    for (const end = ms + limit; ms < end; ms += 200) if (await ok()) return;
+    throw new Error('timed out');
+  };
+  await markupDoneFocus({ stub, ev, click, until, open: async () => {}, base: '', session: 'one', page: { send: async () => {} },
+    precondition: (what, ok) => assert.ok(ok, what), check: (_, ok) => checks.push(ok) });
+  return { checks, ms };
+}
+const busy = { ...AT_WORK, waiting: [] }, ready = { ...GONE, waiting: ['focus marked.png'], inPrompt: true };
+test('focus: Done still busy at five seconds, then the viewer closes and the copy finishes loading', async () => {
+  const result = await focusRule((ms) => ms < 6000 ? busy : ms < 6400 ? { ...ready, waiting: [] } : ready);
+  assert.deepEqual(result, { checks: [true, true], ms: 6400 });
+});
+test('focus: a stuck Done, a refusal, a missing copy or focus back on the tile still fails the check', async () => {
+  assert.deepEqual(await focusRule(() => busy), { checks: [true, false], ms: 15000 });
+  assert.deepEqual(await focusRule(() => ({ ...LINE, waiting: [] })), { checks: [true, false], ms: 0 });
+  assert.deepEqual(await focusRule(() => ({ ...ready, waiting: [] })), { checks: [true, false], ms: 5000 });
+  assert.deepEqual(await focusRule(() => ({ ...ready, onTile: true, inPrompt: false })), { checks: [true, false], ms: 0 });
 });
