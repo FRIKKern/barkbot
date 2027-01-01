@@ -97,7 +97,7 @@ test('Go to bot distinguishes names that display alike after spaces collapse', a
   const { win } = page(t);
   const draw = await mount(t, 'Switcher', { arrange: (bots) => bots, searchRows: overlayData.searchRows });
   const bots = [{ id: 'a', name: 'Ada Review', description: 'North' }, { id: 'b', name: 'Ada  Review', description: 'South' }];
-  const props = { bots, names: {} };
+  const props = { bots, names: {}, waiting: [] };
   draw(props);
   win.dispatchEvent(Object.assign(new Event('keydown'), { key: 'k', metaKey: true }));
   draw(props)('switcher-field').onChange({ target: { value: 'REVIEW ada' } });

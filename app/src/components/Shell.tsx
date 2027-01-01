@@ -540,7 +540,7 @@ export function Shell({scene: start, transcript, composer, onSendAbout, onAboutL
         }} />
         {viewing && <Viewer key={`${viewing.ids.join()} ${viewing.at}`} viewing={viewing} botId={start.active} bot={viewing.waiting ? null : lastWords()} onClose={closeViewer} onSend={onSendAbout} onLeft={onAboutLeft} onHolds={onAboutHolds} />}
         {/* ⌘K: Go to bot, a pick by typed name (Switcher.tsx). */}
-        <Switcher bots={scene.bots} names={names} last={() => between ? start.active : lastBot} onPick={pick} />
+        <Switcher bots={scene.bots} names={names} waiting={waitingBots.filter((id) => id !== active)} last={() => between ? start.active : lastBot} onPick={pick} />
       </div>
     </OpenViewer.Provider>
   )

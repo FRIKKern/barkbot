@@ -26,7 +26,7 @@ const BLOCKED = '[role=dialog]:not(.preview), [role=menu], [role=listbox]'
 const SHUT = {open: false, query: '', selected: null as string | null, from: null as HTMLElement | null}
 let box = SHUT
 
-export function Switcher({bots, names, last, onPick}: {bots: SceneBot[]; names: Record<string, string>; last?: () => string | undefined; onPick: (id: string) => void}) {
+export function Switcher({bots, names, waiting, last, onPick}: {bots: SceneBot[]; names: Record<string, string>; waiting: string[]; last?: () => string | undefined; onPick: (id: string) => void}) {
   const [open, setOpen] = useState(() => box.open)
   const [query, setQuery] = useState(() => box.query)
   // Keep the bot's id across pages. A bot above it may be missing from the next read.
@@ -146,13 +146,14 @@ export function Switcher({bots, names, last, onPick}: {bots: SceneBot[]; names: 
           turned.current = e.timeStamp
         }}>
           {rows.map((b, i) => {
+            const status = waiting.includes(b.id) ? 'Waiting for you' : ''
             const total = groups.get(b.group)!
             const place = total > 1 ? `${b.place} of ${total}` : ''
             const looks = [b.colour && colourName(b.colour), b.shape].filter(Boolean).join(' ')
             const clue = [b.main && 'Main Bot', looks, b.description?.trim()].filter(Boolean).join(' · ')
             return (
-              <div key={b.id} id={`switcher-${i}`} className="switcher-row" role="option" aria-selected={i === lit}
-                aria-label={place ? [b.name, place, clue].filter(Boolean).join(', ') : undefined}
+              <div key={b.id} id={`switcher-${i}`} className={status ? 'switcher-row switcher-asking' : 'switcher-row'} role="option" aria-selected={i === lit}
+                aria-label={place || status ? [b.name, place, place && clue, status].filter(Boolean).join(', ') : undefined}
                 onMouseDown={(e) => e.preventDefault()} onPointerMove={() => i !== lit && byHand() && setSelected(b.id)}
                 onMouseEnter={() => i !== lit && wheeled.current && setSelected(b.id)} onClick={() => go(b.id)}>
                 {place ? (
@@ -164,7 +165,8 @@ export function Switcher({bots, names, last, onPick}: {bots: SceneBot[]; names: 
                     </span>
                     <span className="switcher-place">{place}</span>
                   </span>
-                ) : b.name}
+                ) : status ? <span className="switcher-name">{b.name}</span> : b.name}
+                {status && <span className="switcher-waiting">{status}</span>}
               </div>
             )
           })}
