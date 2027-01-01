@@ -5,6 +5,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
+import { runInNewContext } from 'node:vm';
 import { backToTile, drawerStart, leaveTile, leftDrawer, notePick, takePick } from '../app/src/components/railDrawer.ts';
 
 // An element: a tag, classes, attributes and a parent. It answers the compound selectors railDrawer.ts
@@ -68,6 +69,34 @@ test('opening the drawer: the focus goes to the rail\'s Tab stop (the open bot\'
   // No rail on the page: nothing to focus, nothing thrown.
   assert.equal(drawerStart(null), null);
   assert.equal(drawerStart(undefined), null);
+});
+
+test('closing the drawer from the backdrop returns focus to Bots even after the tile has blurred', () => {
+  const shell = readFileSync(new URL('../app/src/components/Shell.tsx', import.meta.url), 'utf8');
+  assert.match(shell, /className="rail-scrim" onClick=\{closeRail\}/);
+  const handler = shell.match(/const closeRail = useCallback\([\s\S]*?\n  \}, \[.*?\]\)/);
+  assert.ok(handler);
+  const { rail, bots, pill } = page();
+  const body = rail.closest('body');
+  const close = (activeElement, railOpen, onPage = null) => {
+    let closed = false;
+    runInNewContext(`${handler[0]}\ncloseRail()`, {
+      useCallback: (fn) => fn, document: { body, activeElement }, railOpen,
+      setRailOpen: (open) => { closed = !open; },
+      pageBots: { current: onPage }, botsRef: { current: bots },
+    });
+    assert.ok(closed);
+  };
+  close(body, true);
+  assert.equal(bots.focused, 1, 'backdrop left focus on the body instead of Bots');
+  const other = el('button');
+  close(body, true, other);
+  assert.equal(other.focused, 1, 'the bot page has its own Bots button');
+  close(body, false);
+  close(pill, true);
+  assert.equal(bots.focused, 1, 'neither a closed drawer on resize nor focus elsewhere requests Bots');
+  close(drawerStart(rail), true);
+  assert.equal(bots.focused, 2, 'Escape from the tile still returns to Bots');
 });
 
 test('a focus leaving the drawer closes it only when it lands in what the drawer covers', () => {
