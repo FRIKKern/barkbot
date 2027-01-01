@@ -43,7 +43,7 @@ export type Bubble = {
    *  Deny answered instead (`question` is what was asked, as "run a command"; `detail` its first line).
    *  `picks`: the rows of a question where several can be picked, in its order; one with no letter is words, shown as
    *  written. `letter` and `label` then name them all, for what copies or reads out the card. */
-  answered?: {question: string; letter: string; label: string; picks?: PickedRow[]; decision?: 'allow' | 'deny'; detail?: string | null}
+  answered?: {question: string; header?: string | null; letter: string; label: string; picks?: PickedRow[]; decision?: 'allow' | 'deny'; detail?: string | null}
   /** When the message was written (ISO): Barkpark's inserted_at for a stored row, the page's clock for
    *  one it shows before its row comes. The transcript draws a time row by it (Transcript.tsx laterRow). */
   at?: string
@@ -275,14 +275,16 @@ function picksOf(q: Question, answer: unknown): PickedRow[] {
 // none. A pick-several one has a row for each chosen option (not read on the oracle: the same card).
 function answeredCards(questions: Question[], answers: Record<string, unknown>): NonNullable<Bubble['answered']>[] {
   return questions.flatMap((q) => {
+    // The header can be the only difference between two questions with the same wording.
+    const head = {question: q.question, ...(q.header && {header: q.header})}
     if (q.multi) {
       const picks = picksOf(q, answers[q.question])
-      return picks.length ? [{question: q.question, letter: picks.map((p) => p.letter ?? '·').join(', '), label: picks.map((p) => p.label).join(', '), picks}] : []
+      return picks.length ? [{...head, letter: picks.map((p) => p.letter ?? '·').join(', '), label: picks.map((p) => p.label).join(', '), picks}] : []
     }
     const label = answers[q.question]
-    if (typeof label === 'string' && sharedLabel(q, label)) return [{question: q.question, letter: '·', label, picks: [{letter: null, label}]}]
+    if (typeof label === 'string' && sharedLabel(q, label)) return [{...head, letter: '·', label, picks: [{letter: null, label}]}]
     const i = q.options.findIndex((o) => o.label === label)
-    return typeof label === 'string' && i >= 0 ? [{question: q.question, letter: LETTERS[i] ?? '·', label}] : []
+    return typeof label === 'string' && i >= 0 ? [{...head, letter: LETTERS[i] ?? '·', label}] : []
   })
 }
 // Each answered card is keyed by its ask and its place, so the live answer and Barkpark's stored

@@ -168,6 +168,28 @@ const day = (header, multi = false, question = 'Which day?', labels = ['Monday',
 const twoLeft = '2 questions still need a choice', oneLeft = '1 question still needs a choice';
 const mismatch = 'Questions with the same wording need the same answer here.';
 
+for (const [when, show] of [['after Send', answer], ['on reload', loaded]]) {
+  test(`same words: Pickup and Return still identify the two answers ${when}`, async t => {
+    const questions = [day('Pickup'), day('Return'), {...DAYS, header: 'Delivery'}];
+    const h = await show(t, questions, {'Which day?': 'Monday', 'Which days?': when === 'on reload' ? 'Mon, Wed' : ['Mon', 'Wed']});
+    const answered = h.view().bubbles.filter(b => b.answered).map(b => b.answered);
+    assert.deepEqual(answered.map(a => [a.header, a.question, a.label]), [
+      ['Pickup', 'Which day?', 'Monday'], ['Return', 'Which day?', 'Monday'], ['Delivery', 'Which days?', 'Mon, Wed'],
+    ]);
+  });
+}
+
+test('the heading stays above the chosen day while sending and on the answered card', async t => {
+  const page = await pages(t);
+  const card = await page.mount('components/Cards.tsx');
+  const {all} = card.draw({id: 'trip', bot: 'Ada', questions: [day('Return')], locked: false, onChoose: () => {}});
+  all.find(x => x.props?.className === 'ask-choice').props.onClick({detail: 1});
+  const expected = ['Return', 'Which day?', 'A', 'Monday'];
+  assert.deepEqual(words(card.draw({locked: true}).all[0]), expected);
+  const {AnsweredCard} = await import('../app/src/components/Cards.tsx?heading');
+  assert.deepEqual(words(AnsweredCard({header: 'Return', question: 'Which day?', letter: 'A', label: 'Monday'})), expected);
+});
+
 // Each read checks the whole card before handing back the controls for the next press.
 async function withCard(t, questions, draft, run) {
   let reads = 0;
