@@ -26,6 +26,16 @@ export async function newBotSameName({ check, precondition, ev, open, base, unti
   check('control: typing Zed, a name no bot has, shows no already-have line and Create is enabled', zed.name === 'Zed' && zed.line === null && zed.create === false, zed);
   await typeName('  ada ');
   const ada = await state();
+  // Measure the live warning with a single long word, leaving the bot and the draft alone.
+  const fit = await ev(() => {
+    const line = document.querySelector('.dialog.new-bot .new-bot-same'), body = line?.closest('.dialog-body');
+    if (!body) return null;
+    const suffix = document.createTextNode('NorthernRegionQuarterlyPlanningAndDeliveryForOperationsApril'.repeat(2));
+    line.append(suffix);
+    try { return { line: line.scrollWidth - line.clientWidth, body: body.scrollWidth - body.clientWidth }; }
+    finally { suffix.remove(); }
+  });
+  check('a long name in the duplicate warning fits without scrolling New Bot sideways', fit?.line === 0 && fit.body === 0, fit);
   await typeName('Ada2');
   const ada2 = await state();
   check("typing ada in Create new Bot with Ada in the rail shows 'You already have a bot named Ada' and Create stays enabled; typing Ada2 removes it",
