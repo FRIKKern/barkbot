@@ -194,6 +194,32 @@ test('the rows are read again while a card waits, an old card that was never ans
   }
   ok({});
 });
+for (const source of ['live', 'stored']) for (const answered of [true, false]) {
+  test(`a ${source} question behind the reconnect cursor: ${answered ? 'answered on the phone' : 'still waiting'}`, async (t) => {
+    const p = await page(t);
+    const input = {questions: [{question: 'Which day?', options: ['Monday', 'Tuesday']}]};
+    const metadata = {request_id: 'day', tool_name: 'AskUserQuestion', input, approval_status: 'pending'};
+    if (source === 'live') {
+      p.open(); p.begin(); p.h.fleet('blocked');
+      p.say('approval_requested', {approval_id: 'day', native: {tool_name: 'AskUserQuestion', input}});
+      p.h.view(); p.drop(); p.pass(1000);
+    } else p.h.fleet('blocked');
+    p.rows.push({seq: 2, role: 'question', inserted_at: AT, metadata});
+    p.open();
+    const card = p.pass(1000).ask;
+    assert.deepEqual([card.id, card.seq, !!card.stored, card.answering], ['day', 2, source === 'stored', null]);
+    p.drop();
+    if (answered) {
+      Object.assign(metadata, {approval_status: 'allowed', answers: {'Which day?': 'Tuesday'}});
+      p.h.fleet('working');
+    }
+    p.pass(1000); p.open();
+    const v = p.pass(5000);
+    if (answered) assert.equal(v.ask, null, 'the phone already answered this question');
+    else assert.deepEqual([v.ask?.id, v.ask?.answering], ['day', null]);
+    assert.deepEqual(v.bubbles.filter(b => b.answered).map(b => b.answered.label), answered ? ['Tuesday'] : []);
+  });
+}
 for (const [source, status] of [['live', 'allowed'], ['stored', 'allowed'], ['live', 'pending'], ['live', 'confirmed before the read']]) {
   test(`Allow while reconnecting on a ${source} card after reading its row: ${status}`, async (t) => {
     const calls = [];
