@@ -107,6 +107,29 @@ export async function railPhone({ check, precondition, ev, wait, until, page, cl
     const two = await settle((l) => !l.find, 'the second Escape to close Find');
     check('a second Escape closes Find', one.find && !two.find && shut(two), two);
 
+    // A press in the padding above the first tile blurs it before typing moves focus to Prompt.
+    const drawer = await openRail();
+    await click(44, 24);
+    const blank = await look();
+    precondition('the drawer stays open with no control focused after a press above the first tile',
+      out(drawer) && out(blank) && blank.focus === 'BODY' && !blank.find, blank);
+    const type = async (key) => {
+      const event = { key, code: `Key${key.toUpperCase()}`, windowsVirtualKeyCode: key.toUpperCase().charCodeAt(0) };
+      await page.send('Input.dispatchKeyEvent', { ...event, type: 'keyDown', text: key, unmodifiedText: key });
+      await page.send('Input.dispatchKeyEvent', { ...event, type: 'keyUp' });
+    };
+    await type('x');
+    await until(async () => shut(await look()), 3000, 'typing to close the drawer').catch(() => {});
+    const typed = await look();
+    const box = await ev(() => {
+      const prompt = document.querySelector('main .prompt'), r = prompt?.getBoundingClientRect();
+      return { focused: document.activeElement === prompt, typed: prompt?.textContent.endsWith('x'),
+        hit: !!r && prompt.contains(document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2)) };
+    });
+    check('typing after a press on empty drawer space leaves Prompt focused and in reach, with the drawer shut',
+      shut(typed) && box.focused && box.typed && box.hit, { typed, box });
+    if (box.focused && box.typed) await press('Backspace', 'Backspace', 8);
+
     await size(1040, 720);
     await show(3);
     const wide = await look();

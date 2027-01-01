@@ -93,6 +93,7 @@ export const OTHER_RULES = Object.freeze({
   'switcher-previous': 'the previous bot after a failed opening',
   'bot-switcher': 'finding a bot by name',
   'switcher-words': 'finding a bot by name',
+  'rail-phone': 'typing uncovers the message box under the Bots drawer',
   'find-close': 'where the focus goes when Find closes',
   'ask-answer-focus': "where the focus goes when the bot's question or ask is answered",
   'ask-letters': 'held choice keys leave the draft in Prompt intact',

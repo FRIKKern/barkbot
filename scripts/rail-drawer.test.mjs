@@ -4,6 +4,7 @@
 // elements, no browser. The live page is held by scripts/lib/rail-phone.mjs (gate-fast).
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
+import { stripTypeScriptTypes } from 'node:module';
 import { test } from 'node:test';
 import { runInNewContext } from 'node:vm';
 import { backToTile, drawerStart, leaveTile, leftDrawer, notePick, takePick } from '../app/src/components/railDrawer.ts';
@@ -114,6 +115,35 @@ test('a focus leaving the drawer closes it only when it lands in what the drawer
   assert.equal(leftDrawer({}), false, 'a place that is not an element (the window) keeps it open');
 });
 
+test('typing after a press on empty drawer space uncovers the focused message box', () => {
+  const shell = readFileSync(new URL('../app/src/components/Shell.tsx', import.meta.url), 'utf8');
+  const effect = shell.slice(shell.indexOf('  useEffect(() => {\n    if (!railOpen'), shell.indexOf('  const closePanel ='));
+  const { rail, bots, row } = page();
+  const prompt = el('div', { cls: ['prompt'], parent: bots.closest('main.convo') });
+  const changes = [], listeners = new Map();
+  const document = {
+    addEventListener: (type, fn) => listeners.set(type, fn),
+    removeEventListener: (type, fn) => { if (listeners.get(type) === fn) listeners.delete(type); },
+  };
+  const cleanup = runInNewContext(stripTypeScriptTypes(effect), {
+    useEffect: (fn) => fn(), railOpen: true, PHONE: 'phone', matchMedia: () => ({ matches: true }),
+    document, drawerStart, leftDrawer, botsRef: { current: bots }, setRailOpen: (open) => changes.push(open),
+  });
+  const tile = drawerStart(rail);
+  const move = (from, to) => {
+    if (from) listeners.get('focusout')?.({ target: from, relatedTarget: to });
+    if (to) listeners.get('focusin')?.({ target: to, relatedTarget: from });
+  };
+  move(tile, row);
+  move(row, tile);
+  move(tile, null);
+  assert.deepEqual(changes, [], 'a menu, a tile and a blur alone keep the drawer open');
+  move(null, prompt);
+  assert.deepEqual(changes, [false], 'Prompt gained focus after the tile had already blurred');
+  cleanup();
+  assert.equal(listeners.size, 0);
+});
+
 test('a pick from the drawer is taken once, by the picked bot\'s page only', () => {
   notePick('b', true);
   assert.equal(takePick('b'), true, 'the page made for Bot b puts the focus on its Bots button');
@@ -165,8 +195,6 @@ test('Shell wires the drawer: focus to the Tab stop on open, close on a focus th
   const shell = readFileSync(new URL('../app/src/components/Shell.tsx', import.meta.url), 'utf8');
   const opening = shell.slice(shell.indexOf('const [railOpen, setRailOpen]'), shell.indexOf('const closePanel'));
   assert.match(opening, /if \(!railOpen \|\| !matchMedia\(PHONE\)\.matches\) return\s+[\s\S]*drawerStart\(botsRef\.current\?\.closest\('\.app'\)\?\.querySelector\('aside\.rail'\)\)\?\.focus\(\)/);
-  assert.match(opening, /addEventListener\('focusout', shut\)[\s\S]*removeEventListener\('focusout', shut\)/);
-  assert.match(opening, /leftDrawer\(e\.relatedTarget/);
   const pick = shell.slice(shell.indexOf('const pick = (id: string)'), shell.indexOf('const [renameAsk'));
   assert.match(pick, /notePick\(id, fromDrawer && id !== active\)/);
   assert.match(pick, /if \(fromDrawer\) botsRef\.current\?\.focus\(\)/);
