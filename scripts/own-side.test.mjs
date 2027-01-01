@@ -36,7 +36,8 @@ async function transcript(t) {
       if (from === 'react') return next(REACTS, context);
       if (from === 'react/jsx-runtime') return next(asData('export const jsx = (type, props, key) => ({type, props, key}); export const jsxs = jsx; export const Fragment = "fragment"'), context);
       if (!context.parentURL?.startsWith(file)) return next(from, context);
-      if (/\/(blocks|inline-spans|toFind|scroll-end|status-line)$/.test(from)) return next(`${from}.ts`, context);
+      if (from === './OwnText') return next(asData('export const OwnText = () => null, web = (url) => /^https?:[/][/]/i.test(url)'), context);
+      if (/\/(blocks|inline-spans|link-address|toFind|scroll-end|status-line)$/.test(from)) return next(`${from}.ts`, context);
       return next(asData((asks.get(from) ?? []).map((n) => `export const ${n} = globalThis.__given('${n}')`).join('\n') + `\n// ${file} ${Math.random()}`), context);
     },
     load: (url, context, next) => (url.startsWith(file) ? { format: 'module', shortCircuit: true, source: code } : next(url, context)),
@@ -125,6 +126,18 @@ test('code and an address have a direction of their own, also in an Arabic line,
   assert.deepEqual(reply(mod, `\`npm i\` ${AR}`).filter((x) => x.type === 'p').map((x) => x.props.dir), ['auto']);
   assert.match(readFileSync(new URL('src/components/CodeBlock.tsx', app), 'utf8'), /<div className="code-box" dir="ltr"/, 'the whole block, so its bar and its lines');
   assert.match(readFileSync(new URL('src/styles/transcript.css', app), 'utf8'), /^\.bubble-text li \{ text-align: start; \}$/m);
+});
+test('a named link in a reply opens the web address inside its angle brackets', async (t) => {
+  const { mod } = await transcript(t);
+  const links = (text) => flat(mod.Inline({ text })).filter((x) => x.type === 'a').map(({ props }) => [props.children.props.text, props.href, props.title]);
+  const url = 'https://example.com/Guide_(2027)?a=1&b=2';
+  assert.deepEqual(links(`[Guide](${url})`), [['Guide', url, undefined]]);
+  assert.deepEqual(links(`[Guide](<${url}> "Read")`), [['Guide', url, 'Read']]);
+  assert.deepEqual(links('[Home](<http://example.com/>)'), [['Home', 'http://example.com/', undefined]]);
+  for (const text of [`[Guide](<${url})`, '[Guide](<./file>)', '[Guide](<mailto:a@example.com>)', '[Guide](<<https://example.com>>)']) {
+    assert.deepEqual(links(text), [], text);
+    assert.equal(words(mod.Inline({ text })), text);
+  }
 });
 test('each cell of a table, its head too, takes the direction of its own words; one the reply sets to a side stays there', async (t) => {
   const { mod } = await transcript(t);

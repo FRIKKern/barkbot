@@ -133,13 +133,15 @@ const BR = /<br\s*\/?>/i
 const plain = (part: string, br: boolean, key: number) => (
   <Fragment key={key}>{br ? part.split(BR).flatMap((s, k) => (k ? [<br key={k} />, s] : [s])) : part}</Fragment>
 )
+// The same <address> can stand alone or be the destination in [words](<address>).
+const ANGLE_URL = /^<(https?:\/\/[^\s<>]+)>$/i
 export function Inline({text, inLink = false, br = false}: {text: string; inLink?: boolean; br?: boolean}) {
   const parts = inlineSpans(text, MARK)
   return (
     <>
       {parts.map((part, j): ReactNode => {
         if (/^\\[!-\/:-@\[-`{-~]$/.test(part)) return <Fragment key={j}>{part.slice(1)}</Fragment>
-        const auto = /^<(https?:\/\/[^\s<>]+)>$/i.exec(part)
+        const auto = ANGLE_URL.exec(part)
         if (auto && !inLink) return link(auto[1], auto[1], j)
         if (j % 2 && part.startsWith('**')) return <strong key={j}><Inline text={part.slice(2, -2)} inLink={inLink} br={br} /></strong>
         if (j % 2 && part.startsWith('`')) return <code key={j} dir="ltr">{/``|[ \r\n]/.test(part) ? codeText(part) : part.slice(1, -1)}</code>
@@ -147,7 +149,10 @@ export function Inline({text, inLink = false, br = false}: {text: string; inLink
         if (j % 2 && /^([*_]).+\1$/.test(part)) return <em key={j}><Inline text={part.slice(1, -1)} inLink={inLink} br={br} /></em>
         if (inLink) return plain(part, br, j)
         const md = j % 2 ? MD_LINK.exec(part) : null
-        if (md && web(md[2])) return link(markdownHref(md[2]), md[1] ? <Inline text={md[1]} inLink br={br} /> : 'image', j, md[3])
+        if (md) {
+          const href = ANGLE_URL.exec(md[2])?.[1] ?? md[2]
+          if (web(href)) return link(markdownHref(href), md[1] ? <Inline text={md[1]} inLink br={br} /> : 'image', j, md[3])
+        }
         if (j % 2 && !md && web(part)) return link(part, part, j)
         return plain(part, br, j)
       })}
