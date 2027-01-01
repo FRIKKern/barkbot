@@ -61,6 +61,19 @@ export function useKeptUnread(open: string, rows: Record<string, Pick<Last, 'at'
   useEffect(() => {
     if (kept.includes(open)) setKept((k) => k.filter((id) => id !== open))
   }, [open, kept.join(' ')])
+  // Reading in another window clears only the restored dot whose reply it reached.
+  useEffect(() => {
+    if (!kept.length) return
+    const read = (e: StorageEvent) => {
+      const id = kept.find((id) => e.key === seenKey(id))
+      if (!id) return
+      const at = rows[id]?.at
+      const seen = botSeenAt(id)
+      if (at && seen !== null && seen >= Date.parse(at)) setKept((k) => k.filter((other) => other !== id))
+    }
+    window.addEventListener('storage', read)
+    return () => window.removeEventListener('storage', read)
+  }, [kept, rows])
   // The window getting focus clears every dot, as it does the live ones.
   useEffect(() => {
     const clear = () => setKept([])
