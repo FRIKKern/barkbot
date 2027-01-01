@@ -74,6 +74,8 @@
 :root[data-theme='light'] .qcard-box { box-shadow: rgb(17 17 17 / 0.1) 0 0 0 0.5px; --shade: 0 2px 8px rgb(0 0 0 / 0.09); } /* half the dark's shade, as the file's below */
 /* A picked answer's letter: dark ink on the blue read 3.7:1, white 5.1:1. WCAG 1.4.3. */
 :root[data-theme='light'] .ask-letter.picked { color: rgb(255 255 255); }
+/* Print uses dark ink in both themes. With background graphics on, Dark's file card would stay nearly black. */
+@media print { .file-box { background-color: var(--bg); } }
 :root[data-theme='light'] .file-box { background-color: rgb(250 250 250); box-shadow: rgb(17 17 17 / 0.12) 0 0 0 0.5px; --shade: 0 1px 4px rgb(0 0 0 / 0.05), 0 6px 12px rgb(0 0 0 / 0.1); }
 :root[data-theme='light'] .page-sheet { background-color: rgb(255 255 255); box-shadow: rgb(17 17 17 / 0.16) 0 0 0 0.5px; }
 /* The sheet's lines, as clear on it as in the dark (2.05:1, the real app's): the dark's near white was not to be seen. */
