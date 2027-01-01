@@ -104,6 +104,13 @@ async function reader(t, text, platform = 'MacIntel') {
   assert.ok(of('.reader-text'), 'the file is shown');
   const me = {
     body,
+    scroll(metrics) {
+      const box = of('.reader-text').node;
+      Object.assign(box, metrics);
+      box.props.onScroll();
+      draw();
+      return of('.reader-text').el.props.children.props.style;
+    },
     focus: (q) => (of(q) ?? assert.fail(`no ${q}`)).node.focus(),
     /** A key where the focus is: what it stands in hears it first, then the window. True: the page took it. */
     press(key, more = {}) {
@@ -131,6 +138,17 @@ async function reader(t, text, platform = 'MacIntel') {
 
 const TWO = 'oak\nfir\noak\n', THREE = 'oak\nfir\noak\nelm\noak\n';
 const G = { metaKey: true }, BACK = { metaKey: true, shiftKey: true };
+
+test('the last column of a tab-separated report stays in reach while only short rows are drawn', async (t) => {
+  const columns = '1\t'.repeat(80);
+  const me = await reader(t, columns + '5\n' + '2\n'.repeat(999) + columns + '9');
+  // With 8px cells, the final digit ends at column 641. Include the 56px gutter and 20px end padding.
+  const width = 641 * 8 + 76;
+  const middle = me.scroll({ clientWidth: 800, scrollWidth: width, scrollLeft: width - 800, scrollTop: 10000 });
+  const rows = me.body.querySelectorAll('.reader-code');
+  assert.ok(rows.length > 0 && rows.every((row) => row.props.children === '2'));
+  assert.ok(middle.minWidth.includes(`${width}px`), `the spacer should keep the measured ${width}px, got ${middle.minWidth}`);
+});
 
 test('two matches, the focus in the text: Command+G goes to the second', async (t) => {
   const me = await reader(t, TWO);

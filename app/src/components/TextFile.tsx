@@ -312,9 +312,16 @@ function Lines({name, lines, text, find, onFindClose}: {name: string; lines: str
   const [at, setAt] = useState(0)
   const [rows, setRows] = useState(() => Math.ceil(window.innerHeight / LINE))
   const wide = useMemo(() => lines.reduce((m, l) => Math.max(m, l.length), 0), [lines])
+  const [measured, setMeasured] = useState(0)
   const look = () => {
     const el = box.current
     if (!el) return
+    // A tab can span several columns. Keep the width scrolled across before the wide rows
+    // leave the page, or the browser pulls the reader sideways as it scrolls down.
+    if (el.scrollLeft > 0 && lines.length > MORE) {
+      const width = el.scrollWidth
+      setMeasured((was) => Math.max(was, width))
+    }
     setAt(Math.floor(el.scrollTop / LINE))
     setRows(Math.ceil(el.clientHeight / LINE))
   }
@@ -376,7 +383,7 @@ function Lines({name, lines, text, find, onFindClose}: {name: string; lines: str
         </div>
       )}
       <div className="reader-text" tabIndex={0} role="region" aria-label={`Text of ${name}`} ref={box} onScroll={look}>
-        <div style={{position: 'relative', height: lines.length * LINE, paddingTop: first * LINE, minWidth: all ? undefined : `calc(${wide}ch + 76px)`}}>
+        <div style={{position: 'relative', height: lines.length * LINE, paddingTop: first * LINE, minWidth: all ? undefined : `max(${wide}ch + 76px, ${measured}px)`}}>
           {[...drawn].sort((a, b) => a - b).map((n) => (
             <div className="reader-line" key={n} style={n < first || n >= last ? {position: 'absolute', top: n * LINE} : undefined}>
               <span className="reader-num" aria-hidden="true">{n + 1}</span>

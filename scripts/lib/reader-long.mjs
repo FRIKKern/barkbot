@@ -79,6 +79,45 @@ export async function readerLong({ check, precondition, ev, open, base, until, s
     short?.drawn === 30 && JSON.stringify(short.nums) === JSON.stringify(Array.from({ length: 30 }, (_, i) => String(i + 1))) && short.text === 'row 30', { short: short && { ...short, nums: short.nums.slice(-3) } });
   stub.rows = [];
   for (const id of [longId, shortId]) stub.pictures.delete(`${session}/${id}`);
+
+  // Follow the last column from the first entry to the total, past rows with no trailing fields.
+  const columns = '1\t'.repeat(80);
+  const report = Buffer.from(columns + '5\n' + '2\n'.repeat(999) + columns + '9'), id = sha(report);
+  stub.pictures.set(`${session}/${id}`, { data: report.toString('base64'), media_type: 'text/plain' });
+  stub.rows = [{ seq: 1, role: 'user', source_markdown: 'totals', attachments: [ref(id, report, 'report.txt')] }];
+  try {
+    await open(`${base}/`);
+    await until(async () => (await cards())[0] === 'Open report.txt', 30000, 'the report card');
+    await press(0);
+    await until(async () => (await reader())?.nums[0] === '1', 15000, 'the first report row');
+    const left = await ev(() => {
+      const box = document.querySelector('.reader-text');
+      box.scrollLeft = box.scrollWidth;
+      box.scrollTop = 10000;
+      return box.scrollLeft;
+    });
+    precondition('the last column takes a sideways scroll', left > 0, { left });
+    await until(async () => {
+      const middle = await reader();
+      return middle?.nums.includes('501') && !middle.nums.includes('1') && middle.text === '2';
+    }, 5000, 'only short rows drawn');
+    await ev(() => { const box = document.querySelector('.reader-text'); box.scrollTop = box.scrollHeight; });
+    await until(async () => (await reader())?.num === '1001', 5000, 'the total drawn');
+    const total = await ev(() => {
+      const box = document.querySelector('.reader-text'), row = box.querySelector('.reader-line:last-child .reader-code');
+      const digit = document.createRange(), text = row.firstChild, view = box.getBoundingClientRect();
+      digit.setStart(text, text.length - 1);
+      digit.setEnd(text, text.length);
+      const r = digit.getBoundingClientRect();
+      return { left: box.scrollLeft, value: digit.toString(), visible: r.left >= view.left && r.right <= view.right && r.top >= view.top && r.bottom <= view.bottom };
+    });
+    check('the last column stays in view when scrolling down to the total in a tab-separated report',
+      total.value === '9' && total.visible && Math.abs(total.left - left) <= 1, { left, total });
+  } finally {
+    await ev(() => document.querySelector('.text-reader [aria-label="Close"]')?.click());
+    stub.rows = [];
+    stub.pictures.delete(`${session}/${id}`);
+  }
   await partCopied({ check, precondition, ev, open, base, until, stub, page, session });
   for (const [name, end] of [['lf.txt', '\n'], ['crlf.txt', '\r\n'], ['cr.txt', '\r']]) {
     await lineEnds({ check, precondition, ev, open, base, until, stub, page, session }, name, end);
