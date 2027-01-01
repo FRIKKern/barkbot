@@ -93,6 +93,18 @@ test('Go to bot highlights the open bot while the picked bot loads', async (t) =
   assert.equal(last('bo', 'cy'), 'bo', 'still loading on the next draw');
 });
 
+test('Go to bot distinguishes names that display alike after spaces collapse', async (t) => {
+  const { win } = page(t);
+  const draw = await mount(t, 'Switcher', { arrange: (bots) => bots, searchRows: overlayData.searchRows });
+  const bots = [{ id: 'a', name: 'Ada Review', description: 'North' }, { id: 'b', name: 'Ada  Review', description: 'South' }];
+  const props = { bots, names: {} };
+  draw(props);
+  win.dispatchEvent(Object.assign(new Event('keydown'), { key: 'k', metaKey: true }));
+  draw(props)('switcher-field').onChange({ target: { value: 'REVIEW ada' } });
+  const rows = draw(props)('switcher-list').children;
+  assert.deepEqual(rows.map((row) => row.props['aria-label']), ['Ada Review, 1 of 2, North', 'Ada  Review, 2 of 2, South']);
+});
+
 // ── Jump to latest ──
 for (const [what, find, from, to] of [
   ['with Find open', {}, 'a message', 'Find'],
