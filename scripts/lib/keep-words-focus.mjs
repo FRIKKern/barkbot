@@ -9,7 +9,7 @@ import { hands } from './keep-words.mjs';
 export async function keepWordsFocus(rule) {
   const { check, precondition, ev, until, wait, key, page, stub, first, second, windowFocus } = rule;
   const kept = [first, second].map((b) => [b.session, stub.rowsBy.get(b.session)]);
-  const { state, own, go, pick, write, letGo, clear, forget } = hands(rule);
+  const { state, own, go, pick, write, letGo, onItsWay, clear, forget } = hands(rule);
   const on = () => ev(() => { const a = document.activeElement; return a?.matches('.prompt') ? 'Prompt' : a?.matches('.find-field') ? 'Find' : a?.closest('[role=dialog]') ? 'dialog' : a?.closest('.transcript') ? 'message' : a === document.body ? 'page' : a?.getAttribute('aria-label') ?? a?.tagName ?? null; });
   const press = async (k, code, vk, modifiers = 0) => { for (const type of ['rawKeyDown', 'keyUp']) await page.send('Input.dispatchKeyEvent', { type, key: k, code, windowsVirtualKeyCode: vk, modifiers }); await wait(150); };
   const touch = (enabled) => page.send('Emulation.setTouchEmulationEnabled', { enabled, maxTouchPoints: enabled ? 5 : 1 });
@@ -19,8 +19,8 @@ export async function keepWordsFocus(rule) {
     const h = stub.heldSends.length;
     stub.holdSend = true;
     await write(words); await key('Enter');
-    await until(() => stub.heldSends.length > h, 8000, 'the message on its way');
-    const away = stub.heldSends.length > h;
+    const away = await onItsWay(h);
+    if (!away) throw new Error('timed out waiting for the message on its way');
     // A scripted tile click leaves focus where it was. Start on the page before
     // either pick, or the waiting box rightly carries Prompt's focus both ways.
     const sending = await on();

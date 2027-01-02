@@ -927,6 +927,7 @@ await new Promise((ok) => httpServer((req, res) => {
       // request: 422 idempotency_key_reused, whatever the first's state. While the first is still being
       // answered: 409 idempotency_key_in_use. A 5xx, or no answer at all, is not remembered.
       const ikey = req.headers['idempotency-key'];
+      stub.askedAt = Date.now();
       stub.keyed.push({ key: ikey ?? null, content: m.content, to: req.url.split('/')[4] });
       // `tooMany`: Barkpark refuses before it looks at the message's key (429, plugs/rate_limit.ex).
       if (stub.tooMany) { stub.failedSends.push(m); return json(429, { error: { code: 'rate_limited', message: 'Too many requests' } }); }
@@ -1028,6 +1029,7 @@ if (!opt('url') && !has('prove-open')) void (async () => {
   calls.on('Network.loadingFinished', ({ requestId }) => asked.delete(requestId));
   calls.on('Network.loadingFailed', ({ requestId, errorText, canceled }) => { const a = asked.get(requestId); asked.delete(requestId); if (a && !canceled) callFailed('page', a.method, a.path, errorText); });
   await calls.send('Network.enable');
+  stub.openCalls = () => [...asked.values()].map((a) => `${a.method} ${shape(a.path)}`); // begun and not over, streams too
   callsSetup = 'enabled at startup';
 })().catch(() => { callsSetup = 'setup failed'; });
 // The panel's Notifications, Open work and Turns lie folded under More (Details.tsx): every page starts with it open, for

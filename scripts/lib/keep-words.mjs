@@ -44,7 +44,23 @@ export function hands({ ev, open, reload, base, until, wait, page, stub }) {
   const write = async (text, both) => { if (both) { await attach(PIC, 1); await attach(NOTE, 2); } await ev(() => document.querySelector('.prompt')?.focus()); await page.send('Input.insertText', { text }); await wait(100); };
   const same = (a, b) => [...a].sort().join('|') === [...b].sort().join('|');
   const letGo = (ok) => { stub.holdSend = false; stub.heldSends.splice(0).forEach((answer) => answer(ok)); };
-  const onItsWay = async (from) => { await until(() => stub.heldSends.length > from, 8000, 'the message on its way').catch(() => {}); return stub.heldSends.length > from; };
+  // What the page showed when a message had not come to the stand-in in time, printed and no more: the words in the box, the quiet
+  // line, whether a send had started (a bubble marked sending, a POST of the page still open, though an upload is one too), and what
+  // the stand-in was last asked to take and how long ago: longer than the wait is the message before.
+  const showing = async () => {
+    const seen = await ev(() => {
+      // With a picture open, the box that is written in is the viewer's; the page's own stands behind it.
+      const viewer = document.querySelector('[role=dialog].viewer'), at = viewer?.querySelector('.prompt') ? viewer : document;
+      const text = (s) => at.querySelector(s)?.textContent || null, a = document.activeElement;
+      return {
+        in: at === document ? 'the page' : 'the picture viewer', box: at.querySelector('.prompt')?.innerText.trim() ?? null, quiet: text('.composer-quiet'), refused: text('.composer-refused'), over: document.querySelector('.chat-error')?.textContent || null,
+        sending: document.querySelectorAll('.bubble[data-sending]').length, focus: a?.matches('.prompt') ? 'Prompt' : a?.tagName ?? null, ready: document.readyState,
+      };
+    }).catch((e) => ({ unread: String(e?.message ?? e).slice(0, 120) }));
+    return { ...seen, pageCalls: stub.openCalls?.() ?? 'not followed', standIn: { asked: stub.keyed.length, last: stub.keyed.at(-1)?.content ?? null, lastAgo: stub.askedAt ? `${((Date.now() - stub.askedAt) / 1000).toFixed(1)} s` : null, held: stub.heldSends.length, taken: stub.sent.length } };
+  };
+  const sayWait = async () => { stub.sawWait = await showing(); console.log(`  ! the wait for a message ran out: ${JSON.stringify(stub.sawWait)}`); };
+  const onItsWay = async (from) => { await until(() => stub.heldSends.length > from, 8000, 'the message on its way').catch(() => {}); const came = stub.heldSends.length > from; if (!came) await sayWait(); return came; };
   // A reload while a message is on its way: the page asks first, and the answer is yes.
   let leaving = false;
   page.send('Page.enable').catch(() => {});
@@ -64,7 +80,7 @@ export function hands({ ev, open, reload, base, until, wait, page, stub }) {
     leaving = false;
     await ev(() => { try { for (const k of Object.keys(localStorage)) if (/^barkbot\.(draft|draftid|waiting|out|went|key|full)\./.test(k)) localStorage.removeItem(k); indexedDB.deleteDatabase('barkbot-waiting'); indexedDB.deleteDatabase('barkbot-tries'); } catch { /* none kept */ } }).catch(() => {});
   };
-  return { state, settle, go, own, pick, attach, write, same, letGo, onItsWay, reloadNow, clear, forget };
+  return { state, settle, go, own, pick, attach, write, same, letGo, onItsWay, showing, reloadNow, clear, forget };
 }
 
 export async function keepWords(rule) {
