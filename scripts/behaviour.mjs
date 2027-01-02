@@ -11,6 +11,9 @@
 //                    BEHAVIOUR_WORKERS=<n>. 3 under the gate-fast workflow, else 1; BEHAVIOUR_WORKERS=1 runs them in order
 //   --strict         the rules for sending and keeping messages (lib/message-rules.mjs) get no second try: one red is a red
 //   --rounds <n>     those rules only, 1 to 3 whole rounds spread over three workers, and strict
+//   --repeat <n>     with --only: those rules alone, at most n passes in each of three workers, going on after a red; red if there
+//                    was any (lib/behaviour-repeat.mjs). --minutes <m> (45): no pass begins that is not expected to be over by then. For finding a fault that comes now and then, never instead of the rounds
+//   --passes <n>, --until <ms>, --tally <file>   for a worker of --repeat: its passes, when they must be over, where it keeps its count
 //   --red <file>     on a red, the names of the rules that failed, one per line
 //   --stall <file>   for a worker: where it says that Chrome gave no answer before its first section or rule. The run
 //                    that started it may then start it once more (lib/behaviour-workers.mjs)
@@ -513,9 +516,11 @@ import { assertBrowserAllowed } from './lib/no-browser.mjs';
 import { startTestApp } from './lib/start-test-app.mjs';
 import { workerCount, ruleUnits, planShards, roundShards, loadWeights, runWorkers, noteStall } from './lib/behaviour-workers.mjs';
 import { MESSAGE_RULES } from './lib/message-rules.mjs';
+import { notRepeatable, repeatRules } from './lib/behaviour-repeat.mjs';
+import { hands } from './lib/keep-words.mjs';
 
 const { has, opt } = gateArgs(process.argv.slice(2), {
-  name: 'node scripts/behaviour.mjs', flags: ['strict', 'prove-open'], values: ['only', 'url', 'flaky', 'times', 'red', 'stall'], numbers: ['page-ms', 'workers', 'rounds'],
+  name: 'node scripts/behaviour.mjs', flags: ['strict', 'prove-open'], values: ['only', 'url', 'flaky', 'times', 'red', 'stall', 'tally'], numbers: ['page-ms', 'workers', 'rounds', 'repeat', 'minutes', 'passes', 'until'],
 });
 if (has('prove-open') && process.argv.length !== 3) {
   console.error('Behaviour: --prove-open runs alone');
@@ -530,6 +535,11 @@ if (opt('rounds') !== null && (Number(opt('rounds')) < 1 || Number(opt('rounds')
   console.error('Behaviour: --rounds takes 1 to 3, and goes with neither --only, --url nor --workers');
   process.exit(2);
 }
+if (opt('repeat') !== null && (Number(opt('repeat')) < 1 || Number(opt('repeat')) > 50 || !opt('only') || ['url', 'workers', 'rounds', 'passes'].some((k) => opt(k) !== null))) {
+  console.error('Behaviour: --repeat takes 1 to 50 and needs --only <rules>, and goes with neither --url, --workers nor --rounds');
+  process.exit(2);
+}
+if (opt('minutes') !== null && (opt('repeat') === null || Number(opt('minutes')) < 1)) { console.error('Behaviour: --minutes is 1 or more, and goes with --repeat'); process.exit(2); }
 assertBrowserAllowed();   // never on a machine marked no-browser (the Studio); before anything starts
 // --only <ids>: run only these rules, the rest skipped (gate-fast, scripts/gate-fast.mjs, passes the rules a pull
 // request's changed files reach). An id is a rule file's name under scripts/lib (print-all) or a section's
@@ -551,6 +561,14 @@ const only = (() => {
     const n = Number(opt('rounds'));
     console.log(`Behaviour: ${n} ${n === 1 ? 'round' : 'rounds'} of the ${MESSAGE_RULES.length} rules for sending and keeping messages, with no second try`);
     process.exit(await runWorkers({ ...how, shards: roundShards({ units: ruleUnits(), ids: MESSAGE_RULES, rounds: n, weights: loadWeights() }), strict: true }));
+  }
+  if (opt('repeat') !== null) {
+    const n = Number(opt('repeat')), ids = ruleUnits().flat().filter((id) => only.has(id)), none = notRepeatable([...only], readFileSync(path('scripts', 'behaviour.mjs'), 'utf8'));
+    if (none.length) { console.error(`Behaviour: --repeat takes rules with one call of their own, not ${none.join(', ')}`); process.exit(2); }
+    const minutes = Number(opt('minutes') ?? 45), until = Date.now() + minutes * 60000;
+    const weights = loadWeights(), seconds = n * ids.reduce((a, id) => a + (weights[id] ?? 30), 0);
+    console.log(`Behaviour: at most ${n} passes in ${minutes} min of ${ids.join(', ')} in each of 3 workers, with no second try. This is no round: the other rules do not run`);
+    process.exit(await runWorkers({ ...how, shards: [0, 1, 2].map(() => ({ ids, seconds })), strict: true, repeat: n, until }));
   }
   if (workers > 1 && !opt('url') && !has('prove-open')) {
     const { shards } = planShards({ units: ruleUnits(), wanted: only, weights: loadWeights(), k: workers });
@@ -1040,6 +1058,7 @@ let failed = 0, ran = 0;
 // A rule file's run is an attempt (retry, below): its failed checks are held until it is known whether a
 // second run holds. A precondition that fails inside one ends that attempt, not the whole run.
 let attempt = null;
+let repeat = null; // under --passes: takes a rule's run instead of running it (below)
 class Unmet extends Error {}
 const flaky = [];
 const check = (rule, ok, detail) => { ran++; if (!ok) { if (attempt) attempt.fails.push(rule); else { failed++; reds.add(wanted); } } console.log(`${ok ? '  ✓' : '  ✗'} ${rule}${ok ? '' : `  ${JSON.stringify(detail)}`}`); };
@@ -1052,6 +1071,7 @@ const precondition = (what, ok, detail) => { if (ok) return; if (attempt) throw 
 // keeping messages gets no second run: its first red is the red.
 async function retry(run) {
   const id = wanted, tries = strict.has(id) ? 1 : 2;
+  if (repeat) return repeat(id, run);
   let first = null;
   for (let n = 1; n <= tries; n++) {
     const ran0 = ran;
@@ -1092,6 +1112,37 @@ async function retry(run) {
 }
 
 // Real input, as a person gives it.
+if (opt('passes') !== null) {
+  const rules = [];
+  const one = async (run, id) => {
+    wanted = id;
+    stub.sawWait = null;
+    const ran0 = ran, failed0 = failed, { fails } = (attempt = { fails: [] });
+    try { await run(); } catch (e) {
+      fails.push(`${e instanceof Unmet ? 'precondition' : 'threw'}: ${e.message}`.slice(0, 300));
+      // It may have stopped before it cleaned up.
+      stub.holdSend = false; stub.heldSends.splice(0).forEach((answer) => answer(false));
+      await page.send('Emulation.clearDeviceMetricsOverride').catch(() => {});
+      await page.send('Emulation.setEmulatedMedia', { media: '', features: [] }).catch(() => {});
+    }
+    attempt = null;
+    // A dialog left in the way is a red of its own, not one of the rule's checks (leftDialogs, below).
+    if (failed > failed0) fails.push(`${failed - failed0} red outside its own checks: the ✗ line above says whose`);
+    if (fails.length) reds.add(id);
+    return { fails, checked: ran - ran0 };
+  };
+  // At the wait that ran out, or, where the red was another, as the rule left the page.
+  const saw = async () => (stub.sawWait ? { atTheWait: stub.sawWait } : { afterTheRule: await hands({ ev, page, stub }).showing() });
+  // The rules asked for come one by one, where they stand in the file. With the last of them here, the passes run and the run is over.
+  repeat = async (id, run) => {
+    rules.push({ id, run });
+    if (rules.length < only.size) return;
+    const { passes, reds: red } = await repeatRules({ rules, before: failed, passes: Number(opt('passes')), until: Number(opt('until') ?? Infinity), one, saw, write: (t) => { if (opt('tally')) writeFileSync(opt('tally'), JSON.stringify(t)); } });
+    console.log(red.length ? `Behaviour: ${red.length} of ${passes * rules.length} rules fail` : `Behaviour: all ${passes * rules.length} rules hold`);
+    ended = true;
+    process.exit(red.length || !passes ? 1 : 0);
+  };
+}
 const mouse = (type, x, y) => page.send('Input.dispatchMouseEvent', { type, x, y, button: 'left', clickCount: 1 });
 const click = async (x, y) => { await mouse('mouseMoved', x, y); await mouse('mousePressed', x, y); await mouse('mouseReleased', x, y); await wait(60); };
 const KEYS = { Escape: [27, ''], Enter: [13, '\r'], Tab: [9, ''], Backspace: [8, ''], End: [35, ''], ArrowLeft: [37, ''], ArrowRight: [39, ''], ArrowDown: [40, ''], ArrowUp: [38, ''], Home: [36, ''] };
@@ -5640,6 +5691,7 @@ stopTiming();
 if (opt('times')) { const f = opt('times'); mkdirSync(dirname(f), { recursive: true }); writeFileSync(f, `${JSON.stringify(Object.fromEntries([...ruleSeconds].map(([id, sec]) => [id, Math.round(sec * 10) / 10])))}\n`); }
 // Under --only: what ran, and any id asked for that names no rule here (a typo, or a rule not wired): a red.
 if (only) { const none = [...only].filter((id) => !seen.has(id)); console.log(`Behaviour (--only): ${seen.size - skipped.size} of ${seen.size} rules run${none.length ? `; no such rule: ${none.join(', ')}` : ''}`); if (none.length) { failed++; none.forEach((id) => reds.add(id)); } }
+if (opt('passes') !== null) { failed++; console.error('Behaviour: --passes came to the end without all its rules, so none was repeated'); }
 console.log(failed ? `Behaviour: ${failed} of ${ran} rules fail` : `Behaviour: all ${ran} rules hold`);
 ended = true;
 process.exit(failed ? 1 : 0);

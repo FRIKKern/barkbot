@@ -32,6 +32,7 @@ import { dirname } from 'node:path';
 import { createInterface } from 'node:readline';
 import { path } from './data.mjs';
 import { behaviourRules } from '../gate-fast.mjs';
+import { sayRepeat } from './behaviour-repeat.mjs';
 
 export const GATE_FAST_WORKERS = 3;
 export const MIN_SHARD_S = 240;
@@ -120,8 +121,9 @@ export function loadWeights() {
 }
 
 // Run the shards side by side; resolves to the exit code for the whole run (0 only if every worker held).
+// repeat: at most that many passes of its rules in each worker, none begun that is not expected to be over by `until` (behaviour-repeat.mjs).
 // strict: each worker runs with --strict. redFile: where the names of the rules that failed go, or null.
-export async function runWorkers({ shards, script, pageMs, flakyFile, strict = false, redFile = null }) {
+export async function runWorkers({ shards, script, pageMs, flakyFile, strict = false, redFile = null, repeat = 0, until = null }) {
   const dir = path('.cache', `behaviour-workers-${process.pid}`);
   const viteDirs = shards.map((_, i) => path('app', 'node_modules', `.vite-behaviour-${process.pid}-${i + 1}`));
   rmSync(dir, { recursive: true, force: true });
@@ -152,8 +154,8 @@ export async function runWorkers({ shards, script, pageMs, flakyFile, strict = f
     const t0 = Date.now();
     // One start of the worker. `began`: its rules that said they start ("  · <id>").
     const attempt = async () => {
-      for (const x of ['flaky', 'times', 'red', 'stall']) rmSync(file(x), { force: true });
-      const child = spawn(process.execPath, [script, '--only', file('only'), '--stall', file('stall'), '--flaky', file('flaky'), '--times', file('times'), '--red', file('red'), '--page-ms', String(pageMs), ...(strict ? ['--strict'] : [])], {
+      for (const x of ['flaky', 'times', 'red', 'stall', 'tally']) rmSync(file(x), { force: true });
+      const child = spawn(process.execPath, [script, '--only', file('only'), '--stall', file('stall'), '--flaky', file('flaky'), '--times', file('times'), '--red', file('red'), '--page-ms', String(pageMs), ...(strict ? ['--strict'] : []), ...(repeat ? ['--passes', String(repeat), '--until', String(until), '--tally', file('tally')] : [])], {
         env: { ...process.env, BEHAVIOUR_WORKERS: '1', BEHAVIOUR_WORKER: `${i + 1}/${n}`, BARKBOT_VITE_CACHE_DIR: viteDirs[i] },
         stdio: ['ignore', 'pipe', 'pipe'],
       });
@@ -205,6 +207,12 @@ export async function runWorkers({ shards, script, pageMs, flakyFile, strict = f
     console.log('::endgroup::');
     console.log('Behaviour: the 20 slowest rules');
     Object.entries(times).sort((a, b) => b[1] - a[1]).slice(0, 20).forEach(([id, sec]) => console.log(`  ${sec.toFixed(1).padStart(6)} s  ${id}`));
+  }
+
+  if (repeat) {
+    const { lines, short } = sayRepeat(shards.map((_, i) => read('tally', i)), repeat);
+    lines.forEach((l) => console.log(l));
+    for (const r of results) if (r.code === 0 && short.includes(r.i)) Object.assign(r, { code: 1, last: 'its passes were cut off' });
   }
 
   const min = (ms) => `${(ms / 60000).toFixed(1)} min`;
