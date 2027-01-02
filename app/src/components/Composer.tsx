@@ -818,7 +818,7 @@ export function Composer({placeholder, onSend, disabled, aside, waits, wordsOnly
   useLayoutEffect(() => {
     if (!looked) return
     awaits.current = false
-    setQuiet((q) => (q?.line === STILL_READING ? {line: EARLY_ENTER_LINE} : q))
+    setQuiet((q) => (q?.line === STILL_READING || q?.line === EARLY_ENTER_LINE ? {line: EARLY_ENTER_LINE} : q))
   }, [looked])
   // A restored paragraph split by an edit inside it (a typed or pasted line break, a pasted paragraph)
   // gives the paragraphs that edit makes its send's number, so the words that came back from one send
@@ -1446,6 +1446,9 @@ export function Composer({placeholder, onSend, disabled, aside, waits, wordsOnly
   asked.current = stays
   const off = useRef(disabled)
   off.current = disabled
+  const unread = useRef(false) // what this browser kept is not read yet, however long that takes
+  unread.current = looked === false && !wordsOnly
+  const notYet = () => unread.current && late.current ? STILL_READING : EARLY_ENTER_LINE
   // Drop an invitation or length warning as soon as the words change, before the next half-second check.
   useLayoutEffect(() => {
     if (quiet?.text === undefined || quiet.text === words) return
@@ -1520,8 +1523,14 @@ export function Composer({placeholder, onSend, disabled, aside, waits, wordsOnly
   const attachmentCount = () => held.current + stillRead.current.length
   const sayStays = () => {
     const all = () => (box.current && (read(box.current) || attachmentCount()) ? `${attachmentCount()} ${read(box.current)}` : null), was = all()
+    if (was && unread.current && !off.current && !asked.current?.()) return setQuiet({line: notYet()}) // as an Enter in this box does (submit)
     const text = box.current ? read(box.current) : '', after = tooLong(text) ?? SEND_NOW
-    const now = () => all() && (asked.current?.() ?? (all() !== was ? null : off.current || held.current > MAX_ATTACHMENTS ? '' : after))
+    const now = () => {
+      if (!all()) return null
+      const why = asked.current?.()
+      if (!why && unread.current) return all() === was ? notYet() : null
+      return why ?? (all() !== was ? null : off.current || held.current > MAX_ATTACHMENTS ? '' : after)
+    }
     setQuiet({line: now(), now, text})
   }
   // `waited`: pressed before, while a file was read or not drawn yet, and sent now that it is.
@@ -1529,9 +1538,8 @@ export function Composer({placeholder, onSend, disabled, aside, waits, wordsOnly
     const el = box.current
     if (enter.current && (waited || !disabled)) setSendAfterReads(null)
     if (!waited) setQuiet((q) => q?.now ? q : null)
-    const unread = looked === false && !wordsOnly // what this browser kept is not read yet, however long that takes
-    if (awaits.current || unread) { // the first half of it is not here yet
-      if (el && (read(el) || attachmentCount())) setQuiet((q) => q?.now ? q : {line: unread && late.current ? STILL_READING : EARLY_ENTER_LINE})
+    if (awaits.current || unread.current) { // the first half of it is not here yet
+      if (el && (read(el) || attachmentCount())) setQuiet((q) => q?.now ? q : {line: notYet()})
       return
     }
     if (el && onSend && !disabled && (read(el) || attachmentCount()) && stays?.()) return sayStays()

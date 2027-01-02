@@ -111,9 +111,9 @@ async function browser(t) {
     type: async (text) => { for (const x of text) { if (live()) press(x); if (b.on === 'the box') { letter(x, editor); editor.dispatchEvent(new Event('input')); if (live()) prompt().onInput({currentTarget: editor, nativeEvent: {}}); } } if (live()) await draw(); },
     empties: async () => { editor.replaceChildren(new El('BR')); editor.dispatchEvent(new Event('input')); if (live()) { prompt().onInput({currentTarget: editor, nativeEvent: {}}); await draw(); } },
     enter: async () => { prompt().onKeyDown({key: 'Enter', nativeEvent: {}, preventDefault() {}, currentTarget: editor}); await draw(); },
-    /** Enter while the page is not live: the browser makes a line, in place of what is selected, but not with Command, for a word being composed, or if the page says no. */
+    /** Enter while the page is not live, as a browser takes it. */
     enterEarly: (more = {}) => { const goes = editor.dispatchEvent(Object.assign(new Event('keydown', {cancelable: true}), {key: 'Enter', ...more})); if (goes && !more.metaKey && !more.isComposing) { b.cuts(); letter('\n', editor); editor.dispatchEvent(new Event('input')); } },
-    /** What is selected (`at.selected`, words of one text node) is taken out, and the caret stands there. */
+    /** As a browser does with a selection (`at.selected`, words of one text node). */
     cuts: () => {
       if (!at.selected) return;
       const find = (n) => (n instanceof Words ? (n.data.includes(at.selected) ? n : null) : n.childNodes.map(find).find(Boolean)), n = find(editor), i = n.data.indexOf(at.selected);
@@ -466,7 +466,7 @@ test('… control: Shift+Enter makes a line there, and a plain Enter when Comman
   b = await early(t, 'one two'); b.at.selected = 'one'; b.enterEarly();
   await b.lives({sendWithCmd: true}); assert.deepEqual([b.quiet, b.text], [null, 'one two']);
 });
-for (const lines of [1, 3]) test(`words with looks of their own and ${lines} empty line${lines > 1 ? 's' : ''} after them, before the page is live: plain words, the same lines, and what is typed goes on in the last`, async (t) => {
+for (const lines of [1, 3]) test(`words with looks of their own and ${lines} empty line${lines > 1 ? 's' : ''} after them: plain words, the same lines, and what is typed goes on in the last`, async (t) => {
   clock(t, 1_800_000_000_000);
   const b = await early(t, ''), bold = new El('B'); bold.append('word');
   b.editor.replaceChildren(bold, ...Array.from({length: lines + 1}, () => new El('BR'))); // the last one holds its line open
@@ -499,12 +499,39 @@ const READING = `${NOT_SENT} Your earlier draft is still being read.`;
 for (const [what, opens, whole] of [
   ['loaded again', (t) => awaiting(t, 'lo', {looked: false}), 'hello'],
   ['opened in a new tab', async (t) => { const b = await early(t, 'lo'); await b.lives({looked: false}); return b; }, 'hel\nlo'],
-]) test(`the kept draft is read late, on a page ${what}: an Enter waits for it, and then all of it goes as one`, async (t) => {
+]) test(`the kept draft comes late, on a page ${what}: the line says so at Enter, and then all of it goes as one`, async (t) => {
   const pass = clock(t, 1_800_000_000_000), b = await opens(t);
   await b.enter(); assert.deepEqual([b.quiet, b.text, b.sent], [NOT_SENT, 'lo', []], 'at once');
   pass(3000); await b.draw(); await b.enter(); assert.deepEqual([b.quiet, b.text, b.sent], [READING, 'lo', []], 'after three seconds');
   await b.reads('hel', {looked: true}); assert.deepEqual([b.quiet, b.text, b.sent], [NOT_SENT, whole, []], 'it is read');
   await b.enter(); assert.deepEqual([b.quiet, b.sent], [null, [whole]]);
+});
+/** A bot is picked, `lo` is written as it opens, and Enter pressed there (WaitBox.tsx). Then its page is here. */
+async function opening(t, more) {
+  const b = await early(t, 'lo'); b.kept.clear();
+  b.editor.barkbotWait = {focused: false, caret: null, enter: true, composing: false};
+  await b.lives(more, new El('DIV'));
+  return b;
+}
+test('Enter as the bot opens, and the kept draft comes late: no line says that it can go before it can', async (t) => {
+  const pass = clock(t, 1_800_000_000_000), b = await opening(t, {looked: false});
+  assert.deepEqual([b.quiet, b.text, b.sent], [NOT_SENT, 'lo', []], 'as it is here');
+  await b.enter(); assert.deepEqual([b.quiet, b.text, b.sent], [NOT_SENT, 'lo', []], 'at the next Enter');
+  pass(3000); await b.draw(); await b.enter(); assert.deepEqual([b.quiet, b.text, b.sent], [READING, 'lo', []], 'after three seconds');
+  await b.reads('hel', {looked: true}); assert.deepEqual([b.quiet, b.text, b.sent], [NOT_SENT, 'hel\nlo', []], 'it is read');
+  await b.enter(); assert.deepEqual([b.quiet, b.sent], [null, ['hel\nlo']]);
+});
+test('… also when an answer that held it ends first', async (t) => {
+  let why = 'Still answering.';
+  const pass = clock(t, 1_800_000_000_000), b = await opening(t, {looked: false, stays: () => why}); assert.equal(b.quiet, why);
+  why = null; pass(1000); await b.draw(); assert.equal(b.quiet, NOT_SENT);
+  await b.enter(); assert.deepEqual([b.quiet, b.text, b.sent], [NOT_SENT, 'lo', []]);
+  await b.reads('hel', {looked: true}); assert.deepEqual([b.quiet, b.text], [NOT_SENT, 'hel\nlo']);
+});
+test('… control: with nothing left to read the line says that it can go, and the next Enter sends', async (t) => {
+  clock(t, 1_800_000_000_000);
+  const b = await opening(t, {looked: true}); assert.deepEqual([b.quiet, b.text, b.sent], ['You can send this now.', 'lo', []]);
+  await b.enter(); assert.deepEqual(b.sent, ['lo']);
 });
 test('… it is read late, and there was none: the next Enter sends', async (t) => {
   const pass = clock(t, 1_800_000_000_000), b = await early(t, 'new'); await b.lives({looked: false});
