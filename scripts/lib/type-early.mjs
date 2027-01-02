@@ -7,6 +7,8 @@
 //  b. a draft that was being written as the page went: the new letters go on in its last line, each once; also after one more reload;
 //     Enter sends just that.
 //  c. Enter in that time sends nothing: what is written before it and after it stands there on two lines.
+//  h. a whole message and Enter in that time, and nothing more: nothing is sent, the words stand there and the box says so; one more
+//     Enter, with no click, sends it exactly once.
 //  d. words copied from a page, with a draft from before: they stand there as plain words after it, and what is typed next, before
 //     the page is live and after, comes after them. A copied picture waits with the message.
 //  e. something in the page is not as the server drew it (an extension put it there), so React draws all of it anew, the box too:
@@ -14,13 +16,19 @@
 //  f. control: nothing written, the box is empty and says whom you write to.
 //  g. the page goes before it is live too, loaded again twice, or left with Back and come to again: the letters stand there each time,
 //     once, also when it is live, and after a load of the live page; sent, they do not come back. The page that Back shows has none of them.
+// BARKBOT_SHOTS=<folder> saves h as early-enter-1-too-soon.png, early-enter-2-words-stand.png and early-enter-3-sent-once.png (for a person, no check reads them).
+import { writeFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { hands } from './keep-words.mjs';
+
+const NOT_SENT = 'This message was not sent: it is still here.'; // Composer.tsx, EARLY_ENTER_LINE
 
 export async function typeEarly(rule) {
   const { check, precondition, ev, open, base, until, wait, key, page, leave, windowFocus, stub, first } = rule;
   const kept = stub.rowsBy.get(first.session);
   const { state, settle, go, write, clear, forget } = hands(rule);
   const live = () => ev(() => { const p = document.querySelector('.prompt'); return !!p && Object.keys(p).some((k) => k.startsWith('__reactProps$')); });
+  const shot = async (name) => { if (process.env.BARKBOT_SHOTS) writeFileSync(join(process.env.BARKBOT_SHOTS, `${name}.png`), Buffer.from((await page.send('Page.captureScreenshot', { format: 'png' })).data, 'base64')); };
   const bare = (t) => (t ?? '').replace(/\s+/g, ' ').trim();
   // cdp.mjs has no way to take a listener off, and the rules after this one have listeners of their own (updates-check.mjs, the
   // computer goes away): this one answers only while its own Fetch.enable stands. Else it lets go what they are holding.
@@ -95,6 +103,23 @@ export async function typeEarly(rule) {
     const c = await early(async () => { await letters('one'); await key('Enter'); await letters('two'); });
     const lines = await inBox('one\ntwo');
     check('Enter before the page is live: nothing is sent, and the words before it and after it stand there on two lines', c.dead && lines.prompt === 'one\ntwo' && stub.sent.length === n, { early: c, after: lines.prompt, sent: stub.sent.slice(n) });
+    await clear();
+
+    // h. The fast person: the whole message and Enter before the page is live, and nothing more. Then Enter again, with no click.
+    const before = stub.sent.length, FAST = 'sent too soon';
+    const h = await early(async () => { await letters(FAST); await key('Enter'); await shot('early-enter-1-too-soon'); });
+    // The quiet line over the box. `line` in state() is the red one, of a file that was not taken.
+    const quiet = () => ev(() => document.querySelector('.convo > .composer-wrap .composer-quiet')?.textContent ?? null);
+    await settle((s) => s.prompt === FAST); await until(async () => !!(await quiet()), 8000, 'the quiet line').catch(() => {});
+    const told = await quiet(); await wait(1500);
+    const unsent = stub.sent.slice(before).map((m) => m.content), still = await state(), line = await quiet();
+    await shot('early-enter-2-words-stand');
+    check('a message and Enter before the page is live: nothing is sent, the words stand there, and the box says so', h.dead && !unsent.length && still.prompt === FAST && line === NOT_SENT, { early: h, told, after: still.prompt, line, unsent });
+    await key('Enter');
+    const gone = await settle((s) => s.prompt === ''); await wait(2000);
+    const once = stub.sent.slice(before).map((m) => m.content);
+    await shot('early-enter-3-sent-once');
+    check('… and one more Enter sends it, exactly once, and the box is empty', JSON.stringify(once) === JSON.stringify([FAST]) && gone.prompt === '' && (await state()).prompt === '', { sent: once, after: gone.prompt });
     await clear();
 
     // d. From the real clipboard, as the browser pastes by itself.

@@ -34,7 +34,10 @@ export function hands({ ev, open, reload, base, until, wait, page, stub }) {
   const settle = async (want, ms = 8000) => { await until(async () => want(await state()), ms, 'the page').catch(() => {}); return state(); };
   // The stand-in has a message a moment before the page has its answer, and till then the page asks «Leave site?». One that stays on its way is still a fault (left-dialog.mjs).
   const idle = () => ev(() => { const e = new Event('beforeunload', { cancelable: true }); window.dispatchEvent(e); return !e.defaultPrevented; });
-  const go = async (b) => { await until(idle, 5000, 'nothing on its way').catch(() => {}); await open(`${base}/?bot=${b.id}`); await settle((s) => s.header === b.name, 15000); await wait(800); };
+  // The server draws the header and the box too: an Enter on that box sends nothing and says so (type-early.mjs), so a check that
+  // means to send waits till the page has taken the bot's own box (Composer.tsx, takeBox). Never taken is a fault of its own.
+  const live = (b) => until(() => ev((id) => { const p = document.querySelector('.prompt'); return p?.dataset.bot === id && p.barkbotTaken === true; }, b.id), 15000, `${b.name}'s own box live`);
+  const go = async (b) => { await until(idle, 5000, 'nothing on its way').catch(() => {}); await open(`${base}/?bot=${b.id}`); await settle((s) => s.header === b.name, 15000); await live(b); await wait(800); };
   const own = (b, s) => s.bot === b.id && s.header === b.name && (!b.says || s.said.includes(b.says));
   const pick = async (b, ms = 15000) => { await ev((n) => [...document.querySelectorAll('.rail-main .rail-tile, .rail-list .rail-tile')].find((x) => x.getAttribute('aria-label').split(', ')[0] === n)?.click(), b.name); const s = await settle((s) => own(b, s), ms); await wait(300); return s; };
   const attach = async (f, n) => {
@@ -49,7 +52,7 @@ export function hands({ ev, open, reload, base, until, wait, page, stub }) {
   let leaving = false;
   page.send('Page.enable').catch(() => {});
   page.on('Page.javascriptDialogOpening', () => { if (leaving) page.send('Page.handleJavaScriptDialog', { accept: true }).catch(() => {}); });
-  const reloadNow = async (b) => { leaving = true; try { await reload({ asks: true }); } finally { leaving = false; } await settle((s) => s.header === b.name, 15000); await wait(800); };
+  const reloadNow = async (b) => { leaving = true; try { await reload({ asks: true }); } finally { leaving = false; } await settle((s) => s.header === b.name, 15000); await live(b); await wait(800); };
 
   const clear = async () => {
     await ev(() => { for (let n = 0; n < 9; n++) document.querySelector('.composer-attachments button.attach-file-remove, .composer-attachments button.attach-pic-remove')?.click(); });
