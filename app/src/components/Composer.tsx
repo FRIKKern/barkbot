@@ -205,6 +205,7 @@ export function filesOnly(files: File[], text: string) {
 const SEND_NOW = 'You can send this now.'
 /** The quiet line for an Enter that came before the box could send. One sentence: `unasked` turns it beside a message that may have gone. */
 const EARLY_ENTER_LINE = 'This message was not sent: it is still here.'
+const STILL_READING = `${EARLY_ENTER_LINE} Your earlier draft is still being read.`
 
 // Barkpark's ChatController takes at most 65,536 UTF-8 bytes of content. Each UTF-16 unit costs at most three.
 function tooLong(text: string) {
@@ -569,7 +570,7 @@ export function Composer({placeholder, onSend, disabled, aside, waits, wordsOnly
   // listen goes too, as with a picture or file added (add) and a message sent (submit): its person has gone on another way.
   const hand = useRef(0) // how many times that was: voice input asks whether something was written since it last did
   // That an early Enter sent nothing is said till the person changes the message, by words or by a picture or file. No other quiet line goes.
-  const clearEarly = () => setQuiet((q) => (q?.line === EARLY_ENTER_LINE ? null : q))
+  const clearEarly = () => setQuiet((q) => (q?.line === EARLY_ENTER_LINE || q?.line === STILL_READING ? null : q))
   const wrote = () => {
     hand.current++
     clearEarly()
@@ -702,6 +703,7 @@ export function Composer({placeholder, onSend, disabled, aside, waits, wordsOnly
   // The box was being written in as this tab's page went (typing-on.ts): it is written on in, in the same word.
   const [writing] = useState(() => (wordsOnly || start ? null : leftIn(historyKey)))
   const awaits = useRef(!!writing?.just) // its kept draft is not in it yet: what is typed is the end of that, and is not sent alone
+  const late = useRef(false) // it takes longer than that should
   const carried = useRef(false)
   const unfinished = useRef(false)
   useLayoutEffect(() => {
@@ -733,7 +735,11 @@ export function Composer({placeholder, onSend, disabled, aside, waits, wordsOnly
     const focused = !waiting && (document.activeElement === el || (moved && document.activeElement === document.body && !finding()))
     const pasted = [...el.querySelectorAll('img')].map((x) => x.src).filter((src) => !text || /^(data|blob):/.test(src))
     if (!text) awaits.current || (waiting && el.textContent) || el.replaceChildren() // a space may be the one after the draft's last word
-    else if (styled) el.replaceChildren(paragraph(text))
+    else if (styled) {
+      const plain = paragraph(el.innerText) // with the empty lines after the words
+      plain.normalize() // nothing stands after the last break, so the caret goes before it (inLastLine)
+      el.replaceChildren(plain)
+    }
     if (focused && (moved || styled)) toEnd(el), inLastLine(el)
     setDraft(!!text)
     setWords(text)
@@ -809,7 +815,11 @@ export function Composer({placeholder, onSend, disabled, aside, waits, wordsOnly
     setWords(text)
   }, [restored])
   // Looked for, and there was none.
-  useLayoutEffect(() => { if (looked) awaits.current = false }, [looked])
+  useLayoutEffect(() => {
+    if (!looked) return
+    awaits.current = false
+    setQuiet((q) => (q?.line === STILL_READING || q?.line === EARLY_ENTER_LINE ? {line: EARLY_ENTER_LINE} : q))
+  }, [looked])
   // A restored paragraph split by an edit inside it (a typed or pasted line break, a pasted paragraph)
   // gives the paragraphs that edit makes its send's number, so the words that came back from one send
   // stay together and a later send's come after them, not between them. A paragraph pasted into no
@@ -1420,6 +1430,7 @@ export function Composer({placeholder, onSend, disabled, aside, waits, wordsOnly
     window.addEventListener('pagehide', went)
     const over = setTimeout(() => {
       awaits.current = false
+      late.current = true
       used()
     }, DRAFT_MS)
     return () => {
@@ -1435,6 +1446,9 @@ export function Composer({placeholder, onSend, disabled, aside, waits, wordsOnly
   asked.current = stays
   const off = useRef(disabled)
   off.current = disabled
+  const draftUnread = useRef(false) // what this browser kept is not read yet, however long that takes
+  draftUnread.current = looked === false && !wordsOnly
+  const notYet = () => draftUnread.current && late.current ? STILL_READING : EARLY_ENTER_LINE
   // Drop an invitation or length warning as soon as the words change, before the next half-second check.
   useLayoutEffect(() => {
     if (quiet?.text === undefined || quiet.text === words) return
@@ -1509,8 +1523,14 @@ export function Composer({placeholder, onSend, disabled, aside, waits, wordsOnly
   const attachmentCount = () => held.current + stillRead.current.length
   const sayStays = () => {
     const all = () => (box.current && (read(box.current) || attachmentCount()) ? `${attachmentCount()} ${read(box.current)}` : null), was = all()
+    if (was && draftUnread.current && !off.current && !asked.current?.()) return setQuiet({line: notYet()}) // as an Enter in this box does (submit)
     const text = box.current ? read(box.current) : '', after = tooLong(text) ?? SEND_NOW
-    const now = () => all() && (asked.current?.() ?? (all() !== was ? null : off.current || held.current > MAX_ATTACHMENTS ? '' : after))
+    const now = () => {
+      if (!all()) return null
+      const why = asked.current?.()
+      if (!why && draftUnread.current) return all() === was ? notYet() : null
+      return why ?? (all() !== was ? null : off.current || held.current > MAX_ATTACHMENTS ? '' : after)
+    }
     setQuiet({line: now(), now, text})
   }
   // `waited`: pressed before, while a file was read or not drawn yet, and sent now that it is.
@@ -1518,8 +1538,8 @@ export function Composer({placeholder, onSend, disabled, aside, waits, wordsOnly
     const el = box.current
     if (enter.current && (waited || !disabled)) setSendAfterReads(null)
     if (!waited) setQuiet((q) => q?.now ? q : null)
-    if (awaits.current) { // the first half of it is not here yet
-      if (el && (read(el) || attachmentCount())) setQuiet((q) => q?.now ? q : {line: EARLY_ENTER_LINE})
+    if (awaits.current || draftUnread.current) { // the first half of it is not here yet
+      if (el && (read(el) || attachmentCount())) setQuiet((q) => q?.now ? q : {line: notYet()})
       return
     }
     if (el && onSend && !disabled && (read(el) || attachmentCount()) && stays?.()) return sayStays()
