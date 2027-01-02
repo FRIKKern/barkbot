@@ -154,7 +154,7 @@ jobs:
       - run: pnpm install --frozen-lockfile
         working-directory: app
       - name: Two more rounds of the rules for sending and keeping messages
-        run: node scripts/behaviour.mjs --rounds 2
+        run: node scripts/behaviour.mjs --repeat 50 --only words-reload,waiting-reload,keep-words,busy-keeps-words,keep-words-same,keep-words-focus
   gate-fast:
     # Renamed on a label event that judges nothing, so that run never posts a gate-fast check of its own.
     name: ${{ (github.event.action == 'labeled' && (github.event.label.name != 'macos' || startsWith(github.head_ref, 'train/'))) && 'gate-fast (label event, no verdict)' || 'gate-fast' }}
