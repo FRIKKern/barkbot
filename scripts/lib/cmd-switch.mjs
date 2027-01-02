@@ -213,6 +213,7 @@ export async function cmdSwitch(rule) {
     check(what + ' reached the stand-in', !failure, failure?.message);
   };
   const sentence = 'Do not delete the backups';
+  const NOT_SENT = 'This message was not sent: it is still here.'; // an Enter from before the conversation was here
   for (const [how, pick, cut] of [['⌘3', bea, 7], ['⌘K', switcher, 6], ['inside a word', bea, 10], ['30 ms per key, no hold', bea, 0]]) {
     await ada();
     await page.send('Input.insertText', { text: "Ada's own" });
@@ -238,7 +239,7 @@ export async function cmdSwitch(rule) {
       }, pick);
       await here(third);
       const ready = await boxes();
-      check(how + ' keeps focus and never sends on arrival', ready.focused && ready.words === sentence.slice(0, cut).trim() && (cut !== 7 || ready.line === 'You can send this now.'), ready);
+      check(how + ' keeps focus and never sends on arrival', ready.focused && ready.words === sentence.slice(0, cut).trim() && (cut !== 7 || ready.line === NOT_SENT), ready);
       const left = await waitingRows();
       check(how + ' keeps one copy while opening and retires it on handover', kept.length === 1 && left.length === 0 && ready.words === prefix, { kept, left, ready });
     } else await pick();
@@ -495,7 +496,8 @@ export async function cmdSwitch(rule) {
   await letters(' ');
   await key('Enter');
   const kept = await boxes();
-  const stayed = kept.words === 'hi' && kept.line === 'You can send this now.' && stub.keyed.length === beforeWord;
+  // Which line depends on whether the kept draft was looked for before this Enter.
+  const stayed = kept.words === 'hi' && ['You can send this now.', NOT_SENT].includes(kept.line) && stub.keyed.length === beforeWord;
   if (stayed) {
     const finish = watch('interrupted word');
     try {

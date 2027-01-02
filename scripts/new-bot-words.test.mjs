@@ -67,10 +67,11 @@ async function browser(t) {
   const home = async (botId, kept) => {
     reset();
     const page = await p.mount('routes/index.tsx'), none = () => {};
-    return page.draw({
+    const first = page.draw({
       chat: {host: {id: 'h', online: true}, botId, sessionId: null, startedAt: null, bots: [{id: 'ada', name: 'Ada'}, {id: 'pip', name: 'Pip'}], bot: 'Ada', sessions: {}}, kept,
       openBox: {current: null}, onReturn: none, described: {notes: {}}, previews: {}, previewTimes: {}, state: null, working: [], waitingBots: [], unread: [], onOpened: none, onPick: none, onKeep: (id, start) => { if (start) keeps = {id, start}; }, onDraft: none, prefs: {}, onPref: none, voice: {}, onVoice: none, onRenamed: none,
     });
+    return {part: first.part, later: () => page.draw()};
   };
   const flat = (x) => (Array.isArray(x) ? x.flatMap(flat) : x?.props ? [x, ...flat(x.props.children)] : []);
   let n = ++loads;
@@ -98,16 +99,20 @@ async function browser(t) {
         get button() { const x = see().find((y) => y.props.className === 'pill primary').props; return `${x.children.props.children}${x.disabled ? ', off' : ''}`; },
       };
     },
-    /** The new bot's page, and its real box with what the page gives it. */
+    /** The new bot's page, and its real box with what the page gives it: first as it opens, then when what the browser kept is read (`looked`). */
     open: async () => {
-      const its = (await home('pip', keeps?.start)).part('Composer');
-      await tick(); reset();
+      const page = await home('pip', keeps?.start), its = page.part('Composer');
+      let read = its;
+      for (let i = 0; i < 50 && !read.looked; i++) { await tick(); read = page.later().part('Composer'); }
+      assert.deepEqual([its.looked, read.looked], [false, true], 'the page reads what was kept, and says so to the box');
+      reset();
       const editor = new Editor(), box = await p.mount('components/Composer.tsx'), entered = [];
       let v = box.draw({...its, onDraft: (d) => { left = d; }, onSend: async (text) => (entered.push(text), null)});
       const prompt = () => v.all.find((x) => x.props?.className === 'prompt').props;
       prompt().ref.current = editor; effectsAgain();
       const draw = async () => { for (let i = 0; i < 3; i++) { v = box.draw(); await p.soon(); } };
       await draw(); await tick();
+      v = box.draw({looked: read.looked, restored: read.restored}); await draw(); await tick();
       return {
         its, entered, get text() { return editor.innerText; }, get focused() { return editor.focused > 0; },
         enter: async () => { prompt().onKeyDown({key: 'Enter', nativeEvent: {}, preventDefault() {}, currentTarget: editor}); await draw(); await tick(); await draw(); },
